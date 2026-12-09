@@ -11,7 +11,8 @@ import SwiftUI
 /// grows with the thoughts, up to `maxExpandedHeight`, then keeps the newest in view, revealing
 /// new text smoothly as it arrives. When the model is done the view folds into "Thought for
 /// 12s" and its summary, unless the reader opened or closed it themselves, and tapping the
-/// header opens the whole reasoning again.
+/// header opens the whole reasoning again. Until any reasoning arrives the header is only a
+/// status: it has no rule beside it, no disclosure chevron, and tapping it does nothing.
 ///
 /// Reasoning can run to tens of kilobytes and grow many times a second, so the view only
 /// lays out what changes: the text is split into paragraphs that render lazily, and only the
@@ -149,7 +150,9 @@ public struct StreamingReasoningView: View {
         .font(resolvedFont)
         .padding(.leading, layout.spacingSm)
         .overlay(alignment: .leading) {
-            Capsule().fill(Color(isThinking ? colors.reasoningShimmer : colors.reasoningRule)).frame(width: 2)
+            if !text.isEmpty {
+                Capsule().fill(Color(isThinking ? colors.reasoningShimmer : colors.reasoningRule)).frame(width: 2)
+            }
         }
         .onAppear {
             if showsFinished && choice == nil {
@@ -212,7 +215,11 @@ public struct StreamingReasoningView: View {
         let measured = isThinking ? nil : thinkingTurn.flatMap { $0.clock.durationOfFirstStep(in: $0.key, own: duration) }
         let title = Self.title(isThinking: isThinking, duration: measured ?? duration ?? thoughtFor)
         let since = thinkingStart ?? thinkingTurn.flatMap { $0.clock.start(of: $0.key) }
+        // With nothing to open, the header reads as a status rather than a control. It stays the
+        // same view, so the seconds keep counting when the first thoughts arrive.
+        let opens = !text.isEmpty
         return Button {
+            guard opens else { return }
             let expands = !isExpanded
             choice = expands
             setOpen(expands)
@@ -235,19 +242,22 @@ public struct StreamingReasoningView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                images.reasoningDisclosure
-                    .font(fonts.reasoningDisclosure)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                if opens {
+                    images.reasoningDisclosure
+                        .font(fonts.reasoningDisclosure)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
             }
             .font(resolvedFont.weight(.medium))
             .foregroundStyle(Color(colors.reasoningTitle))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(opens)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([title, isThinking ? nil : summary].compactMap { $0 }.joined(separator: ". "))
-        .accessibilityHint(isExpanded ? L10n.Reasoning.hideHint : L10n.Reasoning.showHint)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(opens ? (isExpanded ? L10n.Reasoning.hideHint : L10n.Reasoning.showHint) : "")
+        .accessibilityAddTraits(opens ? .isButton : [])
     }
 
     private var resolvedFont: Font {

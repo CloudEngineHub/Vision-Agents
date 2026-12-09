@@ -4,7 +4,8 @@
 
 import SwiftUI
 
-/// A reply's thinking before any of it arrives: "Thinking…", counting the seconds.
+/// A reply's thinking before any of it arrives: "Thinking…", counting the seconds. With no
+/// reasoning to open, it is a status, without the rule and chevron of a reasoning step.
 ///
 /// ``MessageList`` shows it under the latest question while `isThinking`, counting from
 /// when the question was asked, and the reply's first reasoning step takes its place as

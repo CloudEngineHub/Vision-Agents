@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -244,6 +245,57 @@ func (s *ToolsSuite) TestTheBuiltInSourcesDeferToTheOnesAboveThem() {
 
 	s.Contains(lookup.Description, "after a matching skill and before searching the web")
 	s.Contains(search.Description, "only when a matching skill and the knowledge base have nothing")
+}
+
+func (s *ToolsSuite) TestTheBuiltInLookupToolMakesNoAppOrVoiceAssumptions() {
+	built, err := DefaultTools()
+	s.Require().NoError(err)
+	lookup, known := built.Lookup("lookup")
+	s.Require().True(known)
+
+	combined := strings.ToLower(lookup.Description + "\n" + queryDescription(s, lookup.Parameters))
+	s.NotContains(combined, "opening hours")
+	s.NotContains(combined, "handbook")
+	s.NotContains(combined, "this business")
+	s.NotContains(combined, "fills the pause")
+	s.NotContains(combined, "caller")
+}
+
+func (s *ToolsSuite) TestTheBuiltInSearchToolMakesNoAppOrVoiceAssumptions() {
+	built, err := DefaultTools()
+	s.Require().NoError(err)
+	search, known := built.Lookup("search")
+	s.Require().True(known)
+
+	combined := strings.ToLower(search.Description + "\n" + queryDescription(s, search.Parameters))
+	s.NotContains(combined, "handbook")
+	s.NotContains(combined, "whether a place is open")
+	s.NotContains(combined, "the road")
+	s.NotContains(combined, "fills the pause")
+	s.NotContains(combined, "caller")
+}
+
+func (s *ToolsSuite) TestSubagentLookupAndSearchToolsMakeNoAppAssumptions() {
+	noop := func(context.Context, string, string) (string, error) { return "", nil }
+	offered := (&manager{lookup: noop, search: noop}).tools(&task{})
+	s.Require().Len(offered, 2)
+
+	for _, tool := range offered {
+		combined := strings.ToLower(tool.Description + "\n" + queryDescription(s, tool.Parameters))
+		s.NotContains(combined, "this business", tool.Name)
+		s.NotContains(combined, "opening hours", tool.Name)
+		s.NotContains(combined, "handbook", tool.Name)
+		s.NotContains(combined, "prices", tool.Name)
+	}
+}
+
+func queryDescription(s *ToolsSuite, parameters map[string]any) string {
+	properties, ok := parameters["properties"].(map[string]any)
+	s.Require().True(ok)
+	query, ok := properties["query"].(map[string]any)
+	s.Require().True(ok)
+	description, _ := query["description"].(string)
+	return description
 }
 
 func (s *ToolsSuite) TestLookupMissesWhatWasNeverDeclared() {

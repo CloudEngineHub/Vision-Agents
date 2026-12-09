@@ -596,16 +596,17 @@ func (m *manager) tools(running *task) []llm.Tool {
 		tools = append(tools, readFileTool(slices.Sorted(maps.Keys(running.bundle))))
 	}
 	if m.lookup != nil {
-		tools = append(tools, queryTool(subagentLookupTool, "Look something up in the knowledge base, which is "+
-			"what this business has written down: prices, policies, how a product works. What it says is the "+
-			"answer the business wants given, even where the web says otherwise.", "What to look for, in the "+
-			"terms the question used."))
+		tools = append(tools, queryTool(subagentLookupTool, "Search the agent's knowledge base for "+
+			"authoritative documents, reference material, and answers. The knowledge base is the "+
+			"authoritative source for this agent, even where the web says otherwise.", "Keywords or a "+
+			"concise question describing what to look up, preserving specific names, codes, and terms "+
+			"from the request."))
 	}
 	if m.search != nil {
-		tools = append(tools, queryTool(subagentSearchTool, "Search the web for what is true right now: news, "+
-			"releases, prices, anything that depends on today rather than on what you know. What you remember "+
-			"about any of these is out of date.", "What to find out, written as you would type it into a "+
-			"search box."))
+		tools = append(tools, queryTool(subagentSearchTool, "Search the web for current, public, or "+
+			"time-sensitive information that depends on up-to-date external sources rather than what you "+
+			"already know.", "Search query written as you would type it into a search box, including "+
+			"specific names, locations, dates, or terms from the request."))
 	}
 	return tools
 }

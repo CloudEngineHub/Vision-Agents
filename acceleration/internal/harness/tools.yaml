@@ -27,40 +27,36 @@ tools:
 
   - name: lookup
     description: >
-      Look something up in the knowledge base, which is what this business has written
-      down: prices, policies, opening hours, how a product works. Use it whenever the
-      caller asks something your instructions and any matching skill do not already
-      answer, rather than guessing or saying you cannot help. Look here after a matching
-      skill and before searching the web: what this business wrote down is the answer it
-      wants given, even where the web says otherwise. Say something that fills the pause
-      while you look.
+      Search the agent's knowledge base for authoritative documents, reference material,
+      and answers. Use it whenever a question is not already answered by your
+      instructions or a matching skill, rather than guessing or saying you cannot help.
+      Look here after a matching skill and before searching the web: the knowledge base
+      is the authoritative source for this agent, even where the web says otherwise.
     parameters:
       type: object
       properties:
         query:
           type: string
           description: >
-            What to look for, in the caller's own words. Keep the terms they used: the
-            handbook was written in the same ones.
+            Keywords or a concise question describing what to look up, preserving
+            specific names, codes, and terms from the request.
       required: [query]
 
   - name: search
     description: >
-      Find out something that is true right now and that no handbook records: traffic,
-      weather, a score, whether a place is open, news. Use it whenever the answer depends
-      on today rather than on what you know, instead of saying you cannot check. What you
-      remember about any of these is out of date. Search only when a matching skill and
-      the knowledge base have nothing: never before them or alongside them. Say something
-      that fills the pause while you look.
+      Search the web for current, public, or time-sensitive information that is not in
+      your instructions or the knowledge base. Use it whenever the answer depends on
+      up-to-date external information rather than guessing or saying you cannot check.
+      Search only when a matching skill and the knowledge base have nothing: never before
+      them or alongside them.
     parameters:
       type: object
       properties:
         query:
           type: string
           description: >
-            What to find out, written as you would type it into a search box. Include the
-            place and the road or name the caller gave, since that is what makes the answer
-            theirs rather than somewhere else's.
+            Search query written as you would type it into a search box, including
+            specific names, locations, dates, or terms from the request.
       required: [query]
 
   - name: press

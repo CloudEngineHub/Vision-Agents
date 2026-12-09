@@ -98,6 +98,12 @@ def sync_detailed(
     does the catalog for category and description. A connection reads the other fields when it
     reconnects. A built-in cannot be changed this way.
 
+    An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens
+    an MCP session with it, with no credential. A server that does not answer as an MCP server is
+    refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does
+    not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is
+    refused with a 503 unavailable, and the same request can pass later.
+
     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 
     Args:
@@ -136,6 +142,12 @@ def sync(
     does the catalog for category and description. A connection reads the other fields when it
     reconnects. A built-in cannot be changed this way.
 
+    An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens
+    an MCP session with it, with no credential. A server that does not answer as an MCP server is
+    refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does
+    not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is
+    refused with a 503 unavailable, and the same request can pass later.
+
     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 
     Args:
@@ -168,6 +180,12 @@ async def asyncio_detailed(
     New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so
     does the catalog for category and description. A connection reads the other fields when it
     reconnects. A built-in cannot be changed this way.
+
+    An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens
+    an MCP session with it, with no credential. A server that does not answer as an MCP server is
+    refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does
+    not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is
+    refused with a 503 unavailable, and the same request can pass later.
 
     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 
@@ -204,6 +222,12 @@ async def asyncio(
     New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so
     does the catalog for category and description. A connection reads the other fields when it
     reconnects. A built-in cannot be changed this way.
+
+    An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens
+    an MCP session with it, with no credential. A server that does not answer as an MCP server is
+    refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does
+    not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is
+    refused with a 503 unavailable, and the same request can pass later.
 
     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 

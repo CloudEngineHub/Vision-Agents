@@ -74,6 +74,20 @@ const MaxResponseHeaderBytes = 1 << 20
 // httpsPort is what an https URL without a port connects to (RFC 9110 section 4.2.2).
 const httpsPort = 443
 
+// ErrNoPublicAddress is a URL whose shape is allowed but whose host has no public address: an
+// IP address that is not public, a name that does not resolve, or a name that resolves to an
+// address that is not public. The three are one error on purpose: telling a name that does not
+// resolve from one that resolves to a private address would let a caller probe the names the
+// router's resolver knows.
+var ErrNoPublicAddress = errors.New("egress: endpoint host has no public address")
+
+// noPublicAddress is ErrNoPublicAddress with the reason egress found, which only the log reads.
+type noPublicAddress string
+
+func (e noPublicAddress) Error() string { return string(e) }
+
+func (noPublicAddress) Is(target error) bool { return target == ErrNoPublicAddress }
+
 var (
 	errCrossHostRedirect = errors.New("egress: redirect to another host refused")
 	errMethodRedirect    = errors.New("egress: redirect that changes the request method refused")
@@ -370,7 +384,7 @@ func (p policy) resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 func (p policy) publicAddresses(ctx context.Context, host string) error {
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if !isPublic(ip) {
-			return stack.Wrap(fmt.Errorf("egress: endpoint host is not publicly routable"))
+			return stack.Wrap(noPublicAddress("egress: endpoint host is not publicly routable"))
 		}
 		return nil
 	}
@@ -379,11 +393,11 @@ func (p policy) publicAddresses(ctx context.Context, host string) error {
 	}
 	ips, err := p.resolver.LookupNetIP(ctx, "ip", host)
 	if err != nil || len(ips) == 0 {
-		return stack.Wrap(fmt.Errorf("egress: endpoint host could not be resolved"))
+		return stack.Wrap(noPublicAddress("egress: endpoint host could not be resolved"))
 	}
 	for _, ip := range ips {
 		if !isPublic(ip) {
-			return stack.Wrap(fmt.Errorf("egress: endpoint host resolved to a non-public address"))
+			return stack.Wrap(noPublicAddress("egress: endpoint host resolved to a non-public address"))
 		}
 	}
 	return nil

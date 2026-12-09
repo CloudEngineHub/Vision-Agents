@@ -258,7 +258,7 @@ func (s *DataMoveSuite) TestAnImportedHTTPConnectorIsCheckedAsTheAPIChecksIt() {
 	taking := s.serverClient.do(http.MethodPost, "/v1/data/import?full=true", ndjson([]dataLine{line(taken, "https://8.8.8.8")}), nil)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "base_url must be a public https URL without userinfo, query or fragment")
+	s.Contains(failure, `the host "10.0.0.1" of base_url does not resolve to a public address: check the host name`)
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+refused, nil, nil))
 	s.Equal(http.StatusOK, taking)
 	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+taken, nil, nil))

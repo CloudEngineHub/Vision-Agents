@@ -178,6 +178,26 @@ func (s *EgressSuite) TestAHostNameIsCheckedAfterResolution() {
 	s.ErrorContains(err, "resolved to a non-public address")
 }
 
+// An address check is ErrNoPublicAddress whatever it found, so a caller can name the cause
+// without telling a name that does not resolve from one that resolves to a private address.
+func (s *EgressSuite) TestAHostWithNoPublicAddressIsErrNoPublicAddress() {
+	policy := policy{resolver: &answers{byHost: map[string][]string{"redis.example.com": {"10.0.0.7"}}}}
+	for _, raw := range []string{"https://10.0.0.7/mcp", "https://redis.example.com/mcp", "https://unknown.example.com/mcp"} {
+		s.ErrorIsf(policy.validate(s.T().Context(), raw), ErrNoPublicAddress, "%s should have no public address", raw)
+	}
+}
+
+// A URL whose shape is refused is not ErrNoPublicAddress: its host was never looked at.
+func (s *EgressSuite) TestARefusedShapeIsNotErrNoPublicAddress() {
+	policy := policy{resolver: publicAnswers()}
+	for _, raw := range []string{"https://8.8.8.8/mcp?x=1", "https://8.8.8.8/mcp#top", "https://user@8.8.8.8/mcp",
+		"http://8.8.8.8/mcp", "https://8.8.8.8:0/mcp", "https://127.1/mcp"} {
+		err := policy.validate(s.T().Context(), raw)
+		s.Errorf(err, "%s should be refused", raw)
+		s.NotErrorIsf(err, ErrNoPublicAddress, "%s is refused for its shape", raw)
+	}
+}
+
 func (s *EgressSuite) TestAPublicPageMayBeHTTPAndCarryAQueryOrFragment() {
 	policy := policy{resolver: publicAnswers()}
 	for _, raw := range []string{

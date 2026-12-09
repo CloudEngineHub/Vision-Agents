@@ -3322,7 +3322,7 @@ func (s *DataMoveSuite) TestAnImportedHTTPDefinitionWhoseAPIIsPrivateIsRefused()
 	id, err := s.importDefinition(strings.Replace(customWeather, "https://8.8.8.8/v1", "https://169.254.169.254/v1", 1))
 
 	s.ErrorIs(err, ErrNotACustomConnector)
-	s.ErrorContains(err, "base_url must be a public https URL without userinfo, query or fragment")
+	s.ErrorContains(err, `the host "169.254.169.254" of base_url does not resolve to a public address: check the host name`)
 	s.Zero(s.definitionsNamed(id))
 }
 
@@ -3342,7 +3342,7 @@ func (s *DataMoveSuite) TestAChangesDefinitionsAreCheckedBeforeItsTransactionOpe
 	})
 
 	s.ErrorIs(err, ErrNotACustomConnector)
-	s.ErrorContains(err, "base_url must be a public https URL without userinfo, query or fragment")
+	s.ErrorContains(err, `the host "169.254.169.254" of base_url does not resolve to a public address: check the host name`)
 	s.NotErrorIs(err, ErrInvalidImport)
 	s.Zero(s.definitionsNamed(id))
 }

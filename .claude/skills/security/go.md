@@ -147,9 +147,15 @@ link-local and metadata addresses (`169.254.169.254`) at dial time, so a DNS reb
 redirect cannot get round a check made earlier. Flag `http.Get`, `http.DefaultClient` or a
 fresh `http.Client` on a caller's URL.
 
-A refused URL gets one answer, whatever egress found. A different answer for a name that does
-not resolve and one that resolves to a private address lets a caller probe the router's
-resolver, so never quote the egress error (`createEventDestination`, AI-3575).
+A refused URL gets one answer per stage, never the egress error itself. A URL refused for its
+shape (scheme, userinfo, query, fragment, port) gets one answer. A URL whose host has no public
+address gets another, which may name the host the caller sent: egress returns
+`egress.ErrNoPublicAddress` for a private IP, a name that does not resolve and a name that
+resolves to a private address alike, and the answer must never tell those apart. A different
+answer for a name that does not resolve and one that resolves to a private address lets a caller
+probe the router's resolver (`createEventDestination`, AI-3575; `core.CheckPublicURL`).
+`TestAHostWithNoPublicAddressIsErrNoPublicAddress` (`internal/egress`) holds the three to the
+one sentinel.
 
 ### 7. Secrets stay secret
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -62,7 +63,7 @@ func (s *SessionConnectorsSuite) SetupSuite() {
 		Schemes:     map[string]core.Scheme{bearer.Name: bearer.New(), apikey.Name: apikey.New()},
 		ToolSources: map[string]core.ToolSource{mcp.Kind: mcp.New(), httpsource.Kind: httpsource.New()},
 	}
-	s.connectorHTTP = s.provider.Client()
+	s.connectorHTTP = toFakeAsPublic(s.provider)
 	// A call held for approval waits this long here, ten minutes in production, so a test can
 	// see nobody answer (connector_approvals_test.go). Every other test answers within it.
 	s.approvalWait = 5 * time.Second
@@ -1181,6 +1182,24 @@ func (s *SessionConnectorsSuite) manifest() string { return customManifest(s.pro
 // connection is bearerConnection with the fake's token.
 func (s *SessionConnectorsSuite) connection(user *testClient, connector string) (string, map[string]any) {
 	return s.bearerConnection(s.token, user, connector)
+}
+
+// toFakeAsPublic is provider's client, which also reaches provider at 8.8.8.8:443: a custom MCP
+// connector the API creates must name a public endpoint, and its create tries it as an MCP
+// server, which the fake answers 401 at /mcp without a token. The fake's certificate names
+// example.com, which every connection is verified as.
+func toFakeAsPublic(provider *fakeprovider.Server) *http.Client {
+	client := provider.Client()
+	transport := client.Transport.(*http.Transport).Clone()
+	listening := strings.TrimPrefix(provider.URL, "https://")
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if address == "8.8.8.8:443" {
+			address = listening
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	}
+	transport.TLSClientConfig.ServerName = "example.com"
+	return &http.Client{Transport: transport, Timeout: client.Timeout}
 }
 
 // customConnector stores a connector of the suite's app at provider, taking a bearer token.

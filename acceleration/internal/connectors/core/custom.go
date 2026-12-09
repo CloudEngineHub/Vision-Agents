@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -45,22 +47,38 @@ type CustomConnector struct {
 	RateLimitPer   RateLimitScope
 }
 
-// CheckBaseURL is nil for a base URL an http custom connector may have, and one answer for every
-// other: a caller who creates or imports one (customManifest in internal/api/connectors.go,
-// importableDefinition in internal/store/datamove.go) checks it before CustomManifest, whose
-// rules would answer some of them in their own words (AC-7 of AI-3669). One answer, since
-// egress's own errors tell a name that does not resolve from one that resolves to a private
-// address, which would let a caller probe the names the router's resolver knows. It resolves
-// the host, last, after the checks that cost nothing.
+// CheckBaseURL is nil for a base URL an http custom connector may have, and otherwise one of two
+// answers (CheckPublicURL): a caller who creates or imports one (customManifest in
+// internal/api/connectors.go, importableDefinition in internal/store/datamove.go) checks it
+// before CustomManifest, whose rules would answer some of them in their own words (AC-7 of
+// AI-3669). It resolves the host, last, after the checks that cost nothing.
 func CheckBaseURL(ctx context.Context, baseURL string) error {
 	// The endpoint rules Manifest.Validate holds an http custom connector's base URL to: its
 	// cap, and checkTemplate's for a manifest that declares no input, capture or var, where a
 	// URL starts with https:// and a {name} names nothing.
-	if len(baseURL) > maxHTTPPath || !strings.HasPrefix(baseURL, "https://") || strings.ContainsAny(baseURL, "{}") ||
-		egress.ValidatePublicHTTPSURL(ctx, baseURL) != nil {
+	if len(baseURL) > maxHTTPPath || !strings.HasPrefix(baseURL, "https://") || strings.ContainsAny(baseURL, "{}") {
 		return stack.Wrap(errors.New("base_url must be a public https URL without userinfo, query or fragment"))
 	}
-	return nil
+	return CheckPublicURL(ctx, "base_url", baseURL)
+}
+
+// CheckPublicURL is nil for a URL egress lets a custom connector reach, and otherwise one of two
+// answers, which name field: one for a URL whose shape is refused, and one naming the host for a
+// URL whose host has no public address. The second never says which of egress's reasons it was
+// (egress.ErrNoPublicAddress): a name that does not resolve and a name that resolves to a private
+// address get the same answer, so a caller cannot probe the names the router's resolver knows.
+func CheckPublicURL(ctx context.Context, field, raw string) error {
+	err := egress.ValidatePublicHTTPSURL(ctx, raw)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, egress.ErrNoPublicAddress) {
+		// egress parsed it before it looked at the host.
+		parsed, _ := url.Parse(raw)
+		return stack.Wrap(fmt.Errorf("the host %q of %s does not resolve to a public address: check the host name",
+			quote.Value(parsed.Hostname()), field))
+	}
+	return stack.Wrap(fmt.Errorf("%s must be a public https URL without userinfo, query or fragment", field))
 }
 
 // The limits on a custom connector, which the API's request schema documents

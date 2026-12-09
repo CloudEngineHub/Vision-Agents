@@ -14765,6 +14765,8 @@ type ClientInterface interface {
 	//
 	// Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an id the app already has stores its next revision; sending the same definition again changes nothing. New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so does the catalog for category and description. A connection reads the other fields when it reconnects. A built-in cannot be changed this way.
 	//
+	// An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens an MCP session with it, with no credential. A server that does not answer as an MCP server is refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can pass later.
+	//
 	// Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 	//
 	// Takes any type of body and a specified content type.
@@ -14775,6 +14777,8 @@ type ClientInterface interface {
 	// CreateConnector Add a custom connector
 	//
 	// Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an id the app already has stores its next revision; sending the same definition again changes nothing. New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so does the catalog for category and description. A connection reads the other fields when it reconnects. A built-in cannot be changed this way.
+	//
+	// An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens an MCP session with it, with no credential. A server that does not answer as an MCP server is refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can pass later.
 	//
 	// Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 	//
@@ -19026,6 +19030,8 @@ func (c *Client) ListConnectors(ctx context.Context, params *ListConnectorsParam
 //
 // Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an id the app already has stores its next revision; sending the same definition again changes nothing. New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so does the catalog for category and description. A connection reads the other fields when it reconnects. A built-in cannot be changed this way.
 //
+// An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens an MCP session with it, with no credential. A server that does not answer as an MCP server is refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can pass later.
+//
 // Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 //
 // Takes any type of body and a specified content type.
@@ -19046,6 +19052,8 @@ func (c *Client) CreateConnectorWithBody(ctx context.Context, contentType string
 // CreateConnector Add a custom connector
 //
 // Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an id the app already has stores its next revision; sending the same definition again changes nothing. New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so does the catalog for category and description. A connection reads the other fields when it reconnects. A built-in cannot be changed this way.
+//
+// An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens an MCP session with it, with no credential. A server that does not answer as an MCP server is refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can pass later.
 //
 // Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 //
@@ -38551,6 +38559,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an id the app already has stores its next revision; sending the same definition again changes nothing. New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so does the catalog for category and description. A connection reads the other fields when it reconnects. A built-in cannot be changed this way.
 	//
+	// An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens an MCP session with it, with no credential. A server that does not answer as an MCP server is refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can pass later.
+	//
 	// Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -38561,6 +38571,8 @@ type ClientWithResponsesInterface interface {
 	// CreateConnectorWithResponse Add a custom connector
 	//
 	// Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an id the app already has stores its next revision; sending the same definition again changes nothing. New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so does the catalog for category and description. A connection reads the other fields when it reconnects. A built-in cannot be changed this way.
+	//
+	// An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens an MCP session with it, with no credential. A server that does not answer as an MCP server is refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can pass later.
 	//
 	// Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 	//
@@ -70848,6 +70860,8 @@ func (c *ClientWithResponses) ListConnectorsWithResponse(ctx context.Context, pa
 //
 // Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an id the app already has stores its next revision; sending the same definition again changes nothing. New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so does the catalog for category and description. A connection reads the other fields when it reconnects. A built-in cannot be changed this way.
 //
+// An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens an MCP session with it, with no credential. A server that does not answer as an MCP server is refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can pass later.
+//
 // Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -70864,6 +70878,8 @@ func (c *ClientWithResponses) CreateConnectorWithBodyWithResponse(ctx context.Co
 // CreateConnectorWithResponse Add a custom connector
 //
 // Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an id the app already has stores its next revision; sending the same definition again changes nothing. New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so does the catalog for category and description. A connection reads the other fields when it reconnects. A built-in cannot be changed this way.
+//
+// An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens an MCP session with it, with no credential. A server that does not answer as an MCP server is refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can pass later.
 //
 // Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 //

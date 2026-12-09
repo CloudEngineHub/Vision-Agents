@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"mime"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -19,7 +22,6 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -445,10 +447,16 @@ func (s *Server) registerConnectors(route *apirouting.Router) {
 			"changes nothing. New sessions read sensitive, read_only and read_only_tools from the " +
 			"new revision at once, and so does the catalog for category and description. A connection " +
 			"reads the other fields when it reconnects. A built-in cannot be changed this way.\n\n" +
+			"An MCP endpoint that is new, on a first revision or a changed one, is tried first: " +
+			"the router opens an MCP session with it, with no credential. A server that does not " +
+			"answer as an MCP server is refused with a 400 and nothing is stored; one that answers " +
+			"401 or 403 is taken. A server that does not answer in time, refuses or closes the " +
+			"connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can " +
+			"pass later.\n\n" +
 			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
 			"end user's device.",
 		Responses: map[string]*huma.Response{"200": {Description: "The connector as stored"}},
-		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
+		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
 	}, s.createConnector))
 	route.Delete("/agents/connectors/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "deleteConnector",
@@ -564,28 +572,29 @@ func (s *Server) createConnector(ctx context.Context, request *createConnectorRe
 	return &connectorResponse{Body: toConnector(definition, s.publicURL)}, nil
 }
 
-// tryNewEndpoint opens an MCP session with a custom connector's endpoint when a revision moves
-// it, and refuses the revision when the server does not answer as one. A connection moves to the
-// latest revision when its credentials are saved again, so a URL that is no MCP server would
-// drop the connector's tools from every session that moves. No credential is sent:
-// a server that answers 401 or 403 asks for one, which is an MCP server's answer to a request
-// without it (MCP 2025-11-25 «Authorization»), so it is taken, and so is one whose answer to
-// initialize is an MCP server's whatever came after (mcpAnswer). A first revision and a revision
-// that keeps the endpoint are not tried, so a sync that changes nothing reaches no server.
+// tryNewEndpoint opens an MCP session with a custom connector's endpoint when a revision brings
+// a new one, the first revision included, and refuses the revision when the server does not
+// answer as one. A connection moves to the latest revision when its credentials are saved
+// again, so a URL that is no MCP server would drop the connector's tools from every session
+// that moves, and a first revision at one is a connector no connection can use. No credential
+// is sent: a server that answers 401 or 403 asks for one, which is an MCP server's answer to a
+// request without it (MCP 2025-11-25 «Authorization»), so it is taken, and so is one whose
+// answer to initialize is an MCP server's whatever came after (mcpAnswer). A revision that keeps
+// the endpoint is not tried, so a sync that changes nothing reaches no server.
 func (s *Server) tryNewEndpoint(ctx context.Context, customerID string, manifest core.Manifest) error {
 	endpoint := manifest.Endpoints[core.SourceKindMCP]
 	// Without transports no connection reaches any server, so there is nothing to protect.
 	if endpoint == "" || s.connectorTransports == nil {
 		return nil
 	}
+	outcome := "changed"
 	latest, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, manifest.ID)
-	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, store.ErrNoConnectorDefinition):
+		outcome = "created"
+	case err != nil:
 		return err
-	}
-	if latest.Manifest.Endpoints[core.SourceKindMCP] == endpoint {
+	case latest.Manifest.Endpoints[core.SourceKindMCP] == endpoint:
 		return nil
 	}
 	source, found := s.connectors.ToolSources[core.SourceKindMCP]
@@ -608,12 +617,60 @@ func (s *Server) tryNewEndpoint(ctx context.Context, customerID string, manifest
 	if err == nil || mcpAnswered.answered() || answered.status() == http.StatusUnauthorized || answered.status() == http.StatusForbidden {
 		return nil
 	}
+	// The caller went away: nothing was learnt about the server.
+	if ctx.Err() != nil {
+		return stack.Wrap(ctx.Err())
+	}
 	// The cause names hosts and addresses, and goes only to the log: one answer for every
-	// failure, as customManifest gives for an endpoint egress refuses.
+	// failure of a kind, as customManifest gives for an endpoint egress refuses.
 	recordFailure(ctx, err, "")
-	return invalidRequest(fmt.Sprintf("endpoint %q did not answer as an MCP server, so %s was not changed: "+
-		"check the URL", quote.Value(endpoint), manifest.ID)).
+	if why, transient := transientFailure(err, mcpAnswered.failure(), answered.status()); transient {
+		return unavailable(fmt.Sprintf("endpoint %q %s, so %s was not %s: try again",
+			quote.Value(endpoint), why, manifest.ID, outcome)).
+			Because("a custom connector's new endpoint failed for a time")
+	}
+	return invalidRequest(fmt.Sprintf("endpoint %q did not answer as an MCP server, so %s was not %s: "+
+		"check the URL", quote.Value(endpoint), manifest.ID, outcome)).
 		Because("a custom connector's new endpoint did not answer as an MCP server")
+}
+
+// transientFailure says how a try failed when the same request may pass later: no answer in
+// time (the source's startup timeout or the client's), a connection refused or broken off
+// before an answer, or an answer that asks for a retry, 429 (RFC 6585 section 4) or a 500, 502,
+// 503 or 504 (RFC 9110 section 15.6). 501 and 505 say the server does not do what was asked, so
+// they are not. failed is the error of the last request when it got no answer, nil when the
+// last request was answered, and status the last answer. The last of the two decides, so a 404
+// before a hang-up is a hang-up, and a 503 before a failure no case names is that failure, not
+// transient. Only a canceled request leaves the answer before it to decide. Anything else, such
+// as a last answer of 404 or 405, is a URL that is no MCP server.
+func transientFailure(err, failed error, status int) (string, bool) {
+	switch {
+	case errors.Is(failed, context.DeadlineExceeded) || networkTimeout(failed) ||
+		(failed == nil && status == 0 && errors.Is(err, context.DeadlineExceeded)):
+		return "did not answer in time", true
+	case errors.Is(failed, syscall.ECONNREFUSED):
+		return "refused the connection", true
+	case errors.Is(failed, syscall.ECONNRESET) || errors.Is(failed, syscall.EPIPE) ||
+		errors.Is(failed, io.EOF) || errors.Is(failed, io.ErrUnexpectedEOF):
+		return "closed the connection before it answered", true
+	case failed != nil && !errors.Is(failed, context.Canceled):
+		return "", false
+	}
+	switch status {
+	case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway,
+		http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return fmt.Sprintf("answered %d", status), true
+	}
+	if status == 0 && errors.Is(err, context.DeadlineExceeded) {
+		return "did not answer in time", true
+	}
+	return "", false
+}
+
+// networkTimeout is a network error that says it timed out, such as http.Client's Timeout.
+func networkTimeout(err error) bool {
+	var network net.Error
+	return errors.As(err, &network) && network.Timeout()
 }
 
 // mcpAnswer notes whether any answer is one an MCP server gives: a 2xx whose Content-Type is
@@ -623,17 +680,31 @@ func (s *Server) tryNewEndpoint(ctx context.Context, customerID string, manifest
 // still an MCP server, so the move is taken. The client's first request may be one an older
 // server refuses (go-sdk sends server/discover before initialize), so any answer counts, not
 // the first. A web page answers text/html, and a POST to one is mostly refused.
+// It also keeps the error of the last request when that request got no answer, which
+// transientFailure reads; a later answer clears it. The DELETE that ends a session is left out,
+// as lastAnswer leaves it out.
 type mcpAnswer struct {
-	base http.RoundTripper
-	mu   sync.Mutex
-	mcp  bool
+	base   http.RoundTripper
+	mu     sync.Mutex
+	mcp    bool
+	failed error
 }
 
 func (a *mcpAnswer) RoundTrip(request *http.Request) (*http.Response, error) {
 	response, err := a.base.RoundTrip(request)
-	if err != nil {
+	if request.Method == http.MethodDelete {
 		return response, err
 	}
+	if err != nil {
+		a.mu.Lock()
+		a.failed = err
+		a.mu.Unlock()
+		return response, err
+	}
+	// An answer after a failure is the later word, as lastAnswer keeps it.
+	a.mu.Lock()
+	a.failed = nil
+	a.mu.Unlock()
 	media, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
 	if response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices &&
 		(media == "application/json" || media == "text/event-stream") {
@@ -642,6 +713,12 @@ func (a *mcpAnswer) RoundTrip(request *http.Request) (*http.Response, error) {
 		a.mu.Unlock()
 	}
 	return response, err
+}
+
+func (a *mcpAnswer) failure() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.failed
 }
 
 func (a *mcpAnswer) answered() bool {
@@ -806,11 +883,8 @@ func (s *Server) customManifest(ctx context.Context, sent CustomConnectorRequest
 		return manifest, nil
 	}
 	// Last, since it resolves the host: the checks above cost nothing.
-	// One answer for every refusal: egress's own errors tell a name that does not resolve from
-	// one that resolves to a private address, which would let a caller probe the names the
-	// router's resolver knows.
-	if err := egress.ValidatePublicHTTPSURL(ctx, sent.Endpoint); err != nil {
-		return core.Manifest{}, stack.Wrap(errors.New("endpoint must be a public https URL without userinfo, query or fragment"))
+	if err := core.CheckPublicURL(ctx, "endpoint", sent.Endpoint); err != nil {
+		return core.Manifest{}, err
 	}
 	return manifest, nil
 }

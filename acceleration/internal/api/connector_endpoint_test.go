@@ -6,11 +6,13 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -68,6 +70,34 @@ func (s *ConnectorEndpointSuite) SetupSuite() {
 				"protocolVersion": call.Params.ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{}},
 				"serverInfo": map[string]any{"name": "crm", "version": "1"},
 			}})
+		case "/busy":
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+		case "/throttled":
+			http.Error(w, "slow down", http.StatusTooManyRequests)
+		case "/hangs-up":
+			// Closes the connection before any answer, as a server that restarts does.
+			connection, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = connection.Close()
+			}
+		case "/refuses-then-hangs-up":
+			// Refuses whatever comes before initialize, then closes the connection on it, as a
+			// server that restarts between two requests does.
+			body, _ := io.ReadAll(r.Body)
+			if !strings.Contains(string(body), `"initialize"`) {
+				http.Error(w, "no", http.StatusMethodNotAllowed)
+				return
+			}
+			connection, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = connection.Close()
+			}
+		case "/never-answers":
+			// Holds the request until the client gives up on it.
+			select {
+			case <-r.Context().Done():
+			case <-time.After(time.Minute):
+			}
 		case "/needs-key":
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			w.WriteHeader(http.StatusUnauthorized)
@@ -140,6 +170,113 @@ func (s *ConnectorEndpointSuite) TestANewEndpointThatAnswersInitializeAsAnMCPSer
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/connectors", s.body(id, "https://8.8.8.8/lists-nothing"), nil))
 
 	s.Equal(2, s.revision(id))
+}
+
+// TestANewConnectorWhoseEndpointIsNoMCPServerIsRefusedAndNotStored: a first revision is tried
+// as a moved endpoint is, so a URL that answers initialize with 405 leaves no connector behind.
+func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointIsNoMCPServerIsRefusedAndNotStored() {
+	id := "custom_e" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+
+	status, payload := s.serverClient.call(http.MethodPost, "/v1/agents/connectors", s.body(id, "https://8.8.8.8/not-mcp"))
+
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal("invalid_request", answered.Error.Code)
+	s.Equal(`endpoint "https://8.8.8.8/not-mcp" did not answer as an MCP server, so `+id+` was not created: check the URL`,
+		answered.Error.Message)
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
+}
+
+// TestANewConnectorWhoseEndpointAsksForACredentialIsStored: a first revision at a server that
+// answers 401 is taken, as a moved endpoint is.
+func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointAsksForACredentialIsStored() {
+	id := s.connector("https://8.8.8.8/needs-key")
+
+	s.Equal(1, s.revision(id))
+}
+
+// TestANewConnectorWhoseEndpointAnswersInitializeAsAnMCPServerIsStored: a first revision at a
+// server whose answer to initialize is an MCP server's is taken, as a moved endpoint is.
+func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointAnswersInitializeAsAnMCPServerIsStored() {
+	id := s.connector("https://8.8.8.8/lists-nothing")
+
+	s.Equal(1, s.revision(id))
+}
+
+// TestANewConnectorWhoseEndpointAnswers503IsToldToTryAgain: a server that answers 5xx may
+// answer as an MCP server later, so the refusal says to retry rather than to check the URL, and
+// nothing is stored.
+func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointAnswers503IsToldToTryAgain() {
+	id := "custom_e" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+
+	status, answered := s.refused(s.body(id, "https://8.8.8.8/busy"))
+
+	s.Equal(http.StatusServiceUnavailable, status)
+	s.Equal("unavailable", answered.Code)
+	s.Equal(`endpoint "https://8.8.8.8/busy" answered 503, so `+id+` was not created: try again`, answered.Message)
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
+}
+
+// TestAMovedEndpointThatAnswers429IsToldToTryAgain: the update path gives the same answer.
+func (s *ConnectorEndpointSuite) TestAMovedEndpointThatAnswers429IsToldToTryAgain() {
+	id := s.connector("https://8.8.8.8/mcp")
+
+	status, answered := s.refused(s.body(id, "https://8.8.8.8/throttled"))
+
+	s.Equal(http.StatusServiceUnavailable, status)
+	s.Equal("unavailable", answered.Code)
+	s.Equal(`endpoint "https://8.8.8.8/throttled" answered 429, so `+id+` was not changed: try again`, answered.Message)
+	s.Equal(1, s.revision(id))
+}
+
+// TestANewConnectorWhoseEndpointHangsUpIsToldToTryAgain: a connection closed before any answer
+// is a server that may be restarting.
+func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointHangsUpIsToldToTryAgain() {
+	id := "custom_e" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+
+	status, answered := s.refused(s.body(id, "https://8.8.8.8/hangs-up"))
+
+	s.Equal(http.StatusServiceUnavailable, status)
+	s.Equal("unavailable", answered.Code)
+	s.Equal(`endpoint "https://8.8.8.8/hangs-up" closed the connection before it answered, so `+id+` was not created: try again`,
+		answered.Message)
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
+}
+
+// TestANewConnectorWhoseEndpointHangsUpAfterARefusalIsToldToTryAgain: the last thing the server
+// did decides, so a hang-up after an earlier 405 is still a hang-up.
+func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointHangsUpAfterARefusalIsToldToTryAgain() {
+	id := "custom_e" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+
+	status, answered := s.refused(s.body(id, "https://8.8.8.8/refuses-then-hangs-up"))
+
+	s.Equal(http.StatusServiceUnavailable, status)
+	s.Equal("unavailable", answered.Code)
+	s.Equal(`endpoint "https://8.8.8.8/refuses-then-hangs-up" closed the connection before it answered, so `+id+` was not created: try again`,
+		answered.Message)
+}
+
+// TestANewConnectorWhoseEndpointNeverAnswersIsToldToTryAgain: the source's startup timeout (10 s)
+// cuts the try, which says the server did not answer in time. It waits for that timeout.
+func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointNeverAnswersIsToldToTryAgain() {
+	id := "custom_e" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+
+	status, answered := s.refused(s.body(id, "https://8.8.8.8/never-answers"))
+
+	s.Equal(http.StatusServiceUnavailable, status)
+	s.Equal("unavailable", answered.Code)
+	s.Equal(`endpoint "https://8.8.8.8/never-answers" did not answer in time, so `+id+` was not created: try again`,
+		answered.Message)
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
+}
+
+// refused posts body and reads the error it is answered with.
+func (s *ConnectorEndpointSuite) refused(body map[string]any) (int, ErrorDetail) {
+	status, payload := s.serverClient.call(http.MethodPost, "/v1/agents/connectors", body)
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
+	return status, answered.Error
 }
 
 // connector stores a custom MCP connector of the test's app at endpoint, as revision 1.

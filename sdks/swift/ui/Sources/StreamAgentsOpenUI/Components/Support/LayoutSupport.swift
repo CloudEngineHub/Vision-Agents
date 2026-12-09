@@ -18,6 +18,7 @@ struct SurfaceBackground: ViewModifier {
     let variant: String?
     var padding: CGFloat?
     @Environment(\.openUITheme) private var theme
+    @Environment(\.openUIIsInCard) private var isInCard
 
     func body(content: Content) -> some View {
         switch variant {
@@ -28,14 +29,36 @@ struct SurfaceBackground: ViewModifier {
                 .padding(padding ?? theme.spacing.l)
                 .background(theme.colors.sunkenSurface, in: RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous))
         default:
+            // A card is raised off the conversation by its shadow. One inside a card, on the same
+            // fill, keeps an outline instead, which a shadow there could not draw.
+            let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
             content
+                .environment(\.openUIIsInCard, true)
                 .padding(padding ?? theme.spacing.l)
-                .background(theme.colors.surface, in: RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-                        .stroke(theme.colors.border.opacity(0.6), lineWidth: 0.5)
+                .background(
+                    shape
+                        .fill(theme.colors.surface)
+                        .shadow(color: isInCard ? .clear : theme.cardShadow.color, radius: theme.cardShadow.radius, x: theme.cardShadow.x, y: theme.cardShadow.y)
                 )
+                .overlay {
+                    if isInCard {
+                        shape.stroke(theme.colors.border.opacity(0.6), lineWidth: 0.5)
+                    }
+                }
         }
+    }
+}
+
+@available(iOS 17.0, macOS 14.0, *)
+private struct IsInCardKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+@available(iOS 17.0, macOS 14.0, *)
+extension EnvironmentValues {
+    var openUIIsInCard: Bool {
+        get { self[IsInCardKey.self] }
+        set { self[IsInCardKey.self] = newValue }
     }
 }
 

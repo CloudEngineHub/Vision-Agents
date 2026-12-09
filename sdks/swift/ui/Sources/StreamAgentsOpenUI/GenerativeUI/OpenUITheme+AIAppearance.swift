@@ -8,8 +8,8 @@ import SwiftUI
 @available(iOS 17.0, macOS 14.0, *)
 public extension OpenUITheme {
     /// The theme of StreamAgentsUI's `appearance`, so a reply's OpenUI looks like the rest of its
-    /// conversation: its accent, text, surface and status colors, its fonts, spacing, corners and
-    /// buttons.
+    /// conversation: its accent, text, surface and status colors, its fonts, spacing, corners,
+    /// buttons and shadows.
     @MainActor
     init(appearance: AIAppearance) {
         self.init()
@@ -19,7 +19,7 @@ public extension OpenUITheme {
         colors.textPrimary = Color(tokens.textPrimary)
         colors.textSecondary = Color(tokens.textSecondary)
         colors.textTertiary = Color(tokens.textTertiary)
-        colors.surface = Color(tokens.backgroundCoreSurfaceCard)
+        colors.surface = Color(tokens.backgroundCoreElevation1)
         colors.sunkenSurface = Color(tokens.backgroundCoreOnElevation)
         colors.subtleFill = Color(tokens.labelBackgroundNeutral)
         colors.border = Color(tokens.borderCoreDefault)
@@ -57,5 +57,22 @@ public extension OpenUITheme {
         buttonHeights.small = layout.buttonVisualHeightSm
         buttonHeights.medium = layout.buttonVisualHeightMd
         buttonHeights.large = layout.buttonVisualHeightLg
+        cardShadow = Shadow(elevation1: layout)
+    }
+}
+
+@available(iOS 17.0, macOS 14.0, *)
+extension OpenUITheme.Shadow {
+    // The first elevation of `layout`, which raises StreamAgentsUI's cards. Its light and dark
+    // shadows differ only in their color.
+    init(elevation1 layout: DesignSystemTokens.Layout) {
+        let light = layout.lightElevation1
+        let dark = layout.darkElevation1
+        self.init(
+            color: Color(UIColor { $0.userInterfaceStyle == .dark ? dark.color : light.color }),
+            radius: light.blur / 2,
+            x: light.x,
+            y: light.y
+        )
     }
 }

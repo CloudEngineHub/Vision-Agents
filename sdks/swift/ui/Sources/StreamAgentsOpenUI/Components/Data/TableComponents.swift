@@ -12,6 +12,8 @@ struct TableView: View {
     let context: ComponentContext
     @Environment(\.openUITheme) private var theme
     @State private var page = 0
+    // How strongly the trailing edge of a table that scrolls fades, from 0 to 1.
+    @State private var fade: CGFloat = 0
 
     private static let pageSize = 10
 
@@ -40,15 +42,34 @@ struct TableView: View {
             let pages = max(1, Int(ceil(Double(rowCount) / Double(Self.pageSize))))
             let current = min(page, pages - 1)
             let rows = Array(stride(from: current * Self.pageSize, to: min(rowCount, (current + 1) * Self.pageSize), by: 1))
+            let fadeWidth = theme.spacing.xl
 
             VStack(alignment: .trailing, spacing: theme.spacing.s) {
-                // Full width when the table fits; horizontally scrollable otherwise.
+                // Full width when the table fits; horizontally scrollable otherwise, its trailing
+                // edge fading while there is more of it to see. The border is the view's, so it
+                // goes all the way round.
                 ViewThatFits(in: .horizontal) {
                     grid(columns: columns, rows: rows)
                     ScrollView(.horizontal, showsIndicators: false) {
                         grid(columns: columns, rows: rows)
+                            .onGeometryChange(for: CGFloat.self) { proxy in
+                                Self.trailingFade(
+                                    of: proxy.frame(in: .scrollView),
+                                    in: proxy.bounds(of: .scrollView)?.width ?? 0,
+                                    over: fadeWidth
+                                )
+                            } action: { fade = $0 }
+                    }
+                    .mask {
+                        HStack(spacing: 0) {
+                            Rectangle()
+                            LinearGradient(colors: [.black, .black.opacity(1 - fade)], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: fadeWidth)
+                        }
                     }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).strokeBorder(theme.colors.border, lineWidth: 0.5))
                 if pages > 1 {
                     HStack(spacing: theme.spacing.s) {
                         Button { page = max(0, current - 1) } label: { Image(systemName: "chevron.backward") }
@@ -83,7 +104,6 @@ struct TableView: View {
                         .padding(.vertical, theme.spacing.s)
                 }
             }
-            .background(theme.colors.subtleFill)
             ForEach(rows, id: \.self) { row in
                 Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
@@ -96,8 +116,14 @@ struct TableView: View {
                 }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).stroke(theme.colors.border, lineWidth: 0.5))
-        .clipShape(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous))
+    }
+
+    // How strongly a table that scrolls sideways fades at its trailing edge, from 0 to 1, given
+    // where it is from the leading edge of the part in view: fully while more of it than the
+    // fade is past that edge, less as its end comes into view, and not at all once it has.
+    nonisolated static func trailingFade(of table: CGRect, in width: CGFloat, over fade: CGFloat) -> CGFloat {
+        guard fade > 0 else { return 0 }
+        return min(max((table.maxX - width) / fade, 0), 1)
     }
 
     @ViewBuilder

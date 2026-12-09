@@ -19,6 +19,10 @@ public struct OpenUITheme: Sendable {
     public var fonts = Fonts()
     /// The heights of buttons, by the size a program gives them.
     public var buttonHeights = ButtonHeights()
+    /// The shadow that raises a card off the conversation. ``init(appearance:)`` makes it the
+    /// design system's first elevation; a theme with the system's colors has a faint one, as a
+    /// card's grouped background can be the conversation's own.
+    public var cardShadow = Shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
 
     public init() {}
 
@@ -128,6 +132,22 @@ public struct OpenUITheme: Sendable {
         public var large: CGFloat = 48
 
         public init() {}
+    }
+
+    /// A drop shadow.
+    public struct Shadow: Sendable {
+        public var color: Color
+        /// How far it blurs: half a design tool's blur.
+        public var radius: CGFloat
+        public var x: CGFloat
+        public var y: CGFloat
+
+        public init(color: Color, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) {
+            self.color = color
+            self.radius = radius
+            self.x = x
+            self.y = y
+        }
     }
 
     public struct Fonts: Sendable {

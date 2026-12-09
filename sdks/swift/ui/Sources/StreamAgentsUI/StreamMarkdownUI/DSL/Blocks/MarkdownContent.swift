@@ -98,21 +98,4 @@ struct MarkdownContent: Equatable, MarkdownContentProtocol {
   init(@MarkdownContentBuilder content: () -> MarkdownContent) {
     self.init(blocks: content().blocks)
   }
-
-  /// Renders this Markdown content value as a Markdown-formatted text.
-  func renderMarkdown() -> String {
-    let result = self.blocks.renderMarkdown()
-    return result.hasSuffix("\n") ? String(result.dropLast()) : result
-  }
-
-  /// Renders this Markdown content value as plain text.
-  func renderPlainText() -> String {
-    let result = self.blocks.renderPlainText()
-    return result.hasSuffix("\n") ? String(result.dropLast()) : result
-  }
-
-  /// Renders this Markdown content value as HTML code.
-  func renderHTML() -> String {
-    self.blocks.renderHTML()
-  }
 }

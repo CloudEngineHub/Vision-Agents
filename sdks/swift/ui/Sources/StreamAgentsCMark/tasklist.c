@@ -1,7 +1,5 @@
 #include "tasklist.h"
 #include <parser.h>
-#include <render.h>
-#include <html.h>
 #include "ext_scanners.h"
 
 typedef enum {
@@ -94,52 +92,6 @@ static cmark_node *open_tasklist_item(cmark_syntax_extension *self,
   return NULL;
 }
 
-static void commonmark_render(cmark_syntax_extension *extension,
-                              cmark_renderer *renderer, cmark_node *node,
-                              cmark_event_type ev_type, int options) {
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-  if (entering) {
-    renderer->cr(renderer);
-    if (node->as.list.checked) {
-      renderer->out(renderer, node, "- [x] ", false, LITERAL);
-    } else {
-      renderer->out(renderer, node, "- [ ] ", false, LITERAL);
-    }
-    stream_agents_cmark_strbuf_puts(renderer->prefix, "  ");
-  } else {
-    stream_agents_cmark_strbuf_truncate(renderer->prefix, renderer->prefix->size - 2);
-    renderer->cr(renderer);
-  }
-}
-
-static void html_render(cmark_syntax_extension *extension,
-                        cmark_html_renderer *renderer, cmark_node *node,
-                        cmark_event_type ev_type, int options) {
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-  if (entering) {
-    cmark_html_render_cr(renderer->html);
-    stream_agents_cmark_strbuf_puts(renderer->html, "<li");
-    cmark_html_render_sourcepos(node, renderer->html, options);
-    stream_agents_cmark_strbuf_putc(renderer->html, '>');
-    if (node->as.list.checked) {
-      stream_agents_cmark_strbuf_puts(renderer->html, "<input type=\"checkbox\" checked=\"\" disabled=\"\" /> ");
-    } else {
-      stream_agents_cmark_strbuf_puts(renderer->html, "<input type=\"checkbox\" disabled=\"\" /> ");
-    }
-  } else {
-    stream_agents_cmark_strbuf_puts(renderer->html, "</li>\n");
-  }
-}
-
-static const char *xml_attr(cmark_syntax_extension *extension,
-                            cmark_node *node) {
-  if (node->as.list.checked) {
-    return " completed=\"true\"";
-  } else {
-    return " completed=\"false\"";
-  }
-}
-
 cmark_syntax_extension *stream_agents_create_tasklist_extension(void) {
   cmark_syntax_extension *ext = stream_agents_cmark_syntax_extension_new("tasklist");
 
@@ -147,10 +99,6 @@ cmark_syntax_extension *stream_agents_create_tasklist_extension(void) {
   stream_agents_cmark_syntax_extension_set_get_type_string_func(ext, get_type_string);
   stream_agents_cmark_syntax_extension_set_open_block_func(ext, open_tasklist_item);
   stream_agents_cmark_syntax_extension_set_can_contain_func(ext, can_contain);
-  stream_agents_cmark_syntax_extension_set_commonmark_render_func(ext, commonmark_render);
-  stream_agents_cmark_syntax_extension_set_plaintext_render_func(ext, commonmark_render);
-  stream_agents_cmark_syntax_extension_set_html_render_func(ext, html_render);
-  stream_agents_cmark_syntax_extension_set_xml_attr_func(ext, xml_attr);
 
   return ext;
 }

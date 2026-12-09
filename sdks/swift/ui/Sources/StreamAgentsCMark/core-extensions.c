@@ -2,7 +2,6 @@
 #include "autolink.h"
 #include "strikethrough.h"
 #include "table.h"
-#include "tagfilter.h"
 #include "tasklist.h"
 #include "registry.h"
 #include "plugin.h"
@@ -12,7 +11,6 @@ static int core_extensions_registration(cmark_plugin *plugin) {
   stream_agents_cmark_plugin_register_syntax_extension(plugin,
                                          stream_agents_create_strikethrough_extension());
   stream_agents_cmark_plugin_register_syntax_extension(plugin, stream_agents_create_autolink_extension());
-  stream_agents_cmark_plugin_register_syntax_extension(plugin, stream_agents_create_tagfilter_extension());
   stream_agents_cmark_plugin_register_syntax_extension(plugin, stream_agents_create_tasklist_extension());
   return 1;
 }

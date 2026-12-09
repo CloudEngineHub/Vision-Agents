@@ -41,15 +41,3 @@ cmark_mem stream_agents_CMARK_DEFAULT_MEM_ALLOCATOR = {xcalloc, xrealloc, xfree}
 cmark_mem *stream_agents_cmark_get_default_mem_allocator(void) {
   return &stream_agents_CMARK_DEFAULT_MEM_ALLOCATOR;
 }
-
-char *stream_agents_cmark_markdown_to_html(const char *text, size_t len, int options) {
-  cmark_node *doc;
-  char *result;
-
-  doc = stream_agents_cmark_parse_document(text, len, options);
-
-  result = stream_agents_cmark_render_html(doc, options, NULL);
-  stream_agents_cmark_node_free(doc);
-
-  return result;
-}

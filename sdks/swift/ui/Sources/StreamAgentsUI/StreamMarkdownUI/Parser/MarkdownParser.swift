@@ -21,24 +21,6 @@ extension Array where Element == BlockNode {
     }
     self.init(blocks ?? .init())
   }
-
-  func renderMarkdown() -> String {
-    UnsafeNode.makeDocument(self) { document in
-      String(cString: stream_agents_cmark_render_commonmark(document, CMARK_OPT_DEFAULT, 0))
-    } ?? ""
-  }
-
-  func renderPlainText() -> String {
-    UnsafeNode.makeDocument(self) { document in
-      String(cString: stream_agents_cmark_render_plaintext(document, CMARK_OPT_DEFAULT, 0))
-    } ?? ""
-  }
-
-  func renderHTML() -> String {
-    UnsafeNode.makeDocument(self) { document in
-      String(cString: stream_agents_cmark_render_html(document, CMARK_OPT_DEFAULT, nil))
-    } ?? ""
-  }
 }
 
 @available(iOS 15.0, macOS 12.0, *)
@@ -301,9 +283,9 @@ extension UnsafeNode {
     let extensionNames: Set<String>
 
     if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-      extensionNames = ["autolink", "strikethrough", "tagfilter", "tasklist", "table"]
+      extensionNames = ["autolink", "strikethrough", "tasklist", "table"]
     } else {
-      extensionNames = ["autolink", "strikethrough", "tagfilter", "tasklist"]
+      extensionNames = ["autolink", "strikethrough", "tasklist"]
     }
 
     for extensionName in extensionNames {
@@ -323,167 +305,6 @@ extension UnsafeNode {
 
     defer { stream_agents_cmark_node_free(document) }
     return try body(document)
-  }
-
-  fileprivate static func makeDocument<ResultType>(
-    _ blocks: [BlockNode],
-    body: (UnsafeNode) throws -> ResultType
-  ) rethrows -> ResultType? {
-    stream_agents_cmark_gfm_core_extensions_ensure_registered()
-    guard let document = stream_agents_cmark_node_new(CMARK_NODE_DOCUMENT) else { return nil }
-    blocks.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(document, $0) }
-
-    defer { stream_agents_cmark_node_free(document) }
-    return try body(document)
-  }
-
-  fileprivate static func make(_ block: BlockNode) -> UnsafeNode? {
-    switch block {
-    case .blockquote(let children):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_BLOCK_QUOTE) else { return nil }
-      children.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .bulletedList(let isTight, let items):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_LIST) else { return nil }
-      stream_agents_cmark_node_set_list_type(node, CMARK_BULLET_LIST)
-      stream_agents_cmark_node_set_list_tight(node, isTight ? 1 : 0)
-      items.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .numberedList(let isTight, let start, let items):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_LIST) else { return nil }
-      stream_agents_cmark_node_set_list_type(node, CMARK_ORDERED_LIST)
-      stream_agents_cmark_node_set_list_tight(node, isTight ? 1 : 0)
-      stream_agents_cmark_node_set_list_start(node, Int32(start))
-      items.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .taskList(let isTight, let items):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_LIST) else { return nil }
-      stream_agents_cmark_node_set_list_type(node, CMARK_BULLET_LIST)
-      stream_agents_cmark_node_set_list_tight(node, isTight ? 1 : 0)
-      items.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .codeBlock(let fenceInfo, let content):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_CODE_BLOCK) else { return nil }
-      if let fenceInfo {
-        stream_agents_cmark_node_set_fence_info(node, fenceInfo)
-      }
-      stream_agents_cmark_node_set_literal(node, content)
-      return node
-    case .htmlBlock(let content):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_HTML_BLOCK) else { return nil }
-      stream_agents_cmark_node_set_literal(node, content)
-      return node
-    case .paragraph(let content):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_PARAGRAPH) else { return nil }
-      content.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .heading(let level, let content):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_HEADING) else { return nil }
-      stream_agents_cmark_node_set_heading_level(node, Int32(level))
-      content.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .table(let columnAlignments, let rows):
-      guard let table = stream_agents_cmark_find_syntax_extension("table"),
-        let node = stream_agents_cmark_node_new_with_ext(stream_agents_CMARK_NODE_TABLE, table)
-      else {
-        return nil
-      }
-      stream_agents_cmark_gfm_extensions_set_table_columns(node, UInt16(columnAlignments.count))
-      var alignments = columnAlignments.map { $0.rawValue.asciiValue! }
-      stream_agents_cmark_gfm_extensions_set_table_alignments(node, UInt16(columnAlignments.count), &alignments)
-      rows.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      if let header = stream_agents_cmark_node_first_child(node) {
-        stream_agents_cmark_gfm_extensions_set_table_row_is_header(header, 1)
-      }
-      return node
-    case .thematicBreak:
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_THEMATIC_BREAK) else { return nil }
-      return node
-    }
-  }
-
-  fileprivate static func make(_ item: RawListItem) -> UnsafeNode? {
-    guard let node = stream_agents_cmark_node_new(CMARK_NODE_ITEM) else { return nil }
-    item.children.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-    return node
-  }
-
-  fileprivate static func make(_ item: RawTaskListItem) -> UnsafeNode? {
-    guard let tasklist = stream_agents_cmark_find_syntax_extension("tasklist"),
-      let node = stream_agents_cmark_node_new_with_ext(CMARK_NODE_ITEM, tasklist)
-    else {
-      return nil
-    }
-    stream_agents_cmark_gfm_extensions_set_tasklist_item_checked(node, item.isCompleted)
-    item.children.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-    return node
-  }
-
-  fileprivate static func make(_ tableRow: RawTableRow) -> UnsafeNode? {
-    guard let table = stream_agents_cmark_find_syntax_extension("table"),
-      let node = stream_agents_cmark_node_new_with_ext(stream_agents_CMARK_NODE_TABLE_ROW, table)
-    else {
-      return nil
-    }
-    tableRow.cells.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-    return node
-  }
-
-  fileprivate static func make(_ tableCell: RawTableCell) -> UnsafeNode? {
-    guard let table = stream_agents_cmark_find_syntax_extension("table"),
-      let node = stream_agents_cmark_node_new_with_ext(stream_agents_CMARK_NODE_TABLE_CELL, table)
-    else {
-      return nil
-    }
-    tableCell.content.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-    return node
-  }
-
-  fileprivate static func make(_ inline: InlineNode) -> UnsafeNode? {
-    switch inline {
-    case .text(let content):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_TEXT) else { return nil }
-      stream_agents_cmark_node_set_literal(node, content)
-      return node
-    case .softBreak:
-      return stream_agents_cmark_node_new(CMARK_NODE_SOFTBREAK)
-    case .lineBreak:
-      return stream_agents_cmark_node_new(CMARK_NODE_LINEBREAK)
-    case .code(let content):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_CODE) else { return nil }
-      stream_agents_cmark_node_set_literal(node, content)
-      return node
-    case .html(let content):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_HTML_INLINE) else { return nil }
-      stream_agents_cmark_node_set_literal(node, content)
-      return node
-    case .emphasis(let children):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_EMPH) else { return nil }
-      children.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .strong(let children):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_STRONG) else { return nil }
-      children.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .strikethrough(let children):
-      guard let strikethrough = stream_agents_cmark_find_syntax_extension("strikethrough"),
-        let node = stream_agents_cmark_node_new_with_ext(stream_agents_CMARK_NODE_STRIKETHROUGH, strikethrough)
-      else {
-        return nil
-      }
-      children.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .link(let destination, let children):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_LINK) else { return nil }
-      stream_agents_cmark_node_set_url(node, destination)
-      children.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    case .image(let source, let children):
-      guard let node = stream_agents_cmark_node_new(CMARK_NODE_IMAGE) else { return nil }
-      stream_agents_cmark_node_set_url(node, source)
-      children.compactMap(UnsafeNode.make).forEach { stream_agents_cmark_node_append_child(node, $0) }
-      return node
-    }
   }
 }
 

@@ -1,10 +1,8 @@
 #include <cmark-gfm-extension_api.h>
-#include <html.h>
 #include <inlines.h>
 #include <parser.h>
 #include <references.h>
 #include <string.h>
-#include <render.h>
 
 #include "ext_scanners.h"
 #include "strikethrough.h"
@@ -128,15 +126,6 @@ static int set_table_alignments(cmark_node *node, uint8_t *alignments) {
 
   ((node_table *)node->as.opaque)->alignments = alignments;
   return 1;
-}
-
-static uint8_t get_cell_alignment(cmark_node *node) {
-  if (!node || node->type != stream_agents_CMARK_NODE_TABLE_CELL)
-    return 0;
-
-  const uint8_t *alignments = get_table_alignments(node->parent->parent);
-  int i = node->as.cell_index;
-  return alignments[i];
 }
 
 static int set_cell_index(cmark_node *node, int i) {
@@ -559,271 +548,6 @@ static int contains_inlines(cmark_syntax_extension *extension,
   return node->type == stream_agents_CMARK_NODE_TABLE_CELL;
 }
 
-static void commonmark_render(cmark_syntax_extension *extension,
-                              cmark_renderer *renderer, cmark_node *node,
-                              cmark_event_type ev_type, int options) {
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-
-  if (node->type == stream_agents_CMARK_NODE_TABLE) {
-    renderer->blankline(renderer);
-  } else if (node->type == stream_agents_CMARK_NODE_TABLE_ROW) {
-    if (entering) {
-      renderer->cr(renderer);
-      renderer->out(renderer, node, "|", false, LITERAL);
-    }
-  } else if (node->type == stream_agents_CMARK_NODE_TABLE_CELL) {
-    if (entering) {
-      renderer->out(renderer, node, " ", false, LITERAL);
-    } else {
-      renderer->out(renderer, node, " |", false, LITERAL);
-      if (((node_table_row *)node->parent->as.opaque)->is_header &&
-          !node->next) {
-        int i;
-        uint8_t *alignments = get_table_alignments(node->parent->parent);
-        uint16_t n_cols =
-            ((node_table *)node->parent->parent->as.opaque)->n_columns;
-        renderer->cr(renderer);
-        renderer->out(renderer, node, "|", false, LITERAL);
-        for (i = 0; i < n_cols; i++) {
-          switch (alignments[i]) {
-          case 0:   renderer->out(renderer, node, " --- |", false, LITERAL); break;
-          case 'l': renderer->out(renderer, node, " :-- |", false, LITERAL); break;
-          case 'c': renderer->out(renderer, node, " :-: |", false, LITERAL); break;
-          case 'r': renderer->out(renderer, node, " --: |", false, LITERAL); break;
-          }
-        }
-        renderer->cr(renderer);
-      }
-    }
-  } else {
-    assert(false);
-  }
-}
-
-static void latex_render(cmark_syntax_extension *extension,
-                         cmark_renderer *renderer, cmark_node *node,
-                         cmark_event_type ev_type, int options) {
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-
-  if (node->type == stream_agents_CMARK_NODE_TABLE) {
-    if (entering) {
-      int i;
-      uint16_t n_cols;
-      uint8_t *alignments = get_table_alignments(node);
-
-      renderer->cr(renderer);
-      renderer->out(renderer, node, "\\begin{table}", false, LITERAL);
-      renderer->cr(renderer);
-      renderer->out(renderer, node, "\\begin{tabular}{", false, LITERAL);
-
-      n_cols = ((node_table *)node->as.opaque)->n_columns;
-      for (i = 0; i < n_cols; i++) {
-        switch(alignments[i]) {
-        case 0:
-        case 'l':
-          renderer->out(renderer, node, "l", false, LITERAL);
-          break;
-        case 'c':
-          renderer->out(renderer, node, "c", false, LITERAL);
-          break;
-        case 'r':
-          renderer->out(renderer, node, "r", false, LITERAL);
-          break;
-        }
-      }
-      renderer->out(renderer, node, "}", false, LITERAL);
-      renderer->cr(renderer);
-    } else {
-      renderer->out(renderer, node, "\\end{tabular}", false, LITERAL);
-      renderer->cr(renderer);
-      renderer->out(renderer, node, "\\end{table}", false, LITERAL);
-      renderer->cr(renderer);
-    }
-  } else if (node->type == stream_agents_CMARK_NODE_TABLE_ROW) {
-    if (!entering) {
-      renderer->cr(renderer);
-    }
-  } else if (node->type == stream_agents_CMARK_NODE_TABLE_CELL) {
-    if (!entering) {
-      if (node->next) {
-        renderer->out(renderer, node, " & ", false, LITERAL);
-      } else {
-        renderer->out(renderer, node, " \\\\", false, LITERAL);
-      }
-    }
-  } else {
-    assert(false);
-  }
-}
-
-static const char *xml_attr(cmark_syntax_extension *extension,
-                            cmark_node *node) {
-  if (node->type == stream_agents_CMARK_NODE_TABLE_CELL) {
-    if (stream_agents_cmark_gfm_extensions_get_table_row_is_header(node->parent)) {
-      switch (get_cell_alignment(node)) {
-      case 'l': return " align=\"left\"";
-      case 'c': return " align=\"center\"";
-      case 'r': return " align=\"right\"";
-      }
-    }
-  }
-
-  return NULL;
-}
-
-static void man_render(cmark_syntax_extension *extension,
-                       cmark_renderer *renderer, cmark_node *node,
-                       cmark_event_type ev_type, int options) {
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-
-  if (node->type == stream_agents_CMARK_NODE_TABLE) {
-    if (entering) {
-      int i;
-      uint16_t n_cols;
-      uint8_t *alignments = get_table_alignments(node);
-
-      renderer->cr(renderer);
-      renderer->out(renderer, node, ".TS", false, LITERAL);
-      renderer->cr(renderer);
-      renderer->out(renderer, node, "tab(@);", false, LITERAL);
-      renderer->cr(renderer);
-
-      n_cols = ((node_table *)node->as.opaque)->n_columns;
-
-      for (i = 0; i < n_cols; i++) {
-        switch (alignments[i]) {
-        case 'l':
-          renderer->out(renderer, node, "l", false, LITERAL);
-          break;
-        case 0:
-        case 'c':
-          renderer->out(renderer, node, "c", false, LITERAL);
-          break;
-        case 'r':
-          renderer->out(renderer, node, "r", false, LITERAL);
-          break;
-        }
-      }
-
-      if (n_cols) {
-        renderer->out(renderer, node, ".", false, LITERAL);
-        renderer->cr(renderer);
-      }
-    } else {
-      renderer->out(renderer, node, ".TE", false, LITERAL);
-      renderer->cr(renderer);
-    }
-  } else if (node->type == stream_agents_CMARK_NODE_TABLE_ROW) {
-    if (!entering) {
-      renderer->cr(renderer);
-    }
-  } else if (node->type == stream_agents_CMARK_NODE_TABLE_CELL) {
-    if (!entering && node->next) {
-      renderer->out(renderer, node, "@", false, LITERAL);
-    }
-  } else {
-    assert(false);
-  }
-}
-
-static void html_table_add_align(cmark_strbuf* html, const char* align, int options) {
-  if (options & CMARK_OPT_TABLE_PREFER_STYLE_ATTRIBUTES) {
-    stream_agents_cmark_strbuf_puts(html, " style=\"text-align: ");
-    stream_agents_cmark_strbuf_puts(html, align);
-    stream_agents_cmark_strbuf_puts(html, "\"");
-  } else {
-    stream_agents_cmark_strbuf_puts(html, " align=\"");
-    stream_agents_cmark_strbuf_puts(html, align);
-    stream_agents_cmark_strbuf_puts(html, "\"");
-  }
-}
-
-struct html_table_state {
-  unsigned need_closing_table_body : 1;
-  unsigned in_table_header : 1;
-};
-
-static void html_render(cmark_syntax_extension *extension,
-                        cmark_html_renderer *renderer, cmark_node *node,
-                        cmark_event_type ev_type, int options) {
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-  cmark_strbuf *html = renderer->html;
-
-  // XXX: we just monopolise renderer->opaque.
-  struct html_table_state *table_state =
-      (struct html_table_state *)&renderer->opaque;
-
-  if (node->type == stream_agents_CMARK_NODE_TABLE) {
-    if (entering) {
-      cmark_html_render_cr(html);
-      stream_agents_cmark_strbuf_puts(html, "<table");
-      cmark_html_render_sourcepos(node, html, options);
-      stream_agents_cmark_strbuf_putc(html, '>');
-      table_state->need_closing_table_body = false;
-    } else {
-      if (table_state->need_closing_table_body) {
-        cmark_html_render_cr(html);
-        stream_agents_cmark_strbuf_puts(html, "</tbody>");
-        cmark_html_render_cr(html);
-      }
-      table_state->need_closing_table_body = false;
-      cmark_html_render_cr(html);
-      stream_agents_cmark_strbuf_puts(html, "</table>");
-      cmark_html_render_cr(html);
-    }
-  } else if (node->type == stream_agents_CMARK_NODE_TABLE_ROW) {
-    if (entering) {
-      cmark_html_render_cr(html);
-      if (((node_table_row *)node->as.opaque)->is_header) {
-        table_state->in_table_header = 1;
-        stream_agents_cmark_strbuf_puts(html, "<thead>");
-        cmark_html_render_cr(html);
-      } else if (!table_state->need_closing_table_body) {
-        stream_agents_cmark_strbuf_puts(html, "<tbody>");
-        cmark_html_render_cr(html);
-        table_state->need_closing_table_body = 1;
-      }
-      stream_agents_cmark_strbuf_puts(html, "<tr");
-      cmark_html_render_sourcepos(node, html, options);
-      stream_agents_cmark_strbuf_putc(html, '>');
-    } else {
-      cmark_html_render_cr(html);
-      stream_agents_cmark_strbuf_puts(html, "</tr>");
-      if (((node_table_row *)node->as.opaque)->is_header) {
-        cmark_html_render_cr(html);
-        stream_agents_cmark_strbuf_puts(html, "</thead>");
-        table_state->in_table_header = false;
-      }
-    }
-  } else if (node->type == stream_agents_CMARK_NODE_TABLE_CELL) {
-    if (entering) {
-      cmark_html_render_cr(html);
-      if (table_state->in_table_header) {
-        stream_agents_cmark_strbuf_puts(html, "<th");
-      } else {
-        stream_agents_cmark_strbuf_puts(html, "<td");
-      }
-
-      switch (get_cell_alignment(node)) {
-      case 'l': html_table_add_align(html, "left", options); break;
-      case 'c': html_table_add_align(html, "center", options); break;
-      case 'r': html_table_add_align(html, "right", options); break;
-      }
-
-      cmark_html_render_sourcepos(node, html, options);
-      stream_agents_cmark_strbuf_putc(html, '>');
-    } else {
-      if (table_state->in_table_header) {
-        stream_agents_cmark_strbuf_puts(html, "</th>");
-      } else {
-        stream_agents_cmark_strbuf_puts(html, "</td>");
-      }
-    }
-  } else {
-    assert(false);
-  }
-}
-
 static void opaque_alloc(cmark_syntax_extension *self, cmark_mem *mem, cmark_node *node) {
   if (node->type == stream_agents_CMARK_NODE_TABLE) {
     node->as.opaque = mem->calloc(1, sizeof(node_table));
@@ -842,14 +566,6 @@ static void opaque_free(cmark_syntax_extension *self, cmark_mem *mem, cmark_node
   }
 }
 
-static int escape(cmark_syntax_extension *self, cmark_node *node, int c) {
-  return
-    node->type != stream_agents_CMARK_NODE_TABLE &&
-    node->type != stream_agents_CMARK_NODE_TABLE_ROW &&
-    node->type != stream_agents_CMARK_NODE_TABLE_CELL &&
-    c == '|';
-}
-
 cmark_syntax_extension *stream_agents_create_table_extension(void) {
   cmark_syntax_extension *self = stream_agents_cmark_syntax_extension_new("table");
 
@@ -859,15 +575,8 @@ cmark_syntax_extension *stream_agents_create_table_extension(void) {
   stream_agents_cmark_syntax_extension_set_get_type_string_func(self, get_type_string);
   stream_agents_cmark_syntax_extension_set_can_contain_func(self, can_contain);
   stream_agents_cmark_syntax_extension_set_contains_inlines_func(self, contains_inlines);
-  stream_agents_cmark_syntax_extension_set_commonmark_render_func(self, commonmark_render);
-  stream_agents_cmark_syntax_extension_set_plaintext_render_func(self, commonmark_render);
-  stream_agents_cmark_syntax_extension_set_latex_render_func(self, latex_render);
-  stream_agents_cmark_syntax_extension_set_xml_attr_func(self, xml_attr);
-  stream_agents_cmark_syntax_extension_set_man_render_func(self, man_render);
-  stream_agents_cmark_syntax_extension_set_html_render_func(self, html_render);
   stream_agents_cmark_syntax_extension_set_opaque_alloc_func(self, opaque_alloc);
   stream_agents_cmark_syntax_extension_set_opaque_free_func(self, opaque_free);
-  stream_agents_cmark_syntax_extension_set_commonmark_escape_func(self, escape);
   stream_agents_CMARK_NODE_TABLE = stream_agents_cmark_syntax_extension_add_node(0);
   stream_agents_CMARK_NODE_TABLE_ROW = stream_agents_cmark_syntax_extension_add_node(0);
   stream_agents_CMARK_NODE_TABLE_CELL = stream_agents_cmark_syntax_extension_add_node(0);

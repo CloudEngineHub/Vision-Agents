@@ -18,7 +18,6 @@
 #include "strikethrough.h"
 #include "syntax_extension.h"
 #include "table.h"
-#include "tagfilter.h"
 #include "tasklist.h"
 #include "utf8.h"
 

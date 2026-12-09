@@ -1,6 +1,5 @@
 #include "strikethrough.h"
 #include <parser.h>
-#include <render.h>
 
 cmark_node_type stream_agents_CMARK_NODE_STRIKETHROUGH;
 
@@ -93,65 +92,12 @@ static int can_contain(cmark_syntax_extension *extension, cmark_node *node,
   return CMARK_NODE_TYPE_INLINE_P(child_type);
 }
 
-static void commonmark_render(cmark_syntax_extension *extension,
-                              cmark_renderer *renderer, cmark_node *node,
-                              cmark_event_type ev_type, int options) {
-  renderer->out(renderer, node, "~~", false, LITERAL);
-}
-
-static void latex_render(cmark_syntax_extension *extension,
-                         cmark_renderer *renderer, cmark_node *node,
-                         cmark_event_type ev_type, int options) {
-  // requires \usepackage{ulem}
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-  if (entering) {
-    renderer->out(renderer, node, "\\sout{", false, LITERAL);
-  } else {
-    renderer->out(renderer, node, "}", false, LITERAL);
-  }
-}
-
-static void man_render(cmark_syntax_extension *extension,
-                       cmark_renderer *renderer, cmark_node *node,
-                       cmark_event_type ev_type, int options) {
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-  if (entering) {
-    renderer->cr(renderer);
-    renderer->out(renderer, node, ".ST \"", false, LITERAL);
-  } else {
-    renderer->out(renderer, node, "\"", false, LITERAL);
-    renderer->cr(renderer);
-  }
-}
-
-static void html_render(cmark_syntax_extension *extension,
-                        cmark_html_renderer *renderer, cmark_node *node,
-                        cmark_event_type ev_type, int options) {
-  bool entering = (ev_type == CMARK_EVENT_ENTER);
-  if (entering) {
-    stream_agents_cmark_strbuf_puts(renderer->html, "<del>");
-  } else {
-    stream_agents_cmark_strbuf_puts(renderer->html, "</del>");
-  }
-}
-
-static void plaintext_render(cmark_syntax_extension *extension,
-                             cmark_renderer *renderer, cmark_node *node,
-                             cmark_event_type ev_type, int options) {
-  renderer->out(renderer, node, "~", false, LITERAL);
-}
-
 cmark_syntax_extension *stream_agents_create_strikethrough_extension(void) {
   cmark_syntax_extension *ext = stream_agents_cmark_syntax_extension_new("strikethrough");
   cmark_llist *special_chars = NULL;
 
   stream_agents_cmark_syntax_extension_set_get_type_string_func(ext, get_type_string);
   stream_agents_cmark_syntax_extension_set_can_contain_func(ext, can_contain);
-  stream_agents_cmark_syntax_extension_set_commonmark_render_func(ext, commonmark_render);
-  stream_agents_cmark_syntax_extension_set_latex_render_func(ext, latex_render);
-  stream_agents_cmark_syntax_extension_set_man_render_func(ext, man_render);
-  stream_agents_cmark_syntax_extension_set_html_render_func(ext, html_render);
-  stream_agents_cmark_syntax_extension_set_plaintext_render_func(ext, plaintext_render);
   stream_agents_CMARK_NODE_STRIKETHROUGH = stream_agents_cmark_syntax_extension_add_node(1);
 
   stream_agents_cmark_syntax_extension_set_match_inline_func(ext, match);

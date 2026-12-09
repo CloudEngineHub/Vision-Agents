@@ -17,18 +17,7 @@ extern "C" {
 
 /** # DESCRIPTION
  *
- * ## Simple Interface
- */
-
-/** Convert 'text' (assumed to be a UTF-8 encoded string with length
- * 'len') from CommonMark Markdown to HTML, returning a null-terminated,
- * UTF-8-encoded string. It is the caller's responsibility
- * to free the returned buffer.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_markdown_to_html(const char *text, size_t len, int options);
-
-/** ## Node Structure
+ * ## Node Structure
  */
 
 #define CMARK_NODE_TYPE_PRESENT (0x8000)
@@ -608,83 +597,6 @@ cmark_node *stream_agents_cmark_parse_document(const char *buffer, size_t len, i
  */
 CMARK_GFM_EXPORT
 cmark_node *stream_agents_cmark_parse_file(FILE *f, int options);
-
-/**
- * ## Rendering
- */
-
-/** Render a 'node' tree as XML.  It is the caller's responsibility
- * to free the returned buffer.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_xml(cmark_node *root, int options);
-
-/** As for 'stream_agents_cmark_render_xml', but specifying the allocator to use for
- * the resulting string.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_xml_with_mem(cmark_node *root, int options, cmark_mem *mem);
-
-/** Render a 'node' tree as an HTML fragment.  It is up to the user
- * to add an appropriate header and footer. It is the caller's
- * responsibility to free the returned buffer.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_html(cmark_node *root, int options, cmark_llist *extensions);
-
-/** As for 'stream_agents_cmark_render_html', but specifying the allocator to use for
- * the resulting string.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_html_with_mem(cmark_node *root, int options, cmark_llist *extensions, cmark_mem *mem);
-
-/** Render a 'node' tree as a groff man page, without the header.
- * It is the caller's responsibility to free the returned buffer.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_man(cmark_node *root, int options, int width);
-
-/** As for 'stream_agents_cmark_render_man', but specifying the allocator to use for
- * the resulting string.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_man_with_mem(cmark_node *root, int options, int width, cmark_mem *mem);
-
-/** Render a 'node' tree as a commonmark document.
- * It is the caller's responsibility to free the returned buffer.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_commonmark(cmark_node *root, int options, int width);
-
-/** As for 'stream_agents_cmark_render_commonmark', but specifying the allocator to use for
- * the resulting string.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_commonmark_with_mem(cmark_node *root, int options, int width, cmark_mem *mem);
-
-/** Render a 'node' tree as a plain text document.
- * It is the caller's responsibility to free the returned buffer.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_plaintext(cmark_node *root, int options, int width);
-
-/** As for 'stream_agents_cmark_render_plaintext', but specifying the allocator to use for
- * the resulting string.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_plaintext_with_mem(cmark_node *root, int options, int width, cmark_mem *mem);
-
-/** Render a 'node' tree as a LaTeX document.
- * It is the caller's responsibility to free the returned buffer.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_latex(cmark_node *root, int options, int width);
-
-/** As for 'stream_agents_cmark_render_latex', but specifying the allocator to use for
- * the resulting string.
- */
-CMARK_GFM_EXPORT
-char *stream_agents_cmark_render_latex_with_mem(cmark_node *root, int options, int width, cmark_mem *mem);
 
 /**
  * ## Options

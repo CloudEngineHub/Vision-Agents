@@ -22,8 +22,11 @@ public extension EnvironmentValues {
     }
 }
 
-/// Renders tool call status rows with live ticking elapsed timers for running calls, frozen final
-/// durations once finished, and a retry action when a connector sign-in expired or failed.
+/// Renders tool call status rows, each a raised card, with live ticking elapsed timers for running
+/// calls, frozen final durations once finished, "Waiting for you" for a call that waits for the
+/// person, with the seconds left when its `ToolCall.deadline` is known, and Try again in place of
+/// the duration when a connector sign-in expired or failed, or when a call failed and `onTryAgain`
+/// is given.
 ///
 /// Visibility follows `showToolCalls` (defaulting to `@Environment(\.showToolCalls)`).
 @available(iOS 15.0, macOS 12.0, *)
@@ -31,8 +34,11 @@ public struct ToolCallsPanel: View {
     public let toolCalls: [ToolCall]
     public let showToolCalls: Bool?
     public let containerColor: Color?
+    /// The outline of each row, or nil for none.
     public let borderColor: Color?
     public let onRetryAuthorization: (@MainActor (ToolCall) -> Void)?
+    /// Asks the person's last question again, offered on a call that failed. Nil offers nothing.
+    public let onTryAgain: (@MainActor () -> Void)?
 
     @Environment(\.showToolCalls) private var envShowToolCalls
     @Injected(\.aiAppearance.tokens.colors) private var tokenColors
@@ -43,28 +49,30 @@ public struct ToolCallsPanel: View {
         showToolCalls: Bool? = nil,
         containerColor: Color? = nil,
         borderColor: Color? = nil,
-        onRetryAuthorization: (@MainActor (ToolCall) -> Void)? = nil
+        onRetryAuthorization: (@MainActor (ToolCall) -> Void)? = nil,
+        onTryAgain: (@MainActor () -> Void)? = nil
     ) {
         self.toolCalls = toolCalls
         self.showToolCalls = showToolCalls
         self.containerColor = containerColor
         self.borderColor = borderColor
         self.onRetryAuthorization = onRetryAuthorization
+        self.onTryAgain = onTryAgain
     }
 
     public var body: some View {
         let visible = showToolCalls ?? envShowToolCalls
         if visible, !toolCalls.isEmpty {
-            let bg = containerColor ?? Color(tokenColors.backgroundCoreSurfaceSubtle)
-            let border = borderColor ?? Color(tokenColors.borderCoreDefault)
+            let bg = containerColor ?? Color(tokenColors.backgroundCoreElevation1)
             VStack(alignment: .leading, spacing: layout.spacingXs) {
                 ForEach(toolCalls) { call in
                     ToolCallStatusRow(
                         call: call,
                         containerColor: bg,
-                        borderColor: border,
+                        borderColor: borderColor,
                         cornerRadius: layout.radiusLg,
-                        onRetryAuthorization: onRetryAuthorization
+                        onRetryAuthorization: onRetryAuthorization,
+                        onTryAgain: onTryAgain
                     )
                 }
             }
@@ -76,9 +84,10 @@ public struct ToolCallsPanel: View {
 private struct ToolCallStatusRow: View {
     let call: ToolCall
     let containerColor: Color
-    let borderColor: Color
+    let borderColor: Color?
     let cornerRadius: CGFloat
     let onRetryAuthorization: (@MainActor (ToolCall) -> Void)?
+    let onTryAgain: (@MainActor () -> Void)?
 
     @Injected(\.aiAppearance.colors) private var colors
     @Injected(\.aiAppearance.fonts) private var fonts
@@ -94,45 +103,61 @@ private struct ToolCallStatusRow: View {
                 Text(call.title)
                     .font(tokenFonts.footnote.weight(.medium))
                     .foregroundStyle(Color(colors.toolCallTitle))
-                    .lineLimit(1)
-                if let detail = resolvedDetail {
-                    Text(detail)
-                        .font(fonts.toolCallDetail)
-                        .foregroundStyle(detailColor)
-                        .lineLimit(2)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if call.deadline != nil {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        statusLine(at: context.date)
+                    }
+                } else {
+                    statusLine(at: Date())
                 }
             }
             Spacer(minLength: layout.spacingXs)
-            if call.authorization?.canRetry == true, let onRetryAuthorization {
-                Button("Try again") {
-                    onRetryAuthorization(call)
-                }
-                .font(fonts.toolCallDetail.weight(.semibold))
-                .foregroundStyle(Color(colors.toolCallAccent))
+            // Try again takes the place of the time the call took, so the title keeps its room, and
+            // a call waiting for the person shows no time counting up, as if the agent still worked.
+            if let retry {
+                Button(L10n.ToolCall.tryAgain, action: retry)
+                    .font(fonts.toolCallDetail.weight(.semibold))
+                    .foregroundStyle(Color(colors.toolCallAccent))
+            } else if !call.status.requiresUserAction {
+                ToolCallElapsedLabel(
+                    call: call,
+                    font: fonts.toolCallDetail.monospacedDigit(),
+                    color: Color(colors.toolCallDetail)
+                )
             }
-            ToolCallElapsedLabel(
-                call: call,
-                font: fonts.toolCallDetail.monospacedDigit(),
-                color: Color(colors.toolCallDetail)
-            )
         }
         .padding(.horizontal, layout.spacingSm)
         .padding(.vertical, layout.spacingXs)
         .background(containerColor, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: 1)
-        )
+        .overlay {
+            if let borderColor {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 1)
+            }
+        }
+        .elevation(light: layout.lightElevation1, dark: layout.darkElevation1)
     }
 
-    private var resolvedDetail: String? {
-        switch call.status {
-        case .awaitingApproval: call.detail ?? "Waiting for approval"
-        case .awaitingAuthorization: call.detail ?? "Sign-in required"
-        case .failed: call.detail ?? "Failed"
-        case .cancelled: call.detail ?? "Cancelled"
-        default: call.detail
+    @ViewBuilder private func statusLine(at now: Date) -> some View {
+        if let line = call.statusLine(at: now) {
+            Text(line)
+                .font(fonts.toolCallDetail.monospacedDigit())
+                .foregroundStyle(detailColor)
+                .lineLimit(2)
         }
+    }
+
+    // What Try again does on the row: a sign-in that expired or failed signs in again, and a call
+    // that failed asks the question again. Nil offers nothing.
+    private var retry: (@MainActor () -> Void)? {
+        if call.authorization?.canRetry == true {
+            guard let onRetryAuthorization else { return nil }
+            let call = call
+            return { onRetryAuthorization(call) }
+        }
+        return call.status == .failed ? onTryAgain : nil
     }
 
     private var detailColor: Color {

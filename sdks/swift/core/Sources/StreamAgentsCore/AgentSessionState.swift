@@ -527,7 +527,7 @@ private final class LiveChat: Driver {
         // Published from the main actor, which is where the session changes. Each comes before
         // the session holds it, so the value handed over is what is read.
         session.$conversation
-            .sink { [weak self] conversation in MainActor.assumeIsolated { self?.changed(conversation) } }
+            .sink { [weak self] conversation in MainActor.assumeIsolated { self?.changed(conversation, in: session) } }
             .store(in: &following)
         session.$failure
             .sink { [weak self] failure in
@@ -555,15 +555,25 @@ private final class LiveChat: Driver {
 
     private func received(_ messages: [AgentMessage], hasOlderMessages: Bool, in session: AgentSession) {
         let userID = session.backend.user?.id ?? ""
-        chat.received(messages.map { AIMessage($0, userID: userID, agentID: session.session.agentID, startedAt: began) })
+        let onCall = session.isOnCall
+        chat.received(
+            messages.map {
+                AIMessage(
+                    $0, userID: userID, agentID: session.session.agentID, startedAt: began,
+                    timeout: { session.toolTimeout(for: $0, onCall: onCall) })
+            })
         if state?.hasOlderMessages != hasOlderMessages {
             state?.hasOlderMessages = hasOlderMessages
         }
     }
 
-    private func changed(_ conversation: Conversation) {
+    private func changed(_ conversation: Conversation, in session: AgentSession) {
         chat.changed(conversation.state)
-        let calls = ToolCall.latestAnswer(in: conversation, startedAt: &startedAt)
+        let calls = ToolCall.latestAnswer(in: conversation, startedAt: &startedAt).map { call in
+            var call = call
+            call.timeout = session.toolTimeout(for: call.name, onCall: conversation.isOnCall)
+            return call
+        }
         if state?.activeToolCalls != calls {
             state?.activeToolCalls = calls
         }

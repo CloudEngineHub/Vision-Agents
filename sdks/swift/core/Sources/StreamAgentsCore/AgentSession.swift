@@ -56,6 +56,9 @@ public final class AgentSession: ObservableObject {
     private let socket: SessionSocket
     /// The tools whose calls are answered here, by name.
     private(set) var tools: [String: AgentTool]
+    /// How long the router waits for a call of one of `tools` that names no timeout of its own:
+    /// the `SessionOptions.toolTimeout` this device opened the session with, or nil.
+    private let toolTimeout: TimeInterval?
     /// The tools whose adding or removal was never answered, so the router may or may not offer
     /// them.
     private var unsettledTools: Set<String> = []
@@ -141,11 +144,12 @@ public final class AgentSession: ObservableObject {
         case closed
     }
 
-    init(backend: Backend, session: Session, tools: [AgentTool], watched: Bool = true) {
+    init(backend: Backend, session: Session, tools: [AgentTool], toolTimeout: TimeInterval? = nil, watched: Bool = true) {
         self.session = session
         self.backend = backend
         lifecycle = watched ? .waiting(nil) : .unwatched
         self.tools = Dictionary(tools.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        self.toolTimeout = toolTimeout
         socket = SessionSocket(
             url: backend.socketURL(
                 path: "/v1/agents/sessions/\(session.id)/events",
@@ -651,6 +655,17 @@ public final class AgentSession: ObservableObject {
         }
         tools[name] = nil
         unsettledTools.remove(name)
+    }
+
+    /// How long the router waits for a call of tool `name` before it fails it, when this device
+    /// knows: the tool's own `AgentTool.timeout`, or else the session's `toolTimeout`. Nil for a
+    /// tool that is not answered here, whose timeout is the router's to know, and `onCall`, where
+    /// the router asks out loud first and the timeout starts only once the person said yes.
+    func toolTimeout(for name: String, onCall: Bool) -> TimeInterval? {
+        guard !onCall, let tool = tools[name] else { return nil }
+        if let own = tool.timeout, own > 0 { return own }
+        guard let toolTimeout, toolTimeout > 0 else { return nil }
+        return toolTimeout
     }
 
     /// Answers a call waiting in `approvals`.

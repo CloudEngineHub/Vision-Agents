@@ -1,6 +1,6 @@
 import Foundation
 import StreamAgentsCore
-import StreamAgentsUI
+@testable import StreamAgentsUI
 import StreamAgentsVoice
 import StreamCoreUI
 import SwiftUI
@@ -40,6 +40,35 @@ import Testing
         #expect(
             ToolCall.shown(calls, saying: "Sunny", keepingFailures: true).map(\.id) == ["tc-2", "tc-3", "tc-4", "tc-5"],
             "a reply keeps what failed in its history")
+    }
+
+    /// A call's row says it waits for the person, rather than a time counting up as if the agent
+    /// still worked, with the seconds left only when the limit is known, and a failure in plain
+    /// words, whatever error the agent was given. A sign-in that can be tried again says why.
+    @Test func aToolCallsRowSaysItWaitsForThePersonAndAFailureInPlainWords() {
+        let start = Date(timeIntervalSince1970: 10)
+        var waiting = ToolCall(
+            id: "tc-1", name: "get_location", status: .awaitingApproval, detail: "Checking where you are", startedAt: start)
+        #expect(waiting.statusLine(at: start.addingTimeInterval(4)) == "Waiting for you")
+        waiting.timeout = 30
+        #expect(waiting.statusLine(at: start.addingTimeInterval(5)) == "Waiting for you · 25s left")
+        #expect(waiting.statusLine(at: start.addingTimeInterval(31)) == "Waiting for you")
+
+        for error in [
+            "the tool failed", "session: get_location did not answer within 30s: context deadline exceeded",
+            "Location access was denied",
+        ] {
+            let failed = ToolCall(id: "tc-2", name: "get_location", status: .failed, detail: error, duration: 19.3)
+            #expect(failed.statusLine(at: start) == "Didn't complete", "not \"\(error)\"")
+        }
+        #expect(ToolCall(id: "tc-3", name: "get_location", status: .failed).statusLine(at: start) == "Didn't complete")
+
+        let signIn = ToolCall(
+            id: "tc-4", name: "github_auth", status: .failed, detail: "The sign-in expired",
+            authorization: ToolAuthorization(id: "tc-4", title: "Connect GitHub", canRetry: true))
+        #expect(signIn.statusLine(at: start) == "The sign-in expired")
+        let declined = ToolCall(id: "tc-5", name: "send_email", status: .cancelled, detail: "Not confirmed in time")
+        #expect(declined.statusLine(at: start) == "Not confirmed in time")
     }
 
     @Test func voiceVisualHasExtensibleClassPresets() {

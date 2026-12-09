@@ -33,6 +33,9 @@
 "tool_call.status.awaiting_authorization" = "Waiting for you to sign in";
 "tool_call.status.failed" = "Didn't complete";
 "tool_call.status.cancelled" = "Cancelled";
+"tool_call.status.waiting_for_you" = "Waiting for you";
+"tool_call.status.seconds_left" = "%1$@ · %2$lds left";
+"tool_call.button.try_again" = "Try again";
 "ai_part.unsupported" = "A step this app version can't show";
 "tool_approval.error.not_sent" = "Your answer couldn't be sent. Try again.";
 "tool_authorization.button.connect" = "Connect";

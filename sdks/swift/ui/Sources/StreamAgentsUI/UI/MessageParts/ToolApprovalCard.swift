@@ -66,7 +66,7 @@ public struct ToolApprovalCard: View {
         .padding(layout.spacingSm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(colors.toolApprovalBackground), in: RoundedRectangle(cornerRadius: layout.radiusLg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: layout.radiusLg, style: .continuous).strokeBorder(Color(colors.toolApprovalBorder)))
+        .elevation(light: layout.lightElevation1, dark: layout.darkElevation1)
         .accessibilityElement(children: .contain)
     }
 

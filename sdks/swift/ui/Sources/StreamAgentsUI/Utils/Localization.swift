@@ -146,20 +146,32 @@ enum L10n {
     }
     
     enum ToolCall {
-        static var awaitingApproval: String {
-            localized("tool_call.status.awaiting_approval", comment: "A tool call waiting for a person to allow or decline it.")
-        }
-        
         static var awaitingAuthorization: String {
             localized("tool_call.status.awaiting_authorization", comment: "A tool call waiting for a person to sign in at a provider it needs.")
         }
         
+        static var waitingForYou: String {
+            localized("tool_call.status.waiting_for_you", comment: "A tool call waiting for the person to allow or decline it.")
+        }
+        
+        static func secondsLeft(_ waiting: String, _ seconds: Int) -> String {
+            String(
+                format: localized("tool_call.status.seconds_left", comment: "A tool call waiting for the person, and how long it waits. The arguments are what it waits for, such as Waiting for you, and the whole seconds left, such as 25."),
+                waiting,
+                seconds
+            )
+        }
+        
         static var failed: String {
-            localized("tool_call.status.failed", comment: "A tool call that failed, when the agent gave no reason.")
+            localized("tool_call.status.failed", comment: "A tool call that failed.")
         }
         
         static var cancelled: String {
             localized("tool_call.status.cancelled", comment: "A tool call that was cancelled.")
+        }
+        
+        static var tryAgain: String {
+            localized("tool_call.button.try_again", comment: "Button on a failed tool call, or a sign-in that did not go through, that tries again.")
         }
         
         static var unsupported: String {

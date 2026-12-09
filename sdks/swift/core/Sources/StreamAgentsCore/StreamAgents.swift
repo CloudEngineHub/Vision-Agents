@@ -249,7 +249,8 @@ public struct StreamAgents: Sendable {
                 backend: backend, session: try await createSession(options), tools: [], watched: false)
         }
         let session = await AgentSession(
-            backend: backend, session: try await createSession(options), tools: options.tools)
+            backend: backend, session: try await createSession(options), tools: options.tools,
+            toolTimeout: options.toolTimeout)
         guard start else { return session }
         await session.start()
         if Task.isCancelled {

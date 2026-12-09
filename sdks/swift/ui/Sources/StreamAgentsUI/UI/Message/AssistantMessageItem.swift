@@ -67,7 +67,8 @@ public struct AssistantMessageItem<Factory: AgentSessionComponentFactory>: View 
                     showToolCalls: true,
                     onRetryAuthorization: { call in
                         options.onRetryAuthorization(call)
-                    }
+                    },
+                    onTryAgain: options.onTryAgain
                 )
             }
 

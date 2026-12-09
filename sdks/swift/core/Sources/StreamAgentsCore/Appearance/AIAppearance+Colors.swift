@@ -96,7 +96,8 @@ extension AIAppearance {
         public lazy var toolApprovalTitle: UIColor = colors.textPrimary
         /// The agent's reason and what allowing the call shares.
         public lazy var toolApprovalMessage: UIColor = colors.textSecondary
-        public lazy var toolApprovalBackground: UIColor = colors.backgroundCoreSurfaceCard
+        /// The card the question is on, raised over the conversation.
+        public lazy var toolApprovalBackground: UIColor = colors.backgroundCoreElevation1
         public lazy var toolApprovalBorder: UIColor = colors.borderCoreDefault
         /// The tint of the buttons that allow or decline the call.
         public lazy var toolApprovalAccent: UIColor = colors.accentPrimary
@@ -105,9 +106,10 @@ extension AIAppearance {
 
         // MARK: - Conversation
 
-        /// The bubble of a message the person sent.
-        public lazy var userMessageBackground: UIColor = colors.backgroundCoreSurfaceDefault
-        public lazy var userMessageText: UIColor = colors.textPrimary
+        /// The bubble of a message the person sent, the brand's tint, as Stream Chat's own
+        /// messages are.
+        public lazy var userMessageBackground: UIColor = colors.palette.brand100
+        public lazy var userMessageText: UIColor = colors.palette.brand900
         /// The answer of a reply.
         public lazy var assistantMessageText: UIColor = colors.textPrimary
         /// The links in a reply.

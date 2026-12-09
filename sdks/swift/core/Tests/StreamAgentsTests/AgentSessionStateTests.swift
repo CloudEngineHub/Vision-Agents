@@ -227,6 +227,55 @@ import StreamAgentsVoice
         #expect(call.elapsed(at: start.addingTimeInterval(99)) == 2.84)
     }
 
+    /// A call waiting for the person counts down to when the router stops waiting, a second at a
+    /// time rounded up, and only while it waits with a limit the app set.
+    @Test func aWaitingCallCountsDownOnlyWhileItWaitsWithALimitTheAppSet() throws {
+        let start = Date(timeIntervalSince1970: 10)
+        var call = ToolCall(id: "tc-1", name: "get_location", status: .awaitingApproval, startedAt: start, timeout: 30)
+        let deadline = try #require(call.deadline)
+
+        #expect(deadline.secondsLeft(at: start) == 30)
+        #expect(deadline.secondsLeft(at: start.addingTimeInterval(4.2)) == 26)
+        #expect(deadline.secondsLeft(at: start.addingTimeInterval(5)) == 25)
+        #expect(deadline.secondsLeft(at: start.addingTimeInterval(29.9)) == 1, "the last second shows as one")
+        #expect(deadline.secondsLeft(at: start.addingTimeInterval(30)) == nil)
+        #expect(deadline.secondsLeft(at: start.addingTimeInterval(45)) == nil, "never a negative time")
+
+        call.status = .running
+        #expect(call.deadline == nil, "a call the device runs is not waiting for the person")
+        call.status = .awaitingApproval
+        call.timeout = nil
+        #expect(call.deadline == nil, "with no limit the app set, the router's own is unknown here")
+        call.timeout = 0
+        #expect(call.deadline == nil)
+
+        call.timeout = .infinity
+        #expect(call.deadline?.secondsLeft(at: start) == nil, "an infinite limit has no countdown")
+        call.timeout = .greatestFiniteMagnitude
+        #expect(call.deadline?.secondsLeft(at: start) == nil, "nor one longer than the router can be sent")
+        call.timeout = 30
+        call.startedAt = nil
+        #expect(call.deadline == nil)
+    }
+
+    /// A reply's call carries how long the router waits for its tool, as the session knows it.
+    @Test func aRepliesCallCarriesItsToolsTimeout() {
+        let asking = Data(
+            #"{"type":"ai_tool_call","v":1,"id":"c1","status":"awaiting_approval","name":"get_location","approval":{"title":"Share your location?"}}"#
+                .utf8)
+        let searching = Data(#"{"type":"ai_tool_call","v":1,"id":"c2","status":"running","name":"web_search"}"#.utf8)
+
+        let calls = AIMessage(
+            Self.reply(text: "", steps: [("ai_tool_call", asking), ("ai_tool_call", searching)]), userID: "jlahey",
+            agentID: "agent-7", timeout: { $0 == "get_location" ? 45 : nil }
+        ).parts.compactMap { part -> ToolCall? in
+            guard case .tool(let call) = part else { return nil }
+            return call
+        }
+
+        #expect(calls.map(\.timeout) == [45, nil])
+    }
+
     @Test func aCallTheSocketReportsIsTitledByWhatItIsDoing() {
         let state = ToolCallState(
             id: "call-1", tool: "get_weather", turnID: "turn-1", status: .inProgress, progress: "Fetching Amsterdam forecast",

@@ -252,11 +252,15 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
     public var duration: TimeInterval?
     public var approval: ToolApproval?
     public var authorization: ToolAuthorization?
+    /// How long the router waits for the call, from when it began, before it fails it, when the
+    /// app set it: the tool's `AgentTool.timeout` or the session's `SessionOptions.toolTimeout`.
+    /// Nil when this device does not know it.
+    public var timeout: TimeInterval?
 
     public init(
         id: String, name: String, title: String? = nil, status: ToolCallStatus = .running, detail: String? = nil,
         startedAt: Date? = nil, duration: TimeInterval? = nil, approval: ToolApproval? = nil,
-        authorization: ToolAuthorization? = nil
+        authorization: ToolAuthorization? = nil, timeout: TimeInterval? = nil
     ) {
         self.id = id
         self.name = name
@@ -267,6 +271,7 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         self.duration = duration
         self.approval = approval
         self.authorization = authorization
+        self.timeout = timeout
     }
 
     /// Whether the call is still under way, so its timer goes on.
@@ -278,6 +283,13 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         if !isRunning, let duration { return max(0, duration) }
         if let startedAt { return max(now.timeIntervalSince(startedAt), duration ?? 0) }
         return max(0, duration ?? 0)
+    }
+
+    /// When the router stops waiting for the person, for a call that waits for them and whose
+    /// `timeout` and start this device knows, or nil.
+    public var deadline: ToolCallDeadline? {
+        guard status.requiresUserAction, let startedAt, let timeout, timeout > 0 else { return nil }
+        return ToolCallDeadline(startedAt: startedAt, timeout: timeout)
     }
 
     /// A tool's name in words: `get_live_weather` is "Get live weather", `searchDocs` "Search docs".
@@ -295,6 +307,28 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         guard let first = words.first else { return "Running tool" }
         return first.uppercased() + words.dropFirst()
     }
+}
+
+/// When the router stops waiting for a tool call, for a countdown such as "25s left".
+public struct ToolCallDeadline: Sendable, Hashable {
+    /// When the router fails the call unless it was answered.
+    public var date: Date
+
+    /// The deadline of a call that began at `startedAt` and may take `timeout` seconds.
+    public init(startedAt: Date, timeout: TimeInterval) {
+        date = startedAt.addingTimeInterval(timeout)
+    }
+
+    /// The whole seconds left at `now`, rounded up so the last second shows as 1, or nil once
+    /// none are left. Also nil while more is left than the longest timeout the router can be
+    /// sent, such as with an infinite one: there is no countdown to show.
+    public func secondsLeft(at now: Date = Date()) -> Int? {
+        let left = date.timeIntervalSince(now)
+        return left > 0 && left <= Self.longest ? Int(left.rounded(.up)) : nil
+    }
+
+    // The longest timeout the router can be sent, in whole milliseconds as an Int32.
+    private static let longest = TimeInterval(Int32.max) / 1000
 }
 
 /// One part of an `AIMessage`, in the order the reply has them: its rounds of thinking and tool
@@ -442,12 +476,13 @@ extension AIMessage {
     /// `message` as the state shows it: each of its steps a part, then its text, its UI and the
     /// sources it cites. A call asks the person `userID` to allow it or to sign in only where
     /// `AgentMessage.asks` says it is theirs to answer. `startedAt` says when a call began, as
-    /// this device saw it.
+    /// this device saw it, and `timeout` how long the router waits for a call of a tool.
     init(
         _ message: AgentMessage,
         userID: String,
         agentID: String,
-        startedAt: (_ id: String, _ status: ToolCallStatus, _ duration: TimeInterval?) -> Date? = { _, _, _ in nil }
+        startedAt: (_ id: String, _ status: ToolCallStatus, _ duration: TimeInterval?) -> Date? = { _, _, _ in nil },
+        timeout: (_ tool: String) -> TimeInterval? = { _ in nil }
     ) {
         var parts: [MessagePart] = []
         for part in message.parts {
@@ -461,7 +496,10 @@ extension AIMessage {
                             duration: round.durationMS.map { TimeInterval($0) / 1000 })))
             case .toolCall(let call):
                 parts.append(
-                    .tool(ToolCall(call, asksPerson: message.asks(userID, about: call, agentID: agentID), startedAt: startedAt)))
+                    .tool(
+                        ToolCall(
+                            call, asksPerson: message.asks(userID, about: call, agentID: agentID), startedAt: startedAt,
+                            timeout: timeout(call.name))))
             }
         }
         if !message.text.isEmpty {
@@ -480,10 +518,11 @@ extension AIMessage {
 extension ToolCall {
     /// A call as its step on a reply shows it. Its question and its sign-in show only when
     /// `asksPerson`: a card for somebody else, or on a message the agent did not write, offers
-    /// nothing to answer.
+    /// nothing to answer. `timeout` is how long the router waits for it, when this device knows.
     init(
         _ call: ReplyStep.Tool, asksPerson: Bool,
-        startedAt: (_ id: String, _ status: ToolCallStatus, _ duration: TimeInterval?) -> Date?
+        startedAt: (_ id: String, _ status: ToolCallStatus, _ duration: TimeInterval?) -> Date?,
+        timeout: TimeInterval?
     ) {
         // A client tool waiting for its device to run it is, for the person, running.
         let status = call.status == "awaiting_client" ? .running : ToolCallStatus(rawValue: call.status)
@@ -521,7 +560,7 @@ extension ToolCall {
         self.init(
             id: call.id, name: call.name, title: title, status: status, detail: summary == title ? nil : summary,
             startedAt: startedAt(call.id, status, duration), duration: duration, approval: approval,
-            authorization: authorization)
+            authorization: authorization, timeout: timeout)
     }
 
     /// A call as the session's socket last reported it, while the agent works on an answer.

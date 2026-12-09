@@ -45,7 +45,8 @@ struct MessageListRow<Factory: AgentSessionComponentFactory, Generated: View>: V
                             isGenerating: message.isGenerating,
                             parts: message.steps + message.sources.map(MessagePart.source),
                             attachments: message.attachments,
-                            state: state
+                            state: state,
+                            onTryAgain: askAgain
                         )
                     )
                     if let generated {
@@ -84,15 +85,23 @@ struct MessageListRow<Factory: AgentSessionComponentFactory, Generated: View>: V
         return !message.isGenerating && hasAnswer && isWriting != true
     }
 
+    // Asks the latest reply's question again, which the agent answers after it: the router writes
+    // no reply in place of another. Nil for an earlier reply, or while the agent is busy.
+    private var askAgain: (@MainActor @Sendable () -> Void)? {
+        guard entry.isLatestReply, !state.status.isBusy,
+            let question = state.messages.last(where: { $0.role == .user })
+        else { return nil }
+        let state = state
+        return { state.createResponse(question.text) }
+    }
+
     // What the person can do with a finished reply: rate it, and ask the latest one's question
-    // again, which the agent answers after it: the router writes no reply in place of another.
+    // again.
     private func replyActions(for reply: AIMessage) -> AIReplyActions? {
         guard !actions.isEmpty else { return nil }
         var onRegenerate: (@MainActor () -> Void)?
-        if actions.contains(.regenerate), entry.isLatestReply, !state.status.isBusy,
-            let question = state.messages.last(where: { $0.role == .user })
-        {
-            onRegenerate = { state.createResponse(question.text) }
+        if actions.contains(.regenerate) {
+            onRegenerate = askAgain
         }
         var onRate: (@MainActor (AIMessageRating?) -> Void)?
         if actions.contains(.rate) {

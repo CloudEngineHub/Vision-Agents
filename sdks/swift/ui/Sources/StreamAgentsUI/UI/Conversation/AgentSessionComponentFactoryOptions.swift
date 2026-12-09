@@ -136,6 +136,9 @@ public final class AssistantMessageOptions {
     public let onConnectTool: @MainActor @Sendable (_ toolCallID: String, _ url: URL) -> Void
     public let onDeclineAuthorization: @MainActor @Sendable (_ toolCallID: String) -> Void
     public let onRetryAuthorization: @MainActor @Sendable (_ call: ToolCall) -> Void
+    /// Asks the person's last question again, which a call of the reply that failed offers. Nil
+    /// offers nothing, as on a reply before the latest one.
+    public let onTryAgain: (@MainActor @Sendable () -> Void)?
 
     public init(
         message: AIMessage,
@@ -147,7 +150,8 @@ public final class AssistantMessageOptions {
         onDecideTool: (@MainActor @Sendable (_ toolCallID: String, _ allowed: Bool) -> Void)? = nil,
         onConnectTool: (@MainActor @Sendable (_ toolCallID: String, _ url: URL) -> Void)? = nil,
         onDeclineAuthorization: (@MainActor @Sendable (_ toolCallID: String) -> Void)? = nil,
-        onRetryAuthorization: (@MainActor @Sendable (_ call: ToolCall) -> Void)? = nil
+        onRetryAuthorization: (@MainActor @Sendable (_ call: ToolCall) -> Void)? = nil,
+        onTryAgain: (@MainActor @Sendable () -> Void)? = nil
     ) {
         self.message = message
         self.text = text ?? message.text
@@ -159,6 +163,7 @@ public final class AssistantMessageOptions {
         self.onConnectTool = onConnectTool ?? { id, url in state?.connectTool(id, url: url) }
         self.onDeclineAuthorization = onDeclineAuthorization ?? { id in state?.declineToolAuthorization(id) }
         self.onRetryAuthorization = onRetryAuthorization ?? { call in state?.retryToolAuthorization(call) }
+        self.onTryAgain = onTryAgain
     }
 }
 

@@ -6,7 +6,7 @@ import SwiftUI
   @Published private(set) var image: NetworkImageState = .empty
 
   private var transaction = Transaction()
-  private var imageLoader: NetworkImageLoader = DefaultNetworkImageLoader.shared
+  private var imageLoader: NetworkImageLoader = RemoteImageLoader.markdownImages
 
   // MARK: Actions
 
@@ -51,6 +51,14 @@ import SwiftUI
       let cgImage = try await imageLoader.image(from: source.url)
       loadImageFinished(cgImage, scale: source.scale)
     } catch {
+      // A view that went away before its image came is no failure: it loads it again when it
+      // comes back, unless it was handed another image meanwhile.
+      guard !Task.isCancelled else {
+        if self.source == source {
+          self.source = nil
+        }
+        return
+      }
       loadImageFailed(error)
     }
   }

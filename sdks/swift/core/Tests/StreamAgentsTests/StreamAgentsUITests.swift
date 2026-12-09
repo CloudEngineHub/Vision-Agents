@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import StreamAgentsCore
 @testable import StreamAgentsUI
 import StreamAgentsVoice
@@ -168,6 +169,96 @@ import Testing
         #expect(!VoiceIndicator.defaultListeningColors.isEmpty)
     }
 
+    @Test func sharedRemoteImageLoaderValidatesSchemesAndCachesFailures() async {
+        #expect(RemoteImageLoader.url(from: "https://example.com/a.png") != nil)
+        #expect(RemoteImageLoader.url(from: "http://example.com/a.png") != nil)
+        #expect(RemoteImageLoader.url(from: "file:///etc/passwd") == nil)
+        #expect(RemoteImageLoader.url(from: "javascript:alert(1)") == nil)
+
+        final class Counter: @unchecked Sendable {
+            private let lock = NSLock()
+            var value = 0
+            func increment() {
+                lock.lock()
+                value += 1
+                lock.unlock()
+            }
+        }
+        let fetches = Counter()
+        let loader = RemoteImageLoader(
+            maxBytes: 4,
+            failureLifetime: 60,
+            fetch: { _, _ in
+                fetches.increment()
+                return Data([1, 2, 3, 4, 5])
+            }
+        )
+        let url = URL(string: "https://example.com/oversized.png")!
+        let first = await loader.image(for: url)
+        #expect(first == nil)
+        #expect(loader.hasFailed(url))
+        let second = await loader.image(for: url)
+        #expect(second == nil)
+        #expect(fetches.value == 1)
+    }
+
+    /// A Markdown image whose view goes away before it loads, such as a row scrolled past or a
+    /// screen pushed over it, loads when the view comes back: `.task(id:)` runs again with the
+    /// same image, which must not find it failed.
+    @Test func aMarkdownImageWhoseViewLeftMidLoadLoadsWhenItComesBack() async throws {
+        final class Fetches: @unchecked Sendable {
+            private let lock = NSLock()
+            private var count = 0
+            func next() -> Int {
+                lock.lock()
+                defer { lock.unlock() }
+                count += 1
+                return count
+            }
+            var value: Int {
+                lock.lock()
+                defer { lock.unlock() }
+                return count
+            }
+        }
+        let png = try pngData()
+        let fetches = Fetches()
+        let loader = RemoteImageLoader(fetch: { _, _ in
+            // The first download lasts until the view leaves.
+            if fetches.next() == 1 {
+                try await Task.sleep(nanoseconds: 60_000_000_000)
+            }
+            return png
+        })
+        let model = NetworkImageModel()
+        model.imageLoaderChanged(loader)
+        let source = ImageSource(url: URL(string: "https://images.example.com/a.png")!, scale: 1)
+
+        let shown = Task { await model.sourceChanged(source) }
+        #expect(await until { fetches.value == 1 })
+        shown.cancel()
+        await shown.value
+        await model.sourceChanged(source)
+
+        #expect(model.image.image != nil)
+        #expect(fetches.value == 2)
+    }
+
+    @Test func markdownFilteringLinksStripsDisallowedSchemes() {
+        let content = MarkdownContent("Visit [Stream](https://getstream.io) or [Call](tel:12345)")
+        let filtered = content.filteringLinks { $0.scheme == "https" }
+        guard case let .paragraph(inlines)? = filtered.blocks.first else {
+            Issue.record("Expected paragraph block")
+            return
+        }
+        let links = inlines.compactMap { inline -> String? in
+            if case let .link(destination, _) = inline { return destination }
+            return nil
+        }
+        #expect(links == ["https://getstream.io"])
+        #expect(inlines.renderPlainText().contains("Call"))
+    }
+  
     /// Sending ends editing, so the keyboard goes down and the reply has the screen.
     @Test func sendingEndsEditing() {
         let composer = MessageComposerState(isTextFieldFocused: true)
@@ -202,4 +293,20 @@ private final class CustomVoiceFactory: VoiceViewFactory {
     func makeTopBar(options: VoiceTopBarOptions) -> some View {
         Text("Voice Header")
     }
+}
+
+// A 4×4 PNG, for a download to hand over.
+private func pngData() throws -> Data {
+    let context = try #require(
+        CGContext(
+            data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+    )
+    let image = try #require(context.makeImage())
+    let data = NSMutableData()
+    let destination = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, image, nil)
+    try #require(CGImageDestinationFinalize(destination))
+    return data as Data
 }

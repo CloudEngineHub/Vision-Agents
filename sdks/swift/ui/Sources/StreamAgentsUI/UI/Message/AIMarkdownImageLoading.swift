@@ -71,6 +71,17 @@ extension MarkdownContent {
             inline.loadingImages(loading)
         })
     }
+
+    // Strips links whose destination `isAllowed` rejects, keeping their formatted label text.
+    func filteringLinks(_ isAllowed: (URL) -> Bool) -> MarkdownContent {
+        MarkdownContent(blocks: blocks.rewrite { (inline: InlineNode) -> [InlineNode] in
+            guard case let .link(destination, children) = inline else { return [inline] }
+            guard let url = URL(string: destination), isAllowed(url) else {
+                return children.flatMap(\.unlinked)
+            }
+            return [.link(destination: destination, children: children.flatMap(\.unlinked))]
+        })
+    }
 }
 
 @available(iOS 15.0, macOS 12.0, *)

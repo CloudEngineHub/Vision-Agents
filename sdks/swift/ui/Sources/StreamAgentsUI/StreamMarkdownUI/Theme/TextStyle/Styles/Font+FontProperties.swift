@@ -11,6 +11,8 @@ extension Font {
       font = .system(size: size, design: design)
     case .custom(let name):
       font = .custom(name, fixedSize: size)
+    case .font(let base):
+      font = base
     }
 
     switch fontProperties.familyVariant {

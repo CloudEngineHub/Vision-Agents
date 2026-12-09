@@ -10,6 +10,10 @@ struct FontProperties: Hashable {
 
     /// A custom font family with the given name.
     case custom(String)
+
+    /// A font of the app's own, such as a design token. It keeps its own size, so a font size
+    /// doesn't change it, and it follows Dynamic Type as the font does.
+    case font(Font)
   }
 
   /// The font family variant.

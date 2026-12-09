@@ -6,7 +6,7 @@ import SwiftUI
 struct DefaultInlineImageProvider: InlineImageProvider {
   func image(with url: URL, label: String) async throws -> Image {
     try await Image(
-      DefaultNetworkImageLoader.shared.image(from: url),
+      RemoteImageLoader.markdownImages.image(from: url),
       scale: 1,
       label: Text(label)
     )

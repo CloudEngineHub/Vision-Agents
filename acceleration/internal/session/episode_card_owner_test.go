@@ -70,7 +70,8 @@ func vendorCallID(call string) string {
 // call id in phone, as the SDKs send them, and no PhoneSpec.To, which the API cannot set
 // (controller.SpecOf).
 func (s *EpisodeReadingSuite) placedSpec(call string, cards bool) Spec {
-	return Spec{
+	return Spec{Origin: OriginOf(false, auth.KindServer),
+
 		ID: call, CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: cards,
 		CallerKind: auth.KindServer, Phone: &PhoneSpec{Number: line, VendorCallID: vendorCallID(call)},
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
@@ -79,7 +80,8 @@ func (s *EpisodeReadingSuite) placedSpec(call string, cards bool) Spec {
 
 // inboundSpec is the session the router opens on a call rung to line (api.answerWithAgent).
 func (s *EpisodeReadingSuite) inboundSpec(call string, cards bool) Spec {
-	return Spec{
+	return Spec{Origin: OriginBackend,
+
 		ID: call, CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: cards,
 		Phone:     &PhoneSpec{Number: line},
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
@@ -170,6 +172,7 @@ func (s *EpisodeReadingSuite) TestAnEndUsersSessionOnAPlacedCallReadsNoneOfWhoIt
 	spec := s.placedSpec(call, true)
 	spec.CallID, spec.CallType = call, "agent"
 	spec.CallerKind, spec.Caller = auth.KindAuthenticated, routing.Caller{UserID: "anya_123", Verified: true}
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	cards, _ := s.manager.cards.read(s.ctx, spec, bound)
 
@@ -333,6 +336,7 @@ func (s *EpisodeReadingSuite) TestAWorkersSessionOnAnArrivingCallFilesTheCallers
 	s.chat.PutCall("agent", call, "sip-"+lateCaller)
 	spec := s.inboundSpec(call, true)
 	spec.CallerKind = auth.KindServer
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	created := s.opens(spec)
 
@@ -457,7 +461,8 @@ func (s *EpisodeReadingSuite) TestACallWithNoPhoneWaitsForNoCaller() {
 
 // joinedCallOn is a cascaded session with the cards on, on a call that is no phone session's.
 func (s *EpisodeReadingSuite) joinedCallOn(call string) *Session {
-	return s.opens(Spec{
+	return s.opens(Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
 	})

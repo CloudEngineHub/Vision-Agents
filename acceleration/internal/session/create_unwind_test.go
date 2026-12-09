@@ -33,7 +33,7 @@ func (s *RecordedCreateSuite) TestASecondCreateOfAnIDBeingOpenedLeavesTheFirstsR
 	edges <- first
 	edges <- second
 	m.options.Edge = func(context.Context, Spec, streamapp.Bound, *slog.Logger) (agent.Edge, error) { return <-edges, nil }
-	spec := s.spec(Spec{ID: "twice-" + uuid.NewString()})
+	spec := s.spec(Spec{Origin: OriginBackend, ID: "twice-" + uuid.NewString()})
 
 	opened := make(chan error, 1)
 	go func() {
@@ -85,7 +85,7 @@ func (s *RecordedCreateSuite) TestAFailedCreateLetsItsConversationGoOnce() {
 
 	failed := make(chan error, 1)
 	go func() {
-		_, err := m.Create(s.ctx, s.spec(Spec{ID: id, PersistConversation: true, Caller: caller, Guardrail: judged}))
+		_, err := m.Create(s.ctx, s.spec(Spec{Origin: OriginBackend, ID: id, PersistConversation: true, Caller: caller, Guardrail: judged}))
 		failed <- err
 	}()
 	// The guardrail is closed after the conversation was let go, and before Create returns.
@@ -115,10 +115,10 @@ func (s *RecordedCreateSuite) TestACreateWhoseAgentCannotBeBuiltClosesItsGuardra
 		return nil, errors.New("the call could not be reached")
 	}
 	judge := s.judging(m)
-	_, err := m.Create(s.ctx, s.spec(Spec{}))
+	_, err := m.Create(s.ctx, s.spec(Spec{Origin: OriginBackend}))
 	s.Require().ErrorContains(err, "the call could not be reached", "a session with no guardrail fails as it did")
 
-	_, err = m.Create(s.ctx, s.spec(Spec{Guardrail: judged}))
+	_, err = m.Create(s.ctx, s.spec(Spec{Origin: OriginBackend, Guardrail: judged}))
 
 	s.Require().ErrorContains(err, "the call could not be reached")
 	s.Require().True(judge.opened.Load(), "the guardrail was never opened, so this test shows nothing")

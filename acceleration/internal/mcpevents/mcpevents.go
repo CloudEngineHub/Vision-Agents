@@ -811,6 +811,7 @@ func (s *Service) run(parent context.Context, config store.AgentConfig, declared
 	if declared.Instructions != "" {
 		spec.Instructions = strings.TrimSpace(spec.Instructions + "\n\n" + declared.Instructions)
 	}
+	spec.Origin = session.OriginRouter
 	created, err := s.sessions.Create(ctx, spec)
 	if err != nil {
 		s.logger.Error("could not open a conversation for an MCP event", "connection", sub.ConnectionID,

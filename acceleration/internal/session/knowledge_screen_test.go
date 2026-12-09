@@ -123,7 +123,7 @@ func (s *KnowledgeScreenSuite) lookedUp(app string) string {
 	})
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { manager.Shutdown() })
-	created, err := manager.Create(s.ctx, Spec{Text: true, CustomerID: app, LLMTarget: "en-low-latency", KnowledgeNamespace: "handbook"})
+	created, err := manager.Create(s.ctx, Spec{Origin: OriginBackend, Text: true, CustomerID: app, LLMTarget: "en-low-latency", KnowledgeNamespace: "handbook"})
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = created.Close() })
 

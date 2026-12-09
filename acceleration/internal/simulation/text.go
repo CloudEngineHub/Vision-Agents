@@ -62,6 +62,7 @@ func (r *Runner) speak(ctx context.Context, spec session.Spec) (transport, error
 	greeting := spec.Greeting
 	spec.Greeting = ""
 
+	spec.Origin = session.OriginRouter
 	created, err := r.sessions.Create(ctx, spec)
 	if err != nil {
 		return nil, fmt.Errorf("simulation: open the conversation: %w", err)

@@ -20,7 +20,7 @@ import (
 // values are those the change was made against.
 func (s *SessionSuite) TestSettingsMoveTheSessionsModelsAndNothingElse() {
 	s.manages()
-	created := s.joins(Spec{Custom: map[string]any{"ticket": "T-1"}})
+	created := s.joins(Spec{Origin: OriginBackend, Custom: map[string]any{"ticket": "T-1"}})
 	target, voice, thinking, verbosity := "llm-flow", "alloy", "high", "low"
 	temperature, tokens := 0.3, 256
 
@@ -41,7 +41,7 @@ func (s *SessionSuite) TestSettingsMoveTheSessionsModelsAndNothingElse() {
 	asked, used := created.Voice()
 	s.Equal([]string{"alloy", "alloy"}, []string{asked, used})
 
-	err := s.writes(Spec{}).SetSettings(s.ctx, Settings{Voice: &voice})
+	err := s.writes(Spec{Origin: OriginBackend}).SetSettings(s.ctx, Settings{Voice: &voice})
 	s.ErrorContains(err, "a text session has no voice")
 }
 
@@ -50,7 +50,7 @@ func (s *SessionSuite) TestSettingsMoveTheSessionsModelsAndNothingElse() {
 func (s *SessionSuite) TestALabelSetWhileTheModelsMoveIsKept() {
 	s.gated = newGatedLLM()
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.says(created, "hello")
 	select {
 	case <-s.gated.entered:
@@ -83,7 +83,7 @@ func (s *SessionSuite) TestALabelSetWhileTheModelsMoveIsKept() {
 // agent built from the spec read before it went on without it.
 func (s *SessionSuite) TestASettingsChangeDuringAVoiceStopReachesTheAgentLeftHoldingTheSession() {
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	build := created.build
 	building, release := make(chan struct{}), make(chan struct{})
 	created.build = func(ctx context.Context, next Spec) (*agent.Agent, error) {
@@ -132,7 +132,7 @@ func (s *SessionSuite) TestASettingsChangeDuringAVoiceStopReachesTheAgentLeftHol
 func (s *SessionSuite) TestAnInterruptEndsTheReplyASettingsChangeWaitsOn() {
 	s.gated = newGatedLLM()
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.says(created, "hello")
 	select {
 	case <-s.gated.entered:
@@ -181,7 +181,7 @@ func (s *SessionSuite) TestAnInterruptEndsTheReplyASettingsChangeWaitsOn() {
 // caller's error and changes nothing, rather than landing after the caller was told it failed.
 func (s *SessionSuite) TestASettingsChangeWaitingForAVoiceStopEndsWithItsCaller() {
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	build := created.build
 	building, release := make(chan struct{}), make(chan struct{})
 	created.build = func(ctx context.Context, next Spec) (*agent.Agent, error) {
@@ -226,7 +226,7 @@ func (s *SessionSuite) TestASettingsChangeWaitingForAVoiceStopEndsWithItsCaller(
 // session too, rather than applied or refused at random.
 func (s *SessionSuite) TestASettingsChangeWithAnEndedCallerIsRefused() {
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	ctx, cancel := context.WithCancel(s.ctx)
 	cancel()
 	temperature := 0.3
@@ -242,7 +242,7 @@ func (s *SessionSuite) TestASettingsChangeWithAnEndedCallerIsRefused() {
 func (s *SessionSuite) TestAVoiceStopWaitingForASettingsChangeEndsWithItsCaller() {
 	s.gated = newGatedLLM()
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.says(created, "hello")
 	select {
 	case <-s.gated.entered:
@@ -320,7 +320,7 @@ func (s *SessionSuite) TestTheSpecIsReadWhileItChanges() {
 	s.manager.records = &heldRecorder{}
 	logs := make(chan store.AgentLog, 4096)
 	s.manager.options.AgentLog = queuedLog(logs)
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	events, detach := created.Watch()
 	defer detach()
 	go func() {
@@ -366,7 +366,7 @@ func (s *SessionSuite) TestTheSpecIsReadWhileVoiceStartsAndStops() {
 	s.manages()
 	logs := make(chan store.AgentLog, 4096)
 	s.manager.options.AgentLog = queuedLog(logs)
-	created := s.writes(Spec{PersistConversation: true})
+	created := s.writes(Spec{Origin: OriginBackend, PersistConversation: true})
 	events, detach := created.Watch()
 	defer detach()
 	go func() {

@@ -32,7 +32,7 @@ func (s *SessionSuite) sharedConversation() (*chattest.Server, Spec) {
 			}},
 	})
 	s.Require().NoError(err)
-	return server, Spec{CustomerID: "acme", Text: true, PersistConversation: true,
+	return server, Spec{Origin: OriginOf(routing.Caller{UserID: "alice"}.ServerSide, auth.KindAuthenticated), CustomerID: "acme", Text: true, PersistConversation: true,
 		AgentID: agentID, ConversationID: "agent:" + channelID, LLMTarget: "en-low-latency",
 		Caller: routing.Caller{UserID: "alice"}, CallerKind: auth.KindAuthenticated}
 }
@@ -80,9 +80,11 @@ func (s *SessionSuite) TestOnlyASignedInMemberTakesOverASharedConversation() {
 func (s *SessionSuite) TestASignedInUserLeavesASharedSessionOfAGuestWithTheirID() {
 	_, spec := s.sharedConversation()
 	spec.CallerKind = auth.KindGuest
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 	guest, err := s.manager.Create(s.ctx, spec)
 	s.Require().NoError(err)
 	spec.CallerKind = auth.KindAuthenticated
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	_, err = s.manager.Create(s.ctx, spec)
 
@@ -95,9 +97,11 @@ func (s *SessionSuite) TestASignedInUserLeavesASharedSessionOfAGuestWithTheirID(
 func (s *SessionSuite) TestAnUnverifiedCallerLeavesTheSessionABackendOpenedForThatName() {
 	_, spec := s.sharedConversation()
 	spec.ConversationID, spec.CallerKind = "", auth.KindServer
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 	backend, err := s.manager.Create(s.ctx, spec)
 	s.Require().NoError(err)
 	spec.ConversationID, spec.CallerKind = backend.Spec().ConversationID, auth.KindAnonymous
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 	spec.ID = ""
 
 	_, err = s.manager.Create(s.ctx, spec)
@@ -203,6 +207,7 @@ func (s *SessionSuite) TestATakeOverEndsOnlyASessionHoldingTheChannelAsItDoes() 
 	for _, thread := range []bool{true, false} {
 		_, spec := s.sharedConversation()
 		spec.CallerKind, spec.Thread = auth.KindServer, thread
+		spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 		held, err := s.manager.Create(s.ctx, spec)
 		s.Require().NoError(err)
 		spec.Thread = !thread

@@ -129,13 +129,14 @@ func approver(ctx context.Context, spec Spec, checkedAtOpen bool) (permission.Se
 	}
 	caller := spec.Caller
 	switch {
-	case spec.runForDevice():
-		// A scheduled run acts for its task's device, which must answer the approval itself.
+	case spec.runForDevice() || spec.routerForPerson():
+		// A scheduled run acts for its task's device, and the router's session for its person. That
+		// person answers the approval, and only if their kind may.
 		caller.ServerSide = false
 	case !endUserKind(spec):
 		return permission.Set{}, false
 	}
-	return permission.For(spec.CallerKind, caller), true
+	return permission.For(spec.checkedKind(), caller), true
 }
 
 // sentByOwnDevice reports whether the device that opened the session sent the turn. The backend

@@ -41,7 +41,8 @@ func deviceIdentity(kind auth.Kind, userID string) reqctx.Identity {
 func (s *SpecSuite) TestEveryFieldOfTheRequestReachesTheSession() {
 	said := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-	s.Equal(session.Spec{
+	s.Equal(session.Spec{Origin: session.OriginOf(false, auth.KindServer),
+
 		ID: "id", CustomerID: "app", CallType: "default", CallID: "call", Team: "sales", PersistConversation: true,
 		ConversationID: "agent:held", Incognito: true, Instructions: "be brief", NoUI: true, Title: "title", Description: "about",
 		History:       []conversation.HistoryLine{{Role: "user", Text: "hello", Name: "Ann", At: said}},
@@ -95,7 +96,7 @@ func (s *SpecSuite) TestARequestThatSaysNothingLeavesTheConfigAsItIs() {
 	}
 
 	want := session.FromConfig(config)
-	want.CustomerID, want.Text, want.PersistConversation, want.CallerKind = "app", true, true, auth.KindServer
+	want.CustomerID, want.Text, want.PersistConversation, want.CallerKind, want.Origin = "app", true, true, auth.KindServer, session.OriginBackend
 	want.AgentID, want.AgentIDName, want.UserID, want.UserName = "support", "Support", "support-bot", "Support"
 	s.Equal(want, NewSessionSpec(payload.CreateSessionRequest{Instructions: new(""), Ui: new(true)}, backendIdentity("app"), &config))
 }
@@ -131,24 +132,24 @@ func (s *SpecSuite) TestASessionTakesTheConfigsIdentityWhereTheRequestNamedNone(
 		asked, want session.Spec
 	}{
 		"nothing named": {
-			asked: session.Spec{},
-			want:  session.Spec{AgentID: "support", AgentIDName: "Support", UserID: "support-bot", UserName: "Support"},
+			asked: session.Spec{Origin: session.OriginBackend},
+			want:  session.Spec{Origin: session.OriginBackend, AgentID: "support", AgentIDName: "Support", UserID: "support-bot", UserName: "Support"},
 		},
 		"the defaults named": {
-			asked: session.Spec{UserID: session.DefaultUserID, UserName: session.DefaultUserName},
-			want:  session.Spec{AgentID: "support", AgentIDName: "Support", UserID: "support-bot", UserName: "Support"},
+			asked: session.Spec{Origin: session.OriginBackend, UserID: session.DefaultUserID, UserName: session.DefaultUserName},
+			want:  session.Spec{Origin: session.OriginBackend, AgentID: "support", AgentIDName: "Support", UserID: "support-bot", UserName: "Support"},
 		},
 		"its own named": {
-			asked: session.Spec{AgentID: "own", UserID: "alice", UserName: "Own"},
-			want:  session.Spec{AgentID: "own", UserID: "alice", UserName: "Own"},
+			asked: session.Spec{Origin: session.OriginBackend, AgentID: "own", UserID: "alice", UserName: "Own"},
+			want:  session.Spec{Origin: session.OriginBackend, AgentID: "own", UserID: "alice", UserName: "Own"},
 		},
 		"carrying on a conversation": {
-			asked: session.Spec{ConversationID: "agent:held"},
-			want:  session.Spec{ConversationID: "agent:held", UserID: "support-bot", UserName: "Support"},
+			asked: session.Spec{Origin: session.OriginBackend, ConversationID: "agent:held"},
+			want:  session.Spec{Origin: session.OriginBackend, ConversationID: "agent:held", UserID: "support-bot", UserName: "Support"},
 		},
 		"incognito": {
-			asked: session.Spec{Incognito: true},
-			want:  session.Spec{Incognito: true, UserID: "support-bot", UserName: "Support"},
+			asked: session.Spec{Origin: session.OriginBackend, Incognito: true},
+			want:  session.Spec{Origin: session.OriginBackend, Incognito: true, UserID: "support-bot", UserName: "Support"},
 		},
 	} {
 		spec := c.asked
@@ -164,12 +165,12 @@ func (s *SpecSuite) TestAConfigsIdentityFieldLeftEmptyNamesNothing() {
 		identity store.AgentIdentity
 		want     session.Spec
 	}{
-		"none":         {want: session.Spec{UserID: session.DefaultUserID, UserName: session.DefaultUserName}},
-		"agent id":     {identity: store.AgentIdentity{AgentID: "support"}, want: session.Spec{AgentID: "support", UserID: session.DefaultUserID, UserName: session.DefaultUserName}},
-		"user id":      {identity: store.AgentIdentity{UserID: "support-bot"}, want: session.Spec{UserID: "support-bot", UserName: session.DefaultUserName}},
-		"display name": {identity: store.AgentIdentity{UserName: "Support"}, want: session.Spec{UserID: session.DefaultUserID, UserName: "Support"}},
+		"none":         {want: session.Spec{Origin: session.OriginBackend, UserID: session.DefaultUserID, UserName: session.DefaultUserName}},
+		"agent id":     {identity: store.AgentIdentity{AgentID: "support"}, want: session.Spec{Origin: session.OriginBackend, AgentID: "support", UserID: session.DefaultUserID, UserName: session.DefaultUserName}},
+		"user id":      {identity: store.AgentIdentity{UserID: "support-bot"}, want: session.Spec{Origin: session.OriginBackend, UserID: "support-bot", UserName: session.DefaultUserName}},
+		"display name": {identity: store.AgentIdentity{UserName: "Support"}, want: session.Spec{Origin: session.OriginBackend, UserID: session.DefaultUserID, UserName: "Support"}},
 	} {
-		spec := session.Spec{UserID: session.DefaultUserID, UserName: session.DefaultUserName}
+		spec := session.Spec{Origin: session.OriginBackend, UserID: session.DefaultUserID, UserName: session.DefaultUserName}
 		identifyAs(&spec, c.identity)
 
 		s.Equal(c.want, spec, name)

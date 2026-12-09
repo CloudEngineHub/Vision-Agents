@@ -172,6 +172,7 @@ func (s *RingingSuite) places() Spec {
 	})
 	s.Require().NoError(err)
 	spec := FromConfig(store.AgentConfig{ID: "cfg-1"})
+	spec.Origin = OriginBackend
 	spec.CustomerID, spec.CallType, spec.CallID = s.customer, placed.CallType, placed.SessionID
 	spec.LLMTarget, spec.STTTarget, spec.TTSTarget = "en-low-latency", "en-low-latency", "en-low-latency"
 	spec.Phone = &PhoneSpec{Number: s.number, Vendor: placed.Vendor, VendorCallID: placed.VendorCallID, To: "+15125550100"}

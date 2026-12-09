@@ -10,7 +10,7 @@ import (
 
 func (s *SessionSuite) TestWatchRejectsAttachmentWhileClosing() {
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	edge := s.edges[len(s.edges)-1]
 	edge.holdSpeech(true)
 
@@ -166,7 +166,8 @@ func (s *SessionSuite) TestRetireStopsPreArmedUnwatchedTimerAndEndUnwatchedIgnor
 func (s *SessionSuite) TestStopVoiceWhileRetiringDoesNotArmUnwatchedTimer() {
 	s.grace = 20 * time.Millisecond
 	s.persists()
-	running, err := s.manager.Create(s.ctx, Spec{
+	running, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID:          "acme",
 		CallID:              "call-retire",
 		PersistConversation: true,
@@ -201,7 +202,7 @@ func (s *SessionSuite) TestRetireOnlyTransitionsFromLive() {
 	s.Equal(Starting, starting.State())
 
 	// Closing -> Retire is refused.
-	closingSession := s.joins(Spec{})
+	closingSession := s.joins(Spec{Origin: OriginBackend})
 	edge := s.edges[len(s.edges)-1]
 	edge.holdSpeech(true)
 	closed := make(chan error, 1)
@@ -228,7 +229,7 @@ func (s *SessionSuite) TestWatchAndActivateBehaviourWhileStarting() {
 		state:         Starting,
 		persisted:     running.persisted,
 		detachedGrace: s.grace,
-		spec:          Spec{Text: true},
+		spec:          Spec{Origin: OriginBackend, Text: true},
 		watchers:      map[uint64]*watcher{},
 	}
 	events, detach := starting.Watch()

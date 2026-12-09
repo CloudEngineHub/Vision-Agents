@@ -30,7 +30,7 @@ func (s *HandOutSuite) SetupTest() {
 
 // worker is the session a worker opens for a message in channel-1 of customer-1.
 func worker() Spec {
-	return Spec{CustomerID: "customer-1", AgentID: "channel-1", Text: true, PersistConversation: true, CallerKind: auth.KindServer}
+	return Spec{Origin: OriginOf(false, auth.KindServer), CustomerID: "customer-1", AgentID: "channel-1", Text: true, PersistConversation: true, CallerKind: auth.KindServer}
 }
 
 // deploymentApp and ownApp are the apps a session acts in: the deployment's, and a customer's

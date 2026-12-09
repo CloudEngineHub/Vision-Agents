@@ -578,6 +578,7 @@ func (s *SpecSuite) TestDropTakesOutEveryFeaturePermissionCanTakeOut() {
 // would drop them without a refusal. Incognito always comes from the fork's request.
 func (s *SpecSuite) TestAForkCountsWhatItCopiedAsTheBackendsOnlyWhenTheBackendOpenedItsParent() {
 	parent := Spec{
+
 		Text: true, SearchTarget: noSearch, Incognito: true, VideoSource: "screen", Memory: MemorySpec{UserID: "u"},
 		ConnectorSelections: []ConnectorSelection{{Name: "crm"}},
 	}
@@ -605,6 +606,7 @@ func (s *SpecSuite) TestAForkCountsWhatItCopiedAsTheBackendsOnlyWhenTheBackendOp
 // config turns on. A feature with a drop but no restore, or a wrong restore, would stay off.
 func (s *SpecSuite) TestRestoreDroppedGivesBackEachFeatureTheConfigTurnsOn() {
 	config := Spec{
+
 		Text: true, VideoSource: "camera", configVideo: "camera", Scheduling: store.AgentScheduling{Enabled: true},
 		ConnectorBindings: []store.ConnectorBinding{{Name: "crm", RequireApproval: []string{"delete"}}, {Name: "docs"}},
 		Sandbox:           "e2b", ImageTarget: "image-1", Agents: []store.ChildAgent{{}},
@@ -663,7 +665,7 @@ func (s *SpecSuite) TestTheCheckForgetsThatTheBackendChoseAForksFeatures() {
 	shadow := &Manager{options: ManagerOptions{
 		Permissions: permission.NewChecker(config.Permissions{Mode: config.PermissionsShadow}, slog.New(slog.DiscardHandler)),
 	}}
-	spec := Spec{Text: true, SearchTarget: noSearch, Memory: MemorySpec{UserID: "u"}, Caller: routing.Caller{UserID: "u"},
+	spec := Spec{Origin: OriginOf(routing.Caller{UserID: "u"}.ServerSide, auth.KindGuest), Text: true, SearchTarget: noSearch, Memory: MemorySpec{UserID: "u"}, Caller: routing.Caller{UserID: "u"},
 		CallerKind: auth.KindGuest}
 	spec.Forked(true)
 
@@ -701,6 +703,7 @@ func (s *SpecSuite) TestAGuestsRunDropsTheVideoAndConnectionTheGuestChose() {
 func (s *SpecSuite) TestAnAnonymousUsersRunDropsTheConfigsConnector() {
 	spec := Spec{Text: true, SearchTarget: noSearch, ConnectorBindings: []store.ConnectorBinding{{Name: "crm"}}}
 	spec.Caller, spec.CallerKind = routing.Caller{UserID: "anon-1", ServerSide: true}, auth.KindAnonymous
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	s.Require().NoError(s.enforcing().checkPermissions(s.T().Context(), &spec))
 
@@ -725,6 +728,7 @@ func (s *SpecSuite) TestARunOfABackendsOrSignedInUsersTaskKeepsItsClientTools() 
 	for _, kind := range []auth.Kind{auth.KindServer, auth.KindAuthenticated} {
 		spec := Spec{Text: true, SearchTarget: noSearch, Tools: []harness.Tool{{Name: "client_tool"}}}
 		spec.Caller, spec.CallerKind = routing.Caller{UserID: "u", ServerSide: true}, kind
+		spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 		s.Require().NoError(s.enforcing().checkPermissions(s.T().Context(), &spec))
 
@@ -762,9 +766,41 @@ func (s *SpecSuite) TestAGuestsScheduledRunGoesWithoutTheSandboxImagesChildAgent
 	s.False(s.captures(manager, spec), "the vision skill's camera")
 }
 
+// A session the router opens with no person behind it (a phone call, a campaign, a thread) is not
+// checked, so it keeps every feature of its config.
+func (s *SpecSuite) TestARouterSessionWithNoPersonKeepsItsConfigsFeatures() {
+	manager := &Manager{options: ManagerOptions{Permissions: testPermissions, Drawings: &imagejobs.Service{}}}
+	spec := FromConfig(store.AgentConfig{Sandbox: store.AgentSandbox{Provider: daytonaProvider},
+		Models: store.AgentModels{Image: "image-fast"}, Agents: []store.ChildAgent{{Config: "kid", Tool: "ask"}},
+		Scheduling: store.AgentScheduling{Enabled: true}})
+	spec.Origin, spec.Text = OriginRouter, true
+
+	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
+
+	s.Equal(daytonaProvider, spec.Sandbox)
+	s.NotEmpty(spec.ImageTarget)
+	s.NotEmpty(spec.Agents)
+	s.True(spec.Scheduling.Enabled)
+}
+
+// The router's session for a Chat guest has no caller kind, so Create marks it as the backend's. No device carries
+// it on: the guest still loses the camera of the vision skill.
+func (s *SpecSuite) TestTheRoutersSessionForAChatGuestGoesWithoutTheCameraOfItsSkills() {
+	manager := &Manager{options: ManagerOptions{Permissions: testPermissions}}
+	spec := FromConfig(store.AgentConfig{Skills: []string{"vision"}})
+	spec.Origin, spec.Text, spec.SearchTarget = OriginRouter, true, noSearch
+	spec.ForPerson(auth.KindGuest)
+	spec.BackendOpened = !DeviceKind(spec.CallerKind)
+
+	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
+
+	s.False(s.captures(manager, spec), "the vision skill's camera")
+}
+
 // asGuestsRun makes the parent's session one that a scheduled run opened for a guest's task.
 func asGuestsRun(spec *Spec) {
 	spec.Caller, spec.CallerKind = routing.Caller{UserID: "guest-1", ServerSide: true, Guest: true}, auth.KindGuest
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 }
 
 func (s *SpecSuite) enforcing() *Manager {
@@ -774,7 +810,7 @@ func (s *SpecSuite) enforcing() *Manager {
 // A guest's fork of a backend's session still holds the backend's client tools as asked: the
 // guest is refused them, not silently dropped.
 func (s *SpecSuite) TestAGuestsForkOfABackendsSessionIsRefusedItsClientTools() {
-	spec := Spec{Text: true, SearchTarget: noSearch, Tools: []harness.Tool{{Name: "client_tool"}},
+	spec := Spec{Origin: OriginOf(routing.Caller{UserID: "guest-1", Guest: true}.ServerSide, auth.KindGuest), Text: true, SearchTarget: noSearch, Tools: []harness.Tool{{Name: "client_tool"}},
 		Caller: routing.Caller{UserID: "guest-1", Guest: true}, CallerKind: auth.KindGuest}
 	spec.Forked(true)
 
@@ -945,6 +981,7 @@ func (s *SpecSuite) TestEachDropTurnsOffItsOwnFeatureAndNoOther() {
 func (s *SpecSuite) TestEachDropTurnsOffItsOwnFeatureInARunForADevice() {
 	full := fullSpec()
 	full.Caller, full.CallerKind = routing.Caller{UserID: "g", ServerSide: true}, auth.KindGuest
+	full.Origin = OriginOf(full.Caller.ServerSide, full.CallerKind)
 	s.eachDropTurnsOffItsOwnFeature(full, func(guardedFeature) bool { return true })
 }
 
@@ -996,7 +1033,7 @@ func (s *SpecSuite) TestACheckThatCannotDropAFeatureRefusesTheSession() {
 	table := append(slices.Clone(guardedFeatures), guardedFeature{
 		name: "no.such.feature", configured: func(Spec) bool { return true },
 	})
-	spec := Spec{Text: true, SearchTarget: noSearch, Caller: routing.Caller{UserID: "g"}, CallerKind: auth.KindGuest}
+	spec := Spec{Origin: OriginOf(routing.Caller{UserID: "g"}.ServerSide, auth.KindGuest), Text: true, SearchTarget: noSearch, Caller: routing.Caller{UserID: "g"}, CallerKind: auth.KindGuest}
 	manager := &Manager{options: ManagerOptions{Permissions: testPermissions}}
 
 	s.Error(manager.checkFeatures(s.T().Context(), &spec, table))
@@ -1010,7 +1047,7 @@ func (s *SpecSuite) TestShadowCountsNoSearchOnAManagerThatRoutesNone() {
 	search := permission.WouldRefuse.WithLabelValues(permission.CheckSessionDrop, string(auth.KindAnonymous), string(permission.SearchRun))
 	scheduling := permission.WouldRefuse.WithLabelValues(permission.CheckSessionDrop, string(auth.KindAnonymous), string(permission.TaskManage))
 	searchBefore, schedulingBefore := testutil.ToFloat64(search), testutil.ToFloat64(scheduling)
-	spec := Spec{Text: true, Scheduling: store.AgentScheduling{Enabled: true}, Caller: routing.Caller{UserID: "a"}, CallerKind: auth.KindAnonymous}
+	spec := Spec{Origin: OriginOf(routing.Caller{UserID: "a"}.ServerSide, auth.KindAnonymous), Text: true, Scheduling: store.AgentScheduling{Enabled: true}, Caller: routing.Caller{UserID: "a"}, CallerKind: auth.KindAnonymous}
 
 	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
 
@@ -1027,7 +1064,7 @@ func (s *SpecSuite) TestAGuestIsRefusedASessionFeatureInAnAppListedForEnforce() 
 	voice := permission.WouldRefuse.WithLabelValues(permission.CheckSessionRefuse, string(auth.KindGuest), string(permission.SessionVoice))
 	before := testutil.ToFloat64(voice)
 	guest := func(app string) Spec {
-		return Spec{CustomerID: app, Caller: routing.Caller{UserID: "g"}, CallerKind: auth.KindGuest}
+		return Spec{Origin: OriginOf(routing.Caller{UserID: "g"}.ServerSide, auth.KindGuest), CustomerID: app, Caller: routing.Caller{UserID: "g"}, CallerKind: auth.KindGuest}
 	}
 
 	listed, other := guest("listed"), guest("other")
@@ -1072,6 +1109,7 @@ func (s *SpecSuite) checkedFor(checker *permission.Checker, feature configFeatur
 	manager := &Manager{options: ManagerOptions{Permissions: checker, Drawings: &imagejobs.Service{}}}
 	spec := FromConfig(feature.config)
 	spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = true, noSearch, caller, kind
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
 	return manager, spec
 }
@@ -1160,6 +1198,7 @@ func (s *SpecSuite) TestAFailedSkillReadRefusesNoSessionInShadowOrOff() {
 		manager := &Manager{options: ManagerOptions{Permissions: checker}}
 		spec := FromConfig(store.AgentConfig{Skills: []string{"deleted-skill"}, Models: store.AgentModels{Subagent: noSubagent}})
 		spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = false, noSearch, routing.Caller{UserID: "g"}, auth.KindGuest
+		spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 		s.NoError(manager.checkPermissions(s.T().Context(), &spec), mode)
 	}
@@ -1174,6 +1213,7 @@ func (s *SpecSuite) TestShadowCountsNoCameraForSkillsItCouldNotRead() {
 		manager := &Manager{options: ManagerOptions{Permissions: checker}}
 		spec := FromConfig(store.AgentConfig{Skills: []string{skill}, Models: store.AgentModels{Subagent: noSubagent}})
 		spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = false, noSearch, routing.Caller{UserID: "g"}, auth.KindGuest
+		spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 		spec.CustomerID = "app-" + rand.Text()
 
 		s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
@@ -1190,6 +1230,7 @@ func (s *SpecSuite) TestTheSessionLoadsTheSkillsTheCheckRead() {
 		manager := &Manager{options: ManagerOptions{Permissions: checker}}
 		spec := FromConfig(store.AgentConfig{Skills: []string{"vision"}})
 		spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = true, noSearch, routing.Caller{UserID: "g"}, auth.KindGuest
+		spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 		s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
 
@@ -1206,6 +1247,7 @@ func (s *SpecSuite) TestAnAppListedForEnforceLosesTheCameraOfSkillsItCouldNotRea
 	manager := &Manager{options: ManagerOptions{Permissions: checker}}
 	spec := FromConfig(store.AgentConfig{Skills: []string{"deleted-skill"}})
 	spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind, spec.CustomerID = true, noSearch, routing.Caller{UserID: "g"}, auth.KindGuest, app
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
 
@@ -1219,6 +1261,7 @@ func (s *SpecSuite) TestOffReadsNoSkillsForAGuest() {
 	manager := &Manager{options: ManagerOptions{Permissions: checker}}
 	spec := FromConfig(store.AgentConfig{Skills: []string{"vision"}, Models: store.AgentModels{Subagent: noSubagent}})
 	spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = false, noSearch, routing.Caller{UserID: "g"}, auth.KindGuest
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
 
@@ -1264,6 +1307,7 @@ func (s *SpecSuite) TestTheCheckReadsNoSkillsForTheBackendOrASignedInUser() {
 	for _, kind := range []auth.Kind{auth.KindServer, auth.KindAuthenticated} {
 		spec := FromConfig(store.AgentConfig{Skills: []string{"vision"}})
 		spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = true, noSearch, routing.Caller{UserID: "u", ServerSide: kind == auth.KindServer}, kind
+		spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 		s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec), kind)
 
@@ -1278,6 +1322,7 @@ func (s *SpecSuite) TestAGuestsSessionWhoseSkillsCannotBeReadLosesTheCameraAndFa
 	manager := &Manager{options: ManagerOptions{Permissions: testPermissions}}
 	spec := FromConfig(store.AgentConfig{Skills: []string{"no-such-skill"}})
 	spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = true, noSearch, routing.Caller{UserID: "g"}, auth.KindGuest
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
 
@@ -1307,6 +1352,7 @@ func (s *SpecSuite) TestAGuestsVoiceSessionDoesNotCountTheImageModel() {
 	before := testutil.ToFloat64(counted)
 	spec := FromConfig(store.AgentConfig{Models: store.AgentModels{Image: "image-fast"}})
 	spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = false, noSearch, routing.Caller{UserID: "g"}, auth.KindGuest
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
 
@@ -1321,6 +1367,7 @@ func (s *SpecSuite) TestAGuestsImageModelIsNotCountedOnAManagerThatDrawsNone() {
 	before := testutil.ToFloat64(counted)
 	spec := FromConfig(store.AgentConfig{Models: store.AgentModels{Image: "image-fast"}})
 	spec.Text, spec.SearchTarget, spec.Caller, spec.CallerKind = true, noSearch, routing.Caller{UserID: "a"}, auth.KindAnonymous
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	s.Require().NoError(manager.checkPermissions(s.T().Context(), &spec))
 
@@ -1385,4 +1432,16 @@ var everyConfiguredFeature = store.AgentConfig{
 	Video: store.AgentVideo{Source: "camera"}, Connectors: []store.ConnectorBinding{{Name: "crm"}, heldBinding},
 	Scheduling: store.AgentScheduling{Enabled: true}, Sandbox: store.AgentSandbox{Provider: "daytona"},
 	Models: store.AgentModels{Image: "image-fast"}, Agents: []store.ChildAgent{{Config: "kid", Tool: "ask"}},
+}
+
+// No device waits for the router's session for a person, so it refuses nothing. What its spec asks
+// for is dropped like what its config turned on, or a guest would keep memory and tools it may not use.
+func (s *SpecSuite) TestTheRoutersSessionForAGuestDropsWhatItsSpecAsksFor() {
+	spec := Spec{Origin: OriginRouter, Text: true, SearchTarget: noSearch, Memory: MemorySpec{UserID: "g"}, Tools: []harness.Tool{{Name: "t"}}}
+	spec.ForPerson(auth.KindGuest)
+
+	s.Require().NoError(s.enforcing().checkPermissions(s.T().Context(), &spec))
+
+	s.Empty(spec.Memory.UserID, "memory")
+	s.Empty(spec.Tools, "tools")
 }

@@ -170,7 +170,7 @@ func (s *VoiceNoteAudioSuite) TestADataURIThatDoesNotReadIsRefused() {
 }
 
 func (s *VoiceNoteAudioSuite) TestADeploymentThatTranscribesNothingRefusesAVoiceNote() {
-	_, err := (&Server{}).hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme"}, "data:audio/wav;base64,AAAA", "")
+	_, err := (&Server{}).hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme"}, "data:audio/wav;base64,AAAA", "")
 
 	s.Equal(errNoVoiceNotes, err)
 }
@@ -188,7 +188,7 @@ func (s *VoiceNoteAudioSuite) TestAVoiceNoteWhoseBatchTargetResolvesToNothingIsA
 	s.T().Cleanup(recordings.Close)
 	server := &Server{streams: &Streams{Transcriptions: recordings}}
 
-	_, err = server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme"},
+	_, err = server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme"},
 		"data:audio/wav;base64,"+base64.StdEncoding.EncodeToString(wavOf("hello")), "")
 
 	var refused APIError
@@ -203,11 +203,11 @@ func (s *VoiceNoteAudioSuite) TestAVoiceNoteInALanguageItsRegionDoesNotHearIsNot
 	server := &Server{streams: &Streams{Transcriptions: s.regionalRecordings(heard)}}
 	note := "data:audio/wav;base64," + base64.StdEncoding.EncodeToString(wavOf("hola"))
 
-	_, err := server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme", Region: "eu", LanguageHints: []string{"es"}}, note, "")
+	_, err := server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme", Region: "eu", LanguageHints: []string{"es"}}, note, "")
 	s.Equal(errNoVoiceNotesInRegion, err)
 	s.Nil(heard.recording.Audio, "the note was never sent to a transcriber")
 
-	english, err := server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme", Region: "eu", LanguageHints: []string{"en"}}, note, "")
+	english, err := server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme", Region: "eu", LanguageHints: []string{"en"}}, note, "")
 	s.Require().NoError(err)
 	s.Equal("se oye", english.Heard)
 }
@@ -234,11 +234,11 @@ func (s *VoiceNoteAudioSuite) TestAVoiceNoteIsCheckedAgainstTheLanguagesOfEachIn
 	server := &Server{streams: &Streams{Transcriptions: recordings}}
 	note := "data:audio/wav;base64," + base64.StdEncoding.EncodeToString(wavOf("hola"))
 
-	_, err = server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme", Region: "eu", LanguageHints: []string{"es"}}, note, "")
+	_, err = server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme", Region: "eu", LanguageHints: []string{"es"}}, note, "")
 	s.Equal(errNoVoiceNotesInRegion, err, "the eu instance does not speak Spanish: not a model failure to retry")
 	s.Nil(heard.recording.Audio, "the note was never sent to a transcriber")
 
-	german, err := server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme", Region: "eu", LanguageHints: []string{"de"}}, note, "")
+	german, err := server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme", Region: "eu", LanguageHints: []string{"de"}}, note, "")
 	s.Require().NoError(err)
 	s.Equal("se oye", german.Heard)
 }
@@ -249,7 +249,7 @@ func (s *VoiceNoteAudioSuite) TestAVoiceNoteByURLToARegionThatCannotHearItIsRefu
 	server := &Server{streams: &Streams{Transcriptions: s.regionalRecordings(heard)}, imageHTTP: s.cdn.Client()}
 	s.served["/note"] = cdnFile{kind: "audio/wav", body: wavOf("hola")}
 
-	_, err := server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme", Region: "eu", LanguageHints: []string{"es"}}, s.cdn.URL+"/note", "")
+	_, err := server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme", Region: "eu", LanguageHints: []string{"es"}}, s.cdn.URL+"/note", "")
 
 	s.Equal(errNoVoiceNotesInRegion, err)
 	s.Zero(s.fetches.Load(), "the note is refused before it is fetched")
@@ -259,7 +259,7 @@ func (s *VoiceNoteAudioSuite) TestAVoiceNoteIsHeardInTheSessionsLanguages() {
 	heard := &heardTranscriber{}
 	server := &Server{streams: &Streams{Transcriptions: s.recordings(heard)}}
 
-	note, err := server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme", LanguageHints: []string{"es"}},
+	note, err := server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme", LanguageHints: []string{"es"}},
 		"data:audio/wav;base64,"+base64.StdEncoding.EncodeToString(wavOf("hola")), "")
 
 	s.Require().NoError(err)
@@ -273,7 +273,7 @@ func (s *VoiceNoteAudioSuite) TestAVoiceNoteIsHeardWithinTheInlineDeadline() {
 	server := &Server{streams: &Streams{Transcriptions: s.recordings(heard)}}
 	started := time.Now()
 
-	_, err := server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme"},
+	_, err := server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme"},
 		"data:audio/wav;base64,"+base64.StdEncoding.EncodeToString(wavOf("hola")), "")
 
 	s.Require().NoError(err)
@@ -295,7 +295,7 @@ func (s *VoiceNoteAudioSuite) TestARouterFetchesAVoiceNoteOnlyFromAPublicAddress
 	server.streams = &Streams{Transcriptions: s.recordings(heard)}
 	s.served["/note"] = cdnFile{kind: "audio/wav", body: wavOf("hola")}
 
-	_, err = server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme"}, s.cdn.URL+"/note", "")
+	_, err = server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme"}, s.cdn.URL+"/note", "")
 
 	s.EqualError(err, "the voice note could not be used: it could not be fetched", "the suite's CDN is on loopback")
 	s.Zero(s.fetches.Load(), "the note is refused before it is fetched")
@@ -315,7 +315,7 @@ func (s *VoiceNoteAudioSuite) TestAVoiceNoteOnAHostThatDoesNotResolveIsRefusedNa
 	heard := &heardTranscriber{}
 	server.streams = &Streams{Transcriptions: s.recordings(heard)}
 
-	_, err = server.hearVoiceNote(context.Background(), session.Spec{CustomerID: "acme"}, "https://notes.invalid/note.wav", "")
+	_, err = server.hearVoiceNote(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme"}, "https://notes.invalid/note.wav", "")
 
 	refusal, refused := errors.AsType[APIError](err)
 	s.Require().True(refused, "a note nobody can fetch is the caller's to change: %v", err)
@@ -352,7 +352,7 @@ func (s *VoiceNoteAudioSuite) publicServer() *Server {
 func (s *VoiceNoteAudioSuite) TestAVoiceNoteThatCannotBeFetchedIsRefusedInTheSameWords() {
 	server := s.publicServer()
 	for _, source := range s.unfetchable() {
-		_, err := server.hearVoiceNote(s.T().Context(), session.Spec{CustomerID: "acme"}, source, "")
+		_, err := server.hearVoiceNote(s.T().Context(), session.Spec{Origin: session.OriginBackend, CustomerID: "acme"}, source, "")
 		s.Equal(APIError{Type: ErrorTypeInvalidRequest, Code: "invalid_request",
 			Message: "the voice note could not be used: it could not be fetched"}, err, source)
 	}

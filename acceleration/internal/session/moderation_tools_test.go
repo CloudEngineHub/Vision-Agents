@@ -32,7 +32,7 @@ func (s *ModerationToolsSuite) SetupTest() {
 	s.Require().NoError(err)
 	s.own = streamapp.Bound{Identity: streamapp.Identity{StreamApp: 77, Registered: true}, Client: client}
 	s.caller = &callerTools{}
-	s.nora = Spec{Role: store.RoleAgentModerator, CallerKind: auth.KindServer}
+	s.nora = Spec{Origin: OriginOf(false, auth.KindServer), Role: store.RoleAgentModerator, CallerKind: auth.KindServer}
 }
 
 func (s *ModerationToolsSuite) names(tools []harness.Tool) []string {
@@ -50,7 +50,7 @@ func (s *ModerationToolsSuite) TestTheModeratorIsOfferedTheModerationReads() {
 }
 
 func (s *ModerationToolsSuite) TestAnOrdinaryAgentIsOfferedNone() {
-	tools, runner := moderationTools(Spec{CallerKind: auth.KindServer}, s.own, nil, s.caller)
+	tools, runner := moderationTools(Spec{Origin: OriginOf(false, auth.KindServer), CallerKind: auth.KindServer}, s.own, nil, s.caller)
 
 	s.Empty(tools)
 	s.Same(s.caller, runner)
@@ -96,6 +96,7 @@ func (s *ModerationToolsSuite) TestANameTheCallerDeclaredStaysTheCallers() {
 
 func (s *ModerationToolsSuite) TestAConfigsRoleReachesTheSpec() {
 	spec := FromConfig(store.AgentConfig{CustomerID: "acme", Role: store.RoleAgentModerator})
+	spec.Origin = OriginBackend
 
 	s.Equal(store.RoleAgentModerator, spec.Role)
 }

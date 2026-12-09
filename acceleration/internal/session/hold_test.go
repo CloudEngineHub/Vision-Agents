@@ -162,7 +162,7 @@ func (s *SessionSuite) TestOnlyAConversationInWritingIsEndedByItsGrace() {
 	s.T().Cleanup(func() { s.grace = previous })
 	s.grace = holdGrace
 	s.persists()
-	unkept := s.writes(Spec{Caller: routing.Caller{UserID: "employee-1"}})
+	unkept := s.writes(Spec{Origin: OriginBackend, Caller: routing.Caller{UserID: "employee-1"}})
 	s.T().Cleanup(func() { _ = unkept.Close() })
 	onACall := s.commands()
 	s.Require().NoError(onACall.StartVoice(s.ctx, Call{}))

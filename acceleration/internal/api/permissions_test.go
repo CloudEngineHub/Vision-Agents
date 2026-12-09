@@ -578,7 +578,7 @@ func (s *PermissionsSuite) TestAGuestsForkOfItsOwnSessionIsRefusedWhatItKept() {
 	ctx := reqctx.WithIdentity(context.Background(), reqctx.Identity{
 		AppID: s.customerID(), Caller: routing.Caller{UserID: guest.userID, Verified: true}, Kind: auth.KindGuest,
 	})
-	spec := session.Spec{CustomerID: s.customerID(), Text: true, BackendOpened: true,
+	spec := session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(), Text: true, BackendOpened: true,
 		Attribution: routing.Attribution{APIKey: "key"}, Memory: session.MemorySpec{UserID: guest.userID}}
 	spec.CarriedOn(CallerFrom(ctx), auth.KindGuest)
 	opened, err := s.router.sessions.Create(ctx, spec)
@@ -980,7 +980,7 @@ func (s *ShadowPermissionsSuite) TestARefusedCloseFrameIsNotTheCallersClose() {
 	s.enforcingTheApp()
 	userID := s.utils.uuid()
 	owner := session.Owner{CustomerID: s.customerID(), UserID: userID, Kind: readerKind}
-	opened, err := s.router.sessions.Create(s.T().Context(), session.Spec{CustomerID: s.customerID(), Text: true,
+	opened, err := s.router.sessions.Create(s.T().Context(), session.Spec{Origin: session.OriginOf(routing.Caller{UserID: userID}.ServerSide, readerKind), CustomerID: s.customerID(), Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"},
 		Caller: routing.Caller{UserID: userID}, CallerKind: readerKind})
 	s.Require().NoError(err)

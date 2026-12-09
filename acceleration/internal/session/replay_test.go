@@ -60,7 +60,7 @@ func (s *SessionSuite) resumable(running *Session, cursor string) (<-chan Event,
 
 func (s *SessionSuite) TestAResumableWatcherIsFirstToldWhereItsStreamStarts() {
 	s.manages()
-	running := s.writes(Spec{})
+	running := s.writes(Spec{Origin: OriginBackend})
 	events, detach := s.resumable(running, "")
 	defer detach()
 
@@ -72,7 +72,7 @@ func (s *SessionSuite) TestAResumableWatcherIsFirstToldWhereItsStreamStarts() {
 
 func (s *SessionSuite) TestAWatcherThatComesBackIsSentWhatItMissedAndNothingTwice() {
 	s.manages()
-	running := s.writes(Spec{})
+	running := s.writes(Spec{Origin: OriginBackend})
 	events, detach := s.resumable(running, "")
 	says(running, "one")
 	last := cursorOf(drain(events), "one")
@@ -91,13 +91,13 @@ func (s *SessionSuite) TestAWatcherThatComesBackIsSentWhatItMissedAndNothingTwic
 
 func (s *SessionSuite) TestACursorFromAnotherStreamIsToldItMissedEvents() {
 	s.manages()
-	before := s.writes(Spec{})
+	before := s.writes(Spec{Origin: OriginBackend})
 	events, detach := s.resumable(before, "")
 	says(before, "said before the restart")
 	last := cursorOf(drain(events), "said before the restart")
 	detach()
 
-	reopened := s.writes(Spec{})
+	reopened := s.writes(Spec{Origin: OriginBackend})
 	again, detachAgain := s.resumable(reopened, last)
 	defer detachAgain()
 
@@ -108,7 +108,7 @@ func (s *SessionSuite) TestACursorFromAnotherStreamIsToldItMissedEvents() {
 
 func (s *SessionSuite) TestAWatcherGoneForMoreThanTheSessionKeepsIsToldItMissedEvents() {
 	s.manages()
-	running := s.writes(Spec{})
+	running := s.writes(Spec{Origin: OriginBackend})
 	events, detach := s.resumable(running, "")
 	first := drain(events)[0].(Resumed).Cursor
 	detach()
@@ -126,7 +126,7 @@ func (s *SessionSuite) TestAWatcherGoneForMoreThanTheSessionKeepsIsToldItMissedE
 
 func (s *SessionSuite) TestAWatcherBackAfterTheOldestWereDroppedIsSentTheRestInOrder() {
 	s.manages()
-	running := s.writes(Spec{})
+	running := s.writes(Spec{Origin: OriginBackend})
 	events, detach := s.resumable(running, "")
 	for i := range replayLength {
 		says(running, strconv.Itoa(i))
@@ -147,7 +147,7 @@ func (s *SessionSuite) TestAWatcherBackAfterTheOldestWereDroppedIsSentTheRestInO
 
 func (s *SessionSuite) TestACursorThisRouterNeverHandedOutIsRefused() {
 	s.manages()
-	running := s.writes(Spec{})
+	running := s.writes(Spec{Origin: OriginBackend})
 
 	_, _, err := running.WatchFrom(Seat{Owner: OwnerOf(running.Spec())}, "not a cursor", "")
 
@@ -156,7 +156,7 @@ func (s *SessionSuite) TestACursorThisRouterNeverHandedOutIsRefused() {
 
 func (s *SessionSuite) TestAPlainWatcherIsSentEventsAsTheyAlwaysWere() {
 	s.manages()
-	running := s.writes(Spec{})
+	running := s.writes(Spec{Origin: OriginBackend})
 	_, detachResumable := s.resumable(running, "")
 	defer detachResumable()
 	events, detach := running.Watch()

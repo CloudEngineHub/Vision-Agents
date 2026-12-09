@@ -187,7 +187,7 @@ func (s *ToolCallStateSuite) TestAConnectorCallHeldBeforeItsStartCameThroughStar
 
 func (s *ToolCallStateSuite) TestACallIsShownDoingWhatItsToolWasDeclaredWith() {
 	session := &Session{
-		spec:       Spec{Tools: []harness.Tool{{Name: "get_location", DisplayTitle: "Checking where you are"}}},
+		spec:       Spec{Origin: OriginBackend, Tools: []harness.Tool{{Name: "get_location", DisplayTitle: "Checking where you are"}}},
 		otherTools: []harness.Tool{{Name: "weather_lookup", DisplayTitle: "Checking the weather"}, {Name: "lookup_order"}},
 	}
 	s.calls.titles = session.toolTitle

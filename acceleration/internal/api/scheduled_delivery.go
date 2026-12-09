@@ -1066,6 +1066,7 @@ func (s *Server) openTaskSession(ctx context.Context, delivery scheduledDelivery
 	spec.Greeting = ""
 	spec.Caller = CallerFrom(ctx)
 	spec.CallerKind = auth.Kind(delivery.CallerKind)
+	spec.Origin = session.OriginScheduledRun
 	spec.Attribution = delivery.attribution()
 	spec.Timezone = delivery.Timezone
 	spec.SetCustom(scheduledTaskIDField, delivery.TaskID)
@@ -1190,6 +1191,7 @@ func callSpec(config store.AgentConfig, delivery scheduledDelivery, caller routi
 	spec.ConversationID = delivery.ConversationID
 	spec.Caller = caller
 	spec.CallerKind = auth.Kind(delivery.CallerKind)
+	spec.Origin = session.OriginScheduledRun
 	spec.Attribution = delivery.attribution()
 	spec.Timezone = delivery.Timezone
 	// The agent placed this call, so it is told how to get past whatever

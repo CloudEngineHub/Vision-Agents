@@ -64,7 +64,7 @@ func (s *RefusedReviewSuite) TestACallWithARefusedTurnIsReviewedWhenItStops() {
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { manager.Shutdown() })
 	customer := "refused-" + uuid.NewString()
-	created, err := manager.Create(s.ctx, Spec{Text: true, CustomerID: customer, LLMTarget: "en-low-latency"})
+	created, err := manager.Create(s.ctx, Spec{Origin: OriginBackend, Text: true, CustomerID: customer, LLMTarget: "en-low-latency"})
 	s.Require().NoError(err)
 
 	_, err = created.Respond(s.ctx, "Where is order 3825?", nil, options.LLM{})

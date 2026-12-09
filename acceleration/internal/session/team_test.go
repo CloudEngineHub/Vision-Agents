@@ -10,6 +10,7 @@ import (
 
 func TestAConfigsTeamTagIsItsSessionsTeam(t *testing.T) {
 	spec := FromConfig(store.AgentConfig{ID: "c", Tags: map[string]string{TeamTag: "support", "env": "prod"}})
+	spec.Origin = OriginBackend
 
 	require.Equal(t, "support", spec.Team)
 	require.Equal(t, "support", spec.Tags[TeamTag], "it stays a cost label too")
@@ -19,6 +20,7 @@ func TestAConfigsTeamTagIsItsSessionsTeam(t *testing.T) {
 // rather than a reason every session of the agent fails.
 func TestATeamTagThatIsNoTeamIsLeftOut(t *testing.T) {
 	spec := FromConfig(store.AgentConfig{ID: "c", Tags: map[string]string{TeamTag: "customer support"}})
+	spec.Origin = OriginBackend
 
 	require.Empty(t, spec.Team)
 	require.Equal(t, "customer support", spec.Tags[TeamTag])

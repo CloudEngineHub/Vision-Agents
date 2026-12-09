@@ -89,7 +89,7 @@ func (s *SessionSuite) TestAVoiceSessionsStartUpIsTimedOnceAtEachStage() {
 	s.manages()
 	before := s.startups()
 
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.startedUp(before, "web", []string{"create", "join"}, "")
 
 	close(edge.connect)
@@ -108,7 +108,7 @@ func (s *SessionSuite) TestAConnectionUpBeforeTheJoinReturnsIsTimedAtNoWait() {
 	s.manages()
 	before := s.startups()
 
-	s.joins(Spec{})
+	s.joins(Spec{Origin: OriginBackend})
 
 	s.startedUp(before, "web", documentedStages, "")
 	s.Equal(before.sums["media/web"], s.startups().sums["media/web"], "the media stage waited")
@@ -121,7 +121,8 @@ func (s *SessionSuite) TestAFailedJoinIsAFailureOfTheJoinAndNoLatency() {
 	s.manages()
 	before, ends := s.startups(), s.allEnds()
 
-	_, err := s.manager.Create(s.ctx, Spec{
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CallID: "call-1", CustomerID: "acme",
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency",
 	})
@@ -137,7 +138,7 @@ func (s *SessionSuite) TestASessionWhoseModelWouldNotOpenFailsInTheCreate() {
 	s.manages()
 	before, ends := s.startups(), s.allEnds()
 
-	_, err := s.manager.Create(s.ctx, Spec{CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency"})
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend, CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency"})
 	s.Require().Error(err)
 
 	s.startedUp(before, "web", nil, "create/web/error")
@@ -155,7 +156,8 @@ func (s *SessionSuite) TestACreateRefusedForAnAppWithNoAgentCallTypeIsOneFailedS
 	s.manages()
 	before, ends := s.startups(), s.allEnds()
 
-	_, err := s.manager.Create(s.ctx, Spec{
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CallID: "call-1", CustomerID: "acme", CallType: streamapp.AgentCallType,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency",
 	})
@@ -180,9 +182,10 @@ func (s *SessionSuite) TestATextSessionHasNoStartUp() {
 	s.manages()
 	before := s.startups()
 
-	s.Require().NoError(s.writes(Spec{}).Close())
+	s.Require().NoError(s.writes(Spec{Origin: OriginBackend}).Close())
 	_, ends := s.startups(), s.allEnds()
-	_, err := s.manager.Create(s.ctx, Spec{
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID: "acme", Text: true, LLMTarget: "en-low-latency", Guardrail: "{not a policy",
 	})
 	s.Require().Error(err)
@@ -200,7 +203,8 @@ func (s *SessionSuite) TestACreateTurnedAwayIsNoStartUpFailure() {
 	lost := make(chan error, 1)
 	before := s.startups()
 	go func() {
-		_, err := s.manager.Create(s.ctx, Spec{
+		_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 			CallID: "call-3", CustomerID: "acme",
 			LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency",
 		})
@@ -221,9 +225,10 @@ func (s *SessionSuite) TestASessionOnAnEdgeItsCallerHandsInHasNoStartUp() {
 	s.manages()
 	before := s.startups()
 
-	s.Require().NoError(s.joins(Spec{Edge: attendedEdge{newQuietEdge()}}).Close())
+	s.Require().NoError(s.joins(Spec{Origin: OriginBackend, Edge: attendedEdge{newQuietEdge()}}).Close())
 	ends := s.allEnds()
-	_, err := s.manager.Create(s.ctx, Spec{
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CallID: "call-2", CustomerID: "acme", Edge: refusedEdge{newQuietEdge()},
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency",
 	})
@@ -241,7 +246,7 @@ func (s *SessionSuite) TestTheCreateStageRunsFromCreateBeingCalled() {
 	s.manages()
 	before := s.startups()
 
-	s.joins(Spec{})
+	s.joins(Spec{Origin: OriginBackend})
 
 	s.startedUp(before, "web", []string{"create", "join"}, "")
 	s.GreaterOrEqual(s.startups().sums["create/web"]-before.sums["create/web"], resolving.Seconds(),
@@ -265,7 +270,7 @@ func (s *SessionSuite) TestEveryStartUpSeriesIsADocumentedStageKindAndCause() {
 	// Catches a label value outside the documented sets, such as an id, and a series missing
 	// before its first count, which a rate over the first failure would not read.
 	s.manages()
-	s.joins(Spec{})
+	s.joins(Spec{Origin: OriginBackend})
 
 	read := s.startups()
 	timed, failed := map[string]bool{}, map[string]bool{}

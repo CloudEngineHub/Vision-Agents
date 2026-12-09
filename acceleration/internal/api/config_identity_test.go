@@ -326,6 +326,7 @@ func (s *SessionOwnershipSuite) TestASessionCarriedOnInAnotherProcessKeepsTheAge
 	spec, err := other.reopenedFromRow(ctx, opened.Id)
 	s.Require().NoError(err)
 	spec.Caller, spec.CallerKind = CallerFrom(ctx), KindFrom(ctx)
+	spec.Origin = session.OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 	carried, err := other.sessions.Create(ctx, spec)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _, _ = other.sessions.Close(carried.ID(), session.OwnerOf(carried.Spec())) })

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	persistent "github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
@@ -80,10 +81,20 @@ func (s *SessionSuite) TestACreateRefusedForACallersMistakeIsCountedAsARefusedCr
 	before := s.allEnds()
 
 	// A guardrail screens what a caller says before the model answers, which a speech-to-speech model never waits for.
-	_, err := s.manager.Create(s.ctx, Spec{CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency", Guardrail: "no refunds"})
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend, CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency", Guardrail: "no refunds"})
 	s.Require().ErrorIs(err, ErrInvalid)
 
 	s.endedOnce(before, EndCreateConfigRefused)
+}
+
+// A spec with no origin is refused, so a new path cannot be taken for the backend and get every feature.
+func (s *SessionSuite) TestASessionWithNoOriginIsRefused() {
+	s.manages()
+
+	_, err := s.manager.Create(s.ctx, Spec{CustomerID: "acme", Text: true, CallerKind: auth.KindGuest})
+
+	s.Require().ErrorIs(err, errNoOrigin)
+	s.Empty(s.manager.List(Owner{CustomerID: "acme", Kind: auth.KindServer}), "no session was opened")
 }
 
 func (s *SessionSuite) TestASpeechToSpeechAgentWithItsGuardrailSwitchedOffStarts() {
@@ -92,7 +103,8 @@ func (s *SessionSuite) TestASpeechToSpeechAgentWithItsGuardrailSwitchedOffStarts
 	s.speech = func() (sts.STS, error) { return &openSpeech{emitter: sts.NewEmitter(sts.EmitterBuffer)}, nil }
 	s.manages()
 
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency",
 		Guardrail: "---\nenabled: false\n---\nno refunds",
 	})
@@ -119,7 +131,7 @@ func (s *SessionSuite) TestACreateThatFailedForTheRoutersReasonsIsStillACreateFa
 	s.manages()
 	before := s.allEnds()
 
-	_, err := s.manager.Create(s.ctx, Spec{CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency"})
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend, CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency"})
 	s.Require().ErrorIs(err, policy.ErrSpendCheckUnavailable)
 
 	s.endedOnce(before, EndCreateFailed)

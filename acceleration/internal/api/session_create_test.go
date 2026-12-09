@@ -282,7 +282,7 @@ func (s *SessionCreateSuite) TestAUserFirstKnownByTheirTimezoneIsOfTheKindTheirC
 			Kind:   row.kind,
 		}
 
-		s.router.rememberTimezone(context.Background(), id, session.Spec{Timezone: "Asia/Tokyo"})
+		s.router.rememberTimezone(context.Background(), id, session.Spec{Origin: session.OriginBackend, Timezone: "Asia/Tokyo"})
 
 		var known string
 		s.Require().NoError(s.store.GlobalDB().QueryRowContext(context.Background(),

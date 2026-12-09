@@ -51,7 +51,8 @@ func (s *EpisodeReadingSuite) anyasCard() (string, omnichannel.Opened) {
 // deviceSession opens a text session as by, on conversation (empty for a new one), and has it
 // answer text, as a device's command does.
 func (s *EpisodeReadingSuite) deviceSession(by opener, conversation string, cards bool, text string) (*Session, llm.ResponseParams) {
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(by.caller.ServerSide, by.kind),
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: cards, ConversationID: conversation,
 		Text: true, PersistConversation: true, Caller: by.caller, CallerKind: by.kind,
 		LLMTarget: "en-low-latency", Instructions: "be brief",
@@ -74,7 +75,8 @@ func (s *EpisodeReadingSuite) deviceCall(by opener, text string, on ...string) (
 
 // deviceCallOn is deviceCall on a call the test put.
 func (s *EpisodeReadingSuite) deviceCallOn(by opener, call, text string) (*Session, llm.ResponseParams) {
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(by.caller.ServerSide, by.kind),
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call,
 		Caller: by.caller, CallerKind: by.kind,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
@@ -215,7 +217,8 @@ func (s *EpisodeReadingSuite) TestAResumedDeviceSessionLeavesItsOwnConversations
 
 	call := "call-" + uuid.NewString()
 	s.chat.PutCall("agent", call, "anya_123")
-	onCall, err := s.manager.Create(s.ctx, Spec{
+	onCall, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(signedIn("anya_123").caller.ServerSide, auth.KindAuthenticated),
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call, ConversationID: kept, AgentID: first.Spec().AgentID,
 		Caller: signedIn("anya_123").caller, CallerKind: auth.KindAuthenticated,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
@@ -279,7 +282,8 @@ func (s *EpisodeReadingSuite) TestADeviceSessionOnAConversationSomebodyElseReads
 
 		call := "call-" + uuid.NewString()
 		s.chat.PutCall("agent", call, "anya_123")
-		onCall, err := s.manager.Create(s.ctx, Spec{
+		onCall, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(signedIn("anya_123").caller.ServerSide, auth.KindAuthenticated),
+
 			CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call, ConversationID: kept, AgentID: agent,
 			Caller: signedIn("anya_123").caller, CallerKind: auth.KindAuthenticated,
 			LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
@@ -322,7 +326,8 @@ func (s *EpisodeReadingSuite) TestADeviceCallSomebodyElseIsOnReadsNoCards() {
 // reads no cards and names nobody.
 func (s *EpisodeReadingSuite) TestADeviceSessionWithNoStreamClientReadsNoCards() {
 	s.anyasCard()
-	spec := Spec{
+	spec := Spec{Origin: OriginOf(signedIn("anya_123").caller.ServerSide, auth.KindAuthenticated),
+
 		ID: "session-" + uuid.NewString(), CustomerID: s.customerID, ConfigID: s.configID, EpisodeCards: true,
 		Text: true, PersistConversation: true, Caller: signedIn("anya_123").caller, CallerKind: auth.KindAuthenticated,
 	}

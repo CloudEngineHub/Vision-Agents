@@ -98,7 +98,8 @@ func (s *EpisodeReadingSuite) record(e exchange) {
 func (s *EpisodeReadingSuite) resumedBy(cid, user string) []string {
 	s.at(0)
 	include := true
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(routing.Caller{UserID: user}.ServerSide, auth.KindAuthenticated),
+
 		CustomerID: s.customerID, AgentID: s.configID, AgentName: "Athena", Text: true, PersistConversation: true,
 		ConversationID: cid, Caller: routing.Caller{UserID: user}, CallerKind: auth.KindAuthenticated,
 		ResumeHistory: store.ResumeHistory{IncludeTools: &include}, LLMTarget: "en-low-latency",
@@ -154,7 +155,8 @@ tool_sources:
 	}}}
 	s.Require().NoError(s.store.AgentConfigs.Insert(s.ctx, &config))
 	opened := func(cid string, call bool) []ConnectorUnavailable {
-		spec := Spec{
+		spec := Spec{Origin: OriginOf(routing.Caller{UserID: "ben"}.ServerSide, auth.KindAuthenticated),
+
 			CustomerID: s.customerID, AgentID: s.configID, ConfigID: config.ID, ConnectorBindings: config.Connectors,
 			ConnectorSelections: []ConnectorSelection{{Name: "inbox", ConnectionID: "bens-inbox"}},
 			Text:                true, PersistConversation: true, ConversationID: cid, LLMTarget: "en-low-latency",

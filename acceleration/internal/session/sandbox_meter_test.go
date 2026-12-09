@@ -38,7 +38,7 @@ func (s *RuntimeSuite) sandboxRows(sessionID string) []store.Request {
 func (s *RuntimeSuite) TestASessionThatNeverDelegatesRecordsNoSandbox() {
 	server := s.daytona()
 	s.manages()
-	created, err := s.opens(Spec{Text: true, Sandbox: daytonaProvider})
+	created, err := s.opens(Spec{Origin: OriginBackend, Text: true, Sandbox: daytonaProvider})
 	s.Require().NoError(err)
 
 	s.Require().NoError(created.Close())
@@ -51,7 +51,7 @@ func (s *RuntimeSuite) TestASessionsSandboxIsLabelledAndBilledToTheSession() {
 	server := s.daytona()
 	s.manages()
 	id := "runtime-" + uuid.NewString()
-	spec := Spec{ID: id, CustomerID: s.customer, Sandbox: daytonaProvider, AgentID: "agent-1",
+	spec := Spec{Origin: OriginBackend, ID: id, CustomerID: s.customer, Sandbox: daytonaProvider, AgentID: "agent-1",
 		Attribution: routing.Attribution{APIKey: "key-runtime", OrganizationID: "org-1", SessionID: id}}
 	box, err := s.manager.box(s.ctx, spec, nil)
 	s.Require().NoError(err)

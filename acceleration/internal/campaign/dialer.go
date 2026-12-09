@@ -202,6 +202,7 @@ func callOutcome(ctx context.Context, st *store.Store, customerID, callID string
 // everything, so the agent knows why it called and when the call is over.
 func campaignSpec(config store.AgentConfig, campaign store.Campaign, step Step, contact store.Contact, placed phone.Placed) session.Spec {
 	spec := session.FromConfig(config)
+	spec.Origin = session.OriginRouter
 	meet(&spec, placed)
 	spec.CampaignID = campaign.ID
 	spec.ContactID = contact.ID

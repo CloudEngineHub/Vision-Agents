@@ -62,7 +62,8 @@ func (s *ToolLoadingSuite) SetupTest() {
 	}
 	s.lookup = harness.Tool{Name: "lookup", Description: "Look it up.\nIn the knowledge base."}
 	s.refund = harness.Tool{Name: "refund_booking", Description: "Refund a booking."}
-	s.loading = newToolLoading(Spec{
+	s.loading = newToolLoading(Spec{Origin: OriginBackend,
+
 		ConfigID: "cfg-1",
 		ToolGroups: []store.ToolGroup{
 			{Name: "knowledge", Tools: []string{"lookup"}, OutputRetention: "1h"},
@@ -164,7 +165,7 @@ func (s *ToolLoadingSuite) TestAGroupedFunctionNothingOnTheSessionRunsIsMissing(
 }
 
 func (s *ToolLoadingSuite) TestASessionWithoutAConfigOffersWhatItsCallerDeclares() {
-	loading := newToolLoading(Spec{CustomerID: "acme", AgentID: "browser"})
+	loading := newToolLoading(Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "browser"})
 
 	s.Empty(loading.ungrouped([]harness.Tool{{Name: "cancel_booking"}}))
 	s.Equal(store.ToolLoadingFull, loading.mode("cancel_booking"))

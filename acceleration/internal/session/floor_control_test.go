@@ -143,7 +143,8 @@ type floorCall struct {
 // floorSession opens a voice session told instructions, choosing floor control.
 func (s *SessionSuite) floorSession(manager *Manager, instructions string, chosen store.FloorControl) *floorCall {
 	edges := len(s.edges)
-	created, err := manager.Create(s.ctx, Spec{
+	created, err := manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CallID: "call-" + instructions, CustomerID: "acme", Instructions: instructions, FloorControl: chosen,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency",
 	})

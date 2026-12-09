@@ -67,18 +67,42 @@ func CreateMissingUsers(ctx context.Context, client *getstream.Stream, users map
 // one. The router holds what it reads only briefly (userteams' heldTeams). A user Chat does not have
 // is in no team.
 func UserTeams(ctx context.Context, client *getstream.Stream, userID string) ([]string, error) {
+	user, err := queryUser(ctx, client, userID)
+	if err != nil {
+		return nil, stack.Wrap(fmt.Errorf("conversation: user teams: %w", err))
+	}
+	if user == nil {
+		return nil, nil
+	}
+	return user.Teams, nil
+}
+
+// UserRole is the role Chat holds for a user, read from Stream. A user Chat does not have has none.
+func UserRole(ctx context.Context, client *getstream.Stream, userID string) (string, error) {
+	user, err := queryUser(ctx, client, userID)
+	if err != nil {
+		return "", stack.Wrap(fmt.Errorf("conversation: user role: %w", err))
+	}
+	if user == nil {
+		return "", nil
+	}
+	return user.Role, nil
+}
+
+// queryUser is the user Chat holds under userID, or nil when it holds none.
+func queryUser(ctx context.Context, client *getstream.Stream, userID string) (*getstream.FullUserResponse, error) {
 	limit := 1
 	found, err := client.QueryUsers(ctx, &getstream.QueryUsersRequest{Payload: &getstream.QueryUsersPayload{
 		FilterConditions: map[string]any{"id": map[string]any{"$in": []string{userID}}},
 		Limit:            &limit,
 	}})
 	if err != nil {
-		return nil, stack.Wrap(fmt.Errorf("conversation: user teams: %w", err))
+		return nil, err
 	}
 	if len(found.Data.Users) == 0 {
 		return nil, nil
 	}
-	return found.Data.Users[0].Teams, nil
+	return &found.Data.Users[0], nil
 }
 
 // unknownUsers is the part of users not known to be in Chat already.

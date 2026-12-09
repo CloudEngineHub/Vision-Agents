@@ -39,7 +39,7 @@ func sandboxSpec(owner routing.Owner, config sandbox.Config) Spec {
 	id := "runtime-" + uuid.NewString()
 	attribution := owner.Attribution
 	attribution.SessionID = id
-	return Spec{ID: id, CustomerID: owner.CustomerID, Sandbox: daytonaProvider, SandboxOptions: config, Attribution: attribution}
+	return Spec{Origin: OriginBackend, ID: id, CustomerID: owner.CustomerID, Sandbox: daytonaProvider, SandboxOptions: config, Attribution: attribution}
 }
 
 func (s *RuntimeSuite) TestASessionsSandboxBeyondItsTierIsNotMade() {

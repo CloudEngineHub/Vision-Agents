@@ -203,7 +203,7 @@ func totalSeconds(rows []store.Request) int64 {
 
 func (s *RuntimeSuite) TestASessionRecordsRuntimeUntilItCloses() {
 	s.manages()
-	created, err := s.opens(Spec{Text: true})
+	created, err := s.opens(Spec{Origin: OriginBackend, Text: true})
 	s.Require().NoError(err)
 
 	time.Sleep(runtimeSlice*2 + runtimeSlice/2)
@@ -224,7 +224,7 @@ func (s *RuntimeSuite) TestASessionRecordsRuntimeUntilItCloses() {
 
 func (s *RuntimeSuite) TestASessionsRuntimeIsPricedInItsRegion() {
 	s.manages()
-	created, err := s.opens(Spec{Text: true, Region: pricing.RegionEU})
+	created, err := s.opens(Spec{Origin: OriginBackend, Text: true, Region: pricing.RegionEU})
 	s.Require().NoError(err)
 
 	time.Sleep(runtimeSlice)
@@ -240,7 +240,7 @@ func (s *RuntimeSuite) TestASessionsRuntimeIsPricedInItsRegion() {
 
 func (s *RuntimeSuite) TestStartingVoiceSwitchesTheRuntimeMode() {
 	s.manages()
-	created, err := s.opens(Spec{Text: true})
+	created, err := s.opens(Spec{Origin: OriginBackend, Text: true})
 	s.Require().NoError(err)
 
 	time.Sleep(runtimeSlice)
@@ -267,7 +267,7 @@ func (s *RuntimeSuite) TestASessionThatFailsToOpenIsNotBilled() {
 	s.refuses = true
 	id := "runtime-" + uuid.NewString()
 
-	_, err := s.opens(Spec{ID: id})
+	_, err := s.opens(Spec{Origin: OriginBackend, ID: id})
 	s.Require().Error(err)
 
 	s.Empty(s.runtime(id), "the time spent failing to join is not the customer's")
@@ -278,9 +278,9 @@ func (s *RuntimeSuite) TestASessionThatFailsToOpenIsNotBilled() {
 
 func (s *RuntimeSuite) TestShuttingDownStopsEverySessionsRuntimeBeforeClosingAny() {
 	s.manages()
-	first, err := s.opens(Spec{})
+	first, err := s.opens(Spec{Origin: OriginBackend})
 	s.Require().NoError(err)
-	second, err := s.opens(Spec{})
+	second, err := s.opens(Spec{Origin: OriginBackend})
 	s.Require().NoError(err)
 	// Each call is still speaking, so closing it waits for the speech to go out.
 	s.edgesMu.Lock()
@@ -345,7 +345,7 @@ func (s *RuntimeSuite) TestShuttingDownStopsEverySessionsRuntimeBeforeClosingAny
 
 func (s *RuntimeSuite) TestTheGreetingIsTheSessionsFirstRecordedTurn() {
 	s.manages()
-	created, err := s.opens(Spec{Greeting: "Hi, I'm listening."})
+	created, err := s.opens(Spec{Origin: OriginBackend, Greeting: "Hi, I'm listening."})
 	s.Require().NoError(err)
 	s.edgesMu.Lock()
 	call := s.edges[0]

@@ -107,7 +107,7 @@ func (s *SessionVoiceSuite) TestVoiceOnAPhoneSessionTakesNoCall() {
 	s.inOwnApp()
 	// The suite has no telephony to place a call with, so the session is opened as the phone
 	// service opens one, by the manager.
-	opened, err := s.manager.Create(context.Background(), session.Spec{CustomerID: s.customerID(), Phone: &session.PhoneSpec{},
+	opened, err := s.manager.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(), Phone: &session.PhoneSpec{},
 		Attribution: routing.Attribution{APIKey: "key-phone"}})
 	s.Require().NoError(err)
 	call := s.namedCall()

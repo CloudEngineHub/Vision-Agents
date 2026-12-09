@@ -67,7 +67,7 @@ func (s *SessionSuite) TestStartingVoiceDoesNotTellAWatcherTheAgentLeft() {
 	// reaching a watcher as the agent leaving: every client reads that as the conversation
 	// over, though it carries on on the call.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 
 	s.Require().NoError(created.StartVoice(s.ctx, Call{}))
@@ -80,7 +80,7 @@ func (s *SessionSuite) TestStoppingVoiceDoesNotTellAWatcherTheAgentLeft() {
 	// Catches the agent that was on the call, closed once voice stopped, reaching a watcher as
 	// the agent leaving, though the conversation carries on in writing.
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 
 	s.Require().NoError(created.StopVoice(s.ctx))
@@ -93,7 +93,7 @@ func (s *SessionSuite) TestAVoiceStartTheCallRefusesDoesNotTellAWatcherTheAgentL
 	// Catches the agent built for a call that would not have it, closed again, reaching a
 	// watcher as the agent leaving, though the conversation carries on in writing as before.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 	s.opens = refusedEdge{newQuietEdge()}
 
@@ -111,7 +111,7 @@ func (s *SessionSuite) TestALateLeftOfTheAgentACallRefusedIsNotToldToAWatcherOnc
 	s.manages()
 	logs := make(chan store.AgentLog, 64)
 	s.manager.options.AgentLog = queuedLog(logs)
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 	s.opens = refusedEdge{newQuietEdge()}
 	held := heldTranscript{reached: make(chan struct{}), release: make(chan struct{})}
@@ -157,7 +157,7 @@ func (s *SessionSuite) TestAWatcherIsToldTheAgentLeftOnceWhenTheSessionClosesWhi
 	// told to a watcher as well as the Left of the agent in writing: the watcher is told the
 	// agent left twice.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 	edge := newJoiningEdge()
 	allow := sync.OnceFunc(func() { close(edge.allowed) })
@@ -196,7 +196,7 @@ func (s *SessionSuite) TestAWatcherIsToldTheAgentLeftWhenTheSessionClosesAfterVo
 	// Catches a session that ends on the agent voice started on with no Left sent: every Left
 	// dropped, or the one of an agent taken for one voice moved off.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 	s.Require().NoError(created.StartVoice(s.ctx, Call{}))
 
@@ -209,7 +209,7 @@ func (s *SessionSuite) TestAWatcherIsToldTheAgentLeftWhenItLeavesTheCallByItself
 	// stopped and started again: every Left dropped, or every one after the session moved.
 	speech := s.dropsOut()
 	s.manages()
-	created := s.joins(Spec{STSTarget: "en-low-latency"})
+	created := s.joins(Spec{Origin: OriginBackend, STSTarget: "en-low-latency"})
 	events := s.watches(created)
 	s.Require().NoError(created.StopVoice(s.ctx))
 	s.Require().NoError(created.StartVoice(s.ctx, Call{}))

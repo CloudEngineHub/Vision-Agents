@@ -115,6 +115,7 @@ func (s *AttachConnectorsSuite) TestAnAnonymousCallerOrAGuestChoosesNoConnection
 	for _, kind := range []auth.Kind{auth.KindAnonymous, auth.KindGuest} {
 		spec := s.spec(config, "alice", map[string]string{"crm": alice})
 		spec.CallerKind = kind
+		spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 		_, _, _, err := s.attach(spec)
 
@@ -132,6 +133,7 @@ func (s *AttachConnectorsSuite) TestTheAppsBackendActingForAliceMayChooseHerConn
 	config := s.config(required(s.chosen("crm", "whoami")))
 	spec := s.spec(config, "alice", map[string]string{"crm": alice})
 	spec.CallerKind = auth.KindServer
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	_, tools, _, err := s.attach(spec)
 
@@ -478,6 +480,7 @@ func (s *AttachConnectorsSuite) TestNoCallerIsNotAVerifiedCaller() {
 	alice := s.connection("alice", "primary")
 	spec := s.spec(s.config(required(s.chosen("crm", "whoami"))), "", map[string]string{"crm": alice})
 	spec.Caller, spec.CallerKind = routing.Caller{}, auth.KindServer
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	_, _, _, err := s.attach(spec)
 

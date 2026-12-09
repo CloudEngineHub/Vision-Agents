@@ -154,6 +154,7 @@ func (s *Server) createRun(ctx context.Context, request *createRunRequest) (*cre
 	}
 	spec.Caller = CallerFrom(ctx)
 	spec.CallerKind = KindFrom(ctx)
+	spec.Origin = session.OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

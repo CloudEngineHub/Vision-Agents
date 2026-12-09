@@ -52,8 +52,8 @@ func (s *ResolveThreadChannelSuite) TestADeviceIsBarredFromAChannelThatCannotBeC
 	m := s.manager(s.closedStore())
 	ctx := s.T().Context()
 	for _, id := range []string{testThreadAgent, " " + testThreadAgent, "THREAD-0C9A4AD2"} {
-		deviceSpec := Spec{CustomerID: "app-1", AgentID: id, CallerKind: auth.KindAuthenticated}
-		serverSpec := Spec{CustomerID: "app-1", AgentID: id, CallerKind: auth.KindServer}
+		deviceSpec := Spec{Origin: OriginOf(false, auth.KindAuthenticated), CustomerID: "app-1", AgentID: id, CallerKind: auth.KindAuthenticated}
+		serverSpec := Spec{Origin: OriginOf(false, auth.KindServer), CustomerID: "app-1", AgentID: id, CallerKind: auth.KindServer}
 
 		deviceCtx, deviceBarred := m.resolveThreadChannel(ctx, &deviceSpec)
 		serverCtx, serverBarred := m.resolveThreadChannel(ctx, &serverSpec)
@@ -62,8 +62,8 @@ func (s *ResolveThreadChannelSuite) TestADeviceIsBarredFromAChannelThatCannotBeC
 		s.Equal(ctx, deviceCtx, id)
 		s.Empty(serverBarred, id)
 		s.Equal(ctx, serverCtx, id)
-		s.Equal(Spec{CustomerID: "app-1", AgentID: id, CallerKind: auth.KindAuthenticated}, deviceSpec, "an id that could not be checked opens no thread")
-		s.Equal(Spec{CustomerID: "app-1", AgentID: id, CallerKind: auth.KindServer}, serverSpec, "an id that could not be checked opens no thread")
+		s.Equal(Spec{Origin: OriginOf(false, auth.KindAuthenticated), CustomerID: "app-1", AgentID: id, CallerKind: auth.KindAuthenticated}, deviceSpec, "an id that could not be checked opens no thread")
+		s.Equal(Spec{Origin: OriginOf(false, auth.KindServer), CustomerID: "app-1", AgentID: id, CallerKind: auth.KindServer}, serverSpec, "an id that could not be checked opens no thread")
 	}
 	s.Contains(s.logged.String(), `level=ERROR msg="could not tell whether an agent id names a thread channel" channel=`+testThreadAgent)
 	s.Contains(s.logged.String(), "channel=THREAD-0C9A4AD2 ")
@@ -73,7 +73,7 @@ func (s *ResolveThreadChannelSuite) TestADeviceIsBarredFromAChannelThatCannotBeC
 // A voice session that names no agent id is keyed under its call id, so the call id is checked too.
 func (s *ResolveThreadChannelSuite) TestADeviceIsBarredFromTheThreadChannelItsCallIDNames() {
 	m := s.manager(s.closedStore())
-	spec := Spec{CustomerID: "app-1", CallID: testThreadAgent, CallerKind: auth.KindAuthenticated}
+	spec := Spec{Origin: OriginOf(false, auth.KindAuthenticated), CustomerID: "app-1", CallID: testThreadAgent, CallerKind: auth.KindAuthenticated}
 
 	_, barred := m.resolveThreadChannel(s.T().Context(), &spec)
 
@@ -97,7 +97,7 @@ func (s *ResolveThreadChannelSuite) TestASessionOnNoThreadChannelIsLeftAsItIs() 
 		s.Equal(spec, left)
 	}
 	nilStoreManager := s.manager(nil)
-	spec := Spec{CustomerID: "app-1", AgentID: testThreadAgent, CallerKind: auth.KindAuthenticated}
+	spec := Spec{Origin: OriginOf(false, auth.KindAuthenticated), CustomerID: "app-1", AgentID: testThreadAgent, CallerKind: auth.KindAuthenticated}
 	gotCtx, barred := nilStoreManager.resolveThreadChannel(ctx, &spec)
 	s.Equal(ctx, gotCtx)
 	s.Empty(barred)

@@ -214,10 +214,19 @@ func (s *AppHooksSuite) writes(channelType, channel, user, text string, mentione
 	return id
 }
 
-// delivers the message.new of the message id the user wrote in channelType:channel, with
-// mentioned_users as given (raw JSON, none when empty). The user is named as the app holds
-// them, or after their id when it holds no name for them, as Stream names them.
+// delivers sends the message.new webhook for a message that user wrote in channelType:channel. The
+// role is the one the app holds for the user, or user when it holds none. mentioned is raw JSON for
+// mentioned_users, left out when empty.
 func (s *AppHooksSuite) delivers(channelType, channel, id, user, text, mentioned string) {
+	role := "user"
+	if held, ok := s.chat.User(user); ok && held["role"] != nil {
+		role = fmt.Sprint(held["role"])
+	}
+	s.deliversAs(channelType, channel, id, user, role, text, mentioned)
+}
+
+// deliversAs is delivers with the role the message.new gives its writer, which may be empty.
+func (s *AppHooksSuite) deliversAs(channelType, channel, id, user, role, text, mentioned string) {
 	listed := ""
 	if mentioned != "" {
 		listed = `, "mentioned_users": ` + mentioned
@@ -228,8 +237,8 @@ func (s *AppHooksSuite) delivers(channelType, channel, id, user, text, mentioned
 	}
 	s.Require().Equal(http.StatusOK, s.fromApp(s.appPath("/v1/chat/hooks/stream"), fmt.Sprintf(`{
   "type": "message.new", "cid": "%s:%s", "channel_id": %q, "channel_type": %q, "created_at": %q, "channel_custom": {},
-  "message": {"id": %q, "text": %q, "user": {"id": %q, "name": %q}%s}
-}`, channelType, channel, channel, channelType, time.Now().UTC().Format(time.RFC3339Nano), id, text, user, name, listed)))
+  "message": {"id": %q, "text": %q, "user": {"id": %q, "name": %q, "role": %q}%s}
+}`, channelType, channel, channel, channelType, time.Now().UTC().Format(time.RFC3339Nano), id, text, user, name, role, listed)))
 }
 
 // notedInputs is every message any "noted" model opened so far was handed, as one string.

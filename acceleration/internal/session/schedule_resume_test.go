@@ -161,7 +161,7 @@ func (s *ScheduleResumeSuite) pausedInTheSecondPass() (*scheduleRunner, store.Sc
 	s.Require().NoError(err)
 	s.Require().Equal(store.ScheduledTaskPaused, stored.State)
 	s.Require().True(due.Equal(*stored.NextRunAt))
-	spec := Spec{CustomerID: customer, ConfigID: config.ID}
+	spec := Spec{Origin: OriginBackend, CustomerID: customer, ConfigID: config.ID}
 	runner := &scheduleRunner{
 		db: s.store, spec: spec, user: user, kind: auth.KindAuthenticated, now: time.Now,
 		logger: slog.New(slog.DiscardHandler), owned: map[string]bool{"update_scheduled_task": true},

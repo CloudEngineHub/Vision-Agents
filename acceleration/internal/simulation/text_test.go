@@ -261,7 +261,8 @@ func (s *TextSuite) SetupTest() {
 func (s *TextSuite) talks(greeting string, tools ...harness.Tool) *written {
 	runner := &Runner{sessions: s.manager, logger: slog.New(slog.DiscardHandler)}
 
-	over, err := runner.speak(s.ctx, session.Spec{
+	over, err := runner.speak(s.ctx, session.Spec{Origin: session.OriginBackend,
+
 		Text: true, CustomerID: "customer-1", Greeting: greeting, Tools: tools,
 		LLMTarget: "scripted/scripted-model", SubagentTarget: "scripted/scripted-model",
 	})

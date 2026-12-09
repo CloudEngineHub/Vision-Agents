@@ -8,14 +8,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	getstream "github.com/GetStream/getstream-go/v5"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/permission"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox/daytona/daytonatest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -398,4 +406,244 @@ func (s *ChatInboundQueueSuite) ofType(channelType string) string {
 	body := strings.Replace(s.message(suiteStreamApp, "", ""), `"channel_type": "agent"`, fmt.Sprintf(`"channel_type": %q`, channelType), 1)
 	s.Require().Contains(body, channelType)
 	return body
+}
+
+// ChatGuestSuite is AppHooksSuite with sessions that offer search, so a guest's session in a
+// channel type shows what it loses.
+type ChatGuestSuite struct{ AppHooksSuite }
+
+func TestChatGuestSuite(t *testing.T) { runSuite(t, new(ChatGuestSuite)) }
+
+// ShadowChatGuestSuite reruns the Chat guest setup with ROUTER_PERMISSIONS_MODE=shadow, the mode production runs in.
+type ShadowChatGuestSuite struct{ ChatGuestSuite }
+
+func TestShadowChatGuestSuite(t *testing.T) {
+	shadow := new(ShadowChatGuestSuite)
+	shadow.permissionsMode = config.PermissionsShadow
+	runSerialSuite(t, shadow)
+}
+
+func (s *ShadowChatGuestSuite) BeforeTest(suiteName, testName string) {
+	runsOnly(s.T(), testName, "TestAChatGuestKeepsEveryFeatureInShadowAndIsOnlyCounted")
+	s.ChatGuestSuite.BeforeTest(suiteName, testName)
+}
+
+// In shadow a Chat guest keeps what enforce takes out of their session, and each feature taken out is counted.
+func (s *ShadowChatGuestSuite) TestAChatGuestKeepsEveryFeatureInShadowAndIsOnlyCounted() {
+	counted := permission.WouldRefuse.WithLabelValues(permission.CheckSessionDrop, string(auth.KindGuest), string(permission.SessionConnectors))
+	before := testutil.ToFloat64(counted)
+
+	offered, _ := s.answered(s.rota(), map[string]any{"id": "guest-" + s.utils.uuid(), "role": "guest"}, "guest")
+
+	s.Contains(offered, "search")
+	s.Contains(offered, "run_code")
+	s.Contains(offered, "crm__echo")
+	s.Equal(1.0, testutil.ToFloat64(counted)-before)
+}
+
+func (s *ChatGuestSuite) SetupSuite() {
+	s.sessionSearch = true
+	s.daytona = daytonatest.Start(s.T())
+	s.AppHooksSuite.SetupSuite()
+}
+
+// BeforeTest skips every test that is not one of this suite's own; AppHooksSuite runs the others.
+func (s *ChatGuestSuite) BeforeTest(suiteName, testName string) {
+	if !strings.HasPrefix(testName, "TestAChat") && !strings.HasPrefix(testName, "TestAnAnonymousChat") &&
+		!strings.HasPrefix(testName, "TestASignedInChat") && !strings.HasPrefix(testName, "TestAGuestTheRouterMinted") &&
+		!strings.HasPrefix(testName, "TestNoDeviceReaches") {
+		s.T().Skip("an AppHooksSuite test, run there")
+	}
+	s.AppHooksSuite.BeforeTest(suiteName, testName)
+}
+
+// A guest made by Chat (POST /guest) has the role guest. The router still answers it, with no
+// search, no sandbox and none of the config's connectors.
+func (s *ChatGuestSuite) TestAChatGuestThatWritesInAChannelLosesWhatAGuestMayNotUse() {
+	offered, _ := s.answered(s.rota(), map[string]any{"id": "guest-" + s.utils.uuid(), "role": "guest"}, "guest")
+
+	s.lacksWhatAGuestMayNotUse(offered)
+}
+
+// Chat has anonymous users too. Read as any other role, one would get every permission.
+func (s *ChatGuestSuite) TestAnAnonymousChatUserLosesWhatAnAnonymousUserMayNotUse() {
+	offered, _ := s.answered(s.rota(), map[string]any{"id": "anon-" + s.utils.uuid(), "role": "anonymous"}, "anonymous")
+
+	s.lacksWhatAGuestMayNotUse(offered)
+}
+
+// A message that leaves the role out would let a guest pass as a signed-in user, so the router reads
+// the role from Chat.
+func (s *ChatGuestSuite) TestAChatUserWhoseMessageLeavesTheRoleOutIsTheRoleChatHolds() {
+	offered, _ := s.answered(s.rota(), map[string]any{"id": "guest-" + s.utils.uuid(), "role": "guest"}, "")
+
+	s.lacksWhatAGuestMayNotUse(offered)
+}
+
+// The control: a signed-in user whose message leaves out the role is not made a guest.
+func (s *ChatGuestSuite) TestAChatUserWhoseMessageLeavesTheRoleOutAndIsSignedInInChatKeepsTheConfigsFeatures() {
+	offered, _ := s.answered(s.rota(), map[string]any{"id": "anya-" + s.utils.uuid(), "role": "user"}, "")
+
+	s.Contains(offered, "search")
+	s.Contains(offered, "run_code")
+	s.Contains(offered, "crm__echo")
+}
+
+// Chat holds no role either: the router cannot say who writes, so it gives no more than a guest gets.
+func (s *ChatGuestSuite) TestAChatUserWithNoRoleAnywhereIsAGuest() {
+	offered, _ := s.answered(s.rota(), map[string]any{"id": "nobody-" + s.utils.uuid(), "role": ""}, "")
+
+	s.lacksWhatAGuestMayNotUse(offered)
+}
+
+// The role cannot be read: a guest must not pass as a signed-in user because Chat did not answer.
+func (s *ChatGuestSuite) TestAChatUserWhoseRoleCannotBeReadIsAGuest() {
+	channelType := s.rota()
+	// The router reads the agent's own user from Chat once per app, with the call that fails below.
+	// This first answer makes that read, so the next answer fails only on the writer's role.
+	s.answered(channelType, map[string]any{"id": "anya-" + s.utils.uuid(), "role": "user"}, "user")
+	s.chat.Fail(http.MethodGet, "/users")
+	s.T().Cleanup(func() { s.chat.Heal(http.MethodGet, "/users") })
+
+	first, _ := s.answered(channelType, map[string]any{"id": "ben-" + s.utils.uuid(), "role": "user"}, "")
+	second, _ := s.answered(channelType, map[string]any{"id": "cleo-" + s.utils.uuid(), "role": "user"}, "")
+
+	s.lacksWhatAGuestMayNotUse(first)
+	s.lacksWhatAGuestMayNotUse(second)
+	s.Equal(1, s.warned("could not read the role of a Chat user"), "logged once a minute")
+}
+
+// A writer with a minted guest's id, whose guest record cannot be read, is answered as a guest.
+func (s *ChatGuestSuite) TestAChatWriterWhoseGuestRecordCannotBeReadIsAnsweredAsAGuest() {
+	s.failQueries("minted OR minted_elsewhere")
+
+	first, _ := s.answered(s.rota(), map[string]any{"id": guestPrefix + s.utils.uuid(), "role": "user"}, "user")
+	second, _ := s.answered(s.rota(), map[string]any{"id": guestPrefix + s.utils.uuid(), "role": "user"}, "user")
+
+	s.lacksWhatAGuestMayNotUse(first)
+	s.lacksWhatAGuestMayNotUse(second)
+	s.Equal(1, s.warned("could not read whether the router minted a Chat user"), "logged once a minute")
+}
+
+// The two warnings are throttled apart, and per app: one read's failures, or one app's, silence no other line.
+func (s *ChatGuestSuite) TestAChatWriterWarningIsThrottledPerAppAndRead() {
+	const minted, role = "could not read whether the router minted a Chat user", "could not read the role of a Chat user"
+	s.failQueries("minted OR minted_elsewhere")
+	channelType := s.rota()
+	// The first answer of an app also reads the agent's own user from Chat, with the call that fails below.
+	s.answered(channelType, map[string]any{"id": guestPrefix + s.utils.uuid(), "role": "user"}, "user")
+	s.chat.Fail(http.MethodGet, "/users")
+	s.answered(channelType, map[string]any{"id": "ben-" + s.utils.uuid(), "role": "user"}, "")
+	s.chat.Heal(http.MethodGet, "/users")
+	s.Equal(1, s.warned(minted), "the first app's minted read")
+	s.Equal(1, s.warned(role), "the first app's role read")
+
+	s.SetupTest()
+	s.answered(s.rota(), map[string]any{"id": guestPrefix + s.utils.uuid(), "role": "user"}, "user")
+
+	s.Equal(1, s.warned(minted), "the second app's minted read")
+}
+
+// A guest the router minted is a user in Chat. Its role says nothing, so the router's own record decides.
+func (s *ChatGuestSuite) TestAGuestTheRouterMintedIsAGuestWhateverItsChatRole() {
+	id := guestPrefix + s.utils.uuid()
+	s.Require().NoError(s.store.Users.InsertGuest(context.Background(), &store.User{ID: id, CustomerID: s.customerID(), Name: "Guest"}))
+
+	offered, _ := s.answered(s.rota(), map[string]any{"id": id, "role": "user"}, "user")
+
+	s.lacksWhatAGuestMayNotUse(offered)
+}
+
+// The router's session for an anonymous writer is the router's. If it were owned by an anonymous
+// caller with no name, a device that names nobody would reach it.
+func (s *ChatGuestSuite) TestNoDeviceReachesTheSessionOfAnAnonymousChatWriter() {
+	writer := "anon-" + s.utils.uuid()
+	_, answering := s.answered(s.rota(), map[string]any{"id": writer, "role": "anonymous"}, "anonymous")
+
+	for name, device := range map[string]*testClient{
+		"anonymous naming nobody": s.data.claiming(""), "anonymous naming the writer": s.data.claiming(writer),
+		"guest": s.data.createGuest(), "signed in as the writer": s.data.signedInAs(writer),
+	} {
+		s.Equal(http.StatusNotFound, device.do(http.MethodGet, "/v1/agents/sessions/"+answering.ID, nil, nil), name)
+	}
+}
+
+// The control, for every role that is neither guest nor anonymous: Chat's own and one the app made.
+func (s *ChatGuestSuite) TestASignedInChatUserKeepsTheConfigsFeatures() {
+	for _, role := range []string{"user", "admin", "shift_lead"} {
+		offered, _ := s.answered(s.rota(), map[string]any{"id": "anya-" + s.utils.uuid(), "role": role}, role)
+
+		s.Contains(offered, "search", role)
+		s.Contains(offered, "run_code", role)
+		s.Contains(offered, "crm__echo", role)
+	}
+}
+
+// warned is how many lines the suite logged with message for the test's app. The log holds every test's lines.
+func (s *ChatGuestSuite) warned(message string) int {
+	count := 0
+	for _, line := range strings.Split(s.logged.String(), "\n") {
+		if strings.Contains(line, message) && strings.Contains(line, "app_id="+s.customerID()) {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *ChatGuestSuite) lacksWhatAGuestMayNotUse(offered []string) {
+	s.NotContains(offered, "search")
+	s.NotContains(offered, "run_code")
+	s.NotContains(offered, "crm__echo")
+}
+
+// rota is a channel type whose config binds a connector, runs code in a sandbox and searches.
+func (s *ChatGuestSuite) rota() string {
+	channelType := "callouts" + strings.ReplaceAll(s.utils.uuid()[:8], "-", "")
+	s.holdsType(channelType, memberWrites)
+	connector := s.customConnector(s.provider)
+	connection, echo := s.bearerConnection(s.token, nil, connector)
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", map[string]any{
+		"name": "rota-" + s.utils.uuid(), "mode": "text", "llm": "noted/noted-model", "sandbox": "daytona",
+		"chat_channels": []map[string]any{{"type": channelType}},
+		"connectors": []map[string]any{{"name": "crm", "connector_id": connector,
+			"connection": map[string]any{"type": "fixed", "connection_id": connection}, "tools": []map[string]any{echo}}},
+	}, nil))
+	return channelType
+}
+
+// answered has writer (as Chat holds them) write in a new channel of channelType, with role as the
+// message.new gives it. It returns the tools the model was offered and the stored session that answered.
+func (s *ChatGuestSuite) answered(channelType string, writer map[string]any, role string) ([]string, store.AgentSession) {
+	s.chat.PutUser(writer)
+	id := writer["id"].(string)
+	channel := s.teamChannel(channelType, id)
+	cid := channelType + ":" + channel
+	asked := "can you cover my 6pm? " + s.utils.uuid()
+
+	s.deliversAs(channelType, channel, s.writes(channelType, channel, id, asked), id, role, asked, "")
+
+	s.Require().NotNil(s.replyIn(cid), "the writer was not answered")
+	var row store.AgentSession
+	s.Require().NoError(s.store.GlobalDB().NewSelect().Model(&row).Where("conversation_id = ?", cid).Scan(context.Background()))
+	return s.notedTools(asked), row
+}
+
+// notedTools is the names of the tools a "noted" model was offered with the request that said text.
+func (s *RouterSuite) notedTools(text string) []string {
+	s.notedMu.Lock()
+	defer s.notedMu.Unlock()
+	for _, model := range s.noted {
+		for _, request := range model.requests() {
+			if !slices.ContainsFunc(request.Input, func(m llm.Message) bool { return strings.Contains(m.Content, text) }) {
+				continue
+			}
+			names := make([]string, 0, len(request.Tools))
+			for _, tool := range request.Tools {
+				names = append(names, tool.Name)
+			}
+			return names
+		}
+	}
+	s.Failf("no request", "no noted model was asked %q", text)
+	return nil
 }

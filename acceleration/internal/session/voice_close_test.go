@@ -14,7 +14,7 @@ func (s *SessionSuite) TestClosingWhileVoiceStartsJoiningTakesTheNewAgentOffTheC
 	// for the call is left on it with nothing to close it, and Close waits on that agent's
 	// events for ever.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 	edge := newJoiningEdge()
 	allow := sync.OnceFunc(func() { close(edge.allowed) })
@@ -65,7 +65,7 @@ func (s *SessionSuite) TestAVoiceStartThatWaitedOutAClosePutsNoAgentOnTheCall() 
 	// Catches a voice start that was under way when Close began, but had built nothing yet,
 	// joining the call once the session has ended: nothing closes that agent.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	thinking, release := make(chan struct{}), make(chan struct{})
 	created.think = func(context.Context, *Spec) {
 		close(thinking)
@@ -96,7 +96,7 @@ func (s *SessionSuite) TestClosingAfterAVoiceStartThatCouldNotBuildItsAgentRetur
 	// Catches a voice start whose agent could not be built leaving its run counted: Close
 	// then waits on a run that never started.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	created.build = func(context.Context, Spec) (*agent.Agent, error) {
 		return nil, errors.New("no voice model could be opened")
 	}

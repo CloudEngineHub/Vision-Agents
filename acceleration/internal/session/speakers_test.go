@@ -31,7 +31,7 @@ func (s *SessionSuite) replyTo(text string) (llm.ResponseParams, bool) {
 
 func (s *SessionSuite) TestThePeopleHeardInACallAreStillLabelledOnceVoiceStops() {
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.Require().Eventually(func() bool { return len(s.edges) == 1 }, settleFor, 10*time.Millisecond)
 	alice := stt.Participant{ID: "alice", Name: "Alice"}
 	bob := stt.Participant{ID: "bob", Name: "Bob"}

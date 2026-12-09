@@ -44,7 +44,7 @@ func (s *SessionSuite) TestABalanceTheRouterCouldNotReadIsTheRoutersFault() {
 	s.speechGate = refusingGate{err: unread}
 	s.manages()
 	before := s.allEnds()
-	_, err = s.manager.Create(s.ctx, Spec{CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency"})
+	_, err = s.manager.Create(s.ctx, Spec{Origin: OriginBackend, CallID: "call-1", CustomerID: "acme", STSTarget: "en-low-latency"})
 	s.Require().ErrorIs(err, policy.ErrNoCredits)
 	s.endedOnce(before, EndCreateFailed)
 

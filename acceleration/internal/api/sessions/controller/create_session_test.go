@@ -224,7 +224,7 @@ func (s *CreateSessionControllerSuite) spoke() (reqctx.Identity, session.Spec) {
 		Caller: routing.Caller{UserID: "user-1"},
 		Kind:   auth.KindAuthenticated,
 	}
-	return id, session.Spec{Timezone: "Europe/Amsterdam"}
+	return id, session.Spec{Origin: session.OriginBackend, Timezone: "Europe/Amsterdam"}
 }
 
 // closedStore is a store whose database is gone, so each query it is asked fails and is logged.

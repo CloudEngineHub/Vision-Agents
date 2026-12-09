@@ -181,8 +181,10 @@ func (s *ChannelTypeTurnSuite) TestASessionNotOpenedForTheMessageIsNotExpiredWit
 	written := s.writes("callouts", channel, anya, asked)
 	config, err := s.store.AgentConfigs.Get(s.T().Context(), s.customerID(), configID)
 	s.Require().NoError(err)
+	event := messageEvent{ChannelType: "callouts", ChannelID: channel}
+	event.Message.User.ID, event.Message.User.Role = anya, "user"
 	opened, err := s.router.chatChannelSession(s.T().Context(), hookOrigin{customer: s.customerID(), app: s.appID()},
-		config, cid, messageEvent{ChannelType: "callouts", ChannelID: channel})
+		config, cid, event)
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _, _ = s.manager.Close(opened.ID(), session.OwnerOf(opened.Spec())) })
 	s.delivers("callouts", channel, written, anya, asked, "")

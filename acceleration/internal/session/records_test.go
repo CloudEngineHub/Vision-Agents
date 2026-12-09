@@ -109,7 +109,7 @@ func (s *RecordSuite) SetupTest() {
 	s.held = &heldRecorder{}
 	s.session = &Session{
 		id:      "session-1",
-		spec:    Spec{CustomerID: "acme"},
+		spec:    Spec{Origin: OriginBackend, CustomerID: "acme"},
 		records: s.held,
 		// The manager has queued the session's row.
 		recording: true,
@@ -154,7 +154,7 @@ func (s *RecordSuite) TestALineSaidAsWrittenIsAnAnswerOfItsOwn() {
 }
 
 func (s *RecordSuite) TestWhatHappenedBeforeTheRowWasQueuedIsWrittenAfterItInOrder() {
-	joining := &Session{id: "session-1", spec: Spec{CustomerID: "acme"}, records: s.held}
+	joining := &Session{id: "session-1", spec: Spec{Origin: OriginBackend, CustomerID: "acme"}, records: s.held}
 
 	joining.record(agent.Said{TurnID: "say-1", Text: "Hi, I'm listening.", Purpose: agent.PurposeGreeting})
 	joining.record(agent.Responding{TurnID: "turn-1", Prompt: "Hello?"})
@@ -187,7 +187,7 @@ func (s *RecordSuite) TestItemsKeepTheOrderTheyHappenedIn() {
 }
 
 func (s *RecordSuite) TestACallRecordsWhatItsToolsDefinitionAndItsUseCost() {
-	spec := Spec{ToolGroups: []store.ToolGroup{{Name: "orders", Loading: store.ToolLoadingSummary, Tools: []string{"lookup_order"}}}}
+	spec := Spec{Origin: OriginBackend, ToolGroups: []store.ToolGroup{{Name: "orders", Loading: store.ToolLoadingSummary, Tools: []string{"lookup_order"}}}}
 	s.session.spec = spec
 	s.session.loading = newToolLoading(spec)
 	s.session.otherTools = []harness.Tool{{
@@ -510,7 +510,7 @@ func (s *RecordSuite) TestAnItemForATurnNobodyAnnouncedIsDropped() {
 func (s *RecordSuite) TestASessionWithNoRecorderWritesNothing() {
 	// This is what incognito is: the manager hands over no recorder, so there is nowhere to
 	// write rather than a flag every writer has to remember to check.
-	quiet := &Session{id: "session-1", spec: Spec{CustomerID: "acme"}}
+	quiet := &Session{id: "session-1", spec: Spec{Origin: OriginBackend, CustomerID: "acme"}}
 
 	quiet.record(agent.Responding{TurnID: "turn-1", Prompt: "off the record"})
 	quiet.record(agent.Responded{TurnID: "turn-1", Text: "understood"})
@@ -523,7 +523,8 @@ func (s *RecordSuite) TestTheRowSaysWhoseSessionItIsRatherThanWhoTheAgentJoinedA
 	created := &Session{
 		id:      "session-1",
 		created: time.Now(),
-		spec: Spec{
+		spec: Spec{Origin: OriginOf(routing.Caller{UserID: "jlahey"}.ServerSide, auth.KindAuthenticated),
+
 			CustomerID: "acme",
 			ConfigID:   "cfg-docs",
 			AgentName:  "docs",
@@ -551,7 +552,7 @@ func (s *RecordSuite) TestTheRowOfASessionCarriedOnIsOpenedWhenThisRouterOpenedI
 	first := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 	began := first.Add(time.Hour).Add(1500 * time.Nanosecond)
 	carried := &Session{id: "session-1", created: first, began: began,
-		spec: Spec{CustomerID: "acme", Reopened: first}}
+		spec: Spec{Origin: OriginBackend, CustomerID: "acme", Reopened: first}}
 
 	row := sessionRow(carried)
 
@@ -565,7 +566,7 @@ func (s *RecordSuite) TestMatchesLiveAnswersTheSameFiltersAsTheStore() {
 	live := &Session{
 		id:      "b",
 		created: created,
-		spec:    Spec{Caller: routing.Caller{UserID: "jlahey"}},
+		spec:    Spec{Origin: OriginBackend, Caller: routing.Caller{UserID: "jlahey"}},
 	}
 
 	s.True(matchesLive(live, store.SessionFilter{}))
@@ -601,7 +602,8 @@ func (s *RecordSuite) TestMatchesLiveAppliesTheRequestsFilterInsideTheCallersOwn
 	live := &Session{
 		id:      "b",
 		created: time.Now(),
-		spec: Spec{
+		spec: Spec{Origin: OriginOf(routing.Caller{UserID: "jlahey"}.ServerSide, auth.KindAuthenticated),
+
 			Caller:     routing.Caller{UserID: "jlahey"},
 			CallerKind: auth.KindAuthenticated,
 			AgentName:  "docs",
@@ -653,7 +655,8 @@ func (s *RecordSuite) TestMatchesLiveReadsTheConfigStateStartAndLabelsAsTheStore
 		id:      "b",
 		created: began,
 		state:   Live,
-		spec: Spec{
+		spec: Spec{Origin: OriginBackend,
+
 			ConfigID: "cfg-docs",
 			Custom:   map[string]any{"origin": "test"},
 		},

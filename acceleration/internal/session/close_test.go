@@ -15,7 +15,8 @@ func (s *SessionSuite) TestClosingARetiredSessionLeavesTheOneReopenedUnderItsIDA
 	s.Require().True(s.manager.Retire(retired))
 	retired.end(TimeoutHangup)
 
-	reopened, err := s.manager.Create(s.ctx, Spec{
+	reopened, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		ID:                  retired.ID(),
 		CustomerID:          "acme",
 		Text:                true,
@@ -59,7 +60,8 @@ func (s *SessionSuite) TestASessionClosedByItsIDReopensUnderIt() {
 		s.Require().NoError(err)
 		s.Empty(address, "the closed session's claim was kept")
 	}
-	reopened, err := s.manager.Create(s.ctx, Spec{
+	reopened, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		ID:                  first.ID(),
 		CustomerID:          "acme",
 		Text:                true,
@@ -79,11 +81,11 @@ func (s *SessionSuite) TestAnIDWhoseCreateFailedOpensOnTheNextTry() {
 	s.manages()
 	id := "retried-" + rand.Text()
 	s.opens = refusedEdge{newQuietEdge()}
-	_, err := s.manager.Create(s.ctx, Spec{ID: id, CallID: "call-1", CustomerID: "acme",
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend, ID: id, CallID: "call-1", CustomerID: "acme",
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency"})
 	s.Require().Error(err)
 
-	created := s.joins(Spec{ID: id})
+	created := s.joins(Spec{Origin: OriginBackend, ID: id})
 	s.T().Cleanup(func() { _ = created.Close() })
 
 	s.Equal(Live, created.State())

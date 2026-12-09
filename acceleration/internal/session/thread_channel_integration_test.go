@@ -62,7 +62,7 @@ func (s *ThreadChannelIntegrationSuite) SetupTest() {
 
 // asked is a text session that keeps its conversation, under the thread channel's agent id.
 func (s *ThreadChannelIntegrationSuite) asked(customerID string, kind auth.Kind) Spec {
-	return Spec{CustomerID: customerID, AgentID: s.channel, Text: true, PersistConversation: true, CallerKind: kind}
+	return Spec{Origin: OriginOf(false, kind), CustomerID: customerID, AgentID: s.channel, Text: true, PersistConversation: true, CallerKind: kind}
 }
 
 // leftAsItIs checks that spec is not held on a thread channel, not barred, and its ctx is unchanged.
@@ -85,7 +85,8 @@ func (s *ThreadChannelIntegrationSuite) TestABackendsTextSessionIsHeldOnItsThrea
 
 	s.Equal(persistent.RouterOpensThread(ctx, s.cid), gotCtx)
 	s.Empty(barred)
-	s.Equal(Spec{
+	s.Equal(Spec{Origin: OriginOf(false, auth.KindServer),
+
 		CustomerID:          s.customerID,
 		Text:                true,
 		PersistConversation: true,

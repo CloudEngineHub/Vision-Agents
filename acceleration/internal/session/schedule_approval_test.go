@@ -67,7 +67,8 @@ func (s *ScheduleApprovalSuite) interactiveRunner() (*scheduleRunner, *Session, 
 	customer, user := "sched-appr-"+uuid.NewString(), "user-"+uuid.NewString()
 	config := store.AgentConfig{CustomerID: customer, Name: "agent-" + uuid.NewString()}
 	s.Require().NoError(s.store.AgentConfigs.Insert(s.ctx, &config))
-	spec := Spec{
+	spec := Spec{Origin: OriginOf(routing.Caller{UserID: user}.ServerSide, auth.KindAuthenticated),
+
 		CustomerID: customer,
 		ConfigID:   config.ID,
 		Timezone:   "UTC",
@@ -509,7 +510,8 @@ func (s *ScheduleApprovalSuite) TestPersistentPhoneSessionRefusesRepeatingSchedu
 	config := store.AgentConfig{CustomerID: customer, Name: "agent-" + uuid.NewString()}
 	s.Require().NoError(s.store.AgentConfigs.Insert(s.ctx, &config))
 
-	created, err := mgr.Create(s.ctx, Spec{
+	created, err := mgr.Create(s.ctx, Spec{Origin: OriginOf(routing.Caller{UserID: user}.ServerSide, auth.KindAuthenticated),
+
 		CustomerID:          customer,
 		ConfigID:            config.ID,
 		Text:                true,
@@ -556,7 +558,8 @@ func (s *ScheduleApprovalSuite) TestUnansweredRepeatingScheduleExpiresAfterAppro
 	config := store.AgentConfig{CustomerID: customer, Name: "agent-" + uuid.NewString()}
 	s.Require().NoError(s.store.AgentConfigs.Insert(s.ctx, &config))
 
-	created, err := mgr.Create(s.ctx, Spec{
+	created, err := mgr.Create(s.ctx, Spec{Origin: OriginOf(routing.Caller{UserID: user}.ServerSide, auth.KindAuthenticated),
+
 		CustomerID:          customer,
 		ConfigID:            config.ID,
 		Text:                true,
@@ -735,7 +738,8 @@ func (s *ScheduleApprovalSuite) TestAManagersSchedulingAnswersAGuestsTurnAtOnce(
 	customer, user := "sched-guest-"+uuid.NewString(), "user-"+uuid.NewString()
 	config := store.AgentConfig{CustomerID: customer, Name: "agent-" + uuid.NewString()}
 	s.Require().NoError(s.store.AgentConfigs.Insert(s.ctx, &config))
-	created, err := mgr.Create(s.ctx, Spec{
+	created, err := mgr.Create(s.ctx, Spec{Origin: OriginOf(routing.Caller{UserID: user, ServerSide: true, Verified: true}.ServerSide, auth.KindServer),
+
 		CustomerID: customer, ConfigID: config.ID, Text: true, PersistConversation: true, Timezone: "UTC",
 		Caller: routing.Caller{UserID: user, ServerSide: true, Verified: true}, CallerKind: auth.KindServer,
 		LLMTarget: "en-low-latency", Scheduling: store.AgentScheduling{Enabled: true},

@@ -93,7 +93,7 @@ func TestTheSessionsBuiltForTheRouterRunCodeOnlyForAnOrganizationThatMayPay(t *t
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, manager.Shutdown()) })
 	run := func(owner routing.Owner) {
-		_, err := manager.Run(t.Context(), session.Spec{CustomerID: owner.CustomerID, Attribution: owner.Attribution,
+		_, err := manager.Run(t.Context(), session.Spec{Origin: session.OriginBackend, CustomerID: owner.CustomerID, Attribution: owner.Attribution,
 			Sandbox: "daytona"}, "Work it out in code.", nil)
 		require.NoError(t, err)
 	}

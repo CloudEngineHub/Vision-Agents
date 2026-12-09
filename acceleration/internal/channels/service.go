@@ -687,6 +687,7 @@ func (s *Service) answer(parent context.Context, account store.ChannelAccount, l
 	spec.SetCustom("channel_number", account.E164)
 	spec.SetCustom("channel_from", message.From)
 
+	spec.Origin = session.OriginRouter
 	created, err := s.sessions.Create(ctx, spec)
 	if err == nil && identity.ConversationID == "" {
 		created, err = s.recordConversation(ctx, created, spec, &identity, logger)
@@ -738,6 +739,7 @@ func (s *Service) recordConversation(ctx context.Context, created *session.Sessi
 	// is left empty, and closed only once the kept one is open: if that fails, the message is
 	// still answered here rather than dropped.
 	spec.ConversationID = identity.ConversationID
+	spec.Origin = session.OriginRouter
 	kept, err := s.sessions.Create(ctx, spec)
 	if err != nil {
 		logger.Error("could not open the conversation another router recorded first, answering in this one",

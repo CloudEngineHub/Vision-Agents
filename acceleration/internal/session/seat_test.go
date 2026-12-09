@@ -59,7 +59,8 @@ func (s *SeatSuite) TestAToolNobodyDeclaredGoesToEveryWatcherThatSaidNothing() {
 }
 
 func (s *SeatSuite) openedBy(kind auth.Kind, userID string) *Session {
-	return &Session{spec: Spec{
+	return &Session{spec: Spec{Origin: OriginOf(routing.Caller{UserID: userID}.ServerSide, kind),
+
 		CallerKind: kind,
 		Caller:     routing.Caller{UserID: userID},
 		Tools:      []harness.Tool{{Name: "lookup_order"}},

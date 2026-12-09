@@ -41,7 +41,8 @@ func (s *SessionSuite) typedCall(transcribed bool) *Session {
 		s.records = &stubTranscript{}
 	}
 	s.manages()
-	created := s.joins(Spec{
+	created := s.joins(Spec{Origin: OriginBackend,
+
 		PersistConversation: true,
 		Caller:              routing.Caller{UserID: "employee-1"},
 		Tools:               []harness.Tool{{Name: "lookup_record", Description: "look a record up"}},

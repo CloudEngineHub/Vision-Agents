@@ -96,7 +96,8 @@ func (s *CallHoldSuite) manager(client rueidis.Client, address string, edge agen
 }
 
 func (s *CallHoldSuite) spec(customerID, id string) Spec {
-	return Spec{
+	return Spec{Origin: OriginBackend,
+
 		ID:         id,
 		CustomerID: customerID,
 		Text:       true,

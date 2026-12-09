@@ -82,7 +82,7 @@ func (s *SessionSuite) TestAWebSessionACallerJoinedWithoutAudioIsCountedOnceAsNo
 	s.present = []stt.Participant{visitor}
 	s.manages()
 	before, judged := s.silences(), s.judged()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.settles(created)
 
 	s.closes(created)
@@ -110,7 +110,7 @@ func (s *SessionSuite) TestAWebSessionWithTheCallerHeardIsNotCountedSilent() {
 	s.present = []stt.Participant{visitor}
 	s.manages()
 	before, judged := s.silences(), s.judged()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.settles(created)
 	s.sendsTo(created, visitor, audio.AudibleSample)
 	s.ears.emitter.Send(stt.Transcript{Participant: visitor, Mode: stt.ModeFinal, Text: "hello", Language: "en", Confidence: 1})
@@ -128,7 +128,7 @@ func (s *SessionSuite) TestEveryVoiceRunOfASessionIsJudgedTogether() {
 	s.present = []stt.Participant{visitor}
 	s.manages()
 	before, judged := s.silences(), s.judged()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	s.Require().NoError(created.StartVoice(s.ctx, Call{}))
 	s.settles(created)
 	s.sendsTo(created, visitor, audio.AudibleSample)
@@ -149,7 +149,7 @@ func (s *SessionSuite) TestASessionNobodyJoinedIsNotJudged() {
 	// never started would read the silent share too low.
 	s.manages()
 	before, judged := s.silences(), s.judged()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.settles(created)
 
 	s.closes(created)
@@ -164,7 +164,7 @@ func (s *SessionSuite) TestASessionInTwoCasesIsJudgedOnce() {
 	s.present = []stt.Participant{visitor}
 	s.manages()
 	before, judged := s.silences(), s.judged()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	s.settles(created)
 	created.carriedMu.Lock()
 	created.carried = agent.CallAudio{Published: true}

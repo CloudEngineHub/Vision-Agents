@@ -84,7 +84,7 @@ func (s *RecordConversationSuite) SetupSuite() {
 
 // spec is a first message's session, kept in Chat for a person writing to customerID's agent.
 func spec(customerID string) session.Spec {
-	return session.Spec{CustomerID: customerID, Text: true, PersistConversation: true, LLMTarget: "en-low-latency",
+	return session.Spec{Origin: session.OriginBackend, CustomerID: customerID, Text: true, PersistConversation: true, LLMTarget: "en-low-latency",
 		Caller: routing.Caller{UserID: "phone:+15550100", Verified: true}}
 }
 

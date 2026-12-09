@@ -476,6 +476,9 @@ func (m *Manager) resolveThreadChannel(ctx context.Context, spec *Spec) (_ conte
 // that is already listening. A failure anywhere unwinds what was opened: a half-joined
 // session would hold a model session and a place in a call that nobody holds a handle to.
 func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure error) {
+	if spec.Origin == "" {
+		return nil, stack.Wrap(errNoOrigin)
+	}
 	began := time.Now()
 	generated := spec.ID == ""
 	ctx, barredChannel := m.resolveThreadChannel(ctx, &spec)
@@ -3117,15 +3120,19 @@ func (m *Manager) checkFeatures(ctx context.Context, spec *Spec, table []guarded
 	// stored, so a fork of that session is checked in full (see Forked).
 	inherited := spec.inherited()
 	spec.checkedSkills = nil
-	caller, run := spec.Caller, spec.runForDevice()
+	// No device waits for these sessions, so the router drops what the person may not use and
+	// refuses nothing.
+	caller, run := spec.Caller, spec.runForDevice() || spec.routerForPerson()
 	if run {
 		caller.ServerSide = false
 	}
-	set := permission.For(spec.CallerKind, caller)
+	set := permission.For(spec.checkedKind(), caller)
 	// Reading the skills costs a store query, so only a caller that may lose session.video pays it, and never in off mode.
-	// A device that carries on a backend's session keeps its config's features, so it is not checked.
+	// A device that carries on a backend's session keeps its config's features, so it is not checked. A run is checked
+	// even if its session is marked as the backend's. Create marks it so when the session has no caller kind (the
+	// router's session for a person), and when a run carries on a session the backend opened.
 	mode := m.options.Permissions.Mode(spec.CustomerID)
-	if mode != config.PermissionsOff && (run || endUserKind(*spec)) && !spec.BackendOpened && !set.Can(permission.SessionVideo) {
+	if mode != config.PermissionsOff && (run || endUserKind(*spec) && !spec.BackendOpened) && !set.Can(permission.SessionVideo) {
 		captures, checked, err := m.capturing(ctx, *spec)
 		// A skill that cannot be read counts as capturing video only in enforce, where that drops the camera. In shadow
 		// it would report a camera that a session without a subagent never had.
@@ -3151,16 +3158,37 @@ func (m *Manager) checkFeatures(ctx context.Context, spec *Spec, table []guarded
 	return stack.Wrap(result.Err())
 }
 
+// errNoOrigin refuses a spec that does not say who opens the session.
+var errNoOrigin = errors.New("session: spec.Origin is empty: set it to OriginDevice, OriginBackend, OriginRouter or OriginScheduledRun")
+
 // endUserKind reports whether the caller is an end user's device and not the customer's backend or
 // a scheduled task run.
 func endUserKind(spec Spec) bool {
-	return !spec.Caller.ServerSide && DeviceKind(spec.CallerKind)
+	return spec.Origin == OriginDevice
 }
 
-// runForDevice reports whether a scheduled run opened this session for a device's task. Only a
-// scheduled run has a server-side caller with a device's kind.
+// runForDevice reports whether a scheduled run opened this session for a device's task.
 func (s Spec) runForDevice() bool {
-	return s.Caller.ServerSide && DeviceKind(s.CallerKind)
+	return s.Origin == OriginScheduledRun && DeviceKind(s.CallerKind)
+}
+
+// routerForPerson reports whether the router opened this session for a person whose caller kind it
+// knows, such as a guest that writes in a Chat channel.
+func (s Spec) routerForPerson() bool {
+	return s.Origin == OriginRouter && DeviceKind(s.checkedKind())
+}
+
+// OriginOf returns the origin for a request's caller. A caller that is not a device is the backend.
+// A device that acts server-side is a scheduled run. Any other device is a device.
+func OriginOf(serverSide bool, kind auth.Kind) Origin {
+	switch {
+	case !DeviceKind(kind):
+		return OriginBackend
+	case serverSide:
+		return OriginScheduledRun
+	default:
+		return OriginDevice
+	}
 }
 
 // DeviceKind reports whether kind belongs to an end user. Spec.BackendOpened uses it, since the row

@@ -44,7 +44,7 @@ func (s *SessionSuite) TestCallable_SkipsForNonAgentCallType() {
 	m := s.withCallableManager(server, "acme-key")
 	bound := s.callableBound(m)
 
-	err := m.callable(context.Background(), Spec{CallType: "default"}, bound)
+	err := m.callable(context.Background(), Spec{Origin: OriginBackend, CallType: "default"}, bound)
 
 	s.NoError(err, "a non-agent call type must not be refused for missing agent call type")
 }
@@ -61,7 +61,7 @@ func (s *SessionSuite) TestCallable_SkipsForUnregisteredIdentity() {
 	bound.Identity.Registered = false
 	s.Require().NotNil(bound.Client, "test precondition: Client must be non-nil so the skip is on Registered alone")
 
-	err = m.callable(context.Background(), Spec{CallType: streamapp.AgentCallType}, bound)
+	err = m.callable(context.Background(), Spec{Origin: OriginBackend, CallType: streamapp.AgentCallType}, bound)
 
 	s.NoError(err, "an unregistered identity must not be refused for missing agent call type")
 }
@@ -74,7 +74,7 @@ func (s *SessionSuite) TestCallable_SkipsForSessionWithEdge() {
 	m := s.withCallableManager(server, "acme-key")
 	bound := s.callableBound(m)
 
-	err := m.callable(context.Background(), Spec{CallType: streamapp.AgentCallType, Edge: newQuietEdge()}, bound)
+	err := m.callable(context.Background(), Spec{Origin: OriginBackend, CallType: streamapp.AgentCallType, Edge: newQuietEdge()}, bound)
 
 	s.NoError(err, "a session with its own edge must not be refused for missing agent call type")
 }

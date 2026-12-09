@@ -66,7 +66,7 @@ func (s *ToolPolicySuite) TestAWorkersToolKeepsItsPolicies() {
 		{Name: "investigate_sdk", Description: "Read SDK source", Interruptible: true, Timeout: time.Second},
 	}}}
 
-	spec := Spec{CustomerID: "acme", AgentID: "support"}
+	spec := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "support"}
 	tools, _, _ := m.hostedTools(spec, newToolLoading(spec), "session-1", nil, nil, nil)
 
 	s.Require().Len(tools, 1)
@@ -80,7 +80,7 @@ func (s *ToolPolicySuite) TestAWorkersToolAsksItsApprovalQuestion() {
 		{Name: "search_flights", Description: "Search flights"},
 	}}}
 
-	spec := Spec{CustomerID: "acme", AgentID: "support"}
+	spec := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "support"}
 	tools, _, _ := m.hostedTools(spec, newToolLoading(spec), "session-1", nil, nil, nil)
 
 	s.Require().Len(tools, 2)

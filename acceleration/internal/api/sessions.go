@@ -173,6 +173,7 @@ func (s *Server) forkSession(ctx context.Context, request *forkSessionRequest) (
 		spec.Tools = nil
 	}
 	spec.CallerKind = KindFrom(ctx)
+	spec.Origin = session.OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 	if body.Messages == nil || *body.Messages {
 		spec.Documents = s.forkedDocuments(ctx, parent, value(body.ResponseId), spec.Caller.UserID)
 	}

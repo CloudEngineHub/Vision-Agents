@@ -49,7 +49,7 @@ func (s *CallToolsSuite) TestAPhoneSessionOnAConfigWithoutCallsOffersTransferAnd
 
 // A backend's session with no config keeps the built-in transfer and press, as it always has.
 func (s *CallToolsSuite) TestABackendsSessionWithoutAConfigOffersTransferAndPress() {
-	names := s.offered(Spec{Caller: routing.Caller{UserID: "alice", ServerSide: true}, CallerKind: auth.KindServer})
+	names := s.offered(Spec{Origin: OriginOf(routing.Caller{UserID: "alice", ServerSide: true}.ServerSide, auth.KindServer), Caller: routing.Caller{UserID: "alice", ServerSide: true}, CallerKind: auth.KindServer})
 
 	s.Contains(names, "transfer")
 	s.Contains(names, "press")
@@ -59,7 +59,7 @@ func (s *CallToolsSuite) TestABackendsSessionWithoutAConfigOffersTransferAndPres
 func (s *CallToolsSuite) TestADevicesSessionWithoutAConfigIsNotOfferedTransferOrPress() {
 	s.T().Setenv(deviceToolsSwitch.Env, "true")
 	for _, kind := range []auth.Kind{auth.KindAuthenticated, auth.KindGuest, auth.KindAnonymous} {
-		names := s.offered(Spec{Caller: routing.Caller{UserID: "alice"}, CallerKind: kind})
+		names := s.offered(Spec{Origin: OriginOf(routing.Caller{UserID: "alice"}.ServerSide, kind), Caller: routing.Caller{UserID: "alice"}, CallerKind: kind})
 
 		s.NotContains(names, "transfer", kind)
 		s.NotContains(names, "press", kind)
@@ -68,7 +68,7 @@ func (s *CallToolsSuite) TestADevicesSessionWithoutAConfigIsNotOfferedTransferOr
 
 // Until its switch is on, a device's session with no config is offered both, as before.
 func (s *CallToolsSuite) TestWithTheSwitchOffADevicesSessionWithoutAConfigKeepsTransferAndPress() {
-	names := s.offered(Spec{Caller: routing.Caller{UserID: "alice"}, CallerKind: auth.KindAuthenticated})
+	names := s.offered(Spec{Origin: OriginOf(routing.Caller{UserID: "alice"}.ServerSide, auth.KindAuthenticated), Caller: routing.Caller{UserID: "alice"}, CallerKind: auth.KindAuthenticated})
 
 	s.Contains(names, "transfer")
 	s.Contains(names, "press")
@@ -93,7 +93,7 @@ func (s *CallToolsSuite) TestAPhoneSessionWithPressOffIsNotOfferedPress() {
 }
 
 func (s *CallToolsSuite) TestASessionWithoutAConfigKeepsTodaysTools() {
-	spec := Spec{Calls: store.AgentCalls{
+	spec := Spec{Origin: OriginBackend, Calls: store.AgentCalls{
 		Transfer: &store.TransferSettings{Enabled: false},
 		Press:    &store.PressSettings{Enabled: false},
 	}}
@@ -115,6 +115,7 @@ func (s *CallToolsSuite) TestAPhoneSessionWithDestinationsOffersThemByName() {
 	}}}
 
 	spec := FromConfig(config)
+	spec.Origin = OriginBackend
 
 	s.Contains(s.offered(spec), "transfer")
 	s.Equal([]agent.Destination{
@@ -129,6 +130,7 @@ func (s *CallToolsSuite) TestASessionsOwnTransferIgnoresTheConfigsDestinations()
 		Destinations: []store.TransferDestination{{Name: "billing", Number: "+15551230001"}},
 	}}}
 	spec := FromConfig(config)
+	spec.Origin = OriginBackend
 	spec.Tools = []harness.Tool{{Name: "transfer", Description: "the caller's own"}}
 
 	s.Empty(spec.destinations())
@@ -203,7 +205,7 @@ func (s *SessionSuite) joinsOwnCall(spec Spec) *Session {
 
 func (s *SessionSuite) TestAnAgentThatHangsUpEndsTheWebCallItCreated() {
 	server := s.hangingUp()
-	created := s.joinsOwnCall(Spec{ID: "session-1", ConfigID: "cfg-1", Calls: endsCalls()})
+	created := s.joinsOwnCall(Spec{Origin: OriginBackend, ID: "session-1", ConfigID: "cfg-1", Calls: endsCalls()})
 
 	s.hangsUp(created)
 
@@ -212,7 +214,7 @@ func (s *SessionSuite) TestAnAgentThatHangsUpEndsTheWebCallItCreated() {
 
 func (s *SessionSuite) TestAnAgentThatHangsUpOnANamedCallOnlyLeaves() {
 	server := s.hangingUp()
-	created := s.joins(Spec{ID: "session-1", CallID: "their-call", ConfigID: "cfg-1", Calls: endsCalls()})
+	created := s.joins(Spec{Origin: OriginBackend, ID: "session-1", CallID: "their-call", ConfigID: "cfg-1", Calls: endsCalls()})
 
 	s.hangsUp(created)
 
@@ -223,7 +225,7 @@ func (s *SessionSuite) TestAnAgentThatHangsUpOnANamedCallOnlyLeaves() {
 func (s *SessionSuite) TestACallerWhoNamesTheSessionsOwnCallKeepsItRunning() {
 	// The caller chose the call, so others they invited may be on it.
 	server := s.hangingUp()
-	created := s.joins(Spec{ID: "session-1", CallID: "session-1", CallType: "agent", ConfigID: "cfg-1", Calls: endsCalls()})
+	created := s.joins(Spec{Origin: OriginBackend, ID: "session-1", CallID: "session-1", CallType: "agent", ConfigID: "cfg-1", Calls: endsCalls()})
 
 	s.hangsUp(created)
 
@@ -232,7 +234,7 @@ func (s *SessionSuite) TestACallerWhoNamesTheSessionsOwnCallKeepsItRunning() {
 
 func (s *SessionSuite) TestHangingUpLetsTheGoodbyeFinish() {
 	s.hangingUp()
-	created := s.joinsOwnCall(Spec{ConfigID: "cfg-1", Calls: endsCalls()})
+	created := s.joinsOwnCall(Spec{Origin: OriginBackend, ConfigID: "cfg-1", Calls: endsCalls()})
 	events, detach := created.Watch()
 	defer detach()
 
@@ -255,7 +257,7 @@ func (s *SessionSuite) TestHangingUpLetsTheGoodbyeFinish() {
 
 func (s *SessionSuite) TestEndCallIsNotOfferedInWriting() {
 	s.manages()
-	created := s.writes(Spec{ConfigID: "cfg-1", Calls: endsCalls()})
+	created := s.writes(Spec{Origin: OriginBackend, ConfigID: "cfg-1", Calls: endsCalls()})
 
 	s.NotContains(offered(created), "end_call")
 
@@ -265,21 +267,21 @@ func (s *SessionSuite) TestEndCallIsNotOfferedInWriting() {
 
 func (s *SessionSuite) TestEndCallIsNotOfferedWithoutAConfig() {
 	s.manages()
-	created := s.joins(Spec{Calls: endsCalls()})
+	created := s.joins(Spec{Origin: OriginBackend, Calls: endsCalls()})
 
 	s.NotContains(offered(created), "end_call")
 }
 
 func (s *SessionSuite) TestEndCallIsNotOfferedWhenTheConfigLeavesItOff() {
 	s.manages()
-	created := s.joins(Spec{ConfigID: "cfg-1"})
+	created := s.joins(Spec{Origin: OriginBackend, ConfigID: "cfg-1"})
 
 	s.NotContains(offered(created), "end_call")
 }
 
 func (s *SessionSuite) TestTheFirstEndReasonWins() {
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	created.noteEnd(EndTransferred)
 
 	created.SetTimeout(0, TimeoutHangup)
@@ -290,7 +292,7 @@ func (s *SessionSuite) TestTheFirstEndReasonWins() {
 
 func (s *SessionSuite) TestATimeoutKeepsItsReason() {
 	s.manages()
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 
 	created.SetTimeout(0, TimeoutHangup)
 
@@ -301,7 +303,7 @@ func (s *SessionSuite) TestATimeoutKeepsItsReason() {
 // A tool the device declared at open is still its own after it is withdrawn: what it
 // returned is still in the conversation.
 func TestADevicesToolStaysItsOwnAfterItIsWithdrawn(t *testing.T) {
-	session := &Session{spec: Spec{Tools: []harness.Tool{{Name: "find_department"}}}}
+	session := &Session{spec: Spec{Origin: OriginBackend, Tools: []harness.Tool{{Name: "find_department"}}}}
 
 	session.labelMu.Lock()
 	session.declare(nil)
@@ -319,7 +321,7 @@ func TestADevicesToolStaysItsOwnAfterItIsWithdrawn(t *testing.T) {
 // device declared there and not here, so it is the device's once the switch is on (CHA-7328).
 func TestAResultHandedBackToADevicesSessionIsTheDevices(t *testing.T) {
 	session := &Session{}
-	device := Spec{CustomerID: "cha7328-on", Caller: routing.Caller{UserID: "alice"}, CallerKind: auth.KindAuthenticated}
+	device := Spec{Origin: OriginOf(routing.Caller{UserID: "alice"}.ServerSide, auth.KindAuthenticated), CustomerID: "cha7328-on", Caller: routing.Caller{UserID: "alice"}, CallerKind: auth.KindAuthenticated}
 	t.Cleanup(deviceToolsSwitch.EnableForApp(device.CustomerID))
 	callers := session.callersTool(device)
 
@@ -334,11 +336,11 @@ func TestAResultHandedBackToADevicesSessionIsTheDevices(t *testing.T) {
 // Off, a result handed back is a source as before; a backend's session has no device at all.
 func TestWithTheSwitchOffOrForABackendAResultHandedBackIsNoDevices(t *testing.T) {
 	session := &Session{}
-	device := Spec{CustomerID: "cha7328-off", Caller: routing.Caller{UserID: "alice"}, CallerKind: auth.KindAuthenticated}
+	device := Spec{Origin: OriginOf(routing.Caller{UserID: "alice"}.ServerSide, auth.KindAuthenticated), CustomerID: "cha7328-off", Caller: routing.Caller{UserID: "alice"}, CallerKind: auth.KindAuthenticated}
 	if session.callersTool(device)("lookup", true) {
 		t.Fatal("with the switch off, a result handed back counts as the device's")
 	}
-	backend := Spec{CustomerID: "cha7328-backend", Caller: routing.Caller{UserID: "alice", ServerSide: true}, CallerKind: auth.KindServer}
+	backend := Spec{Origin: OriginOf(routing.Caller{UserID: "alice", ServerSide: true}.ServerSide, auth.KindServer), CustomerID: "cha7328-backend", Caller: routing.Caller{UserID: "alice", ServerSide: true}, CallerKind: auth.KindServer}
 	t.Cleanup(deviceToolsSwitch.EnableForApp(backend.CustomerID))
 	if session.callersTool(backend) != nil {
 		t.Fatal("a backend's session has a device")

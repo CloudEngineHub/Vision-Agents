@@ -353,7 +353,8 @@ func (s *EpisodeReadingSuite) chatNow() time.Time {
 // textSession opens the session on a thread channel the message hook opens, and tells it
 // text, as api.answerThread does.
 func (s *EpisodeReadingSuite) textSession(thread string, cards bool, text string) llm.ResponseParams {
-	return s.threadSession(Spec{
+	return s.threadSession(Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: cards,
 		Text: true, PersistConversation: true, ConversationID: thread, Thread: true,
 		LLMTarget: "en-low-latency", Instructions: "be brief",
@@ -374,7 +375,8 @@ func (s *EpisodeReadingSuite) threadSession(spec Spec, text string) llm.Response
 func (s *EpisodeReadingSuite) voiceSession(caller string, cards bool, text string) (llm.ResponseParams, string) {
 	call := "call-" + uuid.NewString()
 	s.chat.PutCall("agent", call, caller)
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: cards, CallID: call,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
 	})
@@ -619,7 +621,8 @@ func (s *EpisodeReadingSuite) TestACallOnAnotherChannelTypesConversationMakesNoC
 	call := "call-" + uuid.NewString()
 	s.chat.PutCall("agent", call, "sip-+15550100100")
 
-	_, err := s.manager.Create(s.ctx, Spec{
+	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call,
 		AgentID: "front-desk-" + uuid.NewString(), ConversationID: "messaging:" + uuid.NewString(),
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
@@ -684,7 +687,8 @@ func (s *EpisodeReadingSuite) linkThread() string {
 func (s *EpisodeReadingSuite) callUnder(kind auth.Kind, agentID, caller string) string {
 	call := "call-" + uuid.NewString()
 	s.chat.PutCall("agent", call, caller)
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(false, kind),
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call, AgentID: agentID,
 		CallerKind: kind,
 		LLMTarget:  "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
@@ -697,7 +701,8 @@ func (s *EpisodeReadingSuite) callUnder(kind auth.Kind, agentID, caller string) 
 func (s *EpisodeReadingSuite) TestADeviceKeptOutOfAThreadStillWritesItsOwnConversation() {
 	thread := s.linkThread()
 
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(false, auth.KindAuthenticated),
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", AgentID: thread,
 		Text: true, PersistConversation: true, CallerKind: auth.KindAuthenticated,
 		LLMTarget: "en-low-latency", Instructions: "be brief",
@@ -754,7 +759,8 @@ func callEpisodesIn(db *store.Store, sessions ...string) map[string]string {
 func (s *EpisodeReadingSuite) joinedCall(caller string) *Session {
 	call := "call-" + uuid.NewString()
 	s.chat.PutCall("agent", call, caller)
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
 	})
@@ -796,7 +802,7 @@ func (s *EpisodeReadingSuite) TestANativeSessionReadsNoCards() {
 	s.chat.PutCall("agent", call, "sip-+15550100100")
 	bound, err := s.apps.For(s.ctx, s.customerID)
 	s.Require().NoError(err)
-	spec := Spec{ID: uuid.NewString(), CustomerID: s.customerID, ConfigID: s.configID, EpisodeCards: true, CallID: call, CallType: "agent"}
+	spec := Spec{Origin: OriginBackend, ID: uuid.NewString(), CustomerID: s.customerID, ConfigID: s.configID, EpisodeCards: true, CallID: call, CallType: "agent"}
 	asked := len(s.requests())
 
 	native := spec
@@ -820,7 +826,8 @@ func (s *EpisodeReadingSuite) TestASlowCallReadDelaysTheJoinByTheBudgetAtMost() 
 	defer release()
 
 	started := time.Now()
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCards: true, CallID: call,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
 	})
@@ -859,7 +866,8 @@ func (s *EpisodeReadingSuite) TestACallUnderRecordWritesItsCardAndReadsNone() {
 	s.at(-20)
 	call := "call-" + uuid.NewString()
 	s.chat.PutCall("agent", call, "sip-+15550100100")
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", EpisodeCardsRecord: true, CallID: call,
 		LLMTarget: "en-low-latency", STTTarget: "en-low-latency", TTSTarget: "en-low-latency", Instructions: "be brief",
 	})
@@ -1040,7 +1048,8 @@ func (s *EpisodeReadingSuite) TestAtMostFiveCardsOfTwentyLinesEachAreRead() {
 // delivered: the same follow-up delivered again tries the turn again.
 func (s *EpisodeReadingSuite) TestAFollowUpWhoseTurnCouldNotStartIsNotADuplicate() {
 	thread := s.thread("author")
-	created, err := s.manager.Create(persistent.RouterOpensThread(s.ctx, thread), Spec{
+	created, err := s.manager.Create(persistent.RouterOpensThread(s.ctx, thread), Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena",
 		Text: true, PersistConversation: true, ConversationID: thread, Thread: true,
 		LLMTarget: "en-low-latency", Instructions: "be brief",
@@ -1060,7 +1069,8 @@ func (s *EpisodeReadingSuite) TestAFollowUpWhoseTurnCouldNotStartIsNotADuplicate
 // the channel one message, not one per poll.
 func (s *EpisodeReadingSuite) TestAFollowUpWhoseTurnCouldNotStartLeavesOneCancelledReply() {
 	thread := s.thread("author")
-	created, err := s.manager.Create(persistent.RouterOpensThread(s.ctx, thread), Spec{
+	created, err := s.manager.Create(persistent.RouterOpensThread(s.ctx, thread), Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena",
 		Text: true, PersistConversation: true, ConversationID: thread, Thread: true,
 		LLMTarget: "en-low-latency", Instructions: "be brief",
@@ -1093,7 +1103,8 @@ func (s *EpisodeReadingSuite) TestAFollowUpWhoseTurnCouldNotStartLeavesOneCancel
 func (s *EpisodeReadingSuite) TestACallMovedOffASpeechToSpeechModelKeepsTheFlowController() {
 	call := "call-" + uuid.NewString()
 	s.chat.PutCall("agent", call, "sip-+15550100177")
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", CallID: call,
 		STSTarget: "en-low-latency", Instructions: "be brief",
 	})

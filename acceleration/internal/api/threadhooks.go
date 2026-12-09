@@ -369,6 +369,7 @@ func (s *Server) threadSession(ctx context.Context, origin hookOrigin, thread st
 	if person, personal := threadPerson(thread); personal && event.Message.User.ID == person {
 		spec.ThreadPerson, spec.ThreadChannel, spec.ThreadDelivery = person, thread.ChannelID, personalThreads[thread.ConnectorID]
 	}
+	spec.Origin = session.OriginRouter
 	return s.sessions.Create(conversation.RouterOpensThread(ctx, spec.ConversationID), spec)
 }
 

@@ -242,7 +242,7 @@ func required(binding store.ConnectorBinding) store.ConnectorBinding {
 
 // spec is a session of config for a verified end user, choosing connections by alias.
 func (s *connectorFixture) spec(config store.AgentConfig, user string, chosen map[string]string) Spec {
-	spec := Spec{CustomerID: s.customerID, ConfigID: config.ID, ConnectorBindings: config.Connectors,
+	spec := Spec{Origin: OriginOf(routing.Caller{UserID: user}.ServerSide, auth.KindAuthenticated), CustomerID: s.customerID, ConfigID: config.ID, ConnectorBindings: config.Connectors,
 		Caller: routing.Caller{UserID: user}, CallerKind: auth.KindAuthenticated}
 	for alias, id := range chosen {
 		spec.ConnectorSelections = append(spec.ConnectorSelections, ConnectorSelection{Name: alias, ConnectionID: id})

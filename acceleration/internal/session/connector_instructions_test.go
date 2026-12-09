@@ -101,7 +101,7 @@ func (s *ConnectorInstructionsSuite) TestASessionBindingByNamePinsItsToolAndTheI
 
 	s.Require().NoError(err)
 	s.Len(tools, 1)
-	s.Equal(crmSaid, (&Spec{Instructions: "Be brief.", ServerInstructions: serverInstructions(d.said())}).prompt())
+	s.Equal(crmSaid, (&Spec{Origin: OriginBackend, Instructions: "Be brief.", ServerInstructions: serverInstructions(d.said())}).prompt())
 	s.ElementsMatch([]string{"whoami", core.InstructionsPin}, slices.Collect(maps.Keys(s.pins(mine))))
 }
 
@@ -223,6 +223,6 @@ func (s *ConnectorInstructionsSuite) pins(id string) map[string]string {
 func (s *ConnectorInstructionsSuite) told(bindings ...store.ConnectorBinding) string {
 	d, _, _, err := s.attach(s.spec(s.config(bindings...), "", nil))
 	s.Require().NoError(err)
-	spec := Spec{Instructions: "Be brief.", ServerInstructions: serverInstructions(d.said())}
+	spec := Spec{Origin: OriginBackend, Instructions: "Be brief.", ServerInstructions: serverInstructions(d.said())}
 	return spec.prompt()
 }

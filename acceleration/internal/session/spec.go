@@ -141,10 +141,16 @@ type Spec struct {
 	// anonymous caller may go by any name, so the name alone cannot be what one person's
 	// conversation is kept from another by. The API fills it in from the credential.
 	CallerKind auth.Kind
+	// Origin is who opens this session. Create refuses a spec without one, so a new path that opens
+	// a session cannot be taken for the backend by forgetting to say.
+	Origin Origin
 	// BackendOpened is true when the session was first opened by a kind that is not an end user's.
 	// A carry-on keeps the value. It is false unless set, so a path that does not set it checks
 	// the carry-on in full.
 	BackendOpened bool
+	// personKind is the caller kind of the person the router's own session answers (ForPerson).
+	// Only the permission check reads it, so the session stays the router's and no device owns it.
+	personKind auth.Kind
 	// inheritedPermissions are the permissions Create does not check again. A carry-on inherits those the
 	// ended session used, and CheckedBefore adds those the route checked.
 	inheritedPermissions []permission.Name
@@ -1169,7 +1175,8 @@ func on(side func(Spec) bool, s Spec) bool {
 
 // features lists the guarded features the device asked for and those the agent config turned on.
 // In a fork of a backend's session, what the fork copied counts as configured. A scheduled run
-// for a device's task counts the same features, and the client tools, as configured.
+// for a device's task and the router's session for a person do the same, and they count the
+// client tools as configured too.
 func (s Spec) features() (asked, configured permission.Features) {
 	return s.featuresIn(guardedFeatures)
 }
@@ -1177,7 +1184,7 @@ func (s Spec) features() (asked, configured permission.Features) {
 func (s Spec) featuresIn(table []guardedFeature) (asked, configured permission.Features) {
 	for _, feature := range table {
 		isAsked, isConfigured := on(feature.asked, s), on(feature.configured, s)
-		run := s.runForDevice()
+		run := s.runForDevice() || s.routerForPerson()
 		if (s.backendChose || run) && feature.forkCopies || run && feature.runCopies {
 			isAsked, isConfigured = false, isAsked || isConfigured
 		}
@@ -1233,6 +1240,36 @@ func (s *Spec) Forked(backendOpened bool) {
 	s.backendChose = backendOpened
 }
 
+// ForPerson gives the router's own session the caller kind of the person it answers, for the
+// permission check only. The session's owner, CallerKind, stays empty.
+func (s *Spec) ForPerson(kind auth.Kind) {
+	s.personKind = kind
+}
+
+// checkedKind is the caller kind the permission check reads: the caller's, or else the kind of the
+// person the router's session answers.
+func (s Spec) checkedKind() auth.Kind {
+	if s.CallerKind != "" {
+		return s.CallerKind
+	}
+	return s.personKind
+}
+
+// Origin is who opens a session. It decides how the permissions of its caller kind are checked.
+type Origin string
+
+const (
+	// OriginDevice is an end user's device. What it asks for and may not have is refused.
+	OriginDevice Origin = "device"
+	// OriginBackend is the app's backend. Nothing is checked.
+	OriginBackend Origin = "backend"
+	// OriginRouter is the router itself, for example for a message in a Chat channel. When the session
+	// has a person's caller kind, the router drops what that person may not use. Otherwise it checks nothing.
+	OriginRouter Origin = "router"
+	// OriginScheduledRun is a scheduled task's run. A device's task loses what that device may not use.
+	OriginScheduledRun Origin = "scheduled_run"
+)
+
 // CarriedOn sets the new caller of an ended session. A session a device opened is checked in full.
 // When the backend opened it, the permissions it already used are not checked again, except those
 // that need the caller to answer. A scheduled run uses the permissions of its task's device.
@@ -1245,7 +1282,7 @@ func (s *Spec) CarriedOn(caller routing.Caller, kind auth.Kind) {
 			s.inheritedTools = s.Tools
 		}
 	}
-	s.Caller, s.CallerKind = caller, kind
+	s.Caller, s.CallerKind, s.Origin = caller, kind, OriginOf(caller.ServerSide, kind)
 }
 
 // callerActs reports whether the feature called name is marked callerActs.

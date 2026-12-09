@@ -16,11 +16,11 @@ var (
 // inbound and outbound leave the number out: a number needs telephony the suite does not
 // have, and only whether the session has a phone, and a vendor call, decides its timeout.
 func inbound() Spec {
-	return Spec{Phone: &PhoneSpec{}}
+	return Spec{Origin: OriginBackend, Phone: &PhoneSpec{}}
 }
 
 func outbound() Spec {
-	return Spec{Phone: &PhoneSpec{VendorCallID: "vendor-call-1"}}
+	return Spec{Origin: OriginBackend, Phone: &PhoneSpec{VendorCallID: "vendor-call-1"}}
 }
 
 // rings creates a voice session on a call the people present are already in.
@@ -207,14 +207,14 @@ func (s *SessionSuite) TestTheStartTimeoutSaysItIsTheStart() {
 
 func (s *SessionSuite) TestASessionWithoutPhoneGetsNoStartTimeout() {
 	s.manages()
-	created := s.rings(Spec{})
+	created := s.rings(Spec{Origin: OriginBackend})
 
 	s.outlivesPhoneTimeouts(created)
 }
 
 func (s *SessionSuite) TestASessionWithoutPhoneBecomesAPhoneSessionWhenACallerJoins() {
 	s.manages()
-	created := s.rings(Spec{})
+	created := s.rings(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 
 	s.call().arrives(caller)
@@ -228,7 +228,7 @@ func (s *SessionSuite) TestASessionWithoutPhoneBecomesAPhoneSessionWhenACallerJo
 
 func (s *SessionSuite) TestTheRouterNeverTouchesANonPhoneSessionsTimeout() {
 	s.manages()
-	created := s.rings(Spec{})
+	created := s.rings(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 
 	set := time.Now()
@@ -376,7 +376,7 @@ func (s *SessionSuite) TestAnotherCustomersSessionIsNotEnded() {
 
 func (s *SessionSuite) TestASessionWithoutPhoneIsNotEnded() {
 	s.manages()
-	created := s.rings(Spec{})
+	created := s.rings(Spec{Origin: OriginBackend})
 	s.settles(created)
 
 	s.True(s.manager.EndUnanswered("acme", created.ID()))

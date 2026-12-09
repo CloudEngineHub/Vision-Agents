@@ -111,6 +111,7 @@ func (r *Runner) converse(ctx context.Context, spec session.Spec, simulation sto
 	greeting := spec.Greeting
 	spec.Greeting = ""
 
+	spec.Origin = session.OriginRouter
 	created, err := r.sessions.Create(ctx, spec)
 	if err != nil {
 		held.Close()

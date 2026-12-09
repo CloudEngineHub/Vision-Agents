@@ -60,7 +60,7 @@ func TestASessionNamingAHostedAgentIsOfferedTheWorkersTools(t *testing.T) {
 	declared := []harness.Tool{{Name: "search_docs", Description: "The browser's search"}}
 
 	// The shape a browser opens: an agent id, no stored config, and its own search.
-	spec := Spec{CustomerID: "acme", AgentID: "stream-support"}
+	spec := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "stream-support"}
 	tools, runner, _ := m.hostedTools(spec, newToolLoading(spec), "session-1", nil, declared, caller)
 
 	if len(tools) != 2 || tools[0].Description != "The browser's search" || tools[1].Name != "investigate_sdk" {
@@ -85,7 +85,8 @@ func TestASessionOpenedByAgentNameIsOfferedTheWorkersTools(t *testing.T) {
 	m := &Manager{logger: slog.Default(), hosts: hosts}
 
 	// The shape a server SDK opens: a stored config found by name, and an agent id of its own.
-	spec := Spec{
+	spec := Spec{Origin: OriginBackend,
+
 		CustomerID: "acme", AgentID: "01JC-generated", ConfigID: "cfg-1", AgentName: "stream-support",
 		ToolGroups: []store.ToolGroup{{Name: "support", Tools: []string{"investigate_sdk", "search_docs"}}},
 	}
@@ -106,12 +107,12 @@ func TestASessionNamingAnotherAgentIsOfferedNothingHosted(t *testing.T) {
 	m := &Manager{logger: slog.Default(), hosts: &fakeHosts{}}
 	caller := &callerTools{}
 
-	sales := Spec{CustomerID: "acme", AgentID: "sales"}
+	sales := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "sales"}
 	tools, runner, _ := m.hostedTools(sales, newToolLoading(sales), "s", nil, nil, caller)
 	if len(tools) != 0 || runner != caller {
 		t.Fatalf("offered %+v", tools)
 	}
-	byConfig := Spec{CustomerID: "acme", ConfigID: "stream-support"}
+	byConfig := Spec{Origin: OriginBackend, CustomerID: "acme", ConfigID: "stream-support"}
 	tools, _, _ = m.hostedTools(byConfig, newToolLoading(byConfig), "s", nil, nil, caller)
 	if len(tools) != 0 {
 		t.Fatalf("a session naming the agent only as a config was offered %+v", tools)
@@ -129,7 +130,8 @@ func (s *SessionSuite) TestAWorkersToolIsKeptInTheConversationWithTheTitleItsWor
 	s.manages()
 	s.manager.HostTools(&fakeHosts{})
 	s.model.calls = []llm.ToolCall{{ID: "call-1", Name: "investigate_sdk", Arguments: `{}`}}
-	running, err := s.manager.Create(s.ctx, Spec{
+	running, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID:          "acme",
 		AgentID:             "stream-support",
 		Text:                true,
@@ -169,7 +171,7 @@ func TestAHostedCallCarriesTheConversationItWasMadeIn(t *testing.T) {
 	m := &Manager{logger: slog.Default(), hosts: hosts}
 	conversation := hostedConversation{}
 
-	spec := Spec{CustomerID: "acme", AgentID: "stream-support"}
+	spec := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "stream-support"}
 	_, runner, _ := m.hostedTools(spec, newToolLoading(spec), "session-1", conversation, nil, nil)
 	if _, err := runner.Run(context.Background(), llm.ToolCall{ID: "1", Name: "investigate_sdk"}); err != nil {
 		t.Fatal(err)
@@ -182,7 +184,8 @@ func TestAHostedCallCarriesTheConversationItWasMadeIn(t *testing.T) {
 
 func TestAWorkersToolNoGroupNamesIsNotOffered(t *testing.T) {
 	m := &Manager{logger: slog.Default(), hosts: &fakeHosts{}}
-	spec := Spec{
+	spec := Spec{Origin: OriginBackend,
+
 		CustomerID: "acme", AgentID: "01JC-generated", ConfigID: "cfg-1", AgentName: "stream-support",
 		ToolGroups: []store.ToolGroup{{Name: "docs", Tools: []string{"search_docs"}}},
 	}
@@ -201,7 +204,8 @@ func TestAToolHostedForEveryAgentIsOfferedWhereAToolGroupNamesIt(t *testing.T) {
 	}}
 	m := &Manager{logger: slog.Default(), hosts: hosts}
 
-	weather := Spec{
+	weather := Spec{Origin: OriginBackend,
+
 		CustomerID: "acme", AgentID: "01JC-generated", ConfigID: "cfg-1", AgentName: "concierge",
 		ToolGroups: []store.ToolGroup{{Name: "outside", Tools: []string{"weather_lookup"}}},
 	}
@@ -216,7 +220,7 @@ func TestAToolHostedForEveryAgentIsOfferedWhereAToolGroupNamesIt(t *testing.T) {
 		t.Errorf("the call went to the workers hosting %q, not those hosting for every agent", hosts.agents)
 	}
 
-	unconfigured := Spec{CustomerID: "acme", AgentID: "browser-agent"}
+	unconfigured := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "browser-agent"}
 	if tools, _, _ := m.hostedTools(unconfigured, newToolLoading(unconfigured), "s", nil, nil, &callerTools{}); len(tools) != 0 {
 		t.Errorf("a session with no config to enable them was offered %+v", tools)
 	}
@@ -225,7 +229,8 @@ func TestAToolHostedForEveryAgentIsOfferedWhereAToolGroupNamesIt(t *testing.T) {
 func TestAnAgentsOwnHostedToolWinsOverOneHostedForEveryAgent(t *testing.T) {
 	hosts := &fakeHosts{everyAgent: []dispatch.Tool{{Name: "search_docs", Description: "The app's search"}}}
 	m := &Manager{logger: slog.Default(), hosts: hosts}
-	spec := Spec{
+	spec := Spec{Origin: OriginBackend,
+
 		CustomerID: "acme", AgentID: "01JC-generated", ConfigID: "cfg-1", AgentName: "stream-support",
 		ToolGroups: []store.ToolGroup{{Name: "docs", Tools: []string{"search_docs"}}},
 	}
@@ -244,7 +249,8 @@ func TestAnAgentsOwnHostedToolWinsOverOneHostedForEveryAgent(t *testing.T) {
 
 func TestAWorkersToolNoGroupNamesIsListedAsLeftOut(t *testing.T) {
 	m := &Manager{logger: slog.Default(), hosts: &fakeHosts{}}
-	spec := Spec{
+	spec := Spec{Origin: OriginBackend,
+
 		CustomerID: "acme", AgentID: "01JC-generated", ConfigID: "cfg-1", AgentName: "stream-support",
 		ToolGroups: []store.ToolGroup{{Name: "docs", Tools: []string{"search_docs"}}},
 	}
@@ -263,7 +269,8 @@ func TestAToolHostedForEveryAgentThatNoGroupNamesIsListedAsLeftOut(t *testing.T)
 		{Name: "investigate_sdk", Description: "The app's own investigation"},
 	}}
 	m := &Manager{logger: slog.Default(), hosts: hosts}
-	spec := Spec{
+	spec := Spec{Origin: OriginBackend,
+
 		CustomerID: "acme", AgentID: "01JC-generated", ConfigID: "cfg-1", AgentName: "stream-support",
 		ToolGroups: []store.ToolGroup{{Name: "outside", Tools: []string{"weather_lookup"}}},
 	}
@@ -279,7 +286,7 @@ func TestAToolHostedForEveryAgentThatNoGroupNamesIsListedAsLeftOut(t *testing.T)
 func TestAnAgentWithNoToolGroupListsEveryHostedToolAsLeftOut(t *testing.T) {
 	hosts := &fakeHosts{everyAgent: []dispatch.Tool{{Name: "weather_lookup", Description: "The app's weather"}}}
 	m := &Manager{logger: slog.Default(), hosts: hosts}
-	spec := Spec{CustomerID: "acme", AgentID: "01JC-generated", ConfigID: "cfg-1", AgentName: "concierge"}
+	spec := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "01JC-generated", ConfigID: "cfg-1", AgentName: "concierge"}
 
 	tools, _, leftOut := m.hostedTools(spec, newToolLoading(spec), "session-1", nil, nil, &callerTools{})
 
@@ -291,7 +298,7 @@ func TestAnAgentWithNoToolGroupListsEveryHostedToolAsLeftOut(t *testing.T) {
 func TestASessionWithoutAConfigLeavesNoHostedToolOut(t *testing.T) {
 	hosts := &fakeHosts{everyAgent: []dispatch.Tool{{Name: "weather_lookup", Description: "The app's weather"}}}
 	m := &Manager{logger: slog.Default(), hosts: hosts}
-	spec := Spec{CustomerID: "acme", AgentID: "stream-support"}
+	spec := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "stream-support"}
 
 	tools, _, leftOut := m.hostedTools(spec, newToolLoading(spec), "session-1", nil, nil, &callerTools{})
 

@@ -566,7 +566,7 @@ func (s *CallStatusSuite) TestAMachineReportThatCannotBeReadIs400() {
 // hangsUpOnMachines opens on sessions a placed call's session whose plan is to hang up on an
 // answering machine, with a call kept for it, and returns its id and the call's token.
 func (s *CallStatusSuite) hangsUpOnMachines(sessions *session.Manager) (string, string) {
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: s.customerID(),
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(),
 		Phone: &session.PhoneSpec{VendorCallID: "CA1"}, Voicemail: &session.VoicemailPlan{},
 		Attribution: routing.Attribution{APIKey: "key-phone"}})
 	s.Require().NoError(err)
@@ -743,7 +743,7 @@ func (s *CallStatusSuite) TestADeviceIsNotShownTheCallOutcome() {
 func (s *CallStatusSuite) TestABusyStatusEndsItsSessionBeforeTheStartTimeout() {
 	// The suite's vendors have no credentials to place a call with, so the session is opened
 	// as the phone service opens one, by the manager.
-	opened, err := s.manager.Create(context.Background(), session.Spec{CustomerID: s.customerID(),
+	opened, err := s.manager.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(),
 		Phone: &session.PhoneSpec{VendorCallID: "CA1"}, Attribution: routing.Attribution{APIKey: "key-phone"}})
 	s.Require().NoError(err)
 	token, _ := s.placedFor(opened.ID())
@@ -757,7 +757,7 @@ func (s *CallStatusSuite) TestABusyStatusEndsItsSessionBeforeTheStartTimeout() {
 // openedHere is a session on the suite's node opened as the phone service opens one for a
 // placed call. The suite's vendors have no credentials to place a call with.
 func (s *CallStatusSuite) openedHere() string {
-	opened, err := s.manager.Create(context.Background(), session.Spec{CustomerID: s.customerID(),
+	opened, err := s.manager.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(),
 		Phone: &session.PhoneSpec{VendorCallID: "CA1"}, Attribution: routing.Attribution{APIKey: "key-phone"}})
 	s.Require().NoError(err)
 	return opened.ID()
@@ -819,7 +819,7 @@ func (s *CallStatusSuite) TestAnotherNodeDoesNotTakeTheSuitesUnansweredCalls() {
 // as the phone service opens one for a placed call. Each of adjust changes the node's options.
 func (s *CallStatusSuite) peerHolding(logged *lockedLog, adjust ...func(*Options)) (*httptest.Server, *session.Manager, string) {
 	other, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.NewTextHandler(logged, nil)), adjust...)
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: s.customerID(),
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(),
 		Phone: &session.PhoneSpec{VendorCallID: "CA1"}, Attribution: routing.Attribution{APIKey: "key-phone"}})
 	s.Require().NoError(err)
 	return other, sessions, opened.ID()
@@ -969,7 +969,7 @@ func (s *CallStatusSuite) TestANodeThatCannotReadTheStoredCallKeepsTheSession() 
 	closed := s.phoneOnAClosedStore()
 	_, server, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.NewTextHandler(logged, nil)),
 		func(options *Options) { options.Phone = closed })
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: s.customerID(),
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(),
 		Phone: &session.PhoneSpec{VendorCallID: "CA1"}, Attribution: routing.Attribution{APIKey: "key-phone"}})
 	s.Require().NoError(err)
 	s.busy(opened.ID())
@@ -1467,7 +1467,7 @@ func (s *CallStatusSuite) TestACallMayBeRoutedIntoACallDispatchedToTheCaller() {
 func (s *CallStatusSuite) TestACallCannotBeRoutedIntoAnotherCustomersSessionOnAnotherNode() {
 	s.useApp(s.data.createApp())
 	_, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler))
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: "customer-" + s.utils.uuid(), Text: true,
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "customer-" + s.utils.uuid(), Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 	s.Require().NoError(err)
 
@@ -1479,7 +1479,7 @@ func (s *CallStatusSuite) TestACallCannotBeRoutedIntoAnotherCustomersSessionOnAn
 func (s *CallStatusSuite) TestACallMayBeRoutedIntoTheCallersSessionOnAnotherNode() {
 	s.useApp(s.data.createApp())
 	_, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler))
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: s.customerID(), Text: true,
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(), Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 	s.Require().NoError(err)
 
@@ -1506,7 +1506,7 @@ func (s *CallStatusSuite) TestASessionMayBeCreatedOnACallDispatchedToItsCustomer
 func (s *CallStatusSuite) TestASessionCannotBeCreatedUnderTheIdOfAnotherCustomersOnAnotherNode() {
 	s.useApp(s.data.createApp())
 	_, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler))
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: "customer-" + s.utils.uuid(), Text: true,
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "customer-" + s.utils.uuid(), Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 	s.Require().NoError(err)
 	id := opened.ID()
@@ -1520,7 +1520,7 @@ func (s *CallStatusSuite) TestASessionMayBeCreatedUnderTheNameOfAnotherAppsCall(
 	theirs := s.arrivedFor("customer-" + s.utils.uuid())
 	s.giveApp(s.customerID(), streamAppID(), "key-"+s.customerID())
 	_, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler))
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: "customer-" + s.utils.uuid(), Text: true,
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: "customer-" + s.utils.uuid(), Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 	s.Require().NoError(err)
 
@@ -1536,7 +1536,7 @@ func (s *CallStatusSuite) TestACallCannotBeRoutedIntoASessionOfTheDeploymentsApp
 	s.giveApp(theirs, suiteStreamApp, "key-"+theirs)
 	_, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler))
 	hold := func(customer string) string {
-		opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: customer, Text: true,
+		opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: customer, Text: true,
 			Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 		s.Require().NoError(err)
 		return opened.ID()
@@ -1563,7 +1563,7 @@ func (s *CallStatusSuite) TestASessionOfNoStreamAppIsOnNoCallOfAnothers() {
 	s.stream.Invalidate(s.customerID())
 	s.T().Cleanup(func() { s.setApps(theirs, func(apps *suiteApps) { apps.perApp = false; apps.nowhere = nil }) })
 	_, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler))
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: theirs, Text: true,
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: theirs, Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 	s.Require().NoError(err)
 	request := textSession(pointerTo(opened.ID()))
@@ -1575,7 +1575,7 @@ func (s *CallStatusSuite) TestASessionOfNoStreamAppIsOnNoCallOfAnothers() {
 func (s *CallStatusSuite) TestASessionMayBeCreatedUnderTheIdOfTheCallersOnAnotherNode() {
 	s.useApp(s.data.createApp())
 	_, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler))
-	opened, err := sessions.Create(context.Background(), session.Spec{CustomerID: s.customerID(), Text: true,
+	opened, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(), Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 	s.Require().NoError(err)
 	request := textSession(pointerTo(opened.ID()))
@@ -1586,7 +1586,7 @@ func (s *CallStatusSuite) TestASessionMayBeCreatedUnderTheIdOfTheCallersOnAnothe
 
 // heldOn opens an incognito session of a customer's with sessions, in writing.
 func heldOn(sessions *session.Manager, customer, id string) error {
-	_, err := sessions.Create(context.Background(), session.Spec{CustomerID: customer, ID: id, Text: true,
+	_, err := sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: customer, ID: id, Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 	return err
 }
@@ -1647,7 +1647,7 @@ func (s *CallStatusSuite) TestASessionOpenedWhileAnotherCustomersCallIsPlacedInt
 func (s *CallStatusSuite) TestASessionResumedInAnotherAppIsRefusedACallOfAnotherCustomersThere() {
 	s.useApp(s.data.createApp())
 	_, _, sessions := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler))
-	spec := session.Spec{CustomerID: s.customerID(), Text: true, PersistConversation: true, Caller: routing.Caller{UserID: "user-" + s.utils.uuid()},
+	spec := session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(), Text: true, PersistConversation: true, Caller: routing.Caller{UserID: "user-" + s.utils.uuid()},
 		AgentID: "agent-" + s.utils.uuid(), Attribution: routing.Attribution{APIKey: "key"}}
 	first, err := sessions.Create(context.Background(), spec)
 	s.Require().NoError(err)
@@ -1677,7 +1677,7 @@ func (s *CallStatusSuite) TestACallIsLeftWhenItsSessionEnds() {
 	s.Require().NoError(heldOn(sessions, mine, id))
 	s.ErrorIs(heldOn(s.manager, "customer-"+s.utils.uuid(), id), session.ErrSessionExists)
 	s.Require().True(sessions.Close(id, session.Owner{CustomerID: mine, Kind: auth.KindServer}))
-	failing := session.Spec{CustomerID: mine, ID: id, Text: true, PersistConversation: true, ConversationID: "agent:" + s.utils.uuid(), Attribution: routing.Attribution{APIKey: "key"}}
+	failing := session.Spec{Origin: session.OriginBackend, CustomerID: mine, ID: id, Text: true, PersistConversation: true, ConversationID: "agent:" + s.utils.uuid(), Attribution: routing.Attribution{APIKey: "key"}}
 	_, err := sessions.Create(context.Background(), failing)
 	s.Require().Error(err)
 
@@ -1687,7 +1687,7 @@ func (s *CallStatusSuite) TestACallIsLeftWhenItsSessionEnds() {
 func (s *CallStatusSuite) TestASessionOfAMintedIdOrReopenedIsAskedNothing() {
 	s.useApp(s.data.createApp())
 	theirs := s.arrivedFor("customer-" + s.utils.uuid())
-	spec := session.Spec{CustomerID: s.customerID(), ID: theirs, Text: true, Incognito: true, Attribution: routing.Attribution{APIKey: "key"}}
+	spec := session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(), ID: theirs, Text: true, Incognito: true, Attribution: routing.Attribution{APIKey: "key"}}
 	_, err := s.manager.Create(context.Background(), spec)
 	s.Require().ErrorIs(err, session.ErrSessionExists)
 
@@ -1695,7 +1695,7 @@ func (s *CallStatusSuite) TestASessionOfAMintedIdOrReopenedIsAskedNothing() {
 	minted, err := s.manager.Create(context.Background(), spec)
 	s.Require().NoError(err)
 	s.Require().True(s.manager.Close(minted.ID(), session.OwnerOf(minted.Spec())))
-	kept := session.Spec{CustomerID: s.customerID(), Text: true, PersistConversation: true, Caller: routing.Caller{UserID: "user-" + s.utils.uuid()},
+	kept := session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(), Text: true, PersistConversation: true, Caller: routing.Caller{UserID: "user-" + s.utils.uuid()},
 		AgentID: "agent-" + s.utils.uuid(), Attribution: routing.Attribution{APIKey: "key"}}
 	first, err := s.manager.Create(context.Background(), kept)
 	s.Require().NoError(err)
@@ -1789,7 +1789,7 @@ func (s *CallStatusSuite) TestADirectoryThatDoesNotAnswerHoldsUpNoSession() {
 	s.Require().ErrorAs(refusedRequest(err), &answer)
 	s.Equal(ErrorTypeUnavailable, answer.Type)
 	s.NoError(heldOn(sessions, s.customerID(), ""))
-	_, err = sessions.Create(context.Background(), session.Spec{CustomerID: s.customerID(), ID: s.utils.uuid(), MintedID: true, Text: true,
+	_, err = sessions.Create(context.Background(), session.Spec{Origin: session.OriginBackend, CustomerID: s.customerID(), ID: s.utils.uuid(), MintedID: true, Text: true,
 		Incognito: true, Attribution: routing.Attribution{APIKey: "key"}})
 	s.NoError(err)
 	s.Less(time.Since(began), 10*time.Second)

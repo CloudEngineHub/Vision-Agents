@@ -24,7 +24,7 @@ func (s *SessionSuite) TestASessionPinsTheAppItWasCreatedIn() {
 	})
 	s.manages()
 
-	created := s.joins(Spec{CustomerID: "acme"})
+	created := s.joins(Spec{Origin: OriginBackend, CustomerID: "acme"})
 
 	s.Equal(int64(77), created.Spec().StreamApp, "the session keeps the app it was created in")
 }
@@ -37,7 +37,7 @@ func (s *SessionSuite) TestAVoiceEdgeIsBuiltWithTheCallersKey() {
 	})
 	s.manages()
 
-	s.joins(Spec{CustomerID: "acme"})
+	s.joins(Spec{Origin: OriginBackend, CustomerID: "acme"})
 
 	s.Require().Len(s.edgeApps, 1)
 	s.Equal("acme-key", s.edgeApps[0].APIKey)
@@ -48,7 +48,7 @@ func (s *SessionSuite) TestADeploymentSessionCarriesNoPin() {
 	s.withApps(nil)
 	s.manages()
 
-	created := s.joins(Spec{CustomerID: "globex"})
+	created := s.joins(Spec{Origin: OriginBackend, CustomerID: "globex"})
 
 	s.Zero(created.Spec().StreamApp)
 	s.Require().Len(s.edgeApps, 1)
@@ -89,7 +89,8 @@ func (s *SessionSuite) screened(customer string, stream streamapp.Identity, url 
 
 // screen asks a session's webhook guardrail at url about one turn.
 func (s *SessionSuite) screen(customer string, stream streamapp.Identity, url string) error {
-	screening, err := s.manager.guardrail(s.ctx, Spec{
+	screening, err := s.manager.guardrail(s.ctx, Spec{Origin: OriginBackend,
+
 		CustomerID: customer, CallID: "call-1",
 		Guardrail: "---\ntype: webhook\nurl: " + url + "\n---\nAllow everything.",
 	}, stream)

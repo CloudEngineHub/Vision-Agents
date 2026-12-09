@@ -174,6 +174,7 @@ func NewSessionSpec(
 	// recorded because the name is only worth what the kind says it is.
 	spec.Caller = identity.Caller
 	spec.CallerKind = identity.Kind
+	spec.Origin = session.OriginOf(identity.Caller.ServerSide, identity.Kind)
 	spec.NameProject(request.ProjectId, identity.Kind)
 
 	// A device may not send memory.user_id: its memories belong to the verified user in its

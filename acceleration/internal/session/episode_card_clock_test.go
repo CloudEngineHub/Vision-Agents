@@ -26,7 +26,7 @@ func (s *EpisodeReadingSuite) cardOfCall(number string, created, began time.Time
 	call := "call-" + uuid.NewString()
 	created = created.UTC().Truncate(time.Microsecond)
 	session := &Session{id: "session-" + uuid.NewString(), created: created, began: began, transcribedInto: "agent:" + call}
-	spec := Spec{CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", CallID: call, StreamApp: suiteDeploymentApp}
+	spec := Spec{Origin: OriginBackend, CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena", CallID: call, StreamApp: suiteDeploymentApp}
 	s.Require().NoError(cards.write(s.ctx, session, spec, number))
 	return session.id
 }

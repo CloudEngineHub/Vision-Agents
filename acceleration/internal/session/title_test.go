@@ -66,7 +66,7 @@ func (s *TitleSuite) TestAModelThatThinksBeforeItNamesStillWritesTheWholeTitle()
 	s.Require().NoError(err)
 	s.T().Cleanup(router.Close)
 
-	named, err := (&titler{llm: router}).ask(context.Background(), Spec{CustomerID: "customer-named"}, "title-thought-over",
+	named, err := (&titler{llm: router}).ask(context.Background(), Spec{Origin: OriginBackend, CustomerID: "customer-named"}, "title-thought-over",
 		[]spoken{{text: "how do I add push?"}})
 
 	s.Require().NoError(err)
@@ -80,10 +80,10 @@ func (s *TitleSuite) TestAConversationWithARefusedTurnIsNamedWithItWithheld() {
 	// A forked conversation is named on its parent's turns as well as its own.
 	earlier := spokenOf(HistoryOf([]store.Exchange{{ResponseID: "first", Said: injected, Refused: true}}))
 
-	_, err := titles.ask(context.Background(), Spec{CustomerID: "customer-named"}, "title-refused", []spoken{{text: injected}})
+	_, err := titles.ask(context.Background(), Spec{Origin: OriginBackend, CustomerID: "customer-named"}, "title-refused", []spoken{{text: injected}})
 	s.Require().ErrorIs(err, policy.ErrPromptInjection, "the refused line quoted as it was said is refused again")
 
-	named, err := titles.ask(context.Background(), Spec{CustomerID: "customer-named"}, "title-refused", append(earlier, refusedCall()...))
+	named, err := titles.ask(context.Background(), Spec{Origin: OriginBackend, CustomerID: "customer-named"}, "title-refused", append(earlier, refusedCall()...))
 
 	s.Require().NoError(err)
 	s.Equal("Order 3825 delivery", named.Title)
@@ -114,7 +114,7 @@ func (s *TitleSuite) TestAConversationResumedPastARefusedReplyIsNamedWithItWithh
 	_, previous, _, err := conversations.Open(ctx, "customer-named", "agent", opened.CID())
 	s.Require().NoError(err)
 
-	named, err := titles.ask(ctx, Spec{CustomerID: "customer-named"}, "title-resumed",
+	named, err := titles.ask(ctx, Spec{Origin: OriginBackend, CustomerID: "customer-named"}, "title-resumed",
 		append(spokenOf(previous), spoken{text: "Where is order 3825?"}))
 
 	s.Require().NoError(err)
@@ -140,7 +140,7 @@ func (s *TitleSuite) TestADispatchedSessionLeavesTheCustomersChannelItsName() {
 			Data: &getstream.ChannelInput{CreatedByID: &creator},
 		})
 		s.Require().NoError(err)
-		session := &Session{id: "session-" + channel, spec: Spec{CustomerID: "customer-named", ConversationID: "agent:" + channel, Dispatched: dispatched},
+		session := &Session{id: "session-" + channel, spec: Spec{Origin: OriginBackend, CustomerID: "customer-named", ConversationID: "agent:" + channel, Dispatched: dispatched},
 			naming: &naming{titles: titles, service: conversations}}
 
 		s.Require().NoError(session.retitle(ctx, []spoken{{text: "is it raining in Rome?"}}))

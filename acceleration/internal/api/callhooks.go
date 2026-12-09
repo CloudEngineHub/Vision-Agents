@@ -404,6 +404,7 @@ func (s *Server) answerWithAgent(ctx context.Context, sessions *session.Manager,
 	spec.Tags = tags
 	// Before Create: the manager picks the Stream app the agent joins in from this pin.
 	s.pinHook(origin, number.CustomerID, event.CallCid)
+	spec.Origin = session.OriginRouter
 	created, err := sessions.Create(ctx, spec)
 	if errors.Is(err, session.ErrSessionExists) {
 		// Delivered again: deployment mode acts on every delivery. Refusing would hang up

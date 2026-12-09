@@ -106,7 +106,8 @@ func (s *EpisodeReadingSuite) TestAThreadSessionWhoseBoundaryCannotBeReadIsRefus
 	s.T().Cleanup(func() { s.store = reachable })
 	manager := s.managerOver()
 
-	_, err = manager.Create(persistent.RouterOpensThread(s.ctx, thread), Spec{
+	_, err = manager.Create(persistent.RouterOpensThread(s.ctx, thread), Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena",
 		Text: true, PersistConversation: true, ConversationID: thread, Thread: true,
 		LLMTarget: "en-low-latency", Instructions: "be brief",

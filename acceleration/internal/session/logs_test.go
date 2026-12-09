@@ -16,7 +16,7 @@ import (
 
 func (s *SessionSuite) joinedRowFor(sfu agent.SFU) store.AgentLog {
 	queue := make(chan store.AgentLog, 1)
-	sess := &Session{spec: Spec{CustomerID: "customer-1"}}
+	sess := &Session{spec: Spec{Origin: OriginBackend, CustomerID: "customer-1"}}
 	queuedLog(queue)(sess).Publish(agent.Joined{At: time.Now(), SFU: sfu})
 	return <-queue
 }
@@ -39,7 +39,7 @@ func (s *SessionSuite) TestAJoinedRowWithoutAnSFUHasNoSFUKeys() {
 // what its sandbox refused.
 func (s *SessionSuite) toolRow(tool, result string, refused *sandbox.Refusal) store.AgentLog {
 	queue := make(chan store.AgentLog, 1)
-	sess := &Session{spec: Spec{CustomerID: "customer-1"}}
+	sess := &Session{spec: Spec{Origin: OriginBackend, CustomerID: "customer-1"}}
 	queuedLog(queue)(sess).Publish(agent.ToolRan{ID: "call-1", TurnID: "turn-1", Tool: tool, Result: result, Refused: refused})
 	return <-queue
 }
@@ -125,7 +125,7 @@ func queuedLog(queue chan store.AgentLog) func(*Session) publish.Publisher[Event
 func (s *SessionSuite) logged() (*Session, chan store.AgentLog) {
 	queue := make(chan store.AgentLog, 1)
 	sess := &Session{
-		spec:   Spec{CustomerID: "customer-1"},
+		spec:   Spec{Origin: OriginBackend, CustomerID: "customer-1"},
 		logger: slog.New(slog.DiscardHandler),
 	}
 	sess.usePublishers(queuedLog(queue))

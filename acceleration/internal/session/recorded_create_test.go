@@ -78,7 +78,7 @@ func (s *RecordedCreateSuite) TestAGreetingSlowerThanTheRowIsStored() {
 	// it reaches the fan-out well before Create has queued the session's row.
 	m := s.manager(newQuietEdge(), slowTTS{&stubTTS{emitter: tts.NewEmitter(64)}}, nil)
 
-	created, err := m.Create(s.ctx, s.spec(Spec{Greeting: "Hi, I'm listening."}))
+	created, err := m.Create(s.ctx, s.spec(Spec{Origin: OriginBackend, Greeting: "Hi, I'm listening."}))
 	s.Require().NoError(err)
 
 	// Eventually runs its condition off the test goroutine, where a failed Require cannot stop the test.
@@ -93,7 +93,7 @@ func (s *RecordedCreateSuite) TestAGreetingSlowerThanTheRowIsStored() {
 func (s *RecordedCreateSuite) TestTheStoredToolsKeepSearch() {
 	m := s.manager(newQuietEdge(), &stubTTS{emitter: tts.NewEmitter(64)}, stubSearch{})
 
-	created, err := m.Create(s.ctx, s.spec(Spec{SearchTarget: "en-low-latency"}))
+	created, err := m.Create(s.ctx, s.spec(Spec{Origin: OriginBackend, SearchTarget: "en-low-latency"}))
 	s.Require().NoError(err)
 	s.Require().NoError(created.Close())
 	s.Require().NoError(m.records.Flush(s.ctx))
@@ -111,7 +111,7 @@ func (s *RecordedCreateSuite) TestASessionWhoseCallRefusedItLeavesNoRow() {
 	m := s.manager(refusingEdge{newQuietEdge()}, &stubTTS{emitter: tts.NewEmitter(64)}, nil)
 	from := time.Now().UTC().Add(-time.Hour)
 
-	_, err := m.Create(s.ctx, s.spec(Spec{}))
+	_, err := m.Create(s.ctx, s.spec(Spec{Origin: OriginBackend}))
 	s.Require().Error(err)
 	s.Require().NoError(m.records.Flush(s.ctx))
 
@@ -197,7 +197,7 @@ func (s *RecordedCreateSuite) TestTheSpecReadsRaceNoChose() {
 		"a lookup":          func() { m.Get(joining.id, owner) },
 		"a listing":         func() { m.List(owner) },
 		"the newest":        func() { m.newest(func(Spec) bool { return true }, nil) },
-		"a seat superseded": func() { m.supersede(Spec{Text: true}) },
+		"a seat superseded": func() { m.supersede(Spec{Origin: OriginBackend, Text: true}) },
 	}
 	for name, read := range reads {
 		s.Run(name, func() {
@@ -224,7 +224,7 @@ func (s *RecordedCreateSuite) TestASessionWhoseIDAnotherCustomerTookOnceItWasHel
 	late := s.manager(newQuietEdge(), &stubTTS{emitter: tts.NewEmitter(64)}, nil)
 	release := s.holdWriter(late)
 	other := "other-" + s.customer
-	spec := s.spec(Spec{ID: "shared-" + uuid.NewString(), Greeting: "Hi, I'm listening."})
+	spec := s.spec(Spec{Origin: OriginBackend, ID: "shared-" + uuid.NewString(), Greeting: "Hi, I'm listening."})
 	spec.CustomerID = other
 
 	lost := testutil.ToFloat64(recordsLost.WithLabelValues(lostItems))
@@ -255,7 +255,7 @@ func (s *RecordedCreateSuite) TestACarriedOnSessionWhoseIDAnotherCustomerTookIsE
 	other := "other-" + s.customer
 	late := s.chatting(s.store, chattest.Client(s.T()))
 	caller := routing.Caller{UserID: "employee-1"}
-	first, err := late.Create(s.ctx, Spec{CustomerID: other, Text: true, PersistConversation: true,
+	first, err := late.Create(s.ctx, Spec{Origin: OriginBackend, CustomerID: other, Text: true, PersistConversation: true,
 		LLMTarget: "en-low-latency", Caller: caller})
 	s.Require().NoError(err)
 	s.Require().NoError(first.Close())
@@ -264,7 +264,7 @@ func (s *RecordedCreateSuite) TestACarriedOnSessionWhoseIDAnotherCustomerTookIsE
 	s.Require().NoError(s.store.Sessions.Delete(s.ctx, other, first.ID()))
 	s.opened(first.ID())
 
-	created, err := late.Create(s.ctx, Spec{ID: first.ID(), CustomerID: other, Text: true, PersistConversation: true,
+	created, err := late.Create(s.ctx, Spec{Origin: OriginBackend, ID: first.ID(), CustomerID: other, Text: true, PersistConversation: true,
 		ConversationID: first.Spec().ConversationID, Reopened: first.CreatedAt(), LLMTarget: "en-low-latency", Caller: caller})
 	if !errors.Is(err, ErrSessionExists) {
 		s.Require().NoError(err)
@@ -282,7 +282,7 @@ func (s *RecordedCreateSuite) TestASessionWhoseIDAnotherCustomerTookBeforeItWasH
 	joining, joined := make(chan struct{}), make(chan struct{})
 	late := s.manager(gatedEdge{newQuietEdge(), joining, joined}, &stubTTS{emitter: tts.NewEmitter(64)}, nil)
 	other := "other-" + s.customer
-	spec := s.spec(Spec{ID: "shared-" + uuid.NewString(), Greeting: "Hi, I'm listening."})
+	spec := s.spec(Spec{Origin: OriginBackend, ID: "shared-" + uuid.NewString(), Greeting: "Hi, I'm listening."})
 	spec.CustomerID = other
 	refused := make(chan error, 1)
 	go func() {
@@ -361,7 +361,7 @@ func (s *RecordedCreateSuite) holdWriter(m *Manager) (release func()) {
 // its row not queued yet.
 func (s *RecordedCreateSuite) joining(m *Manager) *Session {
 	return &Session{
-		id: uuid.NewString(), spec: s.spec(Spec{}), modality: store.ModalityVoice,
+		id: uuid.NewString(), spec: s.spec(Spec{Origin: OriginBackend}), modality: store.ModalityVoice,
 		records: m.records, created: time.Now(),
 	}
 }

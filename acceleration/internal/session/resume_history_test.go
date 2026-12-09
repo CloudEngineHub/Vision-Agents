@@ -23,7 +23,7 @@ func TestResumeHistorySuite(t *testing.T) {
 
 func (s *ResumeHistorySuite) SetupTest() {
 	s.held = &heldRecorder{}
-	s.session = &Session{id: "session-1", spec: Spec{CustomerID: "acme"}, records: s.held, recording: true}
+	s.session = &Session{id: "session-1", spec: Spec{Origin: OriginBackend, CustomerID: "acme"}, records: s.held, recording: true}
 }
 
 func (s *ResumeHistorySuite) took(events ...Event) {
@@ -106,7 +106,7 @@ func (s *ResumeHistorySuite) TestASessionAskingForNothingReadsHistoryAsItAlwaysH
 	m := &Manager{}
 	ctx := s.T().Context()
 
-	restoring, err := m.restoring(ctx, Spec{})
+	restoring, err := m.restoring(ctx, Spec{Origin: OriginBackend})
 	s.Require().NoError(err)
 	s.Equal(ctx, restoring)
 }
@@ -129,7 +129,7 @@ func (s *ResumeHistorySuite) TestTheMostSpecificLevelWinsFieldByField() {
 func (s *ResumeHistorySuite) TestAnAppAndOrganizationPolicyFillWhatTheSessionLeftOut() {
 	on := true
 	m := &Manager{options: ManagerOptions{ResumeHistories: fixedResumeHistory{IncludeTools: &on}}}
-	spec := Spec{CustomerID: "acme", ResumeHistory: store.ResumeHistory{MaxMessages: 5}}
+	spec := Spec{Origin: OriginBackend, CustomerID: "acme", ResumeHistory: store.ResumeHistory{MaxMessages: 5}}
 
 	spec.ResumeHistory = spec.ResumeHistory.Over(m.options.ResumeHistories.ResumeHistory(s.T().Context(), spec.CustomerID))
 

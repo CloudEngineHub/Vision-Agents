@@ -296,28 +296,34 @@ func (s *ConnectorApprovalSuite) approvalAddedAfterOpen(kind auth.Kind, checker 
 	config := s.config(binding)
 	d := s.asking(config, "alice")
 	d.spec.CallerKind, d.approvals.permissions = kind, checker
+	d.spec.Origin = OriginOf(d.spec.Caller.ServerSide, d.spec.CallerKind)
 	binding.RequireApproval = []string{"whoami"}
 	s.rebind(config, binding)
 	return d, connection
 }
 
 // A guest cannot answer approvals, so a tool that gains approval after its session opened is answered at once
-// and never waits out approvalWait, whatever kind of device the caller is. This holds for a guest the router
-// minted, which has an account's kind, and for a scheduled run of a guest's task, whose turn has a server-side sender.
+// and never waits out approvalWait. This holds for a guest the router minted, a scheduled run of a guest's task
+// (its turn has a server-side sender), and the router's session for a person on a texting line.
 func (s *ConnectorApprovalSuite) TestACallerThatMayNotApproveIsAnsweredAtOnce() {
 	for name, caller := range map[string]struct {
-		kind              auth.Kind
-		guest, serverSide bool
-		sender            *routing.Caller
+		kind                      auth.Kind
+		guest, serverSide, router bool
+		sender                    *routing.Caller
 	}{
 		"guest": {kind: auth.KindGuest}, "anonymous": {kind: auth.KindAnonymous},
 		"minted guest": {kind: auth.KindAuthenticated, guest: true}, "run of a guest's task": {kind: auth.KindGuest, serverSide: true},
 		"turn of a run of a guest's task": {kind: auth.KindGuest, serverSide: true,
 			sender: &routing.Caller{UserID: "alice", ServerSide: true, Guest: true}},
+		"the router's session for a guest on a texting line": {kind: auth.KindGuest, router: true},
 	} {
 		s.Run(name, func() {
 			d, connection := s.approvalAddedAfterOpen(caller.kind, testPermissions)
 			d.spec.Caller.Guest, d.spec.Caller.ServerSide = caller.guest, caller.serverSide
+			d.spec.Origin = OriginOf(caller.serverSide, caller.kind)
+			if caller.router {
+				d.spec.Origin = OriginRouter
+			}
 			d.approvals.wait = time.Minute
 			ctx := s.ctx
 			if caller.sender != nil {
@@ -337,19 +343,21 @@ func (s *ConnectorApprovalSuite) TestACallerThatMayNotApproveIsAnsweredAtOnce() 
 	}
 }
 
-// A signed-in user, the backend, a scheduled run of a signed-in user's task and a session the router opened (no caller
-// kind) can answer, so their call waits for the answer.
+// These callers can answer, so their call waits: a signed-in user, the backend, a scheduled run of a signed-in
+// user's task, a session the router opened (no caller kind), and the router's session for a signed-in person.
 func (s *ConnectorApprovalSuite) TestACallerThatMayApproveStillWaits() {
 	for name, caller := range map[string]struct {
 		kind       auth.Kind
 		serverSide bool
+		origin     Origin
 	}{
-		"signed in": {auth.KindAuthenticated, false}, "backend": {auth.KindServer, true},
-		"run of a signed-in user's task": {auth.KindAuthenticated, true}, "router": {"", false},
+		"signed in": {auth.KindAuthenticated, false, OriginDevice}, "backend": {auth.KindServer, true, OriginBackend},
+		"run of a signed-in user's task": {auth.KindAuthenticated, true, OriginScheduledRun}, "router": {"", false, OriginRouter},
+		"the router's session for a signed-in person on a texting line": {auth.KindAuthenticated, false, OriginRouter},
 	} {
 		s.Run(name, func() {
 			d, _ := s.approvalAddedAfterOpen(caller.kind, testPermissions)
-			d.spec.Caller.ServerSide = caller.serverSide
+			d.spec.Caller.ServerSide, d.spec.Origin = caller.serverSide, caller.origin
 			callID := "call-" + name
 
 			answer := s.callInBackground(s.ctx, d, callID, "crm__whoami", "{}")
@@ -361,6 +369,49 @@ func (s *ConnectorApprovalSuite) TestACallerThatMayApproveStillWaits() {
 	}
 }
 
+// chatChannelSession is the router's session for a Chat channel. Its writer, bob, has the given kind, and a binding
+// gained approval after the session opened. The session has no caller, so bob's kind comes only from ForPerson, and
+// the approval asks bob.
+func (s *ConnectorApprovalSuite) chatChannelSession(kind auth.Kind) *dispatcher {
+	d, _ := s.approvalAddedAfterOpen("", testPermissions)
+	d.spec.Caller, d.spec.CallerKind, d.spec.Origin = routing.Caller{}, "", OriginRouter
+	d.spec.ForPerson(kind)
+	asks := d.approvals.await
+	d.approvals.await = func(_, callID, arguments string, approval persistent.ToolApproval) (string, string, bool) {
+		command, _, asked := asks("alice", callID, arguments, approval)
+		return command, "bob", asked
+	}
+	return d
+}
+
+// A Chat guest or anonymous writer cannot answer approvals, so their call is answered at once and nobody is asked.
+func (s *ConnectorApprovalSuite) TestAChatWriterThatMayNotApproveIsAnsweredAtOnce() {
+	for _, kind := range []auth.Kind{auth.KindGuest, auth.KindAnonymous} {
+		s.Run(string(kind), func() {
+			d := s.chatChannelSession(kind)
+			d.approvals.wait = time.Minute
+
+			parts, err := d.Run(s.ctx, llm.ToolCall{ID: "call-" + string(kind), Name: "crm__whoami", Arguments: "{}"})
+
+			s.Require().NoError(err)
+			s.Contains(llm.TextOf(parts), "this user may not allow it")
+			s.Empty(s.questionOfAny(), "nobody was asked")
+			s.Zero(s.provider.calls("primary"))
+		})
+	}
+}
+
+// A signed-in Chat writer can answer, so they are asked, and the call runs once they allow it.
+func (s *ConnectorApprovalSuite) TestASignedInChatWriterIsAskedAndTheCallRunsOnceTheyAllowIt() {
+	d := s.chatChannelSession(auth.KindAuthenticated)
+
+	answer := s.callInBackground(s.ctx, d, "call-bob", "crm__whoami", "{}")
+
+	s.Require().Eventually(func() bool { return s.questionOf("call-bob") != nil }, 5*time.Second, 10*time.Millisecond)
+	s.NoError(d.answerApproval("call-bob", "command-1", anyone, true, ""))
+	s.Equal("primary", s.answerOf(answer).said)
+}
+
 // backendsSession is the session alice's backend opened for her, whose binding needed approval
 // when it opened, with its permissions checked by checker.
 func (s *ConnectorApprovalSuite) backendsSession(checker *permission.Checker) *dispatcher {
@@ -369,6 +420,7 @@ func (s *ConnectorApprovalSuite) backendsSession(checker *permission.Checker) *d
 	binding.RequireApproval = []string{"whoami"}
 	d := s.asking(s.config(binding), "alice")
 	d.spec.CallerKind, d.spec.Caller.ServerSide, d.approvals.permissions = auth.KindServer, true, checker
+	d.spec.Origin = OriginOf(d.spec.Caller.ServerSide, d.spec.CallerKind)
 	return d
 }
 
@@ -434,6 +486,7 @@ func (s *ConnectorApprovalSuite) TestShadowDoesNotCountABindingCheckedWhenTheSes
 	binding.RequireApproval = []string{"whoami"}
 	d := s.asking(s.config(binding), "alice")
 	d.spec.CallerKind, d.approvals.permissions = auth.KindGuest, checker
+	d.spec.Origin = OriginOf(d.spec.Caller.ServerSide, d.spec.CallerKind)
 	turn := agent.WithSender(s.ctx, routing.Caller{UserID: "alice", Verified: true, Guest: true})
 
 	answer := s.callInBackground(turn, d, "call-1", "crm__whoami", "{}")
@@ -473,6 +526,7 @@ func (s *ConnectorApprovalSuite) TestAManagersDispatcherAnswersAGuestsCallAtOnce
 	config := s.config(binding)
 	spec := s.spec(config, "alice", nil)
 	spec.CallerKind = auth.KindGuest
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 	d, _, _, err := s.attach(spec)
 	s.Require().NoError(err)
 	binding.RequireApproval = []string{"whoami"}
@@ -758,6 +812,7 @@ func (s *ConnectorApprovalSuite) holdingWith(change func(*store.ConnectorBinding
 func (s *ConnectorApprovalSuite) holdingAs(kind auth.Kind) *Session {
 	d, _ := s.holding("whoami")
 	d.spec.CallerKind = kind
+	d.spec.Origin = OriginOf(d.spec.Caller.ServerSide, d.spec.CallerKind)
 	return &Session{spec: d.spec, connectors: d}
 }
 

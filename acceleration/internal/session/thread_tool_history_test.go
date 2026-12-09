@@ -25,7 +25,8 @@ const scheduled = "Scheduled: once, Sunday at 09:00. Remind the user to confirm 
 // thread belongs to, under an agent config that schedules tasks and sets no resume_history, on an
 // app and organization whose policies set none either. It offers schedule_task.
 func (s *EpisodeReadingSuite) threadSessionSpec(thread string) Spec {
-	return Spec{
+	return Spec{Origin: OriginBackend,
+
 		CustomerID: s.customerID, ConfigID: s.configID, AgentName: "Athena",
 		Text: true, PersistConversation: true, ConversationID: thread, Thread: true,
 		LLMTarget: "en-low-latency", Instructions: "be brief",
@@ -102,7 +103,8 @@ func (s *EpisodeReadingSuite) TestASessionOutsideAThreadIsStillHandedTextOnlyWhe
 	cid := "agent:" + id
 	s.asked(cid, "anya", "turn-1", "remind me on Sunday at 9", scheduled, -300)
 	s.at(0)
-	created, err := s.manager.Create(s.ctx, Spec{
+	created, err := s.manager.Create(s.ctx, Spec{Origin: OriginOf(routing.Caller{UserID: "anya"}.ServerSide, auth.KindAuthenticated),
+
 		CustomerID: s.customerID, AgentID: s.configID, AgentName: "Athena", Text: true, PersistConversation: true,
 		ConversationID: cid, Caller: routing.Caller{UserID: "anya"}, CallerKind: auth.KindAuthenticated, LLMTarget: "en-low-latency",
 	})
@@ -142,6 +144,7 @@ func (s *EpisodeReadingSuite) TestAThreadOpenToItsMembersIsNotHandedAnotherMembe
 	s.at(0)
 	spec := s.threadSessionSpec(thread)
 	spec.Caller, spec.CallerKind = routing.Caller{UserID: "anya"}, auth.KindAuthenticated
+	spec.Origin = OriginOf(spec.Caller.ServerSide, spec.CallerKind)
 
 	params := s.threadSession(spec, "and one on Monday at 10 "+uuid.NewString())
 

@@ -27,7 +27,7 @@ func (s *SessionSuite) TestAWatcherIsToldTheAgentVoiceStartedOnIsOnTheCall() {
 	// Catches the agent voice started on being announced as holding the conversation in
 	// writing: a client would show the call as over while the agent talks on it.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 
 	started := time.Now()
@@ -41,7 +41,7 @@ func (s *SessionSuite) TestAWatcherIsToldTheAgentVoiceStoppedOnHoldsTheConversat
 	// moved off sends no Left, so this Joined is all that tells a watcher voice stopped: a
 	// client reading it as on the call holds every written reply waiting for a voice.
 	s.manages()
-	created := s.writes(Spec{})
+	created := s.writes(Spec{Origin: OriginBackend})
 	events := s.watches(created)
 	started := time.Now()
 	s.Require().NoError(created.StartVoice(s.ctx, Call{}))

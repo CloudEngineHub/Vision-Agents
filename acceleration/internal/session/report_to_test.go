@@ -16,7 +16,7 @@ func (s *SessionSuite) TestAFailureReportedToOneWatcherIsLoggedAndSentToItAlone(
 	s.manages()
 	logged := &syncBuffer{}
 	s.manager.logger = slog.New(slog.NewTextHandler(logged, nil))
-	created := s.joins(Spec{})
+	created := s.joins(Spec{Origin: OriginBackend})
 	sender, detachSender := created.Watch()
 	defer detachSender()
 	other, detachOther := created.Watch()

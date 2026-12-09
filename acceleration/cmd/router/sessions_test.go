@@ -26,7 +26,7 @@ func TestTranscriptForSuite(t *testing.T) {
 
 func (s *TranscriptForSuite) TestAVoiceTranscriptsChannelIsMadeInTheSessionsChannelTeam() {
 	chat := chattest.NewServer(s.T())
-	spec := session.Spec{AgentID: "front-desk", UserID: "agent", CustomerID: "customer-1", ChannelTeam: "red"}
+	spec := session.Spec{Origin: session.OriginBackend, AgentID: "front-desk", UserID: "agent", CustomerID: "customer-1", ChannelTeam: "red"}
 
 	transcript, err := transcriptFor(false)(context.Background(), spec, streamapp.Bound{Client: chat.Client}, slog.New(slog.DiscardHandler))
 	s.Require().NoError(err)
@@ -51,7 +51,7 @@ func TestEdgeForSuite(t *testing.T) {
 func (s *EdgeForSuite) edge(phoneSettings config.Phone) *streamedge.Edge {
 	factory, err := edgeFor(streamapp.NewClients(nil, streamapp.ClientsOptions{}), phoneSettings)
 	s.Require().NoError(err)
-	spec := session.Spec{CallID: "call-1", UserID: "agent"}
+	spec := session.Spec{Origin: session.OriginBackend, CallID: "call-1", UserID: "agent"}
 	bound := streamapp.Bound{Identity: streamapp.Identity{APIKey: "key", Secret: streamapp.NewSecret("secret")}}
 	joined, err := factory(context.Background(), spec, bound, slog.New(slog.DiscardHandler))
 	s.Require().NoError(err)

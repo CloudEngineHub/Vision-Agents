@@ -217,7 +217,7 @@ func (s *ForkRunningSuite) fork(client *testClient, id string, request ForkSessi
 
 // backendSpec is a text conversation the router opens for the app's backend.
 func (s *ForkRunningSuite) backendSpec() session.Spec {
-	return session.Spec{CustomerID: s.customerID(), Text: true, PersistConversation: true, CallerKind: auth.KindServer,
+	return session.Spec{Origin: session.OriginOf(false, auth.KindServer), CustomerID: s.customerID(), Text: true, PersistConversation: true, CallerKind: auth.KindServer,
 		Attribution: routing.Attribution{APIKey: s.app.key}}
 }
 

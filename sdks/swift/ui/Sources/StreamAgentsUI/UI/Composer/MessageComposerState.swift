@@ -63,14 +63,16 @@ public class MessageComposerState: ObservableObject {
         attachments.removeAll(where: { $0 == url })
     }
     
-    /// Empties the composer once a message is sent. Unlike ``cleanUpData()``, it keeps the
-    /// temporary attachment files, which the sent message may still be uploading. They are in
-    /// the temporary directory, so the system removes them later.
+    /// Empties the composer once a message is sent, and ends editing, so the keyboard goes down
+    /// and the reply has the screen. Unlike ``cleanUpData()``, it keeps the temporary attachment
+    /// files, which the sent message may still be uploading. They are in the temporary
+    /// directory, so the system removes them later.
     public func clearAfterSending() {
         temporaryAttachmentURLs.removeAll()
         selectedAssetURLs.removeAll()
         attachments.removeAll()
         text = ""
+        isTextFieldFocused = false
     }
     
     public func cleanUpData() {

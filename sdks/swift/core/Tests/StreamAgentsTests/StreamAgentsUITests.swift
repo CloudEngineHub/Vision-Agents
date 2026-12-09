@@ -138,6 +138,16 @@ import Testing
         #expect(appearance.colors.voiceListeningVisualization == [.systemPink, .systemPurple])
         #expect(!VoiceIndicator.defaultListeningColors.isEmpty)
     }
+
+    /// Sending ends editing, so the keyboard goes down and the reply has the screen.
+    @Test func sendingEndsEditing() {
+        let composer = MessageComposerState(isTextFieldFocused: true)
+        composer.text = "Can you check the spacing too?"
+
+        composer.clearAfterSending()
+
+        #expect(!composer.isTextFieldFocused)
+    }
 }
 
 @MainActor

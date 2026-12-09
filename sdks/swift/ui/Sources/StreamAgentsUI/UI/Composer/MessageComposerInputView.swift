@@ -14,7 +14,8 @@ import SwiftUI
 ///
 /// `MessageComposerInputView` observes ``MessageComposerState/isTextFieldFocused`` and keeps
 /// the keyboard in sync: set `isTextFieldFocused = true` to programmatically focus
-/// the field and `false` to dismiss the keyboard.
+/// the field and `false` to dismiss the keyboard. Sending sets it to `false`
+/// (``MessageComposerState/clearAfterSending()``), so the keyboard goes down.
 ///
 /// Override ``MessageComposerFactory/makeComposerInputView(options:)`` to replace this
 /// view with your own implementation while keeping the rest of the composer intact.
@@ -69,6 +70,9 @@ public struct MessageComposerInputView<TrailingView: View>: View {
                 }
             }
             .padding([.top, .horizontal], layout.spacingXxs)
+            // The photos' scroll view would take any height it is offered, which leaves the field
+            // fewer lines. Only the field gives way when the screen is short.
+            .fixedSize(horizontal: false, vertical: true)
 
             HStack(alignment: .bottom, spacing: layout.spacingXs) {
                 textField

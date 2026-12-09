@@ -61,5 +61,8 @@ struct MessageComposerContentView<Factory: MessageComposerFactory>: View {
             // conversation's.
             speechHandler.stop()
         }
+        // A stack would split its height evenly between the messages and the composer. Sized
+        // first, the field grows to five lines, and gives lines back only on a short screen.
+        .layoutPriority(1)
     }
 }

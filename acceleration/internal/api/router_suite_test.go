@@ -335,9 +335,9 @@ type RouterSuite struct {
 	deploymentKnown bool
 	// database gives the suite a database of its own, named after it, in place of the one
 	// the suites share, for a suite whose tests act on rows other tests made: a
-	// scheduled-task worker claims every task due in its database, whoever made it, and the
-	// channel bridge's inbound worker every queued message. A suite sets it before SetupSuite
-	// runs.
+	// scheduled-task worker claims every task due in its database, whoever made it, the
+	// channel bridge's inbound worker every queued message, and the guest memory move sweep
+	// every move due. A suite sets it before SetupSuite runs.
 	database string
 	server   *httptest.Server
 	// router is the suite's router itself, for what cmd/router calls on it besides serving.

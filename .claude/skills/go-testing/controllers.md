@@ -106,6 +106,7 @@ func TestSessionCreateSuite(t *testing.T) {
 
 - Suites run in parallel; the tests inside one run in order, because they share the suite's clients. CI runs all packages with `go test -tags integration -p 4 -parallel 12 ./...` against Postgres `max_connections=500`.
 - Each suite has its own router, sessions and connection pool, capped at `suiteConnections` (5, with `MaxIdleConns == MaxOpenConns` to avoid TCP `TIME_WAIT` churn).
+- A suite whose tests act on rows other tests made sets `database` (`router_suite_test.go`): the scheduled-task worker, the channel bridge's inbound worker and the guest memory move sweep each claim every due row in a database.
 - Migrations run once per schema hash in a shared Postgres template database (`storetest`), not once per suite.
 - Fixtures load once behind a lock, so a suite asking for one another suite is loading waits for it. (For non-HTTP store tests that want immutable baseline org/app/agent/user rows enforced by Postgres triggers, embed `storetest.SeededSuite` — see [store.md](store.md).)
 - Every suite stays on Redis database `0` and isolates its keys via `store.Redis.KeyPrefix` (and unique Asynq queue names per suite/process). Never select a non-zero Redis DB number or call `FLUSHDB`/`FLUSHALL` — `internal/testenv/conventions_test.go` fails the build if you do.

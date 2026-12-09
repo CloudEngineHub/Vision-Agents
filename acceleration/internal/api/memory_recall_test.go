@@ -63,7 +63,9 @@ type MemorySuite struct {
 }
 
 func TestMemorySuite(t *testing.T) {
-	runSuite(t, new(MemorySuite))
+	// A sweep runs every guest memory move due in its database. GuestsSuite's sweeps would complete
+	// this suite's moves, because their stand-in store finds nothing for them.
+	runSuite(t, &MemorySuite{RouterSuite: RouterSuite{database: "memory"}})
 }
 
 func (s *MemorySuite) SetupSuite() {
@@ -204,7 +206,11 @@ func (s *MemorySuite) TestAClaimedGuestsMemoriesMoveToTheUserWhoClaimedThem() {
 	guest := s.data.createGuest()
 	s.Require().NoError(s.store.Users.InsertGuest(context.Background(),
 		&store.User{ID: guest.userID, CustomerID: s.customerID()}))
-	s.tell(guest, s.remembering(nil), "I am allergic to peanuts.")
+	// A guest's device may not turn memory on, because the suite enforces permissions.
+	// The app's server remembers on the guest's behalf instead.
+	told := s.remembering(nil)
+	told.Memory.UserId = &guest.userID
+	s.tell(s.serverClient.actingFor(guest), told, "I am allergic to peanuts.")
 	account := s.data.createUser()
 
 	// Claimed at once, before mem0 has extracted what the guest said: it lands under the guest

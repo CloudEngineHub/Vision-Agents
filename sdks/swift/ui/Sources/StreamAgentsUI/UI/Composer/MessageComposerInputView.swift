@@ -58,7 +58,8 @@ public struct MessageComposerInputView<TrailingView: View>: View {
         VStack(alignment: .leading, spacing: layout.spacingXs) {
             Group {
                 if !composerState.attachments.isEmpty {
-                    SelectedAttachmentsRow(composerState: composerState)
+                    // It runs past this group's padding and the field's, to the field's edges.
+                    SelectedAttachmentsRow(composerState: composerState, edgeInset: layout.spacingXxs + layout.spacingXs)
                 }
 
                 if let selectedChatOption = composerState.selectedChatOption {

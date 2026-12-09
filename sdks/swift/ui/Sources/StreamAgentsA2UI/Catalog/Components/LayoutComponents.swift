@@ -241,13 +241,41 @@ private struct A2UICardView: View {
     let context: ComponentRenderContext
 
     @Environment(\.a2uiTheme) private var theme
+    @Environment(\.a2uiIsInCard) private var isInCard
 
     var body: some View {
+        // A card is raised off the conversation by its shadow. One inside a card, on the same
+        // fill, keeps an outline instead, which a shadow there could not draw.
+        let shape = RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous)
+        let shadow = theme.cardShadow
         context.childView(context.childId())
+            .environment(\.a2uiIsInCard, true)
             .padding(theme.spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous))
+            .clipShape(shape)
+            .background(
+                shape
+                    .fill(theme.surface)
+                    .shadow(color: isInCard ? .clear : shadow.color, radius: shadow.radius, x: shadow.x, y: shadow.y)
+            )
+            .overlay {
+                if isInCard {
+                    shape.stroke(theme.border.opacity(0.6), lineWidth: 0.5)
+                }
+            }
+    }
+}
+
+@available(iOS 15.0, macOS 12.0, *)
+private struct A2UIIsInCardKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+@available(iOS 15.0, macOS 12.0, *)
+extension EnvironmentValues {
+    var a2uiIsInCard: Bool {
+        get { self[A2UIIsInCardKey.self] }
+        set { self[A2UIIsInCardKey.self] = newValue }
     }
 }
 

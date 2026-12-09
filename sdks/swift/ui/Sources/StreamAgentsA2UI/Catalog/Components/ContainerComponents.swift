@@ -171,7 +171,9 @@ private struct A2UIModalView: View {
         interactiveTrigger
             .environment(\.a2uiModalPresenter, A2UIModalPresenter(triggerId: triggerId) { isPresented = true })
             .sheet(isPresented: $isPresented) {
-                sheet.environment(\.a2uiModalPresenter, nil)
+                sheet
+                    .environment(\.a2uiModalPresenter, nil)
+                    .environment(\.a2uiIsInCard, false)
             }
     }
 

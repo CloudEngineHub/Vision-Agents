@@ -4,8 +4,8 @@
 
 import SwiftUI
 
-/// The look of a reply's A2UI: the colors, fonts, spacing and corners the basic catalog's
-/// components use.
+/// The look of a reply's A2UI: the colors, fonts, spacing, corners and shadows the basic
+/// catalog's components use.
 ///
 /// ``A2UIRenderer`` makes it from the app's `AIAppearance`, so A2UI looks like the rest of the
 /// conversation. Give the renderer a theme to change only A2UI, such as its buttons:
@@ -29,7 +29,7 @@ public struct A2UITheme: Sendable {
     public var surface: Color
     /// The background of buttons, fields and options, and of images while they load.
     public var subtleSurface: Color
-    /// The color of dividers.
+    /// The color of dividers, and of the outline of a card inside a card.
     public var border: Color
     /// The color of a field's error, and of its messages.
     public var error: Color
@@ -58,6 +58,9 @@ public struct A2UITheme: Sendable {
     public var buttonHorizontalPadding: CGFloat = 16
     /// The space above and below a button's title.
     public var buttonVerticalPadding: CGFloat = 10
+    /// The shadow that raises a card off the conversation. ``init(appearance:)`` makes it the
+    /// design system's first elevation; a theme with the system's colors has none.
+    public var cardShadow = Shadow(color: .clear, radius: 0)
 
     /// A theme with the system's colors and fonts.
     public init(
@@ -117,6 +120,22 @@ public struct A2UITheme: Sendable {
         public var l: CGFloat = 16
 
         public init() { /* Public init. */ }
+    }
+
+    /// A drop shadow.
+    public struct Shadow: Sendable {
+        public var color: Color
+        /// How far it blurs: half a design tool's blur.
+        public var radius: CGFloat
+        public var x: CGFloat
+        public var y: CGFloat
+
+        public init(color: Color, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) {
+            self.color = color
+            self.radius = radius
+            self.x = x
+            self.y = y
+        }
     }
 
     /// The font of a heading level, from 1.

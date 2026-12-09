@@ -37,10 +37,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
-	"github.com/GetStream/Vision-Agents/sdks/go/agents"
-	"github.com/GetStream/Vision-Agents/sdks/go/client"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/agents"
+	"github.com/GetStream/Agents/sdks/go/client"
+	"github.com/GetStream/Agents/sdks/go/stream"
 )
 
 // requiredEnv names the variable that turns every skip into a failure.

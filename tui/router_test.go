@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
-	"github.com/GetStream/Vision-Agents/sdks/go/agents"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/agents"
+	"github.com/GetStream/Agents/sdks/go/stream"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/gorilla/websocket"

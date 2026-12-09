@@ -128,8 +128,8 @@ package main
 import (
 	"context"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/client"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/client"
+	"github.com/GetStream/Agents/sdks/go/stream"
 )
 
 func main() {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/tools"
+	"github.com/GetStream/Agents/sdks/go/tools"
 )
 
 // restaurantTools are the tools this backend hosts for every agent: the router offers them to

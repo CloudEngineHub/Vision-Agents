@@ -19,7 +19,7 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/agents"
+	"github.com/GetStream/Agents/sdks/go/agents"
 )
 
 func main() {

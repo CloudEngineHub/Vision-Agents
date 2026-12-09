@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
-	"github.com/GetStream/Vision-Agents/sdks/go/internal/redact"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/internal/redact"
+	"github.com/GetStream/Agents/sdks/go/stream"
 )
 
 // NumberSearch narrows what the vendor is asked to offer.

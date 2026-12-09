@@ -14,8 +14,8 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
-	"github.com/GetStream/Vision-Agents/sdks/go/tools"
+	"github.com/GetStream/Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/tools"
 )
 
 // DispatchLogSuite covers where RunDispatch logs: the client's logger.

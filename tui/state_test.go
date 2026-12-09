@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/stream"
 )
 
 // failingSession wraps a real session so Respond or Interrupt can return a chosen error.

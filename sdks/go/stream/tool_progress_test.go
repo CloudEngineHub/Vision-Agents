@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/tools"
+	"github.com/GetStream/Agents/sdks/go/tools"
 	"github.com/gorilla/websocket"
 )
 

@@ -25,8 +25,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/GetStream/Agents/sdks/go/stream"
 	"github.com/GetStream/Vision-Agents/performance_benchmark/internal/bench"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
 )
 
 // instructions are what the agent is, which the mock model never reads. They are here so

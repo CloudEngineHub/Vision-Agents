@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/GetStream/Vision-Agents/acceleration v0.0.0-00010101000000-000000000000
-	github.com/GetStream/Vision-Agents/sdks/go v0.0.0
+	github.com/GetStream/Agents/sdks/go v0.0.0
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/stretchr/testify v1.12.1
 )
@@ -22,4 +22,4 @@ require (
 
 replace github.com/GetStream/Vision-Agents/acceleration => ../..
 
-replace github.com/GetStream/Vision-Agents/sdks/go => ../../../sdks/go
+replace github.com/GetStream/Agents/sdks/go => ../../../sdks/go

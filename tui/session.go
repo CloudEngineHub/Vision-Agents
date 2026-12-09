@@ -3,8 +3,8 @@ package tui
 import (
 	"context"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/agents"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/agents"
+	"github.com/GetStream/Agents/sdks/go/stream"
 )
 
 // Session is the conversation the terminal UI is attached to. Agent adapts an

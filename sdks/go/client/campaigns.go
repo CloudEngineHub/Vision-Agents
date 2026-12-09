@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
 )
 
 // Campaigns are the app's outbound dialer: an agent config ringing a list of contacts from one

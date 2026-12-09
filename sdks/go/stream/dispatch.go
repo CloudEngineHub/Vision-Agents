@@ -14,8 +14,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/internal/redact"
-	"github.com/GetStream/Vision-Agents/sdks/go/tools"
+	"github.com/GetStream/Agents/sdks/go/internal/redact"
+	"github.com/GetStream/Agents/sdks/go/tools"
 )
 
 // DispatchPath is where a worker waits for work on the router.

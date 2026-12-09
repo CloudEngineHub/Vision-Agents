@@ -19,8 +19,8 @@ import (
 	"os/signal"
 	"strings"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/agents"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/agents"
+	"github.com/GetStream/Agents/sdks/go/stream"
 )
 
 func main() {

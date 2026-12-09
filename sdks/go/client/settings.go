@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
 )
 
 // AppSettings is what the router does for this app.

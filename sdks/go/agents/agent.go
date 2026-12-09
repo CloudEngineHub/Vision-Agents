@@ -5,7 +5,7 @@
 // arrives here are the events saying so.
 //
 // Types written acceleration.* in this package's signatures come from the generated package
-// github.com/GetStream/Vision-Agents/sdks/go/acceleration, which is part of this module.
+// github.com/GetStream/Agents/sdks/go/acceleration, which is part of this module.
 // Import that path to name or build them; there is no sdks/go/generated/... package.
 package agents
 
@@ -18,11 +18,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
-	"github.com/GetStream/Vision-Agents/sdks/go/client"
-	"github.com/GetStream/Vision-Agents/sdks/go/edge"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
-	"github.com/GetStream/Vision-Agents/sdks/go/tools"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/client"
+	"github.com/GetStream/Agents/sdks/go/edge"
+	"github.com/GetStream/Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/tools"
 )
 
 // UserKey is the memory filter key naming who the memories are about. Everything else in

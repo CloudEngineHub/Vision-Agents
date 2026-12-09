@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
 )
 
 // NumberSearch narrows what the vendors are asked to offer.

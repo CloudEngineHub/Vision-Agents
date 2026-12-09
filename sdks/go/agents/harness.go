@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
 )
 
 // Sandbox is where code the agent writes gets run.

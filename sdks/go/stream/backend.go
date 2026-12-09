@@ -2,7 +2,7 @@
 // pipeline that runs there rather than here, and the phone numbers it answers on.
 //
 // Types written acceleration.* in this package's signatures come from the generated package
-// github.com/GetStream/Vision-Agents/sdks/go/acceleration, which is part of this module.
+// github.com/GetStream/Agents/sdks/go/acceleration, which is part of this module.
 // Import that path to name or build them; there is no sdks/go/generated/... package.
 package stream
 
@@ -23,7 +23,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/acceleration"
+	"github.com/GetStream/Agents/sdks/go/acceleration"
 )
 
 const (
@@ -61,7 +61,7 @@ const (
 	// Version is this SDK's release, the tag sdks/go/vX.Y.Z without its v. It is written
 	// here by hand at each release (see the sdk-go skill), because build info reads (devel)
 	// for any build not fetched by tag.
-	Version = "0.6.1"
+	Version = "0.7.0"
 	// UserAgent is what every request says this SDK is, which is how the router's request log
 	// tells which SDK, and which release of it, made a call.
 	UserAgent = "stream-agents-go/" + Version

@@ -10,7 +10,7 @@ socket, run your functions and configure everything.
 It needs Go 1.25 or newer.
 
 ```bash
-go get github.com/GetStream/Vision-Agents/sdks/go@latest
+go get github.com/GetStream/Agents/sdks/go@latest
 ```
 
 ## Quickstart
@@ -37,8 +37,8 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/agents"
-	"github.com/GetStream/Vision-Agents/sdks/go/tools"
+	"github.com/GetStream/Agents/sdks/go/agents"
+	"github.com/GetStream/Agents/sdks/go/tools"
 )
 
 type LookupOrder struct {
@@ -362,7 +362,7 @@ searched or forked afterwards, which is the point of it.
 of a different agent, with the parent left untouched and each writing its own transcript:
 
 ```go
-// acceleration is github.com/GetStream/Vision-Agents/sdks/go/acceleration, in this module.
+// acceleration is github.com/GetStream/Agents/sdks/go/acceleration, in this module.
 // pointer is a helper of your own: func pointer[T any](v T) *T { return &v }
 harder, _ := session.Fork(ctx, client.ForkOptions{
     Title:           "Again, with reasoning",
@@ -781,7 +781,7 @@ retracted in `go.mod` and followed by the next patch, never replaced.
 ## Generated types
 
 `acceleration/` is generated from the router's OpenAPI spec. Import it as
-`github.com/GetStream/Vision-Agents/sdks/go/acceleration`; it ships in this module, so
+`github.com/GetStream/Agents/sdks/go/acceleration`; it ships in this module, so
 `go get` needs nothing more. Its types are this SDK's models:
 `Session`, `AgentConfig`, `SttOptions` and the rest appear in signatures, and you build and read
 them like any struct. Its operation methods (`CreateSessionWithResponse` and the rest) are not

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/stream"
 )
 
 // What the router answers a backend with about money: what the request cost, and what its

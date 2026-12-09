@@ -6,7 +6,7 @@ description: How the Go SDK in sdks/go is built, tested and released. Read befor
 # Go SDK conventions
 
 The per-language half of [sdk](../sdk/SKILL.md) for [`sdks/go`](../../../sdks/go), module
-`github.com/GetStream/Vision-Agents/sdks/go`. Go goes first (AGENTS.md "SDK changes"), so a
+`github.com/GetStream/Agents/sdks/go`. Go goes first (AGENTS.md "SDK changes"), so a
 shared API change lands here before the other SDKs. Write the Go itself by the
 [go](../go/SKILL.md) and [go-testing](../go-testing/SKILL.md) skills.
 
@@ -139,7 +139,7 @@ is copied. While 0.x, a minor may break a signature; a patch only fixes.
 
    ```bash
    GOPRIVATE= GONOSUMDB= GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org \
-     go list -m -versions github.com/GetStream/Vision-Agents/sdks/go
+     go list -m -versions github.com/GetStream/Agents/sdks/go
    ```
 
 A version found broken is never moved or deleted: the proxy and the checksum database keep it.

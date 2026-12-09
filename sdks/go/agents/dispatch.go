@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/client"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
+	"github.com/GetStream/Agents/sdks/go/client"
+	"github.com/GetStream/Agents/sdks/go/stream"
 )
 
 // InboundCall is a call the router could not answer itself.

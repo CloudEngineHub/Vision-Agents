@@ -2,7 +2,7 @@ module github.com/GetStream/Vision-Agents/examples/voice_agents/crew_assistant/c
 
 go 1.25.0
 
-require github.com/GetStream/Vision-Agents/sdks/go v0.0.0
+require github.com/GetStream/Agents/sdks/go v0.0.0
 
 require (
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
@@ -20,4 +20,4 @@ require (
 
 // A path replacement as well as a workspace entry, so that running this with GOWORK=off, or
 // from a copy of the directory taken out of the repo, still points at the SDK next door.
-replace github.com/GetStream/Vision-Agents/sdks/go => ../../../../sdks/go
+replace github.com/GetStream/Agents/sdks/go => ../../../../sdks/go

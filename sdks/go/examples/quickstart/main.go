@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/GetStream/Vision-Agents/sdks/go/agents"
-	"github.com/GetStream/Vision-Agents/sdks/go/tools"
+	"github.com/GetStream/Agents/sdks/go/agents"
+	"github.com/GetStream/Agents/sdks/go/tools"
 )
 
 type LookupOrder struct {

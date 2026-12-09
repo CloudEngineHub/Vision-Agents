@@ -2,6 +2,8 @@
 
 ## Breaking Changes
 
+- Go SDK: the module path is `github.com/GetStream/Agents/sdks/go`, from v0.7.0. Change each import and `go get github.com/GetStream/Agents/sdks/go@latest`. The old path `github.com/GetStream/Vision-Agents/sdks/go` is deprecated and stays at v0.6.1 (AI-4950).
+
 - Python SDK: a release publishes only `vision-agents` and `stream-agents` to PyPI. The `vision-agents-plugins-*` packages are no longer published and stay at 0.6.9 there, so `vision-agents[openai]` and the other provider extras install their 0.6.9 plugins.
 - Python SDK: the Stream Agents package is `stream-agents` on PyPI, imported as `stream_agents` (`uv add stream-agents`, then `import stream_agents as stream` or `from stream_agents import Client`). It was `vision-agents-plugins-stream`, imported as `vision_agents.plugins.stream`, and was never released under that name. `vision-agents[stream]` still installs it. The tools logger `vision_agents.plugins.stream.tools` is now `stream_agents.tools`.
 - JavaScript SDK: the type of a `VoiceSession`'s `state` is renamed `VoiceSessionState`. `VoiceState` is now the call as a screen shows it, as on Swift and Kotlin: `VoiceState.forSession(agentSessionState)`, `VoiceState.create` and `VoiceState.preview`, with `phase`, `caption`, `pendingApproval`, `error` and `audioLevel()`. In `@stream-io/stream-agents-react/voice`, `VoiceView` takes that `VoiceState` rather than a `VoiceSession`, `VoiceCaptions` reads `isVisible` from its `caption`, `VoiceToolApprovalCard` takes `approval` (a `VoiceToolApproval`) rather than `request`, and `useVoicePresence`, `VoicePresence`, `VoiceCaptionTracker`, `VoiceMeter`, `sentenceIn` and `callProgress` are gone from it (the first four and `sentenceIn` are in `@stream-io/stream-agents/video`).

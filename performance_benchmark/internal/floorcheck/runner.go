@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GetStream/Agents/sdks/go/agents"
+	"github.com/GetStream/Agents/sdks/go/stream"
 	"github.com/GetStream/Vision-Agents/performance_benchmark/internal/rtc/audio"
 	"github.com/GetStream/Vision-Agents/performance_benchmark/internal/rtc/streamrtc"
 	"github.com/GetStream/Vision-Agents/performance_benchmark/internal/rtc/transport"
-	"github.com/GetStream/Vision-Agents/sdks/go/agents"
-	"github.com/GetStream/Vision-Agents/sdks/go/stream"
 )
 
 const (

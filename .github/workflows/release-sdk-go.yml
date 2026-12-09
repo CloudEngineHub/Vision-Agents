@@ -92,7 +92,7 @@ jobs:
           # The proxy fetches a new tag on the first request and can take minutes to answer
           # for it, so the first attempts may find nothing yet.
           for attempt in $(seq 1 20); do
-            if go get "github.com/GetStream/Vision-Agents/sdks/go@$version"; then
+            if go get "github.com/GetStream/Agents/sdks/go@$version"; then
               break
             fi
             if [ "$attempt" = 20 ]; then
@@ -102,4 +102,4 @@ jobs:
             sleep 30
           done
           go build ./...
-          go list -m github.com/GetStream/Vision-Agents/sdks/go
+          go list -m github.com/GetStream/Agents/sdks/go

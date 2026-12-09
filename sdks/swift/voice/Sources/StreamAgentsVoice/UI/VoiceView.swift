@@ -97,6 +97,7 @@ public struct VoiceView<Factory: VoiceViewFactory>: View {
             }
 
             viewFactory.makeCaptions(options: .init(caption: state.caption))
+                .padding(.bottom, layout.spacingSm)
 
             viewFactory.makeControls(options: .init(state: state, onStart: requestPermissionAndStart))
         }

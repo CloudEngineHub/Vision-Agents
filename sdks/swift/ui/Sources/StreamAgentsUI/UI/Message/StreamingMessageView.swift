@@ -49,6 +49,12 @@ public struct StreamingMessageView: View {
                     CodeBlockView(configuration: cfg, highlighting: codeHighlighting)
                 }
             }
+            .markdownBlockStyle(\.table) { cfg in
+                // A table shows from iOS 16, as its grid does.
+                if #available(iOS 16.0, *) {
+                    TableBlockView(configuration: cfg)
+                }
+            }
             .onAppear {
                 isFinished = !isGenerating
                 if !isGenerating {

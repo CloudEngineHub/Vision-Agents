@@ -322,9 +322,9 @@ final class ClientTest extends TestCase
 
     public function testAUserTokenNamesTheTeamAndCategories(): void
     {
-        $backend = new Backend(url: $this->router->url, apiKey: 'key', apiSecret: 'secret');
+        $client = new Client(new Backend(url: $this->router->url, apiKey: 'key', apiSecret: 'secret'));
 
-        $claims = self::claims('Bearer ' . $backend->userToken('user-42', team: 'finance', usageCategories: ['b', 'a', 'b'], validitySeconds: 60));
+        $claims = self::claims('Bearer ' . $client->createUserToken('user-42', team: 'finance', usageCategories: ['b', 'a', 'b'], validitySeconds: 60));
 
         self::assertSame('authenticated', $claims['kind']);
         self::assertSame('user-42', $claims['user_id']);
@@ -336,7 +336,7 @@ final class ClientTest extends TestCase
     public function testAUserTokenNeedsTheSecret(): void
     {
         $this->expectException(ConfigurationException::class);
-        (new Backend(url: $this->router->url, apiKey: 'key', token: 'tok', userId: 'ada'))->userToken('ada');
+        (new Client(new Backend(url: $this->router->url, apiKey: 'key', token: 'tok', userId: 'ada')))->createUserToken('ada');
     }
 
     public function testATeamBesideATokenIsRefused(): void

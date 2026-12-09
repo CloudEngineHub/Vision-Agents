@@ -176,6 +176,14 @@ public sealed class VisionAgentsClient : IDisposable
     /// </summary>
     internal VisionAgentsClient ActingFor(string userId) => new(_http, Backend.Acting(userId), owns: false) { Tools = Tools, Logger = Logger };
 
+    /// <summary>
+    /// Mints an HS256 JWT for one end user's device to hold, naming their team and usage
+    /// categories. The claims are fixed when it is signed, so a device holding it cannot move its
+    /// own work to another team or category. Server side only: needs the app's secret.
+    /// </summary>
+    public string CreateUserToken(string userId, UserTokenOptions? options = null) =>
+        Backend.UserToken(userId, options);
+
     /// <summary>A client acting for a guest, which is what their conversations belong to.</summary>
     public VisionAgentsClient AsGuest(GuestUser guest) => AsUser(guest.Id, guest.Token);
 
@@ -388,4 +396,17 @@ public sealed record GuestOptions
 
     /// <summary>Anything of the caller's own to keep against them.</summary>
     public Dictionary<string, object?>? Custom { get; init; }
+}
+
+/// <summary>Optional claims and lifetime on a token minted by <see cref="VisionAgentsClient.CreateUserToken"/>.</summary>
+public sealed record UserTokenOptions
+{
+    /// <summary>The app's team the user's work is counted against, such as <c>finance</c>.</summary>
+    public string? Team { get; init; }
+
+    /// <summary>The groupings the user's work is counted against, such as <c>project:onboarding</c>.</summary>
+    public IReadOnlyList<string>? UsageCategories { get; init; }
+
+    /// <summary>How long the token stays accepted. Null uses the default (1 hour).</summary>
+    public TimeSpan? Validity { get; init; }
 }

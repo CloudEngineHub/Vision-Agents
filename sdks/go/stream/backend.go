@@ -264,6 +264,59 @@ func (b Backend) appID() string {
 	return b.CustomerID
 }
 
+// UserTokenOptions are the optional claims and lifetime on a token minted by UserToken.
+type UserTokenOptions struct {
+	// Team is the app's team the user's work is counted against, such as finance.
+	Team string
+	// UsageCategories are the groupings the user's work is counted against, such as
+	// project:onboarding.
+	UsageCategories []string
+	// Validity is how long the token stays accepted. Zero uses the default (1 hour).
+	Validity time.Duration
+}
+
+// UserToken mints an HS256 JWT for one end user's device to hold, naming their team and
+// usage categories.
+//
+// The claims are fixed when it is signed, so a device holding it cannot move its own work to
+// another team or category. Server side only, because it is signed with the app's secret.
+func (b Backend) UserToken(userID string, options UserTokenOptions) (string, error) {
+	if b.APISecret == "" || b.UserID != "" {
+		return "", errors.New("stream: a user token is signed with the app's secret, which only a backend holds")
+	}
+	if userID == "" {
+		return "", errors.New("stream: a user token needs the user's id")
+	}
+	validity := options.Validity
+	if validity == 0 {
+		validity = tokenValidity
+	} else if validity < time.Second {
+		return "", errors.New("stream: a user token has to be valid for at least one second")
+	}
+	categories, err := checkedCategories(options.Team, options.UsageCategories)
+	if err != nil {
+		return "", err
+	}
+	now := time.Now()
+	claims := jwt.MapClaims{
+		"kind":    "authenticated",
+		"user_id": userID,
+		"iat":     jwt.NewNumericDate(now),
+		"exp":     jwt.NewNumericDate(now.Add(validity)),
+	}
+	if options.Team != "" {
+		claims["team"] = options.Team
+	}
+	if len(categories) > 0 {
+		claims["usage_categories"] = categories
+	}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(b.APISecret))
+	if err != nil {
+		return "", fmt.Errorf("stream: signing user token for %s: %w", userID, err)
+	}
+	return signed, nil
+}
+
 // token returns the JWT for this backend: a caller-supplied Token, a signed HS256 JWT
 // when Authenticate is true, or an unsigned noauth JWT (alg unset) otherwise.
 func (b Backend) token() (string, error) {

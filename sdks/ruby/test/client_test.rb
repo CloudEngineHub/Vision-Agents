@@ -428,6 +428,35 @@ class TestBackend < Minitest::Test
     end
   end
 
+  def test_create_user_token_signs_claims_and_validates_inputs
+    client = VA::Client.new(url: "http://router", api_key: "key", api_secret: "secret")
+
+    token = client.create_user_token("user-42", team: "finance", usage_categories: %w[b a b], validity: 60)
+    header, payload, signature = token.split(".")
+    expected = VA::Backend.encode(OpenSSL::HMAC.digest("SHA256", "secret", "#{header}.#{payload}"))
+    assert_equal expected, signature
+    claims = JSON.parse(payload.tr("-_", "+/").unpack1("m"))
+    assert_equal "authenticated", claims["kind"]
+    assert_equal "user-42", claims["user_id"]
+    assert_equal "finance", claims["team"]
+    assert_equal %w[a b], claims["usage_categories"]
+    assert_equal 60, claims["exp"] - claims["iat"]
+
+    plain = client.create_user_token("jlahey")
+    plain_claims = JSON.parse(plain.split(".")[1].tr("-_", "+/").unpack1("m"))
+    assert_equal "authenticated", plain_claims["kind"]
+    assert_equal "jlahey", plain_claims["user_id"]
+    refute plain_claims.key?("team")
+    refute plain_claims.key?("usage_categories")
+    assert_equal 3600, plain_claims["exp"] - plain_claims["iat"]
+
+    assert_raises(VA::ConfigurationError) { client.as_user("user-42", token).create_user_token("other") }
+    assert_raises(VA::ConfigurationError) { client.create_user_token("") }
+    assert_raises(VA::ConfigurationError) { client.create_user_token("ada", validity: 0) }
+    assert_raises(VA::ConfigurationError) { client.create_user_token("ada", team: "fin:ance") }
+    assert_raises(VA::ConfigurationError) { client.create_user_token("ada", usage_categories: ["TEAM:finance"]) }
+  end
+
   def test_sockets_use_the_websocket_scheme
     backend = VA::Backend.new(url: "https://router.example/", customer_id: "acme")
 

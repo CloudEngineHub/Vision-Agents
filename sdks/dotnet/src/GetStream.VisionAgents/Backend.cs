@@ -375,6 +375,43 @@ internal sealed class Backend
         return new Uri(url.ToString());
     }
 
+    /// <summary>
+    /// Mints an HS256 JWT for one end user's device to hold, naming their team and usage
+    /// categories. Server side only, because it is signed with the app's secret.
+    /// </summary>
+    public string UserToken(string userId, UserTokenOptions? options = null)
+    {
+        if (ApiSecret == "")
+        {
+            throw new ConfigurationException("a user token is signed with the app's secret, which only a backend holds");
+        }
+        if (string.IsNullOrEmpty(userId))
+        {
+            throw new ConfigurationException("a user token needs the user's id");
+        }
+        var validity = options?.Validity ?? TokenValidity;
+        if (validity < TimeSpan.FromSeconds(1))
+        {
+            throw new ConfigurationException("a user token has to be valid for at least one second");
+        }
+        var team = VisionAgentsClient.Blank(options?.Team);
+        var categories = UsageCategories.Checked(team, options?.UsageCategories);
+        var claims = new Dictionary<string, object>
+        {
+            ["kind"] = "authenticated",
+            ["user_id"] = userId,
+        };
+        if (team is not null)
+        {
+            claims["team"] = team;
+        }
+        if (categories.Length > 0)
+        {
+            claims["usage_categories"] = categories;
+        }
+        return SignToken(claims, ApiSecret, validity);
+    }
+
     /// <summary>Signs a Stream token, HS256.</summary>
     public static string SignToken(Dictionary<string, object> claims, string secret, TimeSpan? validity = null)
     {

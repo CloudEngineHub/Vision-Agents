@@ -82,6 +82,21 @@ final readonly class Client
     }
 
     /**
+     * Mints an HS256 JWT for one end user's device to hold, naming their team and usage
+     * categories. Server side only: needs the app's secret.
+     *
+     * @param array<string> $usageCategories
+     */
+    public function createUserToken(
+        string $userId,
+        ?string $team = null,
+        array $usageCategories = [],
+        int $validitySeconds = Backend::TOKEN_VALIDITY_SECONDS,
+    ): string {
+        return $this->backend->userToken($userId, $team, $usageCategories, $validitySeconds);
+    }
+
+    /**
      * The same router and transport, acting for a guest, which is what their conversations
      * belong to.
      */

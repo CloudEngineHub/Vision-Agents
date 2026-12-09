@@ -226,6 +226,28 @@ module GetStream
         "#{base}#{sep}#{URI.encode_www_form(API_KEY_PARAM => @api_key)}"
       end
 
+      # A token for one end user to hold, naming their team and usage categories.
+      #
+      # The claims are fixed when it is signed, so a device holding it cannot move its own
+      # work to another team or category. Needs the secret.
+      def user_token(user_id, team: nil, usage_categories: [], validity: TOKEN_VALIDITY)
+        if @api_secret.empty?
+          raise ConfigurationError,
+                "a user token is signed with the app's secret, which only a backend holds"
+        end
+        raise ConfigurationError, "a user token needs the user's id" if user_id.to_s.empty?
+        unless validity.is_a?(Numeric) && validity >= 1
+          raise ConfigurationError, "a user token has to be valid for at least one second"
+        end
+
+        checked_team = present(team)
+        categories = Backend.checked_categories(checked_team, usage_categories)
+        claims = { kind: "authenticated", user_id: user_id.to_s }
+        claims[:team] = checked_team if checked_team
+        claims[:usage_categories] = categories unless categories.empty?
+        Backend.sign(claims, @api_secret, validity: validity.to_i)
+      end
+
       # Builds an unsigned noauth JWT with alg unset ({"typ":"JWT"}) and an empty signature.
       def self.unsigned(claims)
         header = encode(JSON.generate({ typ: "JWT" }))

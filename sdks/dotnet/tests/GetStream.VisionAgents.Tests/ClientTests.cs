@@ -303,6 +303,53 @@ public sealed class ClientTests
     }
 
     [Fact]
+    public void CreateUserTokenSignsUserTeamAndCategoriesAndRefusesMisuse()
+    {
+        using var client = new VisionAgentsClient(new VisionAgentsOptions
+        {
+            Url = "http://127.0.0.1:8080",
+            ApiKey = "key",
+            ApiSecret = Fixtures.Secret,
+        });
+
+        var token = client.CreateUserToken("user-42", new UserTokenOptions
+        {
+            Team = "finance",
+            UsageCategories = ["b", "a", "b"],
+            Validity = TimeSpan.FromSeconds(60),
+        });
+        var parts = token.Split('.');
+        Assert.Equal(3, parts.Length);
+        var payload = JsonDocument.Parse(Base64UrlDecode(parts[1])).RootElement;
+        Assert.Equal("authenticated", payload.GetProperty("kind").GetString());
+        Assert.Equal("user-42", payload.GetProperty("user_id").GetString());
+        Assert.Equal("finance", payload.GetProperty("team").GetString());
+        Assert.Equal(["a", "b"], payload.GetProperty("usage_categories").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(60, payload.GetProperty("exp").GetInt64() - payload.GetProperty("iat").GetInt64());
+
+        var plain = client.CreateUserToken("jlahey");
+        var plainPayload = JsonDocument.Parse(Base64UrlDecode(plain.Split('.')[1])).RootElement;
+        Assert.Equal("authenticated", plainPayload.GetProperty("kind").GetString());
+        Assert.Equal("jlahey", plainPayload.GetProperty("user_id").GetString());
+        Assert.False(plainPayload.TryGetProperty("team", out _));
+        Assert.False(plainPayload.TryGetProperty("usage_categories", out _));
+        Assert.Equal(3600, plainPayload.GetProperty("exp").GetInt64() - plainPayload.GetProperty("iat").GetInt64());
+
+        Assert.Throws<ConfigurationException>(() => client.AsUser("user-42", token).CreateUserToken("other"));
+        Assert.Throws<ConfigurationException>(() => client.CreateUserToken(""));
+        Assert.Throws<ConfigurationException>(() => client.CreateUserToken("ada", new UserTokenOptions { Validity = TimeSpan.Zero }));
+        Assert.Throws<ConfigurationException>(() => client.CreateUserToken("ada", new UserTokenOptions { Team = "fin:ance" }));
+        Assert.Throws<ConfigurationException>(() => client.CreateUserToken("ada", new UserTokenOptions { UsageCategories = ["TEAM:finance"] }));
+    }
+
+    private static byte[] Base64UrlDecode(string segment)
+    {
+        var padded = segment.Replace('-', '+').Replace('_', '/');
+        padded += (padded.Length % 4) switch { 2 => "==", 3 => "=", _ => "" };
+        return Convert.FromBase64String(padded);
+    }
+
+    [Fact]
     public async Task SessionsAreQueriedAndSearchedWithTheFilterTheRouterReads()
     {
         await using var router = await TestRouter.StartAsync();

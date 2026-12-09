@@ -34,7 +34,7 @@ final readonly class Backend
     public const string WS_AUTH_PROTOCOL_PREFIX = 'stream-auth.';
 
     /** Short, because a token is minted per request. */
-    private const int TOKEN_VALIDITY_SECONDS = 3600;
+    public const int TOKEN_VALIDITY_SECONDS = 3600;
 
     /**
      * The shape of a region name, such as us-east4 or europe-west4. Only the shape is checked:

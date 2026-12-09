@@ -112,6 +112,18 @@ func (c *Client) SetUser(userID, token string) (*Client, error) {
 	return &Client{backend: resolved, watcher: c.watcher, tools: c.tools, logger: c.logger}, nil
 }
 
+// UserTokenOptions are the optional claims and lifetime on a token minted by CreateUserToken.
+type UserTokenOptions = stream.UserTokenOptions
+
+// CreateUserToken mints an HS256 JWT for one end user's device to hold, naming their team and
+// usage categories.
+//
+// The claims are fixed when it is signed, so a device holding it cannot move its own work to
+// another team or category. Server side only, because it is signed with the app's secret.
+func (c *Client) CreateUserToken(userID string, options UserTokenOptions) (string, error) {
+	return c.backend.UserToken(userID, options)
+}
+
 // ServerSide says whether this client speaks for the app itself rather than for one user.
 //
 // What the guest claim and the agent configs are refused to anybody else for: a token naming

@@ -2294,6 +2294,34 @@ func TestClaimingNeedsBothTheGuestAndTheAccount(t *testing.T) {
 	}
 }
 
+func TestClientCreatesAUserTokenAndRefusesOneFromAUserClient(t *testing.T) {
+	backend := newRouter(t)
+	api, err := New(stream.Backend{URL: backend.Server.URL, APIKey: "key", APISecret: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	token, err := api.CreateUserToken("user-42", UserTokenOptions{
+		Team:            "finance",
+		UsageCategories: []string{"project:onboarding"},
+		Validity:        time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token == "" {
+		t.Fatal("expected a non-empty signed token")
+	}
+
+	asUser, err := api.SetUser("user-42", token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asUser.CreateUserToken("other-user", UserTokenOptions{}); err == nil {
+		t.Error("a user-scoped client was allowed to mint a user token")
+	}
+}
+
 // The router puts the default first; the client keeps its order, whatever it is, so the first
 // route a caller reads is the deployment's default.
 func TestTheImageRoutesAreListedInTheOrderTheRouterGave(t *testing.T) {

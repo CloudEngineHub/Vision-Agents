@@ -981,3 +981,82 @@ func TestDefaultTransportRaisesMaxIdleConnsPerHostAndReusesConnections(t *testin
 		t.Errorf("expected 1 reused keep-alive connection across 4 sequential Backend.Client() calls, saw %d", len(conns))
 	}
 }
+
+func TestAUserTokenNamesTheUserTeamAndCategories(t *testing.T) {
+	backend := Backend{APIKey: "key", APISecret: "secret"}
+
+	token, err := backend.UserToken("user-42", UserTokenOptions{
+		Team:            "finance",
+		UsageCategories: []string{"b", "a", "b"},
+		Validity:        2 * time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := jwt.MapClaims{}
+	if _, err := jwt.ParseWithClaims(token, claims,
+		func(*jwt.Token) (any, error) { return []byte("secret"), nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+	); err != nil {
+		t.Fatalf("token failed verification: %v", err)
+	}
+	if claims["kind"] != "authenticated" || claims["user_id"] != "user-42" || claims["team"] != "finance" {
+		t.Fatalf("unexpected claims %v", claims)
+	}
+	rawCategories, ok := claims["usage_categories"].([]any)
+	if !ok || len(rawCategories) != 2 || rawCategories[0] != "a" || rawCategories[1] != "b" {
+		t.Fatalf("unexpected usage_categories %v", claims["usage_categories"])
+	}
+	if got := int64(claims["exp"].(float64)) - int64(claims["iat"].(float64)); got != 120 {
+		t.Fatalf("exp - iat = %d, want 120", got)
+	}
+}
+
+func TestAUserTokenDefaultsToOneHourAndOmitsUnsetClaims(t *testing.T) {
+	backend := Backend{APIKey: "key", APISecret: "secret"}
+
+	token, err := backend.UserToken("jlahey", UserTokenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := jwt.MapClaims{}
+	if _, err := jwt.ParseWithClaims(token, claims,
+		func(*jwt.Token) (any, error) { return []byte("secret"), nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+	); err != nil {
+		t.Fatalf("token failed verification: %v", err)
+	}
+	if _, hasTeam := claims["team"]; hasTeam {
+		t.Errorf("unexpected team claim: %v", claims["team"])
+	}
+	if _, hasCategories := claims["usage_categories"]; hasCategories {
+		t.Errorf("unexpected usage_categories claim: %v", claims["usage_categories"])
+	}
+	if got := int64(claims["exp"].(float64)) - int64(claims["iat"].(float64)); got != 3600 {
+		t.Fatalf("exp - iat = %d, want 3600", got)
+	}
+}
+
+func TestAUserTokenRequiresASecretAUserValidLifetimeAndValidCategories(t *testing.T) {
+	if _, err := (Backend{APIKey: "key", Token: "tok"}).UserToken("ada", UserTokenOptions{}); err == nil {
+		t.Error("expected error when APISecret is missing")
+	}
+	if _, err := (Backend{APIKey: "key", APISecret: "secret", UserID: "ada"}).UserToken("ada", UserTokenOptions{}); err == nil {
+		t.Error("expected error on a user-scoped backend")
+	}
+	if _, err := (Backend{APIKey: "key", APISecret: "secret"}).UserToken("", UserTokenOptions{}); err == nil {
+		t.Error("expected error when userID is empty")
+	}
+	if _, err := (Backend{APIKey: "key", APISecret: "secret"}).UserToken("ada", UserTokenOptions{Validity: -time.Second}); err == nil {
+		t.Error("expected error when validity is negative")
+	}
+	if _, err := (Backend{APIKey: "key", APISecret: "secret"}).UserToken("ada", UserTokenOptions{Validity: 500 * time.Millisecond}); err == nil {
+		t.Error("expected error when validity is under one second")
+	}
+	if _, err := (Backend{APIKey: "key", APISecret: "secret"}).UserToken("ada", UserTokenOptions{Team: "fin:ance"}); err == nil {
+		t.Error("expected error when team is invalid")
+	}
+	if _, err := (Backend{APIKey: "key", APISecret: "secret"}).UserToken("ada", UserTokenOptions{UsageCategories: []string{"team:finance"}}); err == nil {
+		t.Error("expected error when a category uses the team: prefix")
+	}
+}

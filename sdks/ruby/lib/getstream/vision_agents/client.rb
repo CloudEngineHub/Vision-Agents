@@ -107,6 +107,12 @@ module GetStream
         Client.new(backend: @backend.as_user(user, token), tools: @tools, logger: @logger)
       end
 
+      # Mints an HS256 JWT for one end user's device to hold, naming their team and usage
+      # categories. Server side only: needs the app's secret.
+      def create_user_token(user_id, team: nil, usage_categories: [], validity: Backend::TOKEN_VALIDITY)
+        @backend.user_token(user_id, team: team, usage_categories: usage_categories, validity: validity)
+      end
+
       # A client acting for a guest, which is what their conversations belong to.
       def as_guest(guest)
         as_user({ "id" => guest.fetch("id"), "name" => guest["name"] || "Guest" }, guest.fetch("token"))

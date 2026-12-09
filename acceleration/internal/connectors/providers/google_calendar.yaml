@@ -20,8 +20,8 @@
 id: google_calendar
 # A new revision for any change to what this file says; see AGENTS.md. 2 stores rotating:
 # false, which revision 1 was stored without (refresh.rotating became a pointer). 3 lists the
-# tools that only read.
-revision: 3
+# tools that only read. 4 drops the operator's client (client.registration).
+revision: 4
 # [plugin]
 name: Google Calendar
 category: Scheduling
@@ -56,17 +56,16 @@ endpoints:
 # Authorization code with PKCE S256: [as]; [web].
 schemes: [oauth2_code]
 client:
-  # A web client in the customer's Cloud project, or the operator's: [setup] creates one by
-  # hand, and [as] has no registration_endpoint. [plugin] is client_required, with an agent's
-  # own client before the deployment's.
-  registration: [operator, customer]
+  # A web client in the customer's Cloud project: [setup] creates one by hand, and [as] has no
+  # registration_endpoint. No operator: the operator's Google client is an Internal app, which
+  # takes only Stream's own accounts, and an External one needs Google's verification, a
+  # security assessment for Gmail's restricted scopes. Revisions 1 to 3 listed operator, with
+  # env GOOGLE (GOOGLE_MCP_CLIENT_ID and GOOGLE_MCP_CLIENT_SECRET), and the connections pinned
+  # to them still refresh through it.
+  registration: [customer]
   # The plugin sends client_secret_post (setClientSecret in
   # https://github.com/GetStream/Vision-Agents/blob/ee92fe19f83c406e07ea792cb0bb4fe387c22dc5/acceleration/internal/plugins/oauth.go); [as] lists it.
   auth_method: client_secret_post
-  # One Cloud-project client serves Calendar, Drive, Docs and Gmail ([plugin]'s setup steps
-  # say so), so the four share GOOGLE_MCP_CLIENT_ID and GOOGLE_MCP_CLIENT_SECRET. The plugin
-  # read GOOGLE_CALENDAR_MCP_*; see the PR.
-  env: GOOGLE
 # Google returns a refresh token only for offline access, and «only on the first
 # authorization»: [web]; [plugin] authorize_params.
 authorize_params:

@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -86,7 +87,12 @@ func TestAuthorizationsSuite(t *testing.T) {
 func (s *AuthorizationsSuite) SetupSuite() {
 	s.provider = fakeprovider.New(s.T(), fakeprovider.CommaScopes)
 	s.provider.AllowRedirect(consentPublicURL + ConnectorCallbackPath)
-	environment := map[string]string{"FAKE_MCP_CLIENT_ID": s.provider.ClientID, "FAKE_MCP_CLIENT_SECRET": s.provider.ClientSecret}
+	// GOOGLE_MCP_* is the operator's Google client, which a connection made on a Google
+	// revision that listed operator still refreshes with (AI-4913).
+	environment := map[string]string{
+		"FAKE_MCP_CLIENT_ID": s.provider.ClientID, "FAKE_MCP_CLIENT_SECRET": s.provider.ClientSecret,
+		"GOOGLE_MCP_CLIENT_ID": s.provider.ClientID, "GOOGLE_MCP_CLIENT_SECRET": s.provider.ClientSecret,
+	}
 	scheme, err := oauth2code.New(oauth2code.Config{
 		HTTP: s.provider.Client(),
 		// Built at each call, since the store and the sealer exist only once the router suite
@@ -1001,6 +1007,92 @@ func (s *AuthorizationsSuite) TestAConnectionOnABrokenRevisionGetsNoCredentialUn
 	s.Empty(fixed.DefinitionBrokenReason)
 	_, err := s.resolver.Resolve(context.Background(), ref, core.CredentialRequest{})
 	s.NoError(err)
+}
+
+// TestAConnectionOnAGoogleRevisionThatListedTheOperatorStillRefreshes: BigQuery's revision 4
+// listed the operator's client (env GOOGLE) and revision 5 lists only the app's own (AI-4913).
+// A connection consented on 4 keeps refreshing with the operator's client once 5 is the latest,
+// since the resolver reads the revision the connection pins; a reconnect runs on 5 and has no
+// client, since the app has none of its own.
+func (s *AuthorizationsSuite) TestAConnectionOnAGoogleRevisionThatListedTheOperatorStillRefreshes() {
+	connector := "bigquery" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	revision4, err := os.ReadFile("../store/testdata/bigquery-revision-4.yaml")
+	s.Require().NoError(err)
+	s.builtinGoogleAtFake(connector, string(revision4))
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(connector), &created))
+	s.connect(created.ID)
+	s.Equal(&ConnectionClient{Registration: ConnectorClientRegistrationMethod(core.ClientOperator), ClientID: s.provider.ClientID},
+		s.get(created.ID).Client)
+	revision5, err := fs.ReadFile(providers.FS, "bigquery.yaml")
+	s.Require().NoError(err)
+	s.builtinGoogleAtFake(connector, string(revision5))
+	ref := core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: created.ID}
+	refreshes := s.provider.Hits(fakeprovider.PathToken)
+
+	_, err = s.resolver.Resolve(context.Background(), ref, core.CredentialRequest{})
+
+	// A refresh that read revision 5's client has none, and leaves the connection needing a
+	// new consent without asking the provider.
+	s.Require().NoError(err)
+	s.Equal(refreshes+1, s.provider.Hits(fakeprovider.PathToken), "the refresh asked the provider")
+	kept := s.get(created.ID)
+	s.Equal(ConnectionStatus(store.ConnectionConnected), kept.Status, "the refresh read the client of the latest revision")
+	s.Equal(4, kept.DefinitionRevision)
+	s.Equal(ConnectionDefinitionStatus(store.DefinitionOutdated), kept.DefinitionStatus)
+
+	status, payload := s.serverClient.call(http.MethodPost, "/v1/agents/connections/"+created.ID+"/authorizations", nil)
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(codeNoOAuthClient, answered.Error.Code)
+	s.Contains(answered.Error.Message, "oauth2code: no OAuth client available for this connector (client.registration [customer])")
+}
+
+// TestAGoogleConsentOnAnAppWithoutItsOwnClientIsNoOAuthClient: BigQuery as it ships, on an app
+// with no client of its own, refuses the consent with no_oauth_client although the operator's
+// Google client is set, which it no longer takes (AI-4913).
+func (s *AuthorizationsSuite) TestAGoogleConsentOnAnAppWithoutItsOwnClientIsNoOAuthClient() {
+	connector := "bigquery" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	shipped, err := fs.ReadFile(providers.FS, "bigquery.yaml")
+	s.Require().NoError(err)
+	s.builtinGoogleAtFake(connector, string(shipped))
+	authorizes := s.provider.Hits(fakeprovider.PathAuthorize)
+
+	status, failure := s.consentFailure(connector)
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(codeNoOAuthClient, failure.Code)
+	s.Equal("https://getstream.io/agents/docs/api/errors/#no_oauth_client", failure.DocURL)
+	s.Contains(failure.Message, "(client.registration [customer])")
+	s.Contains(failure.Message, "PUT /v1/agents/connectors/"+connector+"/oauth-client")
+	s.Equal(authorizes, s.provider.Hits(fakeprovider.PathAuthorize))
+}
+
+// builtinGoogleAtFake seeds a revision of BigQuery's manifest, raw, as the built-in connector:
+// its client block as written, and its endpoints at the fake, whose issuer is no discovery
+// document, so the authorize and token endpoints are named. The refresh margin is longer than
+// the fake's access token, so every resolve refreshes. The sandbox block, the file's last, is
+// cut: the built-ins this seeds stay in the suites' shared database, and
+// TestNoOtherConnectorShowsASandbox allows a sandbox only on the connectors that ship one.
+func (s *AuthorizationsSuite) builtinGoogleAtFake(connector, raw string) {
+	raw, _, found := strings.Cut(raw, "\nsandbox:\n")
+	s.Require().True(found)
+	raw += "\n"
+	for from, to := range map[string]string{
+		"\nid: bigquery\n": "\nid: " + connector + "\n",
+		"  mcp: https://bigquery.googleapis.com/mcp\n": "  authorize: " + s.provider.URL + fakeprovider.PathAuthorize + "\n" +
+			"  token: " + s.provider.URL + fakeprovider.PathToken + "\n" +
+			"  mcp: " + s.provider.URL + fakeprovider.PathMCP + "\n",
+		"  issuer: https://accounts.google.com\n":           "",
+		"  resource: https://bigquery.googleapis.com/mcp\n": "",
+		"\nrefresh:\n": "\nrefresh:\n  margin: 24h\n",
+	} {
+		s.Require().Equal(1, strings.Count(raw, from), from)
+		raw = strings.Replace(raw, from, to, 1)
+	}
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(),
+		fstest.MapFS{connector + ".yaml": {Data: []byte(raw)}}))
 }
 
 // optionalAccount is an optional input, the shape of WhatsApp's waba_id, for a fake built-in.

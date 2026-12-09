@@ -65,7 +65,7 @@ func (s *SandboxSuite) TestGitHubsReadsNeedNoReconnect() {
 // From revision 5, Google Drive's REST API host (AI-1958).
 func (s *SandboxSuite) TestGoogleDriveGivesASandboxItsTokenForTheRESTAPIHost() {
 	drive := s.manifest("google_drive")
-	s.Equal(6, drive.Revision)
+	s.Equal(7, drive.Revision)
 	s.Require().NotEmpty(drive.Schemes)
 
 	for _, scheme := range drive.Schemes {
@@ -116,7 +116,7 @@ func (s *SandboxSuite) TestALinearAppConnectionOfRevisionOneNeedsAReconnect() {
 // POST (AI-2114).
 func (s *SandboxSuite) TestBigQueryGivesASandboxItsTokenForSELECTsOfTheRESTAPI() {
 	bigquery := s.manifest("bigquery")
-	s.Equal(4, bigquery.Revision)
+	s.Equal(5, bigquery.Revision)
 	s.Require().NotEmpty(bigquery.Schemes)
 
 	for _, scheme := range bigquery.Schemes {
@@ -136,7 +136,7 @@ func (s *SandboxSuite) TestABigQueryConnectionOfRevisionThreeNeedsAReconnect() {
 	s.Require().NoError(err)
 	before, _, found := strings.Cut(string(raw), "\nsandbox:\n")
 	s.Require().True(found)
-	three, err := core.ParseManifest([]byte(strings.Replace(before, "revision: 4\n", "revision: 3\n", 1)))
+	three, err := core.ParseManifest([]byte(strings.Replace(before, "revision: 5\n", "revision: 3\n", 1)))
 	s.Require().NoError(err)
 	s.Equal(3, three.Revision)
 	s.Nil(three.Sandbox)

@@ -144,7 +144,7 @@ func (s *ConnectorsSuite) TestAMovedPluginShowsItsSetupSteps() {
 	s.Equal("https://console.cloud.google.com/auth/clients", calendar.Setup.URL)
 	s.Len(calendar.Setup.Steps, 5)
 	s.Equal("Enable the API", calendar.Setup.Steps[0].Title)
-	s.Equal([]ConnectorClientRegistrationMethod{"operator", "customer"}, calendar.Client.Registration)
+	s.Equal([]ConnectorClientRegistrationMethod{"customer"}, calendar.Client.Registration)
 	s.Nil(calcom.Setup)
 }
 

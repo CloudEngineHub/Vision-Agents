@@ -23,7 +23,8 @@ id: google_drive
 # false, which revision 1 was stored without (refresh.rotating became a pointer). 3 lists the
 # tools that only read. 4 asks for drive.file, so create_file and copy_file work (AI-1933). 5 adds
 # the sandbox block (AI-1958). 6 takes a grant of drive in place of drive.file (scopes.covered_by).
-revision: 6
+# 7 drops the operator's client (client.registration).
+revision: 7
 # [plugin]
 name: Google Drive
 category: Documents
@@ -58,10 +59,9 @@ endpoints:
 schemes: [oauth2_code]
 client:
   # As google_calendar.yaml: a web client registered by hand ([setup]), no registration_endpoint
-  # in [as], the plugin's client_secret_post, and the one Google env every Google built-in reads.
-  registration: [operator, customer]
+  # in [as], the plugin's client_secret_post, and the customer's own only.
+  registration: [customer]
   auth_method: client_secret_post
-  env: GOOGLE
 # [web]; [plugin] authorize_params.
 authorize_params:
   access_type: offline

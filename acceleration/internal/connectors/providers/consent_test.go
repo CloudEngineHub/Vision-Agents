@@ -304,7 +304,7 @@ func (s *ConsentSuite) TestEachGoogleServerConnectsWithTheSharedClientAtThePinne
 			s.Equal("offline", query.Get("access_type"))
 			s.Equal("consent", query.Get("prompt"))
 			s.Equal(srv.URL+fakeprovider.PathMCP, query.Get("resource"), "the pinned resource")
-			s.Equal("GOOGLE", resolved.Client.Env, "one client env for every Google server")
+			s.Equal([]core.ClientRegistrationMethod{core.ClientCustomer}, resolved.Client.Registration, "the customer's own client only")
 
 			stored, account, err := s.complete(srv, scheme, resolved, out)
 			s.Require().NoError(err)
@@ -313,6 +313,23 @@ func (s *ConsentSuite) TestEachGoogleServerConnectsWithTheSharedClientAtThePinne
 			s.Require().Len(wire.sent, 1, "one code exchange")
 			s.Empty(wire.sent[0].authorization, "client_secret_post, as the plugin sent it")
 			s.Equal(srv.ClientSecret, wire.sent[0].form.Get("client_secret"))
+		})
+	}
+}
+
+// The operator's Google client is an Internal app, which takes only Stream's own accounts, so
+// a consent on a Google server without the app's own client is refused rather than sent there.
+func (s *ConsentSuite) TestNoGoogleServerTakesTheOperatorsClient() {
+	for _, id := range []string{"bigquery", "google_calendar", "google_drive", "google_docs", "gmail"} {
+		s.Run(id, func() {
+			srv := fakeprovider.New(s.T())
+			resolved := s.atFake(srv, s.resolve(id, nil))
+
+			_, err := s.scheme(srv, s.preregistered(srv, core.ClientOperator)).Begin(s.ctx,
+				core.BeginInput{Ref: s.ref, Manifest: resolved, RedirectURI: fakeprovider.RedirectURI})
+
+			s.ErrorIs(err, oauth2code.ErrNoClient)
+			s.Zero(srv.Hits(fakeprovider.PathAuthorize))
 		})
 	}
 }

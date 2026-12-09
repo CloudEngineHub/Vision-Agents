@@ -22,8 +22,9 @@ id: google_docs
 # A new revision for any change to what this file says; see AGENTS.md. 2 stores rotating:
 # false, which revision 1 was stored without (refresh.rotating became a pointer). 3 lists the
 # tools that only read. 4 asks for documents, so update_doc works (AI-1933). 5 takes a grant
-# of drive in place of documents (scopes.covered_by).
-revision: 5
+# of drive in place of documents (scopes.covered_by). 6 drops the operator's client
+# (client.registration).
+revision: 6
 # [plugin]
 name: Google Docs
 category: Documents
@@ -59,9 +60,8 @@ endpoints:
 schemes: [oauth2_code]
 client:
   # As google_calendar.yaml.
-  registration: [operator, customer]
+  registration: [customer]
   auth_method: client_secret_post
-  env: GOOGLE
 # [web]; [plugin] authorize_params.
 authorize_params:
   access_type: offline

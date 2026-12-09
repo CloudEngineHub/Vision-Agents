@@ -151,8 +151,8 @@ func (s *StoreSuite) TestMetabaseRevisionTwoSeedsOverTheRevisionOneTheBuildBefor
 }
 
 // TestGoogleDriveRevisionSixSeedsOverTheRevisionFourTheBuildBeforeStored: revision 6 takes a
-// grant of drive in place of drive.file (AI-1935). testdata/google_drive-revision-4.yaml is the
-// file a database already holds.
+// grant of drive in place of drive.file (AI-1935), and the latest (7) keeps it.
+// testdata/google_drive-revision-4.yaml is the file a database already holds.
 func (s *StoreSuite) TestGoogleDriveRevisionSixSeedsOverTheRevisionFourTheBuildBeforeStored() {
 	four, err := os.ReadFile("testdata/google_drive-revision-4.yaml")
 	s.Require().NoError(err)
@@ -165,7 +165,7 @@ func (s *StoreSuite) TestGoogleDriveRevisionSixSeedsOverTheRevisionFourTheBuildB
 
 	now, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "google_drive")
 	s.Require().NoError(err)
-	s.Equal(6, now.Revision)
+	s.Equal(7, now.Revision)
 	s.NotEmpty(now.Manifest.Scopes.CoveredBy)
 }
 
@@ -594,9 +594,11 @@ func (s *StoreSuite) TestAConnectionIsComparedWithItsOwnCustomersRevisionsOnly()
 // database the build before it seeded with revision 2, stores 3 as the latest, keeps 2
 // unmarked, moves no other built-in, and leaves a connection pinned to 2 current.
 // testdata/bigquery-revision-2.yaml is the file the base, 8e132bd37, shipped; revision 3 is
-// today's file without the sandbox block revision 4 adds.
+// testdata/bigquery-revision-4.yaml without the sandbox block revision 4 adds.
 func (s *StoreSuite) TestBigQueryRevisionThreeLeavesAConnectionOnRevisionTwoCurrent() {
 	two, err := os.ReadFile("testdata/bigquery-revision-2.yaml")
+	s.Require().NoError(err)
+	four, err := os.ReadFile("testdata/bigquery-revision-4.yaml")
 	s.Require().NoError(err)
 	before := fstest.MapFS{}
 	files, err := fs.ReadDir(providers.FS, ".")
@@ -608,7 +610,7 @@ func (s *StoreSuite) TestBigQueryRevisionThreeLeavesAConnectionOnRevisionTwoCurr
 	}
 	after := maps.Clone(before)
 	before["bigquery.yaml"] = &fstest.MapFile{Data: two}
-	threeAndFour, _, found := strings.Cut(string(after["bigquery.yaml"].Data), "\nsandbox:\n")
+	threeAndFour, _, found := strings.Cut(string(four), "\nsandbox:\n")
 	s.Require().True(found)
 	after["bigquery.yaml"] = &fstest.MapFile{Data: []byte(strings.Replace(threeAndFour, "revision: 4\n", "revision: 3\n", 1))}
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, before))

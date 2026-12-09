@@ -110,7 +110,7 @@ swift_assistant's `go run ./configure` again, which binds both:
 - Gmail needs a Google OAuth client, set up as
   [swift_assistant's README](../swift_assistant/README.md#gmail-and-linear) says, with
   `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback` as an authorized redirect URI and
-  given to the router as `GOOGLE_MCP_CLIENT_ID` and `GOOGLE_MCP_CLIENT_SECRET`. Without one, the
+  set as the app's own with `PUT /v1/agents/connectors/gmail/oauth-client`. Without one, the
   agent says Gmail cannot be connected here.
 
 ## What the app shows

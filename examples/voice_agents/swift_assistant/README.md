@@ -110,8 +110,7 @@ a change), and `go run ./configure` again, which binds both:
   Gmail MCP server is part of. Set up the consent screen with the `gmail.readonly` and
   `gmail.compose` scopes, then create a client of type Web application, marked for an
   AI-powered agent, with `http://localhost:8080/v1/agents/connectors/oauth/callback` as an
-  authorized redirect URI. Give it to the router as `GOOGLE_MCP_CLIENT_ID` and
-  `GOOGLE_MCP_CLIENT_SECRET`, or as the app's own with
+  authorized redirect URI. Set it as the app's own with
   `PUT /v1/agents/connectors/gmail/oauth-client`. Without one, the agent says Gmail cannot be
   connected here.
 

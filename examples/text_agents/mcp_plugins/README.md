@@ -56,8 +56,7 @@ The secret is sealed and never returned. A connector whose registration does not
 app, such as Slack, refuses this and uses only the operator's client.
 
 The operator's client is `<ENV>_MCP_CLIENT_ID` and `<ENV>_MCP_CLIENT_SECRET` on the
-router, where `<ENV>` is the connector's client env. Google Calendar, Drive and Docs
-share one:
+router, where `<ENV>` is the connector's client env:
 
 | Connector | Operator client |
 | --- | --- |
@@ -65,10 +64,11 @@ share one:
 | `hubspot` | `HUBSPOT_MCP_CLIENT_ID`, `HUBSPOT_MCP_CLIENT_SECRET` from a HubSpot app |
 | `slack` | `SLACK_MCP_CLIENT_ID`, `SLACK_MCP_CLIENT_SECRET` from a Slack app. Operator only |
 | `salesforce` | `SALESFORCE_MCP_CLIENT_ID`, `SALESFORCE_MCP_CLIENT_SECRET` from an External Client App |
-| `google_calendar`, `google_drive`, `google_docs` | `GOOGLE_MCP_CLIENT_ID`, `GOOGLE_MCP_CLIENT_SECRET`. Enable `calendarmcp.googleapis.com`, `drivemcp.googleapis.com` and `docsmcp.googleapis.com` |
 
-The three Google connectors share that one client, and the Cloud project has to have each
-API enabled.
+The Google connectors (`google_calendar`, `google_drive`, `google_docs`, `gmail`,
+`bigquery`) take only the app's own client, put with the request above. One client from a
+Google Cloud project serves them all, and the project has to have each API enabled
+(`calendarmcp.googleapis.com`, `drivemcp.googleapis.com`, `docsmcp.googleapis.com`, ...).
 
 ### Salesforce
 
@@ -159,11 +159,11 @@ secret naming them, or `proxy` mode. A `noauth` router treats every caller as th
 backend, and an anonymous caller goes by a name nobody checked, so neither is offered the
 calendar.
 
-Google registers no client on the fly, so the router needs the app's OAuth client or the
-operator's. In a Google Cloud project, enable `calendarmcp.googleapis.com`, create an OAuth
-client of type *Web application* whose redirect URI is the router's `public_url` followed by
-`/v1/agents/connectors/oauth/callback`, and set it on the Google Calendar connector, or as
-`GOOGLE_MCP_CLIENT_ID` and `GOOGLE_MCP_CLIENT_SECRET`. Drive and Docs use that same client.
+Google registers no client on the fly, so the router needs the app's own OAuth client. In a
+Google Cloud project, enable `calendarmcp.googleapis.com`, create an OAuth client of type *Web
+application* whose redirect URI is the router's `public_url` followed by
+`/v1/agents/connectors/oauth/callback`, and set it on the Google Calendar connector. Set the
+same client on Drive and Docs to use them too.
 
 ## Blender: in the sandbox
 

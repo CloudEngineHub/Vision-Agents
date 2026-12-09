@@ -12,8 +12,9 @@
 #         google_calendar.yaml quotes it.
 id: bigquery
 # A new revision for any change to what this file says; see AGENTS.md. 2 lists the tools
-# that only read. 3 takes execute_sql_readonly out of them. 4 adds the sandbox block (AI-2114).
-revision: 4
+# that only read. 3 takes execute_sql_readonly out of them. 4 adds the sandbox block (AI-2114). 5
+# drops the operator's client (client.registration).
+revision: 5
 name: BigQuery
 category: Analytics
 # [setup]: «running queries, getting metadata, and listing resources».
@@ -50,11 +51,9 @@ endpoints:
 schemes: [oauth2_code]
 client:
   # As google_drive.yaml: a web client registered by hand ([setup] «your OAuth Client ID and
-  # secret»), no registration_endpoint in [as], client_secret_post, and the one Google env
-  # every Google built-in reads.
-  registration: [operator, customer]
+  # secret»), no registration_endpoint in [as], client_secret_post, and the customer's own only.
+  registration: [customer]
   auth_method: client_secret_post
-  env: GOOGLE
 # [web]: offline access for a refresh token.
 authorize_params:
   access_type: offline

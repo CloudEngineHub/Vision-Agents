@@ -24,8 +24,9 @@ id: gmail
 # A new revision for any change to what this file says; see AGENTS.md. 2 stores rotating:
 # false, which revision 1 was stored without (refresh.rotating became a pointer). 3 asks for
 # gmail.compose and gives the REST API as api_base, so a backend can send mail through the
-# connection proxy, which the MCP server cannot ([mcp]). 4 lists the tools that only read.
-revision: 4
+# connection proxy, which the MCP server cannot ([mcp]). 4 lists the tools that only read. 5
+# drops the operator's client (client.registration).
+revision: 5
 # [plugin]
 name: Gmail
 category: Communication
@@ -61,11 +62,9 @@ endpoints:
 # Authorization code with PKCE S256: [as]; [web].
 schemes: [oauth2_code]
 client:
-  # As google_calendar.yaml. The plugin read GMAIL_MCP_*; Gmail joins the other three Google
-  # built-ins on GOOGLE_MCP_*, since [plugin]'s own setup step says one client serves all four.
-  registration: [operator, customer]
+  # As google_calendar.yaml.
+  registration: [customer]
   auth_method: client_secret_post
-  env: GOOGLE
 # [web]; [plugin] authorize_params.
 authorize_params:
   access_type: offline

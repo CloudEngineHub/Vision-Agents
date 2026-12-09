@@ -646,19 +646,9 @@ func (r *ConnectorDefinitions) Delete(ctx context.Context, customerID, id string
 		for _, connection := range connections {
 			deleted.Uses.Connections = append(deleted.Uses.Connections, connection.ID)
 		}
-		// A row whose connectors is not an array binds nothing, as in ConnectorConnections.Uses.
-		err = tx.NewSelect().
-			TableExpr("agent_configs AS ac").
-			Join("CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(ac.connectors) = 'array' THEN ac.connectors ELSE '[]'::jsonb END) AS binding").
-			ColumnExpr("ac.id AS config_id, ac.name AS config_name").
-			ColumnExpr("binding ->> 'name' AS binding").
-			Where("ac.customer_id = ?", customerID).
-			Where("ac.deleted_at IS NULL").
-			Where("binding ->> 'connector_id' = ?", id).
-			OrderExpr("ac.name, ac.id, binding ->> 'name'").
-			Scan(ctx, &deleted.Uses.Bindings)
+		deleted.Uses.Bindings, err = selectBindingUses(ctx, tx, customerID, id, 0)
 		if err != nil {
-			return fmt.Errorf("store: connector binding uses: %w", err)
+			return err
 		}
 		if !force && (len(deleted.Uses.Connections) > 0 || len(deleted.Uses.Bindings) > 0) {
 			return fmt.Errorf("%w: %s", ErrConnectorDefinitionInUse, id)
@@ -693,6 +683,39 @@ func (r *ConnectorDefinitions) Delete(ctx context.Context, customerID, id string
 		return deleted, stack.Wrap(err)
 	}
 	return deleted, nil
+}
+
+// BindingUses are the bindings of the customer's live agent configs that name the connector id,
+// a built-in or one of its own, by config name and alias, at most limit of them (0 for all). A
+// forced Delete leaves them in place, so they name a connector that no longer exists.
+func (r *ConnectorDefinitions) BindingUses(ctx context.Context, customerID, id string, limit int) ([]ConnectorBindingUse, error) {
+	uses, err := selectBindingUses(ctx, r.store.global, customerID, id, limit)
+	if err != nil {
+		return nil, stack.Wrap(err)
+	}
+	return uses, nil
+}
+
+// selectBindingUses reads BindingUses through db, the transaction of a Delete or the database.
+func selectBindingUses(ctx context.Context, db bun.IDB, customerID, id string, limit int) ([]ConnectorBindingUse, error) {
+	var uses []ConnectorBindingUse
+	// A row whose connectors is not an array binds nothing, as in ConnectorConnections.Uses.
+	query := db.NewSelect().
+		TableExpr("agent_configs AS ac").
+		Join("CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(ac.connectors) = 'array' THEN ac.connectors ELSE '[]'::jsonb END) AS binding").
+		ColumnExpr("ac.id AS config_id, ac.name AS config_name").
+		ColumnExpr("binding ->> 'name' AS binding").
+		Where("ac.customer_id = ?", customerID).
+		Where("ac.deleted_at IS NULL").
+		Where("binding ->> 'connector_id' = ?", id).
+		OrderExpr("ac.name, ac.id, binding ->> 'name'")
+	if limit > 0 {
+		query = query.Limit(limit)
+	}
+	if err := query.Scan(ctx, &uses); err != nil {
+		return nil, fmt.Errorf("store: connector binding uses: %w", err)
+	}
+	return uses, nil
 }
 
 // lockCustomDefinitions locks every revision of the customer's own definitions among ids FOR

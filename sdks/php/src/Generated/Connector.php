@@ -68,6 +68,9 @@ final readonly class Connector
         public ?bool $revokeOnDelete = null,
         // If true, the connector's tools read private data. Shown only on a custom connector.
         public ?bool $sensitive = null,
+        // The bindings of the app's agent configs that name this connector, by config name and then alias, at most 10...
+        /** @var list<ConnectorBindingUse>|null */
+        public ?array $boundBy = null,
     ) {
     }
 
@@ -102,6 +105,7 @@ final readonly class Connector
             refreshTtlSeconds: array_key_exists('refresh_ttl_seconds', $data) && $data['refresh_ttl_seconds'] !== null ? Json::int($data, 'refresh_ttl_seconds') : null,
             revokeOnDelete: array_key_exists('revoke_on_delete', $data) && $data['revoke_on_delete'] !== null ? Json::bool($data, 'revoke_on_delete') : null,
             sensitive: array_key_exists('sensitive', $data) && $data['sensitive'] !== null ? Json::bool($data, 'sensitive') : null,
+            boundBy: array_key_exists('bound_by', $data) && $data['bound_by'] !== null ? array_map(ConnectorBindingUse::fromArray(...), Json::objects($data, 'bound_by')) : null,
         );
     }
 
@@ -165,6 +169,9 @@ final readonly class Connector
         }
         if ($this->sensitive !== null) {
             $out['sensitive'] = $this->sensitive;
+        }
+        if ($this->boundBy !== null) {
+            $out['bound_by'] = array_map(static fn (ConnectorBindingUse $each): array => $each->toArray(), $this->boundBy);
         }
         return $out;
     }

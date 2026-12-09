@@ -3,11 +3,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 // leftOut is a connector a client left out of a sync, as it sends it.
@@ -176,4 +179,94 @@ func (s *SyncSuite) TestASyncLeavingNothingOutAnswersAsBefore() {
 	s.Require().NoError(json.Unmarshal(body, &got))
 	s.Equal("calls connectors created_at dispatch duration episode_cards harness id mode name region sts sync_hash tools updated_at video",
 		strings.Join(slices.Sorted(maps.Keys(got)), " "))
+}
+
+// The client says why it left a connector out, and the reason is served as sent.
+func (s *SyncSuite) TestASyncStoresWhyItLeftAConnectorOut() {
+	gone := leftOut("issues", "company")
+	gone["connector_id"], gone["reason"] = "custom_gone", "connector_not_found"
+	missing := leftOut("tracker", "work")
+	missing["reason"] = "connection_not_found"
+
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{},
+		"left_out_connectors": []map[string]any{gone, missing}})
+
+	notFound, noConnection := LeftOutConnectorNotFound, LeftOutConnectionNotFound
+	want := []LeftOutConnector{
+		{Name: "issues", ConnectorId: "custom_gone", Connection: "company", Reason: &notFound},
+		{Name: "tracker", ConnectorId: "linear", Connection: "work", Reason: &noConnection},
+	}
+	s.Equal(want, value(synced.Config.LeftOutConnectors))
+	s.Equal(want, value(s.configsNamed("support")[0].LeftOutConnectors))
+}
+
+func (s *SyncSuite) TestASyncLeavingOutAConnectorForAnUnknownReasonIsRefused() {
+	unknown := leftOut("issues", "company")
+	unknown["reason"] = "gone"
+
+	status, payload := s.serverClient.call(http.MethodPost, "/v1/agents/sync",
+		map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{},
+			"left_out_connectors": []map[string]any{unknown}})
+
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal("validation_failed", answered.Error.Code)
+	s.Contains(answered.Error.Message, "left_out_connectors[0].reason")
+	s.Empty(s.configsNamed("support"))
+}
+
+// A binding of a connector the app does not have may name no connection, as one each user
+// connects does: it is stored and served without one.
+func (s *SyncSuite) TestASyncLeavingOutAMissingConnectorWithNoConnectionStoresIt() {
+	gone := map[string]any{"name": "issues", "connector_id": "custom_gone", "reason": "connector_not_found"}
+
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{},
+		"left_out_connectors": []map[string]any{gone}})
+
+	notFound := LeftOutConnectorNotFound
+	want := []LeftOutConnector{{Name: "issues", ConnectorId: "custom_gone", Reason: &notFound}}
+	s.Equal(want, value(synced.Config.LeftOutConnectors))
+	status, body := s.serverClient.call(http.MethodGet, "/v1/agents/configs/"+synced.Config.Id, nil)
+	s.Require().Equal(http.StatusOK, status)
+	var served struct {
+		LeftOutConnectors []map[string]json.RawMessage `json:"left_out_connectors"`
+	}
+	s.Require().NoError(json.Unmarshal(body, &served))
+	s.Require().Len(served.LeftOutConnectors, 1)
+	s.Equal("connector_id name reason", strings.Join(slices.Sorted(maps.Keys(served.LeftOutConnectors[0])), " "))
+}
+
+// Only a connector the app does not have may name no connection: a connection the app does not
+// have is named, and a client that gives no reason always named one.
+func (s *SyncSuite) TestASyncLeavingOutAConnectorWithNoConnectionForAnotherReasonIsRefused() {
+	for _, reason := range []any{nil, "connection_not_found"} {
+		missing := map[string]any{"name": "issues", "connector_id": "linear"}
+		if reason != nil {
+			missing["reason"] = reason
+		}
+
+		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sync",
+			map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{},
+				"left_out_connectors": []map[string]any{missing}})
+
+		s.Equal(http.StatusBadRequest, status, reason)
+		s.Equal("validation failed: left_out_connectors[0].connection is required unless reason is connector_not_found (body)", failure, reason)
+		s.Empty(s.configsNamed("support"), reason)
+	}
+}
+
+// A stored reason the API does not name, as a later router may write, is not served, so the
+// config still matches its schema.
+func (s *SyncSuite) TestAStoredReasonTheAPIDoesNotNameIsNotServed() {
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{},
+		"left_out_connectors": []map[string]any{leftOut("issues", "company")}})
+	_, err := s.store.GlobalDB().NewUpdate().Model((*store.AgentConfig)(nil)).
+		Set("left_out_connectors = ?", `[{"name":"issues","connector_id":"linear","connection":"company","reason":"renamed"}]`).
+		Set("updated_at = now()").
+		Where("id = ?", synced.Config.Id).Exec(context.Background())
+	s.Require().NoError(err)
+
+	want := []LeftOutConnector{{Name: "issues", ConnectorId: "linear", Connection: "company"}}
+	s.Equal(want, value(s.configsNamed("support")[0].LeftOutConnectors))
 }

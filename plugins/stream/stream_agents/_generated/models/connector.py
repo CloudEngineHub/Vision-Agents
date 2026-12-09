@@ -11,6 +11,7 @@ from ..models.connector_rate_limit_scope import ConnectorRateLimitScope
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.connector_binding_use import ConnectorBindingUse
     from ..models.connector_client import ConnectorClient
     from ..models.connector_input import ConnectorInput
     from ..models.connector_provider_app_fields import ConnectorProviderAppFields
@@ -73,6 +74,10 @@ class Connector:
             revoke_on_delete (bool | Unset): If true, deleting a connection revokes its grant at the provider. Shown only on
                 a custom connector.
             sensitive (bool | Unset): If true, the connector's tools read private data. Shown only on a custom connector.
+            bound_by (list[ConnectorBindingUse] | Unset): The bindings of the app's agent configs that name this connector,
+                by config name and then alias, at most 100. A forced delete leaves them in place, naming a connector that no
+                longer exists, so read them before one. Only on a get of one connector, never in the list. Absent when no config
+                binds it.
     """
 
     channel: bool
@@ -100,6 +105,7 @@ class Connector:
     refresh_ttl_seconds: int | Unset = UNSET
     revoke_on_delete: bool | Unset = UNSET
     sensitive: bool | Unset = UNSET
+    bound_by: list[ConnectorBindingUse] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -189,6 +195,13 @@ class Connector:
 
         sensitive = self.sensitive
 
+        bound_by: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.bound_by, Unset):
+            bound_by = []
+            for bound_by_item_data in self.bound_by:
+                bound_by_item = bound_by_item_data.to_dict()
+                bound_by.append(bound_by_item)
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -234,11 +247,14 @@ class Connector:
             field_dict["revoke_on_delete"] = revoke_on_delete
         if sensitive is not UNSET:
             field_dict["sensitive"] = sensitive
+        if bound_by is not UNSET:
+            field_dict["bound_by"] = bound_by
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.connector_binding_use import ConnectorBindingUse
         from ..models.connector_client import ConnectorClient
         from ..models.connector_input import ConnectorInput
         from ..models.connector_provider_app_fields import ConnectorProviderAppFields
@@ -375,6 +391,15 @@ class Connector:
 
         sensitive = d.pop("sensitive", UNSET)
 
+        _bound_by = d.pop("bound_by", UNSET)
+        bound_by: list[ConnectorBindingUse] | Unset = UNSET
+        if _bound_by is not UNSET:
+            bound_by = []
+            for bound_by_item_data in _bound_by:
+                bound_by_item = ConnectorBindingUse.from_dict(bound_by_item_data)
+
+                bound_by.append(bound_by_item)
+
         connector = cls(
             channel=channel,
             client=client,
@@ -401,6 +426,7 @@ class Connector:
             refresh_ttl_seconds=refresh_ttl_seconds,
             revoke_on_delete=revoke_on_delete,
             sensitive=sensitive,
+            bound_by=bound_by,
         )
 
         connector.additional_properties = d

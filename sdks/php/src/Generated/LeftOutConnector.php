@@ -9,18 +9,21 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A connector agent.yaml names that a sync left out, because the app has no connection by the
- * id or label it names.
+ * A connector agent.yaml names that a sync left out, because the app has no connector by the
+ * id it names (connector_not_found) or no connection by the id or label it names
+ * (connection_not_found).
  */
 final readonly class LeftOutConnector
 {
     public function __construct(
-        // The connection id or label agent.yaml named, which no connection of the app has.
-        public string $connection,
         // The connector agent.yaml named, or the alias when it named none.
         public string $connectorId,
         // The alias agent.yaml gave the connector.
         public string $name,
+        // The connection id or label agent.yaml named, which no connection of the app has. Absent only with reason co...
+        public ?string $connection = null,
+        // Why the client left the connector out, as it sent it. Absent when it sent none.
+        public LeftOutReason|string|null $reason = null,
     ) {
     }
 
@@ -30,9 +33,10 @@ final readonly class LeftOutConnector
     public static function fromArray(array $data): self
     {
         return new self(
-            connection: Json::string($data, 'connection'),
             connectorId: Json::string($data, 'connector_id'),
             name: Json::string($data, 'name'),
+            connection: array_key_exists('connection', $data) && $data['connection'] !== null ? Json::string($data, 'connection') : null,
+            reason: array_key_exists('reason', $data) && $data['reason'] !== null ? Json::enum($data, 'reason', LeftOutReason::class) : null,
         );
     }
 
@@ -44,9 +48,14 @@ final readonly class LeftOutConnector
     public function toArray(): array
     {
         $out = [];
-        $out['connection'] = $this->connection;
         $out['connector_id'] = $this->connectorId;
         $out['name'] = $this->name;
+        if ($this->connection !== null) {
+            $out['connection'] = $this->connection;
+        }
+        if ($this->reason !== null) {
+            $out['reason'] = Json::enumValue($this->reason);
+        }
         return $out;
     }
 }

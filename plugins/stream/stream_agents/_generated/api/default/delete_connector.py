@@ -109,13 +109,13 @@ def sync_detailed(
     built-in cannot be deleted and is not found. A connector a live connection was made from, or an
     agent config binds, is refused with a 409 naming them, unless force is set: then its connections are
     deleted as a forced connection delete deletes one, credentials dropped at once, and the bindings are
-    left in place. With revoke_on_delete, a forced delete first revokes each connection's grant at the
-    provider. Every forced delete first reads which grants to revoke. If that read fails, it changes
-    nothing and answers 500, even when no revision sets revoke_on_delete. If it cannot read every grant
-    in time, it changes nothing and answers 503: try again. A connection whose tokens cannot be read
-    blocks it with a 500: delete that connection first, then the connector. That delete revokes nothing,
-    so the provider keeps the grant. If an agent config binds the connection, delete it with force=true.
-    The same id may be created again, from revision 1.
+    left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete
+    first revokes each connection's grant at the provider. Every forced delete first reads which grants
+    to revoke. If that read fails, it changes nothing and answers 500, even when no revision sets
+    revoke_on_delete. If it cannot read every grant in time, it changes nothing and answers 503: try
+    again. A connection whose tokens cannot be read blocks it with a 500: delete that connection first,
+    then the connector. That delete revokes nothing, so the provider keeps the grant. If an agent config
+    binds the connection, delete it with force=true. The same id may be created again, from revision 1.
 
     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 
@@ -157,13 +157,13 @@ def sync(
     built-in cannot be deleted and is not found. A connector a live connection was made from, or an
     agent config binds, is refused with a 409 naming them, unless force is set: then its connections are
     deleted as a forced connection delete deletes one, credentials dropped at once, and the bindings are
-    left in place. With revoke_on_delete, a forced delete first revokes each connection's grant at the
-    provider. Every forced delete first reads which grants to revoke. If that read fails, it changes
-    nothing and answers 500, even when no revision sets revoke_on_delete. If it cannot read every grant
-    in time, it changes nothing and answers 503: try again. A connection whose tokens cannot be read
-    blocks it with a 500: delete that connection first, then the connector. That delete revokes nothing,
-    so the provider keeps the grant. If an agent config binds the connection, delete it with force=true.
-    The same id may be created again, from revision 1.
+    left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete
+    first revokes each connection's grant at the provider. Every forced delete first reads which grants
+    to revoke. If that read fails, it changes nothing and answers 500, even when no revision sets
+    revoke_on_delete. If it cannot read every grant in time, it changes nothing and answers 503: try
+    again. A connection whose tokens cannot be read blocks it with a 500: delete that connection first,
+    then the connector. That delete revokes nothing, so the provider keeps the grant. If an agent config
+    binds the connection, delete it with force=true. The same id may be created again, from revision 1.
 
     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 
@@ -200,13 +200,13 @@ async def asyncio_detailed(
     built-in cannot be deleted and is not found. A connector a live connection was made from, or an
     agent config binds, is refused with a 409 naming them, unless force is set: then its connections are
     deleted as a forced connection delete deletes one, credentials dropped at once, and the bindings are
-    left in place. With revoke_on_delete, a forced delete first revokes each connection's grant at the
-    provider. Every forced delete first reads which grants to revoke. If that read fails, it changes
-    nothing and answers 500, even when no revision sets revoke_on_delete. If it cannot read every grant
-    in time, it changes nothing and answers 503: try again. A connection whose tokens cannot be read
-    blocks it with a 500: delete that connection first, then the connector. That delete revokes nothing,
-    so the provider keeps the grant. If an agent config binds the connection, delete it with force=true.
-    The same id may be created again, from revision 1.
+    left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete
+    first revokes each connection's grant at the provider. Every forced delete first reads which grants
+    to revoke. If that read fails, it changes nothing and answers 500, even when no revision sets
+    revoke_on_delete. If it cannot read every grant in time, it changes nothing and answers 503: try
+    again. A connection whose tokens cannot be read blocks it with a 500: delete that connection first,
+    then the connector. That delete revokes nothing, so the provider keeps the grant. If an agent config
+    binds the connection, delete it with force=true. The same id may be created again, from revision 1.
 
     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 
@@ -246,13 +246,13 @@ async def asyncio(
     built-in cannot be deleted and is not found. A connector a live connection was made from, or an
     agent config binds, is refused with a 409 naming them, unless force is set: then its connections are
     deleted as a forced connection delete deletes one, credentials dropped at once, and the bindings are
-    left in place. With revoke_on_delete, a forced delete first revokes each connection's grant at the
-    provider. Every forced delete first reads which grants to revoke. If that read fails, it changes
-    nothing and answers 500, even when no revision sets revoke_on_delete. If it cannot read every grant
-    in time, it changes nothing and answers 503: try again. A connection whose tokens cannot be read
-    blocks it with a 500: delete that connection first, then the connector. That delete revokes nothing,
-    so the provider keeps the grant. If an agent config binds the connection, delete it with force=true.
-    The same id may be created again, from revision 1.
+    left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete
+    first revokes each connection's grant at the provider. Every forced delete first reads which grants
+    to revoke. If that read fails, it changes nothing and answers 500, even when no revision sets
+    revoke_on_delete. If it cannot read every grant in time, it changes nothing and answers 503: try
+    again. A connection whose tokens cannot be read blocks it with a 500: delete that connection first,
+    then the connector. That delete revokes nothing, so the provider keeps the grant. If an agent config
+    binds the connection, delete it with force=true. The same id may be created again, from revision 1.
 
     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
 

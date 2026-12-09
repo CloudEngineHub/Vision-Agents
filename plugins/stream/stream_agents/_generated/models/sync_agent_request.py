@@ -93,10 +93,10 @@ class SyncAgentRequest:
                 empty, the pages stored stay as they are. They are subscribed to in the same knowledge base as the files, so one
                 lookup covers both.
             left_out_connectors (list[LeftOutConnector] | Unset): The connectors agent.yaml names that the client left out
-                of connectors, because the app has no connection by the id or label they name. Stored as sent and served on the
-                config, so the dashboard can say what the agent is missing. A non-empty list is refused without connectors: a
-                sync that sends connectors replaces the stored ones with these, or with none when this is left out, and a sync
-                that sends neither leaves them alone. At most 64, as connectors.
+                of connectors, because the app has no connector by the id they name or no connection by the id or label they
+                name. Stored as sent and served on the config, so the dashboard can say what the agent is missing. A non-empty
+                list is refused without connectors: a sync that sends connectors replaces the stored ones with these, or with
+                none when this is left out, and a sync that sends neither leaves them alone. At most 64, as connectors.
             llm (str | Unset):
             mcp_servers (list[SyncAgentRequestMcpServersItem] | Unset): No longer read: a server named by URL is now a
                 custom connector, so create one for its URL and name it under connectors. A non-empty list is refused (400); an

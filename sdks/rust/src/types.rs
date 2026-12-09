@@ -4072,6 +4072,9 @@ impl ::std::convert::TryFrom<::std::string::String> for ConnectionValidationStat
 ///A connector: an account elsewhere an agent may reach, built in or the app's own. Only what a caller chooses between is shown. Endpoints, how an account is recognised, refresh and rate limits stay with the router.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct Connector {
+    ///The bindings of the app's agent configs that name this connector, by config name and then alias, at most 100. A forced delete leaves them in place, naming a connector that no longer exists, so read them before one. Only on a get of one connector, never in the list. Absent when no config binds it.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub bound_by: ::std::option::Option<::std::vec::Vec<ConnectorBindingUse>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub category: ::std::option::Option<::std::string::String>,
     ///The connector is an inbound channel: its manifest reads messages a provider delivers to the router, which agents answer. A block that reads only signals, such as Slack with a user token, is not one. A dashboard warns on it before a delete that would end those replies.
@@ -4297,6 +4300,16 @@ pub struct ConnectorBindingPolicy {
     ///What the agent says while one of the binding's tools runs, such as "Let me pull up your calendar.", in place of the phrase it picks itself when the model reached for the tool without a word. A voice session with a separate voice says it; every session reports it on tool_started.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub pre_speech: ::std::option::Option<::std::string::String>,
+}
+///A binding of an agent config that names a connector.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
+pub struct ConnectorBindingUse {
+    ///The agent config's id.
+    pub config_id: ::std::string::String,
+    ///The agent config's name.
+    pub config_name: ::std::string::String,
+    ///The alias the config binds the connector under.
+    pub name: ::std::string::String,
 }
 ///How the OAuth client a connection uses is registered, and how the client authenticates at the token endpoint.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
@@ -7954,15 +7967,65 @@ pub struct LaunchCampaignRequest {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub start_at: ::std::option::Option<::std::string::String>,
 }
-///A connector agent.yaml names that a sync left out, because the app has no connection by the id or label it names.
+///A connector agent.yaml names that a sync left out, because the app has no connector by the id it names (connector_not_found) or no connection by the id or label it names (connection_not_found).
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
 pub struct LeftOutConnector {
-    ///The connection id or label agent.yaml named, which no connection of the app has.
-    pub connection: ::std::string::String,
+    ///The connection id or label agent.yaml named, which no connection of the app has. Absent only with reason connector_not_found, for a binding that names no connection, such as one each user connects.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub connection: ::std::option::Option<::std::string::String>,
     ///The connector agent.yaml named, or the alias when it named none.
     pub connector_id: ::std::string::String,
     ///The alias agent.yaml gave the connector.
     pub name: ::std::string::String,
+    ///Why the client left the connector out, as it sent it. Absent when it sent none.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<LeftOutReason>,
+}
+///connector_not_found: the app has no connector by the id agent.yaml names, such as one that was deleted. connection_not_found: the connector exists, and the app has no connection of it by the id or label agent.yaml names.
+#[derive(
+    ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
+)]
+pub enum LeftOutReason {
+    #[serde(rename = "connector_not_found")]
+    ConnectorNotFound,
+    #[serde(rename = "connection_not_found")]
+    ConnectionNotFound,
+    /// A value this SDK's spec does not list, as the router sent it.
+    #[serde(untagged)]
+    Unlisted(::std::string::String),
+}
+impl ::std::fmt::Display for LeftOutReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ConnectorNotFound => f.write_str("connector_not_found"),
+            Self::ConnectionNotFound => f.write_str("connection_not_found"),
+            Self::Unlisted(ref value) => f.write_str(value),
+        }
+    }
+}
+impl ::std::str::FromStr for LeftOutReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "connector_not_found" => Ok(Self::ConnectorNotFound),
+            "connection_not_found" => Ok(Self::ConnectionNotFound),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for LeftOutReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LeftOutReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///One voice a provider offers. Everything past the name is what that vendor chose to say about it, in its own words, so a field being absent means the vendor did not label it rather than that the voice lacks it.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
@@ -14113,7 +14176,7 @@ pub struct SyncAgentRequest {
     ///The pages the directory's knowledge/urls.yaml declares, the whole of the pages its knowledge base is kept filled from: a page of that knowledge base not listed, including one subscribed to through the knowledge url API, is unsubscribed and its passages removed. Left out or empty, the pages stored stay as they are. They are subscribed to in the same knowledge base as the files, so one lookup covers both.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub knowledge_urls: ::std::option::Option<::std::vec::Vec<KnowledgeUrlDeclaration>>,
-    ///The connectors agent.yaml names that the client left out of connectors, because the app has no connection by the id or label they name. Stored as sent and served on the config, so the dashboard can say what the agent is missing. A non-empty list is refused without connectors: a sync that sends connectors replaces the stored ones with these, or with none when this is left out, and a sync that sends neither leaves them alone. At most 64, as connectors.
+    ///The connectors agent.yaml names that the client left out of connectors, because the app has no connector by the id they name or no connection by the id or label they name. Stored as sent and served on the config, so the dashboard can say what the agent is missing. A non-empty list is refused without connectors: a sync that sends connectors replaces the stored ones with these, or with none when this is left out, and a sync that sends neither leaves them alone. At most 64, as connectors.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub left_out_connectors: ::std::option::Option<::std::vec::Vec<LeftOutConnector>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]

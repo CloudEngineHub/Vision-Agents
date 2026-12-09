@@ -2184,7 +2184,7 @@ func TestSyncSendsALeftOutEntryExactlyAtTheCaps(t *testing.T) {
 
 	router.mu.Lock()
 	defer router.mu.Unlock()
-	want := []acceleration.LeftOutConnector{{Name: alias, ConnectorId: connector, Connection: label}}
+	want := []acceleration.LeftOutConnector{{Name: alias, ConnectorId: connector, Connection: &label}}
 	if got := router.syncs[0].LeftOutConnectors; got == nil || !reflect.DeepEqual(*got, want) {
 		t.Errorf("left_out_connectors went as %+v", got)
 	}

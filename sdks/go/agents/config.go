@@ -170,8 +170,9 @@ func (a *Agent) syncFolder(ctx context.Context, client *acceleration.ClientWithR
 				utf8.RuneCountInString(connection.token) > maxLeftOutConnection {
 				continue
 			}
+			token := connection.token
 			leftOut = append(leftOut, acceleration.LeftOutConnector{
-				Name: connection.name, ConnectorId: connection.connectorID, Connection: connection.token,
+				Name: connection.name, ConnectorId: connection.connectorID, Connection: &token,
 			})
 		}
 		if len(leftOut) > 0 {

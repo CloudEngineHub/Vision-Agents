@@ -62,6 +62,7 @@ type Connector struct {
 	ProviderApp *ConnectorProviderAppFields `json:"provider_app,omitempty" readOnly:"true" doc:"The customer's own provider app, which signs this channel's events. Put its id and signing secret on the connector's OAuth client as provider_app_id and signing_secret, then point the provider at events_url_prefix followed by the id. Absent when the connector is not a channel, or when its events are signed with the operator's secret, as Slack's are."`
 	SyncHash    string                      `json:"sync_hash,omitempty" readOnly:"true" doc:"The fingerprint of the file the CLI last synced onto this connector. Absent on a built-in, and on a connector that was never synced or was written since by anything that is not a sync."`
 	CreatedAt   time.Time                   `json:"created_at" readOnly:"true" doc:"When this revision was stored."`
+	BoundBy     *[]ConnectorBindingUse      `json:"bound_by,omitempty" readOnly:"true" maxItems:"100" doc:"The bindings of the app's agent configs that name this connector, by config name and then alias, at most 100. A forced delete leaves them in place, naming a connector that no longer exists, so read them before one. Only on a get of one connector, never in the list. Absent when no config binds it."`
 
 	Sensitive         bool                    `json:"sensitive,omitempty" doc:"If true, the connector's tools read private data. Shown only on a custom connector."`
 	OwnerEmail        bool                    `json:"owner_email,omitempty" doc:"If true, a user's first consent must sign in with the email you gave for that user. Shown only on a custom connector."`
@@ -70,6 +71,21 @@ type Connector struct {
 	RefreshTTLSeconds int                     `json:"refresh_ttl_seconds,omitempty" doc:"How long a refresh token lives, in seconds. Shown only on a custom connector."`
 	RateLimitPer      ConnectorRateLimitScope `json:"rate_limit_per,omitempty" doc:"The calls that pause after the provider answers 429. app pauses every connection of the app, tenant every connection with the same first identity claim, and user every connection to the same account. Without identity, tenant and user pause only the connection that got the 429. Shown only on a custom connector."`
 }
+
+// ConnectorBindingUse is one binding of an agent config that names a connector.
+type ConnectorBindingUse struct {
+	ConfigId   string `json:"config_id" doc:"The agent config's id."`
+	ConfigName string `json:"config_name" doc:"The agent config's name."`
+	Name       string `json:"name" doc:"The alias the config binds the connector under."`
+}
+
+func (*ConnectorBindingUse) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "A binding of an agent config that names a connector."
+	return schema
+}
+
+// boundByLimit is the most bindings a connector's get shows (Connector.BoundBy).
+const boundByLimit = 100
 
 // ConnectorSource is one source of a connector's tools, as the catalog shows it.
 type ConnectorSource struct {
@@ -467,7 +483,7 @@ func (s *Server) registerConnectors(route *apirouting.Router) {
 			"connector a live connection was made from, or an agent config binds, is refused " +
 			"with a 409 naming them, unless force is set: then its connections are deleted as a " +
 			"forced connection delete deletes one, credentials dropped at once, and the " +
-			"bindings are left in place. With revoke_on_delete, a forced delete first revokes " +
+			"bindings are left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete first revokes " +
 			"each connection's grant at the provider. Every forced delete first reads which " +
 			"grants to revoke. If that read fails, it changes nothing and answers 500, even when " +
 			"no revision sets revoke_on_delete. If it cannot read every grant in time, it " +
@@ -538,7 +554,19 @@ func (s *Server) getConnector(ctx context.Context, request *getConnectorRequest)
 	if err != nil {
 		return nil, err
 	}
-	return &connectorResponse{Body: toConnector(definition, s.publicURL)}, nil
+	uses, err := s.store.ConnectorDefinitions.BindingUses(ctx, customerID, request.ID, boundByLimit)
+	if err != nil {
+		return nil, err
+	}
+	shown := toConnector(definition, s.publicURL)
+	if len(uses) > 0 {
+		boundBy := make([]ConnectorBindingUse, 0, len(uses))
+		for _, use := range uses {
+			boundBy = append(boundBy, ConnectorBindingUse{ConfigId: use.ConfigID, ConfigName: use.ConfigName, Name: use.Binding})
+		}
+		shown.BoundBy = &boundBy
+	}
+	return &connectorResponse{Body: shown}, nil
 }
 
 // createConnector stores a custom MCP or http definition as the caller's own.

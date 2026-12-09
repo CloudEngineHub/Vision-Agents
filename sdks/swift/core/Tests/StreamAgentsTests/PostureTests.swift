@@ -17,10 +17,10 @@ struct PostureTests {
     /// for an operation the router refuses a device, or one it no longer marks for devices.
     @Test func theGeneratedClientReachesOnlyWhatADeviceMay() throws {
         let generated = try String(contentsOf: Self.generated, encoding: .utf8)
-        let endpoints = try #require(generated.firstRange(of: "protocol DefaultAPIEndpoints"))
-        let operations = generated[endpoints.upperBound...].matches(of: /func (\w+)\(/).map {
+        let helpers: Set<String> = ["send", "makeRequest"]
+        let operations = generated.matches(of: /\n    func (\w+)\(/).map {
             String($0.output.1)
-        }
+        }.filter { !helpers.contains($0) }
         let accessible = try Self.clientAccessible()
 
         #expect(!operations.isEmpty)

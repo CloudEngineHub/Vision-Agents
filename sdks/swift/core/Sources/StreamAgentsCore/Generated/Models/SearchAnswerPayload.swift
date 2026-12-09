@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class SearchAnswerPayload: Sendable, Codable, JSONEncodable {
+final class SearchAnswerPayload: Sendable, Decodable {
     /// The provider's own summary, where it offers one. It is what a voice agent wants: a sentence to say rather than a page to read.
     let answer: String?
     let model: String
@@ -24,28 +24,4 @@ final class SearchAnswerPayload: Sendable, Codable, JSONEncodable {
         self.results = try container.decode([SearchResult].self, forKey: .results)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encodeIfPresent(answer, forKey: .answer)
-        try container.encode(model, forKey: .model)
-        try container.encode(provider, forKey: .provider)
-        try container.encode(results, forKey: .results)
-    }
-
-}
-
-extension SearchAnswerPayload: Hashable {
-    static func == (lhs: SearchAnswerPayload, rhs: SearchAnswerPayload) -> Bool {
-        lhs.answer == rhs.answer &&
-        lhs.model == rhs.model &&
-        lhs.provider == rhs.provider &&
-        lhs.results == rhs.results
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(answer)
-        hasher.combine(model)
-        hasher.combine(provider)
-        hasher.combine(results)
-    }
 }

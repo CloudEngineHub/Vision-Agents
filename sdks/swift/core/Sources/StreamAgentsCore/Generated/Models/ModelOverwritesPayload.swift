@@ -1,10 +1,8 @@
 import Foundation
 import StreamCore
 
-final class ModelOverwritesPayloadThinking: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct ModelOverwritesPayloadThinking: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -17,10 +15,8 @@ final class ModelOverwritesPayloadThinking: RawRepresentable, Codable, CustomStr
     static let none = ModelOverwritesPayloadThinking(rawValue: "none")
 }
 
-final class ModelOverwritesPayloadVerbosity: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct ModelOverwritesPayloadVerbosity: RawRepresentable, Codable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -33,7 +29,7 @@ final class ModelOverwritesPayloadVerbosity: RawRepresentable, Codable, CustomSt
 
 /// What to change about the models for one session, over whatever its agent config decided.
 /// It is one object rather than a dozen fields at the top level because it is one idea: everything here overrides the config, and a caller reading a session back wants to see what they changed in one place rather than diffed against a config they would have to fetch. Only the safe knobs are here. Instructions and tools are not, because a caller able to rewrite those could make a session impersonate a different agent. A backend sets one session's instructions with the instructions of CreateSessionRequest instead, which a device may not send.
-final class ModelOverwritesPayload: Sendable, Codable, JSONEncodable {
+final class ModelOverwritesPayload: Sendable, Codable {
     /// A provider/model or a capability shortcut, in place of the config's.
     let llm: String?
     /// Caps the reply, reasoning included. Omitted leaves the provider's default.
@@ -88,30 +84,4 @@ final class ModelOverwritesPayload: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(verbosity, forKey: .verbosity)
     }
 
-}
-
-extension ModelOverwritesPayload: Hashable {
-    static func == (lhs: ModelOverwritesPayload, rhs: ModelOverwritesPayload) -> Bool {
-        lhs.llm == rhs.llm &&
-        lhs.maxOutputTokens == rhs.maxOutputTokens &&
-        lhs.search == rhs.search &&
-        lhs.sts == rhs.sts &&
-        lhs.stt == rhs.stt &&
-        lhs.temperature == rhs.temperature &&
-        lhs.thinking == rhs.thinking &&
-        lhs.tts == rhs.tts &&
-        lhs.verbosity == rhs.verbosity
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(llm)
-        hasher.combine(maxOutputTokens)
-        hasher.combine(search)
-        hasher.combine(sts)
-        hasher.combine(stt)
-        hasher.combine(temperature)
-        hasher.combine(thinking)
-        hasher.combine(tts)
-        hasher.combine(verbosity)
-    }
 }

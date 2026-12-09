@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class CreateResponseRequest: Sendable, Codable, JSONEncodable {
+final class CreateResponseRequest: Sendable, Encodable {
     let audio: AudioSource?
     /// A file to answer questions about: a PDF or a Word document. The router reads it as text before the turn starts, and the agent answers from it on this turn and on every turn of the conversation after it, including a conversation carried on later or forked by the same person. In a conversation kept in Stream Chat the person's message shows the file. At most 100 pages, and at most 120,000 characters of text together with the files the conversation already holds, or a quarter of what the model reads at once. Only in a person's own conversation: refused in a thread, in a channel others write in, in a session a worker opened for a channel's message, and by a speech-to-speech session. Not with a voice note. Refused before any turn starts when it cannot be read, is too large, or reads as a prompt injection under the organization's policy. A device without the turn.files permission is refused with a 403.
     let files: [FileSource]?
@@ -34,20 +34,6 @@ final class CreateResponseRequest: Sendable, Codable, JSONEncodable {
         self.videos = videos
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.audio = try container.decodeIfPresent(AudioSource.self, forKey: .audio)
-        self.files = try container.decodeIfPresent([FileSource].self, forKey: .files)
-        self.images = try container.decodeIfPresent([ImageSourcePayload].self, forKey: .images)
-        self.maxOutputTokens = try container.decodeIfPresent(Int.self, forKey: .maxOutputTokens)
-        self.reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoningEffort)
-        self.replaces = try container.decodeIfPresent(String.self, forKey: .replaces)
-        self.requestId = try container.decodeIfPresent(String.self, forKey: .requestId)
-        self.text = try container.decode(String.self, forKey: .text)
-        self.uiAction = try container.decodeIfPresent([String: RawJSON].self, forKey: .uiAction)
-        self.videos = try container.decodeIfPresent([VideoSource].self, forKey: .videos)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encodeIfPresent(audio, forKey: .audio)
@@ -62,32 +48,4 @@ final class CreateResponseRequest: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(videos, forKey: .videos)
     }
 
-}
-
-extension CreateResponseRequest: Hashable {
-    static func == (lhs: CreateResponseRequest, rhs: CreateResponseRequest) -> Bool {
-        lhs.audio == rhs.audio &&
-        lhs.files == rhs.files &&
-        lhs.images == rhs.images &&
-        lhs.maxOutputTokens == rhs.maxOutputTokens &&
-        lhs.reasoningEffort == rhs.reasoningEffort &&
-        lhs.replaces == rhs.replaces &&
-        lhs.requestId == rhs.requestId &&
-        lhs.text == rhs.text &&
-        lhs.uiAction == rhs.uiAction &&
-        lhs.videos == rhs.videos
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(audio)
-        hasher.combine(files)
-        hasher.combine(images)
-        hasher.combine(maxOutputTokens)
-        hasher.combine(reasoningEffort)
-        hasher.combine(replaces)
-        hasher.combine(requestId)
-        hasher.combine(text)
-        hasher.combine(uiAction)
-        hasher.combine(videos)
-    }
 }

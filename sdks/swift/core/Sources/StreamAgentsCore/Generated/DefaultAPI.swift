@@ -3,7 +3,7 @@ import StreamCore
 
 
 
-class DefaultAPI: DefaultAPIEndpoints, @unchecked Sendable {
+final class DefaultAPI: @unchecked Sendable {
     internal var transport: DefaultAPITransport
     internal var middlewares: [DefaultAPIClientMiddleware]
     internal var basePath: String
@@ -24,7 +24,7 @@ class DefaultAPI: DefaultAPIEndpoints, @unchecked Sendable {
         self.jsonEncoder = jsonEncoder
     }
 
-    func send<Response: Codable>(
+    func send<Response: Decodable>(
         request: Request,
         deserializer: (Data) throws -> Response
     ) async throws -> Response {
@@ -505,58 +505,4 @@ class DefaultAPI: DefaultAPIEndpoints, @unchecked Sendable {
         }
     }
 
-}
-
-
-
-protocol DefaultAPIEndpoints {
-    func createGuestUser(guestUserRequest: GuestUserRequest) async throws -> GuestUser
-
-    func listScheduledTasks(configId: String?, cursor: String?, limit: Int?, sessionId: String?, state: String?) async throws -> ScheduledTaskPage
-
-    func deleteScheduledTask(id: String) async throws -> Void
-
-    func getScheduledTask(id: String) async throws -> ScheduledTaskPayload
-
-    func updateScheduledTask(id: String, updateScheduledTaskRequest: UpdateScheduledTaskRequest) async throws -> ScheduledTaskPayload
-
-    func pauseScheduledTask(id: String) async throws -> ScheduledTaskPayload
-
-    func resumeScheduledTask(id: String) async throws -> ScheduledTaskPayload
-
-    func listScheduledTaskRuns(id: String, cursor: String?, limit: Int?) async throws -> ScheduledTaskRunPage
-
-    func createSession(createSessionRequest: CreateSessionRequest) async throws -> SessionPayload
-
-    func querySessions(sessionQueryPayload: SessionQueryPayload) async throws -> SessionPage
-
-    func deleteSession(id: String) async throws -> Void
-
-    func getSession(id: String) async throws -> SessionPayload
-
-    func updateSession(id: String, updateSessionRequest: UpdateSessionRequest) async throws -> SessionPayload
-
-    func forkSession(id: String, forkSessionRequest: ForkSessionRequest) async throws -> SessionPayload
-
-    func listResponses(id: String, cursor: String?, limit: Int?) async throws -> AgentResponsePage
-
-    func createResponse(id: String, createResponseRequest: CreateResponseRequest) async throws -> AgentResponse
-
-    func listResponseItems(id: String, cursor: String?, limit: Int?, responseId: String?) async throws -> AgentResponseItemPage
-
-    func rewindSession(id: String, rewindSessionRequest: RewindSessionRequest) async throws -> Void
-
-    func stopSession(id: String) async throws -> Void
-
-    func addSessionTools(id: String, addSessionToolsRequest: AddSessionToolsRequest) async throws -> Void
-
-    func removeSessionTool(id: String, name: String) async throws -> Void
-
-    func stopSessionVoice(id: String) async throws -> SessionPayload
-
-    func startSessionVoice(id: String, startSessionVoiceRequest: StartSessionVoiceRequest) async throws -> SessionPayload
-
-    func search(searchRequest: SearchRequest) async throws -> SearchAnswerPayload
-
-    
 }

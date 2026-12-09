@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class GuestUserRequest: Sendable, Codable, JSONEncodable {
+final class GuestUserRequest: Sendable, Encodable {
     let custom: [String: RawJSON]?
     /// A guest coming back, to be given a fresh token as the same guest. Only honoured for a caller that proves it is that guest: the app's backend, the guest's own still-valid token, or the refresh_secret they were last handed. Any other caller is minted a new guest, as if no id had been sent, because a guest id is no secret: it is the author of their messages. Omitted mints a new guest.
     let id: String?
@@ -17,14 +17,6 @@ final class GuestUserRequest: Sendable, Codable, JSONEncodable {
         self.refreshSecret = refreshSecret
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.custom = try container.decodeIfPresent([String: RawJSON].self, forKey: .custom)
-        self.id = try container.decodeIfPresent(String.self, forKey: .id)
-        self.name = try container.decodeIfPresent(String.self, forKey: .name)
-        self.refreshSecret = try container.decodeIfPresent(String.self, forKey: .refreshSecret)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encodeIfPresent(custom, forKey: .custom)
@@ -33,20 +25,4 @@ final class GuestUserRequest: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(refreshSecret, forKey: .refreshSecret)
     }
 
-}
-
-extension GuestUserRequest: Hashable {
-    static func == (lhs: GuestUserRequest, rhs: GuestUserRequest) -> Bool {
-        lhs.custom == rhs.custom &&
-        lhs.id == rhs.id &&
-        lhs.name == rhs.name &&
-        lhs.refreshSecret == rhs.refreshSecret
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(custom)
-        hasher.combine(id)
-        hasher.combine(name)
-        hasher.combine(refreshSecret)
-    }
 }

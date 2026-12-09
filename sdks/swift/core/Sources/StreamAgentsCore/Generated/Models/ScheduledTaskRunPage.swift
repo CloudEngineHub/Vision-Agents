@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class ScheduledTaskRunPage: Sendable, Codable, JSONEncodable {
+final class ScheduledTaskRunPage: Sendable, Decodable {
     let hasMore: Bool
     let items: [ScheduledTaskRunPayload]
     /// Pass as cursor for the next page. Absent on the last one.
@@ -20,25 +20,4 @@ final class ScheduledTaskRunPage: Sendable, Codable, JSONEncodable {
         self.nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(hasMore, forKey: .hasMore)
-        try container.encode(items, forKey: .items)
-        try container.encodeIfPresent(nextCursor, forKey: .nextCursor)
-    }
-
-}
-
-extension ScheduledTaskRunPage: Hashable {
-    static func == (lhs: ScheduledTaskRunPage, rhs: ScheduledTaskRunPage) -> Bool {
-        lhs.hasMore == rhs.hasMore &&
-        lhs.items == rhs.items &&
-        lhs.nextCursor == rhs.nextCursor
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(hasMore)
-        hasher.combine(items)
-        hasher.combine(nextCursor)
-    }
 }

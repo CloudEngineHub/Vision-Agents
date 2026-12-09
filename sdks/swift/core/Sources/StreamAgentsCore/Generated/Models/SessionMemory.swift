@@ -2,7 +2,7 @@ import Foundation
 import StreamCore
 
 /// The memory of a session: whether it is on, and whose memories the session keeps. If you do not send it, the session has no memory.
-final class SessionMemory: Sendable, Codable, JSONEncodable {
+final class SessionMemory: Sendable, Encodable {
     /// Tells apart two deployments that share one memory account. A device may set it or leave it out. It only narrows what is recalled: it does not keep the user's other memories out of reach.
     let appId: String?
     /// If true, the session recalls and stores memories for one user: the user in a device's token, or the user_id a backend sends. If false, the session has no memory.
@@ -19,14 +19,6 @@ final class SessionMemory: Sendable, Codable, JSONEncodable {
         self.userId = userId
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.appId = try container.decodeIfPresent(String.self, forKey: .appId)
-        self.enabled = try container.decode(Bool.self, forKey: .enabled)
-        self.filter = try container.decodeIfPresent([String: String].self, forKey: .filter)
-        self.userId = try container.decodeIfPresent(String.self, forKey: .userId)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encodeIfPresent(appId, forKey: .appId)
@@ -35,20 +27,4 @@ final class SessionMemory: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(userId, forKey: .userId)
     }
 
-}
-
-extension SessionMemory: Hashable {
-    static func == (lhs: SessionMemory, rhs: SessionMemory) -> Bool {
-        lhs.appId == rhs.appId &&
-        lhs.enabled == rhs.enabled &&
-        lhs.filter == rhs.filter &&
-        lhs.userId == rhs.userId
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(appId)
-        hasher.combine(enabled)
-        hasher.combine(filter)
-        hasher.combine(userId)
-    }
 }

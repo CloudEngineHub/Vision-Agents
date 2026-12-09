@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class CreateSessionRequest: Sendable, Codable, JSONEncodable {
+final class CreateSessionRequest: Sendable, Encodable {
     /// The name of an agent config to start from, as an alternative to config_id. It is what a caller actually knows the agent as: "docs" rather than an id they never chose. A name matching nothing is refused rather than silently starting an unconfigured agent, and naming both this and config_id is refused too, since there is no sensible answer when they disagree.
     let agent: String?
     /// Keys transcripts and statistics. Empty means the call id. Server-side only: a device sending it is refused with a 403.
@@ -137,54 +137,6 @@ final class CreateSessionRequest: Sendable, Codable, JSONEncodable {
         self.voice = voice
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.agent = try container.decodeIfPresent(String.self, forKey: .agent)
-        self.agentId = try container.decodeIfPresent(String.self, forKey: .agentId)
-        self.backchannel = try container.decodeIfPresent(Bool.self, forKey: .backchannel)
-        self.call = try container.decodeIfPresent(SessionCall.self, forKey: .call)
-        self.configId = try container.decodeIfPresent(String.self, forKey: .configId)
-        self.connectorBindings = try container.decodeIfPresent([SessionConnectorBinding].self, forKey: .connectorBindings)
-        self.contextTruncated = try container.decodeIfPresent(Bool.self, forKey: .contextTruncated)
-        self.custom = try container.decodeIfPresent([String: RawJSON].self, forKey: .custom)
-        self.description = try container.decodeIfPresent(String.self, forKey: .description)
-        self.floorControl = try container.decodeIfPresent(FloorControl.self, forKey: .floorControl)
-        self.greeting = try container.decodeIfPresent(GreetingPayload.self, forKey: .greeting)
-        self.history = try container.decodeIfPresent([HistoryMessage].self, forKey: .history)
-        self.id = try container.decodeIfPresent(String.self, forKey: .id)
-        self.incognito = try container.decodeIfPresent(Bool.self, forKey: .incognito)
-        self.instructions = try container.decodeIfPresent(String.self, forKey: .instructions)
-        self.keyterms = try container.decodeIfPresent([String].self, forKey: .keyterms)
-        self.languages = try container.decodeIfPresent([String].self, forKey: .languages)
-        self.llm = try container.decodeIfPresent(String.self, forKey: .llm)
-        self.maxTokens = try container.decodeIfPresent(Int.self, forKey: .maxTokens)
-        self.maxToolRounds = try container.decodeIfPresent(Int.self, forKey: .maxToolRounds)
-        self.memory = try container.decodeIfPresent(SessionMemory.self, forKey: .memory)
-        self.minConfidence = try container.decodeIfPresent(Double.self, forKey: .minConfidence)
-        self.modelOverwrites = try container.decodeIfPresent(ModelOverwritesPayload.self, forKey: .modelOverwrites)
-        self.navigating = try container.decodeIfPresent(Bool.self, forKey: .navigating)
-        self.phone = try container.decodeIfPresent(SessionPhone.self, forKey: .phone)
-        self.projectId = try container.decodeIfPresent(String.self, forKey: .projectId)
-        self.resumeHistory = try container.decodeIfPresent(ResumeHistory.self, forKey: .resumeHistory)
-        self.returnUrl = try container.decodeIfPresent(String.self, forKey: .returnUrl)
-        self.search = try container.decodeIfPresent(String.self, forKey: .search)
-        self.startVoice = try container.decodeIfPresent(Bool.self, forKey: .startVoice)
-        self.sts = try container.decodeIfPresent(String.self, forKey: .sts)
-        self.stt = try container.decodeIfPresent(String.self, forKey: .stt)
-        self.tags = try container.decodeIfPresent([String: String].self, forKey: .tags)
-        self.team = try container.decodeIfPresent(String.self, forKey: .team)
-        self.timezone = try container.decodeIfPresent(String.self, forKey: .timezone)
-        self.title = try container.decodeIfPresent(String.self, forKey: .title)
-        self.toolTimeoutMs = try container.decodeIfPresent(Int.self, forKey: .toolTimeoutMs)
-        self.tools = try container.decodeIfPresent([SessionTool].self, forKey: .tools)
-        self.tts = try container.decodeIfPresent(String.self, forKey: .tts)
-        self.ui = try container.decodeIfPresent(Bool.self, forKey: .ui)
-        self.userId = try container.decodeIfPresent(String.self, forKey: .userId)
-        self.userName = try container.decodeIfPresent(String.self, forKey: .userName)
-        self.video = try container.decodeIfPresent(SessionVideo.self, forKey: .video)
-        self.voice = try container.decodeIfPresent(String.self, forKey: .voice)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encodeIfPresent(agent, forKey: .agent)
@@ -233,100 +185,4 @@ final class CreateSessionRequest: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(voice, forKey: .voice)
     }
 
-}
-
-extension CreateSessionRequest: Hashable {
-    static func == (lhs: CreateSessionRequest, rhs: CreateSessionRequest) -> Bool {
-        lhs.agent == rhs.agent &&
-        lhs.agentId == rhs.agentId &&
-        lhs.backchannel == rhs.backchannel &&
-        lhs.call == rhs.call &&
-        lhs.configId == rhs.configId &&
-        lhs.connectorBindings == rhs.connectorBindings &&
-        lhs.contextTruncated == rhs.contextTruncated &&
-        lhs.custom == rhs.custom &&
-        lhs.description == rhs.description &&
-        lhs.floorControl == rhs.floorControl &&
-        lhs.greeting == rhs.greeting &&
-        lhs.history == rhs.history &&
-        lhs.id == rhs.id &&
-        lhs.incognito == rhs.incognito &&
-        lhs.instructions == rhs.instructions &&
-        lhs.keyterms == rhs.keyterms &&
-        lhs.languages == rhs.languages &&
-        lhs.llm == rhs.llm &&
-        lhs.maxTokens == rhs.maxTokens &&
-        lhs.maxToolRounds == rhs.maxToolRounds &&
-        lhs.memory == rhs.memory &&
-        lhs.minConfidence == rhs.minConfidence &&
-        lhs.modelOverwrites == rhs.modelOverwrites &&
-        lhs.navigating == rhs.navigating &&
-        lhs.phone == rhs.phone &&
-        lhs.projectId == rhs.projectId &&
-        lhs.resumeHistory == rhs.resumeHistory &&
-        lhs.returnUrl == rhs.returnUrl &&
-        lhs.search == rhs.search &&
-        lhs.startVoice == rhs.startVoice &&
-        lhs.sts == rhs.sts &&
-        lhs.stt == rhs.stt &&
-        lhs.tags == rhs.tags &&
-        lhs.team == rhs.team &&
-        lhs.timezone == rhs.timezone &&
-        lhs.title == rhs.title &&
-        lhs.toolTimeoutMs == rhs.toolTimeoutMs &&
-        lhs.tools == rhs.tools &&
-        lhs.tts == rhs.tts &&
-        lhs.ui == rhs.ui &&
-        lhs.userId == rhs.userId &&
-        lhs.userName == rhs.userName &&
-        lhs.video == rhs.video &&
-        lhs.voice == rhs.voice
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(agent)
-        hasher.combine(agentId)
-        hasher.combine(backchannel)
-        hasher.combine(call)
-        hasher.combine(configId)
-        hasher.combine(connectorBindings)
-        hasher.combine(contextTruncated)
-        hasher.combine(custom)
-        hasher.combine(description)
-        hasher.combine(floorControl)
-        hasher.combine(greeting)
-        hasher.combine(history)
-        hasher.combine(id)
-        hasher.combine(incognito)
-        hasher.combine(instructions)
-        hasher.combine(keyterms)
-        hasher.combine(languages)
-        hasher.combine(llm)
-        hasher.combine(maxTokens)
-        hasher.combine(maxToolRounds)
-        hasher.combine(memory)
-        hasher.combine(minConfidence)
-        hasher.combine(modelOverwrites)
-        hasher.combine(navigating)
-        hasher.combine(phone)
-        hasher.combine(projectId)
-        hasher.combine(resumeHistory)
-        hasher.combine(returnUrl)
-        hasher.combine(search)
-        hasher.combine(startVoice)
-        hasher.combine(sts)
-        hasher.combine(stt)
-        hasher.combine(tags)
-        hasher.combine(team)
-        hasher.combine(timezone)
-        hasher.combine(title)
-        hasher.combine(toolTimeoutMs)
-        hasher.combine(tools)
-        hasher.combine(tts)
-        hasher.combine(ui)
-        hasher.combine(userId)
-        hasher.combine(userName)
-        hasher.combine(video)
-        hasher.combine(voice)
-    }
 }

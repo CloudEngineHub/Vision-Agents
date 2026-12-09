@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class SessionVideo: Sendable, Codable, JSONEncodable {
+final class SessionVideo: Sendable, Codable {
     /// Number of recent frames captured for a visual task. Default one.
     let maxFrames: Int?
     /// Track or processor source. Omitted requires one unambiguous available source.
@@ -24,16 +24,4 @@ final class SessionVideo: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(source, forKey: .source)
     }
 
-}
-
-extension SessionVideo: Hashable {
-    static func == (lhs: SessionVideo, rhs: SessionVideo) -> Bool {
-        lhs.maxFrames == rhs.maxFrames &&
-        lhs.source == rhs.source
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(maxFrames)
-        hasher.combine(source)
-    }
 }

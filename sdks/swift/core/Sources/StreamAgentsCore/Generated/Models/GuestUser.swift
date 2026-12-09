@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class GuestUser: Sendable, Codable, JSONEncodable {
+final class GuestUser: Sendable, Decodable {
     let custom: [String: RawJSON]?
     /// When the token stops working. A guest coming back after it asks for another.
     let expiresAt: Date?
@@ -31,34 +31,4 @@ final class GuestUser: Sendable, Codable, JSONEncodable {
         self.token = try container.decode(String.self, forKey: .token)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encodeIfPresent(custom, forKey: .custom)
-        try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
-        try container.encode(id, forKey: .id)
-        try container.encodeIfPresent(name, forKey: .name)
-        try container.encodeIfPresent(refreshSecret, forKey: .refreshSecret)
-        try container.encode(token, forKey: .token)
-    }
-
-}
-
-extension GuestUser: Hashable {
-    static func == (lhs: GuestUser, rhs: GuestUser) -> Bool {
-        lhs.custom == rhs.custom &&
-        lhs.expiresAt == rhs.expiresAt &&
-        lhs.id == rhs.id &&
-        lhs.name == rhs.name &&
-        lhs.refreshSecret == rhs.refreshSecret &&
-        lhs.token == rhs.token
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(custom)
-        hasher.combine(expiresAt)
-        hasher.combine(id)
-        hasher.combine(name)
-        hasher.combine(refreshSecret)
-        hasher.combine(token)
-    }
 }

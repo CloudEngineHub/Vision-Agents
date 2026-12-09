@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class SessionPage: Sendable, Codable, JSONEncodable {
+final class SessionPage: Sendable, Decodable {
     let hasMore: Bool
     let items: [SessionPayload]
     /// Pass as `cursor` for the next page. Absent on the last one.
@@ -20,25 +20,4 @@ final class SessionPage: Sendable, Codable, JSONEncodable {
         self.nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(hasMore, forKey: .hasMore)
-        try container.encode(items, forKey: .items)
-        try container.encodeIfPresent(nextCursor, forKey: .nextCursor)
-    }
-
-}
-
-extension SessionPage: Hashable {
-    static func == (lhs: SessionPage, rhs: SessionPage) -> Bool {
-        lhs.hasMore == rhs.hasMore &&
-        lhs.items == rhs.items &&
-        lhs.nextCursor == rhs.nextCursor
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(hasMore)
-        hasher.combine(items)
-        hasher.combine(nextCursor)
-    }
 }

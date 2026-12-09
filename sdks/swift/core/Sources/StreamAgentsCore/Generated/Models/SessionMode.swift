@@ -2,10 +2,8 @@ import Foundation
 import StreamCore
 
 /// How the session hears and speaks: a transcriber, a conversation model and a voice; one speech-to-speech model; or in writing.
-final class SessionMode: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct SessionMode: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue

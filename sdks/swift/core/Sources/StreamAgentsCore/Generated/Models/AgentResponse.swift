@@ -1,10 +1,8 @@
 import Foundation
 import StreamCore
 
-final class AgentResponseStatus: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct AgentResponseStatus: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -17,7 +15,7 @@ final class AgentResponseStatus: RawRepresentable, Codable, CustomStringConverti
     static let running = AgentResponseStatus(rawValue: "running")
 }
 
-final class AgentResponse: Sendable, Codable, JSONEncodable {
+final class AgentResponse: Sendable, Decodable {
     let branch: ResponseBranch?
     let createdAt: Date
     let error: String?
@@ -63,49 +61,4 @@ final class AgentResponse: Sendable, Codable, JSONEncodable {
         self.status = try container.decode(AgentResponseStatus.self, forKey: .status)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encodeIfPresent(branch, forKey: .branch)
-        try container.encode(createdAt, forKey: .createdAt)
-        try container.encodeIfPresent(error, forKey: .error)
-        try container.encodeIfPresent(errorCode, forKey: .errorCode)
-        try container.encodeIfPresent(finishedAt, forKey: .finishedAt)
-        try container.encode(id, forKey: .id)
-        try container.encodeIfPresent(parentResponseId, forKey: .parentResponseId)
-        try container.encodeIfPresent(rewoundTo, forKey: .rewoundTo)
-        try container.encodeIfPresent(said, forKey: .said)
-        try container.encode(sessionId, forKey: .sessionId)
-        try container.encode(status, forKey: .status)
-    }
-
-}
-
-extension AgentResponse: Hashable {
-    static func == (lhs: AgentResponse, rhs: AgentResponse) -> Bool {
-        lhs.branch == rhs.branch &&
-        lhs.createdAt == rhs.createdAt &&
-        lhs.error == rhs.error &&
-        lhs.errorCode == rhs.errorCode &&
-        lhs.finishedAt == rhs.finishedAt &&
-        lhs.id == rhs.id &&
-        lhs.parentResponseId == rhs.parentResponseId &&
-        lhs.rewoundTo == rhs.rewoundTo &&
-        lhs.said == rhs.said &&
-        lhs.sessionId == rhs.sessionId &&
-        lhs.status == rhs.status
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(branch)
-        hasher.combine(createdAt)
-        hasher.combine(error)
-        hasher.combine(errorCode)
-        hasher.combine(finishedAt)
-        hasher.combine(id)
-        hasher.combine(parentResponseId)
-        hasher.combine(rewoundTo)
-        hasher.combine(said)
-        hasher.combine(sessionId)
-        hasher.combine(status)
-    }
 }

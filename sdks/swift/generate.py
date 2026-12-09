@@ -42,6 +42,7 @@ Usage:
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -270,6 +271,163 @@ def generator_commit() -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def _remove_swift_block(text: str, start_pattern: str) -> str:
+    """Remove a balanced-brace Swift declaration/block starting at ``start_pattern``."""
+    match = re.search(start_pattern, text, re.MULTILINE)
+    if not match:
+        return text
+    brace = text.find("{", match.start())
+    if brace == -1:
+        return text
+    depth = 0
+    end = brace
+    for idx in range(brace, len(text)):
+        ch = text[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                end = idx + 1
+                break
+    start = match.start()
+    while start > 0 and text[start - 1] == "\n":
+        start -= 1
+    while end < len(text) and text[end] == "\n":
+        end += 1
+    prefix = text[:start]
+    suffix = text[end:]
+    if prefix and suffix:
+        return prefix + "\n\n" + suffix
+    return prefix + suffix
+
+
+def _type_names_in_file(text: str) -> list[str]:
+    return re.findall(r"^(?:final class|struct)\s+(\w+)\s*:", text, re.MULTILINE)
+
+
+def _split_top_level_types(text: str) -> list[tuple[str, str]]:
+    """Return ``(type_name, body_text)`` for each top-level type declared in ``text``."""
+    matches = list(
+        re.finditer(r"^(?:final class|struct)\s+(\w+)\s*:", text, re.MULTILINE)
+    )
+    sections: list[tuple[str, str]] = []
+    for idx, match in enumerate(matches):
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        sections.append((match.group(1), text[match.start() : end]))
+    return sections
+
+
+def slim_generated(generated: Path) -> None:
+    """Strip dead conformances and unused Codable directions from generated Swift.
+
+    Every generated type is ``internal`` to ``StreamAgentsCore``. Removing
+    ``JSONEncodable`` (unused), manual ``Hashable`` extensions on object models
+    (unused), ``protocol DefaultAPIEndpoints`` (keeps every endpoint unstrippable
+    via witness tables), and the unused ``Encodable``/``Decodable`` half on
+    single-direction models cuts live Release arm64 binary size without changing
+    any public API.
+    """
+    api_path = generated / "DefaultAPI.swift"
+    api_text = api_path.read_text()
+
+    # Collect request and response root types from DefaultAPI signatures.
+    models_dir = generated / "Models"
+    model_files = sorted(models_dir.glob("*.swift"))
+    type_to_body: dict[str, str] = {}
+    for path in model_files:
+        for name, body in _split_top_level_types(path.read_text()):
+            type_to_body[name] = body
+
+    all_types = set(type_to_body)
+    req_roots: set[str] = set()
+    resp_roots: set[str] = set()
+    for match in re.finditer(
+        r"func \w+\(([^)]*)\)\s+async throws\s*->\s*(\w+)", api_text
+    ):
+        params, ret = match.group(1), match.group(2)
+        for name in all_types:
+            if re.search(rf"\b{name}\b", params):
+                req_roots.add(name)
+            if ret == name:
+                resp_roots.add(name)
+
+    def closure(roots: set[str]) -> set[str]:
+        seen = set(roots)
+        stack = list(roots)
+        while stack:
+            current = stack.pop()
+            body = type_to_body.get(current, "")
+            for line in body.splitlines():
+                prop = re.match(r"\s*let \w+:\s*(.*)", line)
+                if not prop:
+                    continue
+                for name in all_types:
+                    if name != current and re.search(rf"\b{name}\b", prop.group(1)):
+                        if name not in seen:
+                            seen.add(name)
+                            stack.append(name)
+        return seen
+
+    encodable = closure(req_roots)
+    decodable = closure(resp_roots)
+
+    # Slim DefaultAPI: make final, drop unused protocol witness table, narrow send<Response>.
+    api_text = api_text.replace(
+        "class DefaultAPI: DefaultAPIEndpoints, @unchecked Sendable {",
+        "final class DefaultAPI: @unchecked Sendable {",
+    )
+    api_text = api_text.replace(
+        "func send<Response: Codable>(",
+        "func send<Response: Decodable>(",
+    )
+    api_text = _remove_swift_block(api_text, r"^protocol DefaultAPIEndpoints\s*\{")
+    api_path.write_text(api_text.rstrip() + "\n")
+
+    for path in model_files:
+        text = path.read_text()
+        # Strip JSONEncodable conformance and manual Hashable extensions on object models.
+        # Keep `final class` on multi-field models (smaller than large structs' value witness
+        # tables) while using `struct` on single-field RawRepresentable wrappers.
+        text = text.replace(", JSONEncodable {", " {")
+        text = re.sub(
+            r"^final class (\w+): RawRepresentable,",
+            r"struct \1: RawRepresentable,",
+            text,
+            flags=re.MULTILINE,
+        )
+        for name in _type_names_in_file(text):
+            text = _remove_swift_block(text, rf"^extension {name}: Hashable\s*\{{")
+
+        # Narrow Codable -> Encodable / Decodable for single-direction types.
+        parts: list[str] = []
+        matches = list(
+            re.finditer(r"^(?:final class|struct)\s+(\w+)\s*:", text, re.MULTILINE)
+        )
+        cursor = 0
+        for idx, match in enumerate(matches):
+            parts.append(text[cursor : match.start()])
+            end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+            chunk = text[match.start() : end]
+            name = match.group(1)
+            needs_enc = name in encodable
+            needs_dec = name in decodable
+            if needs_enc and not needs_dec:
+                chunk = chunk.replace("Codable", "Encodable", 1)
+                chunk = _remove_swift_block(
+                    chunk, r"^    init\(from decoder: Decoder\) throws\s*\{"
+                )
+            elif needs_dec and not needs_enc:
+                chunk = chunk.replace("Codable", "Decodable", 1)
+                chunk = _remove_swift_block(
+                    chunk, r"^    func encode\(to encoder: Encoder\) throws\s*\{"
+                )
+            parts.append(chunk)
+            cursor = end
+        parts.append(text[cursor:])
+        path.write_text("".join(parts).rstrip() + "\n")
+
+
 def main(argv: list[str]) -> int:
     if not SPEC.exists():
         print(f"no spec at {SPEC}", file=sys.stderr)
@@ -332,6 +490,7 @@ def main(argv: list[str]) -> int:
     for generated in sorted((work / "out" / "models").glob("*.swift")):
         shutil.move(str(generated), str(GENERATED / "Models" / generated.name))
     shutil.rmtree(work, ignore_errors=True)
+    slim_generated(GENERATED)
     FINGERPRINT.write_text(
         json.dumps(fingerprint(text) | {"generator": generator_commit()}, indent=2)
         + "\n"

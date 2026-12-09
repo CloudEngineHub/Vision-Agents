@@ -2,7 +2,7 @@ import Foundation
 import StreamCore
 
 /// Continue a conversation as a new one. Everything the parent was opened with is inherited; anything named here is written over it, which is what makes a fork useful rather than a copy -- the usual reason to fork is to ask the same question of a different model.
-final class ForkSessionRequest: Sendable, Codable, JSONEncodable {
+final class ForkSessionRequest: Sendable, Encodable {
     let agent: String?
     let configId: String?
     let custom: [String: RawJSON]?
@@ -36,21 +36,6 @@ final class ForkSessionRequest: Sendable, Codable, JSONEncodable {
         self.toolTimeoutMs = toolTimeoutMs
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.agent = try container.decodeIfPresent(String.self, forKey: .agent)
-        self.configId = try container.decodeIfPresent(String.self, forKey: .configId)
-        self.custom = try container.decodeIfPresent([String: RawJSON].self, forKey: .custom)
-        self.description = try container.decodeIfPresent(String.self, forKey: .description)
-        self.incognito = try container.decodeIfPresent(Bool.self, forKey: .incognito)
-        self.messages = try container.decodeIfPresent(Bool.self, forKey: .messages)
-        self.modelOverwrites = try container.decodeIfPresent(ModelOverwritesPayload.self, forKey: .modelOverwrites)
-        self.projectId = try container.decodeIfPresent(String.self, forKey: .projectId)
-        self.responseId = try container.decodeIfPresent(String.self, forKey: .responseId)
-        self.title = try container.decodeIfPresent(String.self, forKey: .title)
-        self.toolTimeoutMs = try container.decodeIfPresent(Int.self, forKey: .toolTimeoutMs)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encodeIfPresent(agent, forKey: .agent)
@@ -66,34 +51,4 @@ final class ForkSessionRequest: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(toolTimeoutMs, forKey: .toolTimeoutMs)
     }
 
-}
-
-extension ForkSessionRequest: Hashable {
-    static func == (lhs: ForkSessionRequest, rhs: ForkSessionRequest) -> Bool {
-        lhs.agent == rhs.agent &&
-        lhs.configId == rhs.configId &&
-        lhs.custom == rhs.custom &&
-        lhs.description == rhs.description &&
-        lhs.incognito == rhs.incognito &&
-        lhs.messages == rhs.messages &&
-        lhs.modelOverwrites == rhs.modelOverwrites &&
-        lhs.projectId == rhs.projectId &&
-        lhs.responseId == rhs.responseId &&
-        lhs.title == rhs.title &&
-        lhs.toolTimeoutMs == rhs.toolTimeoutMs
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(agent)
-        hasher.combine(configId)
-        hasher.combine(custom)
-        hasher.combine(description)
-        hasher.combine(incognito)
-        hasher.combine(messages)
-        hasher.combine(modelOverwrites)
-        hasher.combine(projectId)
-        hasher.combine(responseId)
-        hasher.combine(title)
-        hasher.combine(toolTimeoutMs)
-    }
 }

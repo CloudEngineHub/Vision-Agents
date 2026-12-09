@@ -2,7 +2,7 @@ import Foundation
 import StreamCore
 
 /// The number the session acts from, which is what turns transferring on.
-final class SessionPhone: Sendable, Codable, JSONEncodable {
+final class SessionPhone: Sendable, Encodable {
     /// One of the customer's own numbers, written as +15551234567.
     let number: String
     /// Who carries an outbound leg.
@@ -19,14 +19,6 @@ final class SessionPhone: Sendable, Codable, JSONEncodable {
         self.voicemail = voicemail
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.number = try container.decode(String.self, forKey: .number)
-        self.vendor = try container.decodeIfPresent(String.self, forKey: .vendor)
-        self.vendorCallId = try container.decodeIfPresent(String.self, forKey: .vendorCallId)
-        self.voicemail = try container.decodeIfPresent(SessionVoicemail.self, forKey: .voicemail)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encode(number, forKey: .number)
@@ -35,20 +27,4 @@ final class SessionPhone: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(voicemail, forKey: .voicemail)
     }
 
-}
-
-extension SessionPhone: Hashable {
-    static func == (lhs: SessionPhone, rhs: SessionPhone) -> Bool {
-        lhs.number == rhs.number &&
-        lhs.vendor == rhs.vendor &&
-        lhs.vendorCallId == rhs.vendorCallId &&
-        lhs.voicemail == rhs.voicemail
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(number)
-        hasher.combine(vendor)
-        hasher.combine(vendorCallId)
-        hasher.combine(voicemail)
-    }
 }

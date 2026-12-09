@@ -1,10 +1,8 @@
 import Foundation
 import StreamCore
 
-final class SessionToolExecutor: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct SessionToolExecutor: RawRepresentable, Encodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -15,7 +13,7 @@ final class SessionToolExecutor: RawRepresentable, Codable, CustomStringConverti
 }
 
 /// One of the caller's own functions. The model is offered it by name and description; running it is the caller's business, over the events socket.
-final class SessionTool: Sendable, Codable, JSONEncodable {
+final class SessionTool: Sendable, Encodable {
     /// Says a person must allow each call before it runs. In a persistent conversation the call's ai_tool_call attachment opens as awaiting_approval, addressed to the person whose command it answers (and, for a client tool, their install), and carries this question for their client to ask. The caller collects the answer and reports it over the events socket with tool_approval: allowed, the call goes on as it would have (awaiting_client for a client tool, running otherwise); declined, it is cancelled. The caller still answers the call with tool_result either way. Every channel member can read the question. On a voice call the router asks instead: it does not send the call, answers the model at once with the title, each {argument} in it filled in from the call, and offers the model confirm_tool_call. A cascade says the question as written; a speech-to-speech model is told to ask it in those words. Only a yes within 15 seconds of the question finishing sends the call, under its own id and with approved true, and the tool's timeout starts then. A no, or silence, declines it, and the call is never sent.
     let approval: SessionToolApproval?
     /// What the model is told the tool does, which is the whole of how it decides when to reach for one.
@@ -43,18 +41,6 @@ final class SessionTool: Sendable, Codable, JSONEncodable {
         self.timeoutMs = timeoutMs
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.approval = try container.decodeIfPresent(SessionToolApproval.self, forKey: .approval)
-        self.description = try container.decode(String.self, forKey: .description)
-        self.displayTitle = try container.decodeIfPresent(String.self, forKey: .displayTitle)
-        self.executor = try container.decodeIfPresent(SessionToolExecutor.self, forKey: .executor)
-        self.interruptible = try container.decodeIfPresent(Bool.self, forKey: .interruptible)
-        self.name = try container.decode(String.self, forKey: .name)
-        self.parameters = try container.decodeIfPresent([String: RawJSON].self, forKey: .parameters)
-        self.timeoutMs = try container.decodeIfPresent(Int.self, forKey: .timeoutMs)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encodeIfPresent(approval, forKey: .approval)
@@ -67,28 +53,4 @@ final class SessionTool: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(timeoutMs, forKey: .timeoutMs)
     }
 
-}
-
-extension SessionTool: Hashable {
-    static func == (lhs: SessionTool, rhs: SessionTool) -> Bool {
-        lhs.approval == rhs.approval &&
-        lhs.description == rhs.description &&
-        lhs.displayTitle == rhs.displayTitle &&
-        lhs.executor == rhs.executor &&
-        lhs.interruptible == rhs.interruptible &&
-        lhs.name == rhs.name &&
-        lhs.parameters == rhs.parameters &&
-        lhs.timeoutMs == rhs.timeoutMs
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(approval)
-        hasher.combine(description)
-        hasher.combine(displayTitle)
-        hasher.combine(executor)
-        hasher.combine(interruptible)
-        hasher.combine(name)
-        hasher.combine(parameters)
-        hasher.combine(timeoutMs)
-    }
 }

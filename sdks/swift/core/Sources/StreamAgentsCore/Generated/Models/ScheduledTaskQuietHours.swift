@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class ScheduledTaskQuietHours: Sendable, Codable, JSONEncodable {
+final class ScheduledTaskQuietHours: Sendable, Codable {
     /// When the hold ends. It may read before the start: 22:00 to 07:00 holds the night.
     let end: String
     /// When the hold begins, as the user's clock reads it. Both boundaries empty is no hold, which is also how an update clears one.
@@ -24,16 +24,4 @@ final class ScheduledTaskQuietHours: Sendable, Codable, JSONEncodable {
         try container.encode(start, forKey: .start)
     }
 
-}
-
-extension ScheduledTaskQuietHours: Hashable {
-    static func == (lhs: ScheduledTaskQuietHours, rhs: ScheduledTaskQuietHours) -> Bool {
-        lhs.end == rhs.end &&
-        lhs.start == rhs.start
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(end)
-        hasher.combine(start)
-    }
 }

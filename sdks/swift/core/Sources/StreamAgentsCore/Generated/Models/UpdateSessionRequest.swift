@@ -1,10 +1,8 @@
 import Foundation
 import StreamCore
 
-final class UpdateSessionRequestThinking: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct UpdateSessionRequestThinking: RawRepresentable, Encodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -17,10 +15,8 @@ final class UpdateSessionRequestThinking: RawRepresentable, Codable, CustomStrin
     static let none = UpdateSessionRequestThinking(rawValue: "none")
 }
 
-final class UpdateSessionRequestVerbosity: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct UpdateSessionRequestVerbosity: RawRepresentable, Encodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -32,7 +28,7 @@ final class UpdateSessionRequestVerbosity: RawRepresentable, Codable, CustomStri
 }
 
 /// What to change about one session. A field left out is left as it is. Title, description, custom and pinned can change on a session that ended, and are all an end user's device may change; everything else needs the session running and a server-side caller.
-final class UpdateSessionRequest: Sendable, Codable, JSONEncodable {
+final class UpdateSessionRequest: Sendable, Encodable {
     /// Replaces the caller's labels whole. An empty object clears them.
     let custom: [String: RawJSON]?
     let description: String?
@@ -68,23 +64,6 @@ final class UpdateSessionRequest: Sendable, Codable, JSONEncodable {
         self.voice = voice
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.custom = try container.decodeIfPresent([String: RawJSON].self, forKey: .custom)
-        self.description = try container.decodeIfPresent(String.self, forKey: .description)
-        self.llm = try container.decodeIfPresent(String.self, forKey: .llm)
-        self.maxOutputTokens = try container.decodeIfPresent(Int.self, forKey: .maxOutputTokens)
-        self.pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned)
-        self.sts = try container.decodeIfPresent(String.self, forKey: .sts)
-        self.stt = try container.decodeIfPresent(String.self, forKey: .stt)
-        self.temperature = try container.decodeIfPresent(Double.self, forKey: .temperature)
-        self.thinking = try container.decodeIfPresent(UpdateSessionRequestThinking.self, forKey: .thinking)
-        self.title = try container.decodeIfPresent(String.self, forKey: .title)
-        self.tts = try container.decodeIfPresent(String.self, forKey: .tts)
-        self.verbosity = try container.decodeIfPresent(UpdateSessionRequestVerbosity.self, forKey: .verbosity)
-        self.voice = try container.decodeIfPresent(String.self, forKey: .voice)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encodeIfPresent(custom, forKey: .custom)
@@ -102,38 +81,4 @@ final class UpdateSessionRequest: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(voice, forKey: .voice)
     }
 
-}
-
-extension UpdateSessionRequest: Hashable {
-    static func == (lhs: UpdateSessionRequest, rhs: UpdateSessionRequest) -> Bool {
-        lhs.custom == rhs.custom &&
-        lhs.description == rhs.description &&
-        lhs.llm == rhs.llm &&
-        lhs.maxOutputTokens == rhs.maxOutputTokens &&
-        lhs.pinned == rhs.pinned &&
-        lhs.sts == rhs.sts &&
-        lhs.stt == rhs.stt &&
-        lhs.temperature == rhs.temperature &&
-        lhs.thinking == rhs.thinking &&
-        lhs.title == rhs.title &&
-        lhs.tts == rhs.tts &&
-        lhs.verbosity == rhs.verbosity &&
-        lhs.voice == rhs.voice
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(custom)
-        hasher.combine(description)
-        hasher.combine(llm)
-        hasher.combine(maxOutputTokens)
-        hasher.combine(pinned)
-        hasher.combine(sts)
-        hasher.combine(stt)
-        hasher.combine(temperature)
-        hasher.combine(thinking)
-        hasher.combine(title)
-        hasher.combine(tts)
-        hasher.combine(verbosity)
-        hasher.combine(voice)
-    }
 }

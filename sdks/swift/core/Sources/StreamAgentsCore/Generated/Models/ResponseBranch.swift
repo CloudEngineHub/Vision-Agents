@@ -1,10 +1,8 @@
 import Foundation
 import StreamCore
 
-final class ResponseBranchOf: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct ResponseBranchOf: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -14,7 +12,7 @@ final class ResponseBranchOf: RawRepresentable, Codable, CustomStringConvertible
     static let reply = ResponseBranchOf(rawValue: "reply")
 }
 
-final class ResponseBranch: Sendable, Codable, JSONEncodable {
+final class ResponseBranch: Sendable, Decodable {
     /// How many there are.
     let count: Int
     /// Its place, from 1, oldest first.
@@ -35,25 +33,4 @@ final class ResponseBranch: Sendable, Codable, JSONEncodable {
         self.of = try container.decode(ResponseBranchOf.self, forKey: .of)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(count, forKey: .count)
-        try container.encode(index, forKey: .index)
-        try container.encode(of, forKey: .of)
-    }
-
-}
-
-extension ResponseBranch: Hashable {
-    static func == (lhs: ResponseBranch, rhs: ResponseBranch) -> Bool {
-        lhs.count == rhs.count &&
-        lhs.index == rhs.index &&
-        lhs.of == rhs.of
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(count)
-        hasher.combine(index)
-        hasher.combine(of)
-    }
 }

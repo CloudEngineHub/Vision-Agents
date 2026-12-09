@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class ScheduledTaskSchedule: Sendable, Codable, JSONEncodable {
+final class ScheduledTaskSchedule: Sendable, Codable {
     /// How long from now instead, an ISO 8601 duration: PT20M, P1D. Days are calendar days: P1D is the same time tomorrow. Resolved on write; a response never carries it.
     let `in`: String?
     /// Omit for once. Otherwise an RRULE subset without DTSTART or UNTIL: FREQ=DAILY, FREQ=WEEKLY;BYDAY=MO,WE,FR, FREQ=MONTHLY;BYMONTHDAY=1.
@@ -44,24 +44,4 @@ final class ScheduledTaskSchedule: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(until, forKey: .until)
     }
 
-}
-
-extension ScheduledTaskSchedule: Hashable {
-    static func == (lhs: ScheduledTaskSchedule, rhs: ScheduledTaskSchedule) -> Bool {
-        lhs.`in` == rhs.`in` &&
-        lhs.`repeat` == rhs.`repeat` &&
-        lhs.at == rhs.at &&
-        lhs.description == rhs.description &&
-        lhs.timezone == rhs.timezone &&
-        lhs.until == rhs.until
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(`in`)
-        hasher.combine(`repeat`)
-        hasher.combine(at)
-        hasher.combine(description)
-        hasher.combine(timezone)
-        hasher.combine(until)
-    }
 }

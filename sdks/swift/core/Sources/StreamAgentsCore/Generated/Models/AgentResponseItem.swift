@@ -1,10 +1,8 @@
 import Foundation
 import StreamCore
 
-final class AgentResponseItemKind: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct AgentResponseItemKind: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -19,7 +17,7 @@ final class AgentResponseItemKind: RawRepresentable, Codable, CustomStringConver
     static let toolResult = AgentResponseItemKind(rawValue: "tool_result")
 }
 
-final class AgentResponseItem: Sendable, Codable, JSONEncodable {
+final class AgentResponseItem: Sendable, Decodable {
     let at: Date
     let kind: AgentResponseItemKind
     /// The position within the response, assigned by the writer rather than by the database, so items keep the order they happened in.
@@ -54,40 +52,4 @@ final class AgentResponseItem: Sendable, Codable, JSONEncodable {
         self.toolName = try container.decodeIfPresent(String.self, forKey: .toolName)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(at, forKey: .at)
-        try container.encode(kind, forKey: .kind)
-        try container.encode(ordinal, forKey: .ordinal)
-        try container.encodeIfPresent(payload, forKey: .payload)
-        try container.encode(responseId, forKey: .responseId)
-        try container.encodeIfPresent(sessionId, forKey: .sessionId)
-        try container.encodeIfPresent(text, forKey: .text)
-        try container.encodeIfPresent(toolName, forKey: .toolName)
-    }
-
-}
-
-extension AgentResponseItem: Hashable {
-    static func == (lhs: AgentResponseItem, rhs: AgentResponseItem) -> Bool {
-        lhs.at == rhs.at &&
-        lhs.kind == rhs.kind &&
-        lhs.ordinal == rhs.ordinal &&
-        lhs.payload == rhs.payload &&
-        lhs.responseId == rhs.responseId &&
-        lhs.sessionId == rhs.sessionId &&
-        lhs.text == rhs.text &&
-        lhs.toolName == rhs.toolName
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(at)
-        hasher.combine(kind)
-        hasher.combine(ordinal)
-        hasher.combine(payload)
-        hasher.combine(responseId)
-        hasher.combine(sessionId)
-        hasher.combine(text)
-        hasher.combine(toolName)
-    }
 }

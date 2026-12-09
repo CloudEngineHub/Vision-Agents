@@ -2,7 +2,7 @@ import Foundation
 import StreamCore
 
 /// How this config finds out today's answers.
-final class SearchOptionsPayload: Sendable, Codable, JSONEncodable {
+final class SearchOptionsPayload: Sendable, Encodable {
     /// The kind of source to prefer - news, papers, company, github - for the providers that classify their index.
     let category: String?
     /// What to return alongside each hit.
@@ -39,21 +39,6 @@ final class SearchOptionsPayload: Sendable, Codable, JSONEncodable {
         self.target = target
     }
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.category = try container.decodeIfPresent(String.self, forKey: .category)
-        self.contents = try container.decodeIfPresent([String].self, forKey: .contents)
-        self.depth = try container.decodeIfPresent(SearchDepth.self, forKey: .depth)
-        self.excludeDomains = try container.decodeIfPresent([String].self, forKey: .excludeDomains)
-        self.includeDomains = try container.decodeIfPresent([String].self, forKey: .includeDomains)
-        self.location = try container.decodeIfPresent(String.self, forKey: .location)
-        self.maxAgeHours = try container.decodeIfPresent(Int.self, forKey: .maxAgeHours)
-        self.outputSchema = try container.decodeIfPresent([String: RawJSON].self, forKey: .outputSchema)
-        self.providers = try container.decodeIfPresent([String].self, forKey: .providers)
-        self.results = try container.decodeIfPresent(Int.self, forKey: .results)
-        self.target = try container.decodeIfPresent(String.self, forKey: .target)
-    }
-
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         try container.encodeIfPresent(category, forKey: .category)
@@ -69,34 +54,4 @@ final class SearchOptionsPayload: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(target, forKey: .target)
     }
 
-}
-
-extension SearchOptionsPayload: Hashable {
-    static func == (lhs: SearchOptionsPayload, rhs: SearchOptionsPayload) -> Bool {
-        lhs.category == rhs.category &&
-        lhs.contents == rhs.contents &&
-        lhs.depth == rhs.depth &&
-        lhs.excludeDomains == rhs.excludeDomains &&
-        lhs.includeDomains == rhs.includeDomains &&
-        lhs.location == rhs.location &&
-        lhs.maxAgeHours == rhs.maxAgeHours &&
-        lhs.outputSchema == rhs.outputSchema &&
-        lhs.providers == rhs.providers &&
-        lhs.results == rhs.results &&
-        lhs.target == rhs.target
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(category)
-        hasher.combine(contents)
-        hasher.combine(depth)
-        hasher.combine(excludeDomains)
-        hasher.combine(includeDomains)
-        hasher.combine(location)
-        hasher.combine(maxAgeHours)
-        hasher.combine(outputSchema)
-        hasher.combine(providers)
-        hasher.combine(results)
-        hasher.combine(target)
-    }
 }

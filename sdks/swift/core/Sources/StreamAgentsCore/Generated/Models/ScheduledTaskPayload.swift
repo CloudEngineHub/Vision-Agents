@@ -1,10 +1,8 @@
 import Foundation
 import StreamCore
 
-final class ScheduledTaskPayloadCreatedBy: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct ScheduledTaskPayloadCreatedBy: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -14,10 +12,8 @@ final class ScheduledTaskPayloadCreatedBy: RawRepresentable, Codable, CustomStri
     static let api = ScheduledTaskPayloadCreatedBy(rawValue: "api")
 }
 
-final class ScheduledTaskPayloadState: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct ScheduledTaskPayloadState: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -29,7 +25,7 @@ final class ScheduledTaskPayloadState: RawRepresentable, Codable, CustomStringCo
     static let paused = ScheduledTaskPayloadState(rawValue: "paused")
 }
 
-final class ScheduledTaskPayload: Sendable, Codable, JSONEncodable {
+final class ScheduledTaskPayload: Sendable, Decodable {
     let configId: String
     let consecutiveFailures: Int
     let createdAt: Date
@@ -99,70 +95,4 @@ final class ScheduledTaskPayload: Sendable, Codable, JSONEncodable {
         self.userId = try container.decode(String.self, forKey: .userId)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(configId, forKey: .configId)
-        try container.encode(consecutiveFailures, forKey: .consecutiveFailures)
-        try container.encode(createdAt, forKey: .createdAt)
-        try container.encode(createdBy, forKey: .createdBy)
-        try container.encodeIfPresent(custom, forKey: .custom)
-        try container.encode(deliverTo, forKey: .deliverTo)
-        try container.encode(id, forKey: .id)
-        try container.encode(instructions, forKey: .instructions)
-        try container.encodeIfPresent(lastRunAt, forKey: .lastRunAt)
-        try container.encodeIfPresent(nextRunAt, forKey: .nextRunAt)
-        try container.encodeIfPresent(quietHours, forKey: .quietHours)
-        try container.encode(schedule, forKey: .schedule)
-        try container.encode(sessionId, forKey: .sessionId)
-        try container.encode(state, forKey: .state)
-        try container.encode(title, forKey: .title)
-        try container.encode(upcoming, forKey: .upcoming)
-        try container.encode(updatedAt, forKey: .updatedAt)
-        try container.encode(userId, forKey: .userId)
-    }
-
-}
-
-extension ScheduledTaskPayload: Hashable {
-    static func == (lhs: ScheduledTaskPayload, rhs: ScheduledTaskPayload) -> Bool {
-        lhs.configId == rhs.configId &&
-        lhs.consecutiveFailures == rhs.consecutiveFailures &&
-        lhs.createdAt == rhs.createdAt &&
-        lhs.createdBy == rhs.createdBy &&
-        lhs.custom == rhs.custom &&
-        lhs.deliverTo == rhs.deliverTo &&
-        lhs.id == rhs.id &&
-        lhs.instructions == rhs.instructions &&
-        lhs.lastRunAt == rhs.lastRunAt &&
-        lhs.nextRunAt == rhs.nextRunAt &&
-        lhs.quietHours == rhs.quietHours &&
-        lhs.schedule == rhs.schedule &&
-        lhs.sessionId == rhs.sessionId &&
-        lhs.state == rhs.state &&
-        lhs.title == rhs.title &&
-        lhs.upcoming == rhs.upcoming &&
-        lhs.updatedAt == rhs.updatedAt &&
-        lhs.userId == rhs.userId
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(configId)
-        hasher.combine(consecutiveFailures)
-        hasher.combine(createdAt)
-        hasher.combine(createdBy)
-        hasher.combine(custom)
-        hasher.combine(deliverTo)
-        hasher.combine(id)
-        hasher.combine(instructions)
-        hasher.combine(lastRunAt)
-        hasher.combine(nextRunAt)
-        hasher.combine(quietHours)
-        hasher.combine(schedule)
-        hasher.combine(sessionId)
-        hasher.combine(state)
-        hasher.combine(title)
-        hasher.combine(upcoming)
-        hasher.combine(updatedAt)
-        hasher.combine(userId)
-    }
 }

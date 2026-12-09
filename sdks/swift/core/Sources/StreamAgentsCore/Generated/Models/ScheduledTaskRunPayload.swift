@@ -1,10 +1,8 @@
 import Foundation
 import StreamCore
 
-final class ScheduledTaskRunPayloadState: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct ScheduledTaskRunPayloadState: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -16,10 +14,8 @@ final class ScheduledTaskRunPayloadState: RawRepresentable, Codable, CustomStrin
     static let running = ScheduledTaskRunPayloadState(rawValue: "running")
 }
 
-final class ScheduledTaskRunPayloadTrigger: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct ScheduledTaskRunPayloadTrigger: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue
@@ -29,7 +25,7 @@ final class ScheduledTaskRunPayloadTrigger: RawRepresentable, Codable, CustomStr
     static let schedule = ScheduledTaskRunPayloadTrigger(rawValue: "schedule")
 }
 
-final class ScheduledTaskRunPayload: Sendable, Codable, JSONEncodable {
+final class ScheduledTaskRunPayload: Sendable, Decodable {
     let attempts: Int
     /// Where the follow-up landed: conversation, sms, whatsapp, imessage or phone. Empty until it lands.
     let deliveredTo: String
@@ -76,49 +72,4 @@ final class ScheduledTaskRunPayload: Sendable, Codable, JSONEncodable {
         self.trigger = try container.decode(ScheduledTaskRunPayloadTrigger.self, forKey: .trigger)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(attempts, forKey: .attempts)
-        try container.encode(deliveredTo, forKey: .deliveredTo)
-        try container.encodeIfPresent(error, forKey: .error)
-        try container.encodeIfPresent(finishedAt, forKey: .finishedAt)
-        try container.encode(id, forKey: .id)
-        try container.encode(scheduledFor, forKey: .scheduledFor)
-        try container.encode(sessionId, forKey: .sessionId)
-        try container.encodeIfPresent(startedAt, forKey: .startedAt)
-        try container.encode(state, forKey: .state)
-        try container.encode(taskId, forKey: .taskId)
-        try container.encode(trigger, forKey: .trigger)
-    }
-
-}
-
-extension ScheduledTaskRunPayload: Hashable {
-    static func == (lhs: ScheduledTaskRunPayload, rhs: ScheduledTaskRunPayload) -> Bool {
-        lhs.attempts == rhs.attempts &&
-        lhs.deliveredTo == rhs.deliveredTo &&
-        lhs.error == rhs.error &&
-        lhs.finishedAt == rhs.finishedAt &&
-        lhs.id == rhs.id &&
-        lhs.scheduledFor == rhs.scheduledFor &&
-        lhs.sessionId == rhs.sessionId &&
-        lhs.startedAt == rhs.startedAt &&
-        lhs.state == rhs.state &&
-        lhs.taskId == rhs.taskId &&
-        lhs.trigger == rhs.trigger
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(attempts)
-        hasher.combine(deliveredTo)
-        hasher.combine(error)
-        hasher.combine(finishedAt)
-        hasher.combine(id)
-        hasher.combine(scheduledFor)
-        hasher.combine(sessionId)
-        hasher.combine(startedAt)
-        hasher.combine(state)
-        hasher.combine(taskId)
-        hasher.combine(trigger)
-    }
 }

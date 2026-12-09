@@ -1,7 +1,7 @@
 import Foundation
 import StreamCore
 
-final class RewoundTo: Sendable, Codable, JSONEncodable {
+final class RewoundTo: Sendable, Decodable {
     /// The message itself is hidden too.
     let inclusive: Bool
     /// The message the channel was rewound to. Every message after it is hidden.
@@ -18,22 +18,4 @@ final class RewoundTo: Sendable, Codable, JSONEncodable {
         self.messageId = try container.decode(String.self, forKey: .messageId)
     }
 
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(inclusive, forKey: .inclusive)
-        try container.encode(messageId, forKey: .messageId)
-    }
-
-}
-
-extension RewoundTo: Hashable {
-    static func == (lhs: RewoundTo, rhs: RewoundTo) -> Bool {
-        lhs.inclusive == rhs.inclusive &&
-        lhs.messageId == rhs.messageId
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(inclusive)
-        hasher.combine(messageId)
-    }
 }

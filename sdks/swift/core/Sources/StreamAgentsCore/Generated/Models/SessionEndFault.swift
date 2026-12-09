@@ -2,10 +2,8 @@ import Foundation
 import StreamCore
 
 /// Whose doing a session's end was: none, the agent or the app ended it; caller, the person on the call; router, the router itself; vendor, a model vendor; carrier, the phone carrier; customer_config, the app's configuration or its own key; customer_credit, the organization's credit or spend limits.
-final class SessionEndFault: RawRepresentable, Codable, CustomStringConvertible, Hashable, Sendable {
+struct SessionEndFault: RawRepresentable, Decodable, Hashable, Sendable {
     let rawValue: String
-
-    var description: String { rawValue }
 
     init(rawValue: String) {
         self.rawValue = rawValue

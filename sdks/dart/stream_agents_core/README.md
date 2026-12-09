@@ -101,6 +101,22 @@ final session = await agents.agent('support').chat(
 );
 ```
 
+The agent's `agent.yaml` names the tool in a tool group and defines it with the same description and arguments:
+
+```yaml
+tools:
+  - name: local
+    tools: [weather_lookup]
+    definitions:
+      - name: weather_lookup
+        description: Look up the current weather for a city or region.
+        parameters:
+          type: object
+          properties:
+            location: {type: string, description: City or region}
+          required: [location]
+```
+
 - Set `onToolError` on `StreamAgents` to redact sensitive internal errors before they are returned to
   the model.
 - Set `defaultTimezone` on `StreamAgents` to populate `SessionOptions.timezone` automatically when

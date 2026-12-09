@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Self, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
 from ..models.tool_loading import ToolLoading
 from ..types import UNSET, Unset
+
+if TYPE_CHECKING:
+    from ..models.tool_definition import ToolDefinition
+
 
 T = TypeVar("T", bound="ToolGroup")
 
@@ -34,12 +38,15 @@ class ToolGroup:
                 out or empty, it is kept as long as the session. The app's and the organization's policies
                 (tool_output_retention) can shorten it and never lengthen it. It applies to tool calls recorded after it is set.
                 Example: 30d.
+            definitions (list[ToolDefinition] | Unset): The definitions of the functions in tools, at most one for each
+                name. If you do not send it, the group has no definitions.
     """
 
     name: str
     tools: list[str]
     loading: ToolLoading | Unset = UNSET
     output_retention: str | Unset = UNSET
+    definitions: list[ToolDefinition] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -53,6 +60,13 @@ class ToolGroup:
 
         output_retention = self.output_retention
 
+        definitions: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.definitions, Unset):
+            definitions = []
+            for definitions_item_data in self.definitions:
+                definitions_item = definitions_item_data.to_dict()
+                definitions.append(definitions_item)
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -65,11 +79,15 @@ class ToolGroup:
             field_dict["loading"] = loading
         if output_retention is not UNSET:
             field_dict["output_retention"] = output_retention
+        if definitions is not UNSET:
+            field_dict["definitions"] = definitions
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.tool_definition import ToolDefinition
+
         d = dict(src_dict)
         name = d.pop("name")
 
@@ -84,11 +102,21 @@ class ToolGroup:
 
         output_retention = d.pop("output_retention", UNSET)
 
+        _definitions = d.pop("definitions", UNSET)
+        definitions: list[ToolDefinition] | Unset = UNSET
+        if _definitions is not UNSET:
+            definitions = []
+            for definitions_item_data in _definitions:
+                definitions_item = ToolDefinition.from_dict(definitions_item_data)
+
+                definitions.append(definitions_item)
+
         tool_group = cls(
             name=name,
             tools=tools,
             loading=loading,
             output_retention=output_retention,
+            definitions=definitions,
         )
 
         tool_group.additional_properties = d

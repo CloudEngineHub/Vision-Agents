@@ -187,6 +187,23 @@ suspend fun startSession(): AgentSession = // replaces the one from step 1
     agents.agent("my-agent").sessions.create(SessionOptions(tools = listOf(lookupOrder)))
 ```
 
+The agent's `agent.yaml` names the tool in a tool group and defines it with the same description and arguments:
+
+```yaml
+tools:
+  - name: device
+    tools: [lookup_order]
+    definitions:
+      - name: lookup_order
+        description: Look up one of the user's orders by order number.
+        display_title: Looking up your order
+        parameters:
+          type: object
+          properties:
+            order_id: {type: string, description: The order number}
+          required: [order_id]
+```
+
 Pass `approval` to have the person allow each call before it runs, or use `AgentTool.typed` to take the arguments as a `@Serializable` class. See [Client-side tools](https://getstream.io/agents/docs/tool-calling-and-dispatch/?client=kotlin#client-side-tools).
 
 ## What else is in the box

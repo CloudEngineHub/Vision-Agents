@@ -3375,8 +3375,12 @@ module GetStream
           properties: %w[approved_at custom display_title duration_ms error progress rejected_at started_at status tool tool_call_id turn_id type].freeze,
           required: %w[type tool_call_id tool turn_id status started_at duration_ms].freeze, open: false
         }.freeze,
+        "ToolDefinition" => {
+          properties: %w[approval description display_title name parameters].freeze,
+          required: %w[name description].freeze, open: false
+        }.freeze,
         "ToolGroup" => {
-          properties: %w[loading name output_retention tools].freeze,
+          properties: %w[definitions loading name output_retention tools].freeze,
           required: %w[name tools].freeze, open: false
         }.freeze,
         "ToolResultCommand" => {

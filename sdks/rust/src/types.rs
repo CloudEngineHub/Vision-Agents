@@ -14858,9 +14858,29 @@ impl ::std::convert::TryFrom<::std::string::String> for ToolCallStatus {
         value.parse()
     }
 }
+///The description, arguments and approval of one function in a tool group.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
+pub struct ToolDefinition {
+    ///The question a person answers before a call of the function runs. If you do not send it, the definition has no approval question.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval: ::std::option::Option<SessionToolApproval>,
+    ///A text that says what the function does.
+    pub description: ::std::string::String,
+    ///A short title for a call of the function, such as "Checking your location". If you do not send it, the function has no title.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub display_title: ::std::option::Option<::std::string::String>,
+    ///The name of the function, as the group's tools names it.
+    pub name: ::std::string::String,
+    ///A JSON Schema object that describes the arguments of the function, at most 64 KiB as JSON and 32 levels deep. Leave it out for a function that takes no arguments.
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub parameters: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
 ///A named set of functions an SDK provides that the agent may offer, how they are loaded and how long what they were given and gave back is kept. A function an SDK registers, declares on a session or hosts in a worker is offered only when a group names it.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
 pub struct ToolGroup {
+    ///The definitions of the functions in tools, at most one for each name. If you do not send it, the group has no definitions.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub definitions: ::std::option::Option<::std::vec::Vec<ToolDefinition>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub loading: ::std::option::Option<ToolLoading>,
     ///What the group is called, unique within the config.

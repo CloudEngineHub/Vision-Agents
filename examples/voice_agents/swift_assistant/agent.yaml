@@ -12,10 +12,123 @@ greeting:
 # The apps' own tools: the iOS, Android, Flutter, React and React Native assistants declare them
 # on their sessions, and the trip card adds reserve_table while a table is free. The router
 # offers a session only the tools a group here names, and refuses one that declares any other.
+# Each definition holds the tool's description, its arguments, and the question the person
+# answers before a call runs. Keep them the same as the apps' own.
 tools:
   - name: device
     loading: full
     tools: [get_local_context, get_location, list_events, add_reminder, send_email, reserve_table]
+    definitions:
+      - name: get_local_context
+        description: >-
+          The person's current date, local time, timezone and language. Call it before
+          answering anything that depends on today or the time.
+        parameters: {type: object, properties: {}, required: []}
+
+      - name: get_location
+        description: >-
+          Where the person is: their street, neighbourhood and city. Only call it when the
+          answer depends on where they are, such as the weather or places nearby.
+        display_title: Checking where you are
+        parameters:
+          type: object
+          properties:
+            reason:
+              type: string
+              description: why you need it, in a few words they would recognise
+          required: [reason]
+        approval:
+          title: Share your location?
+          message: Juno gets your street and city, once.
+          reason_argument: reason
+          allow_title: Share
+          decline_title: Not now
+
+      - name: list_events
+        description: The events on the person's calendar for one day.
+        display_title: Checking your calendar
+        parameters:
+          type: object
+          properties:
+            day:
+              type: string
+              description: the day as YYYY-MM-DD, in their timezone
+          required: [day]
+
+      - name: add_reminder
+        description: Adds a reminder to the person's Reminders, with an alert when it is due.
+        display_title: Adding a reminder
+        parameters:
+          type: object
+          properties:
+            title:
+              type: string
+              description: what to remind them of, such as Call mum
+            due:
+              type: string
+              description: >-
+                when, as an ISO 8601 date and time with their UTC offset, such as
+                2026-10-16T18:00:00+02:00. Leave it out for no due time.
+            summary:
+              type: string
+              description: the reminder and its time as they would read it, such as Call mum, today at 6pm
+          required: [title, summary]
+        approval:
+          title: Add this reminder?
+          message: It goes in your Reminders, with an alert when it is due.
+          reason_argument: summary
+          allow_title: Add reminder
+          decline_title: Not now
+
+      - name: send_email
+        description: >-
+          Sends an email from the person's Gmail. Only call it once they have asked for it
+          to be sent, after you have shown them the subject and the body.
+        display_title: Sending your email
+        parameters:
+          type: object
+          properties:
+            to:
+              type: string
+              description: "who it is to: one or more email addresses, separated by commas"
+            subject:
+              type: string
+              description: the subject line
+            body:
+              type: string
+              description: the email itself, in plain text
+          required: [to, subject, body]
+        approval:
+          title: Send this email?
+          message: Juno sends it from your Gmail, as you.
+          reason_argument: to
+          allow_title: Send
+          decline_title: Not now
+
+      - name: reserve_table
+        description: >-
+          Reserves a table from the seat selector on the person's screen. Call it when they
+          chose a table, such as by tapping one, with that table's id.
+        display_title: Reserving your table
+        parameters:
+          type: object
+          properties:
+            table_id:
+              type: string
+              description: the id of the table, as the seat selector shows it, such as T4
+            when:
+              type: string
+              description: the day and time of the booking as they would read it, such as tomorrow at 8pm
+            summary:
+              type: string
+              description: the table, the party and the time as they would read it, such as Terrace, for 4, tomorrow at 8pm
+          required: [table_id, when, summary]
+        approval:
+          title: Reserve this table?
+          message: Juno books it under your name.
+          reason_argument: summary
+          allow_title: Reserve
+          decline_title: Not now
 # Each person's own Gmail and Linear. The first time the agent reaches for one the person has
 # not connected, its call waits on a sign-in shown on its step in the chat, and carries on once
 # they have. Google's MCP server reads, searches and drafts; sending is send_email, a tool on

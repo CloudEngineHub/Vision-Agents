@@ -17555,11 +17555,65 @@ namespace GetStream.VisionAgents.Models
     }
 
     /// <summary>
+    /// The description, arguments and approval of one function in a tool group.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.7.1.0 (NJsonSchema v11.6.1.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ToolDefinition
+    {
+
+        /// <summary>
+        /// The question a person answers before a call of the function runs. If you do not send it, the definition has no approval question.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("approval")]
+        public SessionToolApproval? Approval { get; set; } = default!;
+
+        /// <summary>
+        /// A text that says what the function does.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("description")]
+        public string Description { get; set; } = default!;
+
+        /// <summary>
+        /// A short title for a call of the function, such as "Checking your location". If you do not send it, the function has no title.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("display_title")]
+        public string? DisplayTitle { get; set; } = default!;
+
+        /// <summary>
+        /// The name of the function, as the group's tools names it.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string Name { get; set; } = default!;
+
+        /// <summary>
+        /// A JSON Schema object that describes the arguments of the function, at most 64 KiB as JSON and 32 levels deep. Leave it out for a function that takes no arguments.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("parameters")]
+        public System.Collections.Generic.Dictionary<string, object>? Parameters { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
     /// A named set of functions an SDK provides that the agent may offer, how they are loaded and how long what they were given and gave back is kept. A function an SDK registers, declares on a session or hosts in a worker is offered only when a group names it.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.7.1.0 (NJsonSchema v11.6.1.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class ToolGroup
     {
+
+        /// <summary>
+        /// The definitions of the functions in tools, at most one for each name. If you do not send it, the group has no definitions.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("definitions")]
+        public System.Collections.Generic.List<ToolDefinition>? Definitions { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("loading")]
         public string? Loading { get; set; } = default!;

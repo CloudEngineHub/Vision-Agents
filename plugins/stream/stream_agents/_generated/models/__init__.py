@@ -638,6 +638,8 @@ from .tool_call_frame_type import ToolCallFrameType
 from .tool_call_state import ToolCallState
 from .tool_call_state_custom import ToolCallStateCustom
 from .tool_call_status import ToolCallStatus
+from .tool_definition import ToolDefinition
+from .tool_definition_parameters import ToolDefinitionParameters
 from .tool_group import ToolGroup
 from .tool_loading import ToolLoading
 from .tool_result_command import ToolResultCommand
@@ -1341,6 +1343,8 @@ __all__ = (
     "ToolCallState",
     "ToolCallStateCustom",
     "ToolCallStatus",
+    "ToolDefinition",
+    "ToolDefinitionParameters",
     "ToolGroup",
     "ToolLoading",
     "ToolResultCommand",

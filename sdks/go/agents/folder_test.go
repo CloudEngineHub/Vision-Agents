@@ -434,6 +434,52 @@ func TestAToolGroupThatSaysTooLittleOrTooMuchIsRefused(t *testing.T) {
 	}
 }
 
+func TestAnUnknownKeyIsRefusedWithTheLineAndTheKeysTheEntryTakes(t *testing.T) {
+	definition := "tools:\n  - name: device\n    tools: [get_location]\n    definitions:\n"
+	for declared, says := range map[string]string{
+		"tools:\n  - name: booking\n    progressive: true\n    tools: [a]\n": `line 3: "progressive" is not something a tool group says; ` +
+			"name, loading, tools, output_retention, definitions are",
+		"connectors:\n  - name: github\n    plugin: github\n": `line 3: "plugin" is not something a connector says; ` +
+			"name, connector, tools, connection, required, sandbox, require_approval, loading, output_retention, templates are",
+		definition + "      - {name: get_location, summary: Where.}\n": `line 5: "summary" is not something a tool definition says; ` +
+			"name, description, parameters, display_title, approval are",
+		definition + "      - {name: get_location, approval: {button: Yes}}\n": `line 5: "button" is not something an approval says; ` +
+			"title, message, reason_argument, allow_title, decline_title are",
+	} {
+		root := filepath.Join(t.TempDir(), "concierge")
+		write(t, root, "agent.yaml", declared)
+
+		_, err := Load(root)
+
+		if err == nil || !strings.HasSuffix(err.Error(), says) {
+			t.Errorf("%q: %v, not ...%s", declared, err, says)
+		}
+	}
+}
+
+func TestAToolDefinitionThatSaysTooLittleOrTooMuchIsRefused(t *testing.T) {
+	group := "tools:\n  - name: device\n    tools: [get_location]\n    definitions:\n"
+	for declared, says := range map[string]string{
+		group + "      - {description: Where the person is.}\n":                                "line 5: a tool definition needs a name",
+		group + "      - {name: \"\", description: Where the person is.}\n":                    "line 5: a tool definition needs a name",
+		group + "      - {name: get_location, summary: Where.}\n":                              `line 5: "summary" is not something a tool definition says`,
+		group + "      - {name: get_location, parameters: object}\n":                           "line 5: parameters must be a JSON Schema object",
+		group + "      - {name: get_location, approval: Share it}\n":                           "line 5: approval must be a mapping",
+		group + "      - {name: get_location, approval: {title: Share it, button: Yes}}\n":     `"button" is not something an approval says`,
+		group + "      - get_location\n":                                                       "line 5: a tool definition is a mapping",
+		"tools:\n  - name: device\n    tools: [get_location]\n    definitions: get_location\n": "line 4: definitions must be a list",
+	} {
+		root := filepath.Join(t.TempDir(), "concierge")
+		write(t, root, "agent.yaml", declared)
+
+		_, err := Load(root)
+
+		if err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("%q: %v", declared, err)
+		}
+	}
+}
+
 func TestADeclarationKeyNobodyKnowsIsRefused(t *testing.T) {
 	for _, declaration := range []string{
 		"name: jean\nlmm: openai/gpt-5.6\n",

@@ -112,6 +112,11 @@ func (DispatchSetting) Schema(registry huma.Registry) *huma.Schema {
 		"customer's own dispatch worker.", string(Enabled), string(Disabled))
 }
 
+// Validate refuses a tool definition that its group cannot hold.
+func (p *AgentConfigPatch) Validate(context.Context) error {
+	return toolDefinitionErrors(p.Tools).Err()
+}
+
 // Resolve refuses retired fields and any patched field that breaks a rule no tag can say.
 func (p *AgentConfigPatch) Resolve(ctx huma.Context, prefix *huma.PathBuffer) []error {
 	found := problems(retiredProblems(prefix, p.Plugins, p.PluginEvents, p.McpServers)...)

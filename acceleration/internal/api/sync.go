@@ -367,7 +367,9 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	// A router older than ui_instructions kept a sync's hash and dropped them, so the same sync
 	// sent again with UI the config lacks is written rather than found unchanged.
 	missingUI := value(body.UiInstructions) != "" && existing.UIInstructions == ""
-	if found && existing.SyncHash == hash && !missingUI {
+	// The same holds for the definitions of a tool group.
+	missingDefinitions := missesDefinitions(body.Tools, existing.ToolGroups)
+	if found && existing.SyncHash == hash && !missingUI && !missingDefinitions {
 		drifted, err := s.driftedSinceSync(ctx, customerID, existing.ID, body)
 		if err != nil {
 			return nil, err
@@ -745,6 +747,26 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 		Unchanged: false, Config: toAgentConfig(config), Warnings: warnings, Changes: changes,
 		KnowledgeFilesToUpload: toUpload,
 	}}, nil
+}
+
+// missesDefinitions reports whether a group sent with definitions is stored without any.
+func missesDefinitions(sent *[]ToolGroup, stored []store.ToolGroup) bool {
+	for _, group := range value(sent) {
+		if len(value(group.Definitions)) == 0 {
+			continue
+		}
+		for _, kept := range stored {
+			if kept.Name == group.Name && len(kept.Definitions) == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Validate refuses a tool definition that its group cannot hold.
+func (r *SyncAgentRequest) Validate(context.Context) error {
+	return toolDefinitionErrors(r.Tools).Err()
 }
 
 // syncComplaint reports what is wrong with the settings a directory declared, if

@@ -293,6 +293,10 @@ func declareSettings(body *acceleration.SyncAgentRequest, settings Settings) {
 			if group.OutputRetention != "" {
 				sent.OutputRetention = &group.OutputRetention
 			}
+			if len(group.Definitions) > 0 {
+				definitions := toolDefinitions(group.Definitions)
+				sent.Definitions = &definitions
+			}
 			groups = append(groups, sent)
 		}
 		body.Tools = &groups
@@ -875,4 +879,37 @@ func channelLine(line *ChannelSettings) *acceleration.ChannelLineRequest {
 		return nil
 	}
 	return &acceleration.ChannelLineRequest{Number: line.Number}
+}
+
+// toolDefinitions turns a group's definitions into the shape the router API takes.
+func toolDefinitions(declared []ToolDefinitionSettings) []acceleration.ToolDefinition {
+	sent := make([]acceleration.ToolDefinition, 0, len(declared))
+	for _, definition := range declared {
+		one := acceleration.ToolDefinition{Name: definition.Name, Description: definition.Description}
+		if definition.Parameters != nil {
+			one.Parameters = &definition.Parameters
+		}
+		if definition.DisplayTitle != "" {
+			one.DisplayTitle = &definition.DisplayTitle
+		}
+		if approval := definition.Approval; approval != nil {
+			one.Approval = &acceleration.SessionToolApproval{
+				Title:          approval.Title,
+				Message:        nonEmpty(approval.Message),
+				ReasonArgument: nonEmpty(approval.ReasonArgument),
+				AllowTitle:     nonEmpty(approval.AllowTitle),
+				DeclineTitle:   nonEmpty(approval.DeclineTitle),
+			}
+		}
+		sent = append(sent, one)
+	}
+	return sent
+}
+
+// nonEmpty is nil for an empty string, so a field the file leaves out is not sent.
+func nonEmpty(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }

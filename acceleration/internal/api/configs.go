@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/schema"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sensitive"
@@ -90,6 +92,11 @@ func (r *AgentConfigRequest) Resolve(ctx huma.Context, prefix *huma.PathBuffer) 
 		found = append(found, invalid(prefix, "", message, nil))
 	}
 	return found
+}
+
+// Validate refuses a tool definition that its group cannot hold.
+func (r *AgentConfigRequest) Validate(context.Context) error {
+	return toolDefinitionErrors(r.Tools).Err()
 }
 
 // listAgentConfigs returns the calling customer's configs, newest first.
@@ -2190,10 +2197,11 @@ func (ToolLoading) Schema(registry huma.Registry) *huma.Schema {
 
 // ToolGroup is a named set of functions an SDK provides that an agent may offer.
 type ToolGroup struct {
-	Name            string       `json:"name" pattern:"^[a-z][a-z0-9_-]{0,62}$" patternDescription:"a lowercase letter, then up to 62 lowercase letters, digits, - or _" doc:"What the group is called, unique within the config."`
-	Loading         *ToolLoading `json:"loading,omitempty"`
-	Tools           []string     `json:"tools" minItems:"1" maxItems:"128" nullable:"false" doc:"The functions' names, as the SDK registers them. A name sits in one group at most."`
-	OutputRetention *string      `json:"output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long the agent's sessions keep what the group's tools were given and gave back on the turns they record: a tool's arguments, its result and the wording of its error. none records none of it; a duration such as 12h or 30d (at least 1h, at most 3650d) keeps it that long after the call and then takes it out, within minutes. The item stays, with its tool name, its time, its call id and whether it failed. Left out or empty, it is kept as long as the session. The app's and the organization's policies (tool_output_retention) can shorten it and never lengthen it. It applies to tool calls recorded after it is set."`
+	Name            string            `json:"name" pattern:"^[a-z][a-z0-9_-]{0,62}$" patternDescription:"a lowercase letter, then up to 62 lowercase letters, digits, - or _" doc:"What the group is called, unique within the config."`
+	Loading         *ToolLoading      `json:"loading,omitempty"`
+	Tools           []string          `json:"tools" minItems:"1" maxItems:"128" nullable:"false" doc:"The functions' names, as the SDK registers them. A name sits in one group at most."`
+	OutputRetention *string           `json:"output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long the agent's sessions keep what the group's tools were given and gave back on the turns they record: a tool's arguments, its result and the wording of its error. none records none of it; a duration such as 12h or 30d (at least 1h, at most 3650d) keeps it that long after the call and then takes it out, within minutes. The item stays, with its tool name, its time, its call id and whether it failed. Left out or empty, it is kept as long as the session. The app's and the organization's policies (tool_output_retention) can shorten it and never lengthen it. It applies to tool calls recorded after it is set."`
+	Definitions     *[]ToolDefinition `json:"definitions,omitempty" maxItems:"128" doc:"The definitions of the functions in tools, at most one for each name. If you do not send it, the group has no definitions."`
 }
 
 func (*ToolGroup) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -2201,6 +2209,83 @@ func (*ToolGroup) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Sc
 		"loaded and how long what they were given and gave back is kept. A function an SDK registers, " +
 		"declares on a session or hosts in a worker is offered only when a group names it."
 	return schema
+}
+
+// ToolDefinition holds the description and arguments of one function of a tool group.
+type ToolDefinition struct {
+	Name         string               `json:"name" doc:"The name of the function, as the group's tools names it."`
+	Description  string               `json:"description" validate:"notblank" maxLength:"4096" doc:"A text that says what the function does."`
+	Parameters   *map[string]any      `json:"parameters,omitempty" doc:"A JSON Schema object that describes the arguments of the function, at most 64 KiB as JSON and 32 levels deep. Leave it out for a function that takes no arguments."`
+	DisplayTitle *string              `json:"display_title,omitempty" maxLength:"80" doc:"A short title for a call of the function, such as \"Checking your location\". If you do not send it, the function has no title."`
+	Approval     *SessionToolApproval `json:"approval,omitempty" doc:"The question a person answers before a call of the function runs. If you do not send it, the definition has no approval question."`
+}
+
+func (*ToolDefinition) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "The description, arguments and approval of one function in a tool group."
+	return schema
+}
+
+const (
+	// maxToolParametersBytes and maxToolParametersDepth bound the JSON Schema of one definition.
+	maxToolParametersBytes = 64 << 10
+	maxToolParametersDepth = 32
+)
+
+// toolDefinitionErrors refuses a definition of a function that its group does not name, a second
+// definition of one function, and parameters that are too large or nest too deep.
+func toolDefinitionErrors(groups *[]ToolGroup) field.Errors {
+	var errs field.Errors
+	for i, group := range value(groups) {
+		defined := map[string]bool{}
+		for j, definition := range value(group.Definitions) {
+			at := fmt.Sprintf("tools[%d].definitions[%d]", i, j)
+			named := at + ".name"
+			switch {
+			case !slices.Contains(group.Tools, definition.Name):
+				errs = append(errs, *field.Invalid(named, "must be one of the names in the group's tools", definition.Name))
+			case defined[definition.Name]:
+				errs = append(errs, *field.Invalid(named, "is defined twice in the group: keep one definition", definition.Name))
+			}
+			defined[definition.Name] = true
+			if definition.Parameters != nil {
+				errs = append(errs, parametersErrors(at+".parameters", *definition.Parameters)...)
+			}
+		}
+	}
+	return errs
+}
+
+func parametersErrors(at string, parameters map[string]any) field.Errors {
+	var errs field.Errors
+	// The encoder's default writes <, > and & as six bytes, so a schema would count more than it holds.
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(parameters); err == nil && encoded.Len()-1 > maxToolParametersBytes {
+		errs = append(errs, *field.Invalid(at, fmt.Sprintf("must be at most %d bytes as JSON", maxToolParametersBytes), nil))
+	}
+	if jsonDepth(parameters) > maxToolParametersDepth {
+		errs = append(errs, *field.Invalid(at, fmt.Sprintf("must nest at most %d levels", maxToolParametersDepth), nil))
+	}
+	return errs
+}
+
+// jsonDepth is how many objects and arrays nest in v, the outermost one counting as 1.
+func jsonDepth(v any) int {
+	deepest := 0
+	switch v := v.(type) {
+	case map[string]any:
+		for _, child := range v {
+			deepest = max(deepest, jsonDepth(child))
+		}
+		return deepest + 1
+	case []any:
+		for _, child := range v {
+			deepest = max(deepest, jsonDepth(child))
+		}
+		return deepest + 1
+	}
+	return 0
 }
 
 // toStoreToolGroups turns the groups a caller sent into what a config stores.
@@ -2212,7 +2297,34 @@ func toStoreToolGroups(groups []ToolGroup) []store.ToolGroup {
 			Loading:         string(value(group.Loading)),
 			Tools:           slices.Clone(group.Tools),
 			OutputRetention: options.Retention(value(group.OutputRetention)),
+			Definitions:     toStoreToolDefinitions(value(group.Definitions)),
 		})
+	}
+	return stored
+}
+
+func toStoreToolDefinitions(definitions []ToolDefinition) []store.ToolGroupDefinition {
+	if len(definitions) == 0 {
+		return nil
+	}
+	stored := make([]store.ToolGroupDefinition, 0, len(definitions))
+	for _, definition := range definitions {
+		kept := store.ToolGroupDefinition{
+			Name:         definition.Name,
+			Description:  definition.Description,
+			Parameters:   definition.Parameters,
+			DisplayTitle: value(definition.DisplayTitle),
+		}
+		if approval := definition.Approval; approval != nil {
+			kept.Approval = &store.CallerToolApproval{
+				Title:          approval.Title,
+				Message:        value(approval.Message),
+				ReasonArgument: value(approval.ReasonArgument),
+				AllowTitle:     value(approval.AllowTitle),
+				DeclineTitle:   value(approval.DeclineTitle),
+			}
+		}
+		stored = append(stored, kept)
 	}
 	return stored
 }
@@ -2227,7 +2339,36 @@ func renderedToolGroups(groups []store.ToolGroup) *[]ToolGroup {
 			Loading:         &loading,
 			Tools:           slices.Clone(group.Tools),
 			OutputRetention: optional(string(group.OutputRetention)),
+			Definitions:     renderedToolDefinitions(group.Definitions),
 		})
+	}
+	return &rendered
+}
+
+// renderedToolDefinitions returns nil for a group without definitions, so the response has no
+// definitions key for it.
+func renderedToolDefinitions(definitions []store.ToolGroupDefinition) *[]ToolDefinition {
+	if len(definitions) == 0 {
+		return nil
+	}
+	rendered := make([]ToolDefinition, 0, len(definitions))
+	for _, definition := range definitions {
+		shown := ToolDefinition{
+			Name:         definition.Name,
+			Description:  definition.Description,
+			Parameters:   definition.Parameters,
+			DisplayTitle: optional(definition.DisplayTitle),
+		}
+		if approval := definition.Approval; approval != nil {
+			shown.Approval = &SessionToolApproval{
+				Title:          approval.Title,
+				Message:        optional(approval.Message),
+				ReasonArgument: optional(approval.ReasonArgument),
+				AllowTitle:     optional(approval.AllowTitle),
+				DeclineTitle:   optional(approval.DeclineTitle),
+			}
+		}
+		rendered = append(rendered, shown)
 	}
 	return &rendered
 }

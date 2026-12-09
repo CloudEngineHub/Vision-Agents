@@ -161,6 +161,18 @@ type ToolGroup struct {
 	Tools []string `json:"tools"`
 	// OutputRetention is ConnectorBinding.OutputRetention for the group's functions.
 	OutputRetention options.Retention `json:"output_retention,omitempty"`
+	// Definitions describe some of the functions in Tools, one each.
+	Definitions []ToolGroupDefinition `json:"definitions,omitempty"`
+}
+
+// ToolGroupDefinition holds the description, arguments and title of one function of a tool
+// group, plus the approval a person gives before a call runs.
+type ToolGroupDefinition struct {
+	Name         string              `json:"name"`
+	Description  string              `json:"description"`
+	Parameters   *map[string]any     `json:"parameters,omitempty"`
+	DisplayTitle string              `json:"display_title,omitempty"`
+	Approval     *CallerToolApproval `json:"approval,omitempty"`
 }
 
 // RequiresApproval reports whether the binding's require_approval names tool, by its name at

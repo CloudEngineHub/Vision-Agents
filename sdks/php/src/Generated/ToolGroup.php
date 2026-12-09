@@ -24,6 +24,9 @@ final readonly class ToolGroup
         public ToolLoading|string|null $loading = null,
         // How long the agent's sessions keep what the group's tools were given and gave back on the turns they record...
         public ?string $outputRetention = null,
+        // The definitions of the functions in tools, at most one for each name. If you do not send it, the group has...
+        /** @var list<ToolDefinition>|null */
+        public ?array $definitions = null,
     ) {
     }
 
@@ -37,6 +40,7 @@ final readonly class ToolGroup
             tools: Json::strings($data, 'tools'),
             loading: array_key_exists('loading', $data) && $data['loading'] !== null ? Json::enum($data, 'loading', ToolLoading::class) : null,
             outputRetention: array_key_exists('output_retention', $data) && $data['output_retention'] !== null ? Json::string($data, 'output_retention') : null,
+            definitions: array_key_exists('definitions', $data) && $data['definitions'] !== null ? array_map(ToolDefinition::fromArray(...), Json::objects($data, 'definitions')) : null,
         );
     }
 
@@ -55,6 +59,9 @@ final readonly class ToolGroup
         }
         if ($this->outputRetention !== null) {
             $out['output_retention'] = $this->outputRetention;
+        }
+        if ($this->definitions !== null) {
+            $out['definitions'] = array_map(static fn (ToolDefinition $each): array => $each->toArray(), $this->definitions);
         }
         return $out;
     }

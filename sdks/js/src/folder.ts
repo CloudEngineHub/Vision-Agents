@@ -718,12 +718,18 @@ export function parseDeclaration(content: string, where = AGENT_FILE): Declarati
     const key = entry[1] as string;
     const inline = uncomment(entry[2] ?? "").trim();
 
-    // What is indented under a key with nothing after it is its list or its mapping.
+    // Lines indented under a key with nothing after it belong to that key as its list or mapping.
+    // A blank line inside them is kept, since people leave blank lines between the items of a long list.
     const indented: string[] = [];
-    while (index + 1 < lines.length && /^\s+\S/.test(lines[index + 1] as string)) {
-      indented.push(lines[++index] as string);
+    for (let next = index + 1; next < lines.length && /^(\s+\S|\s*$)/.test(lines[next] as string); next++) {
+      if (uncomment(lines[next] as string).trim()) {
+        for (let kept = index + 1; kept <= next; kept++) {
+          indented.push(lines[kept] as string);
+        }
+        index = next;
+      }
     }
-    const nested = indented.map((one) => one.trim());
+    const nested = indented.map((one) => one.trim()).filter((one) => one);
 
     if (SCALARS.has(key)) {
       if (nested.length > 0 || inline.startsWith("[")) {
@@ -833,7 +839,8 @@ function connectors(lines: string[], inline: string, where: string): ConnectorDe
   );
 }
 
-type Written = { inline: string; nested: string[] };
+// lines holds the value's own lines as written, with indent and comments, for the readers of nested blocks.
+type Written = { inline: string; nested: string[]; lines: string[] };
 
 /** A block list whose items are each a scalar alias or a mapping of keys to what they say. */
 function listed(
@@ -845,10 +852,11 @@ function listed(
   const items: { alias?: string; keys: Map<string, Written> }[] = [];
   let itemColumn = -1;
   let keyColumn = -1;
-  let value: { inline: string; nested: string[] } | undefined;
+  let value: Written | undefined;
   for (const line of lines) {
     const trimmed = uncomment(line).trim();
     if (!trimmed || trimmed.startsWith("#")) {
+      value?.lines.push(line);
       continue;
     }
     const column = line.length - line.trimStart().length;
@@ -879,35 +887,28 @@ function listed(
     }
     if (at > keyColumn && value && item.alias === undefined) {
       value.nested.push(body);
+      value.lines.push(line);
       continue;
     }
     const entry = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/.exec(body);
     if (at !== keyColumn || !entry || item.alias !== undefined) {
       throw new ConfigurationError(`${where}: ${JSON.stringify(trimmed)} belongs to no ${noun}`);
     }
-    value = { inline: (entry[2] ?? "").trim(), nested: [] };
+    value = { inline: (entry[2] ?? "").trim(), nested: [], lines: [] };
     item.keys.set(entry[1] as string, value);
   }
   return items;
 }
 
-const TOOL_GROUP_KEYS = ["name", "loading", "tools", "output_retention"];
+const TOOL_GROUP_KEYS = ["name", "loading", "tools", "output_retention", "definitions"];
+const TOOL_DEFINITION_KEYS = ["name", "description", "parameters", "display_title", "approval"];
+const TOOL_APPROVAL_KEYS = ["title", "message", "reason_argument", "allow_title", "decline_title"];
 const TOOL_LOADINGS = ["full", "summary", "deferred"];
 
 /**
- * Reads `tools:`, the groups of functions this process registers that the agent may offer, each
- * with its name, its functions and how they are offered, as the Go SDK reads it:
- *
- * ```yaml
- * tools:
- *   - name: booking
- *     loading: full
- *     tools: [lookup_booking, cancel_booking]
- *   - {name: search, loading: deferred, tools: [find_place], output_retention: 30d}
- * ```
- *
- * Undefined when the key says nothing, which leaves the stored groups; empty for `tools: []`,
- * which removes them. A function no group names is never offered.
+ * Reads `tools:`, the groups of functions this process registers, as the Go SDK reads it. It is
+ * undefined when the key is missing, which keeps the stored groups; `tools: []` removes them.
+ * A function no group names is never offered.
  */
 function toolGroups(lines: string[], inline: string, where: string): Schemas["ToolGroup"][] | undefined {
   // The mapping tools was before groups is refused with where each of its settings went.
@@ -925,7 +926,10 @@ function toolGroups(lines: string[], inline: string, where: string): Schemas["To
     if (!Array.isArray(read)) {
       throw shape();
     }
-    return read.map((item) => toolGroupOf(item, where));
+    const typed = flow(inline, "tools", where, typedScalar);
+    return read.map((item, index) =>
+      toolGroupOf(item, where, definitionsIn(Array.isArray(typed) ? typed[index] : undefined)),
+    );
   }
   const written = lines.map((line) => uncomment(line).trim()).filter((line) => line && !line.startsWith("#"));
   if (written.length === 0) {
@@ -936,10 +940,34 @@ function toolGroups(lines: string[], inline: string, where: string): Schemas["To
   }
   return listed(lines, "tools", "tool group", where).map(({ alias, keys }) => {
     if (alias !== undefined) {
-      return toolGroupOf(alias.startsWith("{") ? flow(alias, "tools", where) : scalar(alias), where);
+      if (!alias.startsWith("{")) {
+        return toolGroupOf(scalar(alias), where);
+      }
+      return toolGroupOf(flow(alias, "tools", where), where, definitionsIn(flow(alias, "tools", where, typedScalar)));
     }
-    return toolGroupOf(new Map([...keys].map(([key, value]) => [key, writtenTree(value, where)])), where);
+    const definitions = keys.get("definitions");
+    const others = new Map(
+      [...keys].filter(([key]) => key !== "definitions").map(([key, value]) => [key, writtenTree(value, where)]),
+    );
+    return toolGroupOf(others, where, definitions && typedTree(definitions, "definitions", where));
   });
+}
+
+/** The definitions of a group written in flow style, read with their scalars typed. */
+function definitionsIn(group: Tree<Leaf> | undefined): Tree<Leaf> | undefined {
+  return group instanceof Map ? group.get("definitions") : undefined;
+}
+
+/** Reads the lines under one item as a tree, with scalars typed as YAML types them. */
+function typedTree({ inline, nested, lines }: Written, key: string, where: string): Tree<Leaf> {
+  const said = uncomment(inline).trim();
+  if (said.startsWith("[") || said.startsWith("{")) {
+    return flow([said, ...nested].join(" "), key, where, typedScalar);
+  }
+  if (said) {
+    return typedScalar(said, key, where);
+  }
+  return nested.length > 0 ? blockTree(lines, key, where) : null;
 }
 
 /** What a key of an item written as a block says, as `flow` would read it written inline. */
@@ -959,17 +987,11 @@ function writtenTree({ inline, nested }: Written, where: string): Tree {
 }
 
 /** One tool group, refused with the reason Go gives when it would have to be guessed at. */
-function toolGroupOf(item: Tree, where: string): Schemas["ToolGroup"] {
+function toolGroupOf(item: Tree, where: string, definitions?: Tree<Leaf>): Schemas["ToolGroup"] {
   if (!(item instanceof Map)) {
     throw new ConfigurationError(`${where}: a tool group is a mapping with a name and its tools`);
   }
-  for (const key of item.keys()) {
-    if (!TOOL_GROUP_KEYS.includes(key)) {
-      throw new ConfigurationError(
-        `${where}: ${JSON.stringify(key)} is not something a tool group says; ${TOOL_GROUP_KEYS.join(", ")} are`,
-      );
-    }
-  }
+  knownKeys(item, TOOL_GROUP_KEYS, "a tool group", where);
   const one = (key: string): string | undefined => {
     const value = item.get(key);
     if (value !== undefined && typeof value !== "string") {
@@ -1000,12 +1022,94 @@ function toolGroupOf(item: Tree, where: string): Schemas["ToolGroup"] {
     );
   }
   const retention = one("output_retention");
+  const defined = toolDefinitions(definitions, where);
   return {
     name,
     ...(loading ? { loading: loading as Schemas["ToolLoading"] } : {}),
     tools,
     ...(retention ? { output_retention: retention } : {}),
+    ...(defined.length > 0 ? { definitions: defined } : {}),
   };
+}
+
+/** Checks a group's definitions with the same rules as the Go reader. */
+function toolDefinitions(declared: Tree<Leaf> | undefined, where: string): Schemas["ToolDefinition"][] {
+  if (declared === undefined || declared === null) {
+    return [];
+  }
+  if (!Array.isArray(declared)) {
+    throw new ConfigurationError(`${where}: definitions must be a list, one mapping for each function`);
+  }
+  return declared.map((item) => {
+    if (!(item instanceof Map)) {
+      throw new ConfigurationError(`${where}: a tool definition is a mapping with a name and a description`);
+    }
+    knownKeys(item, TOOL_DEFINITION_KEYS, "a tool definition", where);
+    const name = text(item.get("name"), "name", where);
+    if (!name) {
+      throw new ConfigurationError(`${where}: a tool definition needs a name`);
+    }
+    const parameters = item.get("parameters");
+    if (parameters !== undefined && parameters !== null && !(parameters instanceof Map)) {
+      throw new ConfigurationError(`${where}: parameters must be a JSON Schema object, such as {type: object}`);
+    }
+    const approval = item.get("approval");
+    if (approval !== undefined && approval !== null && !(approval instanceof Map)) {
+      throw new ConfigurationError(`${where}: approval must be a mapping with a title`);
+    }
+    const title = text(item.get("display_title"), "display_title", where);
+    return {
+      name,
+      description: text(item.get("description"), "description", where) ?? "",
+      ...(parameters instanceof Map ? { parameters: plain(parameters) as Record<string, unknown> } : {}),
+      ...(title !== undefined ? { display_title: title } : {}),
+      ...(approval instanceof Map ? { approval: toolApproval(approval, where) } : {}),
+    };
+  });
+}
+
+function toolApproval(approval: Map<string, Tree<Leaf>>, where: string): Schemas["SessionToolApproval"] {
+  knownKeys(approval, TOOL_APPROVAL_KEYS, "an approval", where);
+  const read: Record<string, string> = {};
+  for (const key of TOOL_APPROVAL_KEYS) {
+    const value = text(approval.get(key), key, where);
+    if (value !== undefined) {
+      read[key] = value;
+    }
+  }
+  return { title: read["title"] ?? "", ...read };
+}
+
+function knownKeys(item: Map<string, unknown>, keys: string[], what: string, where: string): void {
+  for (const key of item.keys()) {
+    if (!keys.includes(key)) {
+      throw new ConfigurationError(
+        `${where}: ${JSON.stringify(key)} is not something ${what} says; ${keys.join(", ")} are`,
+      );
+    }
+  }
+}
+
+/**
+ * Reads a value that should be text. A number or boolean written there is typed first and then printed, so
+ * `1.50` reads as "1.5", `True` as "true" and `1e3` as "1000". The Go reader keeps the text as it was written.
+ */
+function text(value: Tree<Leaf> | undefined, key: string, where: string): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (typeof value === "object") {
+    throw new ConfigurationError(`${where}: ${key} is one value, not a list or a mapping`);
+  }
+  return String(value);
+}
+
+/** A typed tree as JSON: a mapping becomes an object. */
+function plain(tree: Tree<Leaf>): unknown {
+  if (tree instanceof Map) {
+    return Object.fromEntries([...tree].map(([key, value]) => [key, plain(value)]));
+  }
+  return Array.isArray(tree) ? tree.map(plain) : tree;
 }
 
 const CHANNEL_LINES = new Set(["whatsapp", "sms", "imessage"]);
@@ -1057,7 +1161,7 @@ function channels(
     if (column !== keyColumn || !entry) {
       throw new ConfigurationError(`${where}: ${JSON.stringify(trimmed)} belongs to no channel`);
     }
-    value = { inline: (entry[2] ?? "").trim(), nested: [] };
+    value = { inline: (entry[2] ?? "").trim(), nested: [], lines: [] };
     keys.set(entry[1] as string, value);
   }
   if (keyColumn < 0) {
@@ -1176,7 +1280,7 @@ function sandboxOptions(lines: string[], inline: string, where: string): Schemas
     if (column !== keyColumn || !entry) {
       throw new ConfigurationError(`${where}: ${JSON.stringify(trimmed)} belongs to no sandbox_options setting`);
     }
-    value = { inline: (entry[2] ?? "").trim(), nested: [] };
+    value = { inline: (entry[2] ?? "").trim(), nested: [], lines: [] };
     keys.set(entry[1] as string, value);
   }
 
@@ -1222,8 +1326,182 @@ function sandboxOptions(lines: string[], inline: string, where: string): Schemas
   return options;
 }
 
+/** How many lists and mappings may nest in a value read as a tree; a JSON Schema of 32 levels fits in it. */
+const MAX_NESTING = 64;
+
+function tooDeep(where: string, key: string): ConfigurationError {
+  return new ConfigurationError(`${where}: ${key} nests more than ${MAX_NESTING} levels`);
+}
+
 /** A value as agent.yaml writes it: a scalar, undefined for none, a list or a mapping. */
-type Tree = string | undefined | Tree[] | Map<string, Tree>;
+type Tree<L = string | undefined> = L | Tree<L>[] | Map<string, Tree<L>>;
+
+/** A scalar typed as YAML's core schema types it. */
+type Leaf = string | number | boolean | null;
+
+const YAML_ESCAPES: Record<string, string> = {
+  "0": "\0", a: "\x07", b: "\b", t: "\t", "\t": "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b",
+  " ": " ", '"': '"', "/": "/", "\\": "\\", N: "\u0085", _: "\u00a0", L: "\u2028", P: "\u2029",
+};
+const YAML_HEX_ESCAPES: Record<string, number> = { x: 2, u: 4, U: 8 };
+
+/** The text of a quoted scalar: `''` in single quotes and a backslash escape in double quotes are one character. */
+function unquote(word: string, key: string, where: string): string {
+  const body = word.slice(1, -1);
+  if (word.startsWith("'")) {
+    return body.replaceAll("''", "'");
+  }
+  let text = "";
+  for (let at = 0; at < body.length; at++) {
+    const char = body.charAt(at);
+    if (char !== "\\") {
+      text += char;
+      continue;
+    }
+    const escape = body.charAt(++at);
+    const digits = YAML_HEX_ESCAPES[escape];
+    if (digits !== undefined) {
+      const code = body.slice(at + 1, at + 1 + digits);
+      if (!new RegExp(`^[0-9a-fA-F]{${digits}}$`).test(code) || parseInt(code, 16) > 0x10ffff) {
+        throw new ConfigurationError(
+          `${where}: ${key}: ${word} has \\${escape}${code}, which is not a code point: \\x takes 2 hex digits, \\u 4 and \\U 8, up to 10FFFF`,
+        );
+      }
+      text += String.fromCodePoint(parseInt(code, 16));
+      at += digits;
+    } else if (escape in YAML_ESCAPES) {
+      text += YAML_ESCAPES[escape];
+    } else {
+      throw new ConfigurationError(
+        `${where}: ${key}: ${word} has \\${escape}, which YAML does not take in double quotes: write \\\\${escape} or use single quotes`,
+      );
+    }
+  }
+  return text;
+}
+
+/** A scalar as YAML types it: a quoted one is text, and an unquoted one may be null, a boolean or a number. */
+function typedScalar(word: string, key: string, where: string): Leaf {
+  if (/^(["']).*\1$/.test(word)) {
+    return unquote(word, key, where);
+  }
+  if (/^(|~|null|Null|NULL)$/.test(word)) {
+    return null;
+  }
+  if (/^(true|True|TRUE|false|False|FALSE)$/.test(word)) {
+    return word.toLowerCase() === "true";
+  }
+  if (/^[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$/.test(word)) {
+    return Number(word);
+  }
+  return word;
+}
+
+/** Reads indented YAML into a tree. Scalars are typed as YAML types them. */
+function blockTree(lines: string[], key: string, where: string): Tree<Leaf> {
+  const rows = [...lines];
+  let at = 0;
+  const unreadable = (line: string): ConfigurationError =>
+    new ConfigurationError(`${where}: ${key}: ${JSON.stringify(line.trim())} cannot be read`);
+  const indent = (line: string): number => line.length - line.trimStart().length;
+  const blank = (line: string): boolean => !uncomment(line).trim();
+  const dash = (line: string): boolean => /^-(\s|$)/.test(line.trim());
+  const skip = (): void => {
+    while (at < rows.length && blank(rows[at] as string)) {
+      at++;
+    }
+  };
+  // A value written after its key or its dash, with the lines indented under it.
+  const after = (said: string, column: number): Tree<Leaf> => {
+    if (/^[|>][-+]?$/.test(said)) {
+      const body: string[] = [];
+      while (at < rows.length && (!(rows[at] as string).trim() || indent(rows[at] as string) > column)) {
+        body.push(rows[at++] as string);
+      }
+      return block(body, said);
+    }
+    if (said.startsWith("[") || said.startsWith("{")) {
+      const parts = [said];
+      while (at < rows.length && (blank(rows[at] as string) || indent(rows[at] as string) > column)) {
+        parts.push(uncomment(rows[at++] as string).trim());
+      }
+      return flow(parts.join(" "), key, where, typedScalar);
+    }
+    skip();
+    if (at < rows.length && indent(rows[at] as string) > column) {
+      throw unreadable(rows[at] as string);
+    }
+    return typedScalar(said, key, where);
+  };
+  let depth = 0;
+  const node = (): Tree<Leaf> => {
+    if (++depth > MAX_NESTING) {
+      throw tooDeep(where, key);
+    }
+    const read = branch();
+    depth--;
+    return read;
+  };
+  const branch = (): Tree<Leaf> => {
+    skip();
+    const column = indent(rows[at] as string);
+    if (dash(rows[at] as string)) {
+      const items: Tree<Leaf>[] = [];
+      for (skip(); at < rows.length && indent(rows[at] as string) === column && dash(rows[at] as string); skip()) {
+        const line = rows[at] as string;
+        const start = column + 1 + (line.slice(column + 1).length - line.slice(column + 1).trimStart().length);
+        const said = uncomment(line.slice(start)).trim();
+        if (!said) {
+          at++;
+          skip();
+          items.push(at < rows.length && indent(rows[at] as string) > column ? node() : null);
+        } else if (MAPPING_KEY.test(said)) {
+          // The item's first key starts its mapping, at the column it is written at.
+          rows[at] = " ".repeat(start) + line.slice(start);
+          items.push(node());
+        } else {
+          at++;
+          items.push(after(said, column));
+        }
+      }
+      return items;
+    }
+    const mapped = new Map<string, Tree<Leaf>>();
+    for (skip(); at < rows.length && indent(rows[at] as string) >= column; skip()) {
+      const line = rows[at] as string;
+      const entry = MAPPING_KEY.exec(uncomment(line).trim());
+      if (indent(line) > column || !entry) {
+        throw unreadable(line);
+      }
+      const given = entry[1] as string;
+      const name = (/^(["']).*\1$/.test(given) ? unquote(given, key, where) : scalar(given)) ?? "";
+      if (mapped.has(name)) {
+        throw new ConfigurationError(`${where}: ${key}: ${JSON.stringify(name)} is written twice`);
+      }
+      at++;
+      const said = (entry[2] ?? "").trim();
+      if (said) {
+        mapped.set(name, after(said, column));
+        continue;
+      }
+      skip();
+      const next = rows[at];
+      const nested = next !== undefined && (indent(next) > column || (indent(next) === column && dash(next)));
+      mapped.set(name, nested ? node() : null);
+    }
+    return mapped;
+  };
+
+  const read = node();
+  skip();
+  if (at < rows.length) {
+    throw unreadable(rows[at] as string);
+  }
+  return read;
+}
+
+/** MAPPING_KEY matches a key and the rest of its line. A JSON Schema key may be quoted or start with $. */
+const MAPPING_KEY = /^("[^"]*"|'[^']*'|[^\s"'#\[\]{},:][^:]*?):(?:\s+(.*))?$/;
 
 const FLOOR_CONTROL_KEYS = new Set(["model", "max_wait_ms"]);
 
@@ -1317,10 +1595,25 @@ function floorControlBlock(lines: string[], where: string): Map<string, Tree> | 
  * Reads a value written in YAML's flow style, `{from_ms: 0, bar: 0.97}` or `[one, two]`,
  * nested as deep as it goes, or a scalar on its own.
  */
-function flow(text: string, key: string, where: string): Tree {
+function flow<L = string | undefined>(
+  text: string,
+  key: string,
+  where: string,
+  leaf: (word: string, key: string, where: string) => L = scalar as (word: string) => L,
+): Tree<L> {
   let at = 0;
+  let depth = 0;
+  const typed = (leaf as unknown) === typedScalar;
   const unreadable = (): ConfigurationError =>
     new ConfigurationError(`${where}: ${key} cannot be read from ${JSON.stringify(text)}`);
+  // A quote is escaped by an odd number of backslashes before it.
+  const escaped = (quoteAt: number): boolean => {
+    let slashes = 0;
+    while (text.charAt(quoteAt - 1 - slashes) === "\\") {
+      slashes++;
+    }
+    return slashes % 2 === 1;
+  };
   const space = (): void => {
     while (/\s/.test(text.charAt(at))) {
       at++;
@@ -1332,7 +1625,11 @@ function flow(text: string, key: string, where: string): Tree {
     const start = at;
     const quote = text.charAt(at);
     if (quote === '"' || quote === "'") {
-      const close = text.indexOf(quote, at + 1);
+      // Typed values may hold the quote itself, as '' or \" ; the others end at the next quote.
+      let close = text.indexOf(quote, at + 1);
+      while (typed && close >= 0 && (quote === "'" ? text.charAt(close + 1) === "'" : escaped(close))) {
+        close = text.indexOf(quote, close + (quote === "'" ? 2 : 1));
+      }
       if (close < 0) {
         throw unreadable();
       }
@@ -1344,22 +1641,26 @@ function flow(text: string, key: string, where: string): Tree {
     }
     return text.slice(start, at).trim();
   };
-  const value = (ends: string): Tree => {
+  const value = (ends: string): Tree<L> => {
     space();
     const open = text.charAt(at);
     if (open !== "{" && open !== "[") {
-      return scalar(word(ends));
+      return leaf(word(ends), key, where);
     }
     at++;
+    if (++depth > MAX_NESTING) {
+      throw tooDeep(where, key);
+    }
     const close = open === "{" ? "}" : "]";
-    const mapped = new Map<string, Tree>();
-    const items: Tree[] = [];
+    const mapped = new Map<string, Tree<L>>();
+    const items: Tree<L>[] = [];
     space();
     while (text.charAt(at) !== close) {
       if (open === "[") {
         items.push(value(",]"));
       } else {
-        const name = scalar(word(":,}"));
+        const given = word(":,}");
+        const name = typed ? (/^(["']).*\1$/.test(given) ? unquote(given, key, where) : scalar(given)) : scalar(given);
         if (!name || text.charAt(at) !== ":") {
           throw unreadable();
         }
@@ -1375,6 +1676,7 @@ function flow(text: string, key: string, where: string): Tree {
       }
     }
     at++;
+    depth--;
     return open === "{" ? mapped : items;
   };
 
@@ -1407,14 +1709,8 @@ function connectorOf(
   alias: string | undefined,
   where: string,
 ): ConnectorDeclaration {
-  for (const key of keys.keys()) {
-    if (!CONNECTOR_KEYS.has(key)) {
-      throw new ConfigurationError(
-        `${where}: ${JSON.stringify(key)} is not something a connector says; name, connector, tools, connection, required, sandbox and require_approval are`,
-      );
-    }
-  }
-  const one = (key: string): string | undefined => {
+  knownKeys(keys, [...CONNECTOR_KEYS], "a connector", where);
+  const one =(key: string): string | undefined => {
     const written = keys.get(key);
     if (written?.nested.length) {
       throw new ConfigurationError(`${where}: a connector's ${key} is one value, not a list`);

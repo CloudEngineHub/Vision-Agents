@@ -252,6 +252,35 @@ final agents = StreamAgents(
 );
 ```
 
+The agent's `agent.yaml` names each tool in a tool group and defines it with the same description, arguments and approval:
+
+```yaml
+tools:
+  - name: device
+    tools: [lookup_order, inspect_receipt]
+    definitions:
+      - name: lookup_order
+        description: Look up one of the caller's orders by order number.
+        display_title: Checking order status
+        parameters:
+          type: object
+          properties:
+            order_id: {type: string, description: The order number}
+          required: [order_id]
+        approval:
+          title: Look up your order?
+          message: Shares order details from this device with the assistant.
+          allow_title: Allow
+          decline_title: Not now
+      - name: inspect_receipt
+        description: Capture and send a photo of the paper receipt.
+        parameters:
+          type: object
+          properties:
+            order_id: {type: string, description: The order number}
+          required: [order_id]
+```
+
 Inside a tool's `run` callback, check `AgentTool.isCancelled` or pass `AgentTool.cancelled` to an
 abortable HTTP request to stop work early if the user interrupts or the call times out.
 

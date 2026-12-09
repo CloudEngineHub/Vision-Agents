@@ -81,8 +81,13 @@ jobs:
       # `always`: the default, `automatic`, carries on without credentials when uv cannot get a
       # token. Each PyPI project must list this workflow file and the `pypi` environment as a
       # trusted publisher.
+      # Only vision-agents (core) and stream-agents are published: the quickstart needs no
+      # other. The legacy vision-agents-plugins-* have no trusted publisher, and the first of
+      # them refused stopped the upload before any sdist and skipped the install check
+      # (AI-4911, AI-4927). They stay at 0.6.9 on PyPI. `vision_agents-*` does not match
+      # `vision_agents_plugins_*`, whose name has `_` where core's is followed by `-`.
       - name: Publish to PyPI (Trusted Publishing)
-        run: uv publish --trusted-publishing always
+        run: uv publish --trusted-publishing always dist/vision_agents-* dist/stream_agents-*
 
   test-core-index:
     name: Verify PIP install works

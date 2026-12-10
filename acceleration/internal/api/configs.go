@@ -24,6 +24,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sensitive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
@@ -158,7 +159,11 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	if refusal, ok := s.residencyRefusal(request.Body.RoutingPolicy); !ok {
 		return nil, refusal
 	}
-	if message, ok, err := s.unboundConnectors(ctx, customerID, request.Body.Connectors, request.Body.Tools); err != nil {
+	copied, err := s.copiedBindings(ctx, customerID, request.Body.Tags)
+	if err != nil {
+		return nil, err
+	}
+	if message, ok, err := s.unboundConnectors(ctx, customerID, request.Body.Connectors, request.Body.Tools, copied); err != nil {
 		return nil, err
 	} else if !ok {
 		return nil, invalidRequest(message)
@@ -280,7 +285,7 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	if groups == nil {
 		groups = renderedToolGroups(existing.ToolGroups)
 	}
-	if message, ok, err := s.unboundConnectors(ctx, customerID, request.Body.Connectors, groups); err != nil {
+	if message, ok, err := s.unboundConnectors(ctx, customerID, request.Body.Connectors, groups, existing.Connectors); err != nil {
 		return nil, err
 	} else if !ok {
 		return nil, invalidRequest(message)
@@ -1042,14 +1047,16 @@ func notAConnector(name string, groups *[]ToolGroup) string {
 // fails when its connector is not one the app can see (built-in, or the app's own), or when it
 // is fixed to anything but a live connection the app owns. A user's connection is theirs to use
 // in their own sessions, and a fixed binding would hand it to every session the config runs.
-// The error is a store failure, or noWABA, which callers return as it is. groups are the
-// config's tool groups, which say when a binding names one of their functions instead.
+// A user connection to a channel is refused too, unless stored is already holding it, so an
+// unrelated save of a config stored before the rule is kept (a sync warns: bindingWarnings).
+// The error is a store failure, noWABA or userChannel, which callers return as it is. groups
+// are the config's tool groups, which say when a binding names one of their functions instead.
 func (s *Server) unboundConnectors(ctx context.Context, customerID string, bindings *[]AgentConnectorBinding,
-	groups *[]ToolGroup) (string, bool, error) {
+	groups *[]ToolGroup, stored []store.ConnectorBinding) (string, bool, error) {
 	if bindings == nil {
 		return "", true, nil
 	}
-	for _, binding := range *bindings {
+	for index, binding := range *bindings {
 		definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, binding.ConnectorId)
 		if errors.Is(err, store.ErrNoConnectorDefinition) {
 			return fmt.Sprintf("the connector %q of the connector binding %q does not exist: %s",
@@ -1062,6 +1069,9 @@ func (s *Server) unboundConnectors(ctx context.Context, customerID string, bindi
 			return message, false, nil
 		}
 		if binding.Connection.Type != AgentConnectorSelectionTypeFixed {
+			if definition.Manifest.IsChannel() && !holdsUserChannel(stored, binding) {
+				return "", false, userChannel(index, binding.Name, binding.ConnectorId)
+			}
 			continue
 		}
 		id := value(binding.Connection.ConnectionId)
@@ -1090,6 +1100,92 @@ func (s *Server) unboundConnectors(ctx context.Context, customerID string, bindi
 		}
 	}
 	return "", true, nil
+}
+
+// copiedBindings are the bindings of the config that a test copy names in its draft_of tag, so
+// that the copy of an agent stored before unboundConnectors refused a user connection to a
+// channel can still be made and tested. They are none when the tag names no config of the app.
+func (s *Server) copiedBindings(ctx context.Context, customerID string, tags *map[string]string) ([]store.ConnectorBinding, error) {
+	source := value(tags)[store.DraftOfTag]
+	if source == "" {
+		return nil, nil
+	}
+	config, err := s.store.AgentConfigs.Get(ctx, customerID, source)
+	if errors.Is(err, store.ErrNoAgentConfig) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return config.Connectors, nil
+}
+
+// userChannel refuses a user connection to a channel. A channel answers messages on one
+// account of the app, so no message reaches a binding that waits for each user's own.
+func userChannel(index int, binding, connector string) APIError {
+	return APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed, Message: fmt.Sprintf(
+		"the connector binding %q is a user connection to the channel %q: "+
+			"set connection.type to fixed and connection.connection_id to an app connection",
+		quote.Value(binding), quote.Value(connector))}.
+		WithExceptionFields(map[string]string{
+			fmt.Sprintf("connectors.%d.connection.type", index): "a channel takes an app connection",
+		})
+}
+
+// holdsUserChannel is whether stored already has binding as a user connection, under the same
+// name and connector.
+func holdsUserChannel(stored []store.ConnectorBinding, binding AgentConnectorBinding) bool {
+	return slices.ContainsFunc(stored, func(held store.ConnectorBinding) bool {
+		return held.Name == binding.Name && held.ConnectorID == binding.ConnectorId &&
+			held.Connection.Type != string(AgentConnectorSelectionTypeFixed)
+	})
+}
+
+// bindingWarnings are what a sync says about the user connections of bindings that no session
+// can use: one to a channel, stored before unboundConnectors refused it, and one whose users sign
+// in with the app's own OAuth client when the app has not set one (usesOwnClient). err is a
+// store failure.
+func (s *Server) bindingWarnings(ctx context.Context, customerID string, bindings []store.ConnectorBinding) ([]string, error) {
+	var warnings []string
+	for _, binding := range bindings {
+		if binding.Connection.Type == string(AgentConnectorSelectionTypeFixed) {
+			continue
+		}
+		definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, binding.ConnectorID)
+		if errors.Is(err, store.ErrNoConnectorDefinition) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if definition.Manifest.IsChannel() {
+			warnings = append(warnings, userChannel(0, binding.Name, binding.ConnectorID).Message)
+			continue
+		}
+		if !usesOwnClient(definition.Manifest) {
+			continue
+		}
+		if _, err := s.store.ConnectorOAuthClients.Get(ctx, customerID, binding.ConnectorID); err == nil {
+			continue
+		} else if !errors.Is(err, store.ErrNoConnectorOAuthClient) {
+			return nil, err
+		}
+		warnings = append(warnings, fmt.Sprintf("the connector binding %q is a user connection to %q, whose users "+
+			"sign in with the app's own OAuth client, and the app has none: set it with PUT /v1/agents/connectors/%s/oauth-client",
+			quote.Value(binding.Name), quote.Value(definition.Name), definition.ID))
+	}
+	return warnings, nil
+}
+
+// usesOwnClient is whether each user signs in to the connector only with the app's own OAuth
+// client: the consent is oauth2_code and every registration is the app's (customer, managed).
+// With operator, dcr or cimd listed, a user may sign in without one.
+func usesOwnClient(manifest core.Manifest) bool {
+	registrations := manifest.Client.Registration
+	return slices.Contains(manifest.Schemes, oauth2code.Name) && slices.Contains(registrations, core.ClientCustomer) &&
+		!slices.ContainsFunc(registrations, func(method core.ClientRegistrationMethod) bool {
+			return method != core.ClientCustomer && method != core.ClientManaged
+		})
 }
 
 // noWABA refuses templates on a binding whose connection has no waba_id. The binding is an
@@ -2797,7 +2893,7 @@ func (AgentConnectorSelectionType) Schema(registry huma.Registry) *huma.Schema {
 		"The end user selects the connection when the session starts. If the user selects none, the session uses the only "+
 		"connection of the user to the connector. A session that the router opens for an MCP event has "+
 		"no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that "+
-		"the number is linked to.",
+		"the number is linked to. A new or changed binding to a connector with channel true must be fixed.",
 		string(AgentConnectorSelectionTypeFixed), string(AgentConnectorSelectionTypeSession))
 }
 

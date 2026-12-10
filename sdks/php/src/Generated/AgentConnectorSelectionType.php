@@ -12,7 +12,8 @@ namespace GetStream\VisionAgents\Generated;
  * user selects the connection when the session starts. If the user selects none, the session
  * uses the only connection of the user to the connector. A session that the router opens for
  * an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender
- * (phone:+E164) or the user that the number is linked to.
+ * (phone:+E164) or the user that the number is linked to. A new or changed binding to a
+ * connector with channel true must be fixed.
  */
 enum AgentConnectorSelectionType: string
 {

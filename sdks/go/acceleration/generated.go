@@ -4479,11 +4479,11 @@ type AgentConnectorSelection struct {
 	// ConnectionId The ID of the connection. If type is fixed, you must set it. If type is session, you must not set it.
 	ConnectionId *string `json:"connection_id,omitempty"`
 
-	// Type With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to.
+	// Type With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to. A new or changed binding to a connector with channel true must be fixed.
 	Type AgentConnectorSelectionType `json:"type"`
 }
 
-// AgentConnectorSelectionType With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to.
+// AgentConnectorSelectionType With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to. A new or changed binding to a connector with channel true must be fixed.
 type AgentConnectorSelectionType string
 
 // AgentDispatch The work of the agent that your own dispatch worker does. The worker connects to /v1/dispatch. Each setting is disabled by default. patchAgentConfig changes only the settings that you set.
@@ -11194,7 +11194,7 @@ type SyncAgentResult struct {
 	// Unchanged If true, the sync wrote nothing.
 	Unchanged bool `json:"unchanged"`
 
-	// Warnings Problems with the stored settings, for example a channel line that the app did not connect.
+	// Warnings Problems with the stored settings. Each sync lists each session connector binding that no user can use and each declared knowledge file that the router could not read. A sync that writes also lists other problems, for example a channel line that the app did not connect.
 	Warnings *[]string `json:"warnings,omitempty"`
 }
 

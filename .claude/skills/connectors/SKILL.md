@@ -279,6 +279,11 @@ The Python, JavaScript, Ruby, Rust, .NET and PHP SDKs read the block too, and re
 when a `connection:` names no app connection. In every SDK, `connection: user`, or no
 `connection`, is a session binding (a user connection, each user signs in); Go and Python warn
 about a missing key when they sync. An app connection labelled `user` is named by its id.
+Every config write (create, update, patch, sync) refuses a new or changed session binding to a
+channel (`whatsapp`, `telnyx`, `linq`, `slack_bot`: `channel` is true) with a 400
+`validation_failed`; one the config already stores is kept, and a sync warns about it. A sync also
+warns about a session binding whose users sign in only with the app's own OAuth client when the app
+has none (`unboundConnectors`, `bindingWarnings` in `internal/api/configs.go`).
 
 ### Sandbox access
 

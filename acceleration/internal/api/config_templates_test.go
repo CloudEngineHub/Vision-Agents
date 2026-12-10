@@ -369,7 +369,7 @@ func (s *ConfigsSuite) TestOneConnectionBoundTwiceWithTemplatesOnOneBindingIsKep
 func (s *ConfigsSuite) TestAnEmptyTemplatesListIsStoredAsNone() {
 	slack := sessionSlack("inbox")
 	slack["templates"] = []map[string]any{}
-	whatsapp := sessionWhatsApp()
+	whatsapp := fixedWhatsApp(s.appWhatsApp("1234567890"))
 	whatsapp["templates"] = []map[string]any{}
 
 	created := s.createConfig(map[string]any{"name": "support", "connectors": []map[string]any{slack, whatsapp}})
@@ -382,15 +382,16 @@ func (s *ConfigsSuite) TestAnEmptyTemplatesListIsStoredAsNone() {
 // TestABindingWithoutTemplatesIsReadAndStoredWithoutThem is the control: the GET body and the row
 // of bindings without templates are the ones bf1565e25 gave, before templates existed.
 func (s *ConfigsSuite) TestABindingWithoutTemplatesIsReadAndStoredWithoutThem() {
-	created := s.createConfig(map[string]any{"name": "support", "connectors": []map[string]any{sessionSlack("inbox"), sessionWhatsApp()}})
+	line := s.appWhatsApp("1234567890")
+	created := s.createConfig(map[string]any{"name": "support", "connectors": []map[string]any{sessionSlack("inbox"), fixedWhatsApp(line)}})
 
 	read, stored := s.readConnectors(created.Id)
 	s.JSONEq(`[{"name":"inbox","connector_id":"slack","connection":{"type":"session"},"tools":[{"name":"search",`+
 		`"schema_digest":"`+toolDigest+`"}],"required":false},{"name":"whatsapp","connector_id":"whatsapp",`+
-		`"connection":{"type":"session"},"tools":[],"required":false}]`, string(read))
+		`"connection":{"type":"fixed","connection_id":"`+line+`"},"tools":[],"required":false}]`, string(read))
 	s.Equal(`[{"name": "inbox", "tools": [{"name": "search", "schema_digest": "`+toolDigest+`"}], "required": false, `+
 		`"connection": {"type": "session"}, "connector_id": "slack"}, {"name": "whatsapp", "tools": [], "required": false, `+
-		`"connection": {"type": "session"}, "connector_id": "whatsapp"}]`, stored)
+		`"connection": {"type": "fixed", "connection_id": "`+line+`"}, "connector_id": "whatsapp"}]`, stored)
 }
 
 // refusedEverywhere checks that a create, an update and a patch each refuse binding with 400

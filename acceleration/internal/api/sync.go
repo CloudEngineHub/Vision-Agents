@@ -210,7 +210,7 @@ func (*SimulationDeclaration) TransformSchema(_ huma.Registry, schema *huma.Sche
 type SyncAgentResult struct {
 	Unchanged bool         `json:"unchanged" doc:"If true, the sync wrote nothing."`
 	Config    AgentConfig  `json:"config"`
-	Warnings  []string     `json:"warnings,omitempty" doc:"Problems with the stored settings, for example a channel line that the app did not connect."`
+	Warnings  []string     `json:"warnings,omitempty" doc:"Problems with the stored settings. Each sync lists each session connector binding that no user can use and each declared knowledge file that the router could not read. A sync that writes also lists other problems, for example a channel line that the app did not connect."`
 	Changes   []SyncChange `json:"changes" required:"false" nullable:"false" doc:"The parts of the agent that the sync added, changed or removed, sorted by kind and then by name. The first sync adds each part of the directory. It is empty if unchanged is true."`
 	// A pointer, so a sync that declared files is answered with an empty list when the
 	// knowledge base holds them all, and a client can tell that from a router that does not
@@ -385,6 +385,12 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 				unchanged.KnowledgeFilesToUpload = &[]string{}
 				unchanged.Warnings = held.unreadable
 			}
+			// Said on every sync, not only the one that wrote them, until they are fixed.
+			bindings, err := s.bindingWarnings(ctx, customerID, existing.Connectors)
+			if err != nil {
+				return nil, err
+			}
+			unchanged.Warnings = append(unchanged.Warnings, bindings...)
 			return &syncAgentResponse{Body: unchanged}, nil
 		}
 	}
@@ -394,7 +400,7 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	if groups == nil && found {
 		groups = renderedToolGroups(existing.ToolGroups)
 	}
-	if message, ok, err := s.unboundConnectors(ctx, customerID, body.Connectors, groups); err != nil {
+	if message, ok, err := s.unboundConnectors(ctx, customerID, body.Connectors, groups, existing.Connectors); err != nil {
 		return nil, err
 	} else if !ok {
 		return nil, invalidRequest(message)
@@ -433,6 +439,11 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	if !ok {
 		return nil, invalidRequest(message)
 	}
+	bindings, err := s.bindingWarnings(ctx, customerID, config.Connectors)
+	if err != nil {
+		return nil, err
+	}
+	warnings = append(warnings, bindings...)
 	if message, ok := schedulingComplaint(config); !ok {
 		return nil, invalidRequest(message)
 	}

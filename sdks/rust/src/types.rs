@@ -1057,7 +1057,7 @@ pub struct AgentConnectorSelection {
     #[serde(rename = "type")]
     pub type_: AgentConnectorSelectionType,
 }
-///With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to.
+///With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to. A new or changed binding to a connector with channel true must be fixed.
 #[derive(
     ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
@@ -14288,7 +14288,7 @@ pub struct SyncAgentResult {
     pub knowledge_files_to_upload: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     ///If true, the sync wrote nothing.
     pub unchanged: bool,
-    ///Problems with the stored settings, for example a channel line that the app did not connect.
+    ///Problems with the stored settings. Each sync lists each session connector binding that no user can use and each declared knowledge file that the router could not read. A sync that writes also lists other problems, for example a channel line that the app did not connect.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub warnings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }

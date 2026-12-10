@@ -17033,7 +17033,7 @@ namespace GetStream.VisionAgents.Models
         public bool Unchanged { get; set; } = default!;
 
         /// <summary>
-        /// Problems with the stored settings, for example a channel line that the app did not connect.
+        /// Problems with the stored settings. Each sync lists each session connector binding that no user can use and each declared knowledge file that the router could not read. A sync that writes also lists other problems, for example a channel line that the app did not connect.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("warnings")]
         public System.Collections.Generic.List<string>? Warnings { get; set; } = default!;

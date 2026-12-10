@@ -21,7 +21,8 @@ class AgentConnectorSelection:
             all sessions. With session, the router uses a connection of the verified end user of the session. The end user
             selects the connection when the session starts. If the user selects none, the session uses the only connection
             of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp
-            or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to.
+            or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to. A new or
+            changed binding to a connector with channel true must be fixed.
         connection_id (str | Unset): The ID of the connection. If type is fixed, you must set it. If type is session,
             you must not set it.
     """

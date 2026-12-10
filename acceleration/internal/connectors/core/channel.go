@@ -350,6 +350,12 @@ const (
 	SecretProviderApp SecretSource = "provider_app"
 )
 
+// IsChannel is true when the connector answers messages on an account of the app: a
+// WhatsApp line, an SMS number, a Slack bot. A channel block with only signals (slack) is not one.
+func (m Manifest) IsChannel() bool {
+	return m.Channel != nil && !m.Channel.Messages.IsZero()
+}
+
 // ReadsProviderAppEvents is true when the channel reads events from a customer's own provider
 // app. That holds for a channel on the provider app's secret, and for a channel on the
 // operator's secret when a customer may register its own client, since that client's app sends

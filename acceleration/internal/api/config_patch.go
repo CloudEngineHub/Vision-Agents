@@ -194,7 +194,7 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 	if groups == nil {
 		groups = existing.Tools
 	}
-	if message, ok, err := s.unboundConnectors(ctx, customerID, patch.Connectors, groups); err != nil {
+	if message, ok, err := s.unboundConnectors(ctx, customerID, patch.Connectors, groups, original.Connectors); err != nil {
 		return nil, err
 	} else if !ok {
 		return nil, invalidRequest(message)

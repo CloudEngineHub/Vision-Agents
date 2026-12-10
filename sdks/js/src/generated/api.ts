@@ -5128,7 +5128,7 @@ export type components = {
             readonly type: components["schemas"]["AgentConnectorSelectionType"];
         };
         /**
-         * @description With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to.
+         * @description With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to. A new or changed binding to a connector with channel true must be fixed.
          * @enum {string}
          */
         readonly AgentConnectorSelectionType: "fixed" | "session";
@@ -11094,7 +11094,7 @@ export type components = {
             readonly knowledge_files_to_upload?: readonly string[];
             /** @description If true, the sync wrote nothing. */
             readonly unchanged: boolean;
-            /** @description Problems with the stored settings, for example a channel line that the app did not connect. */
+            /** @description Problems with the stored settings. Each sync lists each session connector binding that no user can use and each declared knowledge file that the router could not read. A sync that writes also lists other problems, for example a channel line that the app did not connect. */
             readonly warnings?: readonly string[] | null;
         };
         /** @description A part of an agent that a sync added, changed or removed. */

@@ -999,7 +999,7 @@ func toConnector(definition store.ConnectorDefinition, publicURL string) Connect
 		Category:    definition.Category,
 		Description: definition.Description,
 		Custom:      custom,
-		Channel:     manifest.Channel != nil && !manifest.Channel.Messages.IsZero(),
+		Channel:     manifest.IsChannel(),
 		Schemes:     append([]string{}, manifest.Schemes...),
 		Inputs:      inputs,
 		Scopes:      append([]string{}, manifest.Scopes.List...),

@@ -14,7 +14,7 @@ final readonly class SyncAgentResult
         public AgentConfig $config,
         // If true, the sync wrote nothing.
         public bool $unchanged,
-        // Problems with the stored settings, for example a channel line that the app did not connect.
+        // Problems with the stored settings. Each sync lists each session connector binding that no user can use and...
         /** @var list<string>|null */
         public ?array $warnings = null,
         // The parts of the agent that the sync added, changed or removed, sorted by kind and then by name. The first...

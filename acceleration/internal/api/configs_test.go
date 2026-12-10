@@ -2539,14 +2539,12 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideABindingGrantingNoToolIsAcce
 	s.Contains(failure, `connector binding "code" can send data out`)
 }
 
-// slack_bot.yaml lists no source, so a binding to it offers no tool, whatever it grants.
+// whatsapp.yaml lists no source, so a binding to it offers no tool, whatever it grants.
 func (s *ConfigsSuite) TestASensitiveConnectorBesideAConnectorWithNoSourceIsAccepted() {
 	s.useInternalApp()
-	bot := sessionSlack("bot")
-	bot["connector_id"] = "slack_bot"
 
 	created := s.createConfig(map[string]any{"name": "athena",
-		"connectors": []map[string]any{sessionInternal("customers"), bot}})
+		"connectors": []map[string]any{sessionInternal("customers"), fixedWhatsApp(s.appWhatsApp("1234567890"))}})
 
 	s.Len(value(created.Connectors), 2)
 }

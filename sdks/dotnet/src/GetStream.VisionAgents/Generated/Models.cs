@@ -5436,7 +5436,7 @@ namespace GetStream.VisionAgents.Models
         public bool? OwnerEmail { get; set; } = default!;
 
         /// <summary>
-        /// The customer's own provider app, which signs this channel's events. Put its id and signing secret on the connector's OAuth client as provider_app_id and signing_secret, then point the provider at events_url_prefix followed by the id. Absent when the connector is not a channel, or when its events are signed with the operator's secret, as Slack's are.
+        /// The customer's own provider app, which signs this channel's events. Put its id and signing secret on the connector's OAuth client as provider_app_id and signing_secret, then point the provider at events_url_prefix followed by the id. Absent when the connector is not a channel, or when its events are signed with the operator's secret.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("provider_app")]
         public ConnectorProviderAppFields? ProviderApp { get; set; } = default!;
@@ -6105,7 +6105,7 @@ namespace GetStream.VisionAgents.Models
         public string? ProviderAppId { get; set; } = default!;
 
         /// <summary>
-        /// The secret the provider signs the app's events with, such as a Slack app's signing secret. Needs provider_app_id, and a connector whose events are verified with the app's own secret (channel.verifier.secret provider_app). Sealed at rest and never returned. Putting the client again without it removes it, as it does client_secret.
+        /// The secret the provider signs the app's events with, such as a Slack app's signing secret. Needs provider_app_id. Only a connector that receives events from the app's own provider app takes it, such as slack_bot or slack. Sealed at rest and never returned. Putting the client again without it removes it, as it does client_secret.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("signing_secret")]
         public string? SigningSecret { get; set; } = default!;

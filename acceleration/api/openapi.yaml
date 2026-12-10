@@ -3617,7 +3617,7 @@ components:
           type: boolean
         provider_app:
           $ref: '#/components/schemas/ConnectorProviderAppFields'
-          description: The customer's own provider app, which signs this channel's events. Put its id and signing secret on the connector's OAuth client as provider_app_id and signing_secret, then point the provider at events_url_prefix followed by the id. Absent when the connector is not a channel, or when its events are signed with the operator's secret, as Slack's are.
+          description: The customer's own provider app, which signs this channel's events. Put its id and signing secret on the connector's OAuth client as provider_app_id and signing_secret, then point the provider at events_url_prefix followed by the id. Absent when the connector is not a channel, or when its events are signed with the operator's secret.
           readOnly: true
         rate_limit_per:
           $ref: '#/components/schemas/ConnectorRateLimitScope'
@@ -4072,7 +4072,7 @@ components:
           patternDescription: RFC 3986 section 2.3 unreserved characters, not . or ..
           type: string
         signing_secret:
-          description: The secret the provider signs the app's events with, such as a Slack app's signing secret. Needs provider_app_id, and a connector whose events are verified with the app's own secret (channel.verifier.secret provider_app). Sealed at rest and never returned. Putting the client again without it removes it, as it does client_secret.
+          description: The secret the provider signs the app's events with, such as a Slack app's signing secret. Needs provider_app_id. Only a connector that receives events from the app's own provider app takes it, such as slack_bot or slack. Sealed at rest and never returned. Putting the client again without it removes it, as it does client_secret.
           maxLength: 2048
           pattern: ^[ -~]+$
           patternDescription: printable ASCII
@@ -17679,7 +17679,7 @@ paths:
       summary: Create or update the app the router keeps at the connector's provider
   /v1/agents/connectors/events/{connector_id}:
     post:
-      description: 'Where a provider delivers the events of a built-in connector: Slack''s tokens_revoked and app_uninstalled to the operator''s Slack app''s Request URL, for one. Unauthenticated because the provider is not a customer: each request is checked by the verifier the connector''s manifest names (channel.verifier) against the operator''s secret, and an unsigned or stale one changes nothing. A URL verification is answered with its challenge as text/plain. A signal that a grant ended moves every connection of that account to needs_reauthorization; a message goes to the channel bridge. The body is at most 256 KiB. No SDK wraps it: only a provider calls it.'
+      description: 'Where a provider delivers the events of a built-in connector: Slack''s tokens_revoked and app_uninstalled to the operator''s Slack app''s Request URL, for one. Unauthenticated because the provider is not a customer: each request is checked by the verifier the connector''s manifest names (channel.verifier) against the operator''s secret, and an unsigned or stale one changes nothing. A URL verification is answered with its challenge as text/plain. A signal that a grant ended moves the connections of that account that the operator''s app issued to needs_reauthorization; a message goes to the channel bridge. The body is at most 256 KiB. No SDK wraps it: only a provider calls it.'
       operationId: receiveConnectorEvent
       parameters:
         - description: A built-in connector id such as slack.

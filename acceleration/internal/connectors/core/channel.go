@@ -350,6 +350,32 @@ const (
 	SecretProviderApp SecretSource = "provider_app"
 )
 
+// ReadsProviderAppEvents is true when the channel reads events from a customer's own provider
+// app. That holds for a channel on the provider app's secret, and for a channel on the
+// operator's secret when a customer may register its own client, since that client's app sends
+// events to its own URL.
+func (m Manifest) ReadsProviderAppEvents() bool {
+	return readsProviderAppEvents(m.Channel, m.Client)
+}
+
+// ReadsProviderAppEvents is Manifest.ReadsProviderAppEvents for the manifest it was resolved from.
+func (m ResolvedManifest) ReadsProviderAppEvents() bool {
+	return readsProviderAppEvents(m.Channel, m.Client)
+}
+
+func readsProviderAppEvents(channel *ChannelRule, client ClientPolicy) bool {
+	if channel == nil {
+		return false
+	}
+	switch channel.Verifier.Secret {
+	case SecretProviderApp:
+		return true
+	case SecretOperator:
+		return slices.Contains(client.Registration, ClientCustomer)
+	}
+	return false
+}
+
 // HandshakeKind is the GET handshake a channel's events URL answers.
 type HandshakeKind string
 

@@ -52,8 +52,7 @@ curl -X PUT "$ROUTER/v1/agents/connectors/google_calendar/oauth-client" \
   -d '{"client_id": "...", "client_secret": "..."}'
 ```
 
-The secret is sealed and never returned. A connector whose registration does not list the
-app, such as Slack, refuses this and uses only the operator's client.
+The secret is sealed and never returned. A connector that does not list `customer` in its `client.registration`, such as `linear`, refuses this.
 
 The operator's client is `<ENV>_MCP_CLIENT_ID` and `<ENV>_MCP_CLIENT_SECRET` on the
 router, where `<ENV>` is the connector's client env:
@@ -62,7 +61,7 @@ router, where `<ENV>` is the connector's client env:
 | --- | --- |
 | `github` | `GITHUB_MCP_CLIENT_ID`, `GITHUB_MCP_CLIENT_SECRET` from a GitHub OAuth app |
 | `hubspot` | `HUBSPOT_MCP_CLIENT_ID`, `HUBSPOT_MCP_CLIENT_SECRET` from a HubSpot app |
-| `slack` | `SLACK_MCP_CLIENT_ID`, `SLACK_MCP_CLIENT_SECRET` from a Slack app. Operator only |
+| `slack` | `SLACK_MCP_CLIENT_ID`, `SLACK_MCP_CLIENT_SECRET` from a Slack app. An app may put its own instead |
 | `salesforce` | `SALESFORCE_MCP_CLIENT_ID`, `SALESFORCE_MCP_CLIENT_SECRET` from an External Client App |
 
 The Google connectors (`google_calendar`, `google_drive`, `google_docs`, `gmail`,
@@ -102,8 +101,9 @@ MCP:
    `/v1/agents/connectors/oauth/callback`) and the **user token** scopes the agent will ask for.
    Slack takes only an https redirect URL, so a local router needs an https tunnel as its
    `public_url`.
-2. Slack's connector takes only the operator's client. Set `SLACK_MCP_CLIENT_ID` and
-   `SLACK_MCP_CLIENT_SECRET` on the router and restart it. The app cannot store its own.
+2. Give the router that app. Either put it for your app with `PUT /v1/agents/connectors/slack/oauth-client`
+   (the `connectors` skill lists the fields), or, for every app without its own, set
+   `SLACK_MCP_CLIENT_ID` and `SLACK_MCP_CLIENT_SECRET` on the router and restart it.
 
 The login asks for the scopes listed in `acceleration/internal/connectors/providers/slack.yaml`.
 A binding's `tools` keeps the model from seeing the rest, such as `tools: [slack_search_*,

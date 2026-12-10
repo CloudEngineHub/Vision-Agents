@@ -174,6 +174,26 @@ func (s *ConsentSuite) TestGitHubTakesACustomersClientBeforeTheOperators() {
 	s.Require().NoError(err)
 }
 
+// A customer's own Slack app signs its users in before Stream's app does. The fake knows only
+// the customer's client, so the code exchange shows which client the consent used.
+func (s *ConsentSuite) TestSlackTakesACustomersOwnAppBeforeStreams() {
+	srv := fakeprovider.New(s.T(), fakeprovider.CommaScopes, fakeprovider.SlackUserToken)
+	resolved := s.atFake(srv, s.resolve("slack", nil))
+	scheme := s.scheme(srv, func(_ context.Context, _ core.ConnectionRef, _ core.ResolvedManifest, source core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
+		if source == core.ClientCustomer {
+			return oauth2code.Client{ID: srv.ClientID, Secret: srv.ClientSecret}, true, nil
+		}
+		return oauth2code.Client{ID: "streams-slack-app", Secret: "streams-secret"}, true, nil
+	})
+
+	out := s.begin(scheme, resolved)
+	s.Equal(srv.ClientID, s.query(out.AuthorizeURL).Get("client_id"))
+	stored, account, err := s.complete(srv, scheme, resolved, out)
+	s.Require().NoError(err)
+	s.Equal(http.StatusOK, s.call(srv, s.accessToken(stored)))
+	s.Equal(srv.TeamID+":"+srv.UserID, account.AccountID)
+}
+
 // expires_in decides a GitHub token's expiry. GitHub leaves it out only for a token that does
 // not expire, so the manifest names no fallback lifetime, which oauth2_code would otherwise
 // store on such a token. The fake always sends expires_in, so this is read from the resolved manifest.

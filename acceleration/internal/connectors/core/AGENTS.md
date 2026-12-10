@@ -69,7 +69,7 @@ Check: `go test -run 'TestProtectionsSuite' ./internal/connectors/core` and `go 
 | signal rule | One kind of event that says a grant ended, and where it names the account | `SignalRule`, manifest `channel.signals[]` |
 | subscription | An event type, as the provider names it, that a provider app the router creates (`managed`) asks to be delivered. Not what messages and signals match on: Slack delivers `message.channels` and `message.im` as `event.type` `message` | `ChannelRule.Subscriptions`, manifest `channel.subscriptions[]` |
 | verifier kind | The registered verifier that checks the request, and the parameters it reads | `VerifierRule.Kind`, the key in `Registry.Verifiers` |
-| secret source | Whose secret the verifier checks with: the operator's provider app (one for every customer), or the customer's own | `SecretSource`: `operator`, `provider_app` |
+| secret source | Whose secret the verifier checks with: the operator's provider app (one for every customer), or the customer's own. A channel on `operator` also reads a customer's own app, on that app's own route, when its `client.registration` lists `customer` (the `slack` connector since revision 8 of `slack.yaml`) | `SecretSource`: `operator`, `provider_app`; `Manifest.ReadsProviderAppEvents` |
 | routing key | The path of the provider unit: what picks the connection when one URL serves many customers | `messages.provider_unit_id` → `InboundMessage.ProviderUnitID` |
 | thread key part | One named value the thread key is built from, which a reply names as `{thread.<name>}` | `messages.thread_key[]`, `ChannelMessage.ThreadParts` |
 | reply window | How long after the person's last message free text may be sent, and the body sent after it | `reply.window`, `reply.after_window` |
@@ -110,7 +110,7 @@ Fixtures: `testdata/manifests/slack_bot.yaml`, `linq.yaml`, `telegram.yaml`, `wh
 | Term | What it is | In code | Reader |
 | --- | --- | --- | --- |
 | verified event | Everything one verified request says | `VerifiedEvent` | the events endpoint |
-| signal | What happened to the grants of an account: revoked, uninstalled, rotated | `VerifiedEvent.Signals`, `Signal` | `Resolver.Revoke`, for each connection of the account |
+| signal | What happened to the grants of an account: revoked, uninstalled, rotated | `VerifiedEvent.Signals`, `Signal` | `Resolver.Revoke`, for each connection of the account that the route's Slack app issued |
 | inbound message | One message a person sent on an external thread | `VerifiedEvent.Messages`, `InboundMessage` | the channel bridge |
 | provider unit | The customer's own unit at the provider that received a message: a workspace, a team, a bot, a business phone number | `InboundMessage.ProviderUnitID` | the bridge maps it to a connection |
 | thread key | The id of one external thread within one provider unit, built by the verifier, never parsed | `InboundMessage.ThreadKey` | the bridge maps it to a thread channel |

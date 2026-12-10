@@ -115,7 +115,7 @@ type ConnectorOAuthClientRequest struct {
 	ClientSecret  string                         `json:"client_secret,omitempty" maxLength:"2048" pattern:"^[ -~]+$" patternDescription:"printable ASCII, RFC 6749 Appendix A.2" writeOnly:"true" doc:"Sealed at rest and never returned. Left out for a public client (auth_method none)."`
 	AuthMethod    ConnectorOAuthClientAuthMethod `json:"auth_method,omitempty" doc:"Overrides the connector's own client.auth_method. Left out, the connector's applies, and failing that the consent picks: none without a secret, else client_secret_basic where the provider accepts it."`
 	ProviderAppID string                         `json:"provider_app_id,omitempty" maxLength:"2048" pattern:"^[A-Za-z0-9._~-]+$" patternDescription:"RFC 3986 section 2.3 unreserved characters, not . or .." doc:"The provider's id for the app the client belongs to, such as a Slack app id (A012ABCD0A0). The app's events then reach POST /v1/connectors/events/{id}/{provider_app_id}. An app serves one customer: another customer's record naming it is a 409."`
-	SigningSecret string                         `json:"signing_secret,omitempty" maxLength:"2048" pattern:"^[ -~]+$" patternDescription:"printable ASCII" writeOnly:"true" doc:"The secret the provider signs the app's events with, such as a Slack app's signing secret. Needs provider_app_id, and a connector whose events are verified with the app's own secret (channel.verifier.secret provider_app). Sealed at rest and never returned. Putting the client again without it removes it, as it does client_secret."`
+	SigningSecret string                         `json:"signing_secret,omitempty" maxLength:"2048" pattern:"^[ -~]+$" patternDescription:"printable ASCII" writeOnly:"true" doc:"The secret the provider signs the app's events with, such as a Slack app's signing secret. Needs provider_app_id. Only a connector that receives events from the app's own provider app takes it, such as slack_bot or slack. Sealed at rest and never returned. Putting the client again without it removes it, as it does client_secret."`
 }
 
 func (*ConnectorOAuthClientRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -457,9 +457,10 @@ func checkOAuthClient(manifest core.Manifest, sent ConnectorOAuthClientRequest) 
 	if sent.ProviderAppID == "" {
 		return stack.Wrap(errors.New("signing_secret needs provider_app_id: an app's events are found, and verified, by the app their URL names"))
 	}
-	// Only a channel verified with the app's own secret reads it (receiveProviderAppEvent).
-	if manifest.Channel == nil || manifest.Channel.Verifier.Secret != core.SecretProviderApp {
-		return stack.Wrap(fmt.Errorf("%s does not verify its events with the app's own secret (channel.verifier.secret provider_app), so nothing would read signing_secret: leave it out",
+	// Only a channel that reads a provider app's events takes a signing secret (see
+	// receiveProviderAppEvent).
+	if !manifest.ReadsProviderAppEvents() {
+		return stack.Wrap(fmt.Errorf("%s reads no events from the app's own provider app, so nothing would read signing_secret: leave it out",
 			manifest.ID))
 	}
 	return nil

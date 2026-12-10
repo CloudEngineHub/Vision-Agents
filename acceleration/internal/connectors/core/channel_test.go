@@ -341,6 +341,52 @@ func hubQuery(mode, token, challenge string) url.Values {
 	return url.Values{"hub.mode": {mode}, "hub.verify_token": {token}, "hub.challenge": {challenge}}
 }
 
+func (s *ChannelSuite) TestAChannelVerifiedWithTheProviderAppsSecretReadsItsEvents() {
+	s.True(s.load("slack_bot").ReadsProviderAppEvents())
+}
+
+// The WhatsApp fixture is verified with the operator's secret and lists only the operator's
+// client, so no customer's app has events for it.
+func (s *ChannelSuite) TestAChannelOnTheOperatorsSecretReadsNoProviderAppsEvents() {
+	s.False(s.load("whatsapp").ReadsProviderAppEvents())
+}
+
+func (s *ChannelSuite) TestAChannelOnTheOperatorsSecretReadsAProviderAppsEventsWhenACustomerMayRegisterItsClient() {
+	m := s.load("whatsapp")
+	m.Client.Registration = []ClientRegistrationMethod{ClientOperator, ClientCustomer}
+
+	s.True(m.ReadsProviderAppEvents())
+	s.True(ResolvedManifest{Channel: m.Channel, Client: m.Client}.ReadsProviderAppEvents(), "a resolved manifest reads as the one it came from")
+}
+
+// A managed app needs a channel on the provider app's secret (whyNotManaged in internal/api
+// checks it), so setting managed changes nothing here.
+func (s *ChannelSuite) TestAChannelOnTheOperatorsSecretReadsNoProviderAppsEventsForAManagedClientAlone() {
+	m := s.load("whatsapp")
+	m.Client.Registration = []ClientRegistrationMethod{ClientOperator, ClientManaged}
+
+	s.False(m.ReadsProviderAppEvents())
+}
+
+func (s *ChannelSuite) TestAManifestWithoutAChannelReadsNoProviderAppsEvents() {
+	m := s.load("github")
+	m.Client.Registration = []ClientRegistrationMethod{ClientOperator, ClientCustomer}
+
+	s.Nil(m.Channel)
+	s.False(m.ReadsProviderAppEvents())
+	s.False(ResolvedManifest{Client: m.Client}.ReadsProviderAppEvents())
+}
+
+// A stored revision is read without Validate, so a secret source a later build added reaches
+// this code; it reads no provider app's events.
+func (s *ChannelSuite) TestAnUnknownSecretSourceReadsNoProviderAppsEvents() {
+	m := s.load("whatsapp")
+	m.Channel.Verifier.Secret = "a_later_source"
+	m.Client.Registration = []ClientRegistrationMethod{ClientOperator, ClientCustomer}
+
+	s.False(m.ReadsProviderAppEvents())
+}
+
 // AI-879: the challenge is echoed only for subscribe, the URL's own verify token, and digits.
 func (s *ChannelSuite) TestAHubChallengeIsEchoedOnlyWhenItsQueryAgrees() {
 	block := ChannelRule{Handshake: HandshakeHubChallenge}

@@ -35,7 +35,8 @@ func TestConnectionTokenSuite(t *testing.T) {
 
 func (s *ConnectionTokenSuite) SetupSuite() {
 	s.provider = fakeprovider.New(s.T(), fakeprovider.ClientCredentials)
-	environment := map[string]string{"FAKE_MCP_CLIENT_ID": s.provider.ClientID, "FAKE_MCP_CLIENT_SECRET": s.provider.ClientSecret}
+	environment := map[string]string{"FAKE_MCP_CLIENT_ID": s.provider.ClientID, "FAKE_MCP_CLIENT_SECRET": s.provider.ClientSecret,
+		"SLACK_MCP_CLIENT_ID": "streams-slack-client", "SLACK_MCP_CLIENT_SECRET": "streams-slack-secret"}
 	code, err := oauth2code.New(oauth2code.Config{
 		HTTP: s.provider.Client(),
 		Clients: func(ctx context.Context, ref core.ConnectionRef, m core.ResolvedManifest, registration core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
@@ -49,6 +50,7 @@ func (s *ConnectionTokenSuite) SetupSuite() {
 	}}
 	s.connectorHTTP = s.provider.Client()
 	s.RouterSuite.SetupSuite()
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
 }
 
 func (s *ConnectionTokenSuite) SetupTest() {
@@ -161,6 +163,31 @@ func (s *ConnectionTokenSuite) TestAGrantIssuedToTheOperatorsClientStaysRefusedO
 	status := s.serverClient.do(http.MethodPost, tokenPath(id), nil, nil)
 
 	s.Equal(http.StatusForbidden, status)
+	s.Empty(s.exports(id))
+}
+
+// A slack user token from the app's own Slack app is the app's, as for any connector.
+func (s *ConnectionTokenSuite) TestASlackGrantIssuedToTheAppsOwnSlackAppIsExported() {
+	s.putOwnClient("slack")
+	id := s.connection(appOwned("slack"))
+	s.importGrant(id, "the-access-token", "")
+
+	status, raw := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
+
+	s.Require().Equal(http.StatusOK, status, string(raw))
+	var token ConnectionToken
+	s.Require().NoError(json.Unmarshal(raw, &token))
+	s.Equal("Bearer the-access-token", token.Value)
+}
+
+func (s *ConnectionTokenSuite) TestASlackGrantIssuedToStreamsSlackAppIsRefused() {
+	id := s.connection(appOwned("slack"))
+	s.importGrant(id, "the-access-token", "")
+
+	status, body := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
+
+	s.Equal(http.StatusForbidden, status)
+	s.NotContains(string(body), "the-access-token")
 	s.Empty(s.exports(id))
 }
 

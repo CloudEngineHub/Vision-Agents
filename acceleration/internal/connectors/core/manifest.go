@@ -139,10 +139,20 @@ type Manifest struct {
 //   - channel.reply.flags: a reply reads it from the latest revision (Bridge.send,
 //     internal/channelbridge).
 //
+// A client.registration in other that only adds methods to m's reads the same too, since the
+// client a connection's grant came from is still one other takes. One that drops or replaces
+// a method does not.
+//
 // Any other field counts, the name among them, since a consent shows the pinned name
 // (ConnectorConsents, internal/api/authorizations.go).
 func (m Manifest) ReadsAsConnection(other Manifest) bool {
-	return reflect.DeepEqual(m.connectionReads(), other.connectionReads())
+	pinned, later := m.connectionReads(), other.connectionReads()
+	if !slices.ContainsFunc(pinned.Client.Registration, func(method ClientRegistrationMethod) bool {
+		return !slices.Contains(later.Client.Registration, method)
+	}) {
+		later.Client.Registration = pinned.Client.Registration
+	}
+	return reflect.DeepEqual(pinned, later)
 }
 
 // connectionReads is m without the fields ReadsAsConnection leaves out.

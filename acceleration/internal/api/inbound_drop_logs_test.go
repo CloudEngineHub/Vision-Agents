@@ -119,7 +119,7 @@ func (s *SlackChannelSuite) TestAnEventForAProviderAppOfAConnectorWithoutAChanne
 	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+"github/"+appID, secret, []byte(`{"synthetic":"github"}`), 0)
 
 	s.Equal(http.StatusNotFound, status, "as before")
-	s.Contains(s.since(before), `level=INFO msg="dropped a provider app's event: the connector has no channel verified with the app's own secret" `+
+	s.Contains(s.since(before), `level=INFO msg="dropped a provider app's event: the connector reads no provider app's events" `+
 		"connector=github provider_app="+appID+" app_id="+s.customerID())
 }
 

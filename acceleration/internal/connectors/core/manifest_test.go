@@ -251,6 +251,41 @@ func (s *ManifestSuite) TestARevisionChangingOnlyAnInputsOrTheProviderAppsTextRe
 	s.False(pinned.ReadsAsConnection(later))
 }
 
+// registeredBy is the pinned manifest with client.registration methods, and the same at
+// revision 2 with later.
+func (s *ManifestSuite) registeredBy(methods, later []ClientRegistrationMethod) (Manifest, Manifest) {
+	pinned := s.pinned()
+	pinned.Client.Registration = methods
+	revised := pinned
+	revised.Revision, revised.Client.Registration = 2, later
+	return pinned, revised
+}
+
+// A connection keeps the client its grant came from, so a later revision that only adds a way
+// to register one reads the same, in any order.
+func (s *ManifestSuite) TestARevisionThatOnlyAddsAClientRegistrationReadsAsTheOneBefore() {
+	pinned, later := s.registeredBy([]ClientRegistrationMethod{ClientOperator, ClientDCR},
+		[]ClientRegistrationMethod{ClientCustomer, ClientDCR, ClientOperator})
+
+	s.True(pinned.ReadsAsConnection(later))
+	s.Equal([]ClientRegistrationMethod{ClientCustomer, ClientDCR, ClientOperator}, later.Client.Registration,
+		"the comparison changes neither manifest")
+}
+
+func (s *ManifestSuite) TestARevisionThatDropsAClientRegistrationReadsOtherwise() {
+	pinned, later := s.registeredBy([]ClientRegistrationMethod{ClientOperator, ClientCustomer},
+		[]ClientRegistrationMethod{ClientOperator})
+
+	s.False(pinned.ReadsAsConnection(later))
+}
+
+func (s *ManifestSuite) TestARevisionThatReplacesAClientRegistrationReadsOtherwise() {
+	pinned, later := s.registeredBy([]ClientRegistrationMethod{ClientOperator, ClientDCR},
+		[]ClientRegistrationMethod{ClientOperator, ClientCustomer})
+
+	s.False(pinned.ReadsAsConnection(later))
+}
+
 // readsAsConnectionIgnores is every field ReadsAsConnection leaves out, by name. Any other
 // field of Manifest, Input or SourceRule counts, so one added later counts until it is named here
 // with the check that reads it.

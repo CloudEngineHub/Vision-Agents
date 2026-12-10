@@ -370,13 +370,13 @@ func (s *ConnectorProviderAppsSuite) TestAnAppAlreadyDeletedInSlackIsRemovedHere
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 }
 
-func (s *ConnectorProviderAppsSuite) TestTheSlackToolConnectorListingOnlyTheOperatorRefusesAnAppTheRouterWouldCreate() {
+func (s *ConnectorProviderAppsSuite) TestTheSlackToolConnectorRefusesAnAppTheRouterWouldCreate() {
 	before := len(s.slack.SlackApps())
 
 	status, failure := s.serverClient.failure(http.MethodPut, providerAppPath("slack"), s.withToken("Acme"))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("slack takes no app the router creates: its client.registration is [operator], which does not list managed", failure)
+	s.Equal("slack takes no app the router creates: its client.registration is [operator customer], which does not list managed", failure)
 	s.Equal(before, len(s.slack.SlackApps()), "nothing created at Slack")
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "slack")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)

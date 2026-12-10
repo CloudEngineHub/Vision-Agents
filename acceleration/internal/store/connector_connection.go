@@ -877,7 +877,8 @@ func (r *ConnectorConnections) saveAtRevision(ctx context.Context, conn bun.ICon
 // connector's id is its customer's alone (CustomPrefix), so no other customer's connection
 // can match. The parts are compared one by one as stored (JSONB containment, @>), never by
 // splitting the joined account id, whose parts may themselves hold the ":" it is joined with.
-func (r *ConnectorConnections) SelectByIdentity(ctx context.Context, connectorID string, inputs, metadata map[string]string) ([]core.ConnectionRef, error) {
+// Each connection holds only its customer, its id and the client its grant was issued to.
+func (r *ConnectorConnections) SelectByIdentity(ctx context.Context, connectorID string, inputs, metadata map[string]string) ([]ConnectorConnection, error) {
 	if connectorID == "" || len(inputs)+len(metadata) == 0 {
 		return nil, stack.Wrap(errors.New("store: a connector id and at least one identity part are required"))
 	}
@@ -891,7 +892,7 @@ func (r *ConnectorConnections) SelectByIdentity(ctx context.Context, connectorID
 	}
 	var connections []ConnectorConnection
 	err = r.store.global.NewSelect().Model(&connections).
-		Column("customer_id", "id").
+		Column("customer_id", "id", "client_registration", "client_id").
 		Where("connector_id = ?", connectorID).
 		Where("inputs @> ?::jsonb", string(inputsJSON)).
 		Where("metadata @> ?::jsonb", string(metadataJSON)).
@@ -901,11 +902,7 @@ func (r *ConnectorConnections) SelectByIdentity(ctx context.Context, connectorID
 	if err != nil {
 		return nil, stack.Wrap(fmt.Errorf("store: connections by identity: %w", err))
 	}
-	refs := make([]core.ConnectionRef, 0, len(connections))
-	for _, connection := range connections {
-		refs = append(refs, core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID})
-	}
-	return refs, nil
+	return connections, nil
 }
 
 // nonNil is pairs, or no pairs when it is nil, so it marshals as an object.

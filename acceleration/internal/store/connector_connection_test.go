@@ -1026,13 +1026,13 @@ func (s *StoreSuite) TestConnectionsByIdentityFindTheAccountInEveryCustomer() {
 	s.connection("acme-app", withAccount("T1", "U2"))
 	s.connection("acme-app", withAccount("T2", "U1"))
 
-	refs, err := s.store.ConnectorConnections.SelectByIdentity(s.ctx, "acme", nil, map[string]string{"team_id": "T1", "user_id": "U1"})
+	connections, err := s.store.ConnectorConnections.SelectByIdentity(s.ctx, "acme", nil, map[string]string{"team_id": "T1", "user_id": "U1"})
 
 	s.Require().NoError(err)
 	s.ElementsMatch([]core.ConnectionRef{
 		{CustomerID: "acme-app", ConnectionID: mine.ID},
 		{CustomerID: "other-app", ConnectionID: theirs.ID},
-	}, refs)
+	}, refsOf(connections))
 }
 
 // Fewer parts than the identity, such as a workspace uninstall that names no user, are every
@@ -1042,29 +1042,38 @@ func (s *StoreSuite) TestConnectionsByIdentityWithFewerPartsFindEveryAccountWith
 	bob := s.connection("acme-app", withAccount("T1", "U2"))
 	s.connection("acme-app", withAccount("T2", "U1"))
 
-	refs, err := s.store.ConnectorConnections.SelectByIdentity(s.ctx, "acme", nil, map[string]string{"team_id": "T1"})
+	connections, err := s.store.ConnectorConnections.SelectByIdentity(s.ctx, "acme", nil, map[string]string{"team_id": "T1"})
 
 	s.Require().NoError(err)
 	s.ElementsMatch([]core.ConnectionRef{
 		{CustomerID: "acme-app", ConnectionID: alice.ID},
 		{CustomerID: "acme-app", ConnectionID: bob.ID},
-	}, refs)
+	}, refsOf(connections))
 }
 
 func (s *StoreSuite) TestConnectionsByIdentityLeaveOutADeletedConnection() {
 	gone := s.connection("acme-app", withAccount("T1", "U1"))
 	s.Require().NoError(s.store.ConnectorConnections.Delete(s.ctx, "acme-app", gone.ID))
 
-	refs, err := s.store.ConnectorConnections.SelectByIdentity(s.ctx, "acme", nil, map[string]string{"team_id": "T1"})
+	connections, err := s.store.ConnectorConnections.SelectByIdentity(s.ctx, "acme", nil, map[string]string{"team_id": "T1"})
 
 	s.Require().NoError(err)
-	s.Empty(refs)
+	s.Empty(connections)
 }
 
 func (s *StoreSuite) TestConnectionsByIdentityNeedAPart() {
 	_, err := s.store.ConnectorConnections.SelectByIdentity(s.ctx, "acme", nil, nil)
 
 	s.ErrorContains(err, "at least one identity part are required")
+}
+
+// refsOf is the customer and id of each connection.
+func refsOf(connections []ConnectorConnection) []core.ConnectionRef {
+	refs := make([]core.ConnectionRef, 0, len(connections))
+	for _, connection := range connections {
+		refs = append(refs, core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID})
+	}
+	return refs
 }
 
 func (s *StoreSuite) TestConnectorConnectionQueryBudgets() {

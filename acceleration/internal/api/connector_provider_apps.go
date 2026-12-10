@@ -462,8 +462,8 @@ func whyNotManaged(manifest core.Manifest) error {
 			manifest.ID, manifest.Client.Registration))
 	}
 	// The app's events reach the provider app's own route (receiveProviderAppEvent), which
-	// verifies them with the app's signing secret only for a channel whose secret is
-	// provider_app. Any other channel's events would never be read there.
+	// reads them for a channel on the provider_app secret. An app the router creates is held to
+	// that channel.
 	if manifest.Channel != nil && manifest.Channel.Verifier.Secret != core.SecretProviderApp {
 		return invalidRequest(fmt.Sprintf("%s verifies its events with the %s secret, not the app's own (provider_app), so an app the router creates could not deliver them",
 			manifest.ID, manifest.Channel.Verifier.Secret))

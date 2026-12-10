@@ -1308,6 +1308,41 @@ func (s *AuthorizationsSuite) TestDeletingABuiltInsConnectionRevokesWithTheOpera
 	s.Equal(before+1, s.provider.Hits(fakeprovider.PathRevoke))
 }
 
+// An app that put its own Slack app for slack signs its users in through it, so Slack shows
+// that app on the consent screen.
+func (s *AuthorizationsSuite) TestASlackConsentGoesThroughTheAppsOwnSlackApp() {
+	connector := s.slackBuiltInAtFake()
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath(connector), ConnectorOAuthClientRequest{
+		ClientID: "synthetic-apps-slack-client", ClientSecret: "synthetic-apps-slack-secret",
+		ProviderAppID: "A" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", "")), SigningSecret: "synthetic-signing",
+	}, nil))
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(connector), &created))
+
+	authorize, err := url.Parse(s.browser().handOff(s.start(created.ID)))
+
+	s.Require().NoError(err)
+	s.Equal("synthetic-apps-slack-client", authorize.Query().Get("client_id"))
+}
+
+// The control: an app with no Slack app of its own signs its users in through Stream's, as it
+// did before an app could put one. The fake knows only Stream's client here.
+func (s *AuthorizationsSuite) TestASlackConsentWithoutTheAppsOwnSlackAppGoesThroughStreams() {
+	s.provider.Use(fakeprovider.CommaScopes, fakeprovider.SlackUserToken)
+	connector := s.slackBuiltInAtFake()
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(connector), &created))
+	b := s.browser()
+
+	authorize := b.handOff(s.start(created.ID))
+
+	parsed, err := url.Parse(authorize)
+	s.Require().NoError(err)
+	s.Equal(s.provider.ClientID, parsed.Query().Get("client_id"))
+	s.Equal(s.landing(created.ID, consentConnected), b.finish(s.consent(authorize)).Header.Get("Location"))
+	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(created.ID).Status)
+}
+
 func (s *AuthorizationsSuite) TestAConsentForAConnectorTakingTheAppsOwnClientUsesTheOneItPut() {
 	connector := s.connectorRegistering("customer", "")
 	var created Connection
@@ -2189,12 +2224,34 @@ func (s *AuthorizationsSuite) revise(connector string, change func(*core.Manifes
 // consent does not read it, and so are the broken revisions, which name the built-in's
 // earlier revisions and not the custom one's.
 func (s *AuthorizationsSuite) slackAtFake() string {
-	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
-	s.Require().NoError(err)
-	manifest, _, found := strings.Cut(string(raw), "\nchannel:\n")
+	id := "custom_slack" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	manifest, _, found := strings.Cut(s.slackFileAtFake(id), "\nchannel:\n")
 	s.Require().True(found)
 	manifest = regexp.MustCompile(`(?m)^broken_revisions:\n(  .*\n)+`).ReplaceAllString(manifest, "")
-	id := "custom_slack" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	s.Require().Equal(1, strings.Count(manifest, "registration: [operator, customer]\n"))
+	manifest = strings.Replace(manifest, "registration: [operator, customer]\n", "registration: [customer]\n", 1)
+	parsed, err := core.ParseManifest([]byte(manifest))
+	s.Require().NoError(err)
+	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), parsed)
+	s.Require().NoError(err)
+	return s.withFakeClient(id)
+}
+
+// slackBuiltInAtFake seeds the built-in slack manifest as a built-in of another id, with its
+// endpoints at the fake. Stream's client is the fake's own, read from the FAKE variables.
+func (s *AuthorizationsSuite) slackBuiltInAtFake() string {
+	id := "slackfake" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(),
+		fstest.MapFS{id + ".yaml": {Data: []byte(s.slackFileAtFake(id))}}))
+	return id
+}
+
+// slackFileAtFake is providers/slack.yaml under the given id, with its endpoints at the fake
+// and client.env set to FAKE.
+func (s *AuthorizationsSuite) slackFileAtFake(id string) string {
+	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
+	s.Require().NoError(err)
+	manifest := string(raw)
 	for from, to := range map[string]string{
 		"\nid: slack\n": "\nid: " + id + "\n",
 		"authorize: https://slack.com/oauth/v2_user/authorize": "authorize: " + s.provider.URL + fakeprovider.PathAuthorize,
@@ -2203,16 +2260,11 @@ func (s *AuthorizationsSuite) slackAtFake() string {
 		"mcp: https://mcp.slack.com/mcp":                       "mcp: " + s.provider.URL + fakeprovider.PathMCP,
 		"resource: https://mcp.slack.com\n":                    "resource: " + s.provider.URL + fakeprovider.PathMCP + "\n",
 		"env: SLACK\n":                                         "env: FAKE\n",
-		"registration: [operator]\n":                           "registration: [customer]\n",
 	} {
 		s.Require().Equal(1, strings.Count(manifest, from), from)
 		manifest = strings.Replace(manifest, from, to, 1)
 	}
-	parsed, err := core.ParseManifest([]byte(manifest))
-	s.Require().NoError(err)
-	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), parsed)
-	s.Require().NoError(err)
-	return s.withFakeClient(id)
+	return manifest
 }
 
 // ownerChecked stores a connector of the test's app at the fake that reads who consented from

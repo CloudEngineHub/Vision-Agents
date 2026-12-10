@@ -595,8 +595,9 @@ func documentHandWritten(api huma.API) {
 			"because the provider is not a customer: each request is checked by the verifier the " +
 			"connector's manifest names (channel.verifier) against the operator's secret, and an " +
 			"unsigned or stale one changes nothing. A URL verification is answered with its " +
-			"challenge as text/plain. A signal that a grant ended moves every connection of that " +
-			"account to needs_reauthorization; a message goes to the channel bridge. The body is " +
+			"challenge as text/plain. A signal that a grant ended moves the connections of that " +
+			"account that the operator's app issued to needs_reauthorization; a message goes to the " +
+			"channel bridge. The body is " +
 			"at most 256 KiB. No SDK wraps it: only a provider calls it.",
 		Security: []map[string][]string{},
 		Parameters: []*huma.Param{

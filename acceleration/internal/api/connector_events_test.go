@@ -33,6 +33,13 @@ import (
 // Made up.
 const eventsSecret = "synthetic-operator-signing-secret"
 
+// ownSlackClient is the client id of the app's own Slack app, and streamsSlackClient the one of
+// Stream's. Made up.
+const (
+	ownSlackClient     = "the-apps-client"
+	streamsSlackClient = "streams-slack-client"
+)
+
 // eventsBot is a built-in the suite seeds beside the real ones: a Slack-shaped bot whose
 // channel block reads messages as well as signals, which the built-in Slack connector does
 // not. Its id and content are fixed, so seeding it again in a later run changes nothing.
@@ -264,6 +271,129 @@ func (s *ConnectorEventsSuite) TestAnUnsignedURLVerificationIsNotAnswered() {
 	s.NotContains(answer, "synthetic-challenge-value")
 }
 
+// A revocation signed with the app's own signing secret moves the connection of the user it
+// names. Another app's connection of the same user stays, since this Slack app did not issue
+// that grant.
+func (s *ConnectorEventsSuite) TestARevocationFromTheAppsOwnSlackAppMovesOnlyThatAppsConnection() {
+	team := s.team()
+	app, secret := s.ownSlackApp()
+	alice := s.issuedBy(s.connected("slack", team, "UALICE"), core.ClientCustomer, ownSlackClient)
+	bob := s.issuedBy(s.connected("slack", team, "UBOB"), core.ClientCustomer, ownSlackClient)
+	s.useApp(s.data.createApp())
+	elsewhere := s.issuedBy(s.connected("slack", team, "UALICE"), core.ClientCustomer, ownSlackClient)
+
+	status, _ := s.deliverToApp(app, s.signedWith(revocation(team, "UALICE"), time.Now(), secret))
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(alice))
+	s.Equal(store.ConnectionConnected, s.status(bob), "only the user Slack named")
+	s.Equal(store.ConnectionConnected, s.status(elsewhere), "another app's connection of the same user")
+}
+
+// Stream's Slack app did not issue a grant of the app's own Slack app, so its revocation
+// leaves that grant. It still moves Stream's grants, and the ones a consent made before
+// clients were recorded.
+func (s *ConnectorEventsSuite) TestStreamsRevocationMovesOnlyTheGrantsOfStreamsSlackApp() {
+	team := s.team()
+	s.ownSlackApp()
+	own := s.issuedBy(s.connected("slack", team, "UALICE"), core.ClientCustomer, ownSlackClient)
+	streams := s.issuedBy(s.connected("slack", team, "UBOB"), core.ClientOperator, streamsSlackClient)
+	unrecorded := s.connected("slack", team, "UCAROL")
+
+	status, _, _ := s.deliver("slack", s.signed(revocation(team, "UALICE", "UBOB", "UCAROL"), time.Now()))
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(store.ConnectionConnected, s.status(own), "a grant of the app's own Slack app")
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(streams))
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(unrecorded))
+}
+
+func (s *ConnectorEventsSuite) TestStreamsUninstallMovesOnlyTheGrantsOfStreamsSlackApp() {
+	team := s.team()
+	s.ownSlackApp()
+	own := s.issuedBy(s.connected("slack", team, "UALICE"), core.ClientCustomer, ownSlackClient)
+	streams := s.issuedBy(s.connected("slack", team, "UBOB"), core.ClientOperator, streamsSlackClient)
+	unrecorded := s.connected("slack", team, "UCAROL")
+
+	status, _, _ := s.deliver("slack", s.signed(uninstall(team), time.Now()))
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(store.ConnectionConnected, s.status(own), "a grant of the app's own Slack app")
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(streams))
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(unrecorded))
+}
+
+// The app's own Slack app did not issue the app's grants from Stream's Slack app, so its
+// revocation leaves them.
+func (s *ConnectorEventsSuite) TestTheAppsOwnRevocationMovesOnlyTheGrantsOfItsSlackApp() {
+	team := s.team()
+	app, secret := s.ownSlackApp()
+	alice := s.issuedBy(s.connected("slack", team, "UALICE"), core.ClientCustomer, ownSlackClient)
+	dave := s.issuedBy(s.connected("slack", team, "UDAVE"), core.ClientCustomer, ownSlackClient)
+	streams := s.issuedBy(s.connected("slack", team, "UBOB"), core.ClientOperator, streamsSlackClient)
+	unrecorded := s.connected("slack", team, "UCAROL")
+
+	status, _ := s.deliverToApp(app, s.signedWith(revocation(team, "UALICE", "UDAVE", "UBOB", "UCAROL"), time.Now(), secret))
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(alice))
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(dave))
+	s.Equal(store.ConnectionConnected, s.status(streams), "a grant of Stream's Slack app")
+	s.Equal(store.ConnectionConnected, s.status(unrecorded), "a grant from before clients were recorded")
+}
+
+func (s *ConnectorEventsSuite) TestTheAppsOwnUninstallMovesOnlyTheGrantsOfItsSlackApp() {
+	team := s.team()
+	app, secret := s.ownSlackApp()
+	alice := s.issuedBy(s.connected("slack", team, "UALICE"), core.ClientCustomer, ownSlackClient)
+	dave := s.issuedBy(s.connected("slack", team, "UDAVE"), core.ClientCustomer, ownSlackClient)
+	streams := s.issuedBy(s.connected("slack", team, "UBOB"), core.ClientOperator, streamsSlackClient)
+	unrecorded := s.connected("slack", team, "UCAROL")
+
+	status, _ := s.deliverToApp(app, s.signedWith(uninstall(team), time.Now(), secret))
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(alice))
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(dave))
+	s.Equal(store.ConnectionConnected, s.status(streams), "a grant of Stream's Slack app")
+	s.Equal(store.ConnectionConnected, s.status(unrecorded), "a grant from before clients were recorded")
+}
+
+// Slack checks a Request URL with a url_verification signed with the app's own secret before
+// it delivers anything there.
+func (s *ConnectorEventsSuite) TestTheAppsOwnSlackAppHasItsURLVerificationAnswered() {
+	app, secret := s.ownSlackApp()
+	body := []byte(`{"token":"synthetic","challenge":"synthetic-challenge-value","type":"url_verification"}`)
+
+	status, answer := s.deliverToApp(app, s.signedWith(body, time.Now(), secret))
+
+	s.Equal(http.StatusOK, status)
+	s.Equal("synthetic-challenge-value", answer)
+}
+
+func (s *ConnectorEventsSuite) TestAnEventOnTheAppsOwnRouteSignedWithStreamsSecretIsRefused() {
+	team := s.team()
+	app, _ := s.ownSlackApp()
+	alice := s.connected("slack", team, "UALICE")
+
+	status, _ := s.deliverToApp(app, s.signed(revocation(team, "UALICE"), time.Now()))
+
+	s.Equal(http.StatusUnauthorized, status)
+	s.Equal(store.ConnectionConnected, s.status(alice))
+}
+
+// Stream's route still takes only Stream's secret once an app has put its own Slack app.
+func (s *ConnectorEventsSuite) TestAnEventSignedWithTheAppsOwnSecretIsRefusedOnStreamsRoute() {
+	team := s.team()
+	_, secret := s.ownSlackApp()
+	alice := s.connected("slack", team, "UALICE")
+
+	status, _, _ := s.deliver("slack", s.signedWith(revocation(team, "UALICE"), time.Now(), secret))
+
+	s.Equal(http.StatusUnauthorized, status)
+	s.Equal(store.ConnectionConnected, s.status(alice))
+}
+
 // The bridge registers in the server's options; the handler hands it what the verifier read.
 func (s *ConnectorEventsSuite) TestASignedMessageIsHandedToTheBridge() {
 	team := s.team()
@@ -342,6 +472,14 @@ func (s *ConnectorEventsSuite) connected(connector, team, user string) core.Conn
 	return ref
 }
 
+// issuedBy records that ref's grant was issued to the client of registration with clientID,
+// as a consent records it.
+func (s *ConnectorEventsSuite) issuedBy(ref core.ConnectionRef, registration core.ClientRegistrationMethod, clientID string) core.ConnectionRef {
+	s.Require().NoError(s.store.ConnectorConnections.SetClient(context.Background(), ref.CustomerID, ref.ConnectionID,
+		store.ConnectorConnectionClient{Registration: registration, ClientID: clientID}))
+	return ref
+}
+
 // hold takes ref's credential lock and keeps it until the returned release is called, as a
 // refresh in flight on another router would.
 func (s *ConnectorEventsSuite) hold(ref core.ConnectionRef) (release func()) {
@@ -375,7 +513,29 @@ func (s *ConnectorEventsSuite) status(ref core.ConnectionRef) string {
 
 // deliver sends request to connector's events route, with no API credential, as Slack does.
 func (s *ConnectorEventsSuite) deliver(connector string, request *http.Request) (int, string, http.Header) {
-	target, err := http.NewRequest(http.MethodPost, s.server.URL+connectorEventsPath+connector, request.Body)
+	return s.post(connectorEventsPath+connector, request)
+}
+
+// deliverToApp sends request to the events route of the slack app appID, as Slack does for an
+// app's own Slack app.
+func (s *ConnectorEventsSuite) deliverToApp(appID string, request *http.Request) (int, string) {
+	status, answer, _ := s.post(providerAppEventsPath+"slack/"+appID, request)
+	return status, answer
+}
+
+// ownSlackApp is the test app's own Slack app for slack, put as its backend puts it: a client,
+// the app's id and the secret Slack signs the app's events with.
+func (s *RouterSuite) ownSlackApp() (appID, signingSecret string) {
+	appID = "A" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", ""))
+	signingSecret = "synthetic-own-app-signing-" + s.utils.uuid()
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("slack"), ConnectorOAuthClientRequest{
+		ClientID: ownSlackClient, ClientSecret: "client-secret", ProviderAppID: appID, SigningSecret: signingSecret,
+	}, nil))
+	return appID, signingSecret
+}
+
+func (s *ConnectorEventsSuite) post(path string, request *http.Request) (int, string, http.Header) {
+	target, err := http.NewRequest(http.MethodPost, s.server.URL+path, request.Body)
 	s.Require().NoError(err)
 	target.Header = request.Header
 	response, err := http.DefaultClient.Do(target)

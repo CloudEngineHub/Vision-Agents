@@ -176,8 +176,8 @@ func (s *Server) receiveConnectorEvent(w http.ResponseWriter, r *http.Request) {
 //
 //	read the body, at most maxConnectorEventBytes   413 past it
 //	the provider app's record and signing secret    404 errNoConnectorEvents
-//	the customer's latest definition and channel,
-//	  verified with the provider app's secret       404 errNoConnectorEvents
+//	the customer's latest definition, whose channel
+//	  reads a provider app's events                 404 errNoConnectorEvents
 //	verify with the app's secret                    401, nothing changed
 //	then receiveEvent's steps, for the app's customer alone
 func (s *Server) receiveProviderAppEvent(w http.ResponseWriter, r *http.Request) {
@@ -211,21 +211,14 @@ func (s *Server) receiveProviderAppEvent(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	manifest := definition.Manifest
-	if !readsProviderAppEvents(manifest) {
-		s.logger.Info("dropped a provider app's event: the connector has no channel verified with the app's own secret",
+	if !manifest.ReadsProviderAppEvents() {
+		s.logger.Info("dropped a provider app's event: the connector reads no provider app's events",
 			"connector", connectorID, "provider_app", appID, "app_id", app.CustomerID)
 		countEvent(manifest.ID, eventRefused)
 		writeError(w, errNoConnectorEvents)
 		return
 	}
 	s.receiveEvent(w, r, body, manifest, []byte(secret), app)
-}
-
-// readsProviderAppEvents is whether a connector's channel reads the events of a provider app on
-// the app's own route: only a channel verified with the app's own secret does
-// (receiveProviderAppEvent).
-func readsProviderAppEvents(manifest core.Manifest) bool {
-	return manifest.Channel != nil && manifest.Channel.Verifier.Secret == core.SecretProviderApp
 }
 
 // answerProviderAppHandshake is the GET a provider checks a provider app's events URL with
@@ -358,7 +351,7 @@ func (s *Server) receiveEvent(w http.ResponseWriter, r *http.Request, body []byt
 			"provider_app", app.ProviderAppID, "rule", rule)
 	}
 	for _, signal := range event.Signals {
-		if err := s.revokeAccount(r.Context(), manifest, signal, app.CustomerID); err != nil {
+		if err := s.revokeAccount(r.Context(), manifest, signal, app); err != nil {
 			writeFailure(w, r, err)
 			return
 		}
@@ -407,12 +400,11 @@ func (s *Server) receiveEvent(w http.ResponseWriter, r *http.Request, body []byt
 
 // revokeAccount moves every connection of the account a signal names to
 // needs_reauthorization, through the resolver, so the next Resolve on any router fails. Each
-// identity part is matched where the manifest keeps it: an input, or a captured value. A
-// non-empty customerID keeps it to that customer's connections: a provider app's event is
-// signed with that customer's secret, and says nothing about another customer's grants in
-// the same account. A connection a consent connected after the signal's time is left alone
-// (core.Resolver.Revoke): a delivery Slack retried after the account reconnected.
-func (s *Server) revokeAccount(ctx context.Context, m core.Manifest, signal core.Signal, customerID string) error {
+// identity part is matched where the manifest keeps it: an input, or a captured value. Only
+// the connections whose grant the route's app issued move (issuedThrough). A connection a
+// consent connected after the signal's time is left alone (core.Resolver.Revoke): a delivery
+// Slack retried after the account reconnected.
+func (s *Server) revokeAccount(ctx context.Context, m core.Manifest, signal core.Signal, app store.ConnectorOAuthClient) error {
 	inputs, metadata := map[string]string{}, map[string]string{}
 	for name, value := range signal.Identity {
 		if slices.ContainsFunc(m.Inputs, func(in core.Input) bool { return in.Name == name }) {
@@ -421,12 +413,15 @@ func (s *Server) revokeAccount(ctx context.Context, m core.Manifest, signal core
 			metadata[name] = value
 		}
 	}
-	refs, err := s.store.ConnectorConnections.SelectByIdentity(ctx, m.ID, inputs, metadata)
+	connections, err := s.store.ConnectorConnections.SelectByIdentity(ctx, m.ID, inputs, metadata)
 	if err != nil {
 		return err
 	}
-	if customerID != "" {
-		refs = slices.DeleteFunc(refs, func(ref core.ConnectionRef) bool { return ref.CustomerID != customerID })
+	var refs []core.ConnectionRef
+	for _, connection := range connections {
+		if issuedThrough(m, connection, app) {
+			refs = append(refs, core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID})
+		}
 	}
 	for _, ref := range refs {
 		// A connection deleted since the lookup has no grant left to end, so it counts as
@@ -441,4 +436,18 @@ func (s *Server) revokeAccount(ctx context.Context, m core.Manifest, signal core
 		s.logger.Info("a provider ended connector grants", "connector", m.ID, "signal", signal.Kind, "connections", len(refs))
 	}
 	return nil
+}
+
+// issuedThrough is whether the route's app issued the connection's grant, since a provider
+// app's event speaks only for its own grants. Stream's route (no app) also keeps the grants recorded
+// with no client, which all came from Stream's app. A channel on a provider app's secret has
+// no other app, so every grant of that app's customer is the app's.
+func issuedThrough(m core.Manifest, connection store.ConnectorConnection, app store.ConnectorOAuthClient) bool {
+	if app.CustomerID == "" {
+		return connection.Client.Registration == core.ClientOperator || connection.Client.Registration == ""
+	}
+	if connection.CustomerID != app.CustomerID {
+		return false
+	}
+	return m.Channel.Verifier.Secret == core.SecretProviderApp || connection.Client.ClientID == app.ClientID
 }

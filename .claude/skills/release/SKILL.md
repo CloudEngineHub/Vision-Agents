@@ -7,13 +7,13 @@ description: Cut a release of the whole repo - write its section of the root CHA
 
 A release is one version of the whole repo: the router, the SDKs, the Python packages and the
 apps. It is a tag `vX.Y.Z` on a `main` commit and a GitHub release for that tag. The GitHub
-release starts `.github/workflows/release.yml`, which publishes the Python packages to PyPI, and
-`.github/workflows/publish-sdk-kotlin.yml`, which publishes the Kotlin SDK as `X.Y.Z` and tags
-`sdk-kotlin-vX.Y.Z` when `X.Y.Z` is newer than the last `sdk-kotlin-v*` tag. It also starts
-`.github/workflows/release-sdks.yml`, which runs the release workflow of the .NET, Ruby, Rust,
-PHP, JS, React, React Native and Dart SDKs (the `release-sdks` skill).
+release starts `.github/workflows/release.yml`, which publishes the Python packages to PyPI. It
+also starts `.github/workflows/release-sdks.yml`, which runs the release workflow of the .NET,
+Ruby, Rust, PHP, JS, React, React Native and Dart SDKs (the `release-sdks` skill). The Android
+(Kotlin) SDK is not released from here: it is released, with its own versions, from
+[GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android).
 Router deploy tags (`accelerate-v*`) and SDK tags (`sdk-js-v*`, `sdk-react-v*`,
-`sdk-react-native-v*`, `sdk-kotlin-v*`, `sdk-dotnet-v*`, `sdk-dart-v*`, `sdks/go/v*`) are not
+`sdk-react-native-v*`, `sdk-dotnet-v*`, `sdk-dart-v*`, `sdks/go/v*`) are not
 releases here and get no CHANGELOG section.
 
 A version uploaded to PyPI can never be uploaded again. Ask the human before step 5.
@@ -128,8 +128,6 @@ generated notes by using the `--notes` flag"). The CHANGELOG section is not copi
   show `success` for `Build & Test Core SDK` (build, version check and upload) and for
   `Verify PIP install works`.
 - `curl -s https://pypi.org/pypi/vision-agents/json | jq -r .info.version` must print `X.Y.Z`.
-- `gh run list -R GetStream/Agents --workflow publish-sdk-kotlin.yml --event release --limit 1`
-  must show `success`. Its run says whether it published Kotlin `X.Y.Z` or why not.
 - `gh run list -R GetStream/Agents --workflow release-sdks.yml --event release --limit 1` must
   show `success`. Its summary has one row per SDK; a failed one is released again alone (the
   `release-sdks` skill).

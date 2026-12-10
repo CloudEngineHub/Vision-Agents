@@ -22,7 +22,7 @@ use GetStream\VisionAgents\Json;
 final readonly class SessionToolApproval
 {
     public function __construct(
-        // The question, for example "Share your location?".
+        // The question, for example "Share your location?". In a tool definition of an agent config, it must not be b...
         public string $title,
         // The label of the button that approves the call.
         public ?string $allowTitle = null,

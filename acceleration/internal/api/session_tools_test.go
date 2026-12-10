@@ -20,7 +20,7 @@ import (
 )
 
 // A tool a caller declares with an approval reaches the session's spec, which is what makes
-// its calls wait for a person; one with no question asks nothing.
+// its calls wait for a person; one with no question asks with the name of the tool.
 func TestADeclaredToolsApprovalReachesTheSpec(t *testing.T) {
 	client := SessionToolExecutorClient
 	message, reason := "Only your city is shared.", "purpose"
@@ -33,7 +33,8 @@ func TestADeclaredToolsApprovalReachesTheSpec(t *testing.T) {
 	require.Len(t, spec.Tools, 2)
 	require.True(t, spec.Tools[0].Client)
 	require.Equal(t, &harness.ToolApproval{Title: "Share your location?", Message: "Only your city is shared.", ReasonArgument: "purpose"}, spec.Tools[0].Approval)
-	require.Nil(t, spec.Tools[1].Approval)
+	require.NotNil(t, spec.Tools[1].Approval, "an approval with no question still holds the tool")
+	require.Equal(t, "athena_read_canvas", spec.Tools[1].ApprovalTitle())
 }
 
 type SessionToolsSuite struct {

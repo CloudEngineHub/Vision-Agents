@@ -224,13 +224,22 @@ func (s *SpecSuite) TestEveryFieldOfADeclaredToolReachesTheSession() {
 	}))
 }
 
-// A missing check would fail on a nil pointer, run a backend's tool on the device, or ask an approval with no question.
+// A missing check would fail on a nil pointer, or run a backend's tool on the device.
 func (s *SpecSuite) TestAToolSaysNothingItsCallerLeftOut() {
 	s.Equal(harness.Tool{Name: "lookup"}, ToHarnessTool(payload.SessionTool{Name: "lookup"}))
 	s.Equal(harness.Tool{Name: "lookup"}, ToHarnessTool(payload.SessionTool{
 		Name: "lookup", Executor: new(payload.SessionToolExecutorServer),
-		Approval: &payload.SessionToolApproval{Message: new("No title")},
 	}))
+}
+
+// Dropping an approval with no title would run every call of the tool without asking anyone.
+func (s *SpecSuite) TestAnApprovalWithNoTitleStillHoldsTheTool() {
+	declared := ToHarnessTool(payload.SessionTool{
+		Name: "lookup", Approval: &payload.SessionToolApproval{Message: new("No title")},
+	})
+
+	s.Equal(&harness.ToolApproval{Message: "No title"}, declared.Approval)
+	s.Equal("lookup", declared.ApprovalTitle(), "the question is the name of the tool")
 }
 
 // An overwrite read into the wrong field would run the session on a model the caller did not name for it.

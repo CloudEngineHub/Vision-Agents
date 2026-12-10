@@ -467,7 +467,7 @@ type SessionToolApproval struct {
 	DeclineTitle   *string `json:"decline_title,omitempty" doc:"The label of the button that declines the call." maxLength:"40"`
 	Message        *string `json:"message,omitempty" doc:"The data that the tool shares, or the action that the tool does, if the person approves the call, for example \"Only your city is shared.\"" maxLength:"240"`
 	ReasonArgument *string `json:"reason_argument,omitempty" doc:"The name of a string argument where the model gives the reason for the call. The approval shows the first 160 characters of it as the reason. Every channel member can read it, also for a server tool." maxLength:"64"`
-	Title          string  `json:"title" doc:"The question, for example \"Share your location?\"." maxLength:"80"`
+	Title          string  `json:"title" doc:"The question, for example \"Share your location?\". In a tool definition of an agent config, it must not be blank. In a session tool, a blank title asks with the name of the tool." maxLength:"80"`
 }
 
 func (*SessionToolApproval) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {

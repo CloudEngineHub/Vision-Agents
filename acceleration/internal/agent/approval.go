@@ -162,10 +162,10 @@ func fillQuestion(template, arguments string) string {
 // approvalQuestion is the question a call to tool asks before it runs, when it asks one: only
 // on a call, since in writing the app shows the call and asks.
 func (a *Agent) approvalQuestion(tool harness.Tool) string {
-	if a.options.Text || tool.Approval == nil {
+	if a.options.Text {
 		return ""
 	}
-	return strings.TrimSpace(tool.Approval.Title)
+	return tool.ApprovalTitle()
 }
 
 // asksApproval reports whether any tool on offer asks before it runs.

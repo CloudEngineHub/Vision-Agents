@@ -237,7 +237,7 @@ func ToHarnessTool(tool payload.SessionTool) harness.Tool {
 	if tool.Executor != nil && *tool.Executor == payload.SessionToolExecutorClient {
 		declared.Client = true
 	}
-	if approval := tool.Approval; approval != nil && approval.Title != "" {
+	if approval := tool.Approval; approval != nil {
 		declared.Approval = &harness.ToolApproval{
 			Title: approval.Title, Message: schema.Value(approval.Message), ReasonArgument: schema.Value(approval.ReasonArgument),
 			AllowTitle: schema.Value(approval.AllowTitle), DeclineTitle: schema.Value(approval.DeclineTitle),

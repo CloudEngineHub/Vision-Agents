@@ -593,6 +593,22 @@ func (s *AgentSuite) TestConfirmToolCallIsOfferedOnlyWhenAToolNeedsApproval() {
 	s.True(offered)
 }
 
+// A blank title read as "no question" would run the call without the caller's yes.
+func (s *AgentSuite) TestACallWhoseApprovalHasABlankTitleAsksWithTheToolsNameAndDoesNotRun() {
+	s.onFakeClock(func() {
+		s.ownsTools("order 12 booked")
+		s.tools.Tools[0].Approval = &harness.ToolApproval{Title: "   "}
+		s.join(true)
+		s.agent.options.ApprovalWait = time.Minute
+		s.agent.options.ToolRunner = s.runner
+		s.askFor()
+
+		s.eventually(func() bool { return s.spokenText("lookup_order") }, "the question was never said")
+		s.never(func() bool { return len(s.runner.asked()) > 0 }, "the call ran before the caller said yes")
+		s.Contains(s.historyWith(llm.ToolResult), confirmTool)
+	})
+}
+
 func (s *AgentSuite) TestAToolThatNeedsApprovalIsNotAskedAboutInWriting() {
 	s.ownsTools("order 12 ships tomorrow")
 	s.tools.Tools[0].Approval = &harness.ToolApproval{Title: "Book order {order}?"}

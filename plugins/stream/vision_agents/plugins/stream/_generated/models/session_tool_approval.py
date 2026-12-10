@@ -22,7 +22,8 @@ class SessionToolApproval:
     after the question ends. The timeout of the tool starts then.
 
         Attributes:
-            title (str): The question, for example "Share your location?".
+            title (str): The question, for example "Share your location?". In a tool definition of an agent config, it must
+                not be blank. In a session tool, a blank title asks with the name of the tool.
             allow_title (str | Unset): The label of the button that approves the call.
             decline_title (str | Unset): The label of the button that declines the call.
             message (str | Unset): The data that the tool shares, or the action that the tool does, if the person approves

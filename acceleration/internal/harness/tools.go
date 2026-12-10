@@ -53,6 +53,18 @@ type Tool struct {
 	Timeout time.Duration `yaml:"-"`
 }
 
+// ApprovalTitle is the question a call asks before it runs, empty for a tool that asks none. A
+// blank title asks with the tool's name, so an approval set without words still holds the call.
+func (t Tool) ApprovalTitle() string {
+	if t.Approval == nil {
+		return ""
+	}
+	if title := strings.TrimSpace(t.Approval.Title); title != "" {
+		return title
+	}
+	return t.Name
+}
+
 // ToolApproval is the question a person answers before a call runs.
 type ToolApproval struct {
 	Title   string

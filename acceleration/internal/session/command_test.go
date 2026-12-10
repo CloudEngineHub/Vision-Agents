@@ -164,6 +164,14 @@ func (s *SessionSuite) TestAnApprovalIsRecordedOnlyForACallWaitingOnItsTurn() {
 	s.False(running.DecideCommandTool("call-a", "command-a", "turn-a", true, ""), "the call was answered already")
 }
 
+// A blank title shown as the question would leave the person nothing to answer.
+func (s *SessionSuite) TestAConversationAsksWithTheToolsNameForAnApprovalWithABlankTitle() {
+	displays := toolDisplays([]harness.Tool{{Name: "issue_refund", Approval: &harness.ToolApproval{Title: " "}}})
+
+	s.Require().NotNil(displays["issue_refund"].Approval)
+	s.Equal("issue_refund", displays["issue_refund"].Approval.Title)
+}
+
 // A call waiting for the person to allow it is sent again, with its command, to a watcher that
 // attaches later, such as an app reopened after the one that was asked was closed: it has the
 // arguments to run it, and its result is taken. Once the person has answered, it is not.

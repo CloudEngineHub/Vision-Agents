@@ -12797,7 +12797,7 @@ pub struct SessionToolApproval {
     ///The name of a string argument where the model gives the reason for the call. The approval shows the first 160 characters of it as the reason. Every channel member can read it, also for a server tool.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub reason_argument: ::std::option::Option<::std::string::String>,
-    ///The question, for example "Share your location?".
+    ///The question, for example "Share your location?". In a tool definition of an agent config, it must not be blank. In a session tool, a blank title asks with the name of the tool.
     pub title: ::std::string::String,
 }
 ///The side that runs the tool. A client tool runs on the device of a person. In a persistent conversation, the router holds the call until the device of the person whose command it answers responds. Every channel member can read the arguments of the call. The caller answers the call over the events socket. Defaults to server.

@@ -171,7 +171,7 @@ func toolDisplays(tools []harness.Tool) map[string]persistent.ToolDisplay {
 		display := persistent.ToolDisplay{Client: tool.Client}
 		if approval := tool.Approval; approval != nil {
 			display.Approval = &persistent.ToolApproval{
-				Title: approval.Title, Message: approval.Message, ReasonArgument: approval.ReasonArgument,
+				Title: tool.ApprovalTitle(), Message: approval.Message, ReasonArgument: approval.ReasonArgument,
 				AllowTitle: approval.AllowTitle, DeclineTitle: approval.DeclineTitle,
 			}
 		}

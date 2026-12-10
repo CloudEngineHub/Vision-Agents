@@ -15183,7 +15183,7 @@ namespace GetStream.VisionAgents.Models
         public string? ReasonArgument { get; set; } = default!;
 
         /// <summary>
-        /// The question, for example "Share your location?".
+        /// The question, for example "Share your location?". In a tool definition of an agent config, it must not be blank. In a session tool, a blank title asks with the name of the tool.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("title")]
         public string Title { get; set; } = default!;

@@ -10285,7 +10285,7 @@ components:
           maxLength: 64
           type: string
         title:
-          description: The question, for example "Share your location?".
+          description: The question, for example "Share your location?". In a tool definition of an agent config, it must not be blank. In a session tool, a blank title asks with the name of the tool.
           maxLength: 80
           type: string
       required:

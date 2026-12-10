@@ -67,6 +67,9 @@ describe("AIToolCallView", () => {
 
     rerender(<AIToolCallView part={toolCall({ status: "cancelled", approval: approval({ decision: "declined" }) })} />);
     expect(screen.getByText("Declined")).toBeTruthy();
+
+    rerender(<AIToolCallView part={toolCall({ status: "cancelled", authorization: signIn({ status: "declined" }) })} />);
+    expect(screen.getByText("Declined")).toBeTruthy();
   });
 
   it("reads a status it does not know as still running", () => {

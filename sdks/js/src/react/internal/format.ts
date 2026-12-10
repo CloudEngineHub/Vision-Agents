@@ -31,8 +31,11 @@ function unit(locale: string, value: number, name: "minute" | "second"): string 
   return formatter ? formatter.format(value) : `${value}${name === "minute" ? "m" : "s"}`;
 }
 
-/** A whole number of seconds as minutes and seconds, in narrow units: "7s", "1m 5s". */
-export function formatMinutesAndSeconds(totalSeconds: number, locale = "en"): string {
+/**
+ * A whole number of seconds as minutes and seconds, in narrow units: "7s", "1m 5s". The units are
+ * in `locale`'s language, English when it is left out.
+ */
+export function formatMinutesAndSeconds(totalSeconds: number, locale: string | undefined = "en"): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
@@ -45,8 +48,11 @@ export function formatMinutesAndSeconds(totalSeconds: number, locale = "en"): st
   return `${unit(locale, minutes, "minute")} ${unit(locale, rest, "second")}`;
 }
 
-/** A tool call's duration: tenths below a second ("0.4s"), then minutes and seconds. */
-export function formatCallDuration(durationSeconds: number, locale = "en"): string {
+/**
+ * A tool call's duration: tenths below a second ("0.4s"), then minutes and seconds, in `locale`'s
+ * language, English when it is left out.
+ */
+export function formatCallDuration(durationSeconds: number, locale: string | undefined = "en"): string {
   return durationSeconds < 1
     ? unit(locale, Math.round(durationSeconds * 10) / 10, "second")
     : formatMinutesAndSeconds(Math.round(durationSeconds), locale);

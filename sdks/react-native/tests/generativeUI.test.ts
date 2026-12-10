@@ -1,5 +1,6 @@
-// What this package adds to the core's AIUIHost: links opened with the device's `Linking`. The
-// host itself is tested in the core.
+// What this package adds to the core's AIUIHost: links opened with the device's `Linking`, the
+// app's tools listed by name, and their output as the agent reads it. The host itself is tested
+// in the core.
 import { Linking } from "react-native";
 
 import { AIUIHost, type AIUIRenderer } from "../src";
@@ -44,5 +45,36 @@ describe("AIUIHost", () => {
     hostOf([], { open: (url) => opened.push(url) }).open("tel:+123");
 
     expect(opened).toEqual(["tel:+123"]);
+  });
+
+  it("hands a reply's UI a tool's output as the agent would read it: through JSON", async () => {
+    const ui = hostOf([], {
+      tools: [{ name: "agenda", readOnly: true, run: () => ({ at: new Date(0), count: Number.NaN, note: undefined }) }],
+    });
+
+    await expect(ui.runTool("agenda")).resolves.toEqual({ at: "1970-01-01T00:00:00.000Z", count: null });
+  });
+
+  it("lists the app's tools by name, whatever order the app gives them in", () => {
+    const ui = hostOf([], {
+      tools: [
+        { name: "weather", readOnly: true, run: () => null },
+        { name: "agenda", readOnly: true, run: () => null },
+      ],
+    });
+
+    expect(ui.toolNames).toEqual(["agenda", "weather"]);
+    expect(ui.toolDefinitions.map(({ name }) => name)).toEqual(["agenda", "weather"]);
+  });
+
+  it("keeps the first of two tools of one name", async () => {
+    const ui = hostOf([], {
+      tools: [
+        { name: "weather", readOnly: true, run: () => "first" },
+        { name: "weather", readOnly: true, run: () => "second" },
+      ],
+    });
+
+    await expect(ui.runTool("weather")).resolves.toBe("first");
   });
 });

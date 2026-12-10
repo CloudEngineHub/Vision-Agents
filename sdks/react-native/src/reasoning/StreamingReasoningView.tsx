@@ -28,6 +28,7 @@ import {
 } from "@stream-io/stream-agents/react";
 
 import { useAIIcons } from "../icons";
+import { deviceLocale } from "../internal/locale";
 import { Shimmer } from "../internal/Shimmer";
 import { primitives } from "../internal/tokens";
 import { AIMarkdown } from "../markdown/AIMarkdown";
@@ -158,7 +159,7 @@ export const StreamingReasoningView = ({ footnote, maxExpandedHeight = 260, ...p
   const { colors, messageParts } = theme;
   const reasoningStyle = messageParts?.reasoning;
   const { expanded, isNewStep, isThinking, opensAtFirst, showsFootnote, step, summary, text, title, toggle } =
-    useReasoningState(props, strings);
+    useReasoningState(props, strings, deviceLocale());
 
   // The panel shrinks in place as it folds, so what is below it glides up rather than jumps, and
   // goes once folded. Live reasoning joins at no height and unfolds; a finished trace that opens

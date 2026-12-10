@@ -137,9 +137,9 @@ const EntryView = ({ entry, offers, showToolCalls, thinkingSince, ui }: EntryVie
   if (!message) {
     return pending ? <UserMessage attachments={pending.attachments} message={pending.message} text={pending.text} /> : null;
   }
-  const { busy, state } = offers;
+  const { answering, state } = offers;
   if (message.role === "user") {
-    const canEdit = offers.actions.includes("edit") && !busy && state.canEdit(message);
+    const canEdit = offers.actions.includes("edit") && !answering && state.canEdit(message);
     return (
       <UserMessage
         attachments={entry.sentAttachments.length ? entry.sentAttachments : message.attachments}
@@ -207,7 +207,9 @@ const EntryView = ({ entry, offers, showToolCalls, thinkingSince, ui }: EntryVie
   );
 };
 
-const reportRowError = (error: unknown) => console.error("A message failed to show, so it is left out", error);
+const reportRowError = (error: unknown) => {
+  if (__DEV__) console.error("A message failed to show, so it is left out", error);
+};
 
 const Row = memo(({ row }: { row: MessageListRow }) => {
   const context = useContext(ListContext);
@@ -253,14 +255,15 @@ const Row = memo(({ row }: { row: MessageListRow }) => {
                 ui={context.ui}
               />
             ) : (
-              <>
+              <View style={styles.tail}>
+                <View />
                 {row.isThinking ? (
                   <Animated.View entering={THINKING_IN}>
                     <AIThinkingView />
                   </Animated.View>
                 ) : null}
                 <Footer showToolCalls={context.showToolCalls} state={context.offers.state} />
-              </>
+              </View>
             )}
           </AIUIErrorBoundary>
         </AIThinkingTurnContext.Provider>
@@ -273,7 +276,7 @@ const Row = memo(({ row }: { row: MessageListRow }) => {
       {...(onLayout ? { onLayout } : {})}
       style={[
         styles.row,
-        { paddingTop: row.kind === "entry" ? ROW_GAPS[row.position] : primitives.spacingMd },
+        row.kind === "entry" ? { paddingTop: ROW_GAPS[row.position] } : null,
         floor > 0 ? { minHeight: floor } : null,
         conversation?.row,
       ]}
@@ -345,14 +348,15 @@ const MessageListContent = ({
   const canShowUI = useMemo(() => (ui ? ui.canShow.bind(ui) : undefined), [ui]);
   const [clock] = useState(() => new AIThinkingClock());
   const { anchorKey, rows } = useMessageListRows({ canShowUI, clock, messages: all, status });
-  const busy = isAnswering(status) || isSwitchingBranch;
+  const answering = isAnswering(status);
+  const busy = answering || isSwitchingBranch;
 
   const latestTurnKey = useMemo(() => rows.find((row) => row.key === anchorKey)?.turnKey, [anchorKey, rows]);
   const turnFloor = useMemo<TurnFloor>(() => ({ heights: new Map(), turnKey: latestTurnKey }), [latestTurnKey]);
 
   const contextValue = useMemo<ListContextValue>(
-    () => ({ clock, offers: { actions, busy, ratings, state }, showToolCalls, turnFloor, ui, uiVersion }),
-    [actions, busy, clock, ratings, showToolCalls, state, turnFloor, ui, uiVersion],
+    () => ({ clock, offers: { actions, answering, busy, ratings, state }, showToolCalls, turnFloor, ui, uiVersion }),
+    [actions, answering, busy, clock, ratings, showToolCalls, state, turnFloor, ui, uiVersion],
   );
   const loadOlder = useCallback(() => state.loadOlderMessages(), [state]);
 
@@ -387,4 +391,5 @@ const MessageListContent = ({
 const styles = StyleSheet.create({
   reply: { gap: 8 },
   row: { paddingHorizontal: primitives.spacingMd },
+  tail: { gap: primitives.spacingMd },
 });

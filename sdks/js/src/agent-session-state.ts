@@ -80,7 +80,7 @@ export type AIToolAuthorization = {
   /** The call's id, which `connectTool` and `declineToolAuthorization` answer. */
   readonly id: string;
   readonly title: string;
-  /** The connector's name for people, such as `GitHub`, when the router gives one. */
+  /** The connector's name for people, such as `GitHub`, else its id, such as `github`, when the router gives either. */
   readonly providerName: string | undefined;
   readonly message: string;
   /** The page to sign in at, or undefined while the reply shows none. */

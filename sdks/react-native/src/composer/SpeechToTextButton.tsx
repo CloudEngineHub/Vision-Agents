@@ -68,7 +68,7 @@ const AvailableSpeechToTextButton = ({
   const emitError = useStableCallback((error: DictationError) => {
     if (onError) {
       onError(error.code);
-    } else {
+    } else if (__DEV__) {
       console.error(`Dictation stopped: ${error.code} ${error.message}`);
     }
   });

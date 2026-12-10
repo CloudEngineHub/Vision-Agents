@@ -433,6 +433,28 @@ describe("AgentSessionState", () => {
     );
   });
 
+  it("keeps a question the agent could not answer unanswered when its reply closes with nothing in it", async () => {
+    const { streamChat, conversation, connection, value } = await opened();
+
+    conversation.createResponse("Plan it");
+    await until(() => asked().length === 1, "the question was never asked");
+    const first = asked()[0]!;
+    arrive(streamChat, question(String(first["request_id"]), 10, "Plan it"));
+    await until(() => value().messages.some((message) => message.id === first["request_id"]), "the question never showed");
+    connection.send({ type: "error", error: "upstream failed", code: "provider_error", context: "llm" });
+    await until(() => value().status.kind === "error", "the failure never showed");
+    arrive(streamChat, reply("r1", 11, "", [], { generating: true }));
+    await until(() => value().messages.some((message) => message.id === "r1"), "the reply never started");
+    update(streamChat, reply("r1", 11, ""));
+    await until(() => !value().messages.some((message) => message.id === "r1"), "the empty reply stayed");
+
+    const status = value().status;
+    assert.deepEqual(status.kind === "error" && [status.message, status.canRetry], [COULD_NOT_ANSWER, true]);
+    conversation.retry();
+    await until(() => asked().length === 2, "the question was never asked again");
+    assert.equal(asked()[1]?.["text"], "Plan it");
+  });
+
   it("shows a question as unanswered when the agent does not start its reply in time", async () => {
     const { conversation, value } = await opened([], { replyTimeoutMs: 50 });
 
@@ -580,6 +602,25 @@ describe("AgentSessionState", () => {
       ],
     );
     assert.equal(asking?.attachments[0]?.extraData["note"], "kept");
+  });
+
+  it("names a sign-in's connector by its id when the router gives no name for it", async () => {
+    const step = (id: string, authorization: Record<string, unknown>) => ({
+      type: "ai_tool_call",
+      id,
+      name: "list_issues",
+      status: "running",
+      authorization: { title: "Connect Linear", status: "connected", ...authorization },
+    });
+    const { value } = await opened([
+      question("q0", 1),
+      reply("r1", 2, "", [step("named", { provider: "linear", provider_name: "Linear" }), step("id", { provider: "linear" })]),
+    ]);
+
+    assert.deepEqual(
+      ["named", "id"].map((id) => callIn(value().messages, id)?.authorization?.providerName),
+      ["Linear", "linear"],
+    );
   });
 
   it("lets a sign-in that expired or failed be started again, as its status or the router's words say", async () => {

@@ -100,6 +100,25 @@ describe("MessageList", () => {
     }
   });
 
+  it("leaves out a message that throws without logging it in a release build", async () => {
+    const errors = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    Object.assign(globalThis, { __DEV__: false });
+    try {
+      await show(preview([user("u1", "First?"), reply("a1", "Broken.")]), {
+        componentFactory: {
+          AssistantMessage: () => {
+            throw new Error("broken message view");
+          },
+        },
+      });
+      expect(screen.getByText("First?")).toBeTruthy();
+      expect(errors.mock.calls.some(([message]) => String(message).includes("A message failed to show"))).toBe(false);
+    } finally {
+      Object.assign(globalThis, { __DEV__: true });
+      errors.mockRestore();
+    }
+  });
+
   it("shows the Footer slot with the empty view", async () => {
     await show(preview([]), { componentFactory: { Footer: () => <Text>footer</Text> } });
     expect(screen.getByText("How can I help?")).toBeTruthy();

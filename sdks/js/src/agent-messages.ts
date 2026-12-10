@@ -438,7 +438,7 @@ function authorizationOf(
         })
       : undefined;
   }
-  const providerName = stringOf(asked["provider_name"]);
+  const providerName = stringOf(asked["provider_name"]) ?? stringOf(asked["provider"]);
   const title = stringOf(asked["title"]) ?? (providerName ? `Connect ${providerName}` : undefined);
   const page = webPage(stringOf(asked["url"]) ?? stringOf(asked["launch_url"]));
   const settled = stringOf(asked["status"])?.toLowerCase();

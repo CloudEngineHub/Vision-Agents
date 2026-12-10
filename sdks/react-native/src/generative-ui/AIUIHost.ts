@@ -2,6 +2,9 @@ import { Linking } from "react-native";
 
 import { AIUIHost as SharedAIUIHost, type AIUIHostOptions } from "@stream-io/stream-agents/react";
 
+const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
+  a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+
 // Opens a web or email link the host allows, in the app that handles it.
 const openWithLinking = (url: string) => {
   Linking.openURL(url).catch(() => undefined);
@@ -16,6 +19,15 @@ const openWithLinking = (url: string) => {
  */
 export class AIUIHost extends SharedAIUIHost {
   constructor(options: AIUIHostOptions) {
-    super(options, openWithLinking);
+    super(options.tools ? { ...options, tools: [...options.tools].sort(byName) } : options, openWithLinking);
+  }
+
+  override async runTool(
+    name: string,
+    args: Record<string, unknown> = {},
+    { userInitiated = false }: { userInitiated?: boolean } = {},
+  ): Promise<unknown> {
+    const output = await super.runTool(name, args, { userInitiated });
+    return output === undefined ? undefined : (JSON.parse(JSON.stringify(output)) as unknown);
   }
 }

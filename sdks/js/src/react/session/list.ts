@@ -30,6 +30,11 @@ export type MessageListOffers = {
   readonly actions: MessageListActions;
   /** Whether the agent answers or another version is on its way, when nothing is offered. */
   readonly busy: boolean;
+  /**
+   * Whether the agent answers, when no reply is written again. Left out, `busy` decides, so a
+   * version on its way stops every reply being written again, not only its own.
+   */
+  readonly answering?: boolean | undefined;
   readonly ratings: AgentSessionStateValue["ratings"];
 };
 
@@ -52,11 +57,11 @@ export const branchSwitchOf = ({ busy, state }: MessageListOffers, message: AIMe
 
 /** What the person can do with a finished reply: rate it, write it again, and switch between its versions. */
 export const replyActionsOf = (offers: MessageListOffers, reply: AIMessage): AIReplyActions | undefined => {
-  const { actions, busy, ratings, state } = offers;
+  const { actions, answering = offers.busy, ratings, state } = offers;
   const branch = branchSwitchOf(offers, reply, "reply");
   const onRate = actions.includes("rate") ? (rating: "positive" | "negative" | null) => state.rate(reply, rating) : undefined;
   const onRegenerate =
-    actions.includes("regenerate") && !busy && state.canRegenerate(reply) ? () => state.regenerate(reply) : undefined;
+    actions.includes("regenerate") && !answering && state.canRegenerate(reply) ? () => state.regenerate(reply) : undefined;
   if (!branch && !onRate && !onRegenerate && !actions.length) {
     return undefined;
   }

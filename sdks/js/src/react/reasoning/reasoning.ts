@@ -40,15 +40,23 @@ export type ReasoningTitleStrings = Pick<CoreAgentStrings, "thinking" | "thinkin
  *
  * @param elapsed The seconds the model has been thinking, while it is.
  * @param thought The seconds it thought, once done, if known.
+ * @param locale The language the seconds' units are written in: English by default.
  */
 export function reasoningTitle(
   strings: ReasoningTitleStrings,
-  { elapsed, isThinking, thought }: { isThinking: boolean; elapsed: number; thought: number | undefined },
+  {
+    elapsed,
+    isThinking,
+    locale,
+    thought,
+  }: { isThinking: boolean; elapsed: number; thought: number | undefined; locale?: string | undefined },
 ): string {
   if (isThinking) {
-    return elapsed >= 1 ? strings.thinkingFor(formatMinutesAndSeconds(elapsed)) : strings.thinking;
+    return elapsed >= 1 ? strings.thinkingFor(formatMinutesAndSeconds(elapsed, locale)) : strings.thinking;
   }
-  return thought === undefined ? strings.thoughtProcess : strings.thoughtFor(formatMinutesAndSeconds(Math.max(1, thought)));
+  return thought === undefined
+    ? strings.thoughtProcess
+    : strings.thoughtFor(formatMinutesAndSeconds(Math.max(1, thought), locale));
 }
 
 /**
@@ -153,8 +161,14 @@ export type ReasoningState = {
  * it folds, since the model sent none of it while it thought.
  *
  * Another round (`stepKey`) starts everything afresh, as a view mounted for it would.
+ *
+ * @param locale The language the header's seconds are written in: English by default.
  */
-export function useReasoningState(props: ReasoningStateProps, strings: ReasoningTitleStrings): ReasoningState {
+export function useReasoningState(
+  props: ReasoningStateProps,
+  strings: ReasoningTitleStrings,
+  locale?: string,
+): ReasoningState {
   const { initiallyExpanded = false, part, showsLiveReasoning = true, since } = props;
   const turn = useAIThinkingTurn();
   const text = props.text ?? part?.text ?? part?.summary ?? "";
@@ -237,7 +251,7 @@ export function useReasoningState(props: ReasoningStateProps, strings: Reasoning
     text,
     isThinking,
     summary,
-    title: reasoningTitle(strings, { elapsed, isThinking, thought: measured ?? ownDuration ?? thoughtFor }),
+    title: reasoningTitle(strings, { elapsed, isThinking, locale, thought: measured ?? ownDuration ?? thoughtFor }),
     expanded,
     toggle: () => {
       setChoice(!expanded);

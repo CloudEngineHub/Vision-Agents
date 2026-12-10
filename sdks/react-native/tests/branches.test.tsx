@@ -1,6 +1,7 @@
 import { type AIMessage, AgentSessionState, type ThinkingStatus } from "@stream-io/stream-agents/chat";
 import { render, fireEvent, screen, within } from "@testing-library/react-native";
 
+import { MessageComposerState } from "../src/composer/MessageComposerState";
 import { AIReplyActionsView } from "../src/message/AIReplyActionsView";
 import type { BranchSwitch, UserMessageParams } from "../src/session/AgentSessionComponentFactory";
 import { MessageList, type MessageListProps } from "../src/session/MessageList";
@@ -114,6 +115,31 @@ describe("MessageList branches", () => {
 
     await update(() => state.state.partialNext({ isSwitchingBranch: false }));
     expect(arrows().filter((disabled) => !disabled)).toHaveLength(3);
+  });
+
+  it("leaves out writing again and editing only the message whose version is on its way", async () => {
+    const state = preview([
+      user("u1", "Hi"),
+      reply("a1", "Hello", { branch: { count: 3, index: 2, of: "reply" } }),
+      user("u2", "Plan my day"),
+      reply("a2", "Sure"),
+    ]);
+    let switching: string | undefined;
+    // As the session does: what is switching can't be answered again; everything else still can.
+    state.canRegenerate = (message) => message.id !== switching;
+    state.canEdit = (message) => message.id !== switching;
+    await show(state, { actions: ["edit", "regenerate"], composerState: new MessageComposerState() });
+    expect(screen.getAllByRole("button", { name: "Regenerate" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
+
+    switching = "a1";
+    await update(() => state.state.partialNext({ isSwitchingBranch: true }));
+    const regenerates = screen.getAllByRole("button", { name: "Regenerate" });
+    expect(regenerates).toHaveLength(1);
+    const latest = screen.getAllByTestId("ai-reply-actions").find((row) => within(row).queryByLabelText("Regenerate"));
+    expect(within(latest!).queryByTestId("ai-branch-switcher")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
+    expect(isDisabled(arrow("Next version", screen.getByTestId("ai-branch-switcher")))).toBe(true);
   });
 
   it("keeps a version the agent couldn't write, with its switcher to the others", async () => {

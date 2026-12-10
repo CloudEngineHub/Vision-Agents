@@ -69,6 +69,17 @@ describe("reasoning text", () => {
       ["Thinking…", "Thinking… 7s", "Thinking… 1m 5s", "Thought for 12s", "Thought for 1s", "Thought process"],
     );
   });
+
+  it("writes the header's seconds in the locale it is given, and in English without one", () => {
+    assert.deepEqual(
+      [
+        reasoningTitle(coreAgentStrings, { elapsed: 65, isThinking: true, locale: "de-DE", thought: undefined }),
+        reasoningTitle(coreAgentStrings, { elapsed: 0, isThinking: false, locale: "de-DE", thought: 12 }),
+        reasoningTitle(coreAgentStrings, { elapsed: 0, isThinking: false, locale: undefined, thought: 12 }),
+      ],
+      ["Thinking… 1 Min. 5 Sek.", "Thought for 12 Sek.", "Thought for 12s"],
+    );
+  });
 });
 
 describe("useTextReveal", () => {

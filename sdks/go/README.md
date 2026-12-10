@@ -7,7 +7,7 @@ It is the Go counterpart of [plugins/stream](https://github.com/GetStream/Agents
 call, transcribes, answers and speaks. What this does is create the session, hold the events
 socket, run your functions and configure everything.
 
-It needs Go 1.25 or newer.
+It needs Go 1.24 or newer.
 
 ```bash
 go get github.com/GetStream/agents-go@latest
@@ -97,6 +97,34 @@ A router you run yourself is named with its URL and the customer to bill:
 export STREAM_ACCELERATION_URL=http://localhost:8080
 export STREAM_ACCELERATION_CUSTOMER_ID=acme
 ```
+
+### A token for a user's device
+
+An app's front end acts for one user with a token your backend mints for them.
+`CreateUserToken` signs it with the app's secret, so it is server side only and needs
+the app's key and secret (a local router reached by customer id has none to sign with):
+
+```go
+import (
+	"log"
+
+	"github.com/GetStream/agents-go/client"
+	"github.com/GetStream/agents-go/stream"
+)
+
+api, err := client.New(stream.Backend{})
+if err != nil {
+	log.Fatal(err)
+}
+token, err := api.CreateUserToken("user-42", client.UserTokenOptions{})
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+`UserTokenOptions` can name the user's `Team`, `UsageCategories` and `Validity` (an hour by
+default). Without a `client.Client`, call `UserToken` on a resolved backend:
+`backend, err := stream.Backend{}.Resolve()`, then `backend.UserToken(...)`.
 
 ## In writing
 
@@ -821,6 +849,10 @@ needs no code generation. Generating it needs the spec beside it, so it runs in 
 ```bash
 go generate ./...
 ```
+
+It runs a pinned `go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0`
+rather than a `tool` directive, so the generator's dependencies stay out of this module's
+`go.mod` and out of every program that imports it.
 
 The four socket operations are excluded: OpenAPI stops at the upgrade, so the three this SDK
 uses (a session's events, a router modality, a dispatch worker) are written by hand on

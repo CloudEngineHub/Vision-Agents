@@ -544,11 +544,14 @@ func (s *followSuite) TestCallsAtTheSameTimeAllEndUpOnTheNamedRegion() {
 	api := s.client(stream.Backend{})
 
 	var group sync.WaitGroup
+	// Add and Done rather than WaitGroup.Go, which is Go 1.25: the SDK supports Go 1.24.
 	for range 8 {
-		group.Go(func() {
+		group.Add(1)
+		go func() {
+			defer group.Done()
 			_, err := api.Settings().App(context.WithoutCancel(s.T().Context()))
 			s.NoError(err)
-		})
+		}()
 	}
 	group.Wait()
 	_, err := api.Settings().App(s.T().Context())

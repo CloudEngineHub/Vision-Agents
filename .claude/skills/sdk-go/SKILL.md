@@ -120,7 +120,7 @@ is copied. While 0.x, a minor may break a signature; a patch only fixes.
    `X-Stream-Client` (`stream-agents-go-vX.Y.Z`), and nothing else sets it. `release-sdk-go.yml` fails a tag whose `Version` differs. If the change breaks a
    signature or field, add one line under `# Unreleased` → **Breaking Changes** in the root
    `CHANGELOG.md`. The `Go SDK` steps of the `CI (SDKs)` workflow (`.github/workflows/ci-sdks.yml`)
-   check `sdks/go` alone on Go 1.25, as a consumer gets it.
+   check `sdks/go` alone on Go 1.24, the oldest it supports, as a consumer gets it.
 2. Check out the commit to tag (`git switch --detach <the main commit>`), run the smoke set
    from `sdks/go` with `E2E_REQUIRED=1`, as above, and keep its output, so the result is the
    tagged commit's.

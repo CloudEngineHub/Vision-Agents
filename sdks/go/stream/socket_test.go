@@ -74,7 +74,12 @@ func (s *SocketTransportSuite) TestASocketOpenedDuringTheFirstRequestDoesNotRace
 		client := &http.Client{Transport: s.server.Client().Transport.(*http.Transport).Clone()}
 		var wg sync.WaitGroup
 		var requestErr error
-		wg.Go(func() { _, requestErr = s.get(client) })
+		// Add and Done rather than WaitGroup.Go, which is Go 1.25: the SDK supports Go 1.24.
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, requestErr = s.get(client)
+		}()
 
 		openErr := s.open(client)
 		wg.Wait()

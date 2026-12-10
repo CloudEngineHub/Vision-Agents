@@ -10,6 +10,13 @@
 // installing this module needs no code generation; generating it needs the spec beside it,
 // which a checkout of this repository has. Its types are the SDK's models. Its
 // operation methods are not the SDK's API and carry no compatibility promise.
+//
+// A backend mints a token for one user's device with client.Client.CreateUserToken, or
+// UserToken on a resolved stream.Backend without a client.
+//
+// The generator runs as a pinned `go run` rather than a `tool` directive in go.mod: a tool's
+// dependencies are requirements of this module, so every program importing it would inherit
+// them, and their minimum Go version with them.
 package agentscorego
 
-//go:generate go tool oapi-codegen -config api/oapi-codegen.yaml ../../acceleration/api/openapi.yaml
+//go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/oapi-codegen.yaml ../../acceleration/api/openapi.yaml

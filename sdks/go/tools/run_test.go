@@ -41,11 +41,14 @@ func (p *peak) enter() func() {
 // burst makes calls to name all at once and waits for every one.
 func (s *RunSuite) burst(name string, calls int) {
 	var all sync.WaitGroup
+	// Add and Done rather than WaitGroup.Go, which is Go 1.25: the SDK supports Go 1.24.
 	for range calls {
-		all.Go(func() {
+		all.Add(1)
+		go func() {
+			defer all.Done()
 			_, err := s.registry.Call(s.T().Context(), name, "{}")
 			s.NoError(err)
-		})
+		}()
 	}
 	all.Wait()
 }

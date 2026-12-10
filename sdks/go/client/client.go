@@ -15,6 +15,8 @@
 //	    fmt.Println(item.Kind, item.Text)
 //	}
 //
+// A backend mints the token a user's device holds with CreateUserToken.
+//
 // Nothing here does inference or touches media. The conversation is held in the backend and
 // what arrives here are the events saying so.
 //

@@ -45,9 +45,10 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
           grep -q "Version = \"${TAG#sdks/go/v}\"" sdks/go/stream/backend.go || { echo "stream.Version is not ${TAG#sdks/go/v}"; exit 1; }
 
+      # The tag's own go directive, so a tag is checked on the oldest Go it says it supports.
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.0'
+          go-version-file: sdks/go/go.mod
           cache: false
 
       - name: The tagged copy is tidy, vets and passes
@@ -110,7 +111,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.0'
+          go-version-file: source/sdks/go/go.mod
           cache: false
 
       - name: Install the tagged version through the proxy and build the quickstart with it

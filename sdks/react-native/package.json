@@ -155,6 +155,9 @@
       "modulesProvider": {
         "StreamAgentsAgent": "StreamAgentsAgent",
         "StreamAgentsCameraFrames": "StreamAgentsCameraFrames"
+      },
+      "componentProvider": {
+        "StreamAgentsShimmerView": "StreamAgentsShimmerViewComponentView"
       }
     }
   },

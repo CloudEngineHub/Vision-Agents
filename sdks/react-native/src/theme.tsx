@@ -19,6 +19,7 @@ const colors = {
   transparent: "transparent",
   white: "#FFFFFF",
   white_smoke: "#F2F2F2",
+  shimmer: "#FFFFFF",
 };
 
 export type AgentTheme = {

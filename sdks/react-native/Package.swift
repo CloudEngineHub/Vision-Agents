@@ -20,6 +20,7 @@ let interfacesTargetName = "StreamAgentsNativeInterfaces"
 let swiftSources = [
   "StreamAgentsAgentModule.swift",
   "StreamAgentsDictationModule.swift",
+  "StreamAgentsShimmerView.swift",
 ]
 
 // Dictation (the composer's speech-to-text) references the Speech framework, and App Store Connect

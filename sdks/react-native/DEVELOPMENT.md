@@ -4,13 +4,15 @@ How the package is built, tested and released, and what it depends on. Using it 
 
 ## Native modules
 
-The package has three native parts, each renamed from the kit's:
+The package has five native parts:
 
 | Name                    | Kind                         | What it does                                                                                     |
 | ----------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ |
 | `StreamAgentsAgent`     | Turbo module, iOS and Android | The install id (`AIClientIdentity`), kept on the device, and the system sign-in browser (`authSessionSignIn`) |
+| `StreamAgentsCameraFrames` | Turbo module, iOS and Android | Samples the call's own camera for the agent; compiled in only with Stream Video's WebRTC         |
 | `StreamAgentsDictation` | Turbo module, iOS and Android | Speech recognition for the composer's microphone, with the audio level                            |
 | `StreamAgentsPerfText`  | Fabric component, Android     | Draws a code block's highlighted text in one native view, as fast as it streams                 |
+| `StreamAgentsShimmerView` | Fabric component, iOS and Android | The sweep over a label that is still working, such as "Thinking…" or a running tool call |
 
 Codegen names the library `StreamAgentsSpec`; the Android package is
 `io.getstream.agents.reactnative`, the iOS pod `stream-agents-react-native`.

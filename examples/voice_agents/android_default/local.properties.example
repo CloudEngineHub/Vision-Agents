@@ -1,6 +1,0 @@
-# Copy this file to local.properties to connect to a live Stream Agent.
-# Leave blank (or omit local.properties) to run immediately in offline preview mode.
-stream.apiKey=YOUR_API_KEY
-stream.userId=hendricks
-stream.userToken=YOUR_USER_TOKEN
-stream.agentId=lix

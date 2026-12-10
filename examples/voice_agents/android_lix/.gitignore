@@ -1,6 +1,0 @@
-local.properties
-.gradle/
-.kotlin/
-.stream/
-build/
-app/build/

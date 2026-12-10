@@ -2,7 +2,7 @@
 
 The web half of [assistant](../assistant): Juno, the same agent, talked to from a
 browser. The agent, its instructions, and the two Go programs that store it and sign the page's
-Stream token are all `assistant`'s, as they are for the [Android app](../android_assistant).
+Stream token are all `assistant`'s, as they are for the [Android app](https://github.com/GetStream/stream-agents-android/tree/develop/stream-agents-android-sample).
 Only the page is here.
 
 ```

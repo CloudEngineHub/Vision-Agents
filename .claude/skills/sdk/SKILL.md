@@ -224,8 +224,9 @@ What each ships:
   Stream Chat's AI components ported onto the SDK's own types, which show an `AgentSessionState`
   (`AIConversationView(state:)`), with `StreamAgentsOpenUI` and `StreamAgentsA2UI` for generated
   UI. Nothing in it depends on `StreamChatAI`.
-* Kotlin: one module, `core` (`io.getstream.agents.android.core`), with voice and chat in it. Its views
-  are Stream Chat's AI components (`stream-chat-android-ai-compose`).
+* Kotlin: lives in [GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), not here: `core`, `ui`, `voice`, `openui` and
+  `a2ui` (`io.getstream.agents.android.*`). A Kotlin change is a pull request there; its `.sdk_update_log` and
+  `sdk-kotlin` skill are there too.
 * Dart: one Flutter package, `stream_agents`, with core (state and API), chat (the conversation's Stream
   Chat channel) and rtc (voice and video over Stream Video) kept apart inside it. Its views are Stream
   Chat's AI components (`stream_chat_flutter_ai`), composed in `examples/voice_agents/flutter_demo`.
@@ -234,6 +235,9 @@ Swift, Kotlin and Dart generate only the operations the spec marks `x-client-acc
 its list against the spec, and posture tests check what the generated client can reach. JS types every
 operation, since it serves Node too, and the router refuses a browser the server-side ones. Stream is set up
 once, as its note below says: the key, user and token from `setUser` are the one identity for the router,
+Stream Chat and Stream Video. Generated code is committed. Kotlin's generator runs in GetStream/stream-agents-android against its copy of the spec; here `.github/workflows/client-sdks.yml` checks that every operation in `acceleration/api/client-operations/kotlin.txt` is still in the spec and client-accessible.
+It also runs Dart's `dart run tool/generate.dart --check` and Swift's `generate.py --check`, which does not
+regenerate. JS's `yarn types --check` runs in `ci-sdks.yml`.
 Stream Chat and Stream Video. Generated code is committed. `.github/workflows/client-sdks.yml` regenerates the Kotlin code and fails on a diff.
 It also runs Dart's `dart run tool/generate.dart --check`. Swift's `generate.py --check`, which does not
 regenerate, runs in GetStream/stream-agents-swift, against this repository's `main` every weekday too. JS's `yarn types --check` runs in `ci-sdks.yml`.

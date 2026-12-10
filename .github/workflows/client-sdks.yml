@@ -5,15 +5,11 @@ on:
   push:
     branches: [ "main" ]
     paths:
-      - 'sdks/kotlin/**'
       - 'sdks/dart/**'
       - 'examples/voice_agents/flutter_demo/**'
       - 'examples/voice_agents/flutter_assistant/**'
-      - 'examples/voice_agents/android_demo/**'
-      - 'examples/voice_agents/android_assistant/**'
-      - 'examples/voice_agents/android_default/**'
-      - 'examples/voice_agents/android_lix/**'
       - 'acceleration/api/openapi.yaml'
+      - 'acceleration/api/client-operations/**'
       - '.github/workflows/client-sdks.yml'
   pull_request:
     branches: [ "**" ]
@@ -21,15 +17,11 @@ on:
     # and runs on every push after that. The default types leave out ready_for_review.
     types: [ opened, synchronize, reopened, ready_for_review ]
     paths:
-      - 'sdks/kotlin/**'
       - 'sdks/dart/**'
       - 'examples/voice_agents/flutter_demo/**'
       - 'examples/voice_agents/flutter_assistant/**'
-      - 'examples/voice_agents/android_demo/**'
-      - 'examples/voice_agents/android_assistant/**'
-      - 'examples/voice_agents/android_default/**'
-      - 'examples/voice_agents/android_lix/**'
       - 'acceleration/api/openapi.yaml'
+      - 'acceleration/api/client-operations/**'
       - '.github/workflows/client-sdks.yml'
 
 permissions:
@@ -53,12 +45,8 @@ jobs:
         with:
           filters: |
             kotlin:
-              - 'sdks/kotlin/**'
-              - 'examples/voice_agents/android_demo/**'
-              - 'examples/voice_agents/android_assistant/**'
-              - 'examples/voice_agents/android_default/**'
-              - 'examples/voice_agents/android_lix/**'
               - 'acceleration/api/openapi.yaml'
+              - 'acceleration/api/client-operations/**'
               - '.github/workflows/client-sdks.yml'
             dart:
               - 'sdks/dart/**'
@@ -67,18 +55,17 @@ jobs:
               - 'acceleration/api/openapi.yaml'
               - '.github/workflows/client-sdks.yml'
 
+  # The Android SDK and its samples live in GetStream/stream-agents-android. Here: the spec
+  # still opens every operation that SDK calls, so a spec change that closes one fails before
+  # it merges.
   kotlin:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.kotlin == 'true'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: sdks/kotlin
     steps:
       # Anonymous checkout: the org IP allow list refuses only signed-in requests, and this job
       # makes no other GitHub call, so it runs on a free standard runner.
       - name: Check out the commit anonymously
-        working-directory: ${{ github.workspace }}
         run: |
           git init -q .
           git fetch -q --depth=1 --no-tags "https://github.com/$REPOSITORY" "$SHA"
@@ -87,56 +74,13 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           SHA: ${{ github.sha }}
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
-
-      # The runner carries an Android SDK, but not necessarily compileSdk 37.
-      - name: Android platform 37
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" >/dev/null
-
-      # PostureTest reads acceleration/api/openapi.yaml, so a spec change that opens or
-      # closes an operation the SDK calls fails here. apiCheck fails when the public API
-      # changed and an api/*.api dump was not regenerated
-      # (./gradlew :core:apiDump :ui:apiDump :voice:apiDump :openui:apiDump :a2ui:apiDump).
-      - name: Test and build SDK modules
-        run: >-
-          ./gradlew
-          :core:testDebugUnitTest :core:apiCheck :core:assembleRelease
-          :ui:testDebugUnitTest :ui:apiCheck :ui:assembleRelease
-          :voice:testDebugUnitTest :voice:apiCheck :voice:assembleRelease
-          :openui:testDebugUnitTest :openui:apiCheck :openui:assembleRelease
-          :a2ui:testDebugUnitTest :a2ui:apiCheck :a2ui:assembleRelease
-
-      # Against the SDK modules as they are in this checkout, through an included build.
-      - name: Build android_demo
-        working-directory: examples/voice_agents/android_demo
-        run: ./gradlew :app:assembleDebug
-
-      - name: Build android_assistant
-        working-directory: examples/voice_agents/android_assistant
-        run: ./gradlew :app:assembleDebug
-
-      - name: Build android_default
-        working-directory: examples/voice_agents/android_default
-        run: ./gradlew :app:assembleDebug
-
-      - name: Build android_lix
-        working-directory: examples/voice_agents/android_lix
-        run: ./gradlew :app:assembleDebug
-
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: "0.13.6"
 
-      - name: Generated models match the spec
-        run: |
-          uv run generate.py
-          changed=$(git status --porcelain -- core/src/main/kotlin/io/getstream/agents/android/core/generated)
-          if [ -n "$changed" ]; then echo "$changed"; git diff; exit 1; fi
+      # The list is kept in step with that repository's generate.py.
+      - name: Operations the Android SDK calls are still client-accessible
+        run: uv run acceleration/api/client-operations/check.py acceleration/api/client-operations/kotlin.txt
 
   # sdks/dart is a Dart pub workspace with three packages: pure-Dart stream_agents_core, Flutter
   # text/chat stream_agents_ui (zero WebRTC), and Flutter voice/camera stream_agents_voice.

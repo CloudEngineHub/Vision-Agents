@@ -4,7 +4,7 @@ Juno, a personal assistant in the shape of the Grok and Meta AI apps: conversati
 sidebar, a chat that shows its thinking and its steps, a voice mode you switch into and back
 out of, tools that run on the phone for the things only the phone knows, and the person's own
 Gmail and Linear, connected in the chat the first time the agent needs them. This directory is
-the agent and its backend. It is talked to from Android in [android_assistant](../android_assistant),
+the agent and its backend. It is talked to from Android in [the Android sample](https://github.com/GetStream/stream-agents-android/tree/develop/stream-agents-android-sample),
 from Flutter in [flutter_assistant](../flutter_assistant), from React Native in
 [react_native_assistant](../react_native_assistant) and from a browser in
 [react_assistant](../react_assistant). The iOS app is the Swift SDK's demo app, in

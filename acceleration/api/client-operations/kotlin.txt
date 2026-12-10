@@ -1,0 +1,28 @@
+# Operations and sockets the Android SDK (GetStream/stream-agents-android) calls.
+# Each must stay in openapi.yaml and stay x-client-accessible. Keep in step with
+# OPERATIONS and SOCKETS in that repository's generate.py.
+addSessionTools
+createGuestUser
+createResponse
+createSession
+deleteScheduledTask
+deleteSession
+forkSession
+getScheduledTask
+getSession
+listResponseItems
+listResponses
+listScheduledTaskRuns
+listScheduledTasks
+pauseScheduledTask
+querySessions
+removeSessionTool
+resumeScheduledTask
+rewindSession
+search
+startSessionVoice
+stopSession
+stopSessionVoice
+updateScheduledTask
+updateSession
+watchSession

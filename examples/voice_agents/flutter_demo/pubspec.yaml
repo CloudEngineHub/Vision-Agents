@@ -18,7 +18,7 @@ dependencies:
   # The channel a written conversation is kept in; the version stream_agents_ui pins.
   stream_chat: 10.4.0
   stream_video_flutter: 1.6.0
-  # The SDK as it is in this checkout, as the Android demo's included build does.
+  # The SDK as it is in this checkout.
   stream_agents_voice:
     path: ../../../sdks/dart/stream_agents_voice
 

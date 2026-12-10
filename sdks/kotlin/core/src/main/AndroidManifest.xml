@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- A text session watches the default network, to let its socket go when the network goes
-         and open it again once it is back. Stream Chat and Video ask for it too; it is asked for
-         here because this library calls it itself. -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-</manifest>

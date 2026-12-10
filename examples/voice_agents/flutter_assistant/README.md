@@ -3,7 +3,7 @@
 The Flutter half of [assistant](../assistant): Juno, the same agent, talked to by a
 Flutter app on iOS and Android. The agent, its instructions, and the two Go programs that store
 it and sign the phone's Stream token are all `assistant`'s. Only the app is here, as with
-[android_assistant](../android_assistant).
+[the Android sample](https://github.com/GetStream/stream-agents-android/tree/develop/stream-agents-android-sample).
 
 ```
 lib/       the phone half: Flutter over stream_agents_ui, stream_agents_voice, and Stream's AI components

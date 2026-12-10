@@ -3,7 +3,7 @@
 The React Native half of [assistant](../assistant): Juno, the same agent, talked to
 from an Expo app on iOS and Android. The agent, its instructions, and the two Go programs that
 store it and sign the phone's Stream token are all `assistant`'s. Only the app is here. The
-other apps are [android_assistant](../android_assistant), [flutter_assistant](../flutter_assistant)
+other apps are [the Android sample](https://github.com/GetStream/stream-agents-android/tree/develop/stream-agents-android-sample), [flutter_assistant](../flutter_assistant)
 and, in a browser, [react_assistant](../react_assistant).
 
 ```

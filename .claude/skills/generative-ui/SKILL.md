@@ -155,7 +155,7 @@ remove one with `name = null` (a `$variable` set to `null` stays). `MergeOpenUIS
   message it hands out; in Dart, `LiveUI` / `AIChannelSync` does it (`sdks/dart/stream_agents_ui/lib/src/chat`),
   and in Swift too (the Swift assistant's
   `AgentChat.swift`, in GetStream/stream-agents-swift, which publishes each change inside an animation) and Kotlin
-  (`android_assistant`'s `AgentTransport.kt`, which redraws the conversation when `observe` says
+  (`AgentSessionState` in GetStream/stream-agents-android, which redraws the conversation when `observe` says
   what shows changed). Swift's, JavaScript's, Kotlin's and Dart's `TurnUI.content` also hold back
   the OpenUI statement no newline has ended yet while it streams, so a card grows a part at a time
   rather than reflowing with every delta, and `LiveUI` leaves a reply its text until one

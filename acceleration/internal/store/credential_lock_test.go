@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -349,6 +350,35 @@ func (s *StoreSuite) TestAWriteThatSkippedTheLockCannotBeOverwrittenByTheLockedC
 		})
 
 	s.ErrorIs(err, ErrConnectorConnectionChanged)
+}
+
+// lowestKeyConnection is a connection id whose credential lock key, for the customer acme-app, is the
+// lowest int32. It was found by trying ids in order.
+const lowestKeyConnection = "0000000000000000000000008b4bfaf1"
+
+// A connection whose lock key is the lowest int32 is locked and unlocked like any other. The lock
+// statements put that key in parentheses. Without them, Postgres reads -2147483648::integer as
+// -(2147483648::integer), which is out of range.
+func (s *StoreSuite) TestAConnectionWhoseLockKeyIsTheLowestInt32IsLockedAndUnlocked() {
+	s.Require().Equal(int32(math.MinInt32), credentialLockKey("acme-app", lowestKeyConnection))
+	connection := s.connection("acme-app", nil)
+	_, err := s.store.GlobalDB().ExecContext(s.ctx, "UPDATE connector_connections SET id = ? WHERE id = ?",
+		lowestKeyConnection, connection.ID)
+	s.Require().NoError(err)
+	router := s.router()
+
+	locked := 0
+	err = router.ConnectorConnections.WithLocked(s.ctx, "acme-app", lowestKeyConnection,
+		func(*ConnectorConnection, func() error) (bool, error) {
+			locked = s.credentialLocks(true)
+			return false, nil
+		})
+
+	s.Require().NoError(err)
+	s.Equal(1, locked, "the callback runs under the lock")
+	s.Zero(s.credentialLocks(true), "the lock is given back")
+	s.Equal(1, router.locks.Stats().OpenConnections,
+		"the unlock succeeded, so the lock's connection went back to the pool and was not closed")
 }
 
 func (s *StoreSuite) TestAnotherConnectionsLockDoesNotWait() {

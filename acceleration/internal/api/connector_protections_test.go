@@ -706,7 +706,7 @@ func (s *AuthorizationsSuite) awaitCredentialWaiter() {
 			SELECT 1 FROM pg_locks h JOIN pg_stat_activity a ON a.datname = current_database() AND a.pid <> h.pid
 			WHERE h.locktype = 'advisory' AND h.granted AND h.classid = 839 AND h.objsubid = 2
 				AND h.database = (SELECT oid FROM pg_database WHERE datname = current_database())
-				AND a.query = format('SELECT pg_try_advisory_lock(839::integer, %s::integer)',
+				AND a.query = format('SELECT pg_try_advisory_lock((839)::integer, (%s)::integer)',
 					h.objid::bigint - CASE WHEN h.objid::bigint >= 2147483648 THEN 4294967296 ELSE 0 END))`).Scan(&waiting)
 		return err == nil && waiting
 	}, 10*time.Second, 10*time.Millisecond)

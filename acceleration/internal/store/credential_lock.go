@@ -222,6 +222,11 @@ func ended(ctx context.Context) error {
 	return nil
 }
 
+// lockKeys are the two keys of an advisory lock in a statement. Each key is in parentheses,
+// since Postgres reads -2147483648::integer as -(2147483648::integer). The number 2147483648
+// is not an integer.
+const lockKeys = "(?)::integer, (?)::integer"
+
 // tryAdvisoryLock runs pg_try_advisory_lock on conn. A statement that fails or panics may have
 // been granted the lock with the answer lost, so it discards conn: closing it ends the session,
 // which releases the lock.
@@ -229,7 +234,7 @@ func tryAdvisoryLock(ctx context.Context, conn bun.Conn, namespace, key int32) (
 	answered := false
 	defer discardOnPanic(conn, &answered)
 	var locked bool
-	err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock(?::integer, ?::integer)", namespace, key).Scan(&locked)
+	err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock("+lockKeys+")", namespace, key).Scan(&locked)
 	answered = true
 	if err != nil {
 		discard(conn)
@@ -250,7 +255,7 @@ func releaseCredentialLock(ctx context.Context, conn bun.Conn, namespace, key in
 	answered := false
 	defer discardOnPanic(conn, &answered)
 	var released bool
-	err := conn.QueryRowContext(ctx, "SELECT pg_advisory_unlock(?::integer, ?::integer)", namespace, key).Scan(&released)
+	err := conn.QueryRowContext(ctx, "SELECT pg_advisory_unlock("+lockKeys+")", namespace, key).Scan(&released)
 	answered = true
 	if err != nil || !released {
 		discard(conn)

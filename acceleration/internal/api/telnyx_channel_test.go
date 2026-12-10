@@ -131,6 +131,40 @@ func (s *TelnyxChannelSuite) TestTheConnectionsAccountIsItsNumber() {
 	s.Equal(s.line, s.connection.AccountID)
 }
 
+// lowestKeyApp and lowestKeyConnection are an app id and a connection id whose credential lock key
+// is the lowest int32. They were found by trying connection ids in order.
+const (
+	lowestKeyApp        = "acme-app"
+	lowestKeyConnection = "0000000000000000000000008b4bfaf1"
+)
+
+// A number whose connection has the lowest int32 as its lock key is connected like any other. The
+// lock statement puts the key in parentheses. Without them, Postgres reads -2147483648::integer as
+// -(2147483648::integer), which is out of range.
+func (s *TelnyxChannelSuite) TestANumberWhoseLockKeyIsTheLowestInt32IsConnected() {
+	ctx := context.Background()
+	organization := store.Organization{Name: "organization-" + s.utils.uuid()}
+	s.Require().NoError(s.store.Organizations.Insert(ctx, &organization))
+	app := store.App{ID: lowestKeyApp, OrganizationID: organization.ID, Name: "app-" + s.utils.uuid()}
+	s.Require().NoError(s.store.Apps.Insert(ctx, &app))
+	s.useApp(s.data.keyed(organization, app))
+	var pending Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections",
+		appOwned("telnyx", "phone_number", s.line), &pending))
+	_, err := s.store.GlobalDB().ExecContext(ctx, "UPDATE connector_connections SET id = ? WHERE id = ?",
+		lowestKeyConnection, pending.ID)
+	s.Require().NoError(err)
+
+	var connected Connection
+	status := s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+lowestKeyConnection+"/credentials",
+		map[string]any{"expected_revision": pending.Revision, "values": map[string]string{bearer.SuppliedToken: s.apiKey}}, &connected)
+
+	s.Require().Equal(http.StatusOK, status)
+	s.Equal(lowestKeyConnection, connected.ID)
+	s.Equal(store.ConnectionConnected, string(connected.Status))
+	s.Equal(s.line, connected.AccountID)
+}
+
 // The production path end to end: the person's SMS lands in the number's thread channel; the
 // inbound worker hands it to the agent; the Router's session answers there; the bridge sends
 // the reply to the person from the customer's number with its API key.

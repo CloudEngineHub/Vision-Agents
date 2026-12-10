@@ -86,6 +86,8 @@ getstream agents sync ./examples/voice_agents/crew_assistant
 (cd examples/voice_agents/crew_assistant/backend && GOWORK=off go run .)
 ```
 
+The Python plugin cannot sync this folder yet, because it does not read the definitions of the phone's tools in `agent.yaml`.
+
 `configure` runs after the sync, every time: it uploads the documents in `knowledge/` the CLI
 skips, and sets the visible tools and the skills (`think`, `recall`, `explain`, `vision`), which
 no file in the folder holds. A sync over them, which the CLI asks for once `configure` has run
@@ -135,5 +137,7 @@ getstream agents simulate ./examples/voice_agents/crew_assistant --force
 
 `--force` because `configure`'s settings make the CLI count the agent as changed since its sync.
 Name a simulation, such as `"Clock-in fit check"`, to run it alone. The CLI prints each transcript
-and the judge's ruling, and fails on any failed conversation. The three asked-first tools mirror
-`agent/crewTools.ts` in the app: change both together.
+and the judge's ruling, and fails on any failed conversation. The phone's four tools
+(`get_local_context` and the three asked-first ones) are declared in three places:
+`agent/crewTools.ts` in the app, `backend/hosted.go` for simulations, and `definitions` in
+`agent.yaml`. Change all three together.

@@ -130,13 +130,37 @@ greeting: Hi! I'm LIX, how can I help today?
 #     connection: company
 
 # Functions your own dispatch worker or client provides, in groups. A function no group names is never offered.
-# loading is full, summary (the first line until the tool is first called) or deferred (once the model finds it):
+# loading is full, summary (the first line until the tool is first called) or deferred (once the model finds it).
+# A definition holds the description, arguments and approval question of a function the app runs. The router
+# stores it; keep it the same as what the app declares:
 tools:
   - name: assistant
     loading: full
     tools:
       - get_weather
       - search_portfolio
+    definitions:
+      - name: get_weather
+        description: Look up the live weather conditions and temperature for a city.
+        display_title: Checking live weather
+        parameters:
+          type: object
+          properties:
+            city:
+              type: string
+              description: City name, e.g. Amsterdam or San Francisco
+          required: [city]
+
+      - name: search_portfolio
+        description: Search Hendricks' design portfolio projects, case studies, and metrics.
+        display_title: Searching portfolio projects
+        parameters:
+          type: object
+          properties:
+            query:
+              type: string
+              description: Search query for portfolio projects
+          required: [query]
 
 # Model the agent draws pictures with. An empty string turns drawing off:
 # image: image-fast

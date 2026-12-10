@@ -977,6 +977,7 @@ describe("loadFolder", () => {
   it("reads every agent.yaml in this repository's examples", async () => {
     const repo = join(import.meta.dirname, "..", "..", "..", "..");
     for (const dir of [
+      "examples/voice_agents/android_lix/agents/lix",
       "examples/voice_agents/crew_assistant",
       "examples/voice_agents/swift_assistant",
       "examples/voice_agents/swift_demo",

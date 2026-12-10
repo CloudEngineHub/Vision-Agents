@@ -393,7 +393,7 @@
     },
     "tools": {
       "type": "array",
-      "description": "The functions your own dispatch worker provides, in groups. A function no group names is never offered. Sent, the list replaces the groups stored.",
+      "description": "The functions your code provides, in groups: registered with an SDK, declared on a session or hosted in a dispatch worker. A function no group names is never offered. Sent, the list replaces the groups stored.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -432,6 +432,75 @@
               "30d"
             ],
             "description": "How long a session keeps what the tools were given and gave back: none, or a duration such as 12h or 30d. Omitted, as long as the session."
+          },
+          "definitions": {
+            "type": "array",
+            "maxItems": 128,
+            "description": "One definition for each function in tools that a device runs: its description, its arguments, a title for a call and an approval question. At most one for each name.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "description"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The name of the function, as tools lists it."
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 4096,
+                  "description": "What the function does."
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "A JSON Schema object for the function's arguments, such as {type: object, properties: {city: {type: string}}}. Leave it out when the function takes no arguments."
+                },
+                "display_title": {
+                  "type": "string",
+                  "maxLength": 80,
+                  "description": "A short title for a call of the function, such as \"Checking your location\"."
+                },
+                "approval": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "title"
+                  ],
+                  "description": "The approval question for a call of the function: a title, and optionally what the call shares, the argument that holds the reason and the labels of the two buttons. Leave it out for no question.",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "description": "The question, such as \"Share your location?\"."
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 240,
+                      "description": "What allowing the call shares or does, such as \"Only your city is shared.\""
+                    },
+                    "reason_argument": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "description": "The name of one of the function's string arguments, in which the model says why it wants the call."
+                    },
+                    "allow_title": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "description": "The label of the button that allows the call."
+                    },
+                    "decline_title": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "description": "The label of the button that declines it."
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

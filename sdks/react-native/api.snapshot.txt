@@ -67,7 +67,9 @@ type AgentStrings = {…}
     offlineBanner: string
     offlineMessage: string
     offlineTitle: string
+    pause: string
     photos: string
+    play: string
     previousVersion: string
     rateNegative: string
     ratePositive: string
@@ -523,7 +525,9 @@ const defaultAgentStrings: {…}
     offlineBanner: string
     offlineMessage: string
     offlineTitle: string
+    pause: string
     photos: string
+    play: string
     previousVersion: string
     rateNegative: string
     ratePositive: string

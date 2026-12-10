@@ -32,7 +32,7 @@ import {
 
 import { DateTimeInputView } from "./DateTimeInput";
 import { A2UI_ICON_PATHS } from "./iconPaths";
-import { MediaLink } from "./Media";
+import { AudioView, VideoView } from "./Media";
 
 import type { A2UIComponentProps, A2UIComponents } from "./types";
 
@@ -204,20 +204,19 @@ const Icon = ({ props }: A2UIComponentProps) => {
   );
 };
 
-// Video and AudioPlayer open where the device plays them: this package has no player of its own
-// to play them in place.
 const Video = ({ props }: A2UIComponentProps) => {
   const palette = usePalette();
   const url = useMediaSource(props.url);
+  const poster = useMediaSource(props.posterUrl);
   if (!url) return null;
-  return <MediaLink label={url} palette={palette} url={url} />;
+  return <VideoView palette={palette} posterUrl={poster} url={url} />;
 };
 
 const AudioPlayer = ({ props }: A2UIComponentProps) => {
   const palette = usePalette();
   const url = useMediaSource(props.url);
   if (!url) return null;
-  return <MediaLink label={textOf(props.description) || url} palette={palette} url={url} />;
+  return <AudioView description={textOf(props.description) || undefined} palette={palette} url={url} />;
 };
 
 const JUSTIFY: Record<string, ViewStyle["justifyContent"]> = {

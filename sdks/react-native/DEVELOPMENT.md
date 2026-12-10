@@ -73,7 +73,9 @@ what it does: `@shopify/react-native-skia` for `/voice`, and with `victory-nativ
 (without them a chart shows as its code); `@a2ui/web_core` for `/a2ui`; `expo-image-picker` or
 `react-native-image-picker` for the composer's photos (without either it offers none);
 `expo-clipboard` or `@react-native-clipboard/clipboard` for copying a reply (without either it
-offers no copy); `expo` for the config plugin.
+offers no copy); `expo-video` or `react-native-video` for video, and `expo-audio` or
+`react-native-video` for audio, played in place in a reply's UI (without them each is a link that
+opens where the device plays it); `expo` for the config plugin.
 
 ## Working on this package
 

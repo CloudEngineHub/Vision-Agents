@@ -14,6 +14,8 @@ export const defaultAgentStrings = {
 
   // Messages.
   unsupportedStep: "A step this app version can't show",
+  play: "Play",
+  pause: "Pause",
 
   // Voice.
   // A voice visualization's accessibility label, with what the agent is doing as its value.

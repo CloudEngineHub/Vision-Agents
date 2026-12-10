@@ -175,6 +175,7 @@ Pass `approval` to have the person allow each call before it runs. See [Client-s
 - **Custom UI at any depth.** Theme the views with `AgentThemeProvider`, translate them with `AgentStringsProvider`, replace single slots with `componentFactory`, or build your own views on `AgentSessionState`.
 - **Connector sign-ins** open in the system's sign-in browser with `authSessionSignIn()`. See [Each user's account](https://getstream.io/agents/docs/connectors/each-user-account/?client=react-native).
 - **Charts in replies** draw with `@shopify/react-native-skia` and `victory-native` 42; without them a chart shows as its code.
+- **Video and audio in a reply's UI** play in place with `expo-video` or `react-native-video`, and `expo-audio` or `react-native-video`; without them each is a link that opens where the device plays it.
 - **Conversation history.** Query, search, pin, rename and fork sessions, and keep a guest's history before they sign up.
 
 The app only does what a device may: the agent's config, minting user tokens and moving a guest's history onto an account are your backend's, through a server SDK or the Stream CLI.

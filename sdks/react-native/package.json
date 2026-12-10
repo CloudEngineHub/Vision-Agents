@@ -98,8 +98,10 @@
     "@stream-io/stream-agents": "~0.9.0",
     "@stream-io/video-react-native-sdk": "^1.48.0",
     "expo": ">=53.0.0",
+    "expo-audio": "*",
     "expo-clipboard": "*",
     "expo-image-picker": "*",
+    "expo-video": "*",
     "react": ">=19",
     "react-native": ">=0.80.0",
     "react-native-gesture-handler": ">=2.18.0",
@@ -108,6 +110,7 @@
     "react-native-reanimated": ">=3.16.0",
     "react-native-safe-area-context": ">=5.4.1",
     "react-native-svg": ">=15.8.0",
+    "react-native-video": ">=6.18.0 <7.0.0",
     "stream-chat": "^9.0.0 || ^10.0.2",
     "use-sync-external-store": "^1.5.0",
     "victory-native": ">=41.0.0"
@@ -131,13 +134,22 @@
     "expo": {
       "optional": true
     },
+    "expo-audio": {
+      "optional": true
+    },
     "expo-clipboard": {
       "optional": true
     },
     "expo-image-picker": {
       "optional": true
     },
+    "expo-video": {
+      "optional": true
+    },
     "react-native-image-picker": {
+      "optional": true
+    },
+    "react-native-video": {
       "optional": true
     },
     "victory-native": {

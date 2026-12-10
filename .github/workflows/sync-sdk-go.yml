@@ -1,0 +1,47 @@
+name: Sync Go SDK to agents-go
+
+# Mirrors sdks/go/ from this monorepo to the standalone github.com/GetStream/agents-go
+# repository whenever sdks/go/ changes on main. Having its own root module repo lets
+# `go get github.com/GetStream/agents-go@latest` resolve directly from proxy.golang.org
+# without probing parent monorepo prefixes or cloning the full repository.
+on:
+  push:
+    branches: [ 'main' ]
+    paths:
+      - 'sdks/go/**'
+      - '.github/workflows/sync-sdk-go.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-agents-go
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: { group: github-public-amd64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Split sdks/go and push main to GetStream/agents-go
+        env:
+          DEPLOY_KEY: ${{ secrets.AGENTS_GO_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::AGENTS_GO_DEPLOY_KEY secret is not configured"
+            exit 1
+          fi
+          git subtree split --prefix=sdks/go -b agents-go-main
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+
+          git push git@github.com:GetStream/agents-go.git agents-go-main:refs/heads/main

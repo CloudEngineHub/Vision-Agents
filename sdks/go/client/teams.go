@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
-	"github.com/GetStream/Agents/sdks/go/stream"
+	"github.com/GetStream/agents-go/acceleration"
+	"github.com/GetStream/agents-go/stream"
 )
 
 // Teams is the organization's teams. Server side only.

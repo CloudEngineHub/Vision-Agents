@@ -22,7 +22,7 @@ own workflow, so one can also be released alone, between releases of the repo.
 | React | `@stream-io/stream-agents-react` | npm | `release-sdk-react.yml` | its own, from `sdk-react` commits | `sdk-react-v*` |
 | React Native | `@stream-io/stream-agents-react-native` | npm | `release-sdk-react-native.yml` | its own, from `sdk-react-native` commits | `sdk-react-native-v*` |
 | Dart | `stream_agents_core`, `stream_agents_ui`, `stream_agents_voice` | pub.dev | `release-sdk-dart.yml` | the one in `pubspec.yaml` | `sdk-dart-v*` |
-| Go | `github.com/GetStream/Agents/sdks/go` | the Go proxy | `release-sdk-go.yml` (verifies) | nothing: tagged by hand | `sdks/go/v*` |
+| Go | `github.com/GetStream/agents-go` | the Go proxy, through `GetStream/agents-go` split repository | `release-sdk-go.yml` + `sync-sdk-go.yml` | nothing: tagged by hand | `sdks/go/v*` |
 
 ## What publishing a GitHub release starts
 

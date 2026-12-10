@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
-	"github.com/GetStream/Agents/sdks/go/stream"
+	"github.com/GetStream/agents-go/acceleration"
+	"github.com/GetStream/agents-go/stream"
 )
 
 // handbookFreshFor is how long the passages read from the router are used before they are read

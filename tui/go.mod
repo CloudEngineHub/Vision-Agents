@@ -3,7 +3,7 @@ module github.com/GetStream/Vision-Agents/tui
 go 1.26
 
 require (
-	github.com/GetStream/Agents/sdks/go v0.0.0
+	github.com/GetStream/agents-go v0.0.0
 	github.com/charmbracelet/bubbles v0.21.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/glamour v0.10.0
@@ -54,4 +54,4 @@ require (
 
 // sdks/go carries no module tag of its own, so the checkout beside this one is what
 // builds. A release of this module would pin a version instead.
-replace github.com/GetStream/Agents/sdks/go => ../sdks/go
+replace github.com/GetStream/agents-go => ../sdks/go

@@ -6,7 +6,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/agents-go/acceleration"
 )
 
 // ToolCallStateSuite is how a session's tool call states reach the program watching it.

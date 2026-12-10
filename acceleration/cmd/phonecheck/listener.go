@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/GetStream/Agents/sdks/go/agents"
-	"github.com/GetStream/Agents/sdks/go/stream"
+	"github.com/GetStream/agents-go/agents"
+	"github.com/GetStream/agents-go/stream"
 )
 
 // errNoCallArrived is Answer's error when no call reached the worker in time.

@@ -13,8 +13,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
-	"github.com/GetStream/Agents/sdks/go/tools"
+	"github.com/GetStream/agents-go/acceleration"
+	"github.com/GetStream/agents-go/tools"
 )
 
 // restartable is a stand-in router whose events socket can be stopped and started again

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/agents-go/acceleration"
 )
 
 // What a limit, a grant, a reset or a usage read is about.

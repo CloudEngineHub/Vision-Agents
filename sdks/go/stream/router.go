@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/agents-go/acceleration"
 )
 
 // poll is how often a recording job is asked whether it is done. Transcription runs faster

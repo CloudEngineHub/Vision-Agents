@@ -12,7 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/GetStream/Agents/sdks/go/tools"
+	"github.com/GetStream/agents-go/tools"
 )
 
 // ToolCallLogSuite covers what a worker hosting tools logs about them: which it runs, each

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/agents-go/acceleration"
 )
 
 // RequestIDHeader names the request the router answered, which is what to quote to support

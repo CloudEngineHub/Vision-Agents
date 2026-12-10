@@ -15,9 +15,9 @@ import (
 
 	getstream "github.com/GetStream/getstream-go/v5"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
-	"github.com/GetStream/Agents/sdks/go/stream"
-	"github.com/GetStream/Agents/sdks/go/tools"
+	"github.com/GetStream/agents-go/acceleration"
+	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/agents-go/tools"
 )
 
 // ErrNoCall is a session's call read when the session has none: it is unknown, incognito, or

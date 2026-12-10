@@ -1,24 +1,24 @@
-name: Release Go SDK (verify)
+name: Release Go SDK
 
-# A Go module is released by its tag: pushing sdks/go/vX.Y.Z is the release, and the Go module
-# proxy fetches it the first time anybody asks for it. This checks the tagged copy, then asks
-# for it from an empty module outside this repository, as a consumer would. It publishes
-# nothing and creates no GitHub Release: release.yml publishes the Python packages when a
-# release is published for a tag that starts with `v`.
+# Pushing sdks/go/vX.Y.Z on a main commit validates sdks/go, splits it to the standalone
+# github.com/GetStream/agents-go repository and tags vX.Y.Z there, then verifies that
+# proxy.golang.org serves github.com/GetStream/agents-go@vX.Y.Z and @latest to a clean
+# consumer module. It creates no GitHub Release here: release.yml publishes the Python
+# packages when a release is published for a tag that starts with `v`.
 on:
   push:
     tags: [ 'sdks/go/v*' ]
   workflow_dispatch:
     inputs:
       tag:
-        description: An existing tag to verify again, such as sdks/go/v0.1.0
+        description: An existing tag to publish and verify, such as sdks/go/v0.8.0
         required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-sdk-go-${{ inputs.tag || github.ref_name }}
+  group: sync-agents-go
   cancel-in-progress: false
 
 env:
@@ -60,8 +60,40 @@ jobs:
           go vet ./...
           go test -race ./...
 
-  consumer:
+  publish:
     needs: check
+    runs-on: { group: github-public-amd64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+
+      - name: Mirror sdks/go and tag vX.Y.Z on GetStream/agents-go
+        env:
+          DEPLOY_KEY: ${{ secrets.AGENTS_GO_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::AGENTS_GO_DEPLOY_KEY secret is not configured"
+            exit 1
+          fi
+          version="${TAG#sdks/go/}"
+
+          git subtree split --prefix=sdks/go origin/main -b agents-go-main
+          git subtree split --prefix=sdks/go HEAD -b agents-go-tag
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+
+          git push git@github.com:GetStream/agents-go.git \
+            agents-go-main:refs/heads/main \
+            "agents-go-tag:refs/tags/$version"
+
+  consumer:
+    needs: publish
     runs-on: { group: github-public-amd64 }
     env:
       GOFLAGS: -mod=mod
@@ -89,17 +121,17 @@ jobs:
           cd "$consumer"
           go mod init example.com/consumer
           cp "$GITHUB_WORKSPACE/source/sdks/go/examples/quickstart/main.go" .
-          # The proxy fetches a new tag on the first request and can take minutes to answer
-          # for it, so the first attempts may find nothing yet.
+          # The proxy fetches a new tag on the first request and can take a moment to answer
+          # for it, so retry briefly until it serves the tag.
           for attempt in $(seq 1 20); do
-            if go get "github.com/GetStream/Agents/sdks/go@$version"; then
+            if go get "github.com/GetStream/agents-go@$version"; then
               break
             fi
             if [ "$attempt" = 20 ]; then
               echo "proxy.golang.org never served $version"
               exit 1
             fi
-            sleep 30
+            sleep 15
           done
           go build ./...
-          go list -m github.com/GetStream/Agents/sdks/go
+          go list -m github.com/GetStream/agents-go

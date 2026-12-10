@@ -44,10 +44,10 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
-	"github.com/GetStream/Agents/sdks/go/agents"
-	"github.com/GetStream/Agents/sdks/go/client"
-	"github.com/GetStream/Agents/sdks/go/stream"
+	"github.com/GetStream/agents-go/acceleration"
+	"github.com/GetStream/agents-go/agents"
+	"github.com/GetStream/agents-go/client"
+	"github.com/GetStream/agents-go/stream"
 )
 
 // tokenValidity is how long a Stream token lasts. The SDK asks for a new one when Stream says

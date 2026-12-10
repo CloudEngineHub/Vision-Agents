@@ -15,7 +15,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/GetStream/Agents/sdks/go/tools"
+	"github.com/GetStream/agents-go/tools"
 )
 
 const testSecret = "test-secret"

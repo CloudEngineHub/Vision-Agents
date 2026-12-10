@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/agents-go/acceleration"
 )
 
 const (

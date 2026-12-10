@@ -19,7 +19,7 @@
 // what arrives here are the events saying so.
 //
 // Types written acceleration.* in this package's signatures come from the generated package
-// github.com/GetStream/Agents/sdks/go/acceleration, which is part of this module.
+// github.com/GetStream/agents-go/acceleration, which is part of this module.
 // Import that path to name or build them; there is no sdks/go/generated/... package.
 package client
 
@@ -35,9 +35,9 @@ import (
 
 	getstream "github.com/GetStream/getstream-go/v5"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
-	"github.com/GetStream/Agents/sdks/go/stream"
-	"github.com/GetStream/Agents/sdks/go/tools"
+	"github.com/GetStream/agents-go/acceleration"
+	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/agents-go/tools"
 )
 
 // Client is the backend held once: where the router is, and who is calling it.

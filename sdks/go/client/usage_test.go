@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/GetStream/Agents/sdks/go/stream"
+	"github.com/GetStream/agents-go/stream"
 )
 
 // moneyRouter answers the configs lookup with an empty list and, on each answer in turn, the

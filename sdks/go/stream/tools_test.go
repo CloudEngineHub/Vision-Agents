@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
-	"github.com/GetStream/Agents/sdks/go/tools"
+	"github.com/GetStream/agents-go/acceleration"
+	"github.com/GetStream/agents-go/tools"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/suite"
 )

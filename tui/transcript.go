@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GetStream/Agents/sdks/go/stream"
+	"github.com/GetStream/agents-go/stream"
 	"github.com/charmbracelet/glamour"
 	glamourstyles "github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/agents-go/acceleration"
 
 	"github.com/GetStream/Vision-Agents/acceleration/cmd/phonecheck/person"
 )

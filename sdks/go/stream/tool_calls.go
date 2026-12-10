@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/GetStream/Agents/sdks/go/acceleration"
+	"github.com/GetStream/agents-go/acceleration"
 )
 
 // listeners are the handlers On registered, by the kind of event each wants, and the last

@@ -820,6 +820,34 @@ describe("as StreamChatA2UI and the Compose renderer do", () => {
     expect(JSON.stringify(sent[0])).not.toContain("hunter2");
   });
 
+  // Regression: a Text or a button's label bound to an obscured field's path showed the password.
+  it("shows what the person types in an obscured field as bullets wherever the agent binds it", async () => {
+    const { ui } = setup();
+    show(ui, [
+      line({ createSurface: { dataModel: { password: "" }, surfaceId: "s" } }),
+      line({
+        updateComponents: {
+          components: [
+            { children: ["password", "said", "hint", "go"], component: "Column", id: "root" },
+            { component: "TextField", id: "password", label: "Password", value: { "@path": "/password" }, variant: "obscured" },
+            { component: "Text", id: "said", text: { "@path": "/password" } },
+            { component: "Text", id: "hint", text: { "@call": "formatString", args: { value: "Signing in with ${/password}" } } },
+            { action: { event: { name: "sign_in" } }, child: "go_label", component: "Button", id: "go" },
+            { component: "Text", id: "go_label", text: { "@path": "/password" } },
+          ],
+          surfaceId: "s",
+        },
+      }),
+    ]);
+    const password = (await waitFor(() => byLabelText("Password"))) as HTMLInputElement;
+    typeInto(password, "hunter2");
+    await waitFor(() => expect(byRole("button").textContent).toBe("•••••••"));
+    expect(password.value).toBe("hunter2");
+    const card = document.querySelector(".str-agents__a2ui") as HTMLElement;
+    expect(card.textContent).toContain("•".repeat("Signing in with hunter2".length));
+    expect(card.textContent).not.toContain("hunter2");
+  });
+
   it("keeps what the person types in an obscured field of a list's row out of the action", async () => {
     const { sent, ui } = setup();
     show(ui, [

@@ -28,6 +28,7 @@ import {
   A2UIReplyContext,
   keepSecretPath,
   useSignalValue,
+  withSecretsMasked,
 } from "@stream-io/stream-agents/react/a2ui";
 
 import type { NativeA2UIEngine } from "./A2UIRenderer";
@@ -157,7 +158,12 @@ const A2UINode = memo(({ node }: { node: ComponentNode }) => {
   const engine = useNativeA2UIEngine();
   const axis = useContext(A2UIAxisContext);
   const resolved = useSignalValue(node.props) as Record<string, unknown>;
-  const props = useMemo(() => viewPropsOf(resolved), [resolved]);
+  // A text bound to what the person typed into an obscured field, such as a password, shows as
+  // bullets, whichever view draws the part.
+  const props = useMemo(
+    () => withSecretsMasked(node.context, viewPropsOf(resolved)),
+    [node, resolved],
+  );
   // Before the person can type: whichever view draws the field, what they type stays theirs.
   const secretPath = secretPathOf(node, resolved);
   const surface = node.context?.dataContext.surface;

@@ -32,5 +32,5 @@ export {
 } from "./parts.js";
 export { type A2UIError, type RendererError } from "./errors.js";
 
-export { keepSecretPath } from "./secrets.js";
+export { keepSecretPath, withSecretsMasked } from "./secrets.js";
 export { A2UI_VERSION } from "./stream.js";

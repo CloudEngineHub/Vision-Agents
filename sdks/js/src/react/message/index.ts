@@ -4,6 +4,7 @@ export {
   attachmentDisplayName,
   type FileTypeIcon,
   fileTypeIcon,
+  formatFileSize,
   isImageAttachment,
 } from "./attachments.js";
 export { type CopiedFlag, useCopiedFlag } from "./copied.js";

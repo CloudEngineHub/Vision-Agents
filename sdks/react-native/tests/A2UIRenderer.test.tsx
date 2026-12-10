@@ -637,6 +637,42 @@ describe("what the person types into an obscured field", () => {
     expect(sent[0]?.payload.context).toEqual({ account: "Savings", said: "My PIN is " });
     expect(JSON.stringify(sent[0])).not.toContain("4821");
   });
+
+  // Regression: a Text or a button's label bound to an obscured field's path showed the password.
+  it("shows as bullets wherever the agent binds it, while the field still holds it", async () => {
+    const { ui } = setup();
+    await renderReply(
+      ui,
+      surfaceOf(
+        [
+          { children: ["password", "said", "hint", "go"], component: "Column", id: "root" },
+          {
+            component: "TextField",
+            id: "password",
+            label: "Password",
+            value: { "@path": "/password" },
+            variant: "obscured",
+          },
+          { component: "Text", id: "said", text: { "@path": "/password" } },
+          {
+            component: "Text",
+            id: "hint",
+            text: { "@call": "formatString", args: { value: "Signing in with ${/password}" } },
+          },
+          { action: { event: { name: "sign_in" } }, child: "go_label", component: "Button", id: "go" },
+          { component: "Text", id: "go_label", text: { "@path": "/password" } },
+        ],
+        { password: "" },
+      ),
+    );
+    fireEvent.changeText(await screen.findByLabelText("Password"), "hunter22");
+    await waitFor(() =>
+      expect(screen.getByRole("button")).toHaveTextContent("••••••••", { exact: true }),
+    );
+    expect(screen.getByLabelText("Password")).toHaveProp("value", "hunter22");
+    expect(screen.getByText("•".repeat("Signing in with hunter22".length))).toBeTruthy();
+    expect(screen.queryByText(/hunter22/)).toBeNull();
+  });
 });
 
 describe("parseMoment and formatMoment", () => {

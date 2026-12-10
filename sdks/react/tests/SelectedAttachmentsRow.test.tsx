@@ -38,11 +38,20 @@ describe("SelectedAttachmentsRow", () => {
     expect(container.querySelector(".str-agents__attachment-preview__file-name")).toBeNull();
   });
 
-  it("shows another file as a card with its name and a compact size", () => {
-    const { container } = render(<SelectedAttachmentsRow attachments={[notes("f1", "notes.txt", 2048)]} onRemove={() => undefined} />);
+  // Regression: the size showed in units of 1000 ("2.6MB" for 2.5 MiB), unlike the sent message's.
+  it("shows another file as a card with its name and its size as a sent message shows it", () => {
+    const { container } = render(
+      <SelectedAttachmentsRow
+        attachments={[notes("f1", "notes.txt", 2048), notes("f2", "slides.txt", 2.5 * 1024 * 1024)]}
+        onRemove={() => undefined}
+      />,
+    );
 
     expect(container.querySelector(".str-agents__attachment-preview__file-name")?.textContent).toBe("notes.txt");
-    expect(container.querySelector(".str-agents__attachment-preview__file-size")?.textContent).toBe("2KB");
+    expect([...container.querySelectorAll(".str-agents__attachment-preview__file-size")].map((size) => size.textContent)).toEqual([
+      "2.00 kB",
+      "2.50 MB",
+    ]);
     expect(container.querySelector("img")).toBeNull();
     expect(objectURLs.made).toEqual([]);
   });

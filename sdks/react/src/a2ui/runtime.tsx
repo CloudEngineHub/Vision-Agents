@@ -1,11 +1,12 @@
 // The part of the A2UI renderer that draws with `@a2ui/react`. It loads in the browser when a
 // reply first shows A2UI, because the package's basic catalog defines custom elements, which a
 // server cannot, and is of no use to an app whose agent never writes A2UI.
-import { useContext, useMemo, useSyncExternalStore } from "react";
+import { type ReactNode, useContext, useMemo, useSyncExternalStore } from "react";
 import {
   A2uiSurface,
   createBinderlessComponentImplementation,
   createComponentImplementation,
+  type ReactA2uiComponentProps,
 } from "@a2ui/react";
 import {
   type ComponentApi,
@@ -28,6 +29,7 @@ import {
   A2UIEngineContext,
   a2uiEngineKit,
   A2UIReplyContext,
+  withSecretsMasked,
 } from "@stream-io/stream-agents/react/a2ui";
 
 // The A2UI core the engine makes catalogs and replies' states with, loaded with this runtime.
@@ -98,9 +100,12 @@ const PlacedComponent = ({
   engine: WebA2UIEngine;
 }) => {
   const reply = useContext(A2UIReplyContext);
-  const args = useResolvedArguments(
+  const args = withSecretsMasked(
     context,
-    component.definition.parameters.map(({ name }) => name),
+    useResolvedArguments(
+      context,
+      component.definition.parameters.map(({ name }) => name),
+    ),
   );
   if (!reply) return null;
   const { messageId } = reply;
@@ -117,6 +122,21 @@ const PlacedComponent = ({
     />
   );
 };
+
+type BasicView = (rendered: ReactA2uiComponentProps<Record<string, unknown>>) => ReactNode;
+
+// A basic component's view that shows none of what the person typed into an obscured field: a
+// text the agent bound to one, such as a button's label reading a password, shows as bullets.
+const showingNoSecrets =
+  (View: BasicView): BasicView =>
+  (rendered) => {
+    const props = withSecretsMasked(rendered.context, rendered.props);
+    if (props === rendered.props) return View(rendered);
+    const masked = { buildChild: rendered.buildChild, context: rendered.context, props };
+    // Read only if the view reads it, as `@a2ui/react` hands it over.
+    Object.defineProperty(masked, "metadata", { enumerable: true, get: () => rendered.metadata });
+    return View(masked);
+  };
 
 /**
  * The catalog's components as `@a2ui/react` draws them: each basic component the app's way
@@ -136,7 +156,10 @@ export const catalogViews = (
     const view =
       (engine.basicComponents[api.name as never] as unknown) ?? STREAM_BASIC_COMPONENTS[api.name];
     return view
-      ? (createComponentImplementation(entry as never, view as never) as unknown as ComponentApi)
+      ? (createComponentImplementation(
+          entry as never,
+          showingNoSecrets(view as BasicView) as never,
+        ) as unknown as ComponentApi)
       : entry;
   },
 });

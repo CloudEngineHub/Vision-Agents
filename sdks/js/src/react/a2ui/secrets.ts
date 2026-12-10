@@ -1,8 +1,15 @@
 // What the person typed into a surface's obscured fields, such as a password, found so that none
 // of it reaches the agent: not in an action, its words, the data model nor a tool's arguments.
-import type { ComponentApi, SurfaceModel } from "@a2ui/web_core";
+import {
+  type ComponentApi,
+  type ComponentContext,
+  type DataContext,
+  ExpressionParser,
+  type SurfaceModel,
+} from "@a2ui/web_core";
 
 import { isRecord } from "../internal/values.js";
+import { textOf } from "./parts.js";
 
 // A data model path as A2UI resolves it from where a component is drawn: an absolute one as it
 // is, a relative one, such as in a list's row, under the row's path.
@@ -113,6 +120,62 @@ export const secretContextKeysOf = (
       ? [key]
       : [];
   });
+};
+
+// Whether a value the agent wrote reads one of `secrets`, what is inside one or what holds one,
+// resolved from where the part is drawn: bound to it, in a function's arguments, or in a
+// `formatString` template.
+const readsSecret = (dataContext: DataContext, written: unknown, secrets: readonly string[]): boolean => {
+  if (Array.isArray(written)) return written.some((item) => readsSecret(dataContext, item, secrets));
+  if (!isRecord(written) || "componentId" in written) return false;
+  // A template's parts, as the expression parser writes them, bind with `path`.
+  const path = written["@path"] ?? written.path;
+  if (typeof path === "string") {
+    const bound = dataContext.resolvePath(path);
+    const holder = bound === "/" ? "/" : `${bound}/`;
+    return secrets.some(
+      (secret) => bound === secret || bound.startsWith(`${secret}/`) || secret.startsWith(holder),
+    );
+  }
+  const call = written["@call"] ?? written.call;
+  const { args } = written;
+  if (call === "formatString" && isRecord(args) && typeof args.value === "string") {
+    let parts: unknown[];
+    try {
+      parts = new ExpressionParser().parse(args.value);
+    } catch {
+      // A template the parser refuses formats nothing, so it shows nothing of a secret.
+      return false;
+    }
+    return readsSecret(dataContext, parts, secrets);
+  }
+  return Object.values(written).some((item) => readsSecret(dataContext, item, secrets));
+};
+
+/**
+ * A part's `props`, as its view reads them, with each text the agent bound to what the person
+ * typed into an obscured field, such as a Button's label reading a password, as a bullet for each
+ * character. The text a TextField edits stays as it is, so the obscured field itself still works.
+ */
+export const withSecretsMasked = <T extends Record<string, unknown>>(
+  context: ComponentContext | undefined,
+  props: T,
+): T => {
+  if (!context) return props;
+  const written = context.componentModel.properties as Record<string, unknown>;
+  let secrets: string[] | undefined;
+  let masked: Record<string, unknown> | undefined;
+  for (const [key, value] of Object.entries(props)) {
+    if (typeof value !== "string" && typeof value !== "number") continue;
+    if (key === "value" && context.componentModel.type === "TextField") continue;
+    // Only a value the agent bound can read a secret, so most parts never look for one.
+    if (!isRecord(written[key]) && !Array.isArray(written[key])) continue;
+    secrets ??= secretPathsOf(context.dataContext.surface);
+    if (!readsSecret(context.dataContext, written[key], secrets)) continue;
+    masked ??= { ...props };
+    masked[key] = "\u2022".repeat(textOf(value).length);
+  }
+  return (masked ?? props) as T;
 };
 
 // A JSON Pointer's segment as written: `~1` is a slash and `~0` a tilde.

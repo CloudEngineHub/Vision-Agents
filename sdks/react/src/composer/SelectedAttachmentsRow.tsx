@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useIsomorphicLayoutEffect } from "@stream-io/stream-agents/react";
+import { formatFileSize, useIsomorphicLayoutEffect } from "@stream-io/stream-agents/react";
 
 import { IconFile, IconXmark } from "../icons.js";
 import { cx } from "../internal/utils.js";
 import { useAgentStrings } from "../strings.js";
 import type { ComposerAttachment } from "./MessageComposerState.js";
-
-const fileSize = new Intl.NumberFormat("en", { notation: "compact", style: "unit", unit: "byte", unitDisplay: "narrow" });
 
 // An object URL per picked picture, made once and revoked once it is removed or the row goes.
 const usePreviewUrls = (attachments: readonly ComposerAttachment[]) => {
@@ -81,7 +79,7 @@ export const SelectedAttachmentsRow = ({ attachments, className, onRemove }: Sel
                   <div className="str-agents__attachment-preview__file-name" title={name}>
                     {name}
                   </div>
-                  <div className="str-agents__attachment-preview__file-size">{fileSize.format(file.size)}</div>
+                  <div className="str-agents__attachment-preview__file-size">{formatFileSize(file.size)}</div>
                 </div>
               </div>
             )}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 
-import type { DataContext, FunctionImplementation, SurfaceModel } from "@a2ui/web_core";
+import { ComponentContext, type DataContext, type FunctionImplementation, type SurfaceModel } from "@a2ui/web_core";
 
 import {
   type AIUIAction,
@@ -26,6 +26,7 @@ import {
   a2uiProblems,
   choiceOptionsOf,
   createA2UIRendererCore,
+  withSecretsMasked,
 } from "../src/react/a2ui.js";
 import { A2UI_PROTOCOL } from "../src/generated/a2ui.js";
 import { compileA2UIPrompt } from "../src/ui-a2ui.js";
@@ -755,6 +756,57 @@ describe("what the person does in a reply's UI", () => {
     await made.dispatchAction({ event: { name: "save" } }, "go");
     await settled();
     assert.deepEqual((sent[0]?.payload as { dataModel: unknown }).dataModel, { accounts: [{ user: "ana" }] });
+  });
+});
+
+describe("withSecretsMasked", () => {
+  // A sign-in card whose parts show the password as an agent may bind it: a Text, a template,
+  // a function's argument, and a row of a list.
+  const card = () => {
+    const made = shown(
+      conversation().engine,
+      surface(
+        [
+          { children: ["password", "said", "hint", "number", "name", "rows"], component: "Column", id: "root" },
+          { component: "TextField", id: "password", label: "Password", value: { "@path": "/account/password" }, variant: "obscured" },
+          { component: "Text", id: "said", text: { "@path": "/account/password" } },
+          {
+            component: "Text",
+            id: "hint",
+            text: { "@call": "formatString", args: { value: "Signing in with ${/account/password}" } },
+          },
+          { component: "Text", id: "number", text: { "@call": "formatNumber", args: { value: { "@path": "/account" } } } },
+          { component: "Text", id: "name", text: { "@path": "/account/name" } },
+          { children: { componentId: "pin", path: "/cards" }, component: "List", id: "rows" },
+          { children: ["pin_field", "pin_said"], component: "Row", id: "pin" },
+          { component: "TextField", id: "pin_field", label: "PIN", value: { "@path": "pin" }, variant: "obscured" },
+          { component: "Text", id: "pin_said", text: { "@path": "pin" } },
+        ],
+        { account: { name: "Ana", password: "hunter22" }, cards: [{ pin: "4821" }] },
+      ),
+    );
+    return (id: string, path = "/") => new ComponentContext(made as never, id, path);
+  };
+
+  it("shows a text bound to an obscured field's path as bullets, however the agent reads it", () => {
+    const at = card();
+    assert.deepEqual(withSecretsMasked(at("said"), { text: "hunter22" }), { text: "••••••••" });
+    assert.deepEqual(withSecretsMasked(at("hint"), { text: "Signing in with hunter22" }), {
+      text: "••••••••••••••••••••••••",
+    });
+    // Inside a function's arguments, the secret's parent included.
+    assert.deepEqual(withSecretsMasked(at("number"), { text: "x" }), { text: "•" });
+    assert.deepEqual(withSecretsMasked(at("pin_said", "/cards/0"), { text: "4821" }), { text: "••••" });
+  });
+
+  it("leaves what reads no secret, and the obscured field's own value, as they are", () => {
+    const at = card();
+    const name = { text: "Ana" };
+    assert.equal(withSecretsMasked(at("name"), name), name);
+    const field = { label: "Password", value: "hunter22" };
+    assert.equal(withSecretsMasked(at("password"), field), field);
+    assert.deepEqual(withSecretsMasked(at("pin_field", "/cards/0"), { value: "4821" }), { value: "4821" });
+    assert.deepEqual(withSecretsMasked(undefined, { text: "hunter22" }), { text: "hunter22" });
   });
 });
 

@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from vision_agents.core.edge.types import Participant
 from vision_agents.core.stt import Transcript
 from vision_agents.core.utils.examples import recorded_call
-import stream_agents as acceleration
+from vision_agents.plugins import stream as acceleration
 
 logging.basicConfig(level=logging.INFO)
 # What this example prints is the point of it, and a request per HTTP call would bury that.

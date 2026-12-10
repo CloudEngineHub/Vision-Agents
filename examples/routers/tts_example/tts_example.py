@@ -6,7 +6,7 @@ from typing import Optional
 
 from dotenv import load_dotenv
 from getstream.video.rtc.track_util import PcmData
-import stream_agents as acceleration
+from vision_agents.plugins import stream as acceleration
 
 logging.basicConfig(level=logging.INFO)
 # What this example prints is the point of it, and a request per HTTP call would bury that.

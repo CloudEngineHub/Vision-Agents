@@ -9,9 +9,9 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-import stream_agents as stream
-from stream_agents._socket import Socket
-from stream_agents._backend import (
+from vision_agents.plugins import stream
+from vision_agents.plugins.stream._socket import Socket
+from vision_agents.plugins.stream._backend import (
     AUTHENTICATE_ENV,
     CLIENT_HEADER,
     CUSTOMER_ENV,

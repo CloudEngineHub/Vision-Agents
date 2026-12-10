@@ -10,8 +10,8 @@ from getstream.video.rtc.track_util import PcmData
 from vision_agents.core.agents.conversation import InMemoryConversation
 from vision_agents.core.edge.types import Participant
 from vision_agents.core.llm.llm import SEVERAL_SPEAKERS, ImageContent
-import stream_agents as stream
-from stream_agents._backend import CUSTOMER_ENV, URL_ENV
+from vision_agents.plugins import stream
+from vision_agents.plugins.stream._backend import CUSTOMER_ENV, URL_ENV
 from vision_agents.testing import answer
 
 STT_TARGET = os.getenv("STREAM_ACCELERATION_STT", "en-low-latency")

@@ -35,7 +35,7 @@ sequenceDiagram
 | [dispatchws.go](../../acceleration/internal/api/dispatchws.go)      | `GET /v1/dispatch`, the socket a worker holds |
 | [callhooks.go](../../acceleration/internal/api/callhooks.go)        | `POST /v1/phone/hooks/stream`, where Stream reports an arriving call |
 | [phone/hooks.go](../../acceleration/internal/phone/hooks.go)        | Registering that URL with Stream, via `cmd/phone hooks -url` |
-| [dispatch.py](../../plugins/stream/stream_agents/dispatch.py) | The worker side |
+| [dispatch.py](../../plugins/stream/vision_agents/plugins/stream/dispatch.py) | The worker side |
 | [tools.go](../../acceleration/internal/dispatch/tools.go)           | The tools workers host, by customer and agent id |
 | [stream/dispatch.go](../../sdks/go/stream/dispatch.go)              | The Go worker, which reconnects and can host tools |
 

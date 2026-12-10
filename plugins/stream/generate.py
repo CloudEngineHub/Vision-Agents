@@ -30,7 +30,7 @@ import yaml
 
 PLUGIN = Path(__file__).parent
 SPEC = PLUGIN.parents[1] / "acceleration" / "api" / "openapi.yaml"
-PACKAGE = PLUGIN / "stream_agents"
+PACKAGE = PLUGIN / "vision_agents" / "plugins" / "stream"
 GENERATED = PACKAGE / "_generated"
 STAFF_TAG = "Staff"
 # Templates that replace the generator's own: an enum read from an answer keeps a value this

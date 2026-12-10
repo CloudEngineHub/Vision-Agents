@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 import pytest
-from stream_agents.folder import (
+from vision_agents.plugins.stream.folder import (
     ChannelSettings,
     ConnectorSettings,
     FloorControlSettings,

@@ -1,8 +1,8 @@
-from stream_agents._generated.models.image_source import ImageSource
-from stream_agents._generated.models.respond_request import (
+from vision_agents.plugins.stream._generated.models.image_source import ImageSource
+from vision_agents.plugins.stream._generated.models.respond_request import (
     RespondRequest,
 )
-from stream_agents._generated.types import UNSET
+from vision_agents.plugins.stream._generated.types import UNSET
 
 
 def test_a_property_added_to_the_spec_keeps_the_released_positional_arguments():

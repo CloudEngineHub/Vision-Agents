@@ -10,7 +10,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from vision_agents.core.llm import FunctionRegistry
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 WHEN = "2026-01-01T00:00:00Z"
 QUERY = "/v1/agents/sessions/query"

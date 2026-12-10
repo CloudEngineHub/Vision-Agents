@@ -6,7 +6,7 @@ import webbrowser
 
 from dotenv import load_dotenv
 from vision_agents.core import Agent
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 logging.basicConfig(level=logging.INFO)
 # What this example prints is the point of it, and a request per HTTP call would bury that.

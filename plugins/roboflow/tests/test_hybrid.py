@@ -9,7 +9,7 @@ from conftest import skip_blockbuster
 from vision_agents.core import Agent, User
 from vision_agents.core.llm.events import LLMResponseFinalEvent
 from vision_agents.plugins import roboflow
-import stream_agents as acceleration
+from vision_agents.plugins import stream as acceleration
 from vision_agents.plugins.roboflow.roboflow_streaming_processor import ManualSource
 
 AGENT_DIR = Path(__file__).parent / "roboflow_hybrid"

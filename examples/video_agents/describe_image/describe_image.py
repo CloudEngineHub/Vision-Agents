@@ -3,7 +3,7 @@ import os
 
 from dotenv import load_dotenv
 from vision_agents.core.llm.llm import ImageContent, LLMResponseDelta
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 load_dotenv()
 

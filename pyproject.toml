@@ -43,7 +43,7 @@ vision-agents-plugins-sarvam = { workspace = true }
 vision-agents-plugins-tencent = { workspace = true }
 vision-agents-plugins-twelvelabs = { workspace = true }
 vision-agents-plugins-speechify = { workspace = true }
-stream-agents = { workspace = true }
+vision-agents-plugins-stream = { workspace = true }
 vision-agents-plugins-omni = { workspace = true }
 
 [tool.uv]
@@ -146,9 +146,7 @@ dev = [
 
 [tool.mypy]
 python_version = "3.12"
-# plugins/stream is a base of its own: stream_agents is a top-level package there, and it ships
-# py.typed, so without this mypy sees it both as plugins.stream.stream_agents and stream_agents.
-mypy_path = ["sdks/python", "plugins/stream"]
+mypy_path = ["sdks/python"]
 # Gradual typing → can tighten over time
 ignore_missing_imports = true
 check_untyped_defs = true
@@ -165,7 +163,7 @@ ignore_errors = true
 # openapi-python-client. Correcting its output by hand would be undone by the next
 # regeneration.
 [[tool.mypy.overrides]]
-module = ["stream_agents._generated.*", "*.stream_agents._generated.*"]
+module = "*.stream._generated.*"
 ignore_errors = true
 
 [tool.hatch.version]

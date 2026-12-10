@@ -5,7 +5,7 @@ import webbrowser
 from pathlib import Path
 
 from dotenv import load_dotenv
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)

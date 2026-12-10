@@ -6,8 +6,7 @@ from typing import Any, Dict
 from dotenv import load_dotenv
 from vision_agents.core import Agent, User
 from vision_agents.core.utils.examples import get_weather_by_location
-from vision_agents.plugins import getstream
-import stream_agents as stream
+from vision_agents.plugins import getstream, stream
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)

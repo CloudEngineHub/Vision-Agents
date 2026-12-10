@@ -46,7 +46,7 @@ STEADY_AFTER = 60.0
 # TOOLS_LOGGER is where a client's worker writes what it does with hosted tools, unless the
 # client was given a logger of the app's own. TIMINGS_KEPT is how many of the latest hosted
 # calls the p99 in its summary is taken over.
-TOOLS_LOGGER = "stream_agents.tools"
+TOOLS_LOGGER = "vision_agents.plugins.stream.tools"
 DEFAULT_LOG_EVERY = 60.0
 TIMINGS_KEPT = 1000
 

@@ -88,7 +88,7 @@ tencent = ["vision-agents-plugins-tencent; sys_platform == 'linux'"]
 minimax = ["vision-agents-plugins-minimax"]
 twelvelabs = ["vision-agents-plugins-twelvelabs"]
 speechify = ["vision-agents-plugins-speechify"]
-stream = ["stream-agents"]
+stream = ["vision-agents-plugins-stream"]
 omni = ["vision-agents-plugins-omni"]
 
 

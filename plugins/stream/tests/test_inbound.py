@@ -5,7 +5,7 @@ from typing import AsyncIterator
 import httpx
 import pytest
 from vision_agents.core.telephony import InboundCall, OutboundCall
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 URL_ENV = "STREAM_ACCELERATION_URL"
 CUSTOMER_ENV = "STREAM_ACCELERATION_CUSTOMER_ID"

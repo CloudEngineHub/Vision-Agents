@@ -3,15 +3,15 @@ requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
-name = "stream-agents"
+name = "vision-agents-plugins-stream"
 dynamic = ["version"]
-description = "Python SDK for Stream Agents: run tools for your agents, manage sessions, and call the Stream Agents API"
+description = "Stream acceleration backend integration for Vision Agents"
 readme = "README.md"
 keywords = ["stream", "acceleration", "routing", "LLM", "STT", "TTS", "AI", "voice agents", "agents"]
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-    "vision-agents>=0.9.0",
+    "vision-agents",
     "aiohttp>=3.10",
     "httpx>=0.27",
     "attrs>=23.2",
@@ -19,19 +19,19 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://getstream.io/agents/docs/"
-Website = "https://getstream.io/agents/"
-Source = "https://github.com/GetStream/Agents"
+Documentation = "https://visionagents.ai/"
+Website = "https://visionagents.ai/"
+Source = "https://github.com/GetStream/Vision-Agents"
 
 [tool.hatch.version]
 source = "vcs"
 raw-options = { root = "..", search_parent_directories = true, fallback_version = "0.0.0" }
 
 [tool.hatch.build.targets.wheel]
-packages = ["stream_agents"]
+packages = ["vision_agents"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/stream_agents"]
+include = ["/vision_agents"]
 
 [tool.uv.sources]
 vision-agents = { workspace = true }

@@ -5,7 +5,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from vision_agents.core.harness import Daytona, Skill
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 EXPLAIN = Skill(
     name="explain",

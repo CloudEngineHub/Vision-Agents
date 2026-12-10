@@ -1,12 +1,11 @@
-# Stream Agents for Python
+# Stream acceleration plugin
 
-The Python SDK for [Stream Agents](https://getstream.io/agents/). Stream's backend runs the
-agent: it joins the call or chat, hears the user, answers and speaks. From Python you host the
-tools it calls, manage sessions and configure agents. Start with the
-[quickstart](https://getstream.io/agents/docs/quickstart/?server=python).
+Runs the voice pipeline in the Go acceleration backend instead of in Python. The backend
+joins the call, hears the caller, answers and speaks; Python configures it and runs the
+functions the model asks for.
 
 ```bash
-uv add stream-agents
+uv add vision-agents-plugins-stream
 ```
 
 It talks to Stream's hosted router with your app's credential:
@@ -30,8 +29,7 @@ Unset, the hosted router in the nearest healthy region is used. To pin one regio
 
 ```python
 from vision_agents.core import Agent
-from vision_agents.plugins import getstream
-import stream_agents as stream
+from vision_agents.plugins import getstream, stream
 
 agent = Agent(
     edge=getstream.Edge(),
@@ -229,7 +227,7 @@ mid-answer.
 ```python
 from vision_agents.core import Agent
 from vision_agents.core.harness import Skill
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 config = await stream.define_agent(
     name="docs-agent",
@@ -262,7 +260,7 @@ and the answer arrives when it comes back.
 `agent.chat(agent_id)` answers in a conversation that already exists rather than in one of
 the agent's own, which is how a message written to a channel is answered where it was asked.
 
-See [the docs agent](https://github.com/GetStream/Agents/tree/main/examples/old/12_docs_agent_example) for the whole thing, including
+See [the docs agent](../../examples/old/12_docs_agent_example) for the whole thing, including
 reading this repo's markdown into a knowledge base.
 
 A config can also be named rather than looked up by id, which is what an agent usually
@@ -365,7 +363,7 @@ Work for a subject with nothing left is refused with `RouterError` `402
 spend_limit_reached`, or `429 user_limit_reached` for one end user's limit. Server side only.
 
 ```python
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 api = stream.Client()  # STREAM_API_KEY and STREAM_API_SECRET from the environment
 limits = api.spend_limits
@@ -484,7 +482,7 @@ hosts them with `dispatch.host(client)` before `dispatch.run()`.
 
 The worker logs the tools it runs as it starts, a tool that raises, and every minute that saw
 calls, how many it has handled, their average and p99 time, and how many failed. The lines go
-to the `stream_agents.tools` logger, which prints to stderr at INFO when the app
+to the `vision_agents.plugins.stream.tools` logger, which prints to stderr at INFO when the app
 has not configured logging and otherwise follows the app's configuration.
 `stream.Client(log=False)` keeps it quiet, and `log` also takes a `logging.Logger` of the app's
 own to send the lines elsewhere.
@@ -521,7 +519,7 @@ A placed call is held by a session, and the answered leg lands in its call,
 gets every caller a session of their own: the `InboundCall` dispatch hands over names it in
 `session_id`.
 
-See [example 13](https://github.com/GetStream/Agents/tree/main/examples/old/13_outbound_call_example) for the whole thing.
+See [example 13](../../examples/old/13_outbound_call_example) for the whole thing.
 
 ## One modality at a time
 
@@ -553,7 +551,7 @@ config, which also says which model answers (`target`), and every keyword on a c
 one field of it:
 
 ```python
-from stream_agents import Client, define_router
+from vision_agents.plugins.stream import Client, define_router
 
 await define_router(
     "healthcare",
@@ -647,7 +645,7 @@ example `<ask skill="vision" frames="2">What changed?</ask>`.
 
 Roboflow continues processing independently. Its observations retain raw frames and
 separately timestamped predictions; unavailable prediction/frame alignment is stated
-explicitly. See the [standalone image example](https://github.com/GetStream/Agents/tree/main/examples/video_agents/describe_image).
+explicitly. See the [standalone image example](../../examples/video_agents/describe_image).
 
 On the session socket, `get_video_frames` is a reserved capture request carrying a task
 ID, source, acceptance timestamp and limit. The matching `tool_result` carries ordered

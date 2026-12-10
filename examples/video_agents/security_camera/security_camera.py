@@ -13,7 +13,7 @@ from vision_agents.core import Agent
 from vision_agents.core.llm import ImageContent
 from vision_agents.core.llm.llm import jpeg_bytes
 from vision_agents.core.llm.remote import RemotePipelineError
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)

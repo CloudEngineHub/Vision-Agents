@@ -113,7 +113,7 @@ class Client:
                 against, such as ``project:onboarding``. At most 10 with the team.
             log: Whether this client logs what its workers do, such as the tools
                 ``run_dispatch`` runs and how their calls went: on unless ``False``, to the
-                ``stream_agents.tools`` logger unless given one of the app's
+                ``vision_agents.plugins.stream.tools`` logger unless given one of the app's
                 own. That logger prints to stderr at INFO when logging is not configured.
 
         Raises:

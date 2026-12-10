@@ -6,7 +6,7 @@ from typing import Any, AsyncIterator, Optional
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 WHEN = "2026-11-19T10:00:00Z"
 EXPIRES = "2026-11-19T10:10:00Z"

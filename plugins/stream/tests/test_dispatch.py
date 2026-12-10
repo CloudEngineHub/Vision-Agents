@@ -12,7 +12,7 @@ from vision_agents.core import Agent
 from vision_agents.core.llm import ImageContent
 from vision_agents.core.messaging import InboundMessage
 from vision_agents.core.telephony import InboundCall
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 SETTLE = 2.0
 

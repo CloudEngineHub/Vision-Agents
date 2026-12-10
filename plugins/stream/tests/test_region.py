@@ -2,8 +2,8 @@ from typing import Any
 
 import httpx
 import pytest
-import stream_agents as stream
-from stream_agents._backend import (
+from vision_agents.plugins import stream
+from vision_agents.plugins.stream._backend import (
     API_KEY_ENV,
     API_SECRET_ENV,
     AUTHENTICATE_ENV,

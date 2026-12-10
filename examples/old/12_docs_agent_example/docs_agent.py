@@ -4,7 +4,7 @@ import sys
 
 from dotenv import load_dotenv
 from vision_agents.core.harness import Skill
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 logger = logging.getLogger(__name__)
 

@@ -7,8 +7,8 @@ from typing import Any, AsyncIterator
 import pytest
 from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestServer
-import stream_agents as stream
-from stream_agents import router as router_module
+from vision_agents.plugins import stream
+from vision_agents.plugins.stream import router as router_module
 
 SETTLE = 2.0
 

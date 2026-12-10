@@ -4,10 +4,10 @@ import av
 import numpy as np
 import pytest
 from PIL import Image
-import stream_agents as stream
-from stream_agents._backend import CUSTOMER_ENV, URL_ENV
-from stream_agents._generated.models import DetectedObject, DetectionBox
-from stream_agents._generated.types import UNSET, Unset
+from vision_agents.plugins import stream
+from vision_agents.plugins.stream._backend import CUSTOMER_ENV, URL_ENV
+from vision_agents.plugins.stream._generated.models import DetectedObject, DetectionBox
+from vision_agents.plugins.stream._generated.types import UNSET, Unset
 
 
 def _found(

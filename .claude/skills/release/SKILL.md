@@ -139,6 +139,6 @@ generated notes by using the `--notes` flag"). The CHANGELOG section is not copi
 has no Trusted Publishing provenance (AI-3561). The first run of the fixed workflow is the first
 check of PyPI's side, which the repo cannot read: every PyPI project of the 41 packages must list
 `GetStream/Agents`, `release.yml` and the environment `pypi` as a trusted publisher, and
-`vision-agents-plugins-omni` and `stream-agents` are not on PyPI yet, so each needs a
+`vision-agents-plugins-omni` and `vision-agents-plugins-stream` are not on PyPI yet, so each needs a
 pending publisher. If the run does not succeed, some packages may be on PyPI and others not. Report
 it on AI-3561, and do not upload by hand.

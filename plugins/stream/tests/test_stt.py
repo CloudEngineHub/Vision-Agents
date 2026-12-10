@@ -16,9 +16,9 @@ from vision_agents.core.stt.events import (
     STTDisconnectedEvent,
     STTErrorEvent,
 )
-import stream_agents as stream
-from stream_agents import RouterError
-from stream_agents import stt as stt_module
+from vision_agents.plugins import stream
+from vision_agents.plugins.stream import RouterError
+from vision_agents.plugins.stream import stt as stt_module
 
 SETTLE = 2.0
 

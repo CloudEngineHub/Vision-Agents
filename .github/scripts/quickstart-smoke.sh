@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install the quickstart's package, stream-agents, into an empty project as a new user would,
-# and check that its worker imports, registers its tool and has run_dispatch.
+# Install the Python quickstart's packages into an empty project, as a new user would, and check
+# that its worker imports, registers its tool and has run_dispatch.
 #
 #   quickstart-smoke.sh X.Y.Z [find-links dir]
 #
@@ -21,8 +21,8 @@ if [ -n "$links" ]; then
 fi
 
 # Why: setup-uv exports UV_PYTHON (3.13.9 in CI), which wins over `uv init --python`, so the
-# check would otherwise never run on the oldest Python we tell users works: 3.11, the floor
-# stream-agents declares. Core still declares >=3.10 but imports typing.Self (AI-4919).
+# check would otherwise never run on the oldest Python we tell users works. 3.11 is that
+# oldest: the packages still declare >=3.10, but import typing.Self and StrEnum (3.11+).
 export UV_PYTHON=3.11
 
 dir=$(mktemp -d)
@@ -32,9 +32,9 @@ cd "$dir"
 uv init --bare --no-workspace --quiet
 
 # --refresh: PyPI's simple pages are cached for 10 minutes, so a retry without it would read
-# the same stale page. Core is pinned too: stream-agents does not pin vision-agents, so while
-# core's upload lags uv would settle for an older core and the install would not be retried.
-add=(uv add --quiet --refresh "stream-agents==$version" "vision-agents==$version")
+# the same stale page. The plugin is pinned too: the `stream` extra is unpinned, so while its
+# upload lags uv would settle for an older plugin and the install would not be retried.
+add=(uv add --quiet --refresh "vision-agents[stream]==$version" "vision-agents-plugins-stream==$version")
 if [ -n "$links" ]; then
   add+=(--find-links "$links")
 fi
@@ -50,7 +50,7 @@ for attempt in $(seq "$attempts"); do
     break
   fi
   if [ "$attempt" = "$attempts" ]; then
-    printf "\n::error::stream-agents==%s does not install into an empty project\n" "$version"
+    printf "\n::error::vision-agents[stream]==%s does not install into an empty project\n" "$version"
     exit 1
   fi
   sleep 30
@@ -62,7 +62,7 @@ import inspect
 import sys
 from importlib.metadata import version
 
-import stream_agents as stream
+from vision_agents.plugins import stream
 
 client = stream.Client()
 
@@ -77,9 +77,9 @@ async def weather_lookup(location: str) -> str:
     return f"no forecast for {location}"
 
 
-# Both are pinned above; this proves the pins resolved to what was just released.
+# The `stream` extra is unpinned, so an older plugin could satisfy it after a partial upload.
 expected = sys.argv[1]
-for package in ("stream-agents", "vision-agents"):
+for package in ("vision-agents", "vision-agents-plugins-stream"):
     assert version(package) == expected, f"{package} is {version(package)}, not {expected}"
 assert client.tools.list_functions() == ["weather_lookup"], client.tools.list_functions()
 assert inspect.iscoroutinefunction(client.run_dispatch), "Client.run_dispatch is missing"

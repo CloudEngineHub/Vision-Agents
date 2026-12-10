@@ -16,7 +16,7 @@ docker info >/dev/null
 # repository.
 GENERATED=(
   sdks/go/acceleration/generated.go
-  plugins/stream/stream_agents/_generated
+  plugins/stream/vision_agents/plugins/stream/_generated
   sdks/kotlin/core/src/main/kotlin/io/getstream/agents/android/core/generated
   sdks/dotnet/src/GetStream.VisionAgents/Generated
   sdks/php/src/Generated

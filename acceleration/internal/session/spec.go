@@ -163,6 +163,9 @@ type Spec struct {
 	// droppedFeatures are the permissions whose features the check took out. Manager.skills reads it,
 	// since a skill's camera and scripts are not fields of the spec.
 	droppedFeatures []permission.Name
+	// opener is the device the session was opened from (routing.ClientFrom on Create), which
+	// the turn log puts a turn nobody typed down to.
+	opener routing.Client
 	// Attribution is who every row the session writes is billed to and asked for by: the key
 	// it was opened with, its user and its usage categories, kept for its whole life, and its
 	// own id. Create takes it from the context it is given when the spec names no key, which

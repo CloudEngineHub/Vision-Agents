@@ -36,6 +36,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/echocancel/echodelay"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/ingest"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/logging"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/shardmap"
 )
@@ -73,7 +74,9 @@ type Config struct {
 	// Twilio number's webhook, so they call back the region that placed the call. Empty means vendors
 	// get PublicURL, and a request through a foreign gateway is served.
 	RegionPublicURL string `koanf:"region_public_url"`
-	LogLevel        string `koanf:"log_level"`
+	// LogLevel is the level of every logger (warn), or a JSON object of a level per logger
+	// name, where "*" is every logger not named ({"*": "warn", "turn": "info"}).
+	LogLevel string `koanf:"log_level"`
 	// Development enables development-only features such as auth.mode=noauth (DEVELOPMENT=true).
 	Development bool `koanf:"development"`
 	// DashboardURL is where a finished connector consent sends the browser when no return_url
@@ -1153,6 +1156,9 @@ func environment() *env.Env {
 
 // validate refuses settings that would otherwise be found out from a customer.
 func (c Config) validate() error {
+	if _, err := logging.ParseLevels(c.LogLevel); err != nil {
+		return fmt.Errorf("config: log_level (ROUTER_LOG_LEVEL): %w", err)
+	}
 	if c.Connectors.ProxyCallsPerMinute < 0 {
 		return fmt.Errorf("config: connectors.proxy_calls_per_minute cannot be negative, got %d", c.Connectors.ProxyCallsPerMinute)
 	}

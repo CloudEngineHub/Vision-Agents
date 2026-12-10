@@ -72,6 +72,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/urls"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/logging"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/mcpevents"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/memory/mem0"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
@@ -247,7 +248,7 @@ const usage = `usage: router [--config path] [command]
 func main() {
 	path, command, args := arguments(os.Args[1:])
 	settings, from, configErr := config.Load(path)
-	logger := newLogger(os.Stderr, logLevel(settings))
+	logger := newLoggers(settings, os.Stdout, os.Stderr).Default()
 	slog.SetDefault(logger)
 	if configErr != nil {
 		logger.Error("router stopped", "error", configErr)
@@ -344,31 +345,33 @@ func dispatchCommand(command string, args []string, settings config.Config, logg
 	}
 }
 
-// logLevel reads the level to log at. Debug is where the turn-taking decisions are: what
-// was heard, what the flow controller made of it, and why the agent did or did not speak.
+// logLevels reads the level of each logger. Debug is where the turn-taking decisions are:
+// what was heard, what the flow controller made of it, and why the agent did or did not speak.
 //
-// It is read from the settings when they loaded and from the environment when they did
-// not, so that the failure to load them is itself logged at the level asked for.
-func logLevel(settings config.Config) slog.Level {
-	var level slog.Level
+// They are read from the settings when they loaded and from the environment when they did
+// not, so that the failure to load them is itself logged at the level asked for; a level that
+// cannot be read there leaves every logger at info.
+func logLevels(settings config.Config) logging.Levels {
 	text := settings.LogLevel
 	if text == "" {
 		text = os.Getenv("ROUTER_LOG_LEVEL")
 	}
-	if text == "" {
-		return slog.LevelInfo
+	levels, err := logging.ParseLevels(text)
+	if err != nil {
+		return logging.Levels{Default: slog.LevelInfo}
 	}
-	if err := level.UnmarshalText([]byte(text)); err != nil {
-		return slog.LevelInfo
-	}
-	return level
+	return levels
 }
 
-// newLogger is the router's logger, which writes text to w and takes every credential out of
-// what it prints: a provider's error can echo the key the router sent it. A line logged with an
-// authenticated request's context carries its app_id and api_key.
-func newLogger(w io.Writer, level slog.Level) *slog.Logger {
-	return slog.New(api.NewLogHandler(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level, ReplaceAttr: store.RedactLogAttr})))
+// newLoggers are the router's loggers, which take every credential out of what they print: a
+// provider's error can echo the key the router sent it. A line logged with an authenticated
+// request's context carries its app_id and api_key. The router's own writes text to stderr; a
+// named one writes JSON to stdout. ROUTER_LOG_LEVEL gives each its level.
+func newLoggers(settings config.Config, stdout, stderr io.Writer) *logging.Loggers {
+	return logging.New(logging.Options{
+		Levels: logLevels(settings), Stdout: stdout, Stderr: stderr,
+		ReplaceAttr: store.RedactLogAttr, Wrap: api.NewLogHandler,
+	})
 }
 
 // sentryOptions are the router's Sentry options. An event carries an error's text, which can
@@ -2451,6 +2454,7 @@ func buildSessions(
 	options.SandboxLimits = policies
 	options.ResumeHistories = policies
 	options.Permissions = permissions
+	options.TurnLogger = newLoggers(settings, os.Stdout, os.Stderr).Named(session.TurnLogger)
 	return session.NewManager(options)
 }
 

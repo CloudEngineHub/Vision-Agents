@@ -1488,6 +1488,7 @@ func (s *Server) wrapAppHTTP(allowAnonymous bool, next http.Handler) http.Handle
 			})
 			ctx = streamapp.WithRequestKey(ctx, s.vouchedKey(principal))
 			ctx = WithLoggedApp(ctx, principal.AppID, principal.APIKey)
+			ctx = routing.WithClient(ctx, s.clientOf(r))
 			ctx = context.WithValue(ctx, actorContextKey{}, extractActor(r, principal.ServerSide))
 			ctx = context.WithValue(ctx, ownerContextKey{}, owner{
 				organization: store.Organization{ID: principal.OrganizationID, Name: principal.OrganizationName},

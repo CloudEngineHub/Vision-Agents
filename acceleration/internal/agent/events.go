@@ -5,6 +5,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/emit"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
@@ -185,6 +186,13 @@ type Responding struct {
 	// Continues is the turn whose tools or delegated work this reply delivers, empty on a
 	// reply to something somebody said.
 	Continues string
+	// Client is the device or process a typed turn was sent from (routing.WithClient), and
+	// zero for a turn that was heard or that a webhook or a job started.
+	Client routing.Client
+	// Scheduled says a scheduled task fired the turn, not somebody asking just now.
+	Scheduled bool
+	// Photos is how many photos a typed turn came with, not counting the frames of a video.
+	Photos int
 }
 
 func (Responding) isAgentEvent() {}

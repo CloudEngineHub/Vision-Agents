@@ -404,6 +404,36 @@ func CallerFrom(ctx context.Context) (Caller, bool) {
 	return caller, ok
 }
 
+// Client is the device or process a request came from, as the turn log records it (session
+// turnLog). It is a record and never a limit's key: Caller.IP is that, and is left empty
+// where counting by address would put every user in one bucket, while Address never is.
+type Client struct {
+	// Address is where the request came from, as far as the trusted proxies can tell, or the
+	// connection's own address when none of them vouched for one.
+	Address string
+	// Forwarded says Address was read out of X-Forwarded-For past a trusted proxy, rather
+	// than being the address the connection came from, which behind a proxy is the proxy's.
+	Forwarded bool
+	// UserAgent and Name are the request's User-Agent and X-Stream-Client, as it sent them,
+	// capped. Nothing vouches for either.
+	UserAgent string
+	Name      string
+}
+
+type clientKey struct{}
+
+// WithClient says which device or process sent what ctx carries.
+func WithClient(ctx context.Context, client Client) context.Context {
+	return context.WithValue(ctx, clientKey{}, client)
+}
+
+// ClientFrom returns what WithClient said sent what ctx carries, and false when nothing did:
+// work a webhook, a job or a call started.
+func ClientFrom(ctx context.Context) (Client, bool) {
+	client, ok := ctx.Value(clientKey{}).(Client)
+	return client, ok
+}
+
 type scheduledTurnKey struct{}
 
 // WithScheduledTurn marks what ctx carries as a turn a scheduled task fired:

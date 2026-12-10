@@ -990,7 +990,7 @@ func (s *ShadowPermissionsSuite) TestARefusedCloseFrameIsNotTheCallersClose() {
 	watching, detach := opened.WatchAs(seat)
 	defer detach()
 
-	s.router.applyCommand(s.T().Context(), opened, seat, watching, routing.Caller{UserID: userID},
+	s.router.applyCommand(s.T().Context(), opened, seat, watching, routing.Caller{UserID: userID}, routing.Client{},
 		watcherCommand{Type: "close"}, &closing)
 
 	s.False(closing.Load())
@@ -1329,7 +1329,7 @@ func (s *RouterSuite) applyAsAReader(id string, command watcherCommand) <-chan s
 	watching, detach := held.WatchAs(seat)
 	s.T().Cleanup(detach)
 	var closing atomic.Bool
-	s.router.applyCommand(s.T().Context(), held, seat, watching, routing.Caller{UserID: owner.UserID}, command, &closing)
+	s.router.applyCommand(s.T().Context(), held, seat, watching, routing.Caller{UserID: owner.UserID}, routing.Client{}, command, &closing)
 	return watching
 }
 

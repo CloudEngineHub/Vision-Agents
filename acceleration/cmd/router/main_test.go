@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -131,7 +133,7 @@ func TestKnowledgeURLsAreNotServedWithoutRedis(t *testing.T) {
 func TestTheRoutersLogKeepsAProvidersReasonAndNotTheKeyItEchoed(t *testing.T) {
 	key := rand.Text()
 	var out bytes.Buffer
-	logger := newLogger(&out, slog.LevelWarn)
+	logger := newLoggers(config.Config{LogLevel: "warn"}, nil, &out).Default()
 	logger.Info("below the level")
 	logger.Error("agent failure", "error", errors.New("502 Bad Gateway: upstream error: failed to connect to local service\n"+
 		"request headers: Authorization: Bearer sk-test-"+key))
@@ -146,7 +148,7 @@ func TestTheRoutersLogKeepsAProvidersReasonAndNotTheKeyItEchoed(t *testing.T) {
 func TestTheRoutersLogNamesTheAppAndPublicKeyOfTheRequestAndStillRedacts(t *testing.T) {
 	key := rand.Text()
 	var out bytes.Buffer
-	logger := newLogger(&out, slog.LevelInfo)
+	logger := newLoggers(config.Config{}, nil, &out).Default()
 	ctx := api.WithLoggedApp(context.Background(), "1732479", "pubkey123")
 
 	logger.InfoContext(ctx, "probe", "reason", "Authorization: Bearer sk-test-"+key)
@@ -157,6 +159,32 @@ func TestTheRoutersLogNamesTheAppAndPublicKeyOfTheRequestAndStillRedacts(t *test
 	require.Contains(t, lines[0], " app_id=1732479 api_key=pubkey123")
 	require.NotContains(t, lines[0], key)
 	require.NotContains(t, lines[1], "app_id")
+}
+
+// The turn logger writes JSON to stdout, which a log pipeline routes by its name, at a level of
+// its own, redacted and with the request's app like the router's; turned off, sessions log no
+// turns.
+func TestTheTurnLoggerWritesJSONAtItsOwnLevel(t *testing.T) {
+	key := rand.Text()
+	var stdout, stderr bytes.Buffer
+	loggers := newLoggers(config.Config{LogLevel: `{"*": "warn", "turn": "info"}`}, &stdout, &stderr)
+	ctx := api.WithLoggedApp(context.Background(), "1732479", "pubkey123")
+
+	loggers.Named(session.TurnLogger).InfoContext(ctx, session.TurnLine, "client_ip", "203.0.113.9",
+		"prompt", "Authorization: Bearer sk-test-"+key)
+	loggers.Default().Info("below the router's level")
+
+	require.Empty(t, stderr.String())
+	var line map[string]any
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &line), stdout.String())
+	require.Equal(t, "turn", line["logger"])
+	require.Equal(t, session.TurnLine, line["msg"])
+	require.Equal(t, "203.0.113.9", line["client_ip"])
+	require.Equal(t, "1732479", line["app_id"])
+	require.NotContains(t, stdout.String(), key)
+
+	off := newLoggers(config.Config{LogLevel: `{"turn": "off"}`}, &stdout, &stderr).Named(session.TurnLogger)
+	require.False(t, off.Enabled(context.Background(), slog.LevelError))
 }
 
 // The router's Sentry events carry a failure's text: the key a provider echoed in it is taken
@@ -273,7 +301,7 @@ func TestTheStartLineForABadKeySetHoldsNoSecret(t *testing.T) {
 		require.Error(t, err)
 		var out bytes.Buffer
 
-		newLogger(&out, 0).Error("router stopped", "error", err)
+		newLoggers(config.Config{LogLevel: "info"}, io.Discard, &out).Default().Error("router stopped", "error", err)
 
 		require.Contains(t, out.String(), "ROUTER_AUTH_MANAGE_KEYS")
 		require.NotContains(t, out.String(), secret)

@@ -161,6 +161,9 @@ type ManagerOptions struct {
 	// other nodes can forward what only this one can answer. Nil keeps a session
 	// reachable on this node alone.
 	Directory *node.Directory
+	// TurnLogger is where each turn a session takes is logged, one TurnLine at info once it
+	// is over. Nil, or one that does not log info, logs none.
+	TurnLogger *slog.Logger
 	// Connectors is what a session opens its agent config's connector bindings with. Zero,
 	// as on a deployment with connectors off, opens none: a required binding fails the
 	// session, and an optional one is reported unavailable.
@@ -212,6 +215,10 @@ type Manager struct {
 	hookPinsMu sync.Mutex
 	hookPins   map[string]hookPinned
 
+	// turnLogger is where each session logs its turns, nil when nothing is. turnGrace is how
+	// long a finished turn waits for its last model call.
+	turnLogger    *slog.Logger
+	turnGrace     time.Duration
 	conversations *persistent.Service
 	options       ManagerOptions
 	logger        *slog.Logger
@@ -309,6 +316,9 @@ func NewManager(options ManagerOptions) (*Manager, error) {
 	}
 	if options.Conversations != nil && options.Store != nil {
 		keepBranches(options.Conversations, options.Store)
+	}
+	if options.TurnLogger != nil && options.TurnLogger.Enabled(context.Background(), slog.LevelInfo) {
+		manager.turnLogger, manager.turnGrace = options.TurnLogger, turnLogGrace
 	}
 	// Once, here, rather than for each session it would have ruled: the router runs, and the
 	// flow controller rules every floor that chose nothing, as it would with no default.
@@ -414,6 +424,9 @@ func (m *Manager) newSession(ctx context.Context, spec Spec, conv *persistent.Co
 		created.modality = store.ModalityText
 		created.runtimeMode = store.ModalityText
 	}
+	if m.turnLogger != nil {
+		created.turnLog = newTurnLog(m.turnLogger, m.turnGrace, scopeOf(held), created.Voicing)
+	}
 	return created
 }
 
@@ -488,6 +501,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	if spec.Attribution.APIKey == "" {
 		spec.Attribution = routing.AttributionFrom(ctx)
 	}
+	spec.opener, _ = routing.ClientFrom(ctx)
 	categories, err := usage.WithTeam(spec.Attribution.UsageCategories, spec.Team)
 	if err != nil {
 		return nil, stack.Wrap(fmt.Errorf("session: counting the session under team %q: %w", spec.Team, err))

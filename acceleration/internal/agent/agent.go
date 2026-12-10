@@ -1117,6 +1117,7 @@ func (a *Agent) respondTo(ctx context.Context, text string, images []llm.ImagePa
 	author, _ := ctx.Value(authorKey{}).(string)
 	written, _ := ctx.Value(writerKey{}).(writer)
 	sender, _ := routing.CallerFrom(ctx)
+	client, _ := routing.ClientFrom(ctx)
 	scheduled := routing.ScheduledTurn(ctx)
 	// Typed into a call, the words are what the caller said as much as anything transcribed,
 	// and the transcript, the review and the logs all take a caller's line from Heard. A text
@@ -1167,17 +1168,17 @@ func (a *Agent) respondTo(ctx context.Context, text string, images []llm.ImagePa
 				return "", err
 			}
 			typed()
-			return id, a.respondTurn(id, caller, text, heard{at: time.Now(), typed: true, author: author, writer: written, photos: photos}, "Visual analysis has been requested. Wait for its findings before answering the visual question.", nil, asked, sender, scheduled, "")
+			return id, a.respondTurn(id, caller, text, heard{at: time.Now(), typed: true, author: author, writer: written, photos: photos, client: client}, "Visual analysis has been requested. Wait for its findings before answering the visual question.", nil, asked, sender, scheduled, "")
 		case model != nil && model.Capabilities().Accepts(llm.ModalityImage):
 			typed()
-			return id, a.respondTurn(id, caller, text, heard{at: time.Now(), typed: true, author: author, writer: written, photos: photos}, "", attached, asked, sender, scheduled, "")
+			return id, a.respondTurn(id, caller, text, heard{at: time.Now(), typed: true, author: author, writer: written, photos: photos, client: client}, "", attached, asked, sender, scheduled, "")
 		default:
 			return "", stack.Wrap(ErrCannotSeeImages)
 		}
 	}
 	id := replyPrefix + turnStamp()
 	typed()
-	return id, a.respondTurn(id, caller, text, heard{at: time.Now(), typed: true, author: author, writer: written}, "", nil, asked, sender, scheduled, "")
+	return id, a.respondTurn(id, caller, text, heard{at: time.Now(), typed: true, author: author, writer: written, client: client}, "", nil, asked, sender, scheduled, "")
 }
 
 // imagesAlone is what the vision skill, or the model asked in writing (Ask), is asked about
@@ -2828,6 +2829,8 @@ type heard struct {
 	// photos is how many photos a typed turn came with, whether the model or the vision
 	// skill looks at them, not counting the frames of a video.
 	photos int
+	// client is the device or process a typed turn was sent from (routing.WithClient).
+	client routing.Client
 }
 
 // replyLocked is what the agent is saying, as the flow controller is told it (FlowTurn.Reply):
@@ -3055,7 +3058,8 @@ func (a *Agent) respondTurn(
 		a.turns.scheduledTurn(turnID)
 	}
 	a.turns.begin(turnID, participant, listened.at, listened.revisedAt, listened.sttLatencyMs)
-	a.emitter.Send(Responding{TurnID: turnID, Participant: participant, Prompt: text})
+	a.emitter.Send(Responding{TurnID: turnID, Participant: participant, Prompt: text,
+		Client: listened.client, Scheduled: scheduled, Photos: listened.photos})
 
 	turn := harness.Turn{
 		ID:           turnID,

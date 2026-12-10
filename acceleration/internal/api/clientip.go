@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 )
 
 // ForwardedHeader is where a proxy records who it forwarded a request for.
@@ -56,9 +57,16 @@ func TrustedProxies(ranges []string) ([]netip.Prefix, error) {
 // entry because it is usually the client would make a per-address limit one header away
 // from being no limit, since the caller writes that entry.
 func clientIP(r *http.Request, trusted []netip.Prefix) string {
+	address, _ := clientAddr(r, trusted)
+	return address
+}
+
+// clientAddr is clientIP, and whether the address was read out of X-Forwarded-For rather than
+// being the connection's own.
+func clientAddr(r *http.Request, trusted []netip.Prefix) (string, bool) {
 	direct := remoteAddr(r)
 	if len(trusted) == 0 || !trustedAddr(direct, trusted) {
-		return addressString(direct)
+		return addressString(direct), false
 	}
 
 	forwarded := r.Header.Values(ForwardedHeader)
@@ -69,16 +77,27 @@ func clientIP(r *http.Request, trusted []netip.Prefix) string {
 			if err != nil {
 				// A hop that wrote something unparseable is a hop that cannot be walked
 				// past, since there is no telling whose entry the next one to the left is.
-				return addressString(direct)
+				return addressString(direct), false
 			}
 			if !trustedAddr(address, trusted) {
-				return addressString(address)
+				return addressString(address), true
 			}
 		}
 	}
 
 	// Every entry was one of our own proxies, so there is nobody further out to name.
-	return addressString(direct)
+	return addressString(direct), false
+}
+
+// clientOf is the device or process r came from, as the turn log records it.
+func (s *Server) clientOf(r *http.Request) routing.Client {
+	address, forwarded := clientAddr(r, s.trusted)
+	return routing.Client{
+		Address:   address,
+		Forwarded: forwarded,
+		UserAgent: trimmedTo(r.Header.Get("User-Agent"), maxLoggedValue),
+		Name:      trimmedTo(r.Header.Get(clientHeader), maxLoggedValue),
+	}
 }
 
 // remoteAddr is the address the connection itself came from, which is the proxy's when

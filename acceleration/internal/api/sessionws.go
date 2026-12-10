@@ -174,7 +174,7 @@ func (s *Server) watchSession(w http.ResponseWriter, r *http.Request) {
 	gone := make(chan error, 1)
 	var closing atomic.Bool
 	go func() {
-		gone <- s.readCommands(r.Context(), connection, found, seat, events, CallerFrom(r.Context()), &closing)
+		gone <- s.readCommands(r.Context(), connection, found, seat, events, CallerFrom(r.Context()), s.clientOf(r), &closing)
 	}()
 	ended := s.writeEvents(connection, events, watching(r), gone, resolveEnding(resuming, found.Halted))
 	// A close command ends the session before the reader stops, so the writer sees the end first.
@@ -400,7 +400,7 @@ type watcherCommand struct {
 // command that ends the session is applied (closesSession).
 func (s *Server) readCommands(
 	ctx context.Context, connection *websocket.Conn, found *session.Session, seat session.Seat,
-	watching <-chan session.Event, sender routing.Caller, closing *atomic.Bool,
+	watching <-chan session.Event, sender routing.Caller, client routing.Client, closing *atomic.Bool,
 ) error {
 	connection.SetReadDeadline(time.Now().Add(pongWait))
 	connection.SetPongHandler(func(string) error {
@@ -421,7 +421,7 @@ func (s *Server) readCommands(
 			return errUnreadableFrame
 		}
 
-		if !s.applyCommand(ctx, found, seat, watching, sender, command, closing) {
+		if !s.applyCommand(ctx, found, seat, watching, sender, client, command, closing) {
 			return nil
 		}
 	}
@@ -500,11 +500,12 @@ func refuseUnreadable(connection *websocket.Conn) {
 // applyCommand carries out one command of a watcher and reports whether the socket keeps reading. Only closing the
 // session ends it.
 // seat is the socket's caller and what it runs. watching is its events channel. sender is the caller whose day a sent
-// turn counts on. What a command starts outlives the socket that sent it.
+// turn counts on, and client the device it sends from, as the turn log records it. What a command starts outlives
+// the socket that sent it.
 // closing is set before the close is applied, so the socket knows the client's own close ended the session.
 func (s *Server) applyCommand(
 	ctx context.Context, found *session.Session, seat session.Seat, watching <-chan session.Event, sender routing.Caller,
-	command watcherCommand, closing *atomic.Bool,
+	client routing.Client, command watcherCommand, closing *atomic.Bool,
 ) bool {
 	ctx = context.WithoutCancel(ctx)
 	owner := seat.Owner
@@ -637,12 +638,12 @@ func (s *Server) applyCommand(
 			return true
 		}
 		if command.CommandID != "" && found.Durable() {
-			if _, _, err := found.RespondCommand(routing.WithCaller(ctx, sender), command.CommandID, command.Text, "", images, options.LLM{}); err != nil {
+			if _, _, err := found.RespondCommand(routing.WithClient(routing.WithCaller(ctx, sender), client), command.CommandID, command.Text, "", images, options.LLM{}); err != nil {
 				found.Report(refusedResponse(err), "llm")
 			}
 			return true
 		}
-		if _, err := found.Respond(routing.WithCaller(ctx, sender), command.Text, images, options.LLM{}, images...); err != nil {
+		if _, err := found.Respond(routing.WithClient(routing.WithCaller(ctx, sender), client), command.Text, images, options.LLM{}, images...); err != nil {
 			found.Report(refusedResponse(err), "llm")
 		}
 

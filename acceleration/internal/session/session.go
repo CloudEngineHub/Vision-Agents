@@ -190,7 +190,9 @@ type Session struct {
 	// ctx is the context of the request that opened the session, without its cancellation:
 	// the work the session starts on its own (a hang-up, a voicemail, its close) is traced
 	// and attributed under it.
-	ctx     context.Context
+	ctx context.Context
+	// turnLog logs each turn once it is over (TurnLine). Nil when the deployment logs none.
+	turnLog *turnLog
 	id      string
 	spec    Spec
 	created time.Time
@@ -2214,6 +2216,7 @@ func (s *Session) close() error {
 	// closed here, after the fan-out has drained, so a conversation read back later has no
 	// turn that appears to still be thinking.
 	s.abandonTurns()
+	s.turnLog.close()
 
 	for i := len(s.closers) - 1; i >= 0; i-- {
 		s.closers[i]()
@@ -2270,6 +2273,7 @@ func (s *Session) consume(held *agent.Agent, transcript Transcript, run *presenc
 		s.observeTurn(event, &lost)
 		s.remember(event)
 		s.record(event)
+		s.turnLog.observe(event)
 		// The left event of an agent the session no longer uses (after a swap, or a refused voice
 		// start) is only logged, even if it arrives after Close began, since a watcher reads a
 		// left as the conversation ending and the conversation goes on with the current agent.

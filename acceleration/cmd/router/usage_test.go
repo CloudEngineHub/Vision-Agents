@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestALostRowIsReadFromItsOwnFieldAndNotFromTheErrorAfterIt(t *testing.T) {
 	_, other := encodedRow(t)
 	var log bytes.Buffer
 	// As the writer logs a row Postgres refused, with the refusal after it.
-	newLogger(&log, slog.LevelInfo).Error("usage row lost", "reason", "invalid", "usage_id", lost.UsageID,
+	newLoggers(config.Config{LogLevel: "info"}, io.Discard, &log).Default().Error("usage row lost", "reason", "invalid", "usage_id", lost.UsageID,
 		"row_hex", hex.EncodeToString(row), "error", errors.New("refused row_hex="+other+" here"))
 
 	rows, unreadable, err := lostRows(&log, false)
@@ -83,7 +84,7 @@ func TestALineWithTheRowAsJSONIsUnreadableWhateverItsTextHolds(t *testing.T) {
 	require.NoError(t, err)
 	var log bytes.Buffer
 	// As a router from before row_hex logged a lost row.
-	newLogger(&log, slog.LevelInfo).Error("usage row lost", "reason", "shutdown", "usage_id", lost.UsageID, "row", string(row))
+	newLoggers(config.Config{LogLevel: "info"}, io.Discard, &log).Default().Error("usage row lost", "reason", "shutdown", "usage_id", lost.UsageID, "row", string(row))
 	require.Contains(t, log.String(), " row_hex=")
 
 	rows, unreadable, err := lostRows(&log, false)
@@ -103,7 +104,7 @@ func TestALineWithTheRowAsJSONIsUnreadableWhateverFieldsItsTextSpells(t *testing
 	require.NoError(t, err)
 	var log bytes.Buffer
 	// As a router from before row_hex logged a lost row.
-	newLogger(&log, slog.LevelInfo).Error("usage row lost", "reason", "shutdown", "usage_id", lost.UsageID, "row", string(row))
+	newLoggers(config.Config{LogLevel: "info"}, io.Discard, &log).Default().Error("usage row lost", "reason", "shutdown", "usage_id", lost.UsageID, "row", string(row))
 
 	rows, unreadable, err := lostRows(&log, false)
 

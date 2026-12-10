@@ -327,9 +327,9 @@ func (r *Apps) SetRoutingPolicy(ctx context.Context, appID string, policy shardm
 	return nil
 }
 
-// RoutingPolicy is the policy work for customerID under configID is placed by: the agent's when
-// it sets one, else the app's (shardmap.Effective). configID "" reads the app's alone. Both are
-// read through their caches (GetSettings, AgentConfigs.Get).
+// RoutingPolicy is the policy work for customerID under configID is placed by, the agent's and
+// the app's as shardmap.Effective puts them together. configID "" reads the app's alone. Both
+// are read through their caches (GetSettings, AgentConfigs.Get).
 func (r *Apps) RoutingPolicy(ctx context.Context, customerID, configID string) (shardmap.Policy, error) {
 	var agentPolicy string
 	if configID != "" {
@@ -339,14 +339,11 @@ func (r *Apps) RoutingPolicy(ctx context.Context, customerID, configID string) (
 		}
 		agentPolicy = config.RoutingPolicy
 	}
-	if agentPolicy != "" {
-		return shardmap.Policy(agentPolicy), nil
-	}
 	settings, err := r.GetSettings(ctx, customerID)
 	if err != nil {
 		return "", err
 	}
-	return shardmap.Effective(settings.RoutingPolicy, ""), nil
+	return shardmap.Effective(settings.RoutingPolicy, agentPolicy), nil
 }
 
 // GuestAllowed reports whether an app takes guests, as its settings say and GetSettings reads

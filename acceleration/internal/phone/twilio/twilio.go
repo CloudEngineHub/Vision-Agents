@@ -414,8 +414,8 @@ func (p *Provider) callHook(publicURL string) (string, error) {
 	parsed, err := url.Parse(publicURL)
 	if err != nil || (parsed.Scheme != "https" && !(p.plainHTTPHook && parsed.Scheme == "http")) ||
 		parsed.Host == "" || strings.ContainsAny(publicURL, "?#@") {
-		return "", stack.Wrap(phone.NotConfigured(errors.New("twilio: ROUTER_PUBLIC_URL must be an https " +
-			"address with no user, query or fragment")))
+		return "", stack.Wrap(phone.NotConfigured(errors.New("twilio: ROUTER_REGION_PUBLIC_URL, or ROUTER_PUBLIC_URL " +
+			"when that is unset, must be an https address with no user, query or fragment")))
 	}
 	return strings.TrimSuffix(publicURL, "/") + phone.TwilioCallHookPath, nil
 }

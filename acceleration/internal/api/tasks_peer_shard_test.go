@@ -57,7 +57,9 @@ func (s *TaskShardSuite) nodeIn(shard string, runner, received *taskstest.Runner
 	return server
 }
 
-func (s *TaskShardSuite) TestAMessageForAnotherShardIsQueuedByARouterOfThatShard() {
+// A router does not reach the nodes of another shard, so a strict task for one is refused though
+// a router of it is up.
+func (s *TaskShardSuite) TestAStrictMessageForAnotherShardIsRefused() {
 	local, remote := s.queue(), s.queue()
 	here := s.nodeIn("here-"+uuid.NewString(), local, nil)
 	there := "there-" + uuid.NewString()
@@ -66,8 +68,8 @@ func (s *TaskShardSuite) TestAMessageForAnotherShardIsQueuedByARouterOfThatShard
 	_, err := here.tasks.Publish(s.T().Context(), chatinboundtasks.DispatchMessage{StreamAppPK: 1, MessageID: "m1"},
 		tasks.InShards([]string{there}, true))
 
-	s.Require().NoError(err)
-	s.Equal(1, remote.PendingCount())
+	s.Require().ErrorIs(err, tasks.ErrShardUnavailable)
+	s.Equal(0, remote.PendingCount())
 	s.Equal(0, local.PendingCount())
 }
 

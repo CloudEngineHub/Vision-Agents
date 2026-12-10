@@ -80,9 +80,7 @@ func (s *AgentTeamsSuite) TestAForkIsMadeInATeamOnlyWhileTheAppSaysSo() {
 // user of the app without a team would be let into.
 func (s *AgentTeamsSuite) TestASessionOfATeamsConfigIsRefusedWhenTheSettingsCannotBeRead() {
 	config := s.configOf("red")
-	_, err := s.store.GlobalDB().NewRaw(`UPDATE apps SET settings = '{"agent_teams": "unreadable"}'::jsonb WHERE id = ?`,
-		s.customerID()).Exec(s.T().Context())
-	s.Require().NoError(err)
+	s.makeSettingsUnreadable()
 
 	sessionID := s.utils.uuid()
 	request := s.recorded(config)

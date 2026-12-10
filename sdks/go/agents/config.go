@@ -213,6 +213,12 @@ func (a *Agent) syncFolder(ctx context.Context, client *acceleration.ClientWithR
 	if err != nil {
 		return nil, err
 	}
+	// A router older than routing_policy takes the sync and drops it, and the agent would then
+	// follow its app's policy instead of the one agent.yaml names.
+	if body.RoutingPolicy != nil && deref(result.Config.RoutingPolicy) != *body.RoutingPolicy {
+		return nil, fmt.Errorf("agents: syncing %s: the router did not store routing_policy %s: "+
+			"update the router to a version that supports routing_policy", a.options.Name, *body.RoutingPolicy)
+	}
 	for _, warning := range deref(result.Warnings) {
 		a.logger.Warn("synced with a warning", "agent", a.options.Name, "warning", warning)
 	}
@@ -234,6 +240,10 @@ func declareSettings(body *acceleration.SyncAgentRequest, settings Settings) {
 		body.Mode = &mode
 	}
 	setString(&body.Region, settings.Region)
+	if settings.RoutingPolicy != "" {
+		policy := acceleration.RoutingPolicy(settings.RoutingPolicy)
+		body.RoutingPolicy = &policy
+	}
 	setString(&body.Stt, settings.STT)
 	setString(&body.Tts, settings.TTS)
 	body.Sts = settings.STS

@@ -838,8 +838,17 @@ func (s *DispatchSuite) TestAWorkerThatPingsAsTheRouterClosesHasItsAnswerRead() 
 // agentNamed is an agent config the client's app holds under name, which a worker needs
 // before it can host tools for the agent. One the app holds already is kept.
 func (c *testClient) agentNamed(name string) {
-	status := c.do(http.MethodPost, "/v1/agents/configs",
-		AgentConfigRequest{Name: name, Instructions: pointerTo("be brief")}, nil)
+	c.agentNamedIn(name, "")
+}
+
+// agentNamedIn is agentNamed with the agent in region, for an app that keeps its agents in one region.
+// An empty region is left out.
+func (c *testClient) agentNamedIn(name, region string) {
+	request := AgentConfigRequest{Name: name, Instructions: pointerTo("be brief")}
+	if region != "" {
+		request.Region = &region
+	}
+	status := c.do(http.MethodPost, "/v1/agents/configs", request, nil)
 	c.suite.Require().Contains([]int{http.StatusCreated, http.StatusConflict}, status, "creating agent %s", name)
 }
 

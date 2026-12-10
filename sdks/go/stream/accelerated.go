@@ -499,7 +499,7 @@ func (p *Pipeline) socketFor(backend Backend, credentials http.Header, id string
 	if len(asked) > 0 {
 		path += "?" + asked.Encode()
 	}
-	return NewSocket(backend.SocketURL(path), credentials, backend.HTTPClient, p.logger)
+	return backend.socket(path, credentials, p.logger)
 }
 
 // ready waits for a running Leave to finish, then returns the client to join with.

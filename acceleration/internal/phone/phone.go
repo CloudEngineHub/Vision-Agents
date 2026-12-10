@@ -385,8 +385,9 @@ type Inbound struct {
 	E164 string
 	// Bridge is where the vendor should send the call.
 	Bridge Bridge
-	// PublicURL is where the router is reachable from the internet. A vendor whose numbers ask
-	// a webhook of the router's where each call goes (CallHooked) points them there.
+	// PublicURL is the address the vendor calls the router back on: this region's own URL when
+	// it has one, else the public URL. A vendor whose numbers ask a webhook of the router's where
+	// each call goes (CallHooked) points them there.
 	PublicURL string
 }
 

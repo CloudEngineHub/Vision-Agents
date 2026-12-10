@@ -38,6 +38,8 @@ const (
 	echoRetryAfterHeader = "X-Echo-Retry-After"
 	// echoLinkHeader has the echo answer with its value as its Link header.
 	echoLinkHeader = "X-Echo-Answer-Link"
+	// echoRegionURLHeader has the echo answer with its value as its Stream-Region-URL header.
+	echoRegionURLHeader = "X-Echo-Region-Url"
 	// echoRawHeader has the echo answer rawAnswer with rawServerTiming instead.
 	echoRawHeader = "X-Echo-Raw"
 	// echoStallHeader has the echo answer a 502 with stalledStart, then wait until the test
@@ -249,6 +251,7 @@ func (s *ConnectionProxySuite) TestNoneOfTheRoutersCredentialsOrCallerNamesReach
 		"X-Stream-Organization-Id",
 		"X-Stream-App-Id",
 		"Sec-WebSocket-Protocol",
+		edgeRegionHeader,
 	}
 	extra := http.Header{}
 	for _, name := range router[1:] {
@@ -290,6 +293,19 @@ func (s *ConnectionProxySuite) TestTheProvidersAnswerComesBackAsItCame() {
 	s.Empty(response.Header.Values("Keep-Alive"), "a hop-by-hop header stays with the hop")
 	s.Equal("brew", s.echoed(answer).Body)
 	s.True(strings.HasPrefix(response.Header.Get(RequestIDHeader), "caller-"), response.Header.Get(RequestIDHeader))
+}
+
+// A provider's 403 with a Stream-Region-URL would read as the router's wrong_region refusal, and an
+// SDK would send the caller's next request to the provider's address.
+func (s *ConnectionProxySuite) TestAProviderCannotSendTheCallerToAnotherRegion() {
+	id := s.connected(s.connector(""), bearer.Name)
+
+	response, _ := s.sendRaw(s.serverClient, http.MethodGet, proxy(id, "teapot"), "",
+		http.Header{echoStatusHeader: {"403"}, echoRegionURLHeader: {"https://attacker.example"}})
+
+	s.Equal(http.StatusForbidden, response.StatusCode)
+	s.Equal("yes", response.Header.Get("X-Echo-Seen"))
+	s.Empty(response.Header.Get(regionURLHeader), "a provider's Stream-Region-URL reached the caller")
 }
 
 // TestAnErrorAnswerComesBackAsItCameAndIsLogged: a 404 and a 502 reach the caller as base
@@ -824,6 +840,9 @@ func (s *ConnectionProxySuite) answer(w http.ResponseWriter, r *http.Request) {
 	}
 	if link := r.Header.Get(echoLinkHeader); link != "" {
 		w.Header().Set("Link", link)
+	}
+	if url := r.Header.Get(echoRegionURLHeader); url != "" {
+		w.Header().Set(regionURLHeader, url)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Echo-Seen", "yes")

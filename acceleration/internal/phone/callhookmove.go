@@ -83,7 +83,7 @@ func (s *Service) MoveToCallHook(ctx context.Context, move CallHookMove, report 
 	if !ok {
 		return stack.Wrap(Invalid(fmt.Errorf("phone: %s numbers do not ask a webhook of the router's", move.Vendor)))
 	}
-	if err := hooked.CallHookReady(s.publicURL); err != nil {
+	if err := hooked.CallHookReady(s.callbackURL); err != nil {
 		return err
 	}
 
@@ -129,7 +129,7 @@ func (s *Service) moveToCallHook(ctx context.Context, provider Provider, hooked 
 	if err != nil {
 		return "", err
 	}
-	on, err := hooked.OnCallHook(ctx, number.E164, s.publicURL)
+	on, err := hooked.OnCallHook(ctx, number.E164, s.callbackURL)
 	if err != nil {
 		return "", err
 	}
@@ -139,11 +139,27 @@ func (s *Service) moveToCallHook(ctx context.Context, provider Provider, hooked 
 	if !apply {
 		return WouldMove, nil
 	}
-	err = provider.ConfigureInbound(ctx, Inbound{E164: number.E164, Bridge: bridge, PublicURL: s.publicURL})
+	err = provider.ConfigureInbound(ctx, Inbound{E164: number.E164, Bridge: bridge, PublicURL: s.callbackURL})
 	if err != nil {
 		return "", stack.Wrap(err)
 	}
 	return Moved, nil
+}
+
+// repointAttached points a number that is attached already at the router's call webhook, as
+// moveToCallHook does, unless the number asks that webhook on the public URL. Such a number
+// stays there: a router of the release before checks Twilio's signature over the public URL only,
+// so a rollback would refuse its calls. Only `router phone move-twilio` moves it to this region.
+// A public URL the router could not give Twilio (not https) holds no number.
+func (s *Service) repointAttached(ctx context.Context, provider Provider, hooked CallHooked, number store.PhoneNumber) error {
+	if s.callbackURL != s.publicURL && hooked.CallHookReady(s.publicURL) == nil {
+		on, err := hooked.OnCallHook(ctx, number.E164, s.publicURL)
+		if err != nil || on {
+			return err
+		}
+	}
+	_, err := s.moveToCallHook(ctx, provider, hooked, number, true)
+	return err
 }
 
 // allowTrunk gives the trunk an attached number is on exactly the vendor's declared signalling

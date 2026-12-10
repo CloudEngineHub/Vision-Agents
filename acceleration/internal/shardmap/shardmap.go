@@ -46,16 +46,15 @@ const (
 // done nowhere rather than outside the geography.
 var ErrNoShardInResidency = errors.New("shardmap: no shard in the policy's geography")
 
-// Effective is the policy work is placed by: the agent's when it sets one, else the app's, else
-// PolicyClosest.
+// Effective is the policy work is placed by: the app's when it is strict, else the agent's when
+// it sets one, else the app's, else PolicyClosest. No other policy keeps work in a strict one's
+// geography alone, so an agent's policy never takes work out of where its app keeps it.
 func Effective(appPolicy, agentPolicy string) Policy {
-	if agentPolicy != "" {
-		return Policy(agentPolicy)
+	app := cmp.Or(Policy(appPolicy), PolicyClosest)
+	if agentPolicy == "" || app.Strict() {
+		return app
 	}
-	if appPolicy != "" {
-		return Policy(appPolicy)
-	}
-	return PolicyClosest
+	return Policy(agentPolicy)
 }
 
 // Valid reports whether p is one of Policies.

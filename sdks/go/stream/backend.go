@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -69,7 +70,10 @@ const (
 	MaxUsageCategories = 10
 	// DefaultURL is the hosted router in the nearest healthy region.
 	// STREAM_ACCELERATION_URL or STREAM_ACCELERATION_REGION moves it.
-	DefaultURL = "https://accelerate.gcp.stream-io-api.com"
+	DefaultURL = httpsPrefix + "accelerate." + hostedDomain
+	// hostedDomain is the domain under which the hosted router and each of its regions are
+	// served.
+	hostedDomain = "gcp.stream-io-api.com"
 )
 
 // tokenValidity is how long a minted token lasts. Short, because it is minted per request
@@ -91,12 +95,14 @@ var (
 )
 
 // RegionURL is the hosted router held to one region: requests to it are served there and
-// nowhere else, even when that region is full or down.
+// nowhere else, even when that region is full or down. A backend set to it, or to any URL
+// but DefaultURL, is never moved: a 403 wrong_region comes back to the caller as an error.
+// Only a backend on DefaultURL follows that answer to the region it names.
 func RegionURL(name string) (string, error) {
 	if !region.MatchString(name) {
 		return "", fmt.Errorf("stream: %q is not a region, such as us-east4", name)
 	}
-	return "https://accelerate-" + name + ".gcp.stream-io-api.com", nil
+	return httpsPrefix + regionLabel + name + "." + hostedDomain, nil
 }
 
 // hosted says whether url is the hosted router, nearest or in some region.
@@ -104,11 +110,11 @@ func hosted(raw string) bool {
 	if raw == DefaultURL {
 		return true
 	}
-	name, ok := strings.CutPrefix(raw, "https://accelerate-")
+	name, ok := strings.CutPrefix(raw, httpsPrefix+regionLabel)
 	if !ok {
 		return false
 	}
-	name, ok = strings.CutSuffix(name, ".gcp.stream-io-api.com")
+	name, ok = strings.CutSuffix(name, "."+hostedDomain)
 	return ok && region.MatchString(name)
 }
 
@@ -464,8 +470,12 @@ func (b Backend) Client() (*acceleration.ClientWithResponses, error) {
 			doer = resolved.HTTPClient
 		}
 	}
+	doer = readable{doer: doer}
+	if resolved.URL == DefaultURL {
+		doer = regionFollower{next: doer, home: resolved.URL, apiKey: resolved.APIKey}
+	}
 	options := []acceleration.ClientOption{
-		acceleration.WithHTTPClient(readable{doer: doer}),
+		acceleration.WithHTTPClient(doer),
 		acceleration.WithRequestEditorFn(func(_ context.Context, request *http.Request) error {
 			// Minted per request, so a client left idle longer than a token lasts does not
 			// wake up holding an expired one.
@@ -490,14 +500,14 @@ func (b Backend) Client() (*acceleration.ClientWithResponses, error) {
 // SocketURL is the WebSocket URL for a path on the router, including ?api_key= when
 // Authenticate is enabled.
 func (b Backend) SocketURL(path string) string {
+	base := keptRegion(b.URL, b.APIKey)
 	var raw string
-	switch {
-	case strings.HasPrefix(b.URL, "https://"):
-		raw = "wss://" + strings.TrimPrefix(b.URL, "https://") + path
-	case strings.HasPrefix(b.URL, "http://"):
-		raw = "ws://" + strings.TrimPrefix(b.URL, "http://") + path
-	default:
-		raw = b.URL + path
+	if host, ok := strings.CutPrefix(base, httpsPrefix); ok {
+		raw = "wss://" + host + path
+	} else if host, ok := strings.CutPrefix(base, "http://"); ok {
+		raw = "ws://" + host + path
+	} else {
+		raw = base + path
 	}
 	if b.Authenticate && b.APIKey != "" {
 		if parsed, err := url.Parse(raw); err == nil {
@@ -508,4 +518,15 @@ func (b Backend) SocketURL(path string) string {
 		}
 	}
 	return raw
+}
+
+// socket describes a socket to path on the router of a resolved backend.
+func (b Backend) socket(path string, headers http.Header, logger *slog.Logger) *Socket {
+	socket := NewSocket(b.SocketURL(path), headers, b.HTTPClient, logger)
+	// Only a backend on DefaultURL follows a region, as requests do, so the app's token is not
+	// sent to another host from a custom URL.
+	if b.URL == DefaultURL {
+		socket.app = &regionKey{b.URL, b.APIKey}
+	}
+	return socket
 }

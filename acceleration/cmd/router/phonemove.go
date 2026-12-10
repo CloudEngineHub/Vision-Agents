@@ -20,15 +20,19 @@ import (
 const phoneUsage = `usage: router phone <command> [flags]
 
   move-twilio   point the Twilio numbers attached before the router answered their calls itself at
-                its call webhook (ROUTER_PUBLIC_URL + /v1/phone/hooks/twilio), as attaching one does
-                now. Says what it would do, a line a number, unless --apply. A number already there
+                its call webhook, as attaching one does now. The webhook is ROUTER_REGION_PUBLIC_URL
+                + /v1/phone/hooks/twilio, or ROUTER_PUBLIC_URL when that is unset. With the region's
+                URL set, the numbers on the ROUTER_PUBLIC_URL webhook are moved to it too.
+                Says what it would do, a line a number, unless --apply. A number already there
                 is left alone, and so is one whose trunk credentials were not kept, which needs a
                 re-attach. Gives each number's Stream trunk exactly Twilio's signalling addresses
                 from the phone config, keeping its password; a trunk that has them is left alone.
                 The allowlist counts are per number: a trunk several numbers share is written
                 once, and its other numbers then find it already set.
                 Refuses before asking Twilio anything without TWILIO_WEBHOOK_AUTH_TOKEN, an https
-                ROUTER_PUBLIC_URL, the Twilio account or the keyring.
+                webhook URL, the Twilio account or the keyring. With ROUTER_REGION_PUBLIC_URL set,
+                --apply also needs --app, since every app's numbers would move to this region:
+                run it once for each app, in that app's region.
     --apply     point the numbers at the webhook and set their trunks' addresses
     --one       only this number, in E.164: move one first and call it
     --app       only the numbers made in this Stream app
@@ -48,7 +52,7 @@ func runPhone(args []string, settings config.Config, logger *slog.Logger) error 
 		}
 		defer pgStore.Close()
 		defer closeDataKeys()
-		return moveTwilioNumbers(ctx, args[1:], service, os.Stdout)
+		return moveTwilioNumbers(ctx, args[1:], service, settings.RegionPublicURL != "", os.Stdout)
 	}
 	return fmt.Errorf("unknown phone command %q\n\n%s", args[0], phoneUsage)
 }
@@ -79,7 +83,7 @@ func numberMover(ctx context.Context, settings config.Config, logger *slog.Logge
 	}
 	service, err := phone.NewService(phone.ServiceOptions{
 		Registry: vendors.Registry(vendorConfig), Store: pgStore, Apps: phone.AppsOf(clients), Sealer: secrets,
-		DataKeys: dataKeys, PublicURL: settings.PublicURL, Logger: logger,
+		DataKeys: dataKeys, PublicURL: settings.PublicURL, CallbackURL: settings.RegionPublicURL, Logger: logger,
 	})
 	if err != nil {
 		closeDataKeys()
@@ -90,8 +94,8 @@ func numberMover(ctx context.Context, settings config.Config, logger *slog.Logge
 }
 
 // moveTwilioNumbers runs router phone move-twilio on service, writing a line a number to out.
-// A line names the number and its app only.
-func moveTwilioNumbers(ctx context.Context, args []string, service *phone.Service, out io.Writer) error {
+// A line names the number and its app only. regional is a router with a URL of its region's own.
+func moveTwilioNumbers(ctx context.Context, args []string, service *phone.Service, regional bool, out io.Writer) error {
 	flags := flag.NewFlagSet("phone move-twilio", flag.ContinueOnError)
 	apply := flags.Bool("apply", false, "point the numbers at the webhook and set their trunks' addresses")
 	one := flags.String("one", "", "only this number, in E.164")
@@ -109,6 +113,11 @@ func moveTwilioNumbers(ctx context.Context, args []string, service *phone.Servic
 			return fmt.Errorf("--app is a Stream app id, not %q", *app)
 		}
 		move.App = &pin
+	}
+	// The run reads the numbers of every app, and each app's numbers belong in that app's region.
+	if regional && *apply && move.App == nil {
+		return errors.New("--apply moves the numbers of every app to this region's URL (ROUTER_REGION_PUBLIC_URL): " +
+			"name one app with --app, and run it in that app's region")
 	}
 
 	counted := map[phone.Move]int{}

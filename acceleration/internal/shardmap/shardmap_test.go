@@ -88,6 +88,14 @@ func (s *MapSuite) TestTheAgentsPolicyWinsOverTheAppsAndClosestIsWhatNeitherSets
 	s.Equal(PolicyClosest, Effective("", ""))
 }
 
+// Catches an agent's policy taking work out of the geography its app keeps it in.
+func (s *MapSuite) TestAnAppsStrictPolicyWinsOverAnyOtherPolicyOfItsAgent() {
+	for _, agent := range []string{"closest", "us_east", "us_only", "canada_only"} {
+		s.Equal(PolicyEUOnly, Effective("eu_only", agent), agent)
+	}
+	s.Equal(PolicyEUOnly, Effective("eu_only", "eu_only"))
+}
+
 func (s *MapSuite) TestOnlyTheFivePoliciesAreValid() {
 	for _, policy := range []Policy{PolicyClosest, PolicyUSEast, PolicyUSOnly, PolicyEUOnly, PolicyCanadaOnly} {
 		s.True(policy.Valid(), policy)

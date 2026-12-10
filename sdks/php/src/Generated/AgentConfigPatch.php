@@ -88,7 +88,7 @@ final readonly class AgentConfigPatch
         public ?string $uiInstructions = null,
         // The updated_at of the config this change was made from. Sent, the change is refused with a 409 conflict whe...
         public ?\DateTimeImmutable $updatedAt = null,
-        // Which regions the agent's work may be placed in, over the app's own routing_policy. Empty follows the app's.
+        // The regions the agent's work may be placed in. An agent may narrow its app's policy but cannot loosen a str...
         public RoutingPolicy|string|null $routingPolicy = null,
         // Replaces the identity whole. An empty object removes it.
         public ?AgentIdentity $identity = null,

@@ -116,6 +116,8 @@ const (
 	codeBudgetMoved = errcode.BudgetMoved
 	// A number another app holds where this one's lines are made (phone.go).
 	codePhoneNumberHeldElsewhere = errcode.PhoneNumberHeldElsewhere
+	// An app kept in one geography sent a request through a gateway outside it.
+	codeWrongRegion = errcode.WrongRegion
 )
 
 // The constructors live in apierr, so a controller can use them too. These delegates spare the call sites here.

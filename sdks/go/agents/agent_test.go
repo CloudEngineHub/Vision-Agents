@@ -41,6 +41,8 @@ type backend struct {
 	refuseSkillEdits string
 	// ignoresUI stores a sync without its ui_instructions, as a router older than them does.
 	ignoresUI bool
+	// ignoresRoutingPolicy stores a sync without its routing_policy, as a router older than it does.
+	ignoresRoutingPolicy bool
 	// connections answers GET /v1/agents/connections. Nil answers an empty page.
 	connections       func(*http.Request) acceleration.ConnectionPage
 	connectionQueries []string
@@ -205,6 +207,9 @@ func newBackend(t *testing.T) *backend {
 		}
 		if !router.ignoresUI {
 			stored.UiInstructions = request.UiInstructions
+		}
+		if !router.ignoresRoutingPolicy {
+			stored.RoutingPolicy = request.RoutingPolicy
 		}
 		if request.Knowledge != nil || request.KnowledgeUrls != nil {
 			stored.KnowledgeNamespace = &request.Name
@@ -1732,6 +1737,58 @@ func TestAgentYAMLWithoutARegionSendsNone(t *testing.T) {
 	defer router.mu.Unlock()
 	if region := router.syncs[0].Region; region != nil {
 		t.Errorf("a declaration without a region sent %v", *region)
+	}
+}
+
+func TestAgentYAMLNamesTheRoutingPolicyOfTheAgentsWork(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "jean")
+	write(t, root, "agent.yaml", "name: jean\nrouting_policy: us_only\n")
+
+	router := newBackend(t)
+	if _, err := agentOn(t, router, Options{Dir: root}).Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	router.mu.Lock()
+	defer router.mu.Unlock()
+	if policy := router.syncs[0].RoutingPolicy; policy == nil || *policy != acceleration.RoutingPolicyUSOnly {
+		t.Errorf("the routing policy was sent as %v", policy)
+	}
+}
+
+// A router older than routing_policy takes the sync and drops it, so the agent would follow its
+// app's policy while agent.yaml says otherwise. The sync fails, and the stamp is not written, so
+// the next sync is sent again.
+func TestASyncWhoseRoutingPolicyTheRouterDidNotKeepFails(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "jean")
+	write(t, root, "agent.yaml", "name: jean\nrouting_policy: eu_only\n")
+	router := newBackend(t)
+	router.ignoresRoutingPolicy = true
+
+	_, err := agentOn(t, router, Options{Dir: root}).Sync(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "routing_policy eu_only") {
+		t.Fatalf("a sync whose routing_policy was dropped answered %v", err)
+	}
+	if stamp := ReadStamp(root); stamp != "" {
+		t.Errorf("the stamp %q was written for a sync that failed", stamp)
+	}
+}
+
+// A declaration that says nothing about the routing policy sends none, which leaves the stored
+// one, and a new agent follows the app's.
+func TestAgentYAMLWithoutARoutingPolicySendsNone(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "jean")
+	write(t, root, "agent.yaml", "name: jean\n")
+
+	router := newBackend(t)
+	if _, err := agentOn(t, router, Options{Dir: root}).Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	router.mu.Lock()
+	defer router.mu.Unlock()
+	if policy := router.syncs[0].RoutingPolicy; policy != nil {
+		t.Errorf("a declaration without a routing policy sent %v", *policy)
 	}
 }
 

@@ -17,7 +17,7 @@ type AgentConfigPatch struct {
 	Name               *string                  `json:"name,omitempty" minLength:"1" doc:"What the config is called, which is unique among the customer's own."`
 	Region             *string                  `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu" example:"eu" doc:"Where the agent's work is done: us or eu for now. A change naming a model with no instance there, a knowledge base kept in another region, or a sandbox where none runs there is refused (400), naming each."`
 	Role               *AgentRole               `json:"role,omitempty"`
-	RoutingPolicy      *RoutingPolicy           `json:"routing_policy,omitempty" doc:"Which regions the agent's work may be placed in, over the app's own routing_policy. Empty follows the app's."`
+	RoutingPolicy      *RoutingPolicy           `json:"routing_policy,omitempty" doc:"The regions the agent's work may be placed in. An agent may narrow its app's policy but cannot loosen a strict one: a save that tries is refused (400). Empty follows the app's."`
 	Review             *AgentReview             `json:"review,omitempty"`
 	Mode               *AgentMode               `json:"mode,omitempty"`
 	Stt                *string                  `json:"stt,omitempty"`
@@ -339,6 +339,11 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 		return nil, invalidRequest(message)
 	}
 	if failure, refused := s.sandboxLimitsComplaint(ctx, customerID, config, was); refused {
+		return nil, failure
+	}
+	if failure, refused, err := s.routingPolicyRefusal(ctx, config); err != nil {
+		return nil, err
+	} else if refused {
 		return nil, failure
 	}
 	if refusal, ok, err := s.regionComplaint(ctx, config, &original); err != nil {

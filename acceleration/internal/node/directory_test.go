@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/redis/rueidis"
 	"github.com/redis/rueidis/rueidishook"
 	"github.com/stretchr/testify/suite"
@@ -1063,7 +1064,7 @@ func (s *DirectorySuite) TestANodeInAShardIsALiveNodeOfThatShard() {
 	lapsed := float64(time.Now().Add(-time.Second).UnixMilli())
 	s.Require().NoError(s.client.Do(s.ctx, s.client.B().Zadd().Key(s.prefix+":inshard:eu").ScoreMember().
 		ScoreMember(lapsed, "eu-gone:1").Build()).Error())
-	asking, err := NewDirectory(DirectoryOptions{Redis: s.client, Address: "us-b:1", Shard: "us", Prefix: s.prefix})
+	asking, err := NewDirectory(DirectoryOptions{Redis: s.client, Address: "eu-b:1", Shard: "eu", Prefix: s.prefix})
 	s.Require().NoError(err)
 	asking.Close()
 
@@ -1075,6 +1076,165 @@ func (s *DirectorySuite) TestANodeInAShardIsALiveNodeOfThatShard() {
 	none, err := asking.NodeInShard(s.ctx, "asia")
 	s.Require().NoError(err)
 	s.Empty(none, "a shard no node is in has a node")
+}
+
+// A router cannot reach the nodes of another shard, so another shard has no node to hand work
+// to however many are up. A deployment of one, whose nodes say no shard, still finds them.
+func (s *DirectorySuite) TestAnotherShardHasNoNode() {
+	up, err := NewDirectory(DirectoryOptions{Redis: s.client, Address: "eu-a:1", Shard: "eu", Prefix: s.prefix})
+	s.Require().NoError(err)
+	defer up.Close()
+	refused := testutil.ToFloat64(otherShardLookups.WithLabelValues(lookupShard))
+
+	found, err := s.directoryIn("us-a:1", "us").NodeInShard(s.ctx, "eu")
+	s.Require().NoError(err)
+	s.Empty(found, "a node of another shard is handed work")
+	s.Equal(refused+1, testutil.ToFloat64(otherShardLookups.WithLabelValues(lookupShard)))
+
+	found, err = s.directoryIn("unsharded:1", "").NodeInShard(s.ctx, "eu")
+	s.Require().NoError(err)
+	s.Equal("eu-a:1", found)
+}
+
+// A session, an agent's writer or a conversation that a node of another shard runs is not
+// carried there: each is said to be elsewhere, so the request about it is refused and the message
+// is not answered here. Among the writers for a message naming no customer, that customer is
+// listed with no node to dial, so it still counts for who may answer.
+func (s *DirectorySuite) TestWhatANodeOfAnotherShardRunsIsNotNamed() {
+	s.directoryIn("eu-a:1", "eu").Hold(s.ctx, "acme", 7, "order-42", "support", "messaging:42")
+	us := s.directoryIn("us-a:1", "us")
+	counted := func(lookup string) float64 { return testutil.ToFloat64(otherShardLookups.WithLabelValues(lookup)) }
+	before := map[string]float64{}
+	for _, lookup := range []string{lookupSession, lookupConversation, lookupAgent, lookupAgents} {
+		before[lookup] = counted(lookup)
+	}
+
+	address, err := us.Node(s.ctx, "acme", "order-42")
+	s.Require().ErrorIs(err, ErrInAnotherShard)
+	s.Empty(address)
+	address, err = us.NodeByConversation(s.ctx, "acme", "messaging:42")
+	s.Require().ErrorIs(err, ErrInAnotherShard)
+	s.Empty(address)
+	address, err = us.NodeByAgent(s.ctx, "acme", 7, "support")
+	s.Require().ErrorIs(err, ErrInAnotherShard)
+	s.Empty(address)
+	nodes, err := us.NodesByAgent(s.ctx, "support", everyApp)
+	s.Require().NoError(err)
+	s.Equal(map[string]string{"acme": ""}, nodes)
+
+	for lookup, was := range before {
+		s.Equal(was+1, counted(lookup), lookup)
+	}
+}
+
+// The keys of the id alone are any customer's, so a node of another shard found only by them runs
+// no session of the caller's, and is none: another customer's session or conversation there is not
+// said to be elsewhere. A caller that names no customer asks about any session, and is told.
+func (s *DirectorySuite) TestAnotherCustomersSessionOnANodeOfAnotherShardIsNone() {
+	s.directoryIn("eu-a:1", "eu").Hold(s.ctx, "acme", 7, "order-42", "support", "messaging:42")
+	us := s.directoryIn("us-a:1", "us")
+
+	address, err := us.Node(s.ctx, "globex", "order-42")
+	s.Require().NoError(err)
+	s.Empty(address)
+	address, err = us.NodeByConversation(s.ctx, "globex", "messaging:42")
+	s.Require().NoError(err)
+	s.Empty(address)
+	_, err = us.Node(s.ctx, "", "order-42")
+	s.Require().ErrorIs(err, ErrInAnotherShard)
+}
+
+// A node of the same shard, and a node that never said which shard it is in, are found as before.
+// So is every node from a directory of a deployment of one.
+func (s *DirectorySuite) TestWhatANodeOfThisShardRunsIsNamed() {
+	s.directoryIn("eu-a:1", "eu").Hold(s.ctx, "acme", 7, "order-42", "support", "messaging:42")
+	s.directoryIn("unsaid:1", "").Hold(s.ctx, "globex", 7, "order-43", "support", "messaging:43")
+
+	for _, asking := range []*Directory{s.directoryIn("eu-b:1", "eu"), s.directoryIn("unsharded:1", "")} {
+		s.Equal("eu-a:1", s.nodeOf(asking, "acme", "order-42"), asking.Shard())
+		s.Equal("eu-a:1", s.answeringIn(asking, "acme", "messaging:42"), asking.Shard())
+		s.Equal("eu-a:1", s.writingAs(asking, "acme", 7, "support"), asking.Shard())
+		s.Equal("unsaid:1", s.nodeOf(asking, "globex", "order-43"), asking.Shard())
+		s.Equal("unsaid:1", s.answeringIn(asking, "globex", "messaging:43"), asking.Shard())
+		s.Equal("unsaid:1", s.writingAs(asking, "globex", 7, "support"), asking.Shard())
+		nodes, err := asking.NodesByAgent(s.ctx, "support", everyApp)
+		s.Require().NoError(err)
+		s.Equal(map[string]string{"acme": "eu-a:1", "globex": "unsaid:1"}, nodes, asking.Shard())
+	}
+}
+
+// Of the nodes writing as an agent, only the addresses of those of another shard are left out.
+func (s *DirectorySuite) TestTheNodesWritingAsAnAgentLeaveOutOnlyTheAddressesOfAnotherShard() {
+	s.directoryIn("eu-a:1", "eu").Hold(s.ctx, "acme", 7, "a", "support", "")
+	s.directoryIn("us-a:1", "us").Hold(s.ctx, "globex", 7, "b", "support", "")
+	s.directoryIn("unsaid:1", "").Hold(s.ctx, "initech", 7, "c", "support", "")
+
+	nodes, err := s.directoryIn("eu-b:1", "eu").NodesByAgent(s.ctx, "support", everyApp)
+	s.Require().NoError(err)
+	s.Equal(map[string]string{"acme": "eu-a:1", "globex": "", "initech": "unsaid:1"}, nodes)
+}
+
+// Reading where a session runs costs a second round trip, for its node's shard, only on a
+// deployment of shards, and only when another node runs it.
+func (s *DirectorySuite) TestASessionsNodeIsReadInOneRoundTripOnADeploymentOfOne() {
+	holding := s.directoryIn("eu-a:1", "eu")
+	holding.Hold(s.ctx, "acme", 0, "order-42", "", "")
+	for _, asked := range []struct {
+		directory *Directory
+		session   string
+		trips     int64
+	}{
+		{s.directoryIn("unsharded:1", ""), "order-42", 1},
+		{s.directoryIn("eu-b:1", "eu"), "order-42", 2},
+		{holding, "order-42", 1},
+		{s.directoryIn("eu-b:1", "eu"), "order-43", 1},
+	} {
+		before := s.roundTrips.sent.Load()
+		s.nodeOf(asked.directory, "acme", asked.session)
+		s.Equal(asked.trips, s.roundTrips.sent.Load()-before, "%s asking for %s", asked.directory.Address(), asked.session)
+	}
+}
+
+// Reading the nodes writing as an agent costs no second round trip, for their shards, on a
+// deployment of one.
+func (s *DirectorySuite) TestTheNodesWritingAsAnAgentAreReadInOneRoundTripOnADeploymentOfOne() {
+	s.directoryIn("eu-a:1", "eu").Hold(s.ctx, "acme", 7, "a", "support", "")
+	asking := s.directoryIn("unsharded:1", "")
+	before := s.roundTrips.sent.Load()
+
+	nodes, err := asking.NodesByAgent(s.ctx, "support", everyApp)
+
+	s.Require().NoError(err)
+	s.Equal(map[string]string{"acme": "eu-a:1"}, nodes)
+	s.Equal(int64(1), s.roundTrips.sent.Load()-before)
+}
+
+// A lookup that cannot read where a node is, or which shard it is in, fails rather than naming a
+// node that may be in another shard.
+func (s *DirectorySuite) TestALookupThatCannotReadRedisFails() {
+	holding := s.directoryIn("eu-a:1", "eu")
+	holding.Hold(s.ctx, "acme", 7, "order-42", "support", "messaging:42")
+	defer holding.Wait(s.ctx, "acme")()
+	for _, key := range []string{":shard:", ":session:", ":answering-in:"} {
+		failing, err := NewDirectory(DirectoryOptions{Redis: rueidishook.WithHook(s.client, &failingReads{key: s.prefix + key}),
+			Address: "eu-b:1", Shard: "eu", Prefix: s.prefix, Logger: slog.New(slog.DiscardHandler)})
+		s.Require().NoError(err)
+		failing.Close()
+
+		_, err = failing.Node(s.ctx, "acme", "order-42")
+		s.Equal(key != ":answering-in:", err != nil, "%s: %v", key, err)
+		_, err = failing.NodeByConversation(s.ctx, "acme", "messaging:42")
+		s.Equal(key != ":session:", err != nil, "%s: %v", key, err)
+		if key != ":shard:" {
+			continue
+		}
+		_, err = failing.NodeByAgent(s.ctx, "acme", 7, "support")
+		s.Error(err)
+		_, err = failing.NodesByAgent(s.ctx, "support", everyApp)
+		s.Error(err)
+		_, err = failing.WaitingInThisShard(s.ctx, "acme")
+		s.Error(err)
+	}
 }
 
 func (s *DirectorySuite) TestANodeThatClosedIsNoNodeOfItsShard() {
@@ -1139,6 +1299,52 @@ func (s *DirectorySuite) TestWorkersOutsideTheShardsACustomerIsKeptInAreNotNamed
 	s.Len(offers, 3)
 }
 
+// A node with workers in another shard is not named to a caller that dials it, whatever shards
+// the customer is kept in, and each node's shard is read once. A node of a deployment of one
+// names them all, reading none.
+func (s *DirectorySuite) TestWorkersOfAnotherShardAreNotNamed() {
+	for _, node := range []struct{ address, shard string }{{"eu-a:1", "eu"}, {"us-a:1", "us"}, {"unsaid:1", ""}} {
+		directory, err := NewDirectory(DirectoryOptions{Redis: s.client, Address: node.address, Shard: node.shard, Prefix: s.prefix})
+		s.Require().NoError(err)
+		defer directory.Close()
+		defer directory.Wait(s.ctx, "free")()
+		defer directory.Wait(s.ctx, "kept")()
+		defer directory.Wait(s.ctx, "both")()
+		directory.Offer(s.ctx, "both", "support", []byte(`{}`))
+	}
+	refused := testutil.ToFloat64(otherShardLookups.WithLabelValues(lookupWorkers))
+	keeping := s.directoryIn("eu-b:1", "eu")
+	keeping.KeepWithin(keptInEU)
+
+	for _, asked := range []struct {
+		directory *Directory
+		customer  string
+		want      []string
+		trips     int64
+	}{
+		{s.directoryIn("eu-b:1", "eu"), "free", []string{"eu-a:1", "unsaid:1"}, 2},
+		{keeping, "kept", []string{"eu-a:1"}, 2},
+		{keeping, "both", []string{"eu-a:1"}, 2},
+		{s.directoryIn("unsharded:1", ""), "free", []string{"eu-a:1", "us-a:1", "unsaid:1"}, 1},
+	} {
+		before := s.roundTrips.sent.Load()
+		waiting, err := asked.directory.WaitingInThisShard(s.ctx, asked.customer)
+		s.Require().NoError(err)
+		s.ElementsMatch(asked.want, waiting, asked.customer)
+		s.Equal(asked.trips, s.roundTrips.sent.Load()-before, asked.customer)
+	}
+	s.Equal(refused+3, testutil.ToFloat64(otherShardLookups.WithLabelValues(lookupWorkers)))
+
+	// They are still named for work carried on the shared Redis, which dials no node: a message
+	// for a worker, and the tools a worker hosts.
+	waiting, err := s.directoryIn("eu-b:1", "eu").Waiting(s.ctx, "free")
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{"eu-a:1", "us-a:1", "unsaid:1"}, waiting)
+	offers, err := keeping.Offers(s.ctx, "both", "support")
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{"eu-a:1", "us-a:1"}, slices.Collect(maps.Keys(offers)))
+}
+
 func (s *DirectorySuite) TestAWorkerHereTakesTheWorkOfACustomerKeptInThisShardAlone() {
 	eu, err := NewDirectory(DirectoryOptions{Redis: s.client, Address: "eu-a:1", Shard: "eu", Prefix: s.prefix})
 	s.Require().NoError(err)
@@ -1159,10 +1365,14 @@ func (s *DirectorySuite) TestAWorkerHereTakesTheWorkOfACustomerKeptInThisShardAl
 	}
 }
 
-// keptInEU keeps customer kept's work in shard eu and nobody else's anywhere.
+// keptInEU keeps customer kept's work in shard eu, customer both's in eu and us, and nobody
+// else's anywhere.
 func keptInEU(_ context.Context, customer string) ([]string, error) {
-	if customer == "kept" {
+	switch customer {
+	case "kept":
 		return []string{"eu"}, nil
+	case "both":
+		return []string{"eu", "us"}, nil
 	}
 	return nil, nil
 }
@@ -1170,6 +1380,14 @@ func keptInEU(_ context.Context, customer string) ([]string, error) {
 // directoryAt is a node's directory at address, renewing nothing for the test's length.
 func (s *DirectorySuite) directoryAt(address string) *Directory {
 	directory, err := NewDirectory(DirectoryOptions{Redis: s.client, Address: address, Prefix: s.prefix})
+	s.Require().NoError(err)
+	directory.Close()
+	return directory
+}
+
+// directoryIn is a node's directory at address in shard, renewing nothing for the test's length.
+func (s *DirectorySuite) directoryIn(address, shard string) *Directory {
+	directory, err := NewDirectory(DirectoryOptions{Redis: s.client, Address: address, Shard: shard, Prefix: s.prefix})
 	s.Require().NoError(err)
 	directory.Close()
 	return directory
@@ -1197,6 +1415,24 @@ func (s *DirectorySuite) answeringIn(directory *Directory, customer, cid string)
 	address, err := directory.NodeByConversation(s.ctx, customer, cid)
 	s.Require().NoError(err)
 	return address
+}
+
+// failingReads fails every pipeline that names a key starting with key, as a Redis that went away
+// would.
+type failingReads struct {
+	roundTrips
+	key string
+}
+
+func (f *failingReads) DoMulti(client rueidis.Client, ctx context.Context, multi ...rueidis.Completed) []rueidis.RedisResult {
+	for _, command := range multi {
+		if slices.ContainsFunc(command.Commands(), func(arg string) bool { return strings.HasPrefix(arg, f.key) }) {
+			cancelled, cancel := context.WithCancel(ctx)
+			cancel()
+			return client.DoMulti(cancelled, multi...)
+		}
+	}
+	return client.DoMulti(ctx, multi...)
 }
 
 // roundTrips counts what is sent to Redis: a command, or a pipeline of them, is one.

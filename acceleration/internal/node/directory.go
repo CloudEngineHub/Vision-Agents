@@ -26,10 +26,40 @@ import (
 	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/redis/rueidis"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
+
+// ErrInAnotherShard means a node of another shard runs the session or conversation. A router
+// cannot reach the nodes of another region, so the caller refuses the request instead of dialling
+// a node that never answers.
+var ErrInAnotherShard = errors.New("node: the session or conversation is run by a node of another shard")
+
+// The values of the lookup label of otherShardLookups, one for each kind of lookup.
+const (
+	lookupShard        = "shard"
+	lookupSession      = "session"
+	lookupAgent        = "agent"
+	lookupAgents       = "agents"
+	lookupConversation = "conversation"
+	lookupWorkers      = "workers"
+)
+
+// otherShardLookups counts each time a lookup found a node of another shard and the router did not
+// use it. A request that landed outside its app's region counts here. So does work placed in
+// another shard, for example by its number's country or its user's last shard: no router reaches
+// that shard's nodes, so the work is done here or refused. The label is the lookup alone, since
+// the shard a vendor's token names is chosen by whoever sends it.
+var otherShardLookups = promauto.NewCounterVec(prometheus.CounterOpts{
+	Namespace: "router",
+	Name:      "node_other_shard_lookups_total",
+	Help: "Times a directory lookup found a node of another shard and the router did not use it, since this router " +
+		"sends no work to another shard, by lookup: shard, session, agent, agents, conversation, workers",
+}, []string{"lookup"})
 
 // holdFor is how long a node's claim on a session lasts unrenewed. A node that crashes
 // leaves its claim behind for at most this long, and during it a request for one of that
@@ -196,8 +226,13 @@ func (d *Directory) Address() string { return d.address }
 func (d *Directory) Shard() string { return d.shard }
 
 // NodeInShard is where a node of shard can be reached, picked at random among those saying
-// they are in it, and empty when none is.
+// they are in it, and empty when none is. It is empty for every shard but this node's own, since
+// a router cannot reach the nodes of another shard.
 func (d *Directory) NodeInShard(ctx context.Context, shard string) (string, error) {
+	if d.otherShard(shard) {
+		otherShardLookups.WithLabelValues(lookupShard).Inc()
+		return "", nil
+	}
 	now := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	addresses, err := d.redis.Do(ctx, d.redis.B().Zrange().Key(d.inShard+shard).
 		Min("("+now).Max("+inf").Byscore().Build()).AsStrSlice()
@@ -205,6 +240,61 @@ func (d *Directory) NodeInShard(ctx context.Context, shard string) (string, erro
 		return "", err
 	}
 	return addresses[rand.IntN(len(addresses))], nil
+}
+
+// InAnotherShard reports whether the node at an address is in a shard other than this one's.
+// A node that has not said is taken to be in this one, which is every node of a deployment of
+// one shard.
+func (d *Directory) InAnotherShard(ctx context.Context, address string) (bool, error) {
+	if d.shard == "" {
+		return false, nil
+	}
+	shard, _, err := d.lookup(ctx, d.shards+address)
+	return d.otherShard(shard), err
+}
+
+// otherShard reports whether shard, as a node said it, is not this node's. A node that has not
+// said is taken to be in this one.
+func (d *Directory) otherShard(shard string) bool {
+	return d.shard != "" && shard != "" && shard != d.shard
+}
+
+// inThisShard returns address, the node a lookup found, when that node is in this shard. It
+// returns ErrInAnotherShard when the node is in another shard.
+func (d *Directory) inThisShard(ctx context.Context, lookup, address string) (string, error) {
+	if address == "" || address == d.address {
+		return address, nil
+	}
+	other, err := d.InAnotherShard(ctx, address)
+	if err != nil {
+		return "", err
+	}
+	if other {
+		otherShardLookups.WithLabelValues(lookup).Inc()
+		return "", stack.Wrap(ErrInAnotherShard)
+	}
+	return address, nil
+}
+
+// shardsOf is the shard each node of addresses said it is in, empty for one that has not said,
+// read in one round trip.
+func (d *Directory) shardsOf(ctx context.Context, addresses []string) ([]string, error) {
+	gets := make([]rueidis.Completed, 0, len(addresses))
+	for _, address := range addresses {
+		gets = append(gets, d.redis.B().Get().Key(d.shards+address).Build())
+	}
+	shards := make([]string, len(addresses))
+	for i, result := range d.redis.DoMulti(ctx, gets...) {
+		shard, err := result.ToString()
+		if rueidis.IsRedisNil(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		shards[i] = shard
+	}
+	return shards, nil
 }
 
 // sayShard says which shard this node is in, for holdFor.
@@ -428,20 +518,38 @@ func (d *Directory) Release(ctx context.Context, customerID, sessionID string) {
 }
 
 // Node is where the node running a customer's session can be reached, and empty when no node
-// says it is running one.
+// says it is running one. It is ErrInAnotherShard when a node of another shard runs it.
 //
 // A router of the release before says only the id (node:session:<id>), so that key is read
 // when the customer's is not there. Ids are still unique across customers in every row that
 // release writes, and the node it names answers only a session of the caller's own.
 func (d *Directory) Node(ctx context.Context, customerID, sessionID string) (string, error) {
-	return d.lookup(ctx, d.sessionKey(heldSession{customerID, sessionID}), d.sessions+sessionID)
+	return d.ownNode(ctx, lookupSession, customerID, d.sessionKey(heldSession{customerID, sessionID}), d.sessions+sessionID)
+}
+
+// ownNode is the node that the customer's own key names, or else the key of the id alone, for
+// Node and NodeByConversation. Every router writes the id's key for a session of any customer,
+// so a node of another shard found by it alone is taken as none: the request is answered here
+// as one about an id nothing runs, as that node would answer it for another customer's session.
+// Refused instead, the answer would tell the caller that another customer runs it, and where.
+// A caller that names no customer asks about any session of the id, and is told.
+func (d *Directory) ownNode(ctx context.Context, lookup, customerID, ownKey, idKey string) (string, error) {
+	address, found, err := d.lookup(ctx, ownKey, idKey)
+	if err != nil {
+		return "", err
+	}
+	address, err = d.inThisShard(ctx, lookup, address)
+	if errors.Is(err, ErrInAnotherShard) && found == idKey && customerID != "" {
+		return "", nil
+	}
+	return address, err
 }
 
 // NodeByAgent is the same for a customer's session in a Stream app writing as an agent, which is
 // what an arriving message has to be answered by. An agent id is any customer's to choose, so
 // each customer's is held apart, and one customer starting a session as another's agent does not
 // move where the other's messages go. Each app's is held apart too, as a message is answered only
-// in the app it was written in.
+// in the app it was written in. It is ErrInAnotherShard when a node of another shard runs it.
 func (d *Directory) NodeByAgent(ctx context.Context, customerID string, app int64, agentID string) (string, error) {
 	entry, err := d.redis.Do(ctx, d.redis.B().Hget().Key(d.writingAsIn+agentID).Field(writerField(customerID, app)).Build()).ToString()
 	if rueidis.IsRedisNil(err) {
@@ -450,17 +558,20 @@ func (d *Directory) NodeByAgent(ctx context.Context, customerID string, app int6
 	if err != nil {
 		return "", err
 	}
-	if address, live := liveClaim(entry, time.Now().UnixMilli()); live {
-		return address, nil
+	address, live := liveClaim(entry, time.Now().UnixMilli())
+	if !live {
+		return "", nil
 	}
-	return "", nil
+	return d.inThisShard(ctx, lookupAgent, address)
 }
 
 // NodesByAgent is where the other nodes running the sessions that write as an agent can be
 // reached, by customer, among the sessions admits takes by their customer and Stream app, for a
 // message that names no customer. A customer with sessions in two apps it admits is one entry,
 // either node. This node is never among them: what runs here is what its own sessions say, and a
-// claim of a session that ended here lasts until it lapses.
+// claim of a session that ended here lasts until it lapses. A customer whose node is in another
+// shard is there with an empty address: its session still decides who may answer the message,
+// and its node is not dialled.
 func (d *Directory) NodesByAgent(ctx context.Context, agentID string, admits func(customer string, app int64) bool) (map[string]string, error) {
 	entries, err := d.redis.Do(ctx, d.redis.B().Hgetall().Key(d.writingAsIn+agentID).Build()).AsStrMap()
 	if err != nil {
@@ -482,18 +593,37 @@ func (d *Directory) NodesByAgent(ctx context.Context, agentID string, admits fun
 		}
 		nodes[customerID] = address
 	}
+	if d.shard == "" || len(nodes) == 0 {
+		return nodes, nil
+	}
+	customers := slices.Collect(maps.Keys(nodes))
+	addresses := make([]string, len(customers))
+	for i, customerID := range customers {
+		addresses[i] = nodes[customerID]
+	}
+	shards, err := d.shardsOf(ctx, addresses)
+	if err != nil {
+		return nil, err
+	}
+	for i, customerID := range customers {
+		if d.otherShard(shards[i]) {
+			otherShardLookups.WithLabelValues(lookupAgents).Inc()
+			nodes[customerID] = ""
+		}
+	}
 	return nodes, nil
 }
 
 // NodeByConversation is the same for a customer's session answering in a conversation, by the
-// channel's cid, which is what an answer to a call held for a person's approval names.
+// channel's cid, which is what an answer to a call held for a person's approval names. It is
+// ErrInAnotherShard when a node of another shard runs it.
 //
 // A router of the release before says only the cid (node:channel:<cid>), so that key is read when
 // the customer's is not there, as Node reads a session's. The node it names answers an approval
 // only for a session of the caller's own, and a customer whose session holds the cid on a node of
 // this release is found by its own key first.
 func (d *Directory) NodeByConversation(ctx context.Context, customerID, conversationID string) (string, error) {
-	return d.lookup(ctx, d.answeringKey(customerID, conversationID), d.channels+conversationID)
+	return d.ownNode(ctx, lookupConversation, customerID, d.answeringKey(customerID, conversationID), d.channels+conversationID)
 }
 
 // Wait says this node has a dispatch worker connected for a customer, and goes on saying
@@ -530,15 +660,26 @@ func (d *Directory) Wait(ctx context.Context, customerID string) func() {
 }
 
 // Waiting is where the other nodes with a dispatch worker connected for a customer can be
-// reached. This node is never among them.
+// reached. This node is never among them. A node of another shard is, because work for a
+// worker travels on the shared Redis and nobody dials that node.
 func (d *Directory) Waiting(ctx context.Context, customerID string) ([]string, error) {
+	return d.workerNodes(ctx, customerID, false)
+}
+
+// WaitingInThisShard is Waiting without the nodes of another shard, for a caller that dials the
+// node it picks: a node address in another shard cannot be reached.
+func (d *Directory) WaitingInThisShard(ctx context.Context, customerID string) ([]string, error) {
+	return d.workerNodes(ctx, customerID, true)
+}
+
+func (d *Directory) workerNodes(ctx context.Context, customerID string, thisShard bool) ([]string, error) {
 	now := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	addresses, err := d.redis.Do(ctx, d.redis.B().Zrange().Key(d.workers+customerID).
 		Min("("+now).Max("+inf").Byscore().Build()).AsStrSlice()
 	if err != nil {
 		return nil, err
 	}
-	return d.kept(ctx, customerID, slices.DeleteFunc(addresses, func(address string) bool { return address == d.address }))
+	return d.kept(ctx, customerID, slices.DeleteFunc(addresses, func(address string) bool { return address == d.address }), thisShard)
 }
 
 // KeepWithin has Waiting and Offers name only the nodes of the shards within says a customer's
@@ -560,30 +701,36 @@ func (d *Directory) TakesHere(ctx context.Context, customerID string) (bool, err
 	return allowed == nil || slices.Contains(allowed, d.shard), nil
 }
 
-// kept is the nodes of addresses a customer's work may be carried to (KeepWithin). A node that
-// has not said which shard it is in is in none the work may reach.
-func (d *Directory) kept(ctx context.Context, customerID string, addresses []string) ([]string, error) {
-	if d.within == nil || len(addresses) == 0 {
+// kept returns the nodes of addresses that a customer's work may be carried to (KeepWithin). With
+// thisShard it also leaves out the nodes of another shard. A node that has not said which shard it
+// is in counts as being in this shard, and is in no shard KeepWithin allows. It reads each node's
+// shard once.
+func (d *Directory) kept(ctx context.Context, customerID string, addresses []string, thisShard bool) ([]string, error) {
+	if len(addresses) == 0 {
 		return addresses, nil
 	}
-	allowed, err := d.within(ctx, customerID)
-	if err != nil || allowed == nil {
-		return addresses, err
+	var allowed []string
+	if d.within != nil {
+		var err error
+		if allowed, err = d.within(ctx, customerID); err != nil {
+			return addresses, err
+		}
 	}
-	gets := make([]rueidis.Completed, 0, len(addresses))
-	for _, address := range addresses {
-		gets = append(gets, d.redis.B().Get().Key(d.shards+address).Build())
+	thisShard = thisShard && d.shard != ""
+	if allowed == nil && !thisShard {
+		return addresses, nil
+	}
+	shards, err := d.shardsOf(ctx, addresses)
+	if err != nil {
+		return nil, err
 	}
 	var kept []string
-	for i, result := range d.redis.DoMulti(ctx, gets...) {
-		shard, err := result.ToString()
-		if rueidis.IsRedisNil(err) {
+	for i, shard := range shards {
+		if thisShard && d.otherShard(shard) {
+			otherShardLookups.WithLabelValues(lookupWorkers).Inc()
 			continue
 		}
-		if err != nil {
-			return nil, err
-		}
-		if slices.Contains(allowed, shard) {
+		if allowed == nil || slices.Contains(allowed, shard) {
 			kept = append(kept, addresses[i])
 		}
 	}
@@ -633,7 +780,7 @@ func (d *Directory) Offers(ctx context.Context, customerID, agentID string) (map
 	if d.within == nil {
 		return offers, nil
 	}
-	kept, err := d.kept(ctx, customerID, slices.Collect(maps.Keys(offers)))
+	kept, err := d.kept(ctx, customerID, slices.Collect(maps.Keys(offers)), false)
 	if err != nil {
 		return nil, err
 	}
@@ -678,20 +825,21 @@ func (d *Directory) Close() {
 	}
 }
 
-// lookup is the first of keys that is set, in one round trip, and empty when none is.
-func (d *Directory) lookup(ctx context.Context, keys ...string) (string, error) {
+// lookup is the value of the first of keys that is set, and that key, in one round trip, both
+// empty when none is.
+func (d *Directory) lookup(ctx context.Context, keys ...string) (string, string, error) {
 	gets := make([]rueidis.Completed, 0, len(keys))
 	for _, key := range keys {
 		gets = append(gets, d.redis.B().Get().Key(key).Build())
 	}
-	for _, result := range d.redis.DoMulti(ctx, gets...) {
+	for i, result := range d.redis.DoMulti(ctx, gets...) {
 		address, err := result.ToString()
 		if rueidis.IsRedisNil(err) {
 			continue
 		}
-		return address, err
+		return address, keys[i], err
 	}
-	return "", nil
+	return "", "", nil
 }
 
 // sessionKey is where a customer's session is held: node:session:<customer>:<id>. A session id

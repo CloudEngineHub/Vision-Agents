@@ -324,9 +324,7 @@ func (s *AgentTeamsSuite) TestAFailedReadAnswersAlikeForAConfigThatExistsAndOneT
 func (s *AgentTeamsSuite) TestAnAppWhoseSettingsCannotBeReadAnswersAlikeForAnUnknownConfig() {
 	dana := s.inTeams()
 	config := s.configOf("")
-	_, err := s.store.GlobalDB().NewRaw(`UPDATE apps SET settings = '{"agent_teams": "unreadable"}'::jsonb WHERE id = ?`,
-		s.customerID()).Exec(s.T().Context())
-	s.Require().NoError(err)
+	s.makeSettingsUnreadable()
 
 	existsStatus, exists := dana.failure(http.MethodPost, "/v1/agents/sessions", s.naming(config))
 	missingStatus, absent := dana.failure(http.MethodPost, "/v1/agents/sessions", s.naming(AgentConfig{Id: s.utils.uuid()}))
@@ -456,9 +454,7 @@ func (s *AgentTeamsSuite) TestWithTheSettingOffTheDeploymentAppsOwnCustomerIsNot
 func (s *AgentTeamsSuite) TestAnAppWhoseSettingsCannotBeReadOpensNothingToAUser() {
 	dana := s.inTeams()
 	config := s.configOf("")
-	_, err := s.store.GlobalDB().NewRaw(`UPDATE apps SET settings = '{"agent_teams": "unreadable"}'::jsonb WHERE id = ?`,
-		s.customerID()).Exec(s.T().Context())
-	s.Require().NoError(err)
+	s.makeSettingsUnreadable()
 
 	s.Equal(http.StatusInternalServerError, dana.do(http.MethodPost, "/v1/agents/sessions", s.naming(config), nil))
 	s.Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/sessions", s.naming(config), nil),

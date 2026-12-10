@@ -29,6 +29,10 @@ import (
 // write; Twilio signs over it trimmed, then the path.
 const twilioCallPublicURL = "https://localhost:8080/"
 
+// twilioCallRegionURL is the suite's ROUTER_REGION_PUBLIC_URL. The suite's calls are signed over
+// twilioCallPublicURL, as those of a number attached before its region had its own URL are.
+const twilioCallRegionURL = "https://region-1.localhost:8080"
+
 // TwilioHookSuite is Twilio asking the router where a call to one of its Twilio numbers goes,
 // signed with the account's Auth Token as Twilio signs it.
 type TwilioHookSuite struct {
@@ -48,6 +52,7 @@ func (s *TwilioHookSuite) SetupSuite() {
 	s.twilioAuthToken = rand.Text()
 	s.twilioAccountSID = twilioAccount()
 	s.publicURL = twilioCallPublicURL
+	s.callbackURL = twilioCallRegionURL
 	s.logged = &lockedLog{}
 	s.logs = s.logged
 	s.RouterSuite.SetupSuite()
@@ -290,12 +295,14 @@ func (s *TwilioHookSuite) TestWithoutATokenOrAPublicURLNoCallIsAnswered() {
 	s.line.attach(s.e164, "sip:"+s.e164+"@trunk.sip.example.test", "trunk-user", "trunk-password")
 	form := s.line.call(s.e164)
 	signature := s.line.sign(form)
-	token, public := s.router.twilioAuthToken, s.router.publicURL
-	defer func() { s.router.twilioAuthToken, s.router.publicURL = token, public }()
+	token, public, region := s.router.twilioAuthToken, s.router.publicURL, s.router.callbackURL
+	defer func() { s.router.twilioAuthToken, s.router.publicURL, s.router.callbackURL = token, public, region }()
 
 	for name, unset := range map[string]func(){
-		"no token":      func() { s.router.twilioAuthToken, s.router.publicURL = "", public },
-		"no public URL": func() { s.router.twilioAuthToken, s.router.publicURL = token, "/" },
+		"no token": func() { s.router.twilioAuthToken, s.router.publicURL, s.router.callbackURL = "", public, region },
+		"no public URL": func() {
+			s.router.twilioAuthToken, s.router.publicURL, s.router.callbackURL = token, "/", ""
+		},
 	} {
 		unset()
 		status, _, body := s.line.deliver(form, signature)

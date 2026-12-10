@@ -10,6 +10,7 @@ from ..models.agent_mode import AgentMode
 from ..models.agent_role import AgentRole
 from ..models.harness import Harness
 from ..models.prompt_cache_ttl import PromptCacheTtl
+from ..models.routing_policy import RoutingPolicy
 from ..models.sandbox import Sandbox
 from ..types import UNSET, Unset
 
@@ -172,6 +173,13 @@ class SyncAgentRequest:
                 uploaded through the knowledge file API, is removed. The answer's knowledge_files_to_upload names the ones the
                 knowledge base does not hold with that content, which the client uploads with POST /v1/agents/knowledge/files
                 under the same source. Left out, the uploaded files of the knowledge base are left alone.
+            routing_policy (RoutingPolicy | Unset): Which regions work may be placed in. With closest or us_east, the work
+                is done in the region your request reached. With us_only, eu_only and canada_only the work (sessions, calls,
+                runs, reminders, dials and dispatch workers) stays in that geography: a request that reaches a region outside it
+                is refused with 503 shard_unavailable, so send it to a region of that geography. Some data is still stored in
+                the region holding the configs whatever the policy: configs, the global index of sessions, inbound message
+                bodies, task instructions, knowledge and contacts. Empty is the app's own on an agent config, and closest on the
+                app.
     """
 
     hash_: str
@@ -219,6 +227,7 @@ class SyncAgentRequest:
     ui_instructions: str | Unset = UNSET
     prompt_cache_ttl: PromptCacheTtl | Unset = UNSET
     knowledge_files: list[KnowledgeFileDigest] | Unset = UNSET
+    routing_policy: RoutingPolicy | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -417,6 +426,10 @@ class SyncAgentRequest:
                 knowledge_files_item = knowledge_files_item_data.to_dict()
                 knowledge_files.append(knowledge_files_item)
 
+        routing_policy: str | Unset = UNSET
+        if not isinstance(self.routing_policy, Unset):
+            routing_policy = self.routing_policy.value
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -511,6 +524,8 @@ class SyncAgentRequest:
             field_dict["prompt_cache_ttl"] = prompt_cache_ttl
         if knowledge_files is not UNSET:
             field_dict["knowledge_files"] = knowledge_files
+        if routing_policy is not UNSET:
+            field_dict["routing_policy"] = routing_policy
 
         return field_dict
 
@@ -831,6 +846,13 @@ class SyncAgentRequest:
 
                 knowledge_files.append(knowledge_files_item)
 
+        _routing_policy = d.pop("routing_policy", UNSET)
+        routing_policy: RoutingPolicy | Unset
+        if isinstance(_routing_policy, Unset):
+            routing_policy = UNSET
+        else:
+            routing_policy = RoutingPolicy._decode(_routing_policy)
+
         sync_agent_request = cls(
             hash_=hash_,
             name=name,
@@ -877,6 +899,7 @@ class SyncAgentRequest:
             ui_instructions=ui_instructions,
             prompt_cache_ttl=prompt_cache_ttl,
             knowledge_files=knowledge_files,
+            routing_policy=routing_policy,
         )
 
         sync_agent_request.additional_properties = d

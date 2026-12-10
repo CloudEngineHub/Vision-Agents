@@ -19,24 +19,24 @@ import (
 // AppSettings is what the router does for the calling app, as far as the app can see it.
 type AppSettings struct {
 	Stream        StreamSettings `json:"stream"`
-	RoutingPolicy RoutingPolicy  `json:"routing_policy" doc:"Which regions the app's work may be placed in, unless its agent config sets its own routing_policy. closest when the app never set one."`
+	RoutingPolicy RoutingPolicy  `json:"routing_policy" doc:"Which regions the app's work may be placed in. An agent config's own routing_policy wins over closest and us_east, but never over us_only, eu_only or canada_only. closest when the app never set one."`
 }
 
 // UpdateAppSettings is what the calling app changes of its settings. A field left out stays.
 type UpdateAppSettings struct {
-	RoutingPolicy *RoutingPolicy `json:"routing_policy,omitempty" doc:"Which regions the app's work may be placed in, unless its agent config sets its own. Empty is closest."`
+	RoutingPolicy *RoutingPolicy `json:"routing_policy,omitempty" doc:"Which regions the app's work may be placed in. An agent config's own routing_policy wins over closest and us_east, but never over us_only, eu_only or canada_only. Empty is closest."`
 }
 
 // RoutingPolicy is which regions an app's or an agent's work may be placed in (shardmap.Policy).
 type RoutingPolicy string
 
 func (RoutingPolicy) Schema(registry huma.Registry) *huma.Schema {
-	ref := namedEnum(registry, "RoutingPolicy", "Which regions work may be placed in. closest is the region "+
-		"nearest the person: where a request landed, the called number's country, or the region that last "+
-		"served the user. us_east is the region holding the configs, for everything. us_only, eu_only and "+
-		"canada_only place the work (sessions, calls, runs, reminders, dials and dispatch workers) in that "+
-		"geography, and fail it (503 shard_unavailable) rather than place it anywhere else when none of its "+
-		"regions is up. Some data is still stored in the region holding the configs whatever the policy: "+
+	ref := namedEnum(registry, "RoutingPolicy", "Which regions work may be placed in. With closest or us_east, "+
+		"the work is done in the region your request reached. With us_only, eu_only and canada_only the "+
+		"work (sessions, calls, runs, reminders, dials and dispatch workers) stays in that geography: a "+
+		"request that reaches a region outside it is refused with 503 shard_unavailable, so send it to a "+
+		"region of that geography. "+
+		"Some data is still stored in the region holding the configs whatever the policy: "+
 		"configs, the global index of sessions, inbound message bodies, task instructions, knowledge and "+
 		"contacts. Empty is the app's own on an agent "+
 		"config, and closest on the app.", "", string(shardmap.PolicyClosest), string(shardmap.PolicyUSEast),
@@ -174,8 +174,8 @@ func (s *Server) residencyComplaint(policy *RoutingPolicy) (string, bool) {
 		return "", true
 	}
 	geography := shardmap.Policy(*policy).Residency()
-	return fmt.Sprintf("routing_policy %s keeps work in the %s geography, which this deployment runs no region in: "+
-		"shard_routing.residency lists no shard for %s", *policy, geography, geography), false
+	return fmt.Sprintf("routing_policy %s keeps work in %s, and this deployment has no region there: %s",
+		*policy, geography, chooseAnotherPolicy), false
 }
 
 // getAppSettings reports which Stream app the calling app's work goes into, and whether it

@@ -457,6 +457,21 @@ func (s *PhoneMoveSuite) TestAttachingANumberAttachedEarlierAgainMovesIt() {
 	s.Len(s.twilio.posted(), 1, "a number on the webhook is not written again")
 }
 
+// A region with its own URL moves a number attached earlier there when it is attached again. The
+// region's URL is the one Twilio is given, so it is the one that must be https: here the public
+// URL is not.
+func (s *PhoneMoveSuite) TestAttachingAgainInARegionMovesTheNumberToTheRegionsURL() {
+	number := s.attachedEarlier()
+	regional := s.ready().with(func(m *moverSettings) {
+		m.publicURL, m.callbackURL = "http://router.example.test", "https://region-1.router.example.test"
+	})
+
+	_, err := s.service(regional).Attach(s.ctx, phone.Attachment{CustomerID: s.customer, E164: number})
+
+	s.Require().NoError(err)
+	s.Equal("https://region-1.router.example.test/v1/phone/hooks/twilio", s.twilio.voiceURL(number))
+}
+
 // A run stops at the first number it could not move, naming it, and moves none after it: a
 // password the keyring does not open, a number Twilio does not hold, an update Twilio refused.
 func (s *PhoneMoveSuite) TestARunStopsAtTheFirstNumberItCouldNotMove() {
@@ -553,7 +568,7 @@ func (s *PhoneMoveSuite) TestARunWhoseNumbersCannotBeReadFails() {
 	s.Require().NoError(closed.Close())
 
 	var out bytes.Buffer
-	err = moveTwilioNumbers(s.ctx, []string{"--apply"}, s.serviceOn(closed, s.ready()), &out)
+	err = moveTwilioNumbers(s.ctx, []string{"--apply"}, s.serviceOn(closed, s.ready()), false, &out)
 
 	s.ErrorContains(err, "attached numbers")
 	s.Empty(s.twilio.asked())
@@ -597,8 +612,64 @@ func (s *PhoneMoveSuite) TestTheCommandRunsTheChecksOnTheRoutersConfig() {
 	err = dispatchCommand("phone", []string{"move-twilio"}, settings, slog.New(slog.DiscardHandler))
 	s.ErrorContains(err, "ROUTER_PUBLIC_URL")
 
-	s.ErrorContains(dispatchCommand("phone", nil, settings, nil), "move-twilio")
+	settings.RegionPublicURL = "https://region-1.router.example.test"
+	err = dispatchCommand("phone", []string{"move-twilio", "--apply"}, settings, slog.New(slog.DiscardHandler))
+	s.ErrorContains(err, "--app", "a region's own URL needs an app named")
+
+	settings.RegionPublicURL = "http://region-1.router.example.test"
+	err = dispatchCommand("phone", []string{"move-twilio"}, settings, slog.New(slog.DiscardHandler))
+	s.ErrorContains(err, "must be an https address", "the region's own URL is the one checked")
+
+	usage := dispatchCommand("phone", nil, settings, nil)
+	s.ErrorContains(usage, "move-twilio")
+	s.ErrorContains(usage, "The webhook is ROUTER_REGION_PUBLIC_URL", "the usage names the URL a number is moved to")
+	s.ErrorContains(usage, "--apply also needs --app")
 	s.ErrorContains(dispatchCommand("phone", []string{"move"}, settings, nil), `unknown phone command "move"`)
+}
+
+// With a region's own URL, a number of the app named on the public URL's webhook is moved to the
+// webhook on the region's URL. A second run moves nothing.
+func (s *PhoneMoveSuite) TestARegionsOwnURLMovesANumberOnThePublicWebhookThere() {
+	number := s.attachedEarlier()
+	_, err := s.store.GlobalDB().ExecContext(s.ctx, "UPDATE phone_numbers SET stream_app_pk = 4242 WHERE e164 = ?", number)
+	s.Require().NoError(err)
+	s.twilio.point(number, moveTestHookURL, http.MethodPost)
+	regional := s.ready().with(func(m *moverSettings) { m.callbackURL = "https://region-1.router.example.test" })
+
+	out, err := s.move(regional, "--apply", "--app", "4242")
+
+	s.Require().NoError(err)
+	s.Contains(out, number+"\tapp 4242\tmoved\t")
+	s.Equal("https://region-1.router.example.test/v1/phone/hooks/twilio", s.twilio.voiceURL(number))
+
+	again, err := s.move(regional, "--apply", "--app", "4242")
+
+	s.Require().NoError(err)
+	s.Contains(again, number+"\tapp 4242\talready moved\t")
+}
+
+// The run reads the numbers of every app, so with a region's own URL and no --app it would move
+// every app's numbers to the one region it runs in. It is refused before Twilio is asked anything,
+// --one included, and a dry run still lists them.
+func (s *PhoneMoveSuite) TestApplyInARegionWithoutAnAppIsRefused() {
+	number := s.attachedEarlier()
+	s.twilio.point(number, moveTestHookURL, http.MethodPost)
+	s.twilio.forget()
+	regional := s.ready().with(func(m *moverSettings) { m.callbackURL = "https://region-1.router.example.test" })
+
+	for _, args := range [][]string{{"--apply"}, {"--apply", "--one", number}} {
+		out, err := s.move(regional, args...)
+
+		s.ErrorContains(err, "--app", args)
+		s.Empty(out, args)
+		s.Empty(s.twilio.asked(), args)
+		s.Equal(moveTestHookURL, s.twilio.voiceURL(number), args)
+	}
+
+	out, err := s.move(regional)
+
+	s.Require().NoError(err)
+	s.Contains(out, number+"\tapp deployment\twould move\t")
 }
 
 // releaseAll gives back every number an earlier test or subtest left held.
@@ -610,13 +681,15 @@ func (s *PhoneMoveSuite) releaseAll() {
 // move runs router phone move-twilio with args on a service with settings.
 func (s *PhoneMoveSuite) move(settings moverSettings, args ...string) (string, error) {
 	var out bytes.Buffer
-	err := moveTwilioNumbers(s.ctx, args, s.service(settings), &out)
+	err := moveTwilioNumbers(s.ctx, args, s.service(settings), settings.callbackURL != "", &out)
 	return out.String(), err
 }
 
 // moverSettings are what a deployment has for its Twilio numbers.
 type moverSettings struct {
 	token, account, publicURL string
+	// callbackURL is the region's own URL, empty for none.
+	callbackURL string
 	// sealed is a deployment with a keyring, of kek.
 	sealed bool
 	kek    string
@@ -673,7 +746,7 @@ func (s *PhoneMoveSuite) serviceOn(db *store.Store, settings moverSettings) *pho
 	}
 	service, err := phone.NewService(phone.ServiceOptions{
 		Registry: registry, Store: db, Stream: phone.NewStreamFromClient(s.chat.Client), Apps: settings.apps, Sealer: sealer,
-		DataKeys: settings.dataKeys, PublicURL: settings.publicURL, Logger: logger,
+		DataKeys: settings.dataKeys, PublicURL: settings.publicURL, CallbackURL: settings.callbackURL, Logger: logger,
 	})
 	s.Require().NoError(err)
 	return service

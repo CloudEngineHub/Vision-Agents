@@ -2,11 +2,13 @@ package stream
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -68,6 +70,9 @@ type Socket struct {
 	headers http.Header
 	dialer  *websocket.Dialer
 	logger  *slog.Logger
+	// app is the app whose region a 403 wrong_region moves the socket to, as it moves requests.
+	// It is nil for a socket that never moves.
+	app *regionKey
 
 	// writes serialises sending, because a WebSocket allows one writer at a time and tool
 	// results are answered from a goroutine per call.
@@ -78,6 +83,7 @@ type Socket struct {
 }
 
 // NewSocket describes a socket without opening it.
+// A socket from NewSocket never follows a 403 wrong_region; the SDK's own sockets do, on DefaultURL.
 func NewSocket(url string, headers http.Header, client *http.Client, logger *slog.Logger) *Socket {
 	dialer := *websocket.DefaultDialer
 	if client != nil {
@@ -85,6 +91,10 @@ func NewSocket(url string, headers http.Header, client *http.Client, logger *slo
 		dialer.Jar = client.Jar
 		if client.Timeout > 0 {
 			dialer.HandshakeTimeout = client.Timeout
+		}
+		if transport, ok := client.Transport.(*http.Transport); ok {
+			dialer.NetDialContext = transport.DialContext
+			dialer.TLSClientConfig = socketTLS(transport)
 		}
 	}
 	if headers != nil {
@@ -100,20 +110,62 @@ func NewSocket(url string, headers http.Header, client *http.Client, logger *slo
 	return &Socket{url: url, headers: headers, dialer: &dialer, logger: logger}
 }
 
-// Open dials the router, returning what it said as a RouterError if it refuses the upgrade.
+// socketTLS returns a copy of transport's TLS config for a WebSocket handshake. net/http adds h2
+// to the transport's config at its first request, and a socket that offers h2 fails its upgrade,
+// so the copy offers no protocol. Clone copies the config after net/http has set it, so reading
+// it never races a request.
+func socketTLS(transport *http.Transport) *tls.Config {
+	config := transport.Clone().TLSClientConfig
+	if config != nil {
+		config.NextProtos = nil
+	}
+	return config
+}
+
+// Open dials the router and returns a RouterError if the router refuses the upgrade.
+//
+// After a 403 wrong_region on a DefaultURL backend, it dials once more at the named region
+// and keeps that region for later sockets of the app.
 func (s *Socket) Open(ctx context.Context) error {
-	connection, response, err := s.dialer.DialContext(ctx, s.url, s.headers)
+	address := s.url
+	connection, response, err := s.dialer.DialContext(ctx, address, s.headers)
+	if moved, region, ok := s.movedBy(address, response); ok {
+		address = moved
+		connection, response, err = s.dialer.DialContext(ctx, address, s.headers)
+		// A second wrong_region is returned as it is and the region is not kept, as for a request.
+		if response != nil && !refusedForRegion(response) {
+			keepRegion(s.app.home, s.app.apiKey, region)
+		}
+	}
 	if err != nil {
 		if response != nil {
 			return refusedSocket(response, err)
 		}
-		return fmt.Errorf("stream: dialling %s: %w", s.url, err)
+		return fmt.Errorf("stream: dialling %s: %w", address, err)
 	}
 
 	s.mu.Lock()
 	s.connection = connection
 	s.mu.Unlock()
 	return nil
+}
+
+// movedBy returns address with its host set to the region that response names, and that region's
+// URL. It returns false when the socket does not move or response names no region.
+func (s *Socket) movedBy(address string, response *http.Response) (string, string, bool) {
+	if s.app == nil || response == nil {
+		return "", "", false
+	}
+	asked, err := url.Parse(address)
+	if err != nil {
+		return "", "", false
+	}
+	region, ok := regionToFollow(asked, response)
+	if !ok {
+		return "", "", false
+	}
+	asked.Host = strings.TrimPrefix(region, httpsPrefix)
+	return asked.String(), region, true
 }
 
 // IsOpen reports whether the socket can still carry a message.

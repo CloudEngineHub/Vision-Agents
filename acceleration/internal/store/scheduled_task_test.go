@@ -1856,6 +1856,16 @@ func (s *StoreSuite) TestATasksAgentsPolicyWinsOverItsAppsAndAnAgentWithNoneTake
 	s.Equal([]string{"apps"}, s.claimedIn(placedIn("us-east4"), 16))
 }
 
+// Catches an agent's policy taking a task out of the geography its app keeps its work in.
+func (s *StoreSuite) TestATaskOfAnEUOnlyAppIsClaimedInEuropeWhateverItsAgentsPolicy() {
+	s.appUnder("acme", shardmap.PolicyEUOnly)
+	s.agentUnder("acme", shardmap.PolicyUSEast)
+	s.dueTask("one", s.servedIn("us-east4"), time.Now().Add(-time.Minute))
+
+	s.Empty(s.claimedIn(placedIn("us-east4"), 16))
+	s.Equal([]string{"one"}, s.claimedIn(placedIn("europe-west4"), 16))
+}
+
 func (s *StoreSuite) TestATaskOfAClosestAppIsClaimedWhereItsUserWasServed() {
 	s.appUnder("acme", shardmap.PolicyClosest)
 	s.dueTask("one", s.servedIn("europe-west1"), time.Now().Add(-time.Minute))

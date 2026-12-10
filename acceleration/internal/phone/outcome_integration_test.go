@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"github.com/uptrace/bun"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/outcome"
@@ -55,6 +56,10 @@ type OutcomeSuite struct {
 	// blip fails as many reads of phone_numbers as a test sets. It is on the store from the
 	// start, since bun adds a hook with no lock.
 	blip *failingNumberRead
+	// callbackURL is the region's own URL the next build gives the service, empty for none.
+	callbackURL string
+	// sealer seals the trunk password a vendor that fetches its call plan on answer is given.
+	sealer *auth.Sealer
 }
 
 func TestOutcomeSuite(t *testing.T) { suite.Run(t, new(OutcomeSuite)) }
@@ -77,11 +82,14 @@ func (s *OutcomeSuite) SetupSuite() {
 	s.redis, err = redisready.NewClient(rueidis.ClientOption{InitAddress: []string{address}, DisableCache: true})
 	s.Require().NoError(err)
 	s.T().Cleanup(s.redis.Close)
+	s.sealer, err = auth.NewSealer("outcome suite")
+	s.Require().NoError(err)
 }
 
 func (s *OutcomeSuite) SetupTest() {
 	s.vendor = &stub{vendor: "telnyx"}
 	s.clock = &meteringClock{at: time.Now().UTC().Truncate(time.Second)}
+	s.callbackURL = ""
 	s.build(s.vendor, "https://router.example")
 }
 
@@ -109,7 +117,8 @@ func (s *OutcomeSuite) buildGated(vendor Provider, publicURL string, gate *dlc.G
 	}
 	deployment := chattest.NewServer(s.T())
 	s.service, err = NewService(ServiceOptions{
-		Registry: registry, Store: s.store, Recorder: recorder, PublicURL: publicURL, Now: s.clock.now,
+		Registry: registry, Store: s.store, Recorder: recorder, PublicURL: publicURL, CallbackURL: s.callbackURL,
+		Now: s.clock.now, Sealer: s.sealer,
 		Apps:   &testApps{deployment: deployment, own: map[string]*chattest.Server{}, pins: map[string]int64{}, blocked: map[string]bool{}},
 		Gate:   gate,
 		Logger: slog.New(slog.DiscardHandler),
@@ -177,6 +186,35 @@ func (s *OutcomeSuite) TestAPlacedCallIsGivenItsStatusURL() {
 	byToken, err := s.service.Outcomes().ByToken(s.ctx, token)
 	s.Require().NoError(err)
 	s.Equal(call.Key, byToken.Key, "the url names this call")
+}
+
+// A vendor's callbacks about a placed call go to the region that placed it, when the region has
+// its own URL, so they never land in a region that cannot reach the call.
+func (s *OutcomeSuite) TestAPlacedCallsCallbacksGoToTheRegionsOwnURL() {
+	plan := &planStub{stub: stub{vendor: "telnyx"}}
+	s.vendor = &plan.stub
+	s.callbackURL = "https://region-1.router.example"
+	s.build(plan, "https://router.example")
+
+	s.placeDetecting()
+
+	s.True(strings.HasPrefix(s.vendor.dialed.StatusURL, "https://region-1.router.example/v1/phone/status/"),
+		s.vendor.dialed.StatusURL)
+	s.True(strings.HasPrefix(s.vendor.dialed.MachineURL, "https://region-1.router.example/v1/phone/machine/"),
+		s.vendor.dialed.MachineURL)
+	s.True(strings.HasPrefix(s.vendor.dialed.AnswerURL, "https://region-1.router.example/v1/phone/answer/"),
+		s.vendor.dialed.AnswerURL)
+}
+
+// With no URL of the region's own, the callbacks go to the public URL, and the slash an operator
+// typed at its end is not doubled in front of the path.
+func (s *OutcomeSuite) TestThePublicURLsTrailingSlashIsNotDoubledInTheStatusURL() {
+	s.build(s.vendor, "https://router.example/")
+
+	s.place()
+
+	s.True(strings.HasPrefix(s.vendor.dialed.StatusURL, "https://router.example/v1/phone/status/"),
+		s.vendor.dialed.StatusURL)
 }
 
 func (s *OutcomeSuite) TestWithoutAPublicURLNoStatusURLIsSent() {

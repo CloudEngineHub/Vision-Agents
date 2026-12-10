@@ -167,8 +167,12 @@ type Settings struct {
 	// sync naming one that has none. Empty sends none, which leaves the stored region, and a
 	// new agent is in us.
 	Region string `yaml:"region"`
-	STT    string `yaml:"stt"`
-	TTS    string `yaml:"tts"`
+	// RoutingPolicy is which regions the agent's work may be placed in: closest, us_east,
+	// us_only, eu_only or canada_only. Empty sends none, which leaves the stored policy, and a
+	// new agent follows the app's.
+	RoutingPolicy string `yaml:"routing_policy"`
+	STT           string `yaml:"stt"`
+	TTS           string `yaml:"tts"`
 	// STS is nil when the declaration says nothing, and empty when it turns it off.
 	STS *string `yaml:"sts"`
 	// Voice is the voice the agent speaks in: a provider's own voice id, or one of your voices by

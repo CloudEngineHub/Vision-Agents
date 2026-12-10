@@ -86,7 +86,7 @@ Everything that is not a provider credential is one YAML file, read by `internal
 go run ./cmd/router --config /etc/router.yaml
 ```
 
-Its keys are `addr`, `public_url`, `log_level`, `dashboard_url`,
+Its keys are `addr`, `public_url`, `region_public_url`, `log_level`, `dashboard_url`,
 `trusted_proxies`, `routing_config`, `phone_config`, `prices_file`, `voices_bucket_url`, and the nested
 `postgres.dsn`, `redis.{addr,username,password}`, `node.{advertise,listen}`, `listen_fd`, `shutdown.drain`,
 `auth.{mode,kms_key,app_keys_kms_key,app_keys_seal,app_keys_ttl,app_keys_stale_limit,app_keys_kms_timeout}`,
@@ -159,7 +159,7 @@ the other commands that read them there.
 | `ROUTER_TRUSTED_PROXIES` | CIDR ranges your own proxies sit in, comma separated, e.g. `10.0.0.0/8`. Decides how much of `X-Forwarded-For` is believed. Unset means none of it is, and the connection's address is used |
 | `ROUTER_DATA_MOVE_RETENTION` | How long recorded changes are kept while a customer moves between deployments, defaults to `168h`. See [Moving a customer](#moving-a-customer) |
 | `ROUTER_SHARD_ROUTING_DEFAULT`, `ROUTER_SHARD_ROUTING_COUNTRIES`, `ROUTER_SHARD_ROUTING_REGIONS` | Which shard a hook's work is done in (`shard_routing`): the shard for a country not listed, a dialled number's country to its shard (`DE=eu-1,US=us-1`), and an agent region other than `us` to its shard (`eu=eu-1`). Every router of a deployment holds the same. Unset: every hook is done where it lands. See [Shards](#shards) |
-| `ROUTER_SHARD_ROUTING_HOME`, `ROUTER_SHARD_ROUTING_RESIDENCY` | Where an app's or agent's `routing_policy` places its work: the shard holding the configs, which `us_east` sends everything to (`us-1`), and each geography `us`, `eu` or `ca` to its shards in order of preference, which `us_only`, `eu_only` and `canada_only` keep work in and never leave (`us=us-1\|us-2,eu=eu-1,ca=ca-1`). Every shard named must be in `ROUTER_SHARDS` |
+| `ROUTER_SHARD_ROUTING_HOME`, `ROUTER_SHARD_ROUTING_RESIDENCY` | Where an app's or agent's `routing_policy` places its work: the shard holding the configs (`us-1`), and each geography `us`, `eu` or `ca` to its shards in order of preference, which `us_only`, `eu_only` and `canada_only` keep work in and never leave (`us=us-1\|us-2,eu=eu-1,ca=ca-1`). Every shard named must be in `ROUTER_SHARDS` |
 | `ROUTER_LOG_LEVEL`      | `debug`, `info` (default), `warn` or `error`               |
 | `HARNESS_SKILLS`        | Path to a skill set; defaults to the built-in one          |
 | `MEM0_API_KEY`          | mem0 credentials. Without it the agent remembers nothing   |
@@ -171,7 +171,7 @@ the other commands that read them there.
 | `TWILIO_ACCOUNT_SID`    | Twilio credentials, for buying and operating numbers. A call to `/v1/phone/hooks/twilio` that names another account is hung up |
 | `TWILIO_AUTH_TOKEN`     | Twilio credentials. With `TWILIO_API_KEY_SID` set, that key's secret |
 | `TWILIO_API_KEY_SID`    | Optional Twilio API key (SK...). Requests are signed with it instead of the account SID |
-| `TWILIO_WEBHOOK_AUTH_TOKEN` | The Auth Token of the Twilio account whose webhooks the router checks (`X-Twilio-Signature`). The router uses it only to check signatures. It checks the calls to `/v1/phone/hooks/twilio` and the account events to `/v1/phone/hooks/twilio/events`. Twilio signs each request over `ROUTER_PUBLIC_URL` and the path. Without this token or `ROUTER_PUBLIC_URL`, both routes answer 400 `not_configured`. You also cannot attach a Twilio number. The voice URL of an attached number is `ROUTER_PUBLIC_URL` and `/v1/phone/hooks/twilio`, by POST. For a Twilio attach, `ROUTER_PUBLIC_URL` must be an https address. A local router on `http://localhost` refuses the attach. The router answers each `CallSid` once. It keeps a mark in Redis for one week. It hangs up a copy of a call, unless the first answer did not get to Twilio. Without Redis, the router hangs up each call. A token with whitespace stops the router at start |
+| `TWILIO_WEBHOOK_AUTH_TOKEN` | The Auth Token of the Twilio account whose webhooks the router checks (`X-Twilio-Signature`). The router uses it only to check signatures. It checks the calls to `/v1/phone/hooks/twilio` and the account events to `/v1/phone/hooks/twilio/events`. Twilio signs each request over the URL it was given and the path. The router takes a signature over either `ROUTER_REGION_PUBLIC_URL` or `ROUTER_PUBLIC_URL`. Without this token or `ROUTER_PUBLIC_URL`, both routes answer 400 `not_configured`. You also cannot attach a Twilio number. The voice URL of an attached number is `ROUTER_REGION_PUBLIC_URL` (or `ROUTER_PUBLIC_URL` when that is unset) and `/v1/phone/hooks/twilio`, by POST. For a Twilio attach, that URL must be an https address. A local router on `http://localhost` refuses the attach. The router answers each `CallSid` once. It keeps a mark in Redis for one week. It hangs up a copy of a call, unless the first answer did not get to Twilio. Without Redis, the router hangs up each call. A token with whitespace stops the router at start |
 | `TELNYX_API_KEY`        | Telnyx credentials                                         |
 | `TELNYX_CONNECTION_ID`  | The Telnyx TeXML application numbers and calls are on. Calls to the webhook from any other application are hung up |
 | `TELNYX_PUBLIC_KEY`     | The public key of Telnyx (base64). The router uses it to check the calls to `/v1/phone/hooks/telnyx` and the account events to `/v1/phone/hooks/telnyx/events`. Without the key, both routes answer 400 `not_configured`. The router then answers no call to a Telnyx number. The router answers each `CallSid` once. It keeps a mark in Redis for 11 minutes. It hangs up a repeat of the call. It answers a repeat only when the first answer did not send, or when Telnyx ended the request first. Without Redis, the router hangs up each call. Telnyx numbers also need a key encryption keyring (`ROUTER_DEV_KEK` locally, `ROUTER_AUTH_KEK_V<n>_WRAPPED` hosted). Without a keyring, you cannot attach a Telnyx number |
@@ -1951,14 +1951,14 @@ redis:
 ```
 
 A shard reads and writes its own database and the global one, never another shard's. A request
-about a call or session another shard holds is forwarded to a router of that shard; lists and
+about a call or session another shard holds is refused (see
+[How a request reaches its app's region](#how-a-request-reaches-its-apps-region)); lists and
 stats read the copies every shard ships to the global database; and work about every shard's
 rows (forgetting a user, a guest's sessions) is a job each shard runs on its own. Each database
 runs the migration set it holds: `migrations/global` on the global one and `migrations/shard`
 on each shard's, both on the one database of a single node (`schema/global.sql` and
-`schema/shard.sql` list what each set leaves). A socket for a session held in another shard is
-proxied to the node holding it, since that shard's relay is not this one's. Empty shard settings
-fall back to the global ones, which is the single-node setup.
+`schema/shard.sql` list what each set leaves). Empty shard settings fall back to the global
+ones, which is the single-node setup.
 
 `shard_dsn` without `shards` is refused, and so is `postgres.shards` (`ROUTER_POSTGRES_SHARDS`),
 the list of every shard's DSN routers once read: set `shards` (`ROUTER_SHARDS`, such as
@@ -1972,21 +1972,78 @@ count rather than recomputed. A router with shards cannot be a move's source: it
 tables record no changes after an export, so `GET /v1/data/export` and `GET /v1/data/changes`
 answer 400 `not_configured` there (see [Moving a customer](#moving-a-customer)). It can be a move's target.
 
-Stream sends a hook to whichever router its load balancer picks, so with `shard_routing` set a
-router hands it to a node of the shard where its work belongs. A call follows the dialled
-number's country. A message follows the agent's region when that is not the default, and
-otherwise the shard that last served its writer's own client, which each router keeps in
-`users.shard` (a backend's request and a forwarded one keep nothing). A conversation already
-running stays on its node, and a hook a peer handed over is never handed on to another shard.
-With no node of that shard up, the work is done where it landed and counted in
-`router_shard_handover_fallbacks_total`, which an alert should watch.
+With `shard_routing` set, a router still works out the shard a hook's work belongs in. A call
+follows the dialled number's country. A message follows the agent's region when that is not the
+default, and otherwise the shard that last served its writer's own client, which each router
+keeps in `users.shard` (a backend's request keeps nothing). A router does not hand the hook to
+that shard, though: it does the work where the hook landed and counts it in
+`router_shard_handover_fallbacks_total`.
 
-Work a router claims from the global database is claimed the same way. A scheduled task goes
+Work a router claims from the global database is claimed by shard too. A scheduled task goes
 to its agent's region's shard, or else its user's `users.shard`; a campaign's dials and their
 take-overs go to the shard of the country of the number it rings from. Work meant for no shard
 the deployment has (`shard_routing` or `shards`), such as a user no client of theirs
 has reached yet, is claimed anywhere, and so is work left unclaimed five minutes past when it
 could have been, so a shard that is down holds up nothing for longer.
+
+### How a request reaches its app's region
+
+Each app is served in one region. A hosted deployment puts a gateway in front of its routers,
+and the gateway sends each request, socket and hook to the routers of its app's region. A router
+does not dial a node of another shard, because the network between regions does not
+let it reach one: the node register names no node of another shard to it.
+
+A request can still land in the wrong region, for example one about a session that started
+before its app moved. The router answers it at once:
+
+| The request | The answer |
+| --- | --- |
+| New work (a session, a run, a placed call, a hook) whose `routing_policy` is not strict | Done on the router it landed on, and counted in `router_shard_handover_fallbacks_total` |
+| New work whose `routing_policy` keeps it in a geography outside this shard | 503 `shard_unavailable` |
+| A request about a session, a call or a conversation that another shard holds or runs, or a read of another shard's logs or invocations | 503 `shard_unavailable`: send it to the routers of that region |
+| A vendor's callback about a call another shard placed | 503 `shard_unavailable`, so the vendor sends it again |
+| A request of an app whose `routing_policy` keeps it in a geography (`us_only`, `eu_only`, `canada_only`), sent through a gateway outside that geography to a router inside it. The gateway names its own region in `X-Stream-Edge-Region`. | 403 `wrong_region`. The `Stream-Region-URL` header holds this region's `region_public_url`: send the request there. If the router cannot read the app's policy, it answers 503 `unavailable`. A hook or a vendor's callback is answered as usual |
+| A message in a conversation that a session in another shard answers in | Not answered here, so the conversation never has two agents writing in it |
+| A call for a dispatch worker connected in another shard | The call goes to a worker connected in this shard. With none connected here, the call is refused, because a router dials the node it hands a call to and cannot reach a node of another shard |
+| A message for a dispatch worker connected in another shard | The message goes to a worker connected in this shard, or else to one in another shard over the shared Redis, which answers it. With no worker connected anywhere, the message is left unanswered, as when no worker is connected at all |
+
+`router_node_other_shard_lookups_total` counts each time a lookup found a node of another shard and
+the router did not use it. Its `lookup` label says which lookup it was. A request that landed
+outside its app's region counts there. So does work placed in another shard, for example by its
+number's country or its user's last shard (`lookup="shard"`), which is then done here or refused.
+
+### Vendor callbacks come back to the region
+
+`public_url` is the global host, which sends a request to the nearest region. A telephony vendor
+that calls back about a call (how it ended, who picked up, the call plan on answer) would then
+reach whichever region is nearest to the vendor, not the one that placed the call. Give each
+region its own public host as well:
+
+```yaml
+public_url: https://router.example.com
+region_public_url: https://region-1.router.example.com # ROUTER_REGION_PUBLIC_URL
+```
+
+With `region_public_url` set, a placed call's status, machine and answer URLs start with it, and so
+does the voice URL of a Twilio number attached in this region. A number already on the webhook at
+`public_url` stays there when its program attaches it again. The router takes a Twilio signature
+over either URL, so numbers attached before keep working. To move an app's numbers to its region's
+URL, run `router phone move-twilio --apply --app <id>` in that app's region. The command refuses
+`--apply` without `--app` here, because it would move every app's numbers to the region it runs in
+(see [Transcripts, memory and phone](#transcripts-memory-and-phone)). Everything else stays on
+`public_url`: the app's Stream call hook (one for every region, so each event arrives once),
+connector OAuth and the registrar's reports. The router does not start with `region_public_url`
+and no `public_url`. When `region_public_url` is not set, vendors get `public_url`, as before.
+
+`region_public_url` also turns on the `wrong_region` refusal in the table above, on a router with
+`shard_routing`. A router without it serves a request that came through a foreign gateway, as
+before. Unsetting `region_public_url` is the only way to turn the refusal off, and it also moves
+the vendors' callbacks back to `public_url`.
+
+Before you roll a region back to a build that does not read `region_public_url`, move its numbers
+back to `public_url`: run `router phone move-twilio --apply` with `region_public_url` unset. The
+older build checks a Twilio signature over `public_url` only, so it refuses every call to a number
+that is still on the region's URL.
 
 ## Agents that are configured rather than spelled out
 
@@ -2987,8 +3044,14 @@ it first with no flag, which only lists each number and what it would do; then w
 --one <e164>`, and call that number; then with `--apply` for the rest (`--app <id>` keeps one Stream
 app's). A number already on the webhook is left alone, and so is one whose trunk credentials were
 not kept (`no stored bridge`): it needs a detach and an attach. It refuses before it asks Twilio
-anything when the webhook token, an https `ROUTER_PUBLIC_URL`, the Twilio account or the keyring
-is missing.
+anything when the webhook token, the Twilio account or the keyring is missing, or when the URL it
+would give Twilio is not https. That URL is `ROUTER_REGION_PUBLIC_URL`, or `ROUTER_PUBLIC_URL` when
+that is unset.
+
+With `ROUTER_REGION_PUBLIC_URL` set, it moves numbers to the webhook on that URL. This includes the
+numbers already on the `ROUTER_PUBLIC_URL` webhook. The run reads the numbers of every app, so
+with that URL set it refuses `--apply` without `--app`: run it with `--app <id>` for each app, in
+that app's region.
 
 A Twilio number's Stream trunk takes calls only from Twilio's signalling addresses (`signalling`
 under `twilio` in `internal/phone/phone.yaml`) and still asks for its password. A trunk made now
@@ -3079,7 +3142,7 @@ Plivo and Bandwidth also will not take a call plan on the request at all, and fe
 the person answers. For those, placing a call parks the plan and hands the vendor a
 single-use expiring token at `GET /v1/phone/answer/{token}`, which is the one unauthenticated
 path here because the vendor fetching it has no customer to name. It needs `ROUTER_PUBLIC_URL`
-to be set to somewhere those vendors can reach, and says so rather than placing a call
+(or `ROUTER_REGION_PUBLIC_URL`) to be set to somewhere those vendors can reach, and says so rather than placing a call
 nothing will answer. Plivo is sent the trunk's password in that plan, which waits sealed
 until it is fetched, so a Plivo call also needs the keyring (`ROUTER_DEV_KEK` locally) and
 is refused without one; Bandwidth sends no password and needs none. Sinch is the near miss: its callbacks belong to the application rather

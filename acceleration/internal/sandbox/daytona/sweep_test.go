@@ -287,6 +287,29 @@ func (s *SweepSuite) TestASessionHeldUnderItsCustomerAloneKeepsItsSecret() {
 	s.Equal([]string{s.named("session-live", "github")}, s.org.names())
 }
 
+// A session a node of another shard runs is live, though no router of this shard can reach that
+// node: its secrets are kept, under either release's name, and the sweep does not fail.
+func (s *SweepSuite) TestASessionRunningInAnotherShardKeepsItsSecret() {
+	prefix := "w15sweep:" + s.prefix
+	sweeping, err := node.NewDirectory(node.DirectoryOptions{Redis: s.redis, Address: "10.0.0.3:1", Shard: "eu",
+		Prefix: prefix, Logger: slog.New(slog.DiscardHandler)})
+	s.Require().NoError(err)
+	defer sweeping.Close()
+	holding, err := node.NewDirectory(node.DirectoryOptions{Redis: s.redis, Address: "10.0.0.4:1", Shard: "us",
+		Prefix: prefix, Logger: slog.New(slog.DiscardHandler)})
+	s.Require().NoError(err)
+	defer holding.Close()
+	holding.Hold(s.ctx, s.customer, 0, "session-there", "", "")
+	s.keys = append(s.keys, prefix+":session:session-there", prefix+":session:"+s.customer+":session-there",
+		prefix+":shard:10.0.0.3:1", prefix+":shard:10.0.0.4:1", prefix+":inshard:eu", prefix+":inshard:us")
+	s.org.add(s.named("session-there", "github"), 2*time.Hour)
+	s.org.add(s.namedBefore("session-there", "slack"), 2*time.Hour)
+
+	s.Require().NoError(s.sweeper(sweeping).Sweep(s.ctx))
+
+	s.ElementsMatch([]string{s.named("session-there", "github"), s.namedBefore("session-there", "slack")}, s.org.names())
+}
+
 func (s *SweepSuite) TestACustomersOwnOrganizationIsSweptOnTheirKey() {
 	s.live("session-live")
 	s.org.addFor("customer-key", s.named("session-ended", "github"), 2*time.Hour)

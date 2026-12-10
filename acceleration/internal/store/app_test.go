@@ -181,6 +181,19 @@ func (s *StoreSuite) TestAnAgentsRoutingPolicyWinsOverItsAppsAndAnAgentWithNoneF
 	s.Equal(shardmap.PolicyUSEast, policy)
 }
 
+// Catches an agent's policy, stored or imported before its app's, taking its work out of the
+// geography its app keeps it in.
+func (s *StoreSuite) TestAnAppsStrictRoutingPolicyWinsOverItsAgentsOwn() {
+	app := s.app()
+	config := &AgentConfig{CustomerID: app.ID, Name: "loose", RoutingPolicy: "us_only"}
+	s.Require().NoError(s.store.AgentConfigs.Insert(s.ctx, config))
+	s.Require().NoError(s.store.Apps.SetRoutingPolicy(s.ctx, app.ID, shardmap.PolicyEUOnly))
+
+	policy, err := s.store.Apps.RoutingPolicy(s.ctx, app.ID, config.ID)
+	s.Require().NoError(err)
+	s.Equal(shardmap.PolicyEUOnly, policy)
+}
+
 func (s *StoreSuite) TestAnAgentsRoutingPolicyIsKeptByAnUpdateAndReadBackAfterIt() {
 	app := s.app()
 	config := &AgentConfig{CustomerID: app.ID, Name: "kept", RoutingPolicy: "canada_only"}

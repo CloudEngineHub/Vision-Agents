@@ -636,6 +636,16 @@ its knowledge base and its sandbox are there and nowhere else. Left out, the sto
 stays, and a new agent is in `us`. The router refuses a sync naming a model with no instance in
 the region, naming each, and one whose knowledge base is already kept in another region.
 
+`routing_policy: eu_only` (or `closest`, `us_east`, `us_only`) in `agent.yaml` limits the regions
+the agent's work may be placed in. Left out, the stored policy stays, and a new agent follows the
+app's. The router refuses a sync that changes the agent in these five cases (a sync with the same hash gets 200 `unchanged` before any check):
+
+- The app's own policy is `us_only`, `eu_only` or `canada_only`, and the agent's policy, set in the sync or already stored, is a different one.
+- The policy in effect is `canada_only`, from the agent or from the app. No model runs in Canada yet.
+- The router that takes the sync runs in a region outside the policy's geography.
+- The agent's `region` is outside the geography. `eu_only` needs `region: eu`.
+- The `region` of an agent it hands work to is outside the geography.
+
 ## When the router says no
 
 A request or a socket the router refuses comes back as a `*stream.RouterError`, whichever of
@@ -646,10 +656,15 @@ added, so expect one this SDK does not know, and a failure that was not the rout
 as a proxy's error page, has its body as the `Message` and no type or code.
 
 A 429 or a 503 that asks to be given time says how long in `RetryAfter`. The SDK retries no
-request itself: it cannot know which of yours are safe to send twice. `Responses.Create` is,
-because every question carries a request id the router answers once, and so is a tool call,
-which the router may send again and is answered from what the first run returned. A text
-session's socket is the one thing reconnected for you.
+request but a 403 `wrong_region` (below): it cannot know which of yours are safe to send
+twice. `Responses.Create` is, because every question carries a request id the router answers
+once, and so is a tool call, which the router may send again and is answered from what the
+first run returned. A text session's socket is the one thing reconnected for you.
+
+A 403 `wrong_region` on the default URL is sent once more to the region the router names, and
+the client stays there, since the router refuses such a request before it does anything. A
+socket refused this way is opened once more at that region too, and later sockets of the app
+open there first. A client set to a region or to another URL gets the 403 as an error.
 
 ## What it cost, and when credit runs low
 

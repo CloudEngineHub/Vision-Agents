@@ -97,9 +97,12 @@ func (c ShardClaim) campaignClaimable(overdue string, overdueArgs ...any) (strin
 }
 
 // workPolicy is the routing policy of the work %[1]s, a scheduled task or a campaign, read as
-// shardmap.Effective does: its agent's, else its app's, else empty for shardmap.PolicyClosest.
-const workPolicy = `COALESCE(NULLIF((SELECT ac.routing_policy FROM agent_configs AS ac WHERE ac.id = %[1]s.config_id), ''),
-    (SELECT ap.settings->>'routing_policy' FROM apps AS ap WHERE ap.id = %[1]s.customer_id), '')`
+// shardmap.Effective does: its app's when that is one of the strict policies its argument lists,
+// else its agent's, else its app's, else empty for shardmap.PolicyClosest. OFFSET 0 keeps the planner
+// from inlining app, which would read the app's settings again at each use.
+const workPolicy = `(SELECT CASE WHEN app.policy = ANY(?::text[]) THEN app.policy
+        ELSE COALESCE(NULLIF((SELECT ac.routing_policy FROM agent_configs AS ac WHERE ac.id = %[1]s.config_id), ''), app.policy, '') END
+    FROM (SELECT (SELECT ap.settings->>'routing_policy' FROM apps AS ap WHERE ap.id = %[1]s.customer_id) AS policy OFFSET 0) AS app)`
 
 // claimedHere is the condition that work under policy, which today's rules mean for the shard
 // closest, is the claim's: the shard shardmap.Map.Place gives it is not another shard of the
@@ -131,7 +134,7 @@ func (c ShardClaim) claimable(alias, closest string, closestArgs []any, overdue 
 			allowed = append(allowed, shard)
 		}
 	}
-	args := slices.Concat(closestArgs,
+	args := slices.Concat([]any{pgdialect.Array(strict)}, closestArgs,
 		[]any{pgdialect.Array(policies), pgdialect.Array(allowed), pgdialect.Array(strict), c.Shard},
 		overdueArgs,
 		[]any{pgdialect.Array(strict), string(shardmap.PolicyUSEast), c.Routing.Home, pgdialect.Array(c.others())})

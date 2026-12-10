@@ -49,7 +49,10 @@ Examples by pattern:
    a custom backoff (e.g. per-destination fairness or per-thread FIFO lock).
 5. **Respect shard isolation.** Any task touching shard Postgres or a shard bucket MUST declare
    `Scope() tasks.Scope { return tasks.ScopeShard }` and be enqueued on the owning shard's
-   Redis: publish it with `tasks.InShards(...)` when it belongs in another shard.
+   Redis, so publish it from a router of that shard. A router cannot queue a task in another
+   shard: with `tasks.InShards(...)` naming another shard, a task that is not strict is queued
+   here, and a strict one fails with `tasks.ErrShardUnavailable` unless one of its shards is
+   this router's own.
 6. **Expect deleted or changed rows at write time.** A handler that writes after a long step
    (crawl, OCR, LLM call) can find its rows deleted or changed since it read them, for
    example a knowledge base deleted during a crawl.

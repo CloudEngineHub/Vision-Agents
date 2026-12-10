@@ -3,13 +3,10 @@
 package api
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -53,19 +50,156 @@ func (s *CrossShardSessionSuite) SetupTest() {
 	s.useApp(s.data.createApp())
 }
 
-func (s *CrossShardSessionSuite) TestASessionInAnotherShardIsWatchedThroughTheNodeRunningIt() {
-	answer := s.utils.uuid()
-	opened := s.serverClient.on(s.other).createSession(CreateSessionRequest{
-		Incognito: pointerTo(true),
-		Llm:       pointerTo("echo/echo-model"), ConfigId: s.data.instructedAgent(answer),
+// A router cannot reach a node of another region: a request about a session running there is
+// refused at once, where carrying it would have answered it.
+func (s *CrossShardSessionSuite) TestARequestAboutASessionRunningInAnotherShardIsRefusedAtOnce() {
+	opened := s.serverClient.on(s.other).createSession(CreateSessionRequest{Incognito: pointerTo(true)})
+
+	for _, path := range []string{"/v1/agents/sessions/" + opened.Id, "/v1/agents/sessions/" + opened.Id + "/events"} {
+		started := time.Now()
+		status, payload := s.serverClient.call(http.MethodGet, path, nil)
+
+		s.Less(time.Since(started), 2*time.Second, path)
+		s.Equal(http.StatusServiceUnavailable, status, path)
+		var answered ErrorResponse
+		s.Require().NoError(json.Unmarshal(payload, &answered), path)
+		s.Equal(codeShardUnavailable, answered.Error.Code, path)
+		s.Equal(errHomeShardDown.Message, answered.Error.Message, path)
+	}
+	s.Equal(http.StatusOK, s.serverClient.on(s.other).do(http.MethodGet, "/v1/agents/sessions/"+opened.Id, nil, nil),
+		"the session is not running in the other shard")
+}
+
+// An answer to a call held for approval in a conversation a node of another shard runs is refused
+// at once, and nothing is carried to that node.
+func (s *CrossShardSessionSuite) TestAnApprovalInAConversationRunningInAnotherShardIsRefusedAtOnce() {
+	owner, carried := s.nodeThatAnswers(0)
+	cid := "messaging:" + s.utils.uuid()
+	s.nodeDirectory(owner, "there", slog.New(slog.DiscardHandler)).Hold(s.T().Context(), s.customerID(), 0, s.utils.uuid(), "", cid)
+
+	status, message := s.serverClient.failure(http.MethodPost, "/v1/agents/conversations/"+cid+"/tool_approvals",
+		map[string]any{"tool_call_id": "call-1", "request_id": "request-1", "allowed": true})
+
+	s.Equal(http.StatusServiceUnavailable, status)
+	s.Equal(errHomeShardDown.Message, message)
+	s.Empty(carried)
+}
+
+// Another app's session running in another shard is answered as an id nothing runs: the answer
+// does not say that it runs, nor where.
+func (s *CrossShardSessionSuite) TestAnotherAppsSessionRunningInAnotherShardIsAnsweredAsNone() {
+	opened := s.serverClient.on(s.other).createSession(CreateSessionRequest{Incognito: pointerTo(true)})
+	s.useApp(s.data.createApp())
+	wantStatus, wantMessage := s.serverClient.failure(http.MethodGet, "/v1/agents/sessions/"+s.utils.uuid(), nil)
+
+	status, message := s.serverClient.failure(http.MethodGet, "/v1/agents/sessions/"+opened.Id, nil)
+
+	s.Require().Equal(http.StatusNotFound, wantStatus)
+	s.Equal(wantStatus, status, "the answer tells another app's session from none")
+	s.Equal(wantMessage, message)
+}
+
+// The same for a session id only another customer's session has, on a node of another shard.
+func (s *CrossShardSessionSuite) TestASessionIdOnlyAnotherCustomerRunsInAnotherShardIsAnsweredAsNone() {
+	owner, carried := s.nodeThatAnswers(0)
+	id := s.utils.uuid()
+	wantStatus, wantMessage := s.serverClient.failure(http.MethodGet, "/v1/agents/sessions/"+id, nil)
+
+	s.nodeDirectory(owner, "there", slog.New(slog.DiscardHandler)).
+		Hold(s.T().Context(), "another-customer", 0, id, "", "")
+	status, message := s.serverClient.failure(http.MethodGet, "/v1/agents/sessions/"+id, nil)
+
+	s.Require().Equal(http.StatusNotFound, wantStatus)
+	s.Equal(wantStatus, status, "the answer tells another customer's session from none")
+	s.Equal(wantMessage, message)
+	s.Empty(carried)
+}
+
+// An approval in a conversation only another customer's session answers in, on a node of another
+// shard, is answered as one in a conversation nothing answers in. Refused, another customer's
+// session would hold up this customer's approvals in a conversation of the same cid.
+func (s *CrossShardSessionSuite) TestAnApprovalInAConversationOnlyAnotherCustomerRunsInAnotherShardIsAnsweredAsNone() {
+	owner, carried := s.nodeThatAnswers(0)
+	body := map[string]any{"tool_call_id": "call-1", "request_id": "request-1", "allowed": true}
+	cid := "messaging:" + s.utils.uuid()
+	wantStatus, wantMessage := s.serverClient.failure(http.MethodPost, "/v1/agents/conversations/"+cid+"/tool_approvals", body)
+
+	s.nodeDirectory(owner, "there", slog.New(slog.DiscardHandler)).
+		Hold(s.T().Context(), "another-customer", 0, s.utils.uuid(), "", cid)
+	status, message := s.serverClient.failure(http.MethodPost, "/v1/agents/conversations/"+cid+"/tool_approvals", body)
+
+	s.Require().Equal(http.StatusConflict, wantStatus)
+	s.Equal(wantStatus, status, "the answer tells another customer's conversation from none")
+	s.Equal(wantMessage, message)
+	s.Empty(carried)
+}
+
+// A message naming no customer, in a channel this customer's session here and another customer's
+// session in another shard both write as the agent on, is answered by neither: it may be the
+// other customer's.
+func (s *CrossShardSessionSuite) TestAMessageNamingNoCustomerIsAnsweredByNeitherWhileTheOtherRunsInAnotherShard() {
+	channel, written := "chat-"+s.utils.uuid(), "is anybody there? "+s.utils.uuid()
+	s.nodeDirectory(s.other, "there", slog.New(slog.DiscardHandler)).
+		Hold(s.T().Context(), "another-customer", 0, s.utils.uuid(), channel, "")
+	s.serverClient.createSession(CreateSessionRequest{
+		AgentId: &channel, Llm: pointerTo("vision/vision-model"), Incognito: pointerTo(true),
 	})
-	watching := s.serverClient.opens("/v1/agents/sessions/" + opened.Id + "/events")
 
-	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodPost,
-		"/v1/agents/sessions/"+opened.Id+"/respond", SayRequest{Text: "hello"}, nil))
+	s.Require().Equal(http.StatusOK, s.signedly("/v1/chat/hooks/stream", writtenTo(channel, `{}`, written)))
 
-	answered := s.await(watching, "responded")
-	s.Contains(answered["text"], answer, "the watcher in this shard never saw the answer")
+	s.Never(func() bool { return s.wasAsked(written) }, 2*time.Second, 10*time.Millisecond,
+		"a channel two customers' sessions write on was answered by one of them")
+}
+
+// A scheduled task of a session a node of another shard runs is not delivered here, where the
+// session reopened would be a second one writing in its conversation: the delivery fails, and the
+// scheduler tries it again later.
+func (s *CrossShardSessionSuite) TestAScheduledTaskOfASessionRunningInAnotherShardIsTriedAgainLater() {
+	owner, carried := s.nodeThatAnswers(0)
+	id := s.utils.uuid()
+	s.nodeDirectory(owner, "there", slog.New(slog.DiscardHandler)).Hold(s.T().Context(), s.customerID(), 0, id, "", "")
+
+	_, handed, err := s.router.handDeliveryToPeer(s.T().Context(),
+		scheduledDelivery{CustomerID: s.customerID(), SessionID: id, TaskID: s.utils.uuid()})
+
+	s.False(handed)
+	s.ErrorIs(err, node.ErrInAnotherShard)
+	s.Empty(carried)
+}
+
+// The same for a session that a node of another shard runs by the time a delivery waiting on a
+// node of this shard looks again.
+func (s *CrossShardSessionSuite) TestAScheduledTaskOfASessionThatMovedToAnotherShardIsTriedAgainLater() {
+	poll, wait := s.router.scheduledPoll, s.router.scheduledPeerWait
+	s.router.scheduledPoll, s.router.scheduledPeerWait = 10*time.Millisecond, 10*time.Second
+	s.T().Cleanup(func() { s.router.scheduledPoll, s.router.scheduledPeerWait = poll, wait })
+	refusing, asked := s.nodeThatAnswers(0)
+	id := s.utils.uuid()
+	s.nodeDirectory(refusing, "here", slog.New(slog.DiscardHandler)).Hold(s.T().Context(), s.customerID(), 0, id, "", "")
+	done := make(chan error, 1)
+	go func() {
+		_, handed, err := s.router.handDeliveryToPeer(s.T().Context(),
+			scheduledDelivery{CustomerID: s.customerID(), SessionID: id, TaskID: s.utils.uuid()})
+		if handed {
+			err = fmt.Errorf("handed over: %w", err)
+		}
+		done <- err
+	}()
+	select {
+	case <-asked:
+	case <-time.After(settleFor):
+		s.FailNow("the node of this shard was never asked")
+	}
+
+	there, _ := s.nodeThatAnswers(0)
+	s.nodeDirectory(there, "there", slog.New(slog.DiscardHandler)).Hold(s.T().Context(), s.customerID(), 0, id, "", "")
+
+	select {
+	case err := <-done:
+		s.ErrorIs(err, node.ErrInAnotherShard)
+	case <-time.After(5 * time.Second):
+		s.FailNow("the delivery waited out a session that moved to another shard")
+	}
 }
 
 // endedThere is a chat the node in the other shard opened and ended, whose rows are there.
@@ -92,14 +226,13 @@ func (s *CrossShardSessionSuite) runningOn(id string) string {
 	return address
 }
 
-func (s *CrossShardSessionSuite) TestAChatLivingInAnotherShardIsCarriedOnThere() {
+func (s *CrossShardSessionSuite) TestAChatLivingInAnotherShardIsNotCarriedOnHere() {
 	id := s.endedThere()
 
-	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost,
-		"/v1/agents/sessions/"+id+"/resume", ResumeSessionRequest{}, nil))
+	status, payload := s.serverClient.call(http.MethodPost, "/v1/agents/sessions/"+id+"/resume", ResumeSessionRequest{})
 
-	s.Equal(s.other.Listener.Addr().String(), s.runningOn(id),
-		"carried on in a shard that does not have its rows")
+	s.Equal(http.StatusServiceUnavailable, status, string(payload))
+	s.Empty(s.runningOn(id), "carried on in a shard that does not have its rows")
 }
 
 func (s *CrossShardSessionSuite) TestASessionLivingInAShardNoNodeAnswersIsUnavailable() {
@@ -169,7 +302,7 @@ func (s *CallShardSuite) SetupTest() {
 	s.useApp(s.data.createApp())
 }
 
-func (s *CallShardSuite) TestAStatusForACallAnotherShardPlacedIsTakenThere() {
+func (s *CallShardSuite) TestAStatusForACallAnotherShardPlacedIsLeftForTheVendorToRetry() {
 	ctx := context.Background()
 	callID := s.utils.uuid()
 	token, err := s.otherPhone.Outcomes().Placed(ctx, outcome.Call{
@@ -190,84 +323,26 @@ func (s *CallShardSuite) TestAStatusForACallAnotherShardPlacedIsTakenThere() {
 	s.Require().NoError(err)
 	s.Require().NoError(response.Body.Close())
 
-	s.Equal(http.StatusNoContent, response.StatusCode)
+	s.Equal(http.StatusServiceUnavailable, response.StatusCode)
 	call, err := s.otherPhone.Outcomes().Read(ctx, s.customerID(), callID)
 	s.Require().NoError(err)
-	s.Equal(outcome.Busy, call.Outcome)
+	s.NotEqual(outcome.Busy, call.Outcome, "a status was taken in a shard that does not have the call")
 }
 
-// What a vendor posts about a call another shard placed is held to the limit the node taking it
-// has for it, where it lands.
-func (s *CallShardSuite) TestAStatusForACallAnotherShardPlacedIsHeldToTheLimitOfOne() {
-	s.heldToAVendorsLimit("/v1/phone/status/", "a status is at most 64 KiB")
-}
-
-func (s *CallShardSuite) TestAMachineReportForACallAnotherShardPlacedIsHeldToTheLimitOfOne() {
-	s.heldToAVendorsLimit("/v1/phone/machine/", "a machine report is at most 64 KiB")
-}
-
-func (s *CallShardSuite) heldToAVendorsLimit(path, refusal string) {
+// What a vendor posts about a call another shard placed is refused at once, before its body is
+// read, though a node of that shard is up.
+func (s *CallShardSuite) TestAVendorsPostForAnotherShardIsRefusedAtOnce() {
 	token, carried := s.tokenOfAShardThatAnswers()
 
-	most, _ := s.posted(path+token, 64<<10)
-	over, answered := s.posted(path+token, 64<<10+1)
+	for _, path := range []string{"/v1/phone/status/", "/v1/phone/machine/", "/v1/phone/answer/"} {
+		started := time.Now()
+		status, answered := s.posted(path+token, 64<<10+1)
 
-	s.Equal(http.StatusTeapot, most)
-	s.Equal(arrived{declared: "65536", bytes: 64 << 10}, s.carried(carried))
-	s.Equal(http.StatusRequestEntityTooLarge, over)
-	s.Contains(answered, refusal)
+		s.Less(time.Since(started), 2*time.Second, path)
+		s.Equal(http.StatusServiceUnavailable, status, path)
+		s.Contains(answered, errCallShardDown.Message, path)
+	}
 	s.Empty(carried)
-}
-
-func (s *CallShardSuite) TestAStatusCutShortIsNotCarried() {
-	token, carried := s.tokenOfAShardThatAnswers()
-	connection, err := net.Dial("tcp", s.server.Listener.Addr().String())
-	s.Require().NoError(err)
-	defer connection.Close()
-
-	_, err = fmt.Fprintf(connection, "POST /v1/phone/status/%s HTTP/1.1\r\nHost: router\r\nContent-Length: 100\r\n\r\nCallStatus=busy", token)
-	s.Require().NoError(err)
-	s.Require().NoError(connection.(*net.TCPConn).CloseWrite())
-	s.Require().NoError(connection.SetReadDeadline(time.Now().Add(settleFor)))
-	answered, err := io.ReadAll(connection)
-
-	s.Require().NoError(err)
-	s.Contains(string(answered), "400 Bad Request")
-	s.Empty(carried)
-}
-
-// The other node is given its time from when the post is read.
-func (s *CallShardSuite) TestAStatusSlowerThanTheOtherNodesTimeIsCarried() {
-	s.router.forwardTimeout = 2 * time.Second
-	s.T().Cleanup(func() { s.router.forwardTimeout = forwardTimeout })
-	token, _ := s.tokenOfAShardThatAnswers()
-	reader, writer := io.Pipe()
-	s.T().Cleanup(func() { _ = reader.Close() })
-	go func() {
-		for range 4 {
-			time.Sleep(time.Second)
-			if _, err := writer.Write([]byte("a")); err != nil {
-				return
-			}
-		}
-		_ = writer.Close()
-	}()
-
-	response, err := s.server.Client().Post(s.server.URL+"/v1/phone/status/"+token, "application/x-www-form-urlencoded", reader)
-
-	s.Require().NoError(err)
-	s.Require().NoError(response.Body.Close())
-	s.Equal(http.StatusTeapot, response.StatusCode)
-}
-
-// The node that answers a fetch of a plan reads no body, so none is carried.
-func (s *CallShardSuite) TestAPlanFetchForAnotherShardIsCarriedWithoutABody() {
-	token, carried := s.tokenOfAShardThatAnswers()
-
-	status, _ := s.posted("/v1/phone/answer/"+token, 1<<20)
-
-	s.Equal(http.StatusTeapot, status)
-	s.Equal(arrived{declared: "0"}, s.carried(carried))
 }
 
 // tokenOfAShardThatAnswers is a token minted in a shard of one node, which answers 418, and what
@@ -317,7 +392,7 @@ func (s *CallShardSuite) TestAnArrivingCallPlacedInAShardNoNodeAnswersIsDelivere
 	s.Contains(failure, errCallShardDown.Message)
 }
 
-func (s *CallShardSuite) TestTheEndOfACallAnotherShardMadeIsTakenThere() {
+func (s *CallShardSuite) TestTheEndOfACallAnotherShardMadeIsDeliveredAgain() {
 	ctx := context.Background()
 	callID := s.utils.uuid()
 	s.Require().NoError(s.otherStore.CallResources.Insert(ctx, &store.CallResource{
@@ -325,28 +400,28 @@ func (s *CallShardSuite) TestTheEndOfACallAnotherShardMadeIsTakenThere() {
 		CustomerID: s.customerID(), Shared: true,
 	}))
 
-	s.Require().Equal(http.StatusOK, s.signedly("/v1/phone/hooks/stream", fmt.Sprintf(
+	s.Require().Equal(http.StatusServiceUnavailable, s.signedly("/v1/phone/hooks/stream", fmt.Sprintf(
 		`{"type":"call.session_ended","call_cid":"default:%s","session_id":"session-1","created_at":%q,`+
 			`"call":{"cid":"default:%s","id":"%s","type":"default","custom":{}}}`,
 		callID, time.Now().UTC().Format(time.RFC3339), callID, callID)))
 
 	left, err := s.otherStore.CallResources.Select(ctx, store.AppScope{Unpinned: true}, "default", callID)
 	s.Require().NoError(err)
-	s.Empty(left, "the call's end never reached the shard it lives in")
+	s.Len(left, 1, "the call's end was taken in a shard that does not have the call")
 }
 
-// Defect: a call another shard keeps is read here, where it is missing.
-func (s *CallShardSuite) TestACallAnotherShardKeepsIsReadThere() {
+// A call another shard keeps is not read here, where it is missing.
+func (s *CallShardSuite) TestACallAnotherShardKeepsIsRefused() {
 	ctx := context.Background()
 	call := store.Call{ID: s.utils.uuid(), CustomerID: s.customerID(), AgentID: "agent", CallType: "default",
 		CallID: s.utils.uuid(), Direction: "inbound", StartedAt: time.Now().UTC().Truncate(time.Millisecond)}
 	s.Require().NoError(s.otherStore.Calls.Start(ctx, &call))
 	s.Require().NoError(s.otherStore.ShipIndex(ctx, time.Now()))
 
-	var read Call
-	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/calls/"+call.ID, nil, &read))
+	status, message := s.serverClient.failure(http.MethodGet, "/v1/agents/calls/"+call.ID, nil)
 
-	s.Equal(call.CallID, read.CallId)
+	s.Equal(http.StatusServiceUnavailable, status)
+	s.Equal(errCallShardDown.Message, message)
 }
 
 // Defect: a call list reads this shard alone, or lists another shard's call twice or without
@@ -374,9 +449,8 @@ func (s *CallShardSuite) TestACallListHoldsEveryShardsCalls() {
 	s.Len(listed, 2)
 }
 
-// Defect: a plan fetch for a bridge another shard parked is answered here, where the bridge is
-// not, and the person who picked up is bridged to nowhere.
-func (s *CallShardSuite) TestAPlanFetchForABridgeAnotherShardParkedIsAnsweredThere() {
+// A plan fetch for a bridge another shard parked is not answered here, where the bridge is not.
+func (s *CallShardSuite) TestAPlanFetchForABridgeAnotherShardParkedIsLeftForTheVendorToRetry() {
 	ctx := context.Background()
 	token := s.otherStore.MintToken()
 	s.Require().NoError(s.otherStore.CallBridges.Insert(ctx, &store.CallBridge{
@@ -384,12 +458,11 @@ func (s *CallShardSuite) TestAPlanFetchForABridgeAnotherShardParkedIsAnsweredThe
 		CallID: s.utils.uuid(), ExpiresAt: time.Now().UTC().Add(time.Minute),
 	}))
 
-	// The suite's plivo has no credentials, so the plan itself is refused once the bridge is
-	// claimed: what tells where it was answered is the bridge being spent in its shard.
-	s.unauthenticatedClient.call(http.MethodGet, "/v1/phone/answer/"+token, nil)
+	status, _ := s.unauthenticatedClient.call(http.MethodGet, "/v1/phone/answer/"+token, nil)
 
+	s.Equal(http.StatusServiceUnavailable, status)
 	_, err := s.otherStore.CallBridges.Claim(ctx, token)
-	s.Error(err, "the bridge is still waiting in the shard that parked it")
+	s.NoError(err, "the bridge was spent outside the shard that parked it")
 }
 
 // Defect: each shard counts only the calls it placed, so two shards together ring past the
@@ -529,73 +602,35 @@ func (s *ShardRowsSuite) openedThere() string {
 	return opened.Id
 }
 
-// Defect: the logs of a session another shard holds are read here, where they are not.
-func (s *ShardRowsSuite) TestASessionsLogsAreReadInTheShardItLivesIn() {
+// The rows another shard keeps are not read from here, even with a node of that shard up: the
+// caller reads them in that shard's region.
+func (s *ShardRowsSuite) TestAnotherShardsRowsAreRefused() {
 	id := s.openedThere()
-	there := s.logged(s.otherStore, id)
+	there := s.logged(s.otherStore, "")
+	for _, path := range []string{
+		"/v1/agents/logs?session_id=" + id,
+		"/v1/agents/logs/stream?session_id=" + id,
+		"/v1/agents/logs?region=there",
+		"/v1/agents/logs/" + strconv.FormatInt(there.ID, 10) + "?region=there",
+		"/v1/agents/connections/" + s.utils.uuid() + "/invocations?region=there",
+	} {
+		status, payload := s.serverClient.call(http.MethodGet, path, nil)
 
-	page, shard := s.logs("/v1/agents/logs?session_id=" + id)
-
-	s.Contains(logMessages(page), there.Message)
-	s.Equal("there", shard)
+		s.Equal(http.StatusServiceUnavailable, status, path)
+		var answered ErrorResponse
+		s.Require().NoError(json.Unmarshal(payload, &answered), path)
+		s.Equal(codeShardUnavailable, answered.Error.Code, path)
+	}
 }
 
-// Defect: the logs read here include another shard's, or region does not reach that shard, or
-// X-Shard names a shard that did not answer.
-func (s *ShardRowsSuite) TestAnotherShardsLogsAreReadOnlyWhenItsRegionIsAskedFor() {
+// Defect: the logs read here include another shard's, or X-Shard names a shard that did not answer.
+func (s *ShardRowsSuite) TestAnotherShardsLogsAreNotReadHere() {
 	there := s.logged(s.otherStore, "")
 
 	local, shard := s.logs("/v1/agents/logs")
 	s.NotContains(logMessages(local), there.Message, "another shard's log was read here")
 	s.Equal("here", shard)
-
-	remote, shard := s.logs("/v1/agents/logs?region=there")
-	s.Contains(logMessages(remote), there.Message)
-	s.Equal("there", shard)
-}
-
-// Defect: one log row of another shard is looked for here alone.
-func (s *ShardRowsSuite) TestAnotherShardsLogIsFoundInItsRegion() {
-	there := s.logged(s.otherStore, "")
-	path := "/v1/agents/logs/" + strconv.FormatInt(there.ID, 10)
-
-	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, path, nil, nil))
-	var found AgentLog
-	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, path+"?region=there", nil, &found))
-	s.Equal(there.Message, found.Message)
-}
-
-// Defect: a session's log stream is read here, where its rows are not.
-func (s *ShardRowsSuite) TestASessionsLogStreamIsReadInTheShardItLivesIn() {
-	id := s.openedThere()
-	page, _ := s.logs("/v1/agents/logs?session_id=" + id)
-	there := s.logged(s.otherStore, id)
-
-	ctx, cancel := context.WithTimeout(context.Background(), settleFor)
-	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.serverClient.requestURL(s.server.URL, "/v1/agents/logs/stream?session_id="+id+
-		"&cursor="+url.QueryEscape(page.ResumeCursor)), nil)
-	s.Require().NoError(err)
-	request.Header = s.serverClient.header.Clone()
-	response, err := s.server.Client().Do(request)
-	s.Require().NoError(err)
-	defer response.Body.Close()
-	s.Require().Equal(http.StatusOK, response.StatusCode)
-	s.Equal("there", response.Header.Get(shardHeader))
-
-	// Two logs, the second written once the first came: a stream that ends after its first answer
-	// misses it.
-	awaited := []string{there.Message}
-	lines := bufio.NewScanner(response.Body)
-	for lines.Scan() {
-		if strings.Contains(lines.Text(), awaited[len(awaited)-1]) {
-			if len(awaited) == 2 {
-				return
-			}
-			awaited = append(awaited, s.logged(s.otherStore, id).Message)
-		}
-	}
-	s.Fail("a log written in the session's shard never came", "%v", lines.Err())
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/logs/"+strconv.FormatInt(there.ID, 10), nil, nil))
 }
 
 func (s *ShardRowsSuite) TestARegionNoShardIsNamedIsRefused() {
@@ -663,9 +698,9 @@ func (s *ShardRowsSuite) invocations(path string) ([]string, string) {
 	return ids, response.Header.Get(shardHeader)
 }
 
-// Defect: a connection's calls read here include another shard's, or region does not reach
-// that shard, or X-Shard names a shard that did not answer.
-func (s *ShardRowsSuite) TestAnotherShardsInvocationsAreListedOnlyWhenItsRegionIsAskedFor() {
+// Defect: a connection's calls read here include another shard's, or X-Shard names a shard that
+// did not answer.
+func (s *ShardRowsSuite) TestAnotherShardsInvocationsAreNotListedHere() {
 	ctx := context.Background()
 	connectorID := "custom_sharded" + strings.ReplaceAll(s.utils.uuid(), "-", "")
 	manifest, err := core.ParseManifest([]byte("id: " + connectorID + "\nrevision: 1\nname: Sharded\n" +
@@ -685,10 +720,6 @@ func (s *ShardRowsSuite) TestAnotherShardsInvocationsAreListedOnlyWhenItsRegionI
 	local, shard := s.invocations(path)
 	s.NotContains(local, there.ID, "another shard's call was read here")
 	s.Equal("here", shard)
-
-	remote, shard := s.invocations(path + "?region=there")
-	s.Equal([]string{there.ID}, remote)
-	s.Equal("there", shard)
 }
 
 // A call another shard answered is its customer's here too: another customer's call is not routed

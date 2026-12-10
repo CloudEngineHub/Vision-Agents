@@ -126,3 +126,15 @@ func TestASocketFromNoBrowserIsAcceptedInEveryMode(t *testing.T) {
 		require.NoError(t, err, mode)
 	}
 }
+
+func TestACustomersWebsiteMayReadWhereToSendARequestAgain(t *testing.T) {
+	for _, mode := range []auth.Mode{auth.APIKey, auth.Proxy} {
+		handler := withCORS(mode, http.NotFoundHandler())
+		request := httptest.NewRequest(http.MethodGet, "/v1/agents/configs", nil)
+		request.Header.Set("Origin", customerSite)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+
+		require.Contains(t, response.Header().Get("Access-Control-Expose-Headers"), "Stream-Region-URL", mode)
+	}
+}

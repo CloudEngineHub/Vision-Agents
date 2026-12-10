@@ -76,6 +76,62 @@ func (s *TwilioHookSuite) TestANumberAttachedAtTwilioIsAnsweredAtTheVoiceURLTwil
 	s.Equal(attached.Bridge.Password, answer.Dial.Sip.Password)
 }
 
+// A number attached in a region that has its own URL is given that URL, so Twilio asks the region
+// the number was attached in, and a call signed over it is answered. The app's call hook stays on
+// the public URL, and the attach adds no second one.
+func (s *TwilioHookSuite) TestANumberAttachedInARegionIsAnsweredAtTheRegionsOwnURL() {
+	vendor := newFakeVendor(s.e164)
+	defer vendor.Close()
+	ready := attacherSettings{token: s.twilioAuthToken, account: s.twilioAccountSID, publicURL: s.publicURL, sealed: true}
+	s.chat.SetEventHooks(s.chat.Key)
+	earlier := s.utils.number()
+	s.hold(earlier, "twilio")
+	other := newFakeVendor(earlier)
+	defer other.Close()
+	_, err := s.attacher(other, ready).Attach(context.Background(),
+		phone.Attachment{CustomerID: s.customerID(), E164: earlier})
+	s.Require().NoError(err)
+	s.hold(s.e164, "twilio")
+	regional := ready.without(func(a *attacherSettings) { a.callbackURL = s.callbackURL })
+
+	attached, err := s.attacher(vendor, regional).Attach(context.Background(),
+		phone.Attachment{CustomerID: s.customerID(), E164: s.e164})
+
+	s.Require().NoError(err)
+	configured := vendor.posted()
+	s.Require().Len(configured, 1)
+	voiceURL := configured[0].Get("VoiceUrl")
+	s.Equal(s.callbackURL+"/v1/phone/hooks/twilio", voiceURL)
+	form := s.line.call(s.e164)
+	status, _, body := s.line.deliver(form, twiliosig.Sign(s.twilioAuthToken, voiceURL, form))
+	s.Require().Equal(http.StatusOK, status, body)
+	s.Contains(body, attached.Bridge.URI)
+	hooks := s.chat.EventHooks(s.chat.Key)
+	s.Require().Len(hooks, 1, "one call hook for every region")
+	s.Equal(strings.TrimRight(s.publicURL, "/")+phone.CallHookPath, *hooks[0].WebhookUrl)
+}
+
+// A program attaches its number again on every start. Once the region has its own URL, a number
+// on the webhook at the public URL stays there, so a router of the release before still answers
+// its calls after a rollback: only "router phone move-twilio" moves it.
+func (s *TwilioHookSuite) TestANumberOnThePublicURLAttachedAgainInARegionStaysThere() {
+	vendor := newFakeVendor(s.e164)
+	defer vendor.Close()
+	ready := attacherSettings{token: s.twilioAuthToken, account: s.twilioAccountSID, publicURL: s.publicURL, sealed: true}
+	s.hold(s.e164, "twilio")
+	first, err := s.attacher(vendor, ready).Attach(context.Background(), phone.Attachment{CustomerID: s.customerID(), E164: s.e164})
+	s.Require().NoError(err)
+	regional := ready.without(func(a *attacherSettings) { a.callbackURL = s.callbackURL })
+
+	again, err := s.attacher(vendor, regional).Attach(context.Background(), phone.Attachment{CustomerID: s.customerID(), E164: s.e164})
+
+	s.Require().NoError(err)
+	s.Equal(first.TrunkID, again.TrunkID)
+	configured := vendor.posted()
+	s.Require().Len(configured, 1, "the number was pointed somewhere again")
+	s.Equal(strings.TrimRight(s.publicURL, "/")+"/v1/phone/hooks/twilio", configured[0].Get("VoiceUrl"))
+}
+
 // Without what the router needs to answer the call webhook, a Twilio number is not attached:
 // nothing is made at Stream, the app's call hook included, and Twilio is asked nothing.
 func (s *TwilioHookSuite) TestATwilioNumberIsNotAttachedWithoutWhatItsCallWebhookNeeds() {
@@ -87,8 +143,11 @@ func (s *TwilioHookSuite) TestATwilioNumberIsNotAttachedWithoutWhatItsCallWebhoo
 		"no webhook token": {settings: ready.without(func(a *attacherSettings) { a.token = "" }), refusal: "TWILIO_WEBHOOK_AUTH_TOKEN"},
 		"no public URL":    {settings: ready.without(func(a *attacherSettings) { a.publicURL = "" }), refusal: "ROUTER_PUBLIC_URL"},
 		"a plain http URL": {settings: ready.without(func(a *attacherSettings) { a.publicURL = "http://router.example.test" }), refusal: "https"},
-		"no account SID":   {settings: ready.without(func(a *attacherSettings) { a.account = "" }), refusal: "TWILIO_ACCOUNT_SID"},
-		"no keyring":       {settings: ready.without(func(a *attacherSettings) { a.sealed = false }), refusal: "stored trunk"},
+		"a plain http region URL": {
+			settings: ready.without(func(a *attacherSettings) { a.callbackURL = "http://region-1.router.example.test" }), refusal: "https",
+		},
+		"no account SID": {settings: ready.without(func(a *attacherSettings) { a.account = "" }), refusal: "TWILIO_ACCOUNT_SID"},
+		"no keyring":     {settings: ready.without(func(a *attacherSettings) { a.sealed = false }), refusal: "stored trunk"},
 	} {
 		s.Run(name, func() {
 			e164 := s.utils.number()
@@ -166,6 +225,8 @@ func (s *TwilioHookSuite) TestATelnyxNumberIsAttachedAsBefore() {
 // attacherSettings are what a deployment has for its Twilio numbers.
 type attacherSettings struct {
 	token, account, publicURL string
+	// callbackURL is the region's own URL, empty for none.
+	callbackURL string
 	// sealed is a deployment with a keyring.
 	sealed bool
 }
@@ -198,7 +259,7 @@ func (s *TwilioHookSuite) attacher(vendor *fakeVendor, settings attacherSettings
 	}
 	service, err := phone.NewService(phone.ServiceOptions{
 		Registry: registry, Store: s.store, Stream: phone.NewStreamFromClient(s.chat.Client), Sealer: sealer,
-		PublicURL: settings.publicURL, Logger: slog.New(slog.DiscardHandler),
+		PublicURL: settings.publicURL, CallbackURL: settings.callbackURL, Logger: slog.New(slog.DiscardHandler),
 	})
 	s.Require().NoError(err)
 	return service
@@ -212,11 +273,13 @@ func (s *TwilioHookSuite) hold(e164, vendor string) {
 }
 
 // fakeVendor is Twilio's and Telnyx's number APIs holding one number, recording every request.
+// The number keeps the last voice URL posted for it, as Twilio does.
 type fakeVendor struct {
 	*httptest.Server
-	mu       sync.Mutex
-	requests []string
-	forms    []url.Values
+	mu                    sync.Mutex
+	requests              []string
+	forms                 []url.Values
+	voiceURL, voiceMethod string
 }
 
 func newFakeVendor(e164 string) *fakeVendor {
@@ -232,11 +295,16 @@ func newFakeVendor(e164 string) *fakeVendor {
 		if r.Method == http.MethodPost {
 			form, _ := url.ParseQuery(string(body))
 			vendor.forms = append(vendor.forms, form)
+			if form.Has("VoiceUrl") {
+				vendor.voiceURL, vendor.voiceMethod = form.Get("VoiceUrl"), form.Get("VoiceMethod")
+			}
 		}
+		listed := []map[string]string{{
+			"sid": "PN1", "id": "PN1", "phone_number": e164, "voice_url": vendor.voiceURL, "voice_method": vendor.voiceMethod,
+		}}
 		vendor.mu.Unlock()
 
 		w.Header().Set("Content-Type", "application/json")
-		listed := []map[string]string{{"sid": "PN1", "id": "PN1", "phone_number": e164}}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"incoming_phone_numbers": listed, "data": listed, "sid": "PN1", "phone_number": e164,
 		})

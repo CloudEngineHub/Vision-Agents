@@ -1163,11 +1163,21 @@ func (s *StoreSuite) TestACampaignOfAUSEastAppRingingFromAGermanNumberIsDialledI
 
 func (s *StoreSuite) TestACampaignsAgentsPolicyWinsOverItsApps() {
 	german := s.campaignFrom("+4930123456", "DE")
-	s.appUnder(german.CustomerID, shardmap.PolicyEUOnly)
+	s.appUnder(german.CustomerID, shardmap.PolicyClosest)
 	s.agentUnder(german.CustomerID, shardmap.PolicyUSEast)
 
 	s.Empty(s.campaignsClaimed(placedIn("europe-west4"), s.base))
 	s.Equal([]string{german.ID}, s.campaignsClaimed(placedIn("us-east4"), s.base))
+}
+
+// Catches an agent's policy taking a campaign out of the geography its app keeps its work in.
+func (s *StoreSuite) TestACampaignOfAnEUOnlyAppIsDialledInEuropeWhateverItsAgentsPolicy() {
+	german := s.campaignFrom("+4930123456", "DE")
+	s.appUnder(german.CustomerID, shardmap.PolicyEUOnly)
+	s.agentUnder(german.CustomerID, shardmap.PolicyUSEast)
+
+	s.Empty(s.campaignsClaimed(placedIn("us-east4"), s.base))
+	s.Equal([]string{german.ID}, s.campaignsClaimed(placedIn("europe-west4"), s.base))
 }
 
 func (s *StoreSuite) TestACampaignOfAClosestAppIsDialledInTheShardOfItsNumbersCountry() {

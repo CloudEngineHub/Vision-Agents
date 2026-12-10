@@ -182,6 +182,9 @@ one sentinel.
   setting name (such as an environment variable name), no setting value, no part of the
   router's config, no component, and no rule that the deployment uses because of such a
   setting.
+  One exception: a `wrong_region` refusal names this region's public URL
+  (`ROUTER_REGION_PUBLIC_URL`) in its message and in the `Stream-Region-URL` header, because the
+  caller must send the request there. It names no other setting, region or shard.
 - When the caller can correct the error in data that it sent or wrote, the text tells only
   what to change: the field, and why the router does not accept its value. All other bullets
   of this rule still apply: the text contains no data that the caller did not send or write,

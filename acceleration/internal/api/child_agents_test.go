@@ -17,6 +17,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox/daytona/daytonatest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -42,6 +43,8 @@ type ChildAgentsSuite struct {
 	offered   [][]string
 	// logged is what the router logs, for the tests about what a refused delegation logs.
 	logged *lockedLog
+	// retire deletes the parent that retiring's first reply comes from.
+	retire func()
 }
 
 func TestChildAgentsSuite(t *testing.T) {
@@ -58,6 +61,8 @@ func (s *ChildAgentsSuite) SetupSuite() {
 		{Provider: "parked", Model: "parked-model", Languages: []string{"la"}},
 		{Provider: "offering", Model: "offering-model", Languages: []string{"la"}},
 		{Provider: "chaining", Model: "chaining-model", Languages: []string{"la"}},
+		{Provider: "retiring", Model: "retiring-model", Languages: []string{"la"}, Region: pricing.RegionEU},
+		{Provider: "answering", Model: "answering-model", Languages: []string{"la"}, Region: pricing.RegionEU},
 	}
 	s.llmFactories = func(registry *llmrouter.Registry) {
 		// Calls all three tools in its first reply, then recites what came back.
@@ -80,6 +85,15 @@ func (s *ChildAgentsSuite) SetupSuite() {
 				ID: store.NewID(), Name: harness.LoadSkillTool, Arguments: `{"name":"policy"}`,
 			}}}, offered: s.offer}, nil
 		})
+		// Calls one tool, ask, after the test has deleted the config it runs under.
+		registry.Register("retiring", func(routing.Spec) (llmrouter.Provider, error) {
+			return &retiringLLM{retire: s.retire, scriptedLLM: scriptedLLM{recites: true, calls: []llm.ToolCall{{
+				ID: store.NewID(), Name: "ask", Arguments: `{"input":"review"}`,
+			}}}}, nil
+		}, routing.OverrideRegion)
+		registry.Register("answering", func(routing.Spec) (llmrouter.Provider, error) {
+			return &scriptedLLM{reply: "answered in the eu"}, nil
+		}, routing.OverrideRegion)
 		registry.Register("chaining", func(routing.Spec) (llmrouter.Provider, error) {
 			return &chainingLLM{}, nil
 		})
@@ -577,6 +591,19 @@ type offeringLLM struct {
 func (o *offeringLLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
 	o.offered(params.Tools)
 	return o.scriptedLLM.Create(ctx, params)
+}
+
+// retiringLLM is scriptedLLM that has the test delete the config it runs under before it first
+// answers.
+type retiringLLM struct {
+	scriptedLLM
+	retire func()
+	once   sync.Once
+}
+
+func (r *retiringLLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
+	r.once.Do(r.retire)
+	return r.scriptedLLM.Create(ctx, params)
 }
 
 // chainedRounds is how many tool results chainingLLM reads before it answers of its own accord.

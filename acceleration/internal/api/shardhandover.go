@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -55,6 +56,14 @@ var errPolicyUnread = unavailable("could not read which regions this agent's wor
 // outside. The socket is open here by then, and cannot be carried to another shard.
 var errSocketElsewhere = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
 	Message: "this agent's work is kept in another region: open the socket in that region"}
+
+// edgeRegionHeader is the region of the gateway that received the request first. Our gateway adds
+// it when it forwards the request to the app's own region.
+const edgeRegionHeader = "X-Stream-Edge-Region"
+
+// regionURLHeader is the address of this region's routers, sent with a wrong_region refusal so an
+// SDK can send the request again there without reading the message.
+const regionURLHeader = "Stream-Region-URL"
 
 // newWorkBodyLimit is huma's default MaxBodyBytes, which the operations newWorkInPath names keep:
 // a larger body is refused by the operation itself.
@@ -150,6 +159,45 @@ func (s *Server) inPolicyShard(w http.ResponseWriter, r *http.Request) bool {
 	return len(place.shards) > 0 && s.carriedToPlace(w, r, place, body)
 }
 
+// refusedAtForeignEdge answers 403 wrong_region when a request of an app kept in one geography came
+// through a gateway outside it. It reports whether it answered w.
+func (s *Server) refusedAtForeignEdge(w http.ResponseWriter, r *http.Request) bool {
+	edge := r.Header.Get(edgeRegionHeader)
+	// A request through this node's own gateway is served whatever its policy, so it reads none.
+	if edge == "" || s.callbackURL == "" || s.store == nil || !s.routesByShard(r.Context()) || edge == s.directory.Shard() {
+		return false
+	}
+	customer, ok := CustomerFrom(r.Context())
+	if !ok {
+		return false
+	}
+	policy, err := s.store.Apps.RoutingPolicy(r.Context(), customer, "")
+	if err != nil {
+		// A caller that hung up is no failure of the router's, and nobody is left to answer.
+		if r.Context().Err() != nil {
+			w.WriteHeader(statusClientClosed)
+			return true
+		}
+		// A strict app's request is not served on a guess, as its new work is not (placed). A store
+		// that is down fails every such request: one line a minute per app says so.
+		if s.shardLogs.Due("unread:"+customer, time.Minute) {
+			s.logger.Error("could not read the routing policy of a request from a gateway", "app_id", customer, "error", err)
+		}
+		s.refuseLogged(w, r, errPolicyUnread)
+		return true
+	}
+	// Serve the request when this router is outside the geography too: its address would send the
+	// caller outside it again. Allowed is empty for a policy that is not strict.
+	allowed := s.shards.Allowed(policy)
+	if slices.Contains(allowed, edge) || !slices.Contains(allowed, s.directory.Shard()) {
+		return false
+	}
+	w.Header().Set(regionURLHeader, s.callbackURL)
+	s.refuseLogged(w, r, APIError{Type: ErrorTypePermission, Code: codeWrongRegion,
+		Message: fmt.Sprintf("this app takes requests only through its own region: send them to %q", s.callbackURL)})
+	return true
+}
+
 // carriedToPlace is inPolicyShard for work placed in another shard than this node's.
 func (s *Server) carriedToPlace(w http.ResponseWriter, r *http.Request, place placement, body []byte) bool {
 	// A request a peer carried here is not carried on: two routers disagreeing on where it
@@ -180,10 +228,11 @@ func (s *Server) carriedToPlace(w http.ResponseWriter, r *http.Request, place pl
 			s.doneHere(shard, shardWorkRequest, address, err)
 			return false
 		}
-		s.logger.Warn("no node of a shard new work is kept in could take it", "shard", shard, "node", address, "error", err)
 	}
-	s.logger.Error("no shard of the geography new work is kept in could take it; refusing it",
-		"shards", place.shards, "path", loggedPath(s.mux, r))
+	if s.shardLogs.Due("refused:"+strings.Join(place.shards, ",")+":"+shardWorkRequest, time.Minute) {
+		s.logger.Warn("no shard of the geography new work is kept in could take it; refusing it",
+			"shards", place.shards, "path", loggedPath(s.mux, r))
+	}
 	writeError(w, errResidencyDown)
 	return true
 }
@@ -417,10 +466,11 @@ func (s *Server) handedToShard(ctx context.Context, handOver func(context.Contex
 			s.doneHere(shard, work, address, err)
 			return false, false, false
 		}
-		s.logger.Warn("no node of a shard work is kept in could take it", "shard", shard, "work", work, "node", address, "error", err)
 	}
-	s.logger.Error("no shard of the geography work is kept in could take it; not doing it here",
-		"shards", place.shards, "work", work)
+	if s.shardLogs.Due("refused:"+strings.Join(place.shards, ",")+":"+work, time.Minute) {
+		s.logger.Warn("no shard of the geography work is kept in could take it; not doing it here",
+			"shards", place.shards, "work", work)
+	}
 	return true, false, true
 }
 
@@ -448,11 +498,13 @@ func (s *Server) handTo(ctx context.Context, handOver func(context.Context, stri
 	return false, nil
 }
 
-// doneHere counts and logs work meant for shard that this node does instead.
+// doneHere counts work meant for shard that this node does instead, and logs it once a minute.
 func (s *Server) doneHere(shard, work, address string, err error) {
 	shardFallbacks.WithLabelValues(shard, work).Inc()
-	s.logger.Error("no node of the shard work is meant for could take it; doing it here",
-		"shard", shard, "work", work, "node", address, "error", err)
+	if s.shardLogs.Due("here:"+shard+":"+work, time.Minute) {
+		s.logger.Warn("no node of the shard work is meant for could take it; doing it here",
+			"shard", shard, "work", work, "node", address, "error", err)
+	}
 }
 
 // userShard is the shard a user's work under an agent of region is done in

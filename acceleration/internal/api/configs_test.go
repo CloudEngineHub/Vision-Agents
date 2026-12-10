@@ -3367,7 +3367,7 @@ func (s *ConfigsSuite) TestAVoiceConfigInARegionWithoutSTSFastStaysCascaded() {
 // moving the agent out of its regions, and a patch that cannot hand the choice back to the app.
 func (s *ConfigsSuite) TestAnAgentsRoutingPolicyIsReadBackKeptByAnUpdateLeavingItOutAndClearedByAPatch() {
 	name := "resident-" + s.utils.uuid()
-	created := s.createConfig(map[string]any{"name": name, "routing_policy": "eu_only"})
+	created := s.createConfig(map[string]any{"name": name, "routing_policy": "eu_only", "region": "eu"})
 	s.Equal(RoutingPolicy("eu_only"), value(created.RoutingPolicy))
 
 	var kept, changed AgentConfig
@@ -3395,12 +3395,12 @@ func (s *ConfigsSuite) TestAPatchSetsAnAgentsRoutingPolicy() {
 
 	var read AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+created.Id,
-		map[string]any{"routing_policy": "canada_only"}, &read))
+		map[string]any{"routing_policy": "us_only"}, &read))
 
-	s.Equal(RoutingPolicy("canada_only"), value(read.RoutingPolicy))
+	s.Equal(RoutingPolicy("us_only"), value(read.RoutingPolicy))
 	stored, err := s.store.AgentConfigs.Get(context.Background(), s.customerID(), created.Id)
 	s.Require().NoError(err)
-	s.Equal("canada_only", stored.RoutingPolicy)
+	s.Equal("us_only", stored.RoutingPolicy)
 }
 
 // Catches a policy whose work every request would refuse, and no shard would claim, stored by
@@ -3417,7 +3417,8 @@ func (s *ConfigsSuite) TestAResidencyPolicyOfAGeographyWithNoShardIsRefusedOnEve
 			map[string]any{"name": "resident-" + s.utils.uuid(), "routing_policy": "us_only"})
 		s.Equal(http.StatusBadRequest, status, "%s: %s", write.method, body)
 		s.Contains(string(body), `"code":"invalid_request"`, write.method)
-		s.Contains(string(body), "shard_routing.residency", write.method)
+		s.Contains(string(body), "choose another routing_policy", write.method)
+		s.NotContains(string(body), "shard_routing", write.method)
 	}
 	stored, err := s.store.AgentConfigs.Get(context.Background(), s.customerID(), created.Id)
 	s.Require().NoError(err)
@@ -3430,7 +3431,7 @@ func (s *ConfigsSuite) TestAResidencyPolicyOfAGeographyWithNoShardIsRefusedOnEve
 func (s *ConfigsSuite) TestAResidencyPolicyOfAGeographyWithAShardIsTakenOnAShardedDeployment() {
 	var created AgentConfig
 	s.Require().Equal(http.StatusCreated, s.onShardedNode().do(http.MethodPost, "/v1/agents/configs",
-		map[string]any{"name": "resident-" + s.utils.uuid(), "routing_policy": "eu_only"}, &created))
+		map[string]any{"name": "resident-" + s.utils.uuid(), "routing_policy": "eu_only", "region": "eu"}, &created))
 
 	s.Equal(RoutingPolicy("eu_only"), value(created.RoutingPolicy))
 }

@@ -103,6 +103,9 @@ const (
 	// PhoneNumberHeldElsewhere is for a number that another app holds. This app cannot add the
 	// number to its SIP trunk or call from it (internal/api/phone.go).
 	PhoneNumberHeldElsewhere = "phone_number_held_elsewhere"
+	// WrongRegion is for a request of an app kept in one geography that came through a gateway
+	// outside it (internal/api/shardhandover.go).
+	WrongRegion = "wrong_region"
 	// The codes the limits operations answer beside the shared ones.
 	LimitAboveParent = "limit_above_parent"
 	LimitExists      = "limit_exists"

@@ -105,6 +105,8 @@ final readonly class SyncAgentRequest
         // The files in the directory's knowledge/ that are read rather than sent as text, such as PDF and Word docume...
         /** @var list<KnowledgeFileDigest>|null */
         public ?array $knowledgeFiles = null,
+        // agent.yaml's routing_policy: the regions the agent's work may be placed in. An agent may narrow its app's p...
+        public RoutingPolicy|string|null $routingPolicy = null,
     ) {
     }
 
@@ -159,6 +161,7 @@ final readonly class SyncAgentRequest
             uiInstructions: array_key_exists('ui_instructions', $data) && $data['ui_instructions'] !== null ? Json::string($data, 'ui_instructions') : null,
             promptCacheTtl: array_key_exists('prompt_cache_ttl', $data) && $data['prompt_cache_ttl'] !== null ? Json::enum($data, 'prompt_cache_ttl', PromptCacheTtl::class) : null,
             knowledgeFiles: array_key_exists('knowledge_files', $data) && $data['knowledge_files'] !== null ? array_map(KnowledgeFileDigest::fromArray(...), Json::objects($data, 'knowledge_files')) : null,
+            routingPolicy: array_key_exists('routing_policy', $data) && $data['routing_policy'] !== null ? Json::enum($data, 'routing_policy', RoutingPolicy::class) : null,
         );
     }
 
@@ -300,6 +303,9 @@ final readonly class SyncAgentRequest
         }
         if ($this->knowledgeFiles !== null) {
             $out['knowledge_files'] = array_map(static fn (KnowledgeFileDigest $each): array => $each->toArray(), $this->knowledgeFiles);
+        }
+        if ($this->routingPolicy !== null) {
+            $out['routing_policy'] = Json::enumValue($this->routingPolicy);
         }
         return $out;
     }

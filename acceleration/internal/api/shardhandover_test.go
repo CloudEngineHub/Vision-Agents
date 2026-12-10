@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/shardmap"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -35,6 +37,7 @@ type ShardHandoverSuite struct {
 	here, there *dispatch.Worker
 	// releaseHere and releaseThere let go of here and there.
 	releaseHere, releaseThere func()
+	logged                    *lockedLog
 }
 
 func TestShardHandoverSuite(t *testing.T) {
@@ -43,6 +46,8 @@ func TestShardHandoverSuite(t *testing.T) {
 
 func (s *ShardHandoverSuite) SetupSuite() {
 	s.shard, s.otherShard = "here", "there"
+	s.logged = &lockedLog{}
+	s.logs = s.logged
 	s.shardRouting = shardmap.Map{
 		Countries: map[string]string{"DE": "there", "US": "here", "JP": nowhere},
 		Regions:   map[string]string{"eu": "there"},
@@ -123,13 +128,18 @@ func (s *ShardHandoverSuite) idle(worker *dispatch.Worker, complaint string) {
 	}
 }
 
-func (s *ShardHandoverSuite) TestACallToANumberInACountryOfAnotherShardIsAnsweredThere() {
+// A router does not reach the nodes of another shard, so the call is answered where it landed,
+// though a node of the number's shard is up, and counted.
+func (s *ShardHandoverSuite) TestACallToANumberInACountryOfAnotherShardIsAnsweredHereAndCounted() {
+	before := testutil.ToFloat64(shardFallbacks.WithLabelValues("there", shardWorkCall))
 	hook, callID := s.numberIn("DE")
 
 	s.Require().Equal(http.StatusOK, s.signedly("/v1/phone/hooks/stream", hook))
 
-	s.reaches(s.there, "in the number's shard")
-	s.idle(s.here, "the call was answered where it landed too")
+	s.reaches(s.here, "where it landed")
+	s.idle(s.there, "the call was handed to another shard")
+	// Other suites running beside this one count calls for shard there too.
+	s.GreaterOrEqual(testutil.ToFloat64(shardFallbacks.WithLabelValues("there", shardWorkCall)), before+1)
 	var legs []store.CallLeg
 	s.Require().NoError(s.store.ShardDB().NewSelect().Model(&legs).Where("call_id = ?", callID).Scan(context.Background()))
 	s.Require().Len(legs, 1, "the caller's minutes are billed once, by the node answering")
@@ -176,14 +186,43 @@ func (s *ShardHandoverSuite) TestACallHandedToThisShardIsNeverHandedToAnother() 
 	s.idle(s.there, "a request handed to one shard was handed on to another")
 }
 
-func (s *ShardHandoverSuite) TestAMessageFromAUserLastServedByAnotherShardIsAnsweredThere() {
+func (s *ShardHandoverSuite) TestAMessageFromAUserLastServedByAnotherShardIsAnsweredHere() {
 	channel, hook := s.channelTo("us")
 	s.samServedBy("there")
 
 	s.Require().Equal(http.StatusOK, s.signedly("/v1/chat/hooks/stream", hook))
 
-	s.Equal(channel, s.messaged(s.there, "in the user's shard").ChannelID)
-	s.idle(s.here, "the message was answered where it landed too")
+	s.Equal(channel, s.messaged(s.here, "where it landed").ChannelID)
+	s.idle(s.there, "the message was handed to another shard")
+}
+
+// Placed in another shard, every message from such a user is done here: that is logged as a
+// warning at most once a minute, not as an error per message.
+func (s *ShardHandoverSuite) TestMessagesDoneHereForAnotherShardAreLoggedOnceAMinute() {
+	s.samServedBy("there")
+	s.router.shardLogs = quota.Throttle{}
+	from := len(s.logged.String())
+
+	for range 2 {
+		channel, hook := s.channelTo("us")
+		s.Require().Equal(http.StatusOK, s.signedly("/v1/chat/hooks/stream", hook))
+		s.Equal(channel, s.messaged(s.here, "where it landed").ChannelID)
+	}
+
+	s.onceAsAWarning(s.logged.String()[from:], "no node of the shard work is meant for could take it; doing it here")
+}
+
+// onceAsAWarning checks that written holds the line message once, as a warning.
+func (s *RouterSuite) onceAsAWarning(written, message string) {
+	var lines []string
+	for line := range strings.Lines(written) {
+		if strings.Contains(line, `msg="`+message+`"`) {
+			lines = append(lines, line)
+		}
+	}
+	if s.Len(lines, 1, "not logged once: %v", lines) {
+		s.Contains(lines[0], "level=WARN")
+	}
 }
 
 func (s *ShardHandoverSuite) TestAMessageFromAUserNoShardServedYetIsAnsweredHere() {
@@ -195,33 +234,28 @@ func (s *ShardHandoverSuite) TestAMessageFromAUserNoShardServedYetIsAnsweredHere
 	s.idle(s.there, "a message from a user no shard served was handed over")
 }
 
-// The node a message is handed to may not be the one holding the app's worker: it carries the
-// message on once more, to the worker's node.
-func (s *ShardHandoverSuite) TestAMessageHandedToAShardReachesTheWorkerOnAnotherNodeThere() {
-	s.releaseHere()
-	s.releaseThere()
-	worker := s.serverClient.on(s.otherNodeDispatching(dispatch.NewPool())).opens("/v1/dispatch")
-	s.await(worker, "ready")
-	s.samServedBy("there")
-
-	// Each is handed to either node of the shard, so a few make both turn up.
-	for range 6 {
-		channel, hook := s.channelTo("us")
-		s.Require().Equal(http.StatusOK, s.signedly("/v1/chat/hooks/stream", hook))
-		s.Equal(channel, s.await(worker, "message")["channel_id"])
-	}
-}
-
-// Residency wins: an agent kept in another region does its work in that region's shard, wherever
-// its user was last served.
-func (s *ShardHandoverSuite) TestAMessageToAnAgentKeptInAnotherRegionIsAnsweredInItsShard() {
+// An agent of another region that keeps no strict policy is answered where its message landed.
+func (s *ShardHandoverSuite) TestAMessageToAnAgentOfAnotherRegionIsAnsweredHere() {
 	channel, hook := s.channelTo("eu")
 	s.samServedBy("here")
 
 	s.Require().Equal(http.StatusOK, s.signedly("/v1/chat/hooks/stream", hook))
 
-	s.Equal(channel, s.messaged(s.there, "in the agent's shard").ChannelID)
-	s.idle(s.here, "a message to an agent kept in another region was answered where it landed")
+	s.Equal(channel, s.messaged(s.here, "where it landed").ChannelID)
+	s.idle(s.there, "a message was handed to another shard")
+}
+
+// A conversation a session in another region answers in is not answered here: a router cannot
+// reach that session's node, and an agent here would be a second one writing in the conversation.
+func (s *ShardHandoverSuite) TestAMessageInAConversationRunningInAnotherRegionIsNotAnsweredHere() {
+	channel, hook := s.channelTo("us")
+	s.nodeDirectory(s.other, "there", slog.New(slog.DiscardHandler)).
+		Hold(s.T().Context(), s.customerID(), 0, s.utils.uuid(), channel, "")
+
+	s.Require().Equal(http.StatusOK, s.signedly("/v1/chat/hooks/stream", hook))
+
+	s.idle(s.here, "a message in a conversation running in another region was answered here")
+	s.idle(s.there, "a message was handed to another shard")
 }
 
 // A conversation already running stays on its node: moving it would leave two agents answering.
@@ -246,19 +280,6 @@ func (s *ShardHandoverSuite) TestTheShardServingAUsersOwnClientIsKept() {
 	s.Equal("there", s.shardOf(user))
 
 	s.Require().Less(user.do(http.MethodGet, "/v1/agents/configs", nil, nil), http.StatusInternalServerError)
-
-	s.Equal("here", s.shardOf(user))
-}
-
-// A request carried to the node running its session was sent to another: the node it was
-// carried to is not where the user is.
-func (s *ShardHandoverSuite) TestARequestCarriedToAnotherShardKeepsNoShard() {
-	user := s.data.createUser()
-	// Incognito, so only the node running it can answer for it.
-	opened := user.on(s.other).createSession(CreateSessionRequest{Incognito: pointerTo(true)})
-	s.Require().Less(user.do(http.MethodGet, "/v1/agents/configs", nil, nil), http.StatusInternalServerError)
-
-	user.getSession(opened.Id)
 
 	s.Equal("here", s.shardOf(user))
 }
@@ -322,9 +343,9 @@ func (s *ShardHandoverAppSuite) rings(body string) {
 	s.Require().Equal(http.StatusOK, response.StatusCode)
 }
 
-// A call handed over leaves its delivery recorded where it landed: the node it reaches does
-// not record it, so without that Stream delivering it again would be answered a second time.
-func (s *ShardHandoverAppSuite) TestACallDeliveredAgainAfterItWasHandedOverIsAnsweredOnce() {
+// A call answered where it landed, though its number's shard has a node up, has its delivery
+// recorded, so Stream delivering it again is not answered a second time.
+func (s *ShardHandoverAppSuite) TestACallDeliveredAgainIsAnsweredOnce() {
 	ctx := context.Background()
 	e164, call := s.utils.number(), "line-"+s.utils.uuid()
 	s.Require().NoError(s.store.PhoneNumbers.Insert(ctx, &store.PhoneNumber{
@@ -339,17 +360,17 @@ func (s *ShardHandoverAppSuite) TestACallDeliveredAgainAfterItWasHandedOverIsAns
 
 	s.rings(body)
 	select {
-	case <-s.there.Calls():
+	case <-s.here.Calls():
 	case <-time.After(settleFor):
-		s.FailNow("the call never reached the worker in the number's shard")
+		s.FailNow("the call never reached the worker where it landed")
 	}
 	s.rings(body)
 
 	select {
-	case again := <-s.there.Calls():
-		s.Failf("the same delivery was answered twice", "call %s", again.CallID)
 	case again := <-s.here.Calls():
-		s.Failf("the same delivery was answered where it landed", "call %s", again.CallID)
+		s.Failf("the same delivery was answered twice", "call %s", again.CallID)
+	case again := <-s.there.Calls():
+		s.Failf("the same delivery was handed to another shard", "call %s", again.CallID)
 	case <-time.After(dropped):
 	}
 }

@@ -201,7 +201,7 @@ func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenWhoseFirstSaveFailsI
 	s.create("Acme")
 	s.expireConfigToken()
 	rotations := s.slack.ConfigTokenRotations()
-	logged := len(s.linesWith(configTokenLost))
+	logged := len(linesWith(s.logged, configTokenLost))
 	s.failFirstQueries(configTokenSave, 1)
 
 	status, answer := s.serverClient.call(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"})
@@ -212,7 +212,7 @@ func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenWhoseFirstSaveFailsI
 	status, answer = s.serverClient.call(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"})
 	s.Require().Equal(http.StatusOK, status, "the pair the retry saved is the one kept: "+string(answer))
 	s.Equal(rotations+1, s.slack.ConfigTokenRotations(), "kept and still good, so not rotated again")
-	s.Len(s.linesWith(configTokenLost), logged, "a save that landed on its second try is no failure")
+	s.Len(linesWith(s.logged, configTokenLost), logged, "a save that landed on its second try is no failure")
 }
 
 func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenWhoseEverySaveFailsIsLoggedOnceWithoutItsWordsAndAnsweredAsAnyFailure() {
@@ -221,7 +221,7 @@ func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenWhoseEverySaveFailsI
 		ConnectorProviderAppRequest{Name: "Acme", ConfigRefreshToken: given}, nil))
 	s.expireConfigToken()
 	s.failQueries(configTokenSave)
-	logged := len(s.linesWith(configTokenLost))
+	logged := len(linesWith(s.logged, configTokenLost))
 
 	started := time.Now()
 	status, failure := s.serverClient.failure(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"})
@@ -234,7 +234,7 @@ func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenWhoseEverySaveFailsI
 	s.Less(took, 2*time.Second, "the saves wait for nothing beside the two pauses")
 	s.Equal(http.StatusInternalServerError, status)
 	s.Equal("something went wrong", failure)
-	lost := s.linesWith(configTokenLost)
+	lost := linesWith(s.logged, configTokenLost)
 	s.Require().Len(lost, logged+1, "one error for the pair, not one for each save")
 	line := lost[len(lost)-1]
 	s.Contains(line, "level=ERROR")
@@ -256,14 +256,14 @@ func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenThatPostgresRefusesI
 	for range 500 {
 		customer.WriteString(rand.Text())
 	}
-	logged := len(s.linesWith(configTokenLost))
+	logged := len(linesWith(s.logged, configTokenLost))
 	sent := s.slack.NewConfigToken()
 
 	_, err := s.router.configToken(context.Background(), customer.String(), "slack_bot", sent)
 
 	s.Require().Error(err)
 	s.True(store.Unwritable(err), "the failure is one a retry cannot fix: %v", err)
-	lost := s.linesWith(configTokenLost)
+	lost := linesWith(s.logged, configTokenLost)
 	s.Require().Len(lost, logged+1)
 	s.Contains(lost[len(lost)-1], "attempts=1")
 	s.NotContains(lost[len(lost)-1], "[redacted]", "the refresh token the call sent is not logged")
@@ -276,7 +276,7 @@ func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenWhoseSaveLosesItsCon
 	s.create("Acme")
 	s.expireConfigToken()
 	rotations := s.slack.ConfigTokenRotations()
-	logged := len(s.linesWith(configTokenLost))
+	logged := len(linesWith(s.logged, configTokenLost))
 	ctx := context.Background()
 	db := s.store.GlobalDB()
 	// Hold the customer's row, so the save waits on it while its backend is ended.
@@ -304,7 +304,7 @@ func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenWhoseSaveLosesItsCon
 	s.Equal(rotations+1, s.slack.ConfigTokenRotations())
 	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"}, nil))
 	s.Equal(rotations+1, s.slack.ConfigTokenRotations(), "the pair saved after the dropped connection is the one kept")
-	s.Len(s.linesWith(configTokenLost), logged, "a save that landed on its second try is no failure")
+	s.Len(linesWith(s.logged, configTokenLost), logged, "a save that landed on its second try is no failure")
 }
 
 func (s *ConnectorProviderAppsSuite) TestAConfigTokenStillGoodIsNotRotated() {
@@ -493,17 +493,6 @@ func logAttributes(line string) []string {
 }
 
 var logAttribute = regexp.MustCompile(`(?:^| )([A-Za-z_][\w.]*)=("(?:[^"\\]|\\.)*"|\S*)`)
-
-// linesWith is the lines the router logged that hold text.
-func (s *ConnectorProviderAppsSuite) linesWith(text string) []string {
-	var lines []string
-	for line := range strings.Lines(s.logged.String()) {
-		if strings.Contains(line, text) {
-			lines = append(lines, line)
-		}
-	}
-	return lines
-}
 
 // withToken is a request naming the app name with the refresh token of a configuration token
 // the fake Slack's admin just generated.

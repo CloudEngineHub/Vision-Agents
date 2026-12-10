@@ -444,6 +444,12 @@ func TestASocketURLFollowsWhetherTheRouterIsEncrypted(t *testing.T) {
 	}
 }
 
+func TestASocketURLWithNoSchemeKeepsTheURLAsItIs(t *testing.T) {
+	if got := (Backend{URL: "router.local"}).SocketURL("/x"); got != "router.local/x" {
+		t.Errorf("router.local became %s, want router.local/x", got)
+	}
+}
+
 func TestEveryRequestCarriesWhoIsBeingBilled(t *testing.T) {
 	seen := make(chan http.Header, 1)
 	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

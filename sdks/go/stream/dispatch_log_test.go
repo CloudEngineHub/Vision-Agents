@@ -107,3 +107,35 @@ func (s *DispatchLogSuite) TestWhoWroteAMessageIsLoggedWhenDebugging() {
 
 	s.Contains(logged, `"from":"jane-doe-1987"`)
 }
+
+func (s *DispatchLogSuite) TestTheRouterLoggedIsTheRegionTheAppWasSentTo() {
+	router := newPool(s.T(), func(connection *websocket.Conn) {
+		_ = connection.WriteJSON(Frame{"type": "message", "work_id": "work-1", "channel_id": "c", "text": "hello"})
+	})
+	s.T().Setenv(URLEnv, "")
+	s.T().Setenv(RegionEnv, "")
+	app := s.T().Name()
+	// Stands in for a region a wrong_region answer named: the socket and the log both go there.
+	keepRegion(DefaultURL, app, router.URL)
+	s.T().Cleanup(func() {
+		keptRegions.mu.Lock()
+		defer keptRegions.mu.Unlock()
+		delete(keptRegions.urls, regionKey{DefaultURL, app})
+	})
+	logged := &captured{}
+	worker, err := NewDispatch(DispatchOptions{
+		Backend: Backend{APIKey: app, APISecret: "test-secret"},
+		Logger:  logged.logger(slog.LevelInfo),
+	})
+	s.Require().NoError(err)
+	worker.OnMessage(func(context.Context, InboundMessage) error { return nil })
+
+	ctx, stop := context.WithCancel(s.T().Context())
+	defer stop()
+	stopped := run(s.T(), ctx, worker)
+	router.told(s.T(), "done")
+	stop()
+	_ = stopped()
+
+	s.Contains(logged.String(), `"router":"`+router.URL+`"`)
+}

@@ -217,6 +217,11 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	if failure, refused := s.sandboxLimitsComplaint(ctx, customerID, config, nil); refused {
 		return nil, failure
 	}
+	if failure, refused, err := s.routingPolicyRefusal(ctx, config); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
+	}
 	if refusal, ok, err := s.regionComplaint(ctx, config, nil); err != nil {
 		return nil, err
 	} else if !ok {
@@ -404,6 +409,11 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 		return nil, invalidRequest(message)
 	}
 	if failure, refused := s.sandboxLimitsComplaint(ctx, customerID, config, sandboxOfConfig(existing)); refused {
+		return nil, failure
+	}
+	if failure, refused, err := s.routingPolicyRefusal(ctx, config); err != nil {
+		return nil, err
+	} else if refused {
 		return nil, failure
 	}
 	if refusal, ok, err := s.regionComplaint(ctx, config, &existing); err != nil {
@@ -2068,7 +2078,7 @@ type AgentConfigRequest struct {
 	PromptCacheTtl     *PromptCacheTtl          `json:"prompt_cache_ttl,omitempty" doc:"Left out on a create, the provider's default, which at Anthropic is 5m; left out on an update, the stored one stays."`
 	Region             *string                  `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu" example:"eu" doc:"Where the agent's work is done: us or eu for now. Every model its sessions run, its knowledge base and its sandbox are in it, and none of its work is served in another region. A config naming a model with no instance there, a knowledge_namespace kept in another region, or a sandbox where none runs there is refused (400), naming each: a knowledge base is never moved. Left out, a new agent is in us and an update keeps the stored region."`
 	Role               *AgentRole               `json:"role,omitempty"`
-	RoutingPolicy      *RoutingPolicy           `json:"routing_policy,omitempty" doc:"Which regions the agent's work may be placed in, over the app's own routing_policy. Empty follows the app's. Left out, a new agent follows the app's and an update keeps the stored policy."`
+	RoutingPolicy      *RoutingPolicy           `json:"routing_policy,omitempty" doc:"The regions the agent's work may be placed in. An agent may narrow its app's policy but cannot loosen a strict one: a save that tries is refused (400). Empty follows the app's. Left out, a new agent follows the app's and an update keeps the stored policy."`
 	Review             *AgentReview             `json:"review,omitempty" doc:"How a finished call under this agent is reviewed. Left out on an update, the stored instructions stay."`
 	Tools              *[]ToolGroup             `json:"tools,omitempty" maxItems:"64" doc:"The functions an SDK provides that the agent may offer, in named groups, each with how it is loaded. A function an SDK registers, declares on a session or hosts in a worker is offered only when a group names it: a session declaring one that none names is refused (400 tool_not_configured), and a worker's is left out. The router's own tools, connector tools and other agents are not named here. Omitted or null on an update, the groups stored stay; an empty list removes them all. The mapping this field once was, with progressive and output_retention, is refused: loading summary and output_retention on a group or a connector binding replaced them."`
 	Scheduling         *AgentScheduling         `json:"scheduling,omitempty" doc:"Whether the agent may schedule tasks for its users, and the defaults those tasks take. Left out on an update, the stored settings stay."`
@@ -2145,7 +2155,7 @@ type AgentConfig struct {
 	PromptCacheTtl     *PromptCacheTtl          `json:"prompt_cache_ttl,omitempty" doc:"Absent when the agent leaves the provider's default."`
 	Region             string                   `json:"region" example:"us" doc:"Where the agent's work is done: every model its sessions run, its knowledge base and its sandbox are in it. us unless the agent's agent.yaml or config names another."`
 	Role               *AgentRole               `json:"role,omitempty"`
-	RoutingPolicy      *RoutingPolicy           `json:"routing_policy,omitempty" doc:"Which regions the agent's work may be placed in, over the app's own routing_policy. Absent when the agent follows the app's."`
+	RoutingPolicy      *RoutingPolicy           `json:"routing_policy,omitempty" doc:"The regions the agent's work may be placed in. A strict policy of the app wins over it. Absent when the agent follows the app's."`
 	Review             *AgentReview             `json:"review,omitempty" doc:"Absent when calls are reviewed by Stream's default guide."`
 	Tools              *[]ToolGroup             `json:"tools,omitempty" doc:"The functions an SDK provides that the agent may offer, in named groups. Empty when there are none, and then the agent offers no function."`
 	Scheduling         *AgentScheduling         `json:"scheduling,omitempty"`

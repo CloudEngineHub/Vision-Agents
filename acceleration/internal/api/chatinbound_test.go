@@ -400,18 +400,28 @@ func (s *ChatInboundRefusalSuite) loggedWith(parts ...string) string {
 	return lineWith(s.logged, parts...)
 }
 
-func lineWith(logged *lockedLog, parts ...string) string {
-	var found string
+// linesWith are the logged lines that hold every one of parts.
+func linesWith(logged *lockedLog, parts ...string) []string {
+	var found []string
 	for line := range strings.Lines(logged.String()) {
 		holds := true
 		for _, part := range parts {
 			holds = holds && strings.Contains(line, part)
 		}
 		if holds {
-			found = line
+			found = append(found, line)
 		}
 	}
 	return found
+}
+
+// lineWith is the last of linesWith, empty when there is none.
+func lineWith(logged *lockedLog, parts ...string) string {
+	found := linesWith(logged, parts...)
+	if len(found) == 0 {
+		return ""
+	}
+	return found[len(found)-1]
 }
 
 // serve is a router in deployment mode whose own app is app, zero for one it has yet to

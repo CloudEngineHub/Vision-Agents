@@ -22,13 +22,12 @@ class AppSettings:
     Attributes:
         stream (StreamSettings): Which Stream app the router writes the calling app's conversations, transcripts, calls
             and phone lines into, and whether that app holds the types they need.
-        routing_policy (RoutingPolicy): Which regions work may be placed in. closest is the region nearest the person:
-            where a request landed, the called number's country, or the region that last served the user. us_east is the
-            region holding the configs, for everything. us_only, eu_only and canada_only place the work (sessions, calls,
-            runs, reminders, dials and dispatch workers) in that geography, and fail it (503 shard_unavailable) rather than
-            place it anywhere else when none of its regions is up. Some data is still stored in the region holding the
-            configs whatever the policy: configs, the global index of sessions, inbound message bodies, task instructions,
-            knowledge and contacts. Empty is the app's own on an agent config, and closest on the app.
+        routing_policy (RoutingPolicy): Which regions work may be placed in. With closest or us_east, the work is done
+            in the region your request reached. With us_only, eu_only and canada_only the work (sessions, calls, runs,
+            reminders, dials and dispatch workers) stays in that geography: a request that reaches a region outside it is
+            refused with 503 shard_unavailable, so send it to a region of that geography. Some data is still stored in the
+            region holding the configs whatever the policy: configs, the global index of sessions, inbound message bodies,
+            task instructions, knowledge and contacts. Empty is the app's own on an agent config, and closest on the app.
     """
 
     stream: StreamSettings

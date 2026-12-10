@@ -177,7 +177,8 @@ func (s *SettingsSuite) TestAResidencyPolicyOfAGeographyWithNoShardIsRefusedOnAS
 
 	s.Equal(http.StatusBadRequest, status, string(body))
 	s.Contains(string(body), `"code":"invalid_request"`)
-	s.Contains(string(body), "shard_routing.residency")
+	s.Contains(string(body), "choose another routing_policy")
+	s.NotContains(string(body), "shard_routing")
 	s.Equal(RoutingPolicy("closest"), s.routingPolicy())
 }
 

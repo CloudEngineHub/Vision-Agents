@@ -117,10 +117,12 @@ hook lands on picks the same shard.
 
 ## Routing policies
 
-An app picks a routing policy, and an agent may override it: `routing_policy` on
-`PATCH /v1/settings/app` and on agent configs. An agent left empty follows its app, and an app
-left empty is `closest`. `Apps.RoutingPolicy` resolves it, cached, and only a sharded router
-reads it.
+An app picks a routing policy, and an agent may narrow it: `routing_policy` on
+`PATCH /v1/settings/app`, on agent configs and in `agent.yaml`. An agent left empty follows its
+app, and an app left empty is `closest`. An app's strict policy (`us_only`, `eu_only`,
+`canada_only`) wins over any other policy of its agent wherever work is placed
+(`shardmap.Effective`), and a save that sets another one on the agent is refused.
+`Apps.RoutingPolicy` resolves it, cached, and only a sharded router reads it.
 
 The deployment names its home shard and the shards of each geography:
 
@@ -358,4 +360,3 @@ a working `STREAM_API_KEY` and `STREAM_API_SECRET`.
   metadata; models run on the same provider endpoints in every region.
 - **An agent's residency for dispatch**: a worker names no agent when it connects, so its
   placement follows the app's policy.
-- **`agent.yaml` sync** does not carry `routing_policy`; it is set through the API.

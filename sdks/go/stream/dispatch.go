@@ -450,7 +450,7 @@ func (d *Dispatch) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	d.logger.Info("waiting for work", "router", backend.URL, "capacity", d.capacity)
+	d.logger.Info("waiting for work", "router", keptRegion(backend.URL, backend.APIKey), "capacity", d.capacity)
 
 	reporting, done := context.WithCancel(ctx)
 	go d.report(reporting)
@@ -501,8 +501,7 @@ func (d *Dispatch) connect(ctx context.Context, backend Backend) (*Socket, error
 	if err != nil {
 		return nil, err
 	}
-	socket := NewSocket(backend.SocketURL(DispatchPath+"?"+d.waiting().Encode()),
-		credentials, backend.HTTPClient, d.logger)
+	socket := backend.socket(DispatchPath+"?"+d.waiting().Encode(), credentials, d.logger)
 	if err := socket.Open(ctx); err != nil {
 		return nil, err
 	}

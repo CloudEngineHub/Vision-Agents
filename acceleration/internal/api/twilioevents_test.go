@@ -239,6 +239,31 @@ func (s *TwilioEventsSuite) TestTheQueryStringIsPartOfTheSignedURL() {
 	s.Equal(2.0, accountEvents("twilio", "usage_trigger.calls", "warn")-before)
 }
 
+// A region with its own URL takes an event Twilio signed over that URL and this route's path,
+// with the query it was sent with. A signature over the region's URL and the call webhook's path
+// is not one for this route, and neither is one that leaves out the query sent.
+func (s *TwilioEventsSuite) TestAnEventSignedOverTheRegionsOwnURLIsCheckedAgainstThisRoute() {
+	region := s.router.callbackURL
+	s.T().Cleanup(func() { s.router.callbackURL = region })
+	s.router.callbackURL = "https://region-1.localhost:8080"
+	before := accountEvents("twilio", "usage_trigger.calls", "warn")
+
+	signed, _ := s.deliver(twilioUsageTrigger("UT"+rand.Text(), "calls"), "",
+		s.signed("https://region-1.localhost:8080"+twilioEventsHookPath))
+	withQuery, _ := s.deliver(twilioUsageTrigger("UT"+rand.Text(), "calls"), "source=console",
+		s.signed("https://region-1.localhost:8080"+twilioEventsHookPath+"?source=console"))
+	callHook, _ := s.deliver(twilioUsageTrigger("UT"+rand.Text(), "calls"), "",
+		s.signed("https://region-1.localhost:8080"+twilioCallHookPath))
+	queryLeftOut, _ := s.deliver(twilioUsageTrigger("UT"+rand.Text(), "calls"), "source=console",
+		s.signed("https://region-1.localhost:8080"+twilioEventsHookPath))
+
+	s.Equal(http.StatusNoContent, signed)
+	s.Equal(http.StatusNoContent, withQuery)
+	s.Equal(http.StatusUnauthorized, callHook)
+	s.Equal(http.StatusUnauthorized, queryLeftOut)
+	s.Equal(2.0, accountEvents("twilio", "usage_trigger.calls", "warn")-before)
+}
+
 // Signed or not, a form that is neither an alert nor a usage trigger names nothing to count.
 // Each refusal is logged, so a Twilio shape the router does not read shows up, and the form,
 // which may hold numbers, is not.

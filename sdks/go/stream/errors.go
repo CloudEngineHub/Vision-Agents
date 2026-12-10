@@ -51,7 +51,8 @@ type RouterError struct {
 	// RetryAfter is how long the router asked to be given before the same request is sent
 	// again, read off its Retry-After, and zero when it sent none. A 429 for an end user's
 	// spent limit (user_limit_reached) or for too many runs at once (concurrency_limited)
-	// and a 503 spend_check_unavailable carry one. The SDK retries nothing itself.
+	// and a 503 spend_check_unavailable carry one. The SDK retries nothing itself, except a
+	// 403 wrong_region on DefaultURL, which it sends once more to the region the router names.
 	RetryAfter time.Duration
 
 	// opening is what Error says ahead of the operation: the package that asked, which is

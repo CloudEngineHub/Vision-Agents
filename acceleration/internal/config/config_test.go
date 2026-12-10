@@ -942,6 +942,86 @@ func (s *ConfigSuite) TestTheUsageManageKeyIsReadAndExported() {
 	s.Equal("the-manage-key", os.Getenv("ROUTER_USAGE_MANAGE_KEY"))
 }
 
+// A region's own URL is read from a file and exported, and none is the default, which gives
+// vendors the public URL.
+func (s *ConfigSuite) TestARegionsOwnURLIsReadAndExported() {
+	config, _, err := Load("")
+	s.Require().NoError(err)
+	s.Empty(config.RegionPublicURL)
+
+	path := filepath.Join(s.T().TempDir(), "router.yaml")
+	s.Require().NoError(os.WriteFile(path, []byte("public_url: https://router.example.com\n"+
+		"region_public_url: https://region-1.router.example.com\n"), 0o600))
+	config, _, err = Load(path)
+
+	s.Require().NoError(err)
+	s.Equal("https://region-1.router.example.com", config.RegionPublicURL)
+	s.Equal("https://region-1.router.example.com", os.Getenv("ROUTER_REGION_PUBLIC_URL"))
+}
+
+// Vendors get the region's own URL with a path after it, so its trailing slashes are cut once, as
+// it is read, and every URL built on it has one slash before the path.
+func (s *ConfigSuite) TestARegionsOwnURLIsReadWithoutItsTrailingSlashes() {
+	s.T().Setenv("ROUTER_PUBLIC_URL", "https://router.example.com")
+	s.T().Setenv("ROUTER_REGION_PUBLIC_URL", "https://region-1.router.example.com//")
+
+	config, _, err := Load("")
+
+	s.Require().NoError(err)
+	s.Equal("https://region-1.router.example.com", config.RegionPublicURL)
+	s.Equal("https://region-1.router.example.com", os.Getenv("ROUTER_REGION_PUBLIC_URL"))
+}
+
+// Vendors get the region's own URL with a path after it, so only a bare http or https address
+// is taken.
+func (s *ConfigSuite) TestARegionsOwnURLThatNoPathCanFollowIsRefused() {
+	for _, region := range []string{
+		"region-1.router.example.com",
+		"ftp://region-1.router.example.com",
+		"https://",
+		"https://user@region-1.router.example.com",
+		"https://region-1.router.example.com/?region=1",
+		"https://region-1.router.example.com/#region",
+		"https://region 1.router.example.com",
+	} {
+		s.T().Setenv("ROUTER_REGION_PUBLIC_URL", region)
+
+		_, _, err := Load("")
+
+		s.ErrorContains(err, "region_public_url (ROUTER_REGION_PUBLIC_URL) must be an http or https address", region)
+	}
+	s.T().Setenv("ROUTER_PUBLIC_URL", "http://localhost:8080")
+	s.T().Setenv("ROUTER_REGION_PUBLIC_URL", "http://localhost:8080/")
+	_, _, err := Load("")
+	s.NoError(err, "a local router's address is taken")
+}
+
+// A region URL with a password in it is refused without the password, since the error goes to
+// the router's log.
+func (s *ConfigSuite) TestARefusedRegionURLLeavesItsPasswordOutOfTheError() {
+	s.T().Setenv("ROUTER_PUBLIC_URL", "https://router.example.com")
+	s.T().Setenv("ROUTER_REGION_PUBLIC_URL", "https://ops:region-password@region-1.router.example.com")
+
+	_, _, err := Load("")
+
+	s.Require().ErrorContains(err, "region_public_url (ROUTER_REGION_PUBLIC_URL) must be an http or https address")
+	s.NotContains(err.Error(), "region-password")
+}
+
+// The app's Stream call hook only goes to the public URL, so a region URL without one would
+// leave every inbound call unanswered: the router does not start.
+func (s *ConfigSuite) TestARegionsOwnURLWithoutAPublicURLIsRefused() {
+	s.T().Setenv("ROUTER_REGION_PUBLIC_URL", "https://region-1.router.example.com")
+
+	_, _, err := Load("")
+
+	s.ErrorContains(err, "public_url (ROUTER_PUBLIC_URL) is not: set public_url as well")
+
+	s.T().Setenv("ROUTER_PUBLIC_URL", "https://router.example.com")
+	_, _, err = Load("")
+	s.NoError(err)
+}
+
 func (s *ConfigSuite) TestNoUsageServiceIsTheDefault() {
 	config, _, err := Load("")
 

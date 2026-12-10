@@ -78,7 +78,7 @@ final readonly class AgentConfig
         public ?string $image = null,
         // Absent when the agent is taught no UI.
         public ?string $uiInstructions = null,
-        // Which regions the agent's work may be placed in, over the app's own routing_policy. Absent when the agent f...
+        // The regions the agent's work may be placed in. A strict policy of the app wins over it. Absent when the age...
         public RoutingPolicy|string|null $routingPolicy = null,
         // Who the agent is in Stream Chat in a session that names nobody. Absent when the config sets none.
         public ?AgentIdentity $identity = null,

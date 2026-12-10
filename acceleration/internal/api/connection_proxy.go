@@ -43,7 +43,8 @@ const maxProxyBody = 1 << 20
 // routerHeaders are every header the router reads (or previously read) to authenticate and name
 // the caller. They belong to the router, never to a third-party provider, so none is forwarded.
 // Keep legacy header names here so gateways or older clients still sending them never leak them
-// to external providers.
+// to external providers. The region of the gateway the request reached first (edgeRegionHeader)
+// is the router's as well.
 var routerHeaders = []string{
 	"Authorization",
 	auth.HookAppHeader,
@@ -57,6 +58,7 @@ var routerHeaders = []string{
 	"X-Stream-Organization-Id",
 	"X-Stream-App-Id",
 	"Sec-WebSocket-Protocol",
+	edgeRegionHeader,
 }
 
 // plainHeaders are the caller's headers a direct call may forward and still have its error
@@ -189,6 +191,8 @@ func (s *Server) proxyConnection(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header()[name] = values
 	}
+	// Only the router names its region's address: an SDK sends the next request to it.
+	w.Header().Del(regionURLHeader)
 	// A link under api_base goes to this connection's proxy instead (proxiedLinks).
 	w.Header().Del("Link")
 	if links := proxiedLinks(response.Header.Values("Link"), base, s.connectionProxyURL(connection.ID)); len(links) > 0 {

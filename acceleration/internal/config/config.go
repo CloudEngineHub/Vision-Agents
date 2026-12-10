@@ -59,8 +59,8 @@ var files embed.FS
 // Config is everything the router reads before it serves anything.
 type Config struct {
 	// Addr is where to listen, which behind a load balancer is not where anyone reaches
-	// the router. PublicURL is that, and the telephony vendors that fetch a call plan on
-	// answer need it.
+	// the router. PublicURL is that. Telephony vendors call the router back on
+	// RegionPublicURL when it is set, and on PublicURL when it is not.
 	Addr string `koanf:"addr"`
 	// ListenFD is a listening socket this process inherited, served in place of Addr. A
 	// supervisor that keeps the socket open across processes passes it, so a new router
@@ -68,7 +68,12 @@ type Config struct {
 	// them. Zero means listen on Addr.
 	ListenFD  int    `koanf:"listen_fd"`
 	PublicURL string `koanf:"public_url"`
-	LogLevel  string `koanf:"log_level"`
+	// RegionPublicURL is the public address of this region's routers only, such as
+	// https://region-1.router.example.com. Telephony vendors get it for a call's callbacks and a
+	// Twilio number's webhook, so they call back the region that placed the call. Empty means vendors
+	// get PublicURL, and a request through a foreign gateway is served.
+	RegionPublicURL string `koanf:"region_public_url"`
+	LogLevel        string `koanf:"log_level"`
 	// Development enables development-only features such as auth.mode=noauth (DEVELOPMENT=true).
 	Development bool `koanf:"development"`
 	// DashboardURL is where a finished connector consent sends the browser when no return_url
@@ -733,6 +738,7 @@ type Twilio struct {
 var variables = map[string]string{
 	"addr":                 "ROUTER_ADDR",
 	"public_url":           "ROUTER_PUBLIC_URL",
+	"region_public_url":    "ROUTER_REGION_PUBLIC_URL",
 	"log_level":            "ROUTER_LOG_LEVEL",
 	"dashboard_url":        "DASHBOARD_BASE_URL",
 	"trusted_proxies":      "ROUTER_TRUSTED_PROXIES",
@@ -1062,6 +1068,8 @@ func Load(path string) (Config, string, error) {
 	if config.Limits.Mode == "" {
 		config.Limits.Mode = LimitsEnforce
 	}
+	// Every reader puts a path after it, so a trailing slash would make it "//v1/...".
+	config.RegionPublicURL = strings.TrimRight(config.RegionPublicURL, "/")
 	if rawQC := strings.TrimSpace(os.Getenv("ROUTER_ASYNC_WORKER_QUEUE_CONCURRENCY")); rawQC != "" {
 		for name, rawVal := range splitPairs(rawQC) {
 			if n, err := strconv.Atoi(rawVal); err != nil || n <= 0 {
@@ -1175,6 +1183,23 @@ func (c Config) validate() error {
 			return fmt.Errorf("config: agent.chorus_asr_url (ROUTER_CHORUS_ASR_URL) is the server's http or https address, got %q", c.Agent.AudioFloorURL)
 		case server.RawQuery != "" || server.Fragment != "":
 			return fmt.Errorf("config: agent.chorus_asr_url (ROUTER_CHORUS_ASR_URL) takes no query or fragment, got %q", c.Agent.AudioFloorURL)
+		}
+	}
+	if c.RegionPublicURL != "" {
+		// Vendors are given this address with a path after it, so a query, fragment or user in
+		// it would end up in the middle of every callback URL. The message leaves the value out,
+		// since its user part can hold a password.
+		region, err := url.Parse(c.RegionPublicURL)
+		if err != nil || (region.Scheme != "http" && region.Scheme != "https") || region.Host == "" ||
+			region.User != nil || region.RawQuery != "" || region.Fragment != "" {
+			return errors.New("config: region_public_url (ROUTER_REGION_PUBLIC_URL) must be an http or https address " +
+				"with no user, query or fragment, such as https://region-1.router.example.com")
+		}
+		// The app's Stream call hook is only ever put on public_url, so with a region URL alone
+		// a number would ring and no agent would be told of the call.
+		if c.PublicURL == "" {
+			return errors.New("config: region_public_url (ROUTER_REGION_PUBLIC_URL) is set but public_url " +
+				"(ROUTER_PUBLIC_URL) is not: set public_url as well")
 		}
 	}
 	switch c.Agent.AudioFloorAudio {
@@ -1705,6 +1730,7 @@ func (c Config) export() error {
 	values := map[string]string{
 		"addr":                          c.Addr,
 		"public_url":                    c.PublicURL,
+		"region_public_url":             c.RegionPublicURL,
 		"log_level":                     c.LogLevel,
 		"dashboard_url":                 c.DashboardURL,
 		"trusted_proxies":               strings.Join(c.TrustedProxies, ","),

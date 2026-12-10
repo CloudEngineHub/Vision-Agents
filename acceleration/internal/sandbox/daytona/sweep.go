@@ -14,6 +14,7 @@ import (
 	"github.com/daytona/clients/sdk-go/pkg/types"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/concurrency"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -49,7 +50,8 @@ type SweepOptions struct {
 	// this one cannot see.
 	Prefix string
 	// Sessions says where a customer's session runs on any router of this deployment, empty
-	// where none does: the node directory.
+	// where none does: the node directory. It is node.ErrInAnotherShard where a node of another
+	// shard runs it.
 	Sessions interface {
 		Node(ctx context.Context, customer, session string) (string, error)
 	}
@@ -255,6 +257,9 @@ func (s *Sweeper) live(ctx context.Context, name string) (bool, error) {
 		}
 		for _, customer := range customers {
 			address, err := s.options.Sessions.Node(ctx, customer, name[:i])
+			if errors.Is(err, node.ErrInAnotherShard) {
+				return true, nil
+			}
 			if err != nil || address != "" {
 				return true, err
 			}

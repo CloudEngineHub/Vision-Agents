@@ -876,6 +876,11 @@ func (s *Server) handDeliveryToPeer(ctx context.Context, delivery scheduledDeliv
 		return none, false, nil
 	}
 	address, err := s.directory.Node(ctx, delivery.CustomerID, delivery.SessionID)
+	// A router cannot reach a node of another shard, and reopened here the session would be a
+	// second one writing in its conversation: the scheduler tries again later.
+	if errors.Is(err, node.ErrInAnotherShard) {
+		return none, false, err
+	}
 	if err != nil || address == "" || address == s.directory.Address() {
 		return none, false, nil
 	}
@@ -915,6 +920,9 @@ func (s *Server) handDeliveryToPeer(ctx context.Context, delivery scheduledDeliv
 			return none, false, err
 		}
 		current, err := s.directory.Node(ctx, delivery.CustomerID, delivery.SessionID)
+		if errors.Is(err, node.ErrInAnotherShard) {
+			return none, false, err
+		}
 		if err != nil || current == "" || current == s.directory.Address() {
 			return none, false, nil
 		}

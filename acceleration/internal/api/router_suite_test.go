@@ -373,6 +373,10 @@ type RouterSuite struct {
 	// shards are the shards every node of the suite knows (Options.Shards), for a suite to set
 	// before it starts the harness.
 	shards []string
+	// reachesWorkers gives the suite's node a view of the workers on every node over the work
+	// bus, as cmd/router builds one wherever there is Redis, for a suite whose sessions on other
+	// nodes use a worker connected here.
+	reachesWorkers bool
 
 	// unauthenticatedClient sends no credentials. The rest hold the app's key:
 	// anonymousClient goes by a name nothing proves, guestClient and client are signed-in
@@ -564,6 +568,9 @@ type RouterSuite struct {
 	// them unset, as a deployment that never set them has.
 	publicURL    string
 	dashboardURL string
+	// callbackURL is the router's ROUTER_REGION_PUBLIC_URL, for a suite about telephony vendors'
+	// webhooks to set before it starts the harness. Empty leaves it unset.
+	callbackURL string
 
 	// imageHTTP is what runs fetch their images with, for a suite whose images are served on
 	// loopback. Nil reaches only public hosts.
@@ -839,6 +846,10 @@ func (s *RouterSuite) SetupSuite() {
 		Consents: ConnectorConsents(pgStore, s.connectors, s.sealer, dataKeys, s.publicURL), ApprovalWait: s.approvalWait}, policies, logger)
 	s.inbound = s.channels(sessions, logger)
 	s.dispatch = dispatch.NewPool()
+	var everyWorker *node.Workers
+	if s.reachesWorkers {
+		everyWorker = s.deploymentWorkers(s.dispatch, directory, s.workBus(logger))
+	}
 	s.streams = streams
 	s.modalities = map[routing.Modality]routing.Inspector{
 		routing.LLM:           streams.LLM,
@@ -955,6 +966,7 @@ func (s *RouterSuite) SetupSuite() {
 		Voices:          s.voiceService(policies),
 		VoiceLibrary:    s.library,
 		Dispatch:        s.dispatch,
+		Workers:         everyWorker,
 		Policies:        policies,
 		Documents:       s.documentReader(),
 		Connectors:      s.connectors,
@@ -962,6 +974,7 @@ func (s *RouterSuite) SetupSuite() {
 		ConnectorSecrets:   connectorSecrets,
 		ConnectorDataKeys:  dataKeys,
 		PublicURL:          s.publicURL,
+		CallbackURL:        s.callbackURL,
 		DashboardURL:       s.dashboardURL,
 		Quota:              s.limiter,
 		DataRetention:      time.Hour,
@@ -1203,18 +1216,31 @@ func (s *RouterSuite) failQueriesAfter(value string, skip, n int64) {
 	s.T().Cleanup(func() { s.failing.value.Store(nil) })
 }
 
+// hangUpOnQuery has the caller hang up, by calling hangUp, when the first query that contains
+// value runs, until the test ends. hangUp cancels the context the caller's request was made with.
+func (s *RouterSuite) hangUpOnQuery(value string, hangUp context.CancelFunc) {
+	s.failing.hangUp.Store(&hangUp)
+	s.T().Cleanup(func() { s.failing.hangUp.Store(nil) })
+	s.failFirstQueries(value, 1)
+}
+
 // failingQueries makes each query that contains a value fail, while it has failures left. The
 // query stops before Postgres gets it, with the same error as when the database does not answer
-// in time.
+// in time, or, with hangUp set, as when the caller hangs up.
 type failingQueries struct {
-	value atomic.Pointer[string]
-	skip  atomic.Int64
-	left  atomic.Int64
+	value  atomic.Pointer[string]
+	skip   atomic.Int64
+	left   atomic.Int64
+	hangUp atomic.Pointer[context.CancelFunc]
 }
 
 func (f *failingQueries) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
 	value := f.value.Load()
 	if value == nil || !strings.Contains(event.Query, *value) || f.skip.Add(-1) >= 0 || f.left.Add(-1) < 0 {
+		return ctx
+	}
+	if hangUp := f.hangUp.Load(); hangUp != nil {
+		(*hangUp)()
 		return ctx
 	}
 	expired, cancel := context.WithDeadline(ctx, time.Time{})

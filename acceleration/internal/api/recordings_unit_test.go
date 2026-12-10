@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerfailure"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -75,4 +76,14 @@ func TestARecordingThatTheVendorFailedIsModelFailed(t *testing.T) {
 
 	require.Equal(t, store.RecordingFailure, reason)
 	require.Equal(t, errcode.ModelFailed, code)
+}
+
+func TestBuildRecordingMapsTranscriptionModes(t *testing.T) {
+	_, smart := buildRecording(options.STT{Mode: options.ModeSmart}, "https://example.com/a.mp3", nil)
+	require.True(t, smart.Smart)
+	require.False(t, smart.FillerWords)
+
+	_, verbatim := buildRecording(options.STT{Mode: options.ModeVerbatim}, "https://example.com/a.mp3", nil)
+	require.False(t, verbatim.Smart)
+	require.True(t, verbatim.FillerWords)
 }

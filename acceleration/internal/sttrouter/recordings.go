@@ -9,6 +9,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/deepgram"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/gemini"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/microsoft"
 )
 
@@ -45,6 +46,13 @@ func DefaultTranscriberRegistry() *Transcribers {
 			Logger:    spec.Logger,
 		})
 	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
+
+	registry.Register(gemini.ProviderName, func(spec routing.Spec) (stt.Transcriber, error) {
+		return gemini.NewPrerecorded(gemini.PrerecordedOptions{
+			Model:  spec.Model,
+			Logger: spec.Logger,
+		})
+	})
 
 	registry.Register(microsoft.ProviderName, func(spec routing.Spec) (stt.Transcriber, error) {
 		return microsoft.NewPrerecorded(microsoft.PrerecordedOptions{

@@ -1,5 +1,7 @@
-// Package gemini implements the stt.STT contract on top of Gemini 3.5 Transcribe, over
-// the Live API's BidiGenerateContent WebSocket.
+// Package gemini implements the stt.STT and stt.Transcriber contracts on top of Gemini
+// Transcribe: live streaming over the Live API's BidiGenerateContent WebSocket
+// (gemini-transcribe-live-1, gemini-3.5-transcribe-live) and batch transcription over the
+// Interactions API (gemini-transcribe-1).
 //
 // The Live API is a conversational protocol that happens to expose what it heard. Only
 // the listening half is used here: the session is set up with input transcription on, and
@@ -37,9 +39,10 @@ import (
 // ProviderName is the stable name used in routing config and stats.
 const ProviderName = "gemini"
 
-// DefaultModel is the streaming half of Gemini 3.5 Transcribe. The other half,
-// gemini-3.5-transcribe, is a file API and cannot serve a call.
-const DefaultModel = "gemini-3.5-transcribe-live"
+// DefaultModel is the streaming half of Gemini Transcribe 1. The batch half,
+// gemini-transcribe-1, is served by Prerecorded over the Interactions API and cannot
+// serve a live call.
+const DefaultModel = "gemini-transcribe-live-1"
 
 // DefaultURL is the Live API socket. The key goes on the query string, which is the only
 // authentication this endpoint takes.
@@ -156,14 +159,15 @@ type serverContent struct {
 }
 
 type transcription struct {
-	Text string `json:"text"`
+	Text         string `json:"text"`
+	LanguageCode string `json:"languageCode"`
 }
 
 type goAway struct {
 	TimeLeft string `json:"timeLeft"`
 }
 
-// STT is a Gemini 3.5 Transcribe session.
+// STT is a Gemini Transcribe Live session.
 type STT struct {
 	options Options
 	keys    *keypool.Pool
@@ -371,7 +375,8 @@ func (s *STT) Model() string { return s.options.Model }
 
 // Metering is the router's count of the audio it streams: Google bills the audio input by
 // its duration, and the Live API reports no usage for a transcription session, on a turn or
-// as it closes (probed 2026-10-23).
+// as it closes (probed 2026-10-23 on gemini-3.5-transcribe-live and 2026-12-10 on
+// gemini-transcribe-live-1).
 func (s *STT) Metering() stt.Metering { return stt.MeteredByRouter }
 
 // Client exposes the underlying WebSocket so callers can use the Live API directly.
@@ -552,10 +557,10 @@ func (s *STT) handleMessage(message serverMessage) {
 	server := *message.ServerContent
 
 	if server.InterimInputTranscription != nil {
-		s.heard(server.InterimInputTranscription.Text)
+		s.heard(server.InterimInputTranscription.Text, server.InterimInputTranscription.LanguageCode)
 	}
 	if server.InputTranscription != nil {
-		s.settle(server.InputTranscription.Text)
+		s.settle(server.InputTranscription.Text, server.InputTranscription.LanguageCode)
 	}
 	if server.TurnComplete || server.GenerationComplete || server.Interrupted {
 		s.reachedTheEndOfATurn()
@@ -567,7 +572,7 @@ func (s *STT) handleMessage(message serverMessage) {
 //
 // Each hypothesis restates the turn so far, so it replaces its predecessor rather than
 // adding to it. Appending them would spell the sentence out several times over.
-func (s *STT) heard(text string) {
+func (s *STT) heard(text, language string) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return
@@ -583,6 +588,7 @@ func (s *STT) heard(text string) {
 		Mode:             stt.ModeReplacement,
 		Utterance:        s.utteranceID(),
 		Text:             text,
+		Language:         strings.TrimSpace(language),
 		Provider:         ProviderName,
 		Model:            s.options.Model,
 		ProcessingTimeMs: latencyMs,
@@ -592,7 +598,7 @@ func (s *STT) heard(text string) {
 // settle reports the turn the server has committed to, which supersedes the hypotheses
 // before it. In smart mode this is also where the tidied-up wording arrives, so it is not
 // necessarily the last hypothesis with a full stop on the end.
-func (s *STT) settle(text string) {
+func (s *STT) settle(text, language string) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return
@@ -608,6 +614,7 @@ func (s *STT) settle(text string) {
 		Mode:             stt.ModeFinal,
 		Utterance:        s.utteranceID(),
 		Text:             text,
+		Language:         strings.TrimSpace(language),
 		Provider:         ProviderName,
 		Model:            s.options.Model,
 		ProcessingTimeMs: latencyMs,
@@ -628,7 +635,7 @@ func (s *STT) reachedTheEndOfATurn() {
 	s.mu.Unlock()
 
 	if outstanding != "" {
-		s.settle(outstanding)
+		s.settle(outstanding, "")
 		return
 	}
 	s.reachedABoundary()

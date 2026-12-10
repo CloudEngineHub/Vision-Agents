@@ -12,24 +12,30 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt/sttsuite"
 )
 
-// GeminiIntegrationSuite inherits what every provider owes a call from sttsuite and adds
-// the two options of this one that only the server can answer for.
+// GeminiIntegrationSuite inherits what every provider owes a call from sttsuite, once for
+// each live model routed, and adds the two options of this one that only the server can
+// answer for.
 type GeminiIntegrationSuite struct {
 	sttsuite.Suite
+	model string
 }
 
 func TestGeminiIntegrationSuite(t *testing.T) {
-	suite.Run(t, &GeminiIntegrationSuite{Suite: sttsuite.Suite{
-		New: func() stt.STT {
-			provider, err := New(Options{})
-			require.NoError(t, err)
-			return provider
-		},
-		Requires: []string{apiKeyEnvVar},
-		// Ending the audio stream makes the server transcribe what it is still holding.
-		SettlesOnClose: true,
-		ClockFixture:   "saturday_seven_thirty.wav",
-	}})
+	for _, model := range []string{"gemini-transcribe-live-1", "gemini-3.5-transcribe-live"} {
+		t.Run(model, func(t *testing.T) {
+			suite.Run(t, &GeminiIntegrationSuite{model: model, Suite: sttsuite.Suite{
+				New: func() stt.STT {
+					provider, err := New(Options{Model: model})
+					require.NoError(t, err)
+					return provider
+				},
+				Requires: []string{apiKeyEnvVar},
+				// Ending the audio stream makes the server transcribe what it is still holding.
+				SettlesOnClose: true,
+				ClockFixture:   "saturday_seven_thirty.wav",
+			}})
+		})
+	}
 }
 
 // TestAKeytermIsSpelledTheWayItWasGiven exercises the custom vocabulary, which is where
@@ -59,6 +65,9 @@ func (s *GeminiIntegrationSuite) TestEitherTranscriptionModeIsAcceptedAndStillWr
 // started opens a provider with options of its own, for the tests that are about those
 // options rather than about a plain call.
 func (s *GeminiIntegrationSuite) started(options Options) *STT {
+	if options.Model == "" {
+		options.Model = s.model
+	}
 	provider, err := New(options)
 	s.Require().NoError(err)
 	s.Start(provider)

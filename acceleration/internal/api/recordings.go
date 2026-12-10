@@ -169,6 +169,7 @@ func buildRecording(held options.STT, url string, audio []byte) (options.STT, st
 
 		ProfanityFilter: truthy(held.ProfanityFilter),
 		FillerWords:     held.Mode == options.ModeVerbatim,
+		Smart:           held.Mode == options.ModeSmart,
 	}
 }
 

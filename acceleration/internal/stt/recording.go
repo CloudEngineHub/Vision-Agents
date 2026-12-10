@@ -51,6 +51,9 @@ type Recording struct {
 	// FillerWords keeps the uhs and ums, which the batch models strip by default. It is
 	// what a request for a verbatim transcript amounts to here.
 	FillerWords bool
+	// Smart asks the model to remove disfluencies, resolve spoken self-corrections and
+	// format the transcript for reading. Incompatible with Diarize and Words.
+	Smart bool
 }
 
 // Validate reports whether there is anything to transcribe.

@@ -90,6 +90,7 @@ func (s *STTRouterSuite) TestTheModelsLeftOutOfTheEnglishShortcutAreStillReachab
 	router := s.newRouter()
 
 	for _, name := range []string{
+		"gemini/gemini-transcribe-live-1",
 		"gemini/gemini-3.5-transcribe-live",
 		"parakeet/parakeet-tdt-0.6b-v3",
 		"cartesia/ink-2",
@@ -175,12 +176,14 @@ func (s *STTRouterSuite) TestRegistryPassesKeytermsAndHintsToGemini() {
 
 	// Gemini detects the language itself and has no vocabulary field, so both are only
 	// ever a request. Building must still accept them rather than refuse the session.
-	_, err := registry.Build("gemini", routing.Spec{
-		Model:         "gemini-3.5-transcribe-live",
-		Keyterms:      []string{"Vision Agents"},
-		LanguageHints: []string{"es"},
-	})
-	s.NoError(err)
+	for _, model := range []string{"gemini-transcribe-live-1", "gemini-3.5-transcribe-live"} {
+		_, err := registry.Build("gemini", routing.Spec{
+			Model:         model,
+			Keyterms:      []string{"Vision Agents"},
+			LanguageHints: []string{"es"},
+		})
+		s.NoError(err, model)
+	}
 }
 
 func (s *STTRouterSuite) TestRegistryNarrowsAListOfHintsForGrok() {

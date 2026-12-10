@@ -144,6 +144,18 @@ func (s *GeminiSuite) TestTheFinalizedTranscriptSettlesTheTurn() {
 	s.Equal("In a quiet village.", said[1].Text)
 }
 
+func (s *GeminiSuite) TestDetectedLanguageIsForwardedOnFinalTranscript() {
+	provider := s.newSTT()
+
+	provider.handleMessage(serverMessage{ServerContent: &serverContent{
+		InputTranscription: &transcription{Text: "Bonjour tout le monde", LanguageCode: "fr"},
+	}})
+
+	said := transcripts(s.drain(provider))
+	s.Require().Len(said, 1)
+	s.Equal("fr", said[0].Language)
+}
+
 func (s *GeminiSuite) TestTheNextTurnStartsAfreshRatherThanCarryingWordsOver() {
 	provider := s.newSTT()
 

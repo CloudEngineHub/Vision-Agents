@@ -737,6 +737,28 @@ public sealed class AgentTests : IDisposable
         Assert.Empty(router.To("GET", "/v1/agents/connections"));
     }
 
+    /// <summary>
+    /// <c>connection: user</c> is a user connection, sent as an entry with no connection is. Only
+    /// the hash tells the two bodies apart: it is taken over agent.yaml as written.
+    /// </summary>
+    [Fact]
+    public async Task ConnectionUserSendsTheBindingNoConnectionSends()
+    {
+        await using var saidRouter = await TestRouter.StartAsync();
+        await using var unsetRouter = await TestRouter.StartAsync();
+
+        var said = await SyncDeclaringAsync(saidRouter, "connectors:\n  - name: github\n    connection: user\n    required: true\n");
+        var unset = await SyncDeclaringAsync(unsetRouter, "connectors:\n  - name: github\n    required: true\n");
+
+        var binding = Assert.Single(said["connectors"]!.AsArray())!.AsObject();
+        Assert.Equal("session", binding["connection"].Text("type"));
+        Assert.Null(binding["connection"]!["connection_id"]);
+        Assert.Empty(saidRouter.To("GET", "/v1/agents/connections"));
+        said.AsObject().Remove("hash");
+        unset.AsObject().Remove("hash");
+        Assert.True(JsonNode.DeepEquals(said, unset), $"connection: user sent {said.ToJsonString()}, no connection sent {unset.ToJsonString()}");
+    }
+
     [Fact]
     public async Task AConnectorObjectNamesItsConnectorOrDefaultsItToItsName()
     {

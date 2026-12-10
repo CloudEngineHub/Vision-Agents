@@ -147,6 +147,16 @@ async def sync_agent(
     if folder.simulations is not None:
         body.simulations = [_simulation(item) for item in folder.simulations]
     await _declare_settings(body, folder.settings, client)
+    for entry in folder.settings.connectors or []:
+        if not entry.connection:
+            logger.warning(
+                "agent %s: connector %s has no connection set, so each user signs in "
+                "with their own account (a user connection): add connection: user to "
+                "say so, or name an app connection (a channel connector such as "
+                "WhatsApp needs an app connection)",
+                folder.name,
+                entry.name,
+            )
 
     result = _answer(await sync_agent_request.asyncio(client=client, body=body))
     await asyncio.to_thread(write_stamp, folder.path, AGENT_STAMP, fingerprint)
@@ -434,16 +444,21 @@ async def _declare_settings(
         body.tags = tags
 
 
+_USER_CONNECTION = "user"
+"""What `connection` says for a user connection, where each user signs in with their own
+account."""
+
+
 async def _connector_binding(
     client: AuthenticatedClient, entry: ConnectorSettings
 ) -> AgentConnectorBinding:
     """One agent.yaml connector as the binding the sync request sends.
 
-    A name alone, or an object that names no connection, is a session binding. `connection`
-    is the app's connection: its id, or the label of exactly one of that connector's, read
-    across every page of the list.
+    A name alone, an object that names no connection, or `connection: user` is a session
+    binding, a user connection. Any other `connection` is the app's connection: its id, or
+    the label of exactly one of that connector's, read across every page of the list.
     """
-    if entry.connection:
+    if entry.connection and entry.connection != _USER_CONNECTION:
         selection = AgentConnectorSelection(
             type_=AgentConnectorSelectionType.FIXED,
             connection_id=await _fixed_connection_id(client, entry),

@@ -877,7 +877,7 @@ func TestAnEmptyConnectionIsRefused(t *testing.T) {
 	write(t, root, "agent.yaml", "name: concierge\nconnectors:\n  - name: github\n    connection: \"\"\n")
 
 	_, err := Load(root)
-	if err == nil || !strings.Contains(err.Error(), `connector "github"`) || !strings.Contains(err.Error(), "connection must be a connection id or label") {
+	if err == nil || !strings.Contains(err.Error(), `connector "github"`) || !strings.Contains(err.Error(), "connection must be user, or an app connection's id or label") {
 		t.Fatalf("an empty connection loaded: %v", err)
 	}
 }
@@ -897,6 +897,19 @@ func TestTemplatesWithoutAConnectionAreRefused(t *testing.T) {
 	write(t, root, "agent.yaml", "name: concierge\nconnectors:\n  - name: whatsapp\n    templates: []\n")
 	if _, err := Load(root); err != nil {
 		t.Fatalf("an empty templates list was refused: %v", err)
+	}
+}
+
+// connection: user is a user connection, which has no line of its own to send a template
+// through, so templates are refused on it as on an entry with no connection.
+func TestTemplatesOnAUserConnectionAreRefused(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "concierge")
+	write(t, root, "agent.yaml", "name: concierge\nconnectors:\n  - name: whatsapp\n    connection: user\n    templates:\n"+
+		"      - {name: appointment_reminder, language: en_US}\n")
+
+	_, err := Load(root)
+	if err == nil || !strings.Contains(err.Error(), `line 5: connector "whatsapp": templates need the WhatsApp line's connection`) {
+		t.Fatalf("templates on a user connection loaded: %v", err)
 	}
 }
 

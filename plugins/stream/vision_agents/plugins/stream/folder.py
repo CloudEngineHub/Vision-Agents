@@ -158,8 +158,9 @@ class ConnectorSettings:
     tools: list[str] | None = None
     """Names or patterns to offer, as written. None offers every tool."""
     connection: str = ""
-    """An app connection's id, or the label of exactly one of them. Empty is a session
-    binding, filled when a session opens."""
+    """`user` for a user connection, where each user signs in with their own account, or an
+    app connection's id, or the label of exactly one of them. Empty is a user connection too,
+    sent as `user` is. An app connection labelled `user` is named by its id."""
     required: bool | None = None
     """Whether a session needs this connector. None when the file says nothing about it."""
     sandbox: bool = False
@@ -671,7 +672,8 @@ def _connectors(path: Path, value: object) -> list[ConnectorSettings] | None:
             raw_connection = item.get("connection")
             if not isinstance(raw_connection, str) or raw_connection == "":
                 raise ValueError(
-                    f'connector "{name}": connection must be a connection id or label'
+                    f'connector "{name}": connection must be user, or an app '
+                    "connection's id or label"
                 )
             connection = raw_connection
         required: bool | None = None

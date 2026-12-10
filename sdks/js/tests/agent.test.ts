@@ -665,6 +665,18 @@ describe("Agent", () => {
         return router.requestsTo("POST", "/v1/agents/sync").at(-1)?.body as Record<string, unknown>;
       }
 
+      it("sends connection: user as the session binding an entry with no connection sends, and lists no connections", async () => {
+        const said = await syncedFrom("name: jean\nconnectors:\n  - name: github\n    connection: user\n    required: true\n");
+        const unset = await syncedFrom("name: jean\nconnectors:\n  - name: github\n    required: true\n");
+
+        assert.deepEqual(said["connectors"], [
+          { name: "github", connector_id: "github", tools: [], tool_patterns: ["*"], required: true, connection: { type: "session" } },
+        ]);
+        // Only the hash tells them apart: it is taken over agent.yaml as written.
+        assert.deepEqual({ ...said, hash: undefined }, { ...unset, hash: undefined });
+        assert.equal(router.requestsTo("GET", "/v1/agents/connections").length, 0);
+      });
+
       it("sends agent.yaml's image as written, an empty one that turns drawing off included", async () => {
         const drawing = await syncedFrom("name: jean\nmode: text\nimage: image-fast\n");
         const off = await syncedFrom('name: jean\nmode: text\nimage: ""\n');

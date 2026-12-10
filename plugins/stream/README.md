@@ -200,7 +200,10 @@ model with no instance in the region, naming each, and one whose knowledge base 
 in another region, since a knowledge base is never moved.
 A connector entry is its id alone, or a mapping with `name` and any of `connector`, `tools`,
 `connection`, `required`, `sandbox: true` (code in the sandbox may call the connector's API)
-and `require_approval` (tools whose every call waits for the user to allow it).
+and `require_approval` (tools whose every call waits for the user to allow it). `connection` is
+`user` for a user connection, where each user signs in with their own account, or an app
+connection's id or its only label; with no `connection`, it is a user connection too. An app
+connection labelled `user` is named by its id.
 
 A page in `knowledge/urls.yaml` written as a mapping may say `refresh_hours: 24` to be read
 again on a schedule. `simulations/*.yaml` each list simulations (`name`, `scenario`,

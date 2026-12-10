@@ -853,6 +853,9 @@ public sealed class Agent : IAsyncDisposable
         request.FloorControl = declared.FloorControl;
     }
 
+    /// <summary>What <c>connection</c> says for a user connection, where each user signs in with their own account.</summary>
+    private const string UserConnection = "user";
+
     /// <summary>
     /// The connectors agent.yaml names, in the shape the sync takes. Null when it says nothing,
     /// so the stored bindings stay; empty when it lists none, which removes them.
@@ -875,7 +878,8 @@ public sealed class Agent : IAsyncDisposable
                 Required = entry.Required,
                 Connection = new AgentConnectorSelection { Type = "session" },
             };
-            if (entry.Connection is { } token)
+            // No connection, or connection: user, is a user connection: a session binding.
+            if (entry.Connection is { } token && token != UserConnection)
             {
                 binding.Connection = new AgentConnectorSelection
                 {

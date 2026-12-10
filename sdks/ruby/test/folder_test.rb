@@ -266,9 +266,9 @@ class TestFolder < Minitest::Test
         'connector "linear": tools: [] grants nothing; leave tools out for every tool',
       "connectors:\n  - name: linear\n    tools: list_issues\n" => 'connector "linear": tools should be a list',
       "connectors:\n  - name: linear\n    connection: {id: conn_a}\n" =>
-        'connector "linear": connection must be a connection id or label',
+        "connector \"linear\": connection must be user, or an app connection's id or label",
       "connectors:\n  - name: linear\n    connection: ''\n" =>
-        'connector "linear": connection must be a connection id or label',
+        "connector \"linear\": connection must be user, or an app connection's id or label",
       "connectors:\n  - name: linear\n    required: sometimes\n" =>
         'connector "linear": required should be true or false',
       "connectors:\n  - name: linear\n    toools: [x]\n" => "a connector has no toools"

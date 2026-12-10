@@ -740,6 +740,10 @@ pub fn user_id_of(name: &str) -> String {
     }
 }
 
+/// What `connection` says for a user connection, where each user signs in with their own
+/// account.
+const USER_CONNECTION: &str = "user";
+
 /// The connectors agent.yaml names, in the shape the sync takes.
 async fn connector_bindings(
     client: &Client,
@@ -752,8 +756,9 @@ async fn connector_bindings(
         } else {
             entry.connector.clone()
         };
-        let connection = match &entry.connection {
-            None => types::AgentConnectorSelection {
+        // No connection, or `connection: user`, is a user connection: a session binding.
+        let connection = match entry.connection.as_deref() {
+            None | Some(USER_CONNECTION) => types::AgentConnectorSelection {
                 connection_id: None,
                 type_: types::AgentConnectorSelectionType::Session,
             },

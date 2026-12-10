@@ -260,8 +260,8 @@ final class FolderTest extends TestCase
         yield 'empty name' => ["connectors:\n  - name: ''\n", 'a connector needs a name'];
         yield 'mapping without a name' => ["connectors:\n  - connector: linear\n", 'a connector needs a name'];
         yield 'empty tools' => ["connectors:\n  - name: linear\n    tools: []\n", 'connector "linear": tools: [] grants nothing; leave tools out for every tool'];
-        yield 'connection as a map' => ["connectors:\n  - name: linear\n    connection:\n      id: conn_a\n", 'connector "linear": connection must be a connection id or label'];
-        yield 'empty connection' => ["connectors:\n  - name: linear\n    connection: ''\n", 'connector "linear": connection must be a connection id or label'];
+        yield 'connection as a map' => ["connectors:\n  - name: linear\n    connection:\n      id: conn_a\n", 'connector "linear": connection must be user, or an app connection\'s id or label'];
+        yield 'empty connection' => ["connectors:\n  - name: linear\n    connection: ''\n", 'connector "linear": connection must be user, or an app connection\'s id or label'];
         yield 'unknown key' => ["connectors:\n  - name: linear\n    tool: [search]\n", '"connectors.tool" is not something agent.yaml declares'];
         yield 'not a list' => ["connectors: linear\n", 'connectors must be a list'];
     }

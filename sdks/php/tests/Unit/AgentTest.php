@@ -526,7 +526,7 @@ final class AgentTest extends TestCase
         yield 'connectors: {}' => ['{}', 'connectors must be a list'];
         yield 'connectors: {a: b}' => ['{a: b}', 'connectors must be a list'];
         yield 'tools: {}' => ["\n  - name: linear\n    tools: {}", 'connector "linear": tools is a list'];
-        yield 'connection: {}' => ["\n  - name: linear\n    connection: {}", 'connector "linear": connection must be a connection id or label'];
+        yield 'connection: {}' => ["\n  - name: linear\n    connection: {}", 'connector "linear": connection must be user, or an app connection\'s id or label'];
     }
 
     #[DataProvider('mappingsWhereGoWantsAList')]
@@ -555,6 +555,30 @@ final class AgentTest extends TestCase
             [['connection' => ['type' => 'session'], 'connector_id' => 'linear', 'name' => 'linear', 'tool_patterns' => ['*'], 'tools' => []]],
             $this->sentConnectors(),
         );
+    }
+
+    /**
+     * `connection: user` is a user connection, sent as an entry with no connection is. Only the
+     * hash tells the two bodies apart: it is taken over agent.yaml as written.
+     */
+    public function testSyncSendsConnectionUserAsTheBindingNoConnectionSends(): void
+    {
+        $this->folder();
+
+        $this->syncConnectors("\n  - name: github\n    connection: user\n    required: true");
+        $this->syncConnectors("\n  - name: github\n    required: true");
+
+        [$said, $unset] = array_map(
+            static fn ($request): array => $request->json(),
+            $this->router->to('POST', '/v1/agents/sync'),
+        );
+        self::assertEquals(
+            [['connection' => ['type' => 'session'], 'connector_id' => 'github', 'name' => 'github', 'required' => true, 'tool_patterns' => ['*'], 'tools' => []]],
+            $said['connectors'],
+        );
+        unset($said['hash'], $unset['hash']);
+        self::assertEquals($unset, $said);
+        self::assertSame([], $this->router->to('GET', '/v1/agents/connections'));
     }
 
     public function testSyncSendsAnObjectEntryWithItsConnectorToolsAndRequired(): void

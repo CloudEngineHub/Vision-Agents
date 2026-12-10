@@ -105,7 +105,8 @@ tests/Unit tests/Live tests/Support tests/server/router.php
   syncing. Unknown `agent.yaml` keys are refused.
 - **`connectors:` is read like Go's** (`Folder/Connector.php`): a string is a session binding,
   an object `{name, connector, tools, connection, required}`; absent sends nothing, `[]` clears.
-  A fixed `connection` is resolved through `GET /v1/agents/connections` (every page) at sync
+  `connection: user`, or no `connection`, is a session binding (a user connection). Any other
+  `connection` is fixed, resolved through `GET /v1/agents/connections` (every page) at sync
   time. A non-empty `plugins` is refused (`Declaration::refuseReplaced`); an empty one loads.
 - **Rewind takes a response `id`**, never a `turn_id`, and answers 204. Fork takes
   `responseId` in `ForkSessionRequest`. A persisted conversation refuses rewind with 400.

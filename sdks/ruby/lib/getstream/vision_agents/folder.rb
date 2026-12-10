@@ -443,7 +443,8 @@ module GetStream
         return nil if value.nil?
 
         if value.is_a?(Hash) || value.is_a?(Array) || value.to_s.empty?
-          raise ConfigurationError, "#{file}: connector #{name.inspect}: connection must be a connection id or label"
+          raise ConfigurationError,
+                "#{file}: connector #{name.inspect}: connection must be user, or an app connection's id or label"
         end
 
         value.to_s

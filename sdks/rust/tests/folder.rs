@@ -853,11 +853,11 @@ fn a_connector_that_names_nothing_grants_nothing_or_connects_nowhere_is_refused(
         ),
         (
             "connectors:\n  - name: github\n    connection: ''\n",
-            "connector \"github\": connection must be a connection id or label",
+            "connector \"github\": connection must be user, or an app connection's id or label",
         ),
         (
             "connectors:\n  - name: github\n    connection:\n      id: c1\n",
-            "connector \"github\": connection must be a connection id or label",
+            "connector \"github\": connection must be user, or an app connection's id or label",
         ),
         ("connectors: github\n", "connectors must be a list"),
         ("connectors: {}\n", "connectors must be a list"),

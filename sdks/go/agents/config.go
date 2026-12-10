@@ -152,6 +152,14 @@ func (a *Agent) syncFolder(ctx context.Context, client *acceleration.ClientWithR
 		return nil, err
 	}
 	body.Connectors = bindings
+	for _, entry := range folder.Settings.Connectors {
+		if entry.Connection == nil {
+			a.logger.Warn("agent.yaml connector has no connection set, so each user signs in with their own account "+
+				"(a user connection): add connection: user to say so, or name an app connection (a channel connector such as "+
+				"WhatsApp needs an app connection)",
+				"agent", a.options.Name, "connector", entry.Name)
+		}
+	}
 	for _, connection := range missing {
 		a.logger.Warn("agent.yaml connector left out: the app has no such connection",
 			"agent", a.options.Name, "connector", connection.name, "connection", connection.token)
@@ -528,7 +536,7 @@ func connectorBinding(ctx context.Context, client *acceleration.ClientWithRespon
 		}
 		binding.Templates = &templates
 	}
-	if entry.Connection == nil {
+	if entry.userConnection() {
 		return binding, nil
 	}
 	id, err := fixedConnection(ctx, client, entry.Name, connectorID, *entry.Connection)

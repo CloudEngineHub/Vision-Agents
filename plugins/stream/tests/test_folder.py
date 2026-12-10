@@ -641,7 +641,7 @@ class TestFolder:
 
         with pytest.raises(
             ValueError,
-            match='connector "github": connection must be a connection id or label',
+            match='connector "github": connection must be user, or an app connection\'s id or label',
         ):
             load(root)
 

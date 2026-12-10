@@ -250,7 +250,7 @@ describe("loadFolder", () => {
       ["connectors:\n  - ~\n", /a connector needs a name/],
       ["connectors:\n  - # linear\n", /a connector needs a name/],
       ["connectors:\n  - connector: linear\n", /a connector needs a name/],
-      ['connectors:\n  - name: github\n    connection: ""\n', /connector "github": connection must be a connection id or label/],
+      ['connectors:\n  - name: github\n    connection: ""\n', /connector "github": connection must be user, or an app connection's id or label/],
       ["connectors:\n  - name: github\n    tools: []\n", /connector "github": tools: \[\] grants nothing/],
       ["connectors:\n  - name: github\n    plugin: github\n", /"plugin" is not something a connector says/],
       ["connectors:\n  - name: github\n    required: yes please\n", /required must be true or false/],

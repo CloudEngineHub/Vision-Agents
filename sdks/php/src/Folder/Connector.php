@@ -20,10 +20,15 @@ final readonly class Connector
 {
     private const array KEYS = ['name', 'connector', 'tools', 'connection', 'required'];
 
+    /** What `connection` says for a user connection, where each user signs in with their own account. */
+    private const string USER_CONNECTION = 'user';
+
     /**
      * @param string $connector the connector id; empty means the name
      * @param ?list<string> $tools names or path.Match patterns; null is every tool
-     * @param ?string $connection an app connection's id or label; null is chosen per session
+     * @param ?string $connection `user` for a user connection, where each user signs in with
+     *     their own account, or an app connection's id or label; null is a user connection too,
+     *     sent as `user` is. An app connection labelled `user` is named by its id.
      */
     public function __construct(
         public string $name,
@@ -80,7 +85,7 @@ final readonly class Connector
         $connection = null;
         if ($values['connection'] !== null) {
             if (!is_scalar($values['connection']) || self::text('connectors.connection', $values['connection']) === '') {
-                throw new ConfigurationException("connector \"{$name}\": connection must be a connection id or label");
+                throw new ConfigurationException("connector \"{$name}\": connection must be user, or an app connection's id or label");
             }
             $connection = self::text('connectors.connection', $values['connection']);
         }
@@ -100,7 +105,8 @@ final readonly class Connector
     {
         $connectorId = $this->connector === '' ? $this->name : $this->connector;
         $selection = new AgentConnectorSelection(AgentConnectorSelectionType::Session);
-        if ($this->connection !== null) {
+        // No connection, or `connection: user`, is a user connection: a session binding.
+        if ($this->connection !== null && $this->connection !== self::USER_CONNECTION) {
             $selection = new AgentConnectorSelection(
                 AgentConnectorSelectionType::Fixed,
                 $this->fixedConnection($client, $connectorId, $this->connection),

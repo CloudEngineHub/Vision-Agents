@@ -1026,6 +1026,39 @@ async fn a_connector_named_alone_is_a_session_binding_to_every_tool() {
     );
 }
 
+/// `connection: user` is a user connection, sent as an entry with no connection is. Only the
+/// hash tells the two bodies apart: it is taken over agent.yaml as written.
+#[tokio::test]
+async fn connection_user_sends_the_binding_no_connection_sends() {
+    let said_server = Server::start().await;
+    let unset_server = Server::start().await;
+
+    let mut said = synced_connectors(
+        &said_server,
+        "name: jean\nconnectors:\n  - name: github\n    connection: user\n    required: true\n",
+    )
+    .await
+    .unwrap();
+    let mut unset = synced_connectors(
+        &unset_server,
+        "name: jean\nconnectors:\n  - name: github\n    required: true\n",
+    )
+    .await
+    .unwrap();
+
+    let mut github = binding("github", "github", json!(["*"]), json!({"type": "session"}));
+    github["required"] = json!(true);
+    assert_eq!(said["connectors"], json!([github]));
+    said.as_object_mut().unwrap().remove("hash");
+    unset.as_object_mut().unwrap().remove("hash");
+    assert_eq!(said, unset);
+    assert!(
+        said_server
+            .requests(Method::GET, "/v1/agents/connections")
+            .is_empty()
+    );
+}
+
 #[tokio::test]
 async fn a_connector_mapping_defaults_its_connector_to_its_name_and_sends_tools_as_written() {
     let server = Server::start().await;

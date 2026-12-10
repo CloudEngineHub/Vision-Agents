@@ -116,8 +116,10 @@ pub struct ConnectorSettings {
     /// Names or path.Match patterns, sent as `tool_patterns`. `None`, whether the key was left
     /// out or null, means every tool. An empty list is refused: it would grant nothing.
     pub tools: Option<Vec<String>>,
-    /// An id or a label of one of the app's connections to the connector. `None` is a session
-    /// binding; set, it is fixed to the connection it names.
+    /// `user` for a user connection, where each user signs in with their own account, or the id
+    /// or label of one of the app's connections to the connector, an app connection fixed to
+    /// the one it names. `None` is a user connection too, sent as `user` is. An app connection
+    /// labelled `user` is named by its id.
     pub connection: Option<String>,
     /// Whether a session needs this connector. `None` leaves it optional.
     pub required: Option<bool>,
@@ -606,7 +608,7 @@ fn connector(item: &Yaml) -> std::result::Result<ConnectorSettings, String> {
     }
     if connector.connection.as_ref().is_some_and(String::is_empty) {
         return Err(format!(
-            "connector {:?}: connection must be a connection id or label",
+            "connector {:?}: connection must be user, or an app connection's id or label",
             connector.name
         ));
     }

@@ -335,7 +335,7 @@ public sealed class FolderTests : IDisposable
     [InlineData("connectors:\n  - \"\"\n", "a connector needs a name")]
     [InlineData("connectors:\n  - connector: linear\n", "a connector needs a name")]
     [InlineData("connectors:\n  - name: github\n    tools: []\n", "connector \"github\": tools: [] grants nothing; leave tools out for every tool")]
-    [InlineData("connectors:\n  - name: github\n    connection: \"\"\n", "connector \"github\": connection must be a connection id or label")]
+    [InlineData("connectors:\n  - name: github\n    connection: \"\"\n", "connector \"github\": connection must be user, or an app connection's id or label")]
     public void AConnectorEntryThatCannotBeUsedIsRefusedWithItsReason(string declaration, string reason)
     {
         Write("agent.yaml", "name: jean\n" + declaration);

@@ -679,6 +679,18 @@ class TestAgent < LocalRouterTest
     assert_empty @router.seen(:get, "/v1/agents/connections")
   end
 
+  # connection: user is a user connection, sent as an entry with no connection is. Only the hash
+  # tells the two bodies apart: it is taken over agent.yaml as written.
+  def test_sync_sends_connection_user_as_the_binding_no_connection_sends
+    said = sync_declaring("connectors:\n  - name: github\n    connection: user\n    required: true\n")
+    unset = sync_declaring("connectors:\n  - name: github\n    required: true\n")
+
+    assert_equal [{ "name" => "github", "connector_id" => "github", "tools" => [], "tool_patterns" => ["*"],
+                    "required" => true, "connection" => { "type" => "session" } }], said["connectors"]
+    assert_equal unset.except("hash"), said.except("hash")
+    assert_empty @router.seen(:get, "/v1/agents/connections")
+  end
+
   def test_sync_sends_a_connector_mapping_with_the_connector_its_tools_and_whether_it_is_required
     request = sync_declaring(<<~YAML)
       connectors:

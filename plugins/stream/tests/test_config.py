@@ -1034,6 +1034,47 @@ class TestSyncAgent:
             "name": "support",
         }
 
+    async def test_connection_user_sends_the_binding_no_connection_sends(
+        self, router: Router, bare_dir, caplog
+    ):
+        # Only the hash tells the two bodies apart: it is taken over agent.yaml as written.
+        bodies = []
+        logs = []
+        for declared in ("    connection: user\n", ""):
+            caplog.clear()
+            (bare_dir / "agent.yaml").write_text(
+                "name: support\nconnectors:\n  - name: github\n"
+                + declared
+                + "    required: true\n"
+            )
+            with caplog.at_level("WARNING"):
+                await stream.sync_agent(
+                    "support", path=str(bare_dir), url=router.url, customer_id="acme"
+                )
+            bodies.append({**router.bodies[-1], "hash": None})
+            logs.append(caplog.text)
+
+        said, unset = bodies
+        assert said == unset
+        assert said["connectors"] == [
+            {
+                "connection": {"type": "session"},
+                "connector_id": "github",
+                "name": "github",
+                "required": True,
+                "tool_patterns": ["*"],
+                "tools": [],
+            }
+        ]
+        assert router.connection_queries == []
+        assert "no connection set" not in logs[0]
+        assert (
+            "agent support: connector github has no connection set, so each user signs "
+            "in with their own account (a user connection): add connection: user to say "
+            "so, or name an app connection (a channel connector such as WhatsApp needs "
+            "an app connection)" in logs[1]
+        )
+
     async def test_a_connector_named_by_its_id_is_a_session_binding_offering_every_tool(
         self, router: Router, support_dir
     ):

@@ -393,12 +393,19 @@ module GetStream
         }
       end
 
+      # What connection says for a user connection, where each user signs in with their own account.
+      USER_CONNECTION = "user"
+
       # A connector agent.yaml names, as the sync takes it. Left out of agent.yaml, nothing is
-      # sent and the stored bindings stay; an empty list removes them.
+      # sent and the stored bindings stay; an empty list removes them. No connection, or
+      # connection: user, is a session binding, a user connection; any other connection is an
+      # app connection's id or label.
       def connector_binding(entry)
         connector = entry["connector"].empty? ? entry["name"] : entry["connector"]
         connection = { type: "session" }
-        connection = { type: "fixed", connection_id: fixed_connection(entry, connector) } if entry["connection"]
+        if entry["connection"] && entry["connection"] != USER_CONNECTION
+          connection = { type: "fixed", connection_id: fixed_connection(entry, connector) }
+        end
         { name: entry["name"], connector_id: connector, tools: [], tool_patterns: entry["tools"] || ["*"],
           required: entry["required"], connection: connection }.compact
       end

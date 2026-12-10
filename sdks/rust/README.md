@@ -293,7 +293,9 @@ that controls the agent's floor and how long a caller may wait once they stop
 (`{model: stream/chorus-asr, max_wait_ms: 800}`, with `max_wait_ms` optional; `{}` for the default
 flow controller, sent as written; left out, the stored choice stays). A
 connector is its alias (`- github`) or `{name, connector, tools, connection, required}`; `connection`
-is an app connection's id or its only label. Leaving `connectors` out keeps the stored bindings, and
+is `user` for a user connection, where each user signs in with their own account, or an app
+connection's id or its only label. With no `connection`, it is a user connection too. An app
+connection labelled `user` is named by its id. Leaving `connectors` out keeps the stored bindings, and
 `connectors: []` removes them. With a `simulations/` directory the config's
 simulations become exactly what it declares, and an empty one deletes them; without one they
 are left alone. `Agent::new("jean")` finds `agents/jean` or `examples/*/jean` from the

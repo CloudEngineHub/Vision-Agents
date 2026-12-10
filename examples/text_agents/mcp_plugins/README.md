@@ -17,8 +17,10 @@ The directory is the agent, and nothing in `mcp_plugins.py` sets up a connector.
 connects each kind in a different way. Sentry, GitHub, HubSpot and Salesforce are the
 company's accounts: each is an object with `connection: company`, fixed to the app's
 connection of that label. Create that connection on the dashboard and label it exactly
-`company`. A name alone is a session binding: each person connects their own, in the chat,
-the first time the agent needs it, and it offers every tool.
+`company`. A name alone is a session binding, a user connection: each person connects their
+own, in the chat, the first time the agent needs it, and it offers every tool. The SDK releases
+that include #3319, and a CLI release that includes GetStream/cli#189, also read `connection: user` as a user connection;
+this file leaves the key out so that older releases, which read `user` as a label, sync it too.
 
 ```yaml
 connectors:

@@ -2119,6 +2119,90 @@ func TestSyncOfAnEmptyConnectorListClearsThem(t *testing.T) {
 	}
 }
 
+// connection: user is a user connection: the sync sends the session binding an entry with no
+// connection key sends, lists no connection for it, and its hash is the directory's own. Only
+// the hash tells the two bodies apart, since it is taken over agent.yaml as written.
+func TestSyncSendsConnectionUserAsTheBindingNoConnectionSends(t *testing.T) {
+	sync := func(declaration string) (map[string]any, string, string) {
+		t.Helper()
+		root := filepath.Join(t.TempDir(), "concierge")
+		write(t, root, "agent.yaml", declaration)
+		router := newBackend(t)
+		var logged bytes.Buffer
+		agent := agentOn(t, router, Options{Dir: root, Logger: slog.New(slog.NewTextHandler(&logged, nil))})
+		if _, err := agent.Sync(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		folder, err := Load(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		router.mu.Lock()
+		defer router.mu.Unlock()
+		if len(router.connectionQueries) != 0 {
+			t.Errorf("connections were listed: %v", router.connectionQueries)
+		}
+		if len(router.syncRaw) != 1 {
+			t.Fatalf("%d syncs were sent", len(router.syncRaw))
+		}
+		var sent map[string]any
+		if err := json.Unmarshal(router.syncRaw[0], &sent); err != nil {
+			t.Fatal(err)
+		}
+		if sent["hash"] != folder.Hash() {
+			t.Errorf("hash = %v, want the directory's %s", sent["hash"], folder.Hash())
+		}
+		delete(sent, "hash")
+		return sent, string(router.syncRaw[0]), logged.String()
+	}
+
+	said, raw, saidLog := sync("name: concierge\nconnectors:\n  - name: github\n    connection: user\n    required: true\n")
+	unset, _, unsetLog := sync("name: concierge\nconnectors:\n  - name: github\n    required: true\n")
+
+	if !reflect.DeepEqual(said, unset) {
+		t.Errorf("connection: user sent %v, no connection sent %v", said, unset)
+	}
+	if !strings.Contains(raw, `"connectors":[{"connection":{"type":"session"},"connector_id":"github","name":"github","required":true,"tool_patterns":["*"],"tools":[]}]`) {
+		t.Errorf("body = %s", raw)
+	}
+	if strings.Contains(saidLog, "no connection set") {
+		t.Errorf("warned of connection: user: %q", saidLog)
+	}
+	if !strings.Contains(unsetLog, `level=WARN msg="agent.yaml connector has no connection set, so each user signs in with their own account (a user connection): add connection: user to say so, or name an app connection (a channel connector such as WhatsApp needs an app connection)" agent=concierge connector=github`) {
+		t.Errorf("no warning for the entry with no connection in %q", unsetLog)
+	}
+}
+
+// Only user, as written, is a user connection: User and users stay app connection labels.
+func TestSyncResolvesALabelThatIsNotExactlyUser(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "concierge")
+	write(t, root, "agent.yaml", "name: concierge\nconnectors:\n  - name: github\n    connection: User\n  - name: issues\n    connector: linear\n    connection: users\n")
+	router := newBackend(t)
+	router.answerConnections(func(r *http.Request) acceleration.ConnectionPage {
+		if r.URL.Query().Get("connector_id") == "linear" {
+			return connectionPage("", listedConnection("conn-2", "users"))
+		}
+		return connectionPage("", listedConnection("conn-1", "User"))
+	})
+
+	if _, err := agentOn(t, router, Options{Dir: root}).Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	router.mu.Lock()
+	defer router.mu.Unlock()
+	sent := router.syncs[0].Connectors
+	if sent == nil || len(*sent) != 2 {
+		t.Fatalf("connectors went as %+v", sent)
+	}
+	for i, want := range []string{"conn-1", "conn-2"} {
+		got := (*sent)[i]
+		if got.Connection.Type != acceleration.AgentConnectorSelectionTypeFixed || got.Connection.ConnectionId == nil || *got.Connection.ConnectionId != want {
+			t.Errorf("%s went as %+v, want fixed to %s", got.Name, got.Connection, want)
+		}
+	}
+}
+
 func TestSyncResolvesAConnectionIdBeforeItsLabel(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "concierge")
 	write(t, root, "agent.yaml", "name: concierge\nconnectors:\n  - name: issues\n    connector: linear\n    connection: acct\n")

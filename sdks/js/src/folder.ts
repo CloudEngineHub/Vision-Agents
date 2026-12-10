@@ -821,6 +821,8 @@ const CONNECTOR_KEYS = new Set([
  *     tools: [list_*, get_issue]
  *     connection: work
  *     required: true
+ *   - name: notion
+ *     connection: user
  *   - name: code
  *     connector: github
  *     sandbox: true
@@ -1745,7 +1747,7 @@ function connectorOf(
   if (connection !== undefined) {
     if (!connection) {
       throw new ConfigurationError(
-        `${where}: connector ${JSON.stringify(name)}: connection must be a connection id or label`,
+        `${where}: connector ${JSON.stringify(name)}: connection must be user, or an app connection's id or label`,
       );
     }
     declared.connection = connection;

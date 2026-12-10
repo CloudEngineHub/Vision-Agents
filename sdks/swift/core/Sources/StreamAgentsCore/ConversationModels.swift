@@ -256,6 +256,10 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
     /// app set it: the tool's `AgentTool.timeout` or the session's `SessionOptions.toolTimeout`.
     /// Nil when this device does not know it.
     public var timeout: TimeInterval?
+    /// Whether the person answers the call's question out loud: on a call the router says the
+    /// question of a tool declared with an `approval` and runs the call only once they say yes,
+    /// so no card or button answers it. `VoiceState` sets it.
+    public var isAskedAloud = false
 
     public init(
         id: String, name: String, title: String? = nil, status: ToolCallStatus = .running, detail: String? = nil,

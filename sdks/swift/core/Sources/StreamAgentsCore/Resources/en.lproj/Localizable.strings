@@ -56,3 +56,4 @@
 "voice.state.listening" = "Listening";
 "voice.state.thinking" = "Thinking";
 "voice.state.speaking" = "Speaking";
+"voice.tool_call.asked_aloud" = "Say yes or no";

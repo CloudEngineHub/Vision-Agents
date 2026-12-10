@@ -28,6 +28,7 @@ public final class VoiceState: ObservableObject {
     @Published public private(set) var pendingApproval: ToolApproval?
     /// The tool calls of the agent's answer on the call, as the chat shows them: all of them until
     /// the agent starts to talk, then only those still running, and none once the answer is done.
+    /// A call whose question the router said out loud, waiting for a spoken yes, is `isAskedAloud`.
     @Published public private(set) var toolCalls: [ToolCall] = []
     /// What went wrong, for a person to read, or nil. A failure of the agent's speech
     /// recognition, model or voice shows here while the call stays up.
@@ -294,7 +295,7 @@ public final class VoiceState: ObservableObject {
             .store(in: &following)
         voice.session.$conversation
             .sink { [weak self] conversation in
-                MainActor.assumeIsolated { self?.calling(conversation, excluding: earlier) }
+                MainActor.assumeIsolated { self?.calling(conversation, excluding: earlier, on: voice.session) }
             }
             .store(in: &following)
         voice.session.on(.error) { [weak self] event in
@@ -319,8 +320,14 @@ public final class VoiceState: ObservableObject {
         }
     }
 
-    private func calling(_ conversation: Conversation, excluding earlier: Set<String>) {
-        let calls = ToolCall.latestAnswer(in: conversation, excluding: earlier, startedAt: &toolCallStarts)
+    private func calling(_ conversation: Conversation, excluding earlier: Set<String>, on session: AgentSession) {
+        var calls = ToolCall.latestAnswer(in: conversation, excluding: earlier, startedAt: &toolCallStarts)
+        // On a call the router says the question of a tool of this session that asks first, and
+        // listens for the yes. Another call waiting for approval, such as a connector's, is not
+        // asked out loud.
+        for index in calls.indices where calls[index].status == .awaitingApproval {
+            calls[index].isAskedAloud = session.tools[calls[index].name]?.approval != nil
+        }
         if toolCalls != calls {
             toolCalls = calls
         }

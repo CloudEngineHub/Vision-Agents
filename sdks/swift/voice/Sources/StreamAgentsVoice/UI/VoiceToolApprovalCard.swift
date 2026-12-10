@@ -59,7 +59,7 @@ public struct VoiceToolApprovalCard: View {
         .padding(layout.spacingSm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(colors.toolApprovalBackground), in: RoundedRectangle(cornerRadius: layout.radiusLg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: layout.radiusLg, style: .continuous).strokeBorder(Color(colors.toolApprovalBorder)))
+        .modifier(VoiceCardElevation())
         .accessibilityElement(children: .contain)
     }
 

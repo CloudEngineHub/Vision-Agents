@@ -37,6 +37,10 @@ enum L10n {
             localized("tool_call.status.awaiting_approval", comment: "A tool call waiting for a person to allow or decline it.")
         }
 
+        static var askedAloud: String {
+            localized("voice.tool_call.asked_aloud", comment: "A tool call whose question the agent asked out loud on a call, waiting for the person to answer it by voice.")
+        }
+
         static var awaitingAuthorization: String {
             localized("tool_call.status.awaiting_authorization", comment: "A tool call waiting for a person to sign in at a provider it needs.")
         }

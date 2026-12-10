@@ -55,7 +55,7 @@ public final class AgentSession: ObservableObject {
     package let backend: Backend
     private let socket: SessionSocket
     /// The tools whose calls are answered here, by name.
-    private(set) var tools: [String: AgentTool]
+    package private(set) var tools: [String: AgentTool]
     /// How long the router waits for a call of one of `tools` that names no timeout of its own:
     /// the `SessionOptions.toolTimeout` this device opened the session with, or nil.
     private let toolTimeout: TimeInterval?

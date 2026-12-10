@@ -223,6 +223,55 @@ import Testing
         await session.close()
     }
 
+    /// On a call the router says the question of a tool this device declared with an approval,
+    /// and only a spoken yes runs the call, so its row says to answer out loud until then. A
+    /// connector's call waiting for approval is not asked out loud, and says nothing of the kind.
+    @Test func aToolsQuestionOnTheCallIsAnsweredOutLoud() async throws {
+        let server = try ScriptedServer()
+        defer { server.listener.cancel() }
+        let url = try #require(try await server.addresses.first(where: { @Sendable _ in true }))
+        let backend = Backend(url: url, customerID: "test")
+        backend.setUser(User(id: "john"), token: "unread")
+        let weather = AgentTool(
+            name: "get_local_weather", description: "The weather where the phone is",
+            displayTitle: "Checking the weather where you are",
+            approval: .init(title: "Share your location for the weather?")
+        ) { _ in "Sunny" }
+        let session = AgentSession(
+            backend: backend,
+            session: Session(
+                .init(
+                    agentId: "test", callId: "test", callType: "agent", createdAt: Date(), id: "test",
+                    modality: .text, state: .live, text: true, userId: "john")),
+            tools: [weather])
+        await session.start()
+        let state = VoiceState(createVoiceSession: { VoiceSession(session, holding: .watching) })
+        state.start()
+        #expect(await until { state.phase == .failed })
+
+        func call(_ id: String, _ tool: String, _ type: String, _ status: String, asking question: String) -> String {
+            #"{"type":"tool_call.\#(type)","tool_call_id":"\#(id)","tool":"\#(tool)","turn_id":"t1","status":"\#(status)","progress":"\#(question)","started_at":"2026-11-18T12:00:00Z","duration_ms":0}"#
+        }
+        try await server.send(#"{"type":"heard","text":"What's the weather here?"}"#)
+        try await server.send(#"{"type":"responding","turn_id":"t1"}"#)
+        try await server.send(
+            call("c1", "get_local_weather", "started", "waiting", asking: "Share your location for the weather?"))
+        try await server.send(
+            call("c2", "github_create_issue", "started", "waiting", asking: "Allow GitHub to run create_issue?"))
+        #expect(await until { state.toolCalls.map(\.id) == ["c1", "c2"] })
+        #expect(state.toolCalls.map(\.isAskedAloud) == [true, false])
+        #expect(state.toolCalls.first?.voiceDetail == "Say yes or no")
+        #expect(state.toolCalls.last?.voiceDetail != "Say yes or no", "the router waits for a tap on a connector's")
+
+        // The person said yes: the call runs.
+        try await server.send(call("c1", "get_local_weather", "progress", "in_progress", asking: ""))
+        #expect(await until { state.toolCalls.first?.status == .running })
+        #expect(state.toolCalls.first?.isAskedAloud == false)
+        #expect(state.toolCalls.first?.voiceDetail != "Say yes or no")
+        await state.close()
+        await session.close()
+    }
+
     /// A voice session on a session nothing opened, whose join fails at once: there is no Stream
     /// key to build a video client with. Leaving it detaches its session.
     private static func voice() -> VoiceSession {

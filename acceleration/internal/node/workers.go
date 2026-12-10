@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/relay"
 )
@@ -108,6 +109,9 @@ type workReply struct {
 	Output   string            `json:"output,omitempty"`
 	WorkerID string            `json:"worker_id,omitempty"`
 	Failure  string            `json:"failure,omitempty"`
+	// Correctable says Failure is a harness.Correctable error, the tool's own words for the
+	// model. A node from before it never sets it, so its failures read as the tool failing.
+	Correctable bool `json:"correctable,omitempty"`
 	// Update is how the call is going. Hold asks for the call to be held, and is the id
 	// the answer, Held, is sent back by to HoldReplyTo.
 	Update      *callUpdate `json:"update,omitempty"`
@@ -221,6 +225,10 @@ func (w *Workers) RunHosted(ctx context.Context, customerID, agentID string, cal
 	reply, err := w.ask(ctx, hosts[rand.IntN(len(hosts))], workRequest{
 		Kind: toolKind, CustomerID: customerID, AgentID: agentID, Call: &call,
 	}, timeout+replyMargin, call.Progress)
+	if errors.Is(err, harness.ErrCorrectable) {
+		// As a worker here answers: in its own words, for the model to correct the call.
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("dispatch: %s: %w", call.Name, err)
 	}
@@ -315,7 +323,11 @@ func (w *Workers) ask(ctx context.Context, address string, request workRequest, 
 	select {
 	case reply := <-answer:
 		if reply.Failure != "" {
-			return workReply{}, errors.New(reply.Failure)
+			failure := errors.New(reply.Failure)
+			if reply.Correctable {
+				failure = harness.Correctable(failure)
+			}
+			return workReply{}, failure
 		}
 		return reply, nil
 	case <-deadline.Done():
@@ -398,6 +410,7 @@ func (w *Workers) take(ctx context.Context, payload []byte) {
 	}
 	if err != nil {
 		reply.Failure = err.Error()
+		reply.Correctable = errors.Is(err, harness.ErrCorrectable)
 	}
 	if err := w.bus.Publish(context.WithoutCancel(ctx), request.ReplyTo, reply); err != nil {
 		w.logger.Error("could not send back what work carried here came to", "kind", request.Kind, "error", err)

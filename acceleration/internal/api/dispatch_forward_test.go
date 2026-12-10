@@ -17,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/shardmap"
@@ -189,6 +190,60 @@ func (s *ForwardedDispatchSuite) TestAPictureAHostedToolAnswersWithComesBackFrom
 		s.NotEmpty(parts[0].Image.Data)
 	case <-time.After(settleFor):
 		s.Fail("the answer never came back from the other node")
+	}
+}
+
+func (s *ForwardedDispatchSuite) TestAHostedToolsOwnErrorFromAnotherNodeReachesTheModel() {
+	agent := "agent-" + s.utils.uuid()
+	worker := s.hostsOnTheOtherNode(agent)
+	failed := s.runsElsewhere(agent)
+	call := s.await(worker, "tool_call")
+
+	s.Require().NoError(worker.WriteJSON(frame{"type": "tool_result", "tool_call_id": call["id"],
+		"error": `column "sdk_name" does not exist; use "sdk"`}))
+
+	s.Equal(`column "sdk_name" does not exist; use "sdk"`, harness.ToolFailure(s.failure(failed)))
+}
+
+func (s *ForwardedDispatchSuite) TestAHostedToolTimingOutOnAnotherNodeOnlyFailed() {
+	agent := "agent-" + s.utils.uuid()
+	worker := s.waitsOnTheOtherNode()
+	s.serverClient.agentNamedIn(agent, "")
+	s.Require().NoError(worker.WriteJSON(frame{
+		"type": "host_tools", "agent_id": agent, "timeout_ms": 50,
+		"tools": []frame{{"name": "investigate_sdk", "description": "Read SDK source"}},
+	}))
+	s.await(worker, "hosting")
+	failed := s.runsElsewhere(agent)
+	s.await(worker, "tool_call")
+
+	s.Equal("the tool failed", harness.ToolFailure(s.failure(failed)))
+}
+
+// runsElsewhere calls the agent's hosted tool from the third node once it is offered there,
+// and returns where the call's error comes.
+func (s *ForwardedDispatchSuite) runsElsewhere(agent string) <-chan error {
+	s.Require().Eventually(func() bool {
+		offered, _ := s.elsewhere.HostedTools(s.customerID(), agent)
+		return len(offered) == 1
+	}, settleFor, 10*time.Millisecond, "the tool was never offered here")
+	failed := make(chan error, 1)
+	go func() {
+		_, err := s.elsewhere.RunHosted(context.Background(), s.customerID(), agent,
+			dispatch.ToolCall{ID: "call-1", SessionID: "session-1", Name: "investigate_sdk"})
+		failed <- err
+	}()
+	return failed
+}
+
+func (s *ForwardedDispatchSuite) failure(failed <-chan error) error {
+	select {
+	case err := <-failed:
+		s.Require().Error(err)
+		return err
+	case <-time.After(settleFor):
+		s.FailNow("the failure never came back from the other node")
+		return nil
 	}
 }
 

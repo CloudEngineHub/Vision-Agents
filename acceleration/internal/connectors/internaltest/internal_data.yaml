@@ -1,0 +1,42 @@
+# An internal connector for tests. No build ships it, so every value here is made up and every
+# host is under example.com (RFC 2606). Only an app whose settings say internal_connectors sees
+# it, and its tools read private data.
+id: internal_data
+revision: 1
+name: Internal data
+category: Internal tools
+description: Reads private customer data as the staff member who connected.
+internal: true
+sensitive: true
+setup:
+  url: https://internal.example.com/admin
+  steps:
+    - title: Register a client
+      description: Register an OAuth client for the app and add the redirect URI shown on this page.
+    - title: Copy the credentials
+      description: Copy the Client ID and Client secret into this page.
+endpoints:
+  mcp: https://internal.example.com/mcp
+  issuer: https://internal.example.com
+  authorize: https://internal.example.com/oauth/authorize
+  token: https://internal.example.com/oauth/token
+  revoke: https://internal.example.com/oauth/revoke
+  resource: https://internal.example.com/mcp
+schemes: [oauth2_code]
+client:
+  registration: [customer]
+  auth_method: client_secret_basic
+scopes:
+  list: [mcp, openid]
+capture:
+  - name: sub
+    from: id_token
+    path: $.sub
+  - name: email
+    from: id_token
+    path: $.email
+identity: [sub]
+tool_sources:
+  - kind: mcp
+    endpoint: mcp
+    outbound: false

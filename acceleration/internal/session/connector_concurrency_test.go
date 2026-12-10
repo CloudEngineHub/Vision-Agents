@@ -254,7 +254,7 @@ func (s *ConcurrencySuite) TestTheCapIsPerConnection() {
 }
 
 // TestTwoSessionsOfOneRouterShareTheCapOfAConnection: the cap is the router's, not a
-// session's, so sessions on one fixed connection (an app's, or Nessy's per user) share it.
+// session's, so sessions on one fixed connection (an app's, or a user's) share it.
 func (s *ConcurrencySuite) TestTwoSessionsOfOneRouterShareTheCapOfAConnection() {
 	s.capAt(1)
 	primary := s.connection("", "primary")

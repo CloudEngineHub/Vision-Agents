@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	httpsource "github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/http"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -21,12 +22,12 @@ func (s *DataMoveSuite) TestAnImportedAgentBindingASensitiveConnectorBesideAnOut
 	template := s.agentTemplate()
 	s.useInternalApp()
 	line, id := s.importedAgent(template, map[string]any{
-		"connectors": []map[string]any{sessionNessy("customers"), sessionGitHubGranting("code", "create_issue")}})
+		"connectors": []map[string]any{sessionInternal("customers"), sessionGitHubGranting("code", "create_issue")}})
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import", ndjson([]dataLine{line}))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `store: import agent_configs:{"id":"`+id+`"}: connector binding "customers" binds "nessy", `+
+	s.Contains(failure, `store: import agent_configs:{"id":"`+id+`"}: connector binding "customers" binds "`+internaltest.ID+`", `+
 		`whose tools read private data, and connector binding "code" can send data out with no person's approval`)
 	s.False(s.holds(id), "the refused row is not written")
 }
@@ -36,7 +37,7 @@ func (s *DataMoveSuite) TestAnImportedAgentWhoseOutboundToolsNeedApprovalBesideA
 	s.useInternalApp()
 	approved := sessionGitHubGranting("code", "create_issue")
 	approved["require_approval"] = []string{"create_issue"}
-	line, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers"), approved}})
+	line, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers"), approved}})
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/data/import", ndjson([]dataLine{line}), nil))
 
@@ -49,14 +50,14 @@ func (s *DataMoveSuite) TestAnImportedAgentIsWeighedByTheIDItIsWrittenUnder() {
 	template := s.agentTemplate()
 	s.useInternalApp()
 	line, id := s.importedAgent(template, map[string]any{
-		"connectors": []map[string]any{sessionNessy("customers"), sessionGitHubGranting("code", "create_issue")}})
+		"connectors": []map[string]any{sessionInternal("customers"), sessionGitHubGranting("code", "create_issue")}})
 	raw := string(line.Row)
 	line.Row = json.RawMessage(raw[:len(raw)-1] + `, "ID": "` + store.NewID() + `"}`)
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import", ndjson([]dataLine{line}))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `store: import agent_configs:{"id":"`+id+`"}: connector binding "customers" binds "nessy"`)
+	s.Contains(failure, `store: import agent_configs:{"id":"`+id+`"}: connector binding "customers" binds "`+internaltest.ID+`"`)
 	s.False(s.holds(id))
 }
 
@@ -64,13 +65,13 @@ func (s *DataMoveSuite) TestAnImportedAgentIsWeighedByTheIDItIsWrittenUnder() {
 func (s *DataMoveSuite) TestAnImportedAgentWhoseSandboxReachesTheNetworkBesideASensitiveConnectorIsRefused() {
 	template := s.agentTemplate()
 	s.useInternalApp()
-	line, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers")},
+	line, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers")},
 		"sandbox_provider": "daytona", "sandbox_options": map[string]any{"network": true}})
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import", ndjson([]dataLine{line}))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `store: import agent_configs:{"id":"`+id+`"}: connector binding "customers" binds "nessy", `+
+	s.Contains(failure, `store: import agent_configs:{"id":"`+id+`"}: connector binding "customers" binds "`+internaltest.ID+`", `+
 		`whose tools read private data, and the sandbox's network access can send data out with no person's approval`)
 	s.False(s.holds(id))
 }
@@ -83,7 +84,7 @@ func (s *DataMoveSuite) TestAnImportedParentAndChildThatBreakTheRuleTogetherAreR
 		childName := "agent-" + s.utils.uuid()
 		child, childID := s.importedAgent(template, map[string]any{"name": childName,
 			"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
-		parent, parentID := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers")},
+		parent, parentID := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers")},
 			"agents": []map[string]any{{"config": childName, "tool": "ask_child"}}})
 		lines, second := []dataLine{parent, child}, childID
 		if !parentFirst {
@@ -94,7 +95,7 @@ func (s *DataMoveSuite) TestAnImportedParentAndChildThatBreakTheRuleTogetherAreR
 
 		s.Equal(http.StatusBadRequest, status, "parent first: %v", parentFirst)
 		s.Contains(failure, `store: import agent_configs:{"id":"`+second+`"}: the agent `)
-		s.Contains(failure, `'s connector binding "customers" binds "nessy", whose tools read private data, and connector binding "code" of the agent "`+childName+`"`)
+		s.Contains(failure, `'s connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and connector binding "code" of the agent "`+childName+`"`)
 		s.False(s.holds(second), "parent first: %v", parentFirst)
 	}
 }
@@ -103,7 +104,7 @@ func (s *DataMoveSuite) TestAnImportedParentIsWeighedWithTheChildItCallsHere() {
 	template := s.agentTemplate()
 	s.useInternalApp()
 	writer := s.textAgent(map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
-	parent, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers")},
+	parent, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers")},
 		"agents": []map[string]any{{"config": writer.Name, "tool": "ask_writer"}}})
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import?full=true", ndjson([]dataLine{parent}))
@@ -118,7 +119,7 @@ func (s *DataMoveSuite) TestAnImportedParentIsWeighedWithTheChildItCallsHere() {
 func (s *DataMoveSuite) TestAChangedChildIsWeighedWithTheParentThatCallsItHere() {
 	s.useInternalApp()
 	child := s.textAgent(nil)
-	s.textAgent(map[string]any{"connectors": []map[string]any{sessionNessy("customers")},
+	s.textAgent(map[string]any{"connectors": []map[string]any{sessionInternal("customers")},
 		"agents": []map[string]any{{"config": child.Name, "tool": "ask_child"}}})
 	changed := s.with(s.exportedAgent(child.Id), map[string]any{
 		"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
@@ -158,7 +159,7 @@ func (s *DataMoveSuite) TestAnImportedDeletedAgentThatBreaksTheRuleIsWritten() {
 	template := s.agentTemplate()
 	s.useInternalApp()
 	line, id := s.importedAgent(template, map[string]any{"deleted_at": "2026-11-01T00:00:00Z",
-		"connectors": []map[string]any{sessionNessy("customers"), sessionGitHubGranting("code", "create_issue")}})
+		"connectors": []map[string]any{sessionInternal("customers"), sessionGitHubGranting("code", "create_issue")}})
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/data/import", ndjson([]dataLine{line}), nil))
 
@@ -174,7 +175,7 @@ func (s *DataMoveSuite) TestAnImportedParentIsNotWeighedWithADeletedAgentOfItsCh
 	s.useInternalApp()
 	writer := s.textAgent(map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
 	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/configs/"+writer.Id, nil, nil))
-	parent, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers")},
+	parent, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers")},
 		"agents": []map[string]any{{"config": writer.Name, "tool": "ask_writer"}}})
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/data/import?full=true", ndjson([]dataLine{parent}), nil))
@@ -190,7 +191,7 @@ func (s *DataMoveSuite) TestAnImportedParentIsNotWeighedWithAnotherAppsAgentOfIt
 	s.textAgent(map[string]any{"name": name, "connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
 	s.useInternalApp()
 	s.textAgent(map[string]any{"name": name})
-	parent, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers")},
+	parent, id := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers")},
 		"agents": []map[string]any{{"config": name, "tool": "ask_helper"}}})
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/data/import?full=true", ndjson([]dataLine{parent}), nil))
@@ -205,7 +206,7 @@ func (s *DataMoveSuite) TestAnImportedChildIsNotWeighedWithAnotherAppsParentOfIt
 	s.useInternalApp()
 	name := "helper-" + s.utils.uuid()
 	s.textAgent(map[string]any{"name": name})
-	theirs := s.textAgent(map[string]any{"connectors": []map[string]any{sessionNessy("customers")},
+	theirs := s.textAgent(map[string]any{"connectors": []map[string]any{sessionInternal("customers")},
 		"agents": []map[string]any{{"config": name, "tool": "ask_helper"}}})
 	s.useInternalApp()
 	child, id := s.importedAgent(template, map[string]any{"name": name,
@@ -225,13 +226,13 @@ func (s *DataMoveSuite) TestAnImportedConnectorAnAgentBindsBesideASensitiveOneIs
 	s.useInternalApp()
 	connector := "custom_a" + store.NewID()
 	agent, _ := s.importedAgent(template, map[string]any{
-		"connectors": []map[string]any{sessionNessy("customers"), sessionCustom("crm", connector)}})
+		"connectors": []map[string]any{sessionInternal("customers"), sessionCustom("crm", connector)}})
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import", ndjson([]dataLine{agent, s.customConnector(connector)}))
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, `store: import connector_definitions:{"id":"`+connector+`","revision":1}: the agent "`)
-	s.Contains(failure, `" binds it: connector binding "customers" binds "nessy", whose tools read private data, `+
+	s.Contains(failure, `" binds it: connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 		`and connector binding "crm" can send data out`)
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+connector, nil, nil),
 		"the refused definition is not written")
@@ -245,7 +246,7 @@ func (s *DataMoveSuite) TestAnImportedConnectorIsWeighedByTheIDItIsWrittenUnder(
 		s.useInternalApp()
 		connector := "custom_a" + store.NewID()
 		agent, _ := s.importedAgent(template, map[string]any{
-			"connectors": []map[string]any{sessionNessy("customers"), sessionCustom("crm", connector)}})
+			"connectors": []map[string]any{sessionInternal("customers"), sessionCustom("crm", connector)}})
 		raw := string(s.customConnector(connector).Row)
 		row := json.RawMessage(raw[:len(raw)-1] + `, "ID": "custom_a` + store.NewID() + `"}`)
 		lines := []dataLine{agent, {Table: "connector_definitions", Row: row}}
@@ -271,7 +272,7 @@ func (s *DataMoveSuite) TestAnImportedConnectorAnAgentBindsWithApprovalBesideASe
 	connector := "custom_a" + store.NewID()
 	approved := sessionCustom("crm", connector)
 	approved["require_approval"] = []string{"create_contact"}
-	agent, _ := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers"), approved}})
+	agent, _ := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers"), approved}})
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/data/import", ndjson([]dataLine{agent, s.customConnector(connector)}), nil))
 
@@ -293,7 +294,7 @@ func (s *DataMoveSuite) TestAnImportedHTTPConnectorAnAgentBindsBesideASensitiveO
 	} {
 		s.useInternalApp()
 		connector := "custom_a" + store.NewID()
-		agent, _ := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers"),
+		agent, _ := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers"),
 			{"name": "api", "connector_id": connector, "connection": map[string]any{"type": "session"}, "tools": []map[string]any{grant}}}})
 		definition := dataLine{Table: "connector_definitions", Row: json.RawMessage(`{"id": "` + connector + `", "revision": 1,
 			"name": "Acme", "category": "", "description": "", "created_at": "2026-11-01T00:00:00Z", "manifest": {"id": "` + connector + `",
@@ -311,14 +312,14 @@ func (s *DataMoveSuite) TestAnImportedHTTPConnectorAnAgentBindsBesideASensitiveO
 		}
 		s.Equal(http.StatusBadRequest, status, name)
 		s.Contains(failure, `store: import connector_definitions:{"id":"`+connector+`","revision":1}: the agent "`, name)
-		s.Contains(failure, `" binds it: connector binding "customers" binds "nessy", whose tools read private data, `+
+		s.Contains(failure, `" binds it: connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 			`and connector binding "api" can send data out`, name)
 		s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+connector, nil, nil), name)
 	}
 }
 
 // A definition is weighed with the agents of a config binding it too: a child binding it, whose
-// parent binds nessy.
+// parent binds the internal connector.
 func (s *DataMoveSuite) TestAnImportedConnectorAChildBindsUnderASensitiveParentIsRefused() {
 	template := s.agentTemplate()
 	s.useInternalApp()
@@ -326,7 +327,7 @@ func (s *DataMoveSuite) TestAnImportedConnectorAChildBindsUnderASensitiveParentI
 	childName := "agent-" + s.utils.uuid()
 	child, _ := s.importedAgent(template, map[string]any{"name": childName,
 		"connectors": []map[string]any{sessionCustom("crm", connector)}})
-	parent, _ := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionNessy("customers")},
+	parent, _ := s.importedAgent(template, map[string]any{"connectors": []map[string]any{sessionInternal("customers")},
 		"agents": []map[string]any{{"config": childName, "tool": "ask_child"}}})
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import",
@@ -342,13 +343,13 @@ func (s *DataMoveSuite) TestAnImportedConnectorADeletedOrAnotherAppsAgentBindsIs
 	template := s.agentTemplate()
 	s.useInternalApp()
 	connector := "custom_a" + store.NewID()
-	theirs := s.textAgent(map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	theirs := s.textAgent(map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	_, err := s.store.GlobalDB().ExecContext(s.T().Context(), "UPDATE agent_configs SET connectors = connectors || ?::jsonb WHERE id = ?",
 		`[{"name": "crm", "connector_id": "`+connector+`", "connection": {"type": "session"}, "tools": [{"name": "create_contact"}]}]`, theirs.Id)
 	s.Require().NoError(err)
 	s.useInternalApp()
 	deleted, _ := s.importedAgent(template, map[string]any{"deleted_at": "2026-11-01T00:00:00Z",
-		"connectors": []map[string]any{sessionNessy("customers"), sessionCustom("crm", connector)}})
+		"connectors": []map[string]any{sessionInternal("customers"), sessionCustom("crm", connector)}})
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/data/import", ndjson([]dataLine{deleted, s.customConnector(connector)}), nil))
 
@@ -368,7 +369,7 @@ func sessionCustom(alias, id string) map[string]any {
 }
 
 // useInternalApp gives the test an app of its own that Stream marks internal, the only kind
-// that sees nessy.
+// that sees the internal connector.
 func (s *DataMoveSuite) useInternalApp() {
 	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
 }

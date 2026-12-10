@@ -8,4 +8,4 @@ The rule that keeps a connector whose manifest says `sensitive: true` (its tools
 
 It lives here, not in `internal/api`, because `internal/api` imports `internal/session`, and both need it. It reads only the store and the manifest model, and an http tool's schema digest (`GrantSendsOut`, `sources/http`): an http tool only reads at the digest its grant pins.
 
-Check: `go test -tags integration -run 'TestChildAgentsSuite/(TestADelegation|TestAWrite|TestASession|TestARun)|TestConfigsSuite/TestNessy|TestDataMoveSuite/(TestAnImported|TestAChangedChild|TestImportedAgents)' ./internal/api` and `go test -tags integration -run 'TestReplicateRepeatSuite/(TestAPage|TestAFirstCopy)' ./cmd/router`.
+Check: `go test -tags integration -run 'TestChildAgentsSuite/(TestADelegation|TestAWrite|TestASession|TestARun)|TestConfigsSuite/TestASensitiveConnector|TestDataMoveSuite/(TestAnImported|TestAChangedChild|TestImportedAgents)' ./internal/api` and `go test -tags integration -run 'TestReplicateRepeatSuite/(TestAPage|TestAFirstCopy)' ./cmd/router`.

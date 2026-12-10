@@ -209,7 +209,7 @@ func (s *Server) registerConnectionRecords(route *apirouting.Router) {
 			"owns, live or deleted before, for good, with its credentials, its pending consents " +
 			"and its tool call log, so the user's id and their provider accounts' ids are gone. " +
 			"The next session for the user attaches none of them. Where the connector's manifest " +
-			"says revoke_on_delete (Nessy), the provider is asked to revoke each grant once the " +
+			"says revoke_on_delete, the provider is asked to revoke each grant once the " +
 			"connections are gone, and a refusal is logged; for every other connector it is not " +
 			"asked. The audit keeps one grant_revoked row for each connection " +
 			"that still held a grant, naming neither the user nor the account, and the audit " +

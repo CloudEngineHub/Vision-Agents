@@ -12,6 +12,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -37,7 +38,7 @@ func (s *OAuthClientsSuite) SetupSuite() {
 	s.logged = &lockedLog{}
 	s.logs = s.logged
 	s.RouterSuite.SetupSuite()
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
+	s.seedConnectors()
 }
 
 func (s *OAuthClientsSuite) SetupTest() {
@@ -359,24 +360,24 @@ func (s *OAuthClientsSuite) TestAnUnknownConnectorIsNotFound() {
 		confidentialClient("secret"), nil))
 }
 
-// nessy is internal (nessy.yaml): an app Stream marks internal saves the client its staff
-// registered at Nessy, and any other app is told there is no such connector.
-func (s *OAuthClientsSuite) TestAnAppMarkedInternalSavesItsNessyClient() {
+// An app Stream marks internal saves the client its staff registered for the internal
+// connector, and any other app is told there is no such connector.
+func (s *OAuthClientsSuite) TestAnAppMarkedInternalSavesTheInternalConnectorsClient() {
 	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
 
 	var created ConnectorOAuthClient
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("nessy"),
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath(internaltest.ID),
 		confidentialClient("secret-"+s.utils.uuid()), &created))
 	s.Equal(ConnectorClientRegistrationMethod(core.ClientCustomer), created.Registration)
 	s.Equal("the-apps-client", created.ClientID)
 }
 
-func (s *OAuthClientsSuite) TestAnAppNotMarkedInternalCannotSaveANessyClient() {
+func (s *OAuthClientsSuite) TestAnAppNotMarkedInternalCannotSaveTheInternalConnectorsClient() {
 	for _, settings := range []store.AppSettings{{}, {InternalConnectors: new(false)}} {
 		s.useApp(s.data.createAppAdmitting(settings))
-		s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodPut, oauthClientPath("nessy"),
+		s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodPut, oauthClientPath(internaltest.ID),
 			confidentialClient("secret-"+s.utils.uuid()), nil))
-		_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "nessy")
+		_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), internaltest.ID)
 		s.ErrorIs(err, store.ErrNoConnectorOAuthClient, "nothing stored")
 	}
 }

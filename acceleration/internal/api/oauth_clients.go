@@ -210,7 +210,7 @@ func (s *Server) registerOAuthClients(route *apirouting.Router) {
 		DefaultStatus: http.StatusNoContent,
 		Description: "Drops the client and its secret. Connections consented with it stop " +
 			"refreshing and need a reconnect with another client. Where the connector's manifest " +
-			"says revoke_on_delete (Nessy), the provider is first asked to revoke the grant of " +
+			"says revoke_on_delete, the provider is first asked to revoke the grant of " +
 			"each, and a refusal is logged; the connections stay.\n\n" +
 			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
 			"end user's device.",

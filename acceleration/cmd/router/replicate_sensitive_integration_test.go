@@ -8,6 +8,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
@@ -24,8 +25,8 @@ func (s *ReplicateRepeatSuite) TestAPageWhereACalledChildStartsSendingIsRefusedA
 	s.refusesThePage(false)
 }
 
-// refusesThePage follows a page in which a parent binding nessy starts calling a child and the
-// child starts sending data out, the parent's change first when parentFirst says.
+// refusesThePage follows a page in which a parent binding the internal connector starts calling
+// a child and the child starts sending data out, the parent's change first when parentFirst says.
 func (s *ReplicateRepeatSuite) refusesThePage(parentFirst bool) {
 	parent, child := s.copiedParentAndChild(nil)
 	calls := func() { s.changed(parent, func(config *store.AgentConfig) { config.Agents = calling(child) }) }
@@ -43,7 +44,7 @@ func (s *ReplicateRepeatSuite) refusesThePage(parentFirst bool) {
 	err := s.once("acme", false)
 
 	s.Require().ErrorIs(err, store.ErrInvalidImport)
-	s.ErrorContains(err, `connector binding "customers" binds "nessy", whose tools read private data`)
+	s.ErrorContains(err, `connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data`)
 	s.Empty(s.copied(parent).Agents, "nothing of the page is written")
 	s.Empty(s.copied(child).Connectors, "nothing of the page is written")
 }
@@ -90,7 +91,7 @@ func (s *ReplicateRepeatSuite) TestAFirstCopyIsWeighedWithTheConnectorsItDefines
 
 	s.Require().ErrorIs(err, store.ErrInvalidImport)
 	s.ErrorContains(err, `store: import connector_definitions:{"id":"custom_crm","revision":1}: the agent "parent" binds it: `+
-		`connector binding "customers" binds "nessy", whose tools read private data, and connector binding "crm" can send data out`)
+		`connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and connector binding "crm" can send data out`)
 	s.notDefined("custom_crm")
 	s.Len(s.copied(parent).Connectors, 2, "the agent was written before the connector was refused")
 }
@@ -107,7 +108,7 @@ func (s *ReplicateRepeatSuite) TestAPageDefiningAConnectorAnEarlierPageBoundIsRe
 
 	s.Require().ErrorIs(err, store.ErrInvalidImport)
 	s.ErrorContains(err, `store: import connector_definitions:{"id":"custom_crm","revision":1}: the agent "parent" binds it: `+
-		`connector binding "customers" binds "nessy", whose tools read private data, and connector binding "crm" can send data out`)
+		`connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and connector binding "crm" can send data out`)
 	s.notDefined("custom_crm")
 }
 
@@ -134,7 +135,7 @@ func (s *ReplicateRepeatSuite) TestAPageBindingAConnectorBeforeDefiningItIsRefus
 	err := s.once("acme", false)
 
 	s.Require().ErrorIs(err, store.ErrInvalidImport)
-	s.ErrorContains(err, `connector binding "customers" binds "nessy", whose tools read private data, and connector binding "crm" can send data out`)
+	s.ErrorContains(err, `connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and connector binding "crm" can send data out`)
 	s.Len(s.copied(parent).Connectors, 1, "nothing of the page is written")
 	s.notDefined("custom_crm")
 }
@@ -174,8 +175,9 @@ func (s *ReplicateRepeatSuite) notDefined(id string) {
 }
 
 // copiedParentAndChild makes the target a deployment opened as the command opens one
-// (openStore), where acme sees nessy, and copies to it two text agents of acme's from the source:
-// a parent binding nessy and a child binding nothing, as edit leaves them.
+// (openStore), with the internal connector seeded beside the built-ins, where acme sees it. It
+// copies to it two text agents of acme's from the source: a parent binding the internal
+// connector and a child binding nothing, as edit leaves them.
 func (s *ReplicateRepeatSuite) copiedParentAndChild(edit func(parent, child *store.AgentConfig)) (store.AgentConfig, store.AgentConfig) {
 	parent, child := s.parentAndChild(edit)
 	s.Require().NoError(s.once("", false))
@@ -190,15 +192,17 @@ func (s *ReplicateRepeatSuite) parentAndChild(edit func(parent, child *store.Age
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { target.Close() })
 	s.target = target
+	s.Require().NoError(target.ConnectorDefinitions.Seed(s.ctx, internaltest.FS))
 	organization := store.Organization{Name: "acme"}
 	s.Require().NoError(target.Organizations.Insert(s.ctx, &organization))
 	s.Require().NoError(target.Apps.Insert(s.ctx, &store.App{ID: "acme", OrganizationID: organization.ID, Name: "acme",
 		Settings: store.AppSettings{InternalConnectors: new(true)}}))
 	s.Require().NoError(s.source.ConnectorDefinitions.Seed(s.ctx, providers.FS))
+	s.Require().NoError(s.source.ConnectorDefinitions.Seed(s.ctx, internaltest.FS))
 
 	parent := store.AgentConfig{CustomerID: "acme", Name: "parent", Mode: store.AgentModeText, Instructions: "be brief",
-		Connectors: []store.ConnectorBinding{{Name: "customers", ConnectorID: "nessy", Connection: store.ConnectionBinding{Type: "session"},
-			Tools: []store.ToolGrant{{Name: "org_lookup"}}}}}
+		Connectors: []store.ConnectorBinding{{Name: "customers", ConnectorID: internaltest.ID, Connection: store.ConnectionBinding{Type: "session"},
+			Tools: []store.ToolGrant{{Name: "lookup"}}}}}
 	child := store.AgentConfig{CustomerID: "acme", Name: "child", Mode: store.AgentModeText, Instructions: "be brief"}
 	if edit != nil {
 		edit(&parent, &child)

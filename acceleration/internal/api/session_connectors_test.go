@@ -21,7 +21,6 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/apikey"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
 	httpsource "github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/http"
@@ -68,8 +67,8 @@ func (s *SessionConnectorsSuite) SetupSuite() {
 	// see nobody answer (connector_approvals_test.go). Every other test answers within it.
 	s.approvalWait = 5 * time.Second
 	s.RouterSuite.SetupSuite()
-	// Seeded as a router start does, for the nessy binding the approval tests set beside crm.
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
+	// Seeded as a router start does, with the internal connector the approval tests bind beside crm.
+	s.seedConnectors()
 	s.token = issuedToken(&s.RouterSuite, s.provider)
 }
 
@@ -97,10 +96,10 @@ func (s *SessionConnectorsSuite) TestAModelsToolCallReachesTheProviderWithTheCon
 
 // TestAStalePinNeverRunsAWriteAsARead is AI-3674's Q1 in a session (AI-3675): revision 1 of an
 // http connector makes echo a POST, revision 2 a read-only GET, and the app's connection,
-// validated at revision 1, stays there. Beside nessy, a config granting echo at revision 1's
+// validated at revision 1, stays there. Beside the sensitive connector, a config granting echo at revision 1's
 // digest is refused, as the POST it runs sends data out. One granting it at revision 2's digest
 // is accepted, and its session never runs the POST: revision 1 has no echo at that digest, so
-// the model's call reaches nothing. A control without nessy grants echo at revision 1's digest,
+// the model's call reaches nothing. A control without the sensitive connector grants echo at revision 1's digest,
 // and its session runs the POST.
 func (s *SessionConnectorsSuite) TestAStalePinNeverRunsAWriteAsARead() {
 	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
@@ -122,12 +121,12 @@ func (s *SessionConnectorsSuite) TestAStalePinNeverRunsAWriteAsARead() {
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{
 		"name": "stale-" + s.utils.uuid(), "llm": "connecting/connector-model",
-		"connectors": []map[string]any{fixedAt(atRevision1), sessionNessy("customers")}})
+		"connectors": []map[string]any{fixedAt(atRevision1), sessionInternal("customers")}})
 	s.Equal(http.StatusBadRequest, status, failure)
 	s.Contains(failure, `"crm" echo`)
 
 	before := len(s.provider.APIRequests())
-	read := s.client.createSession(s.session(s.config(fixedAt(atRevision2), sessionNessy("customers")), nil))
+	read := s.client.createSession(s.session(s.config(fixedAt(atRevision2), sessionInternal("customers")), nil))
 	events := s.client.opens("/v1/agents/sessions/" + read.Id + "/events")
 	s.Require().Equal(http.StatusOK, s.serverClient.actingFor(s.client).do(http.MethodPost, "/v1/agents/sessions/"+read.Id+"/respond",
 		RespondRequest{Text: "ask the crm", RequestId: pointerTo(s.utils.uuid())}, nil))

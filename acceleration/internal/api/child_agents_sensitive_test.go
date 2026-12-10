@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	httpsource "github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/http"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
@@ -21,7 +22,7 @@ import (
 
 func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenTheParentIsSensitiveAndAChildSendsOut() {
 	s.useInternalApp()
-	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
 	s.delegate(parent, map[string]AgentConfig{"ask_a": writer})
 
@@ -29,20 +30,20 @@ func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenTheParentIsSensitiveAndAC
 
 	s.refusedAll(run)
 	s.Contains(s.refusals(parent), strconv.Quote(parent.Name)+
-		`'s connector binding "customers" binds "nessy", whose tools read private data, and connector binding "code" `+
+		`'s connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and connector binding "code" `+
 		"of the agent "+strconv.Quote(writer.Name)+" can send data out with no person's approval")
 }
 
 func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenAChildIsSensitiveAndTheParentSendsOut() {
 	s.useInternalApp()
 	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
-	reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	s.delegate(parent, map[string]AgentConfig{"ask_b": reader})
 
 	run := s.run(CreateRunRequest{ConfigId: parent.Id, Input: "review this"})
 
 	s.refusedAll(run)
-	s.Contains(s.refusals(parent), strconv.Quote(reader.Name)+`'s connector binding "customers" binds "nessy"`)
+	s.Contains(s.refusals(parent), strconv.Quote(reader.Name)+`'s connector binding "customers" binds "`+internaltest.ID+`"`)
 	s.Contains(s.refusals(parent), `and connector binding "code" of the agent `+strconv.Quote(parent.Name)+" can send data out")
 }
 
@@ -51,7 +52,7 @@ func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenAChildIsSensitiveAndThePa
 func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenOneChildIsSensitiveAndASiblingSendsOut() {
 	s.useInternalApp()
 	parent := s.agentWith("fanning/fanning-model", nil)
-	reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
 	s.delegate(parent, map[string]AgentConfig{"ask_a": reader, "ask_b": writer})
 
@@ -59,13 +60,13 @@ func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenOneChildIsSensitiveAndASi
 
 	s.refusedAll(run)
 	s.Contains(s.refusals(reader), strconv.Quote(reader.Name)+
-		`'s connector binding "customers" binds "nessy", whose tools read private data, and connector binding "code" `+
+		`'s connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and connector binding "code" `+
 		"of the agent "+strconv.Quote(writer.Name)+" can send data out")
 }
 
 func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenAChildsSandboxReachesTheNetworkBesideASensitiveParent() {
 	s.useInternalApp()
-	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	coder := s.agentWith("echo/echo-model", map[string]any{"sandbox": "daytona", "sandbox_options": map[string]any{"network": true}})
 	s.delegate(parent, map[string]AgentConfig{"ask_c": coder})
 
@@ -73,7 +74,7 @@ func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenAChildsSandboxReachesTheN
 
 	s.refusedAll(run)
 	s.Contains(s.refusals(coder), strconv.Quote(parent.Name)+
-		`'s connector binding "customers" binds "nessy", whose tools read private data, and the sandbox's network `+
+		`'s connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and the sandbox's network `+
 		"access of the agent "+strconv.Quote(coder.Name)+" can send data out")
 	s.NotContains(s.refusals(coder), "require_approval", "a sandbox has no tool a require_approval could hold")
 }
@@ -82,14 +83,14 @@ func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenAChildsSandboxReachesTheN
 func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenTheParentsSandboxReachesTheNetworkBesideASensitiveChild() {
 	s.useInternalApp()
 	parent := s.agentWith("fanning/fanning-model", map[string]any{"sandbox": "daytona", "sandbox_options": map[string]any{"network": true}})
-	reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	s.delegate(parent, map[string]AgentConfig{"ask_a": reader})
 
 	run := s.run(CreateRunRequest{ConfigId: parent.Id, Input: "review this"})
 
 	s.refusedAll(run)
 	s.Contains(s.refusals(parent), strconv.Quote(reader.Name)+
-		`'s connector binding "customers" binds "nessy", whose tools read private data, and the sandbox's network `+
+		`'s connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and the sandbox's network `+
 		"access of the agent "+strconv.Quote(parent.Name)+" can send data out")
 }
 
@@ -97,7 +98,7 @@ func (s *ChildAgentsSuite) TestADelegationIsRefusedWhenTheParentsSandboxReachesT
 // A sibling deleted since the parent was saved is skipped, as its own call is refused.
 func (s *ChildAgentsSuite) TestADelegationBesideASensitiveConnectorRunsWhenEachOutboundToolNeedsApproval() {
 	s.useInternalApp()
-	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	held := sessionGitHubGranting("code", "create_issue")
 	held["require_approval"] = []string{"create_issue"}
 	writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{held}})
@@ -117,7 +118,7 @@ func (s *ChildAgentsSuite) TestADelegationBesideASensitiveConnectorRunsWhenEachO
 func (s *ChildAgentsSuite) TestADelegationRunsBesideASensitiveChildTheParentDoesNotOffer() {
 	s.useInternalApp()
 	parent := s.agentWith("fanning/fanning-model", nil)
-	reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
 	s.delegate(parent, map[string]AgentConfig{"ask_a": writer})
 	s.change(parent.Id, func(config *store.AgentConfig) {
@@ -147,9 +148,9 @@ func (s *ChildAgentsSuite) TestADelegationJudgesAnHTTPToolReadOnlyOnlyAtTheDiges
 	} {
 		api := store.ConnectorBinding{Name: "api", ConnectorID: id, Connection: store.ConnectionBinding{Type: "session"},
 			Tools: []store.ToolGrant{c.grant}}
-		nessy := store.ConnectorBinding{Name: "customers", ConnectorID: "nessy", Connection: store.ConnectionBinding{Type: "session"},
-			Tools: []store.ToolGrant{{Name: "org_lookup"}}}
-		for layout, bindings := range map[string][2]store.ConnectorBinding{"sensitive parent": {nessy, api}, "sensitive child": {api, nessy}} {
+		sensitive := store.ConnectorBinding{Name: "customers", ConnectorID: internaltest.ID, Connection: store.ConnectionBinding{Type: "session"},
+			Tools: []store.ToolGrant{{Name: "lookup"}}}
+		for layout, bindings := range map[string][2]store.ConnectorBinding{"sensitive parent": {sensitive, api}, "sensitive child": {api, sensitive}} {
 			s.Run(name+", "+layout, func() {
 				parent := s.agentWith("fanning/fanning-model", nil)
 				child := s.agentWith("echo/echo-model", nil)
@@ -183,11 +184,12 @@ func (s *ChildAgentsSuite) TestADelegationWithNoSensitiveConnectorRuns() {
 	s.Contains(run.FinalText, "tool: be brief")
 }
 
-// A config stored past the config writes' check opens no session while it breaks the rule
-// alone. With nessy alone, a config runs (TestADelegationIsRefusedWhenTheParentIsSensitiveAndAChildSendsOut).
+// A config stored past the config writes' check opens no session while it breaks the rule alone.
+// With the internal connector alone, a config runs
+// (TestADelegationIsRefusedWhenTheParentIsSensitiveAndAChildSendsOut).
 func (s *ChildAgentsSuite) TestASessionOfAConfigThatBreaksTheRuleAloneIsRefused() {
 	s.useInternalApp()
-	agent := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	agent := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	s.change(agent.Id, func(config *store.AgentConfig) {
 		config.Connectors = append(config.Connectors, store.ConnectorBinding{Name: "code", ConnectorID: "github",
 			Connection: store.ConnectionBinding{Type: "session"}, Tools: []store.ToolGrant{{Name: "create_issue"}}})
@@ -196,14 +198,14 @@ func (s *ChildAgentsSuite) TestASessionOfAConfigThatBreaksTheRuleAloneIsRefused(
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{ConfigId: &agent.Id})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `session: connector binding "customers" binds "nessy", whose tools read private data, `+
+	s.Contains(failure, `session: connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 		`and connector binding "code" can send data out with no person's approval`)
 }
 
-// The session's own sandbox is weighed too: one that reaches the network beside nessy.
+// The session's own sandbox is weighed too: one that reaches the network beside the sensitive connector.
 func (s *ChildAgentsSuite) TestASessionOfAConfigWhoseSandboxReachesTheNetworkBesideASensitiveConnectorIsRefused() {
 	s.useInternalApp()
-	agent := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	agent := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	s.change(agent.Id, func(config *store.AgentConfig) {
 		config.Sandbox = store.AgentSandbox{Provider: "daytona", Options: sandbox.Config{Network: true}}
 	})
@@ -211,14 +213,14 @@ func (s *ChildAgentsSuite) TestASessionOfAConfigWhoseSandboxReachesTheNetworkBes
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{ConfigId: &agent.Id})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `session: connector binding "customers" binds "nessy", whose tools read private data, `+
+	s.Contains(failure, `session: connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 		`and the sandbox's network access can send data out with no person's approval`)
 }
 
 // A run is refused as a session is: the config's to correct, not the router's failure.
 func (s *ChildAgentsSuite) TestARunOfAConfigThatBreaksTheRuleAloneIsRefused() {
 	s.useInternalApp()
-	agent := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	agent := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	s.change(agent.Id, func(config *store.AgentConfig) {
 		config.Connectors = append(config.Connectors, store.ConnectorBinding{Name: "code", ConnectorID: "github",
 			Connection: store.ConnectionBinding{Type: "session"}, Tools: []store.ToolGrant{{Name: "create_issue"}}})
@@ -227,11 +229,11 @@ func (s *ChildAgentsSuite) TestARunOfAConfigThatBreaksTheRuleAloneIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/runs", CreateRunRequest{ConfigId: agent.Id, Input: "review this"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `session: connector binding "customers" binds "nessy", whose tools read private data, `+
+	s.Contains(failure, `session: connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 		`and connector binding "code" can send data out with no person's approval`)
 }
 
-// useInternalApp gives the test an app Stream marks internal, the only kind that sees nessy.
+// useInternalApp gives the test an app Stream marks internal, the only kind that sees the internal connector.
 func (s *ChildAgentsSuite) useInternalApp() {
 	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
 }
@@ -281,7 +283,7 @@ func (s *ChildAgentsSuite) refusedAll(run Run) {
 	s.Equal(len(fanned), strings.Count(run.FinalText, "tool: That did not work: the tool failed"),
 		"the graph breaks the rule whichever child is called")
 	s.NotContains(run.FinalText, "tool: be brief", "no child ran")
-	for _, name := range []string{"nessy", "customers", "create_issue", "binding", "connector", "sandbox", "require_approval"} {
+	for _, name := range []string{internaltest.ID, "customers", "create_issue", "binding", "connector", "sandbox", "require_approval"} {
 		s.NotContains(run.FinalText, name, "the tool error names nothing of a server-side config")
 	}
 }

@@ -16,7 +16,7 @@ import (
 
 	simulationpayload "github.com/GetStream/Vision-Agents/acceleration/internal/api/simulations/payload"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -57,7 +57,7 @@ func (s *SyncSuite) SetupSuite() {
 	s.between = &beforeQuery{}
 	s.queryHooks = append(s.queryHooks, s.between)
 	s.RouterSuite.SetupSuite()
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
+	s.seedConnectors()
 }
 
 // SetupTest gives every test an app of its own, because a sync is named by what the agent
@@ -1306,17 +1306,17 @@ func (s *SyncSuite) TestASyncedSandboxBindingToAConnectorWithoutASandboxBlockIsR
 	s.Empty(s.configsNamed("builder"))
 }
 
-// A sync stores a config as a save does, so it too refuses nessy beside an outbound tool.
-func (s *SyncSuite) TestASyncedNessyBesideANetworkedSandboxIsRefusedAndStoresNothing() {
+// A sync stores a config as a save does, so it too refuses the sensitive connector beside an outbound tool.
+func (s *SyncSuite) TestASyncedSensitiveConnectorBesideANetworkedSandboxIsRefusedAndStoresNothing() {
 	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sync", map[string]any{
-		"name": "athena", "hash": "v1", "connectors": []map[string]any{sessionNessy("customers")},
+		"name": "athena", "hash": "v1", "connectors": []map[string]any{sessionInternal("customers")},
 		"sandbox": "daytona", "sandbox_options": map[string]any{"network": true},
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "customers" binds "nessy", whose tools read private data, `+
+	s.Contains(failure, `connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 		`and the sandbox's network access can send data out`)
 	s.Empty(s.configsNamed("athena"))
 }

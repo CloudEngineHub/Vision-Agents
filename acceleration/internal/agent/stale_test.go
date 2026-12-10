@@ -44,7 +44,7 @@ func (s *AgentSuite) TestAReplyTheCallerSaidMoreOverBeforeHearingAnyIsDropped() 
 		dropped := testutil.ToFloat64(staleReplies)
 		overAgent := testutil.ToFloat64(settledOverAgent.WithLabelValues("1", "true", "interrupt"))
 		played, _ := histogramOf("router_agent_played_before_interrupt_seconds", "kind", kindCaller)
-		s.Require().NoError(s.agent.Say(s.ctx, "Hi, I'm Nessy. How can I help?"))
+		s.Require().NoError(s.agent.Say(s.ctx, "Hi, I'm Ada. How can I help?"))
 		<-held
 
 		two := s.answering("two")

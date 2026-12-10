@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -51,82 +52,82 @@ type graphWrite struct {
 var graphWrites = []graphWrite{
 	{name: "a sensitive parent beside a child that sends out", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
 		writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
-		return map[string]any{"connectors": []map[string]any{sessionNessy("customers")}, "agents": []ChildAgent{{Config: writer.Name, Tool: "ask"}}},
-			[]string{strconv.Quote(written) + `'s connector binding "customers" binds "nessy", whose tools read private data`,
+		return map[string]any{"connectors": []map[string]any{sessionInternal("customers")}, "agents": []ChildAgent{{Config: writer.Name, Tool: "ask"}}},
+			[]string{strconv.Quote(written) + `'s connector binding "customers" binds "` + internaltest.ID + `", whose tools read private data`,
 				`connector binding "code" of the agent ` + strconv.Quote(writer.Name) + " can send data out"}
 	}},
 	{name: "a parent that sends out beside a sensitive child", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+		reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 		return map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}, "agents": []ChildAgent{{Config: reader.Name, Tool: "ask"}}},
-			[]string{strconv.Quote(reader.Name) + `'s connector binding "customers" binds "nessy"`,
+			[]string{strconv.Quote(reader.Name) + `'s connector binding "customers" binds "` + internaltest.ID + `"`,
 				`connector binding "code" of the agent ` + strconv.Quote(written) + " can send data out"}
 	}},
 	{name: "a parent of a sensitive child and of a child that sends out", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+		reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 		writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
 		return map[string]any{"agents": []ChildAgent{{Config: reader.Name, Tool: "ask_a"}, {Config: writer.Name, Tool: "ask_b"}}},
-			[]string{strconv.Quote(reader.Name) + `'s connector binding "customers" binds "nessy"`,
+			[]string{strconv.Quote(reader.Name) + `'s connector binding "customers" binds "` + internaltest.ID + `"`,
 				`connector binding "code" of the agent ` + strconv.Quote(writer.Name) + " can send data out"}
 	}},
 	{name: "a child gaining a tool that sends out under a sensitive parent", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 		s.calls(parent, written)
 		return map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}},
-			[]string{strconv.Quote(parent.Name) + `'s connector binding "customers" binds "nessy"`,
+			[]string{strconv.Quote(parent.Name) + `'s connector binding "customers" binds "` + internaltest.ID + `"`,
 				`connector binding "code" of the agent ` + strconv.Quote(written) + " can send data out"}
 	}},
 	// A child the parent still names but that is gone runs nothing: it is left out, and the
 	// children after it are still weighed.
 	{name: "a child gaining a tool that sends out under a sensitive parent that names a gone child first", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 		s.calls(parent, "gone-"+s.utils.uuid(), written)
 		return map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}},
-			[]string{strconv.Quote(parent.Name) + `'s connector binding "customers" binds "nessy"`,
+			[]string{strconv.Quote(parent.Name) + `'s connector binding "customers" binds "` + internaltest.ID + `"`,
 				`connector binding "code" of the agent ` + strconv.Quote(written) + " can send data out"}
 	}},
 	// The parent that is not sensitive is the older one, which is the one a single lookup finds.
 	{name: "a child gaining a tool that sends out under the second of two parents", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
 		s.calls(s.agentWith("fanning/fanning-model", nil), written)
-		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 		s.calls(parent, written)
 		return map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}},
-			[]string{strconv.Quote(parent.Name) + `'s connector binding "customers" binds "nessy"`,
+			[]string{strconv.Quote(parent.Name) + `'s connector binding "customers" binds "` + internaltest.ID + `"`,
 				`connector binding "code" of the agent ` + strconv.Quote(written) + " can send data out"}
 	}},
 	{name: "a child gaining a tool that sends out beside a sensitive sibling", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+		reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 		s.calls(s.agentWith("fanning/fanning-model", nil), reader.Name, written)
 		return map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}},
-			[]string{strconv.Quote(reader.Name) + `'s connector binding "customers" binds "nessy"`,
+			[]string{strconv.Quote(reader.Name) + `'s connector binding "customers" binds "` + internaltest.ID + `"`,
 				`connector binding "code" of the agent ` + strconv.Quote(written) + " can send data out"}
 	}},
 	{name: "a child gaining a sensitive binding under a parent whose sandbox reaches the network", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
 		parent := s.agentWith("fanning/fanning-model", map[string]any{"sandbox": "daytona", "sandbox_options": map[string]any{"network": true}})
 		s.calls(parent, written)
-		return map[string]any{"connectors": []map[string]any{sessionNessy("customers")}},
-			[]string{strconv.Quote(written) + `'s connector binding "customers" binds "nessy"`,
+		return map[string]any{"connectors": []map[string]any{sessionInternal("customers")}},
+			[]string{strconv.Quote(written) + `'s connector binding "customers" binds "` + internaltest.ID + `"`,
 				"the sandbox's network access of the agent " + strconv.Quote(parent.Name) + " can send data out"}
 	}},
 	// The set broke the rule before this save, which changes nothing the rule reads.
 	{name: "a save of another field of a child in a set that breaks the rule", before: map[string]any{
 		"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")},
 	}, around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 		s.calls(parent, written)
 		return map[string]any{"instructions": "be terse"},
-			[]string{strconv.Quote(parent.Name) + `'s connector binding "customers" binds "nessy"`,
+			[]string{strconv.Quote(parent.Name) + `'s connector binding "customers" binds "` + internaltest.ID + `"`,
 				`connector binding "code" of the agent ` + strconv.Quote(written) + " can send data out"}
 	}},
 	// Children are one level deep, so no set holds a grandchild.
 	{name: "a child gaining agents of its own", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		s.calls(s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}}), written)
+		s.calls(s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}}), written)
 		writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
 		return map[string]any{"agents": []ChildAgent{{Config: writer.Name, Tool: "ask"}}}, []string{"agents are one level deep"}
 	}},
 	// The false-positive side: a tool a person must allow first sends nothing out unasked. A
 	// child the parent still names but that is gone runs nothing, so it is left out.
 	{name: "a child gaining a tool a person allows under a sensitive parent", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+		parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 		s.calls(parent, written, "gone-"+s.utils.uuid())
 		held := sessionGitHubGranting("code", "create_issue")
 		held["require_approval"] = []string{"create_issue"}
@@ -136,14 +137,14 @@ var graphWrites = []graphWrite{
 		held := sessionGitHubGranting("code", "create_issue")
 		held["require_approval"] = []string{"create_issue"}
 		writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{held}})
-		return map[string]any{"connectors": []map[string]any{sessionNessy("customers")}, "agents": []ChildAgent{{Config: writer.Name, Tool: "ask"}}}, nil
+		return map[string]any{"connectors": []map[string]any{sessionInternal("customers")}, "agents": []ChildAgent{{Config: writer.Name, Tool: "ask"}}}, nil
 	}},
 	// Taking out what breaks the rule is how a set stored before it held is mended: the config's
 	// stored copy is not weighed beside what is about to replace it.
 	{name: "a child taking out its tool that sends out under a sensitive parent", before: map[string]any{
 		"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")},
 	}, around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
-		s.calls(s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}}), written)
+		s.calls(s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}}), written)
 		return map[string]any{"connectors": []map[string]any{}}, nil
 	}},
 	// The controls: on the base, 4a6dd1132, each of the four writes answered these the same
@@ -195,7 +196,7 @@ func (s *ChildAgentsSuite) TestAWriteIsHeldToTheSensitiveConnectorRuleOverTheAge
 func (s *ChildAgentsSuite) TestARenameIntoTheNameASensitiveParentCallsIsRefused() {
 	s.useInternalApp()
 	written := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
-	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionNessy("customers")}})
+	parent := s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}})
 	slot := "agent-" + s.utils.uuid()
 	s.calls(parent, slot)
 

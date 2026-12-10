@@ -517,7 +517,8 @@ func (s *Server) idToken(clientID, account string) string {
 	}
 	signing := segment(map[string]any{"alg": "HS256", "typ": "JWT"}) + "." + segment(map[string]any{
 		"iss": s.URL, "sub": account, "aud": clientID, "email": emailOf(account),
-		// Nessy's id_token lives 10 minutes (docs/mcp.md:117).
+		// OIDC Core 2 leaves the lifetime to the provider; 10 minutes is a short one, as an
+		// id_token is read once, at the consent.
 		"iat": now.Unix(), "exp": now.Add(10 * time.Minute).Unix(),
 	})
 	mac := hmac.New(sha256.New, []byte(s.ClientSecret+"-id-token"))

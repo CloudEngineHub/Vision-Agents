@@ -88,11 +88,11 @@ def sync_detailed(
      For offboarding and erasure requests: deletes every connection the user owns, live or deleted
     before, for good, with its credentials, its pending consents and its tool call log, so the user's id
     and their provider accounts' ids are gone. The next session for the user attaches none of them.
-    Where the connector's manifest says revoke_on_delete (Nessy), the provider is asked to revoke each
-    grant once the connections are gone, and a refusal is logged; for every other connector it is not
-    asked. The audit keeps one grant_revoked row for each connection that still held a grant, naming
-    neither the user nor the account, and the audit rows of those connections lose their request,
-    session and attempt ids. A user with no connections is not an error.
+    Where the connector's manifest says revoke_on_delete, the provider is asked to revoke each grant
+    once the connections are gone, and a refusal is logged; for every other connector it is not asked.
+    The audit keeps one grant_revoked row for each connection that still held a grant, naming neither
+    the user nor the account, and the audit rows of those connections lose their request, session and
+    attempt ids. A user with no connections is not an error.
 
     It deletes connections, not sessions: the tool calls and audit rows of the app's own connections
     keep the ids of the user's sessions that caused them. Delete those sessions too, and each id names a
@@ -132,11 +132,11 @@ def sync(
      For offboarding and erasure requests: deletes every connection the user owns, live or deleted
     before, for good, with its credentials, its pending consents and its tool call log, so the user's id
     and their provider accounts' ids are gone. The next session for the user attaches none of them.
-    Where the connector's manifest says revoke_on_delete (Nessy), the provider is asked to revoke each
-    grant once the connections are gone, and a refusal is logged; for every other connector it is not
-    asked. The audit keeps one grant_revoked row for each connection that still held a grant, naming
-    neither the user nor the account, and the audit rows of those connections lose their request,
-    session and attempt ids. A user with no connections is not an error.
+    Where the connector's manifest says revoke_on_delete, the provider is asked to revoke each grant
+    once the connections are gone, and a refusal is logged; for every other connector it is not asked.
+    The audit keeps one grant_revoked row for each connection that still held a grant, naming neither
+    the user nor the account, and the audit rows of those connections lose their request, session and
+    attempt ids. A user with no connections is not an error.
 
     It deletes connections, not sessions: the tool calls and audit rows of the app's own connections
     keep the ids of the user's sessions that caused them. Delete those sessions too, and each id names a
@@ -171,11 +171,11 @@ async def asyncio_detailed(
      For offboarding and erasure requests: deletes every connection the user owns, live or deleted
     before, for good, with its credentials, its pending consents and its tool call log, so the user's id
     and their provider accounts' ids are gone. The next session for the user attaches none of them.
-    Where the connector's manifest says revoke_on_delete (Nessy), the provider is asked to revoke each
-    grant once the connections are gone, and a refusal is logged; for every other connector it is not
-    asked. The audit keeps one grant_revoked row for each connection that still held a grant, naming
-    neither the user nor the account, and the audit rows of those connections lose their request,
-    session and attempt ids. A user with no connections is not an error.
+    Where the connector's manifest says revoke_on_delete, the provider is asked to revoke each grant
+    once the connections are gone, and a refusal is logged; for every other connector it is not asked.
+    The audit keeps one grant_revoked row for each connection that still held a grant, naming neither
+    the user nor the account, and the audit rows of those connections lose their request, session and
+    attempt ids. A user with no connections is not an error.
 
     It deletes connections, not sessions: the tool calls and audit rows of the app's own connections
     keep the ids of the user's sessions that caused them. Delete those sessions too, and each id names a
@@ -213,11 +213,11 @@ async def asyncio(
      For offboarding and erasure requests: deletes every connection the user owns, live or deleted
     before, for good, with its credentials, its pending consents and its tool call log, so the user's id
     and their provider accounts' ids are gone. The next session for the user attaches none of them.
-    Where the connector's manifest says revoke_on_delete (Nessy), the provider is asked to revoke each
-    grant once the connections are gone, and a refusal is logged; for every other connector it is not
-    asked. The audit keeps one grant_revoked row for each connection that still held a grant, naming
-    neither the user nor the account, and the audit rows of those connections lose their request,
-    session and attempt ids. A user with no connections is not an error.
+    Where the connector's manifest says revoke_on_delete, the provider is asked to revoke each grant
+    once the connections are gone, and a refusal is logged; for every other connector it is not asked.
+    The audit keeps one grant_revoked row for each connection that still held a grant, naming neither
+    the user nor the account, and the audit rows of those connections lose their request, session and
+    attempt ids. A user with no connections is not an error.
 
     It deletes connections, not sessions: the tool calls and audit rows of the app's own connections
     keep the ids of the user's sessions that caused them. Delete those sessions too, and each id names a

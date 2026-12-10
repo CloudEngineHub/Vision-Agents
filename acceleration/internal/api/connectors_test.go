@@ -17,7 +17,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/none"
 	httpsource "github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/http"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -45,7 +45,7 @@ func (s *ConnectorsSuite) SetupSuite() {
 		none.Name:                   none.New(),
 	}, ToolSources: map[string]core.ToolSource{httpsource.Kind: httpsource.New()}}
 	s.RouterSuite.SetupSuite()
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
+	s.seedConnectors()
 }
 
 // SetupTest gives every test an app of its own, so a list holds the built-ins and only what
@@ -229,36 +229,59 @@ func (s *ConnectorsSuite) TestTheEventsURLPrefixIsROUTER_PUBLIC_URLsProviderAppR
 	}
 }
 
-// nessy is internal (nessy.yaml): an app Stream marks internal lists and reads it with the
-// client and setup its staff need.
-func (s *ConnectorsSuite) TestAnAppMarkedInternalListsAndReadsNessy() {
+// An app Stream marks internal lists and reads the internal connector with the client and
+// setup its staff need.
+func (s *ConnectorsSuite) TestAnAppMarkedInternalListsAndReadsTheInternalConnector() {
 	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
 
-	s.Contains(connectorIDs(s.list("").Items), "nessy")
-	nessy := s.get("nessy")
-	s.Equal([]string{"oauth2_code"}, nessy.Schemes)
-	s.Equal([]string{"mcp", "openid"}, nessy.Scopes)
-	s.Equal([]ConnectorClientRegistrationMethod{"customer"}, nessy.Client.Registration)
-	s.Equal(ConnectorClientAuthMethod("client_secret_basic"), nessy.Client.AuthMethod)
-	s.Require().NotNil(nessy.Setup)
-	s.Equal("https://nessy.getstream.io/admin", nessy.Setup.URL)
-	s.Len(nessy.Setup.Steps, 6)
+	s.Contains(connectorIDs(s.list("").Items), internaltest.ID)
+	internal := s.get(internaltest.ID)
+	s.Equal([]string{"oauth2_code"}, internal.Schemes)
+	s.Equal([]string{"mcp", "openid"}, internal.Scopes)
+	s.Equal([]ConnectorClientRegistrationMethod{"customer"}, internal.Client.Registration)
+	s.Equal(ConnectorClientAuthMethod("client_secret_basic"), internal.Client.AuthMethod)
+	s.Require().NotNil(internal.Setup)
+	s.Equal("https://internal.example.com/admin", internal.Setup.URL)
+	s.Len(internal.Setup.Steps, 2)
 }
 
 // An app not marked internal, whether its settings say nothing or say false, lists every
-// built-in an internal app does but nessy, and reading nessy is a 404.
-func (s *ConnectorsSuite) TestAnAppNotMarkedInternalNeitherListsNorReadsNessy() {
+// built-in an internal app does but the internal connector, and reading that one is a 404.
+func (s *ConnectorsSuite) TestAnAppNotMarkedInternalNeitherListsNorReadsTheInternalConnector() {
 	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
 	everything := connectorIDs(s.list("").Items)
-	s.Require().Contains(everything, "nessy")
-	public := slices.DeleteFunc(slices.Clone(everything), func(id string) bool { return id == "nessy" })
+	s.Require().Contains(everything, internaltest.ID)
+	public := slices.DeleteFunc(slices.Clone(everything), func(id string) bool { return id == internaltest.ID })
 	s.seedBuiltIn()
 
 	for _, settings := range []store.AppSettings{{}, {InternalConnectors: new(false)}} {
 		s.useApp(s.data.createAppAdmitting(settings))
 		s.Equal(public, s.knownTo(everything, s.list("").Items))
-		status, _ := s.serverClient.failure(http.MethodGet, "/v1/agents/connectors/nessy", nil)
+		status, _ := s.serverClient.failure(http.MethodGet, "/v1/agents/connectors/"+internaltest.ID, nil)
 		s.Equal(http.StatusNotFound, status)
+	}
+}
+
+// unknownInternalID is an id no connector has. The answer for it is compared with the answer for
+// the internal connector's id.
+const unknownInternalID = "internal_nothing_here"
+
+// An app not marked internal is told there is no such connector when it connects the internal
+// one, as for an id nobody has, and nothing is stored.
+func (s *ConnectorsSuite) TestAnAppNotMarkedInternalCannotConnectTheInternalConnector() {
+	for _, settings := range []store.AppSettings{{}, {InternalConnectors: new(false)}} {
+		s.useApp(s.data.createAppAdmitting(settings))
+
+		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections", appOwned(internaltest.ID))
+		unknownStatus, unknown := s.serverClient.failure(http.MethodPost, "/v1/agents/connections", appOwned(unknownInternalID))
+
+		s.Equal(http.StatusBadRequest, status)
+		s.Equal(unknownStatus, status)
+		s.Contains(failure, "no such connector")
+		s.Equal(strings.ReplaceAll(unknown, unknownInternalID, internaltest.ID), failure, "the answer for an unknown id")
+		var stored ConnectionPage
+		s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections?limit=200", nil, &stored))
+		s.Empty(stored.Items)
 	}
 }
 

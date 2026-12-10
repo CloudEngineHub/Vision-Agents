@@ -17,8 +17,7 @@ import (
 
 // ConfigComplaint refuses a config that binds a sensitive connector, one whose manifest says
 // its tools read private data, together with a tool that sends data out: a model that reads
-// untrusted text could be steered into sending out what it read («Nessy as a connector» on
-// AI-1538, change 13). These send data out:
+// untrusted text could be steered into sending out what it read (AI-1545). These send data out:
 //   - a binding whose connector has a source that does not say outbound: false, as one of its
 //     tools may write, unless each tool it grants is in the source's read_only_tools or its
 //     require_approval, which holds every call for a person to allow, and a binding with

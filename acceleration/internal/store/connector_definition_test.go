@@ -18,6 +18,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 )
 
@@ -681,19 +682,23 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenLeavesAConnectionOnRevisionSixCurr
 
 func (s *StoreSuite) TestSeedingAnEmptyTableStoresEachShippedBuiltInAtTheRevisionItNames() {
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, providers.FS))
-	shipped, err := builtinManifests(providers.FS)
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, internaltest.FS))
+	public, err := builtinManifests(providers.FS)
 	s.Require().NoError(err)
+	internal, err := builtinManifests(internaltest.FS)
+	s.Require().NoError(err)
+	shipped := slices.Concat(public, internal)
+	slices.SortFunc(shipped, func(a, b core.Manifest) int { return strings.Compare(a.ID, b.ID) })
 	on := true
 	flagged := s.appWith(AppSettings{InternalConnectors: &on})
 
 	// acme has no app row, so it sees no internal built-in (visibleTo).
-	public := slices.DeleteFunc(slices.Clone(shipped), func(m core.Manifest) bool { return m.Internal })
 	noRow, err := s.store.ConnectorDefinitions.Select(s.ctx, "acme", ConnectorDefinitionFilter{})
 	s.Require().NoError(err)
 	s.Require().Len(noRow, 23)
 	s.Equal(manifestIDs(public), definitionIDs(noRow))
 
-	// An app with the flag lists every shipped built-in, the internal ones included.
+	// An app with the flag lists every shipped built-in, the internal one included.
 	listed, err := s.store.ConnectorDefinitions.Select(s.ctx, flagged, ConnectorDefinitionFilter{})
 	s.Require().NoError(err)
 	s.Require().Len(listed, 24)
@@ -1619,21 +1624,23 @@ func (s *StoreSuite) TestACustomDefinitionIsInternalRevisionByRevision() {
 // existed: every embedded built-in that is not internal, each found by ConnectorDefinitions.Latest
 // and ConnectorDefinitions.Get at its latest revision. An app with the flag sees the internal ones too.
 func (s *StoreSuite) TestWithoutTheFlagEveryAppSeesTheCatalogItSawBefore() {
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, providers.FS))
-	files, err := fs.ReadDir(providers.FS, ".")
-	s.Require().NoError(err)
 	var before, all []string
-	for _, file := range files {
-		if !strings.HasSuffix(file.Name(), ".yaml") {
-			continue
-		}
-		raw, err := fs.ReadFile(providers.FS, file.Name())
+	for _, fsys := range []fs.FS{providers.FS, internaltest.FS} {
+		s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fsys))
+		files, err := fs.ReadDir(fsys, ".")
 		s.Require().NoError(err)
-		manifest, err := core.ParseManifest(raw)
-		s.Require().NoError(err)
-		all = append(all, manifest.ID)
-		if !manifest.Internal {
-			before = append(before, manifest.ID)
+		for _, file := range files {
+			if !strings.HasSuffix(file.Name(), ".yaml") {
+				continue
+			}
+			raw, err := fs.ReadFile(fsys, file.Name())
+			s.Require().NoError(err)
+			manifest, err := core.ParseManifest(raw)
+			s.Require().NoError(err)
+			all = append(all, manifest.ID)
+			if !manifest.Internal {
+				before = append(before, manifest.ID)
+			}
 		}
 	}
 	slices.Sort(before)

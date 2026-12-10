@@ -2216,7 +2216,7 @@ func (s *AuthorizationsSuite) slackAtFake() string {
 }
 
 // ownerChecked stores a connector of the test's app at the fake that reads who consented from
-// the id_token (fakeprovider.OpenID), as nessy.yaml does, with extra appended, and turns the
+// the id_token (fakeprovider.OpenID), as an internal connector does, with extra appended, and turns the
 // fake's id_token on.
 func (s *AuthorizationsSuite) ownerChecked(extra string) string {
 	s.provider.Use(fakeprovider.OpenID)

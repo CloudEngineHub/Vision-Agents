@@ -530,7 +530,7 @@ user signs in with. A backend sends it as `email` in the body of
 `POST /v1/agents/connections/{id}/authorizations`, or as an `email` claim in the server token it
 acts for that user with. The router reads the claim only from a server token, so a device cannot
 name another person's address.
-A connector whose manifest sets `owner_email` (nessy) refuses a user-owned connection's first
+A connector whose manifest sets `owner_email` refuses a user-owned connection's first
 consent, storing nothing, unless the provider's `id_token` names that email (AI-1543).
 
 ### Who a session belongs to

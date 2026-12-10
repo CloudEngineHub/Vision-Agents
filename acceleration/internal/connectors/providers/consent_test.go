@@ -19,6 +19,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/internaltest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/none"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
@@ -545,25 +546,12 @@ func (s *ConsentSuite) TestLinearAppRefreshPolicyRotatesWithAThirtyMinuteGraceAn
 	s.Equal(core.Duration(24*time.Hour), refresh.AccessTTL)
 }
 
-// nessy is Stream's internal tool with the client a staff member registered for the app
-// (nessy.yaml): its issuer and endpoints are pinned, so the MCP endpoint's metadata is not
-// read and nothing is registered; the secret goes as HTTP Basic, how Nessy registers the
-// client; mcp asks for every permission key the client holds, and openid for an id_token,
-// whose sub is the account and whose email owner_email checks.
-func (s *ConsentSuite) TestNessyConnectsWithTheAppsClientAtItsPinnedIssuer() {
+// The internal connector uses the client that a staff member registered for the app. Its issuer is
+// pinned, so no metadata is read and no client is registered. The secret goes as HTTP Basic, and
+// openid asks for an id_token, whose sub is the account.
+func (s *ConsentSuite) TestAnInternalConnectorConnectsWithTheAppsClientAtItsPinnedIssuer() {
 	srv := fakeprovider.New(s.T(), fakeprovider.OpenID)
-	manifest := s.resolve("nessy", nil)
-	s.Equal(map[string]string{
-		"mcp":       "https://nessy.getstream.io/mcp",
-		"issuer":    "https://nessy.getstream.io",
-		"authorize": "https://nessy.getstream.io/api/oauth/authorize",
-		"token":     "https://nessy.getstream.io/api/oauth/token",
-		"revoke":    "https://nessy.getstream.io/api/oauth/revoke",
-		"resource":  "https://nessy.getstream.io/mcp",
-	}, manifest.Endpoints)
-	s.Equal([]core.SourceRule{{Kind: "mcp", Endpoint: "mcp", Outbound: new(false)}}, manifest.ToolSources)
-	s.Equal(core.RateLimitPerUser, manifest.RateLimit.Per)
-	resolved := s.atFake(srv, manifest)
+	resolved := s.atFake(srv, s.resolveIn(internaltest.FS, internaltest.ID, nil))
 	wire := &tokenWire{next: srv.Client().Transport}
 	scheme := s.schemeOver(&http.Client{Transport: wire}, s.preregistered(srv, core.ClientCustomer))
 
@@ -582,9 +570,6 @@ func (s *ConsentSuite) TestNessyConnectsWithTheAppsClientAtItsPinnedIssuer() {
 	s.Equal(http.StatusOK, s.call(srv, s.accessToken(stored)))
 	s.Equal(srv.UserID, account.AccountID, "the id_token's sub")
 	s.Equal(map[string]string{"sub": srv.UserID, "email": srv.Email()}, account.Metadata)
-	s.True(manifest.OwnerEmail)
-	s.Contains(manifest.Capture, core.CaptureRule{Name: "email_verified", From: core.FromIDToken, Path: "$.email_verified", Optional: true},
-		"read if Nessy ever sends it, so false refuses the consent")
 	s.Require().Len(wire.sent, 1, "one code exchange")
 	basic := http.Request{Header: http.Header{"Authorization": {wire.sent[0].authorization}}}
 	id, secret, ok := basic.BasicAuth()
@@ -598,9 +583,9 @@ func (s *ConsentSuite) TestNessyConnectsWithTheAppsClientAtItsPinnedIssuer() {
 }
 
 // Only the app's own client: the operator's is never taken, and none is registered.
-func (s *ConsentSuite) TestNessyWithoutTheAppsClientIsRefusedRatherThanRegistered() {
+func (s *ConsentSuite) TestAnInternalConnectorWithoutTheAppsClientIsRefusedRatherThanRegistered() {
 	srv := fakeprovider.New(s.T())
-	resolved := s.atFake(srv, s.resolve("nessy", nil))
+	resolved := s.atFake(srv, s.resolveIn(internaltest.FS, internaltest.ID, nil))
 
 	_, err := s.scheme(srv, s.preregistered(srv, core.ClientOperator)).Begin(s.ctx,
 		core.BeginInput{Ref: s.ref, Manifest: resolved, RedirectURI: fakeprovider.RedirectURI})
@@ -608,39 +593,8 @@ func (s *ConsentSuite) TestNessyWithoutTheAppsClientIsRefusedRatherThanRegistere
 	s.Equal(0, srv.Hits(fakeprovider.PathRegister))
 }
 
-// A managed client's secret expires after 90 days (NES-503) and then every refresh fails, so setup
-// says so and names the Admin action that replaces it.
-func (s *ConsentSuite) TestNessySetupTellsToRotateTheClientSecretWithin90Days() {
-	raw, err := fs.ReadFile(providers.FS, "nessy.yaml")
-	s.Require().NoError(err)
-	manifest, err := core.ParseManifest(raw)
-	s.Require().NoError(err)
-	var rotate *core.SetupStep
-	for i, step := range manifest.Setup.Steps {
-		if strings.Contains(step.Description, "Rotate secret") {
-			rotate = &manifest.Setup.Steps[i]
-		}
-	}
-	s.Require().NotNil(rotate, "a step names Rotate secret")
-	s.Contains(rotate.Description, "90 days")
-	s.Contains(rotate.Description, "invalid_client")
-}
-
-// Every refresh rotates the refresh token and a reused one ends the family, so no grace; the
-// managed client's family ends 24 hours after its last refresh, which refresh_ttl counts from each
-// issue (nessy.yaml).
-func (s *ConsentSuite) TestNessyRefreshPolicyRotatesWithNoGraceAndEndsAfterTheManagedIdleDay() {
-	refresh := s.resolve("nessy", nil).Refresh
-	s.Require().NotNil(refresh.Rotating)
-	s.True(*refresh.Rotating)
-	s.Zero(refresh.Grace)
-	s.Equal(24*time.Hour, time.Duration(refresh.RefreshTTL))
-	s.Zero(refresh.AccessTTL)
-}
-
-// A Nessy delete revokes the grant at Nessy (AI-1544), and no other built-in's: revoking on
-// delete for every connector is its own gated step (AI-1546).
-func (s *ConsentSuite) TestOnlyNessyRevokesItsGrantWhenAConnectionIsDeleted() {
+// No built-in revokes its grant when a connection is deleted. A manifest opts in with revoke_on_delete.
+func (s *ConsentSuite) TestNoBuiltInRevokesItsGrantWhenAConnectionIsDeleted() {
 	files, err := fs.Glob(providers.FS, "*.yaml")
 	s.Require().NoError(err)
 	var revoking []string
@@ -653,7 +607,7 @@ func (s *ConsentSuite) TestOnlyNessyRevokesItsGrantWhenAConnectionIsDeleted() {
 			revoking = append(revoking, manifest.ID)
 		}
 	}
-	s.Equal([]string{"nessy"}, revoking)
+	s.Empty(revoking)
 }
 
 // The storefront answers without a credential (shopify.dev Policy and FAQs, opened
@@ -691,7 +645,12 @@ func (s *ConsentSuite) TestShopifyRefusesAShopOutsideMyshopify() {
 
 // resolve is the built-in manifest id resolved for oauth2_code with inputs.
 func (s *ConsentSuite) resolve(id string, inputs map[string]string) core.ResolvedManifest {
-	raw, err := fs.ReadFile(providers.FS, id+".yaml")
+	return s.resolveIn(providers.FS, id, inputs)
+}
+
+// resolveIn is the manifest id in fsys resolved for oauth2_code with inputs.
+func (s *ConsentSuite) resolveIn(fsys fs.FS, id string, inputs map[string]string) core.ResolvedManifest {
+	raw, err := fs.ReadFile(fsys, id+".yaml")
 	s.Require().NoError(err)
 	manifest, err := core.ParseManifest(raw)
 	s.Require().NoError(err)

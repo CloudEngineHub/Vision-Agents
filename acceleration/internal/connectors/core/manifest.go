@@ -51,8 +51,8 @@ type Manifest struct {
 	// Sensitive is a connector whose tools read private data. An agent config that binds one
 	// binds no tool that sends data out with no person's approval (sensitive.ConfigComplaint in
 	// internal/connectors/sensitive), since a model that reads untrusted text could be steered into
-	// sending out what it read («Nessy as a connector» on AI-1538, change 13). Left out of the
-	// JSON when false, so the JSON of every manifest stored before it stays as it was.
+	// sending out what it read (AI-1545). Left out of the JSON when false, so the JSON of every
+	// manifest stored before it stays as it was.
 	Sensitive bool `yaml:"sensitive,omitempty" json:"sensitive,omitempty"`
 	// Setup is what a person does at the provider before the first consent, as the removed plugin
 	// catalog's setup_url and setup_steps said it, so a

@@ -43,7 +43,7 @@ func (s *AuthorizationsSuite) TestDeletingAConnectionWhoseManifestOptsInEndsItsG
 
 	s.Equal(before+1, s.provider.Hits(fakeprovider.PathRevoke))
 	// The refresh token, which a provider must revoke (RFC 7009 section 2); an access token
-	// past its expiry may revoke nothing, as at Nessy.
+	// past its expiry may revoke nothing.
 	s.Equal([]string{"refresh_token"}, s.provider.Revoked()[revoked:])
 	var refused *core.OutcomeError
 	s.Require().ErrorAs(s.renew(stored, manifest), &refused)

@@ -72,15 +72,65 @@ func parsed(t require.TestingT, raw string) core.Manifest {
 	return manifest
 }
 
-func TestEveryShippedBuiltInParses(t *testing.T) {
-	manifests, err := builtinManifests(providers.FS)
-	require.NoError(t, err)
-
+// publicBuiltInIDs parses every manifest in fsys and returns the ids of those that are not
+// internal: the public catalog. A release build may add internal manifests to the tree, so
+// only the public ones are pinned.
+func publicBuiltInIDs(fsys fs.FS) ([]string, error) {
+	manifests, err := builtinManifests(fsys)
+	if err != nil {
+		return nil, err
+	}
 	ids := make([]string, 0, len(manifests))
 	for _, manifest := range manifests {
-		ids = append(ids, manifest.ID)
+		if !manifest.Internal {
+			ids = append(ids, manifest.ID)
+		}
 	}
-	require.Equal(t, []string{"bigquery", "calcom", "calendly", "github", "gmail", "gong", "google_calendar", "google_docs", "google_drive", "hubspot", "instacart", "linear", "linear_app", "linq", "metabase", "nessy", "notion", "salesforce", "sentry", "shopify", "slack", "slack_bot", "telnyx", "whatsapp"}, ids)
+	return ids, nil
+}
+
+var publicBuiltInCatalog = []string{"bigquery", "calcom", "calendly", "github", "gmail", "gong", "google_calendar", "google_docs", "google_drive", "hubspot", "instacart", "linear", "linear_app", "linq", "metabase", "notion", "salesforce", "sentry", "shopify", "slack", "slack_bot", "telnyx", "whatsapp"}
+
+// shippedPlus is providers.FS with one more manifest file, as a release build adds one.
+func shippedPlus(t *testing.T, name, raw string) fs.FS {
+	t.Helper()
+	files := fstest.MapFS{name: {Data: []byte(raw)}}
+	entries, err := fs.ReadDir(providers.FS, ".")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if filepath.Ext(entry.Name()) != ".yaml" {
+			continue
+		}
+		data, err := fs.ReadFile(providers.FS, entry.Name())
+		require.NoError(t, err)
+		files[entry.Name()] = &fstest.MapFile{Data: data}
+	}
+	return files
+}
+
+// A release build copies its internal manifests into providers/ and runs this test by name
+// before it builds, so it must not pin the ids of an internal manifest.
+func TestEveryShippedBuiltInParses(t *testing.T) {
+	ids, err := publicBuiltInIDs(providers.FS)
+	require.NoError(t, err)
+	require.Equal(t, publicBuiltInCatalog, ids)
+}
+
+func TestAnInternalManifestAddedToTheTreeKeepsThePublicCatalog(t *testing.T) {
+	internal := strings.Replace(acmeManifest, "id: acme", "id: acme_internal\ninternal: true", 1)
+
+	ids, err := publicBuiltInIDs(shippedPlus(t, "acme_internal.yaml", internal))
+
+	require.NoError(t, err)
+	require.Equal(t, publicBuiltInCatalog, ids)
+}
+
+func TestAPublicManifestAddedToTheTreeChangesThePublicCatalog(t *testing.T) {
+	ids, err := publicBuiltInIDs(shippedPlus(t, "acme.yaml", acmeManifest))
+
+	require.NoError(t, err)
+	require.NotEqual(t, publicBuiltInCatalog, ids)
+	require.Contains(t, ids, "acme")
 }
 
 func TestAnInvalidBuiltInIsRefusedNamingTheFileAndTheField(t *testing.T) {

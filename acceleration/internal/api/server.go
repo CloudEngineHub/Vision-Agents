@@ -1261,6 +1261,10 @@ func (s *Server) accessFields(r *http.Request, answered *loggedResponse, operati
 			fields = append(fields, header.field, value)
 		}
 	}
+	// The address the router takes as the caller's, as the trusted proxies vouch for it.
+	if address := clientIP(r, s.trusted); address != "" {
+		fields = append(fields, "client_ip", address)
+	}
 	if kind := KindFrom(r.Context()); kind != "" {
 		fields = append(fields, "caller_kind", string(kind))
 	}

@@ -2493,6 +2493,7 @@ is left out when the request has none:
 | `error` | Why the request failed. For a refused connection or consent it is a sentence the router wrote, such as `no OAuth client is set for the connector`, because the answer's message can quote what the caller or the provider sent. For any other failure it is the error behind the answer |
 | `connector` | The connector of a connection a request created or read, such as `slack_bot`. None when the router did not find the connector, or the connection is not one the caller may reach |
 | `x_stream_client`, `user_agent` | The `X-Stream-Client` and `User-Agent` headers, each cut to 256 bytes |
+| `client_ip` | The address the router takes as the caller's. Behind the deployment's own proxies (`trusted_proxies`) it is the address they vouch for in `X-Forwarded-For`. Otherwise it is the address the connection came from. Per-address limits count this address, with one exception: when `trusted_proxies` is empty and a proxy names the user, the limit counts the user and no address. None when the router cannot read an address |
 | `request_size` | The request's `Content-Length`. None for a chunked body |
 | `user_id` | The end user of a request from a user's device, cut to 256 bytes. None for a backend's request, even one that names a user |
 | `build_version` | The release the router was built from. None in a local build |

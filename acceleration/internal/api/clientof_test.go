@@ -55,3 +55,37 @@ func (s *ClientOfSuite) TestWhatTheCallerSaysItIsIsCut() {
 
 	s.Len(s.server().clientOf(request).UserAgent, maxLoggedValue)
 }
+
+func (s *ClientOfSuite) TestTheAccessLineNamesTheAddressAProxyVouchesFor() {
+	request := httptest.NewRequest("GET", "/v1/agents/configs", nil)
+	request.RemoteAddr = "10.1.0.9:41000"
+	request.Header.Set(ForwardedHeader, "6.6.6.6, 203.0.113.9")
+
+	fields := s.server("10.1.0.0/16").accessFields(request, &loggedResponse{}, "")
+	s.Equal("203.0.113.9", fieldOf(fields, "client_ip"), "the leftmost entry is whatever the caller wrote")
+}
+
+func (s *ClientOfSuite) TestTheAccessLineOfAnUnproxiedRequestNamesTheConnection() {
+	request := httptest.NewRequest("GET", "/v1/agents/configs", nil)
+	request.RemoteAddr = "198.51.100.4:41000"
+	request.Header.Set(ForwardedHeader, "6.6.6.6")
+
+	s.Equal("198.51.100.4", fieldOf(s.server().accessFields(request, &loggedResponse{}, ""), "client_ip"))
+}
+
+func (s *ClientOfSuite) TestTheAccessLineLeavesOutAnAddressTheRouterCannotRead() {
+	request := httptest.NewRequest("GET", "/v1/agents/configs", nil)
+	request.RemoteAddr = ""
+
+	s.Nil(fieldOf(s.server().accessFields(request, &loggedResponse{}, ""), "client_ip"))
+}
+
+// fieldOf is the value of name among the key-value pairs of a log line, or nil.
+func fieldOf(fields []any, name string) any {
+	for i := 0; i+1 < len(fields); i += 2 {
+		if fields[i] == name {
+			return fields[i+1]
+		}
+	}
+	return nil
+}

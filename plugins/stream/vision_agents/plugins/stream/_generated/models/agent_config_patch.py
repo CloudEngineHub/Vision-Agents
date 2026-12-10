@@ -144,13 +144,9 @@ class AgentConfigPatch:
                 is refused with a 409 conflict when the config was saved after it, so an edit made from an old copy does not
                 write over a newer one: read the config again and make the change on that. Left out, the change is made on the
                 config as it now is, and every field it does not send keeps what is stored.
-            routing_policy (RoutingPolicy | Unset): Which regions work may be placed in. With closest or us_east, the work
-                is done in the region your request reached. With us_only, eu_only and canada_only the work (sessions, calls,
-                runs, reminders, dials and dispatch workers) stays in that geography: a request that reaches a region outside it
-                is refused with 503 shard_unavailable, so send it to a region of that geography. Some data is still stored in
-                the region holding the configs whatever the policy: configs, the global index of sessions, inbound message
-                bodies, task instructions, knowledge and contacts. Empty is the app's own on an agent config, and closest on the
-                app.
+            routing_policy (RoutingPolicy | Unset): Where work runs: closest and us_east use the region the request reached,
+                while us_only, eu_only and canada_only keep it in their geography and refuse a request to a region outside it.
+                Empty means the app's policy on an agent config, and closest on the app.
             identity (AgentIdentity | Unset): Who an agent config's agent is in Stream Chat, set by the app's backend. An
                 unknown field is refused rather than ignored.
             prompt_cache_ttl (PromptCacheTtl | Unset): How long the model keeps the agent's tools and instructions cached

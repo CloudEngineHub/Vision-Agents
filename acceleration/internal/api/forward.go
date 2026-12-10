@@ -180,7 +180,7 @@ func (s *Server) nodeFor(r *http.Request) (string, bool, error) {
 			return s.directory.NodeByConversation(ctx, customer, cid)
 		})
 		if errors.Is(err, node.ErrInAnotherShard) {
-			return "", false, errHomeShardDown
+			return "", false, errConversationShardDown
 		}
 		if err != nil {
 			s.logger.Warn(logApprovalNodeUnknown,
@@ -207,7 +207,7 @@ func (s *Server) nodeFor(r *http.Request) (string, bool, error) {
 		return s.directory.Node(ctx, customer, id)
 	})
 	if errors.Is(err, node.ErrInAnotherShard) {
-		return "", false, errHomeShardDown
+		return "", false, errSessionInAnotherShard
 	}
 	if err != nil {
 		s.logger.Warn(logSessionNodeUnknown,
@@ -274,6 +274,16 @@ func (s *Server) nodeInShard(ctx context.Context, shard string) (string, error) 
 // so no other shard can read it, carry it on or answer in it.
 var errHomeShardDown = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
 	Message: "the region this session lives in could not be reached"}
+
+// errConversationShardDown refuses an approval in a conversation that a node of another shard runs.
+// A router cannot reach a node there.
+var errConversationShardDown = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
+	Message: "this conversation runs in another region"}
+
+// errSessionInAnotherShard refuses a request about a session that a node of another shard runs.
+// A router cannot reach a node there.
+var errSessionInAnotherShard = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
+	Message: "this session runs in another region"}
 
 // errCallShardDown is a call whose shard has no node answering: its rows are there alone.
 var errCallShardDown = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,

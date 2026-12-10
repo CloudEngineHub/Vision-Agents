@@ -1993,6 +1993,11 @@ and the gateway sends each request, socket and hook to the routers of its app's 
 does not dial a node of another shard, because the network between regions does not
 let it reach one: the node register names no node of another shard to it.
 
+A strict `routing_policy` (`us_only`, `eu_only` or `canada_only`) keeps sessions, calls, runs,
+reminders, dials and dispatch workers in its geography. Some data is still stored in the region
+that holds the configs, whatever the policy: configs, the global index of sessions, inbound
+message bodies, task instructions, knowledge and contacts.
+
 A request can still land in the wrong region, for example one about a session that started
 before its app moved. The router answers it at once:
 

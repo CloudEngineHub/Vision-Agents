@@ -2,9 +2,9 @@ import { useCallback, useEffect } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 
 import { useStateStore } from "@stream-io/state-store/react-bindings";
+import { useStableCallback } from "@stream-io/stream-agents/react";
 
 import { dictationStore, type DictationStoreState } from "./store";
-import { useStableCallback } from "../internal/hooks/useStableCallback";
 import { nativeDictation } from "../native/dictation";
 import type { DictationResult, DictationStartOptions } from "../native-specs/NativeStreamAgentsDictation";
 

@@ -16,11 +16,16 @@ Assume TypeScript 5.7 with `strict`, `noUncheckedIndexedAccess`, `exactOptionalP
 
 Not `-core`/`-ui`/`-rtc` the way Swift splits. That split exists because `StreamWebRTC` is a
 47 MB binary; there is no such weight here, and npm has no equivalent of SwiftPM's resolution
-problem. One package with two entry points:
+problem. One package, with these entry points:
 
 ```
-.        src/index.ts   everything that runs in a browser and on a server
-./node   src/node.ts    loadFolder, which needs node:fs
+.             src/index.ts        everything that runs in a browser and on a server
+./node        src/node.ts         loadFolder, which needs node:fs
+./chat        src/chat.ts         AgentChat and AgentSessionState, over the optional peer stream-chat
+./video       src/video.ts        voice calls, over the optional peer @stream-io/video-client
+./react       src/react.ts        the hooks, and the logic the React and React Native views share
+./react/a2ui  src/react/a2ui.ts   the A2UI runtime both views draw with, over the optional peer @a2ui/web_core
+./react/a2ui-engine  src/react/a2ui-engine.ts  the A2UI engine, renderer core, ids and errors, without @a2ui/web_core
 ```
 
 `node:fs` is the *only* thing that earns a place in `./node`. `Dispatch` stays in the main
@@ -41,6 +46,29 @@ React Native's views are a package of their own too, `@stream-io/stream-agents-r
 entries, and the native modules the views need (dictation, connector sign-in, install id). Metro
 reads its TypeScript source; its build writes only declarations. Neither package depends on a
 Stream Chat UI kit.
+
+What the two view packages would otherwise each write is here, in `./react` (`src/react/<area>/`)
+and `./react/a2ui`: anything that is not markup, styling or a platform's glue. Each view package
+re-exports what it takes, so an app imports only the views. Code there:
+
+- imports no `react-native`, `stream-chat`, `@stream-io/video-client`, `./chat.js` or `./video.js`
+  (`./agent-session-state.js` brings no `stream-chat`), and only `react/a2ui.ts` reaches
+  `@a2ui/web_core`;
+- touches no `window`, `document` or `navigator` when its module loads, and lays out with
+  `useIsomorphicLayoutEffect`, since the web views render on a server;
+- runs on React 18 and on Hermes: no `use`, no `TextEncoder` (`utf8ByteLength`), no `URL` parts
+  (parse the scheme and host as text), ids from `randomUUID()` only;
+- takes the strings it needs as a parameter (`Pick<CoreAgentStrings, ...>`), never from a context,
+  and adds no runtime dependency;
+- uses no dynamic `import()`: React Native's Jest, an app's included, can't run one. Where the
+  web loads something late, as it loads `@a2ui/web_core` only once a reply shows A2UI, the core
+  takes it as a parameter (`A2UIEngine.engineKit()`, `createA2UIRendererCore`'s
+  `writeInstructions`) and the web package does the `import()`. What the web imports up front
+  comes from `./react/a2ui-engine`, which never reaches `@a2ui/web_core` (`tests/entries.test.ts`;
+  the web's `tests/a2ui-entry.test.ts` follows its own public `./a2ui` entry the same way).
+
+`entries.test.ts` checks the imports and the load-time rule. A change there reaches React Native's
+Metro only after `yarn build`.
 
 **What a caller may do is decided by what they authenticated as, never by which file they
 imported.** Do not add a `server-only` guard, a `typeof window` check, or a second class for

@@ -8,6 +8,7 @@ import type {
   MessageBranch,
   MessagePart,
   SourcePart,
+  ThinkingStatus,
   UIPart,
 } from "./agent-session-state.js";
 import { millisecondsOf, supportBranchOf } from "./branches.js";
@@ -55,6 +56,11 @@ const FINISHED: ReadonlySet<string> = new Set(["completed", "failed", "cancelled
 /** Whether a call is over, one way or another. One in a status this SDK does not know is not. */
 export function isFinished(status: AIToolCallStatus): boolean {
   return FINISHED.has(status);
+}
+
+/** Whether the agent is on the latest question: thinking about it, or writing its reply. */
+export function isAnswering(status: ThinkingStatus): boolean {
+  return status.kind === "thinking" || status.kind === "streaming";
 }
 
 /** Whether a call waits for the person to allow it or to sign in. */
@@ -182,7 +188,12 @@ export function launchUrlOf(url: string, handoffToken: string | undefined): stri
 
 /** What skills are working on, in words: "Working on web search and calendar", or undefined for none. */
 export function workingLabel(skills: readonly string[]): string | undefined {
-  return skills.length > 0 ? `Working on ${skills.map((skill) => skill.replace(/_/g, " ")).join(" and ")}` : undefined;
+  return skills.length > 0 ? `Working on ${skills.map(skillWords).join(" and ")}` : undefined;
+}
+
+/** A skill's name in words: `trip_planning` is "trip planning". */
+export function skillWords(skill: string): string {
+  return skill.replace(/_/g, " ");
 }
 
 /** A tool's name in words: `get_live_weather` is "Get live weather", `searchDocs` "Search docs". */

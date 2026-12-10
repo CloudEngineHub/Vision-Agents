@@ -1,0 +1,1037 @@
+## @stream-io/stream-agents-react-native
+const AddAttachmentsButton: ({ disabled, expanded, onTap }: LeadingComposerParams) => JSX.Element
+type AgentSessionComponentFactory = {…}
+    AssistantMessage: ComponentType<AssistantMessageParams>
+    Attachment: ComponentType<AttachmentParams>
+    ConnectingView: ComponentType
+    ConnectionFailedView: ComponentType<SessionErrorStateProps>
+    EmptyView: ComponentType
+    Footer: ComponentType<DefaultSessionFooterProps>
+    MessageComposer: ComponentType<MessageComposerProps>
+    MessageList: ComponentType<MessageListProps>
+    OfflineBanner: ComponentType<OfflineBannerProps>
+    OtherPart: ComponentType<OtherPartParams>
+    ReplyActions: ComponentType<ReplyActionsParams>
+    SuggestionsView: ComponentType<SuggestionsViewProps>
+    ToolAuthorization: ComponentType<ToolAuthorizationParams>
+    TopBar: ComponentType<{ readonly hasMessages: boolean; }>
+    UserMessage: ComponentType<UserMessageParams>
+const AgentSessionView: ({ componentFactory, ...props }: AgentSessionViewProps) => JSX.Element
+type AgentSessionViewProps = {…}
+    actions?: MessageListActions | undefined
+    componentFactory?: Partial<AgentSessionComponentFactory> | undefined
+    markdown?: ReplyMarkdownOptions | undefined
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState
+    style?: StyleProp<ViewStyle> | undefined
+    suggestions?: ReadonlyArray<string> | undefined
+    ui?: AIUIHost | undefined
+type AgentStrings = {…}
+    addAttachments: string
+    agentCantAnswer: string
+    agentCantHear: string
+    agentCantSpeak: string
+    agentFailed: string
+    allow: string
+    answerNotSent: string
+    camera: string
+    cancel: string
+    cancelEditing: string
+    chart: (series: readonly string[]) => string
+    chatOptions: string
+    close: string
+    composerInput: string
+    composerPlaceholder: string
+    connect: string
+    connectedTo: (provider: string) => string
+    connecting: string
+    connectingAccount: string
+    connectionFailedTitle: string
+    copied: string
+    copy: string
+    dismiss: string
+    dontAllow: string
+    edit: string
+    editing: string
+    emptyStateMessage: string
+    emptyStateTitle: string
+    file: string
+    hangUp: string
+    image: string
+    loadingOlderMessages: string
+    microphoneNeeded: string
+    muteMicrophone: string
+    nextVersion: string
+    notConnected: string
+    notNow: string
+    offlineBanner: string
+    offlineMessage: string
+    offlineTitle: string
+    photos: string
+    previousVersion: string
+    rateNegative: string
+    ratePositive: string
+    regenerate: string
+    removeAttachment: (name: string) => string
+    removeChatOption: (title: string) => string
+    replyActions: string
+    retry: string
+    retryVoiceCall: string
+    scrollToLatest: string
+    search: string
+    send: string
+    share: string
+    signInCouldntOpen: string
+    signInDidntComplete: string
+    signInExpired: string
+    sources: string
+    startDictation: string
+    startVoiceCall: string
+    stopDictation: string
+    stopGenerating: string
+    suggestions: string
+    talk: string
+    thinkHarder: string
+    thinkHarderDescription: string
+    thinking: string
+    thinkingFor: (duration: string) => string
+    thought: string
+    thoughtFor: (duration: string) => string
+    thoughtProcess: string
+    toolCallAwaitingApproval: string
+    toolCallAwaitingAuthorization: string
+    toolCallCancelled: string
+    toolCallDeclined: string
+    toolCallFailed: string
+    tryAgain: string
+    unknownFileName: string
+    unmuteMicrophone: string
+    unsupportedStep: string
+    versionOf: (index: number, count: number) => string
+    voiceAgentLabel: string
+    voiceConnecting: string
+    voiceListening: string
+    voiceReady: string
+    voiceSpeaking: string
+    voiceThinking: string
+    voiceWorkingOn: (skills: readonly string[]) => string
+const AgentStringsProvider: ({ children, strings }: AgentStringsProviderProps) => JSX.Element
+type AgentStringsProviderProps = {…}
+    children?: ReactNode
+    strings: Partial<AgentStrings>
+type AgentTheme = {…}
+    a2ui?: { colors?: { accent?: string; onAccent?: string; text?: string; secondaryText?: string; surface?: string; subtleSurface?: string; border?: string; error?: string; }; surfaces?: ViewStyle; card?: ViewStyle; button?: ViewStyle; buttonText?: TextStyle; input?: TextStyle; label?: TextStyle; chip?: ViewStyle; chipText?: TextStyle; tab?: ViewStyle; tabText?: TextStyle; divider?: ViewStyle; caption?: TextStyle; image?: ImageStyle; }
+    aiTypingIndicatorView: { text: TextStyle; }
+    chatOptions?: { chipBackground?: string; chipText?: string; descriptionText?: string; titleText?: string; list?: ViewStyle; item?: ViewStyle; itemIcon?: ViewStyle; itemTitle?: TextStyle; itemDescription?: TextStyle; chip?: ViewStyle; chipIcon?: ViewStyle; chipTitle?: TextStyle; chipRemoveButton?: ViewStyle; }
+    colors: { accent_blue: string; accent_red: string; black: string; code_block: string; grey: string; grey_neutral: string; grey_dark: string; grey_gainsboro: string; grey_whisper: string; overlay: string; transparent: string; white: string; white_smoke: string; }
+    composer: { container: ViewStyle; containerRow: ViewStyle; inputPillHeight: number; inputPillContainer: ViewStyle; inputPill: ViewStyle; textInput: TextStyle; trailing: ViewStyle; roundButton: ViewStyle; attachIcon: TextStyle; mediaPreviewStyle: ViewStyle; mediaPreviewContentContainerStyle: ViewStyle; mediaPreviewImage: ImageStyle; mediaPreviewRemoveButton: ViewStyle; micIcon: ViewStyle; sendIcon: ViewStyle; stopGeneratingIcon: ViewStyle; iconButton: ViewStyle; }
+    conversation?: { loadingIndicator?: string; scrollButtonBackground?: string; scrollButtonBorder?: string; scrollButtonIcon?: string; container?: ViewStyle; content?: ViewStyle; empty?: ViewStyle; loadingOlder?: ViewStyle; scrollButton?: ViewStyle; row?: ViewStyle; }
+    generatedUI?: { container?: ViewStyle; }
+    icons?: Partial<AIIcons>
+    markdown: Partial<{ autolink: TextStyle; blockQuoteBar: ViewStyle; blockQuoteSection: ViewStyle; blockQuoteSectionBar: ViewStyle; blockQuoteText: TextStyle | ViewStyle; br: TextStyle; codeBlock: TextStyle; codeBlockLineNumberGutter: ViewStyle; codeBlockContainer: ViewStyle; codeBlockWrapper: ViewStyle; codeBlockLineNumberCell: TextStyle; codeBlockHeaderContainer: ViewStyle; codeBlockHeaderTitle: TextStyle; del: TextStyle; em: TextStyle; heading: TextStyle; heading1: TextStyle; heading2: TextStyle; heading3: TextStyle; heading4: TextStyle; heading5: TextStyle; heading6: TextStyle; hr: ViewStyle; image: ImageStyle; inlineCode: TextStyle; list: ViewStyle; listItem: ViewStyle; listItemBullet: TextStyle; listItemNumber: TextStyle; listItemText: TextStyle; listRow: ViewStyle; mailTo: TextStyle; mentions: TextStyle; newline: TextStyle; noMargin: TextStyle; paragraph: TextStyle; paragraphCenter: TextStyle; paragraphWithImage: ViewStyle; strong: TextStyle; sublist: ViewStyle; table: ViewStyle; tableHeader: ViewStyle; tableHeaderCell: TextStyle; tableRow: ViewStyle; tableRowCell: TextStyle; tableRowLast: ViewStyle; text: TextStyle; u: TextStyle; url: TextStyle; view: ViewStyle; }>
+    message?: { userMessageBackground?: string; userMessageText?: string; messageAction?: string; attachmentBackground?: string; attachmentBorder?: string; attachmentIcon?: string; attachmentIconBackground?: string; attachmentName?: string; attachmentDetails?: string; attachmentImagePlaceholder?: string; userMessage?: { container?: ViewStyle; attachments?: ViewStyle; bubble?: ViewStyle; text?: TextStyle; editButton?: ViewStyle; }; assistantMessage?: { container?: ViewStyle; attachments?: ViewStyle; }; attachment?: { image?: ImageStyle; file?: ViewStyle; fileIcon?: ViewStyle; fileName?: TextStyle; fileDetails?: TextStyle; }; replyActions?: { container?: ViewStyle; button?: ViewStyle; }; branchSwitcher?: { container?: ViewStyle; button?: ViewStyle; position?: TextStyle; }; sources?: { container?: ViewStyle; item?: ViewStyle; title?: TextStyle; host?: TextStyle; }; }
+    messageParts?: { successColor?: string; container?: ViewStyle; reasoning?: { container?: ViewStyle; rule?: ViewStyle; header?: ViewStyle; title?: TextStyle; summary?: TextStyle; panel?: ViewStyle; }; toolCall?: { container?: ViewStyle; title?: TextStyle; detail?: TextStyle; duration?: TextStyle; }; approvalCard?: { container?: ViewStyle; title?: TextStyle; message?: TextStyle; allowButton?: ViewStyle; allowButtonText?: TextStyle; declineButton?: ViewStyle; declineButtonText?: TextStyle; failure?: TextStyle; }; authorizationCard?: { container?: ViewStyle; title?: TextStyle; message?: TextStyle; outcome?: TextStyle; connectButton?: ViewStyle; connectButtonText?: TextStyle; declineButton?: ViewStyle; declineButtonText?: TextStyle; failure?: TextStyle; }; unsupported?: { container?: ViewStyle; text?: TextStyle; }; }
+    sheet: { contentContainer: ViewStyle; quickActionsCard: ViewStyle; divider: ViewStyle; quickAction: ViewStyle; quickActionLabel: TextStyle; }
+    suggestions?: { background?: string; text?: string; container?: ViewStyle; content?: ViewStyle; item?: ViewStyle; itemText?: TextStyle; }
+    voiceVisualization?: { colors: string[]; backdropColor?: string; }
+const AgentThemeProvider: ({ children, style, theme }: AgentThemeProviderProps) => React.JSX.Element
+type AgentThemeProviderProps = {…}
+    children?: ReactNode
+    style?: DeepPartial<AgentTheme> (as declared)
+    theme?: AgentTheme
+const AI_UI_ACTION_MAX_BYTES: number
+const AIBranchSwitcher: ({ count, index, onNext, onPrevious }: AIBranchSwitcherProps) => JSX.Element | null
+type AIBranchSwitcherProps = {…}
+    count: number
+    index: number
+    onNext: (() => void) | undefined
+    onPrevious: (() => void) | undefined
+const AIChart: ({ data, fallback, height, language, width }: AIChartProps) => React.JSX.Element
+type AIChartProps = {…}
+    data: string
+    fallback?: ReactNode
+    height?: number
+    language?: string | undefined
+    width?: number
+const AIClientIdentity: {…}
+    installId: () => string
+type AIIcon = ComponentClass<AIIconProps, any> | FunctionComponent<AIIconProps>
+type AIIconProps = {…}
+    color: string
+    size?: number
+type AIIcons = {…}
+    Archive: AIIcon
+    ArrowDown: AIIcon
+    Audio: AIIcon
+    Cancelled: AIIcon
+    Check: AIIcon
+    Chevron: AIIcon
+    Copied: AIIcon
+    Copy: AIIcon
+    Device: AIIcon
+    Edit: AIIcon
+    Failed: AIIcon
+    File: AIIcon
+    HandRaised: AIIcon
+    Image: AIIcon
+    Info: AIIcon
+    Key: AIIcon
+    Pdf: AIIcon
+    Reasoning: AIIcon
+    Regenerate: AIIcon
+    Share: AIIcon
+    ThumbsDown: AIIcon
+    ThumbsDownFilled: AIIcon
+    ThumbsUp: AIIcon
+    ThumbsUpFilled: AIIcon
+    Video: AIIcon
+const AIMarkdown: MemoExoticComponent<({ children, onLink, paragraphNumberOfLines, rules: rulesProp, }: AIMarkdownProps) => React.JSX.Element>
+type AIMarkdownProps = {…}
+    children: string
+    onLink?: (url: string) => void | Promise<void>
+    paragraphNumberOfLines?: number
+    rules?: MarkdownRules (as declared)
+const AIMessageAttachmentView: ({ attachment, role }: AIMessageAttachmentViewProps) => JSX.Element
+type AIMessageAttachmentViewProps = {…}
+    attachment: MessageAttachment
+    role?: MessageRole | undefined
+const AIMessagePartView: ({ actions, message, onWritingChange, part, showToolCalls }: AIMessagePartViewProps) => JSX.Element | null
+type AIMessagePartViewProps = {…}
+    actions: ToolCallActions
+    message: AIMessage
+    onWritingChange?: ((isWriting: boolean) => void) | undefined
+    part: MessagePart
+    showToolCalls?: boolean | undefined
+type AIReplyActions = {…}
+    branch: BranchSwitch | undefined
+    onRate: ((rating: MessageRating | null) => void) | undefined
+    onRegenerate: (() => void) | undefined
+    rating: MessageRating | undefined
+const AIReplyActionsView: ({ actions, text }: AIReplyActionsViewProps) => JSX.Element | null
+type AIReplyActionsViewProps = {…}
+    actions: AIReplyActions | undefined
+    isLatestReply: boolean
+    message: AIMessage
+    text: string
+const AIThinkingView: ({ since }: AIThinkingViewProps) => JSX.Element
+type AIThinkingViewProps = {…}
+    since?: number | undefined
+const AIToolCallView: ({ part }: AIToolCallViewProps) => JSX.Element
+type AIToolCallViewProps = {…}
+    part: AIToolCall
+const AITypingIndicatorView: ({ text }: AITypingIndicatorViewProps) => JSX.Element
+type AITypingIndicatorViewProps = {…}
+    text: string
+type AIUIAction = {…}
+    format: AIUIFormat
+    label: string
+    messageId: string
+    name: string
+    payload: Record<string, unknown>
+const aiUIActionJSON: (action: AIUIAction) => AIUIActionJSON
+type AIUIActionJSON = {…}
+    format: AIUIFormat
+    message_id: string
+    name: string
+    payload: Record<string, unknown>
+    v: 1
+const aiUIActionProblem: (action: AIUIAction) => string | undefined
+class AIUICascade: typeof AIUICascade
+    new(): AIUICascade
+    static longestWait: 0.4
+    static step: 0.1
+    delay: (now?: number) => number
+    next: any
+type AIUIClientTool = {…}
+    description?: string
+    inputSchema?: Record<string, unknown>
+    name: string
+    readOnly?: boolean
+    run: (args: Record<string, unknown>) => unknown
+type AIUIClientToolDefinition = {…}
+    description?: string
+    inputSchema?: Record<string, unknown>
+    name: string
+    readOnly?: boolean
+const aiUIClientToolJSON: ({ description, inputSchema, name, readOnly, }: AIUIClientToolDefinition) => { inputSchema: Record<string, unknown>; name: string; description?: string; annotations: { readOnlyHint: boolean; }; }
+type AIUIComponent = {…}
+    Component: ComponentType<AIUIComponentProps<never>>
+    definition: AIUIComponentDefinition
+type AIUIComponentContext = {…}
+    emit: (event: string, label: string, payload?: Record<string, unknown>) => void
+    host: AIUIHost
+    isStreaming: boolean
+    messageId: string
+type AIUIComponentDefinition = {…}
+    description: string
+    events: Array<AIUIComponentEvent>
+    name: string
+    parameters: Array<AIUIParameter>
+const aiUIComponentDefinitionJSON: (definition: AIUIComponentDefinition) => { description: string; events: { parameters?: AIUIJSONSchema; description: string; name: string; }[]; name: string; parameters: AIUIJSONSchema; }
+type AIUIComponentEvent = {…}
+    description: string
+    name: string
+    parameters: Array<AIUIParameter>
+type AIUIComponentProps<Arguments> = {…}
+    args: Arguments
+    context: AIUIComponentContext
+const AIUIComponentView: ({ args, component, context, }: { args: Record<string, unknown>; component: AIUIComponent; context: AIUIComponentContext; }) => JSX.Element | null
+type AIUIDocument = {…}
+    content: string
+    format: AIUIFormat
+    isStreaming: boolean
+    version: string | undefined
+const aiUIDocumentOf: ({ content, format, isStreaming, version }: UIPart) => AIUIDocument
+const aiUIDocumentText: (document: AIUIDocument) => string
+type AIUIEngine = {…}
+    receive?: (document: AIUIDocument, messageId: string) => void
+    remove?: (messageId: string) => void
+    view: (document: AIUIDocument, messageId: string) => ReactNode | null
+const AIUIEntrance: ({ children, style, }: { children: ReactNode; style?: StyleProp<ViewStyle>; }) => React.JSX.Element
+const AIUIEntranceStage: ({ children, isStreaming, resetKey, style, }: { children: ReactNode; isStreaming: boolean; resetKey?: unknown; style?: StyleProp<ViewStyle>; }) => React.JSX.Element
+type AIUIFormat = 'a2ui' | 'openui' | (string & {})
+const AIUIGenerated: ({ children, isStreaming, messageId, onError, }: { children: ReactNode; isStreaming: boolean; messageId?: string; onError: (error: unknown) => void; }) => React.JSX.Element
+class AIUIHost: typeof AIUIHost
+    new(options: AIUIHostOptions): AIUIHost
+    canShow: (document: AIUIDocument) => boolean
+    capabilities: () => Promise<{ v: number; tools?: { inputSchema: Record<string, unknown>; name: string; description?: string; annotations: { readOnlyHint: boolean; }; }[]; components: { description: string; events: { parameters?: AIUIJSONSchema; description: string; name: string; }[]; name: string; parameters: AIUIJSONSchema; }[]; renderers: { format: AIUIFormat; }[]; }>
+    component: (name: string) => AIUIComponent | undefined
+    components: Array<AIUIComponent>
+    content: (document: AIUIDocument, messageId: string) => ReactNode | null
+    engineOf: any
+    engines: any
+    fail: (messageId: string, error: unknown) => void
+    failed: any
+    getVersion: () => number
+    hasFailed: (messageId: string) => boolean
+    lastSend: any
+    listeners: any
+    open: (link: string | { readonly href: string; }) => void
+    options: any
+    receive: (messages: readonly AIMessage[]) => void
+    received: any
+    refresh: () => void
+    refreshing: any
+    renderers: Array<AIUIRenderer>
+    reportRenderError: (error: unknown, messageId: string) => void
+    runTool: (name: string, args?: Record<string, unknown>, { userInitiated }?: { userInitiated?: boolean; }) => Promise<unknown>
+    send: (action: AIUIAction) => Promise<boolean>
+    setState: (messageId: string, state: unknown) => void
+    state: (messageId: string) => unknown
+    states: any
+    subscribe: (listener: () => void) => () => void
+    toolDefinitions: Array<AIUIClientToolDefinition>
+    toolNames: Array<string>
+    tools: any
+    version: any
+type AIUIHostOptions = {…}
+    components?: Array<AIUIComponent>
+    onError?: (error: unknown, action: AIUIAction) => void
+    onRenderError?: (error: unknown, messageId: string) => void
+    open?: (url: string) => void
+    renderers: Array<AIUIRenderer>
+    send: (action: AIUIAction) => Promise<unknown> | unknown
+    tools?: Array<AIUIClientTool>
+type AIUIJSONSchema = {…}
+const aiUIMediaSource: (value: unknown, mediaURL?: AIUIMediaURL) => string | undefined
+type AIUIMediaURL = (url: string) => string | null | undefined
+type AIUIParameter = {…}
+    description?: string | undefined
+    isRequired: boolean
+    name: string
+    type: AIUIJSONSchema
+const AIUIParameterType: {…}
+    array: (items: AIUIJSONSchema) => AIUIJSONSchema
+    boolean: AIUIJSONSchema
+    date: AIUIJSONSchema
+    dateTime: AIUIJSONSchema
+    enumeration: (values: string[]) => AIUIJSONSchema
+    integer: AIUIJSONSchema
+    number: AIUIJSONSchema
+    object: (fields: AIUIParameter[]) => AIUIJSONSchema
+    string: AIUIJSONSchema
+    url: AIUIJSONSchema
+const aiUIPublicMediaURL: AIUIMediaURL
+type AIUIRenderer = {…}
+    capabilities?: (components: AIUIComponent[], tools: AIUIClientToolDefinition[]) => Record<string, unknown> | Promise<Record<string, unknown>>
+    createEngine: (host: AIUIHost) => AIUIEngine
+    format: AIUIFormat
+    supports?: (version: string | undefined) => boolean
+class AIUIToolError: typeof AIUIToolError
+    new(toolName: string, message: string, options?: { cause?: unknown; }): AIUIToolError
+    cause?: unknown
+    message: string
+    name: string
+    stack?: string
+    toolName: string
+const AIUIView: ({ document, host, messageId }: AIUIViewProps) => React.JSX.Element | null
+type AIUIViewProps = {…}
+    document: AIUIDocument
+    host: AIUIHost
+    messageId: string
+const AssistantMessageItem: ({ attachments, generatedUI, isGenerating, message, onConnectTool, onDecideTool, onDeclineAuthorization, onRetryAuthorization, onWritingChange, parts, showToolCalls, state, text, }: AssistantMessageItemProps) => JSX.Element
+type AssistantMessageItemProps = {…}
+    attachments: ReadonlyArray<MessageAttachment>
+    generatedUI?: ReactNode
+    isGenerating: boolean
+    message: AIMessage
+    onConnectTool?: ((toolCallId: string) => void) | undefined
+    onDecideTool?: ((toolCallId: string, allowed: boolean) => void) | undefined
+    onDeclineAuthorization?: ((toolCallId: string) => void) | undefined
+    onRetryAuthorization?: ((call: AIToolCall) => void) | undefined
+    onWritingChange?: ((isWriting: boolean) => void) | undefined
+    parts: ReadonlyArray<MessagePart>
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState | undefined
+    text: string
+type AssistantMessageParams = {…}
+    attachments: ReadonlyArray<MessageAttachment>
+    generatedUI?: ReactNode
+    isGenerating: boolean
+    message: AIMessage
+    onConnectTool?: ((toolCallId: string) => void) | undefined
+    onDecideTool?: ((toolCallId: string, allowed: boolean) => void) | undefined
+    onDeclineAuthorization?: ((toolCallId: string) => void) | undefined
+    onRetryAuthorization?: ((call: AIToolCall) => void) | undefined
+    onWritingChange?: ((isWriting: boolean) => void) | undefined
+    parts: ReadonlyArray<MessagePart>
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState | undefined
+    text: string
+type AttachmentParams = {…}
+    attachment: MessageAttachment
+    role: MessageRole
+const authSessionSignIn: ({ callbackScheme: written, }: AuthSessionSignInOptions) => ((url: string) => Promise<boolean>)
+type AuthSessionSignInOptions = {…}
+    callbackScheme: string
+type BranchSwitch = {…}
+    count: number
+    index: number
+    onNext: (() => void) | undefined
+    onPrevious: (() => void) | undefined
+type ChatOption = {…}
+    description?: string | undefined
+    icon?: ReactNode
+    id: string
+    reasoningEffort?: string | undefined
+    shortTitle?: string | undefined
+    title: string
+const ChatOptionsList: ({ onSelect, options, selectedId }: ChatOptionsListProps) => JSX.Element
+type ChatOptionsListProps = {…}
+    onSelect: (option: ChatOption) => void
+    options: ReadonlyArray<ChatOption>
+    selectedId: string | undefined
+const ComponentFactoryProvider: ({ children, componentFactory, }: { children?: ReactNode; componentFactory: Partial<AgentSessionComponentFactory> | undefined; }) => JSX.Element
+type ComposerAttachment = {…}
+    base64?: string | undefined
+    height?: number | undefined
+    id: string
+    mimeType?: string | undefined
+    name?: string | undefined
+    size?: number | undefined
+    uri: string
+    width?: number | undefined
+type ComposerEditing = {…}
+    onSave: (text: string) => void
+type ComposerInputParams = {…}
+    composer: MessageComposerState
+    disabled: boolean
+    isAnswering: boolean
+    onSend: () => void
+    onStop: () => void
+    placeholder: string
+    trailing: ReactNode
+type ComposerInputTrailingParams = {…}
+    composer: MessageComposerState
+    disabled: boolean
+type ComposerPickerParams = {…}
+    bottomInset: number
+    composer: MessageComposerState
+    enableAttachments: boolean
+    onPickPhotos: () => Promise<void>
+    onTakePhoto: () => Promise<void>
+type ConnectionFailedParams = {…}
+    failed: { readonly kind: 'failed'; readonly message: string; readonly cause: Error | undefined; readonly isOffline: boolean; }
+    onRetry: () => void
+class ConnectorSignInError: typeof ConnectorSignInError
+    new(reason: ConnectorSignInError['reason'], message?: string): ConnectorSignInError
+    cause?: unknown
+    message: string
+    name: string
+    reason: 'failed' | 'blocked' | 'unreachable' | 'unavailable'
+    stack?: string
+type ConnectorSignInResult = {…}
+    connectionId: string
+    status: ConnectorSignInStatus
+type ConnectorSignInStatus = 'failed' | 'connected' | 'denied' | 'account_mismatch'
+const decodeAIUIArguments: <Arguments = Record<string, unknown>>(args: Record<string, unknown>, parameters: AIUIParameter[]) => Arguments | undefined
+type DeepPartial<T> = T extends (...args: never[]) => unknown ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]>; } : T
+const DefaultAgentSessionComponentFactory: {…}
+    AssistantMessage: ComponentType<AssistantMessageParams>
+    Attachment: ComponentType<AttachmentParams>
+    ConnectingView: ComponentType
+    ConnectionFailedView: ComponentType<SessionErrorStateProps>
+    EmptyView: ComponentType
+    Footer: ComponentType<DefaultSessionFooterProps>
+    MessageComposer: ComponentType<MessageComposerProps>
+    MessageList: ComponentType<MessageListProps>
+    OfflineBanner: ComponentType<OfflineBannerProps>
+    OtherPart: ComponentType<OtherPartParams>
+    ReplyActions: ComponentType<ReplyActionsParams>
+    SuggestionsView: ComponentType<SuggestionsViewProps>
+    ToolAuthorization: ComponentType<ToolAuthorizationParams>
+    TopBar: ComponentType<{ readonly hasMessages: boolean; }>
+    UserMessage: ComponentType<UserMessageParams>
+const defaultAgentStrings: {…}
+    addAttachments: string
+    agentCantAnswer: string
+    agentCantHear: string
+    agentCantSpeak: string
+    agentFailed: string
+    allow: string
+    answerNotSent: string
+    camera: string
+    cancel: string
+    cancelEditing: string
+    chart: (series: readonly string[]) => string
+    chatOptions: string
+    close: string
+    composerInput: string
+    composerPlaceholder: string
+    connect: string
+    connectedTo: (provider: string) => string
+    connecting: string
+    connectingAccount: string
+    connectionFailedTitle: string
+    copied: string
+    copy: string
+    dismiss: string
+    dontAllow: string
+    edit: string
+    editing: string
+    emptyStateMessage: string
+    emptyStateTitle: string
+    file: string
+    hangUp: string
+    image: string
+    loadingOlderMessages: string
+    microphoneNeeded: string
+    muteMicrophone: string
+    nextVersion: string
+    notConnected: string
+    notNow: string
+    offlineBanner: string
+    offlineMessage: string
+    offlineTitle: string
+    photos: string
+    previousVersion: string
+    rateNegative: string
+    ratePositive: string
+    regenerate: string
+    removeAttachment: (name: string) => string
+    removeChatOption: (title: string) => string
+    replyActions: string
+    retry: string
+    retryVoiceCall: string
+    scrollToLatest: string
+    search: string
+    send: string
+    share: string
+    signInCouldntOpen: string
+    signInDidntComplete: string
+    signInExpired: string
+    sources: string
+    startDictation: string
+    startVoiceCall: string
+    stopDictation: string
+    stopGenerating: string
+    suggestions: string
+    talk: string
+    thinkHarder: string
+    thinkHarderDescription: string
+    thinking: string
+    thinkingFor: (duration: string) => string
+    thought: string
+    thoughtFor: (duration: string) => string
+    thoughtProcess: string
+    toolCallAwaitingApproval: string
+    toolCallAwaitingAuthorization: string
+    toolCallCancelled: string
+    toolCallDeclined: string
+    toolCallFailed: string
+    tryAgain: string
+    unknownFileName: string
+    unmuteMicrophone: string
+    unsupportedStep: string
+    versionOf: (index: number, count: number) => string
+    voiceAgentLabel: string
+    voiceConnecting: string
+    voiceListening: string
+    voiceReady: string
+    voiceSpeaking: string
+    voiceThinking: string
+    voiceWorkingOn: (skills: readonly string[]) => string
+const defaultAgentTheme: {…}
+    a2ui?: { colors?: { accent?: string; onAccent?: string; text?: string; secondaryText?: string; surface?: string; subtleSurface?: string; border?: string; error?: string; }; surfaces?: ViewStyle; card?: ViewStyle; button?: ViewStyle; buttonText?: TextStyle; input?: TextStyle; label?: TextStyle; chip?: ViewStyle; chipText?: TextStyle; tab?: ViewStyle; tabText?: TextStyle; divider?: ViewStyle; caption?: TextStyle; image?: ImageStyle; }
+    aiTypingIndicatorView: { text: TextStyle; }
+    chatOptions?: { chipBackground?: string; chipText?: string; descriptionText?: string; titleText?: string; list?: ViewStyle; item?: ViewStyle; itemIcon?: ViewStyle; itemTitle?: TextStyle; itemDescription?: TextStyle; chip?: ViewStyle; chipIcon?: ViewStyle; chipTitle?: TextStyle; chipRemoveButton?: ViewStyle; }
+    colors: { accent_blue: string; accent_red: string; black: string; code_block: string; grey: string; grey_neutral: string; grey_dark: string; grey_gainsboro: string; grey_whisper: string; overlay: string; transparent: string; white: string; white_smoke: string; }
+    composer: { container: ViewStyle; containerRow: ViewStyle; inputPillHeight: number; inputPillContainer: ViewStyle; inputPill: ViewStyle; textInput: TextStyle; trailing: ViewStyle; roundButton: ViewStyle; attachIcon: TextStyle; mediaPreviewStyle: ViewStyle; mediaPreviewContentContainerStyle: ViewStyle; mediaPreviewImage: ImageStyle; mediaPreviewRemoveButton: ViewStyle; micIcon: ViewStyle; sendIcon: ViewStyle; stopGeneratingIcon: ViewStyle; iconButton: ViewStyle; }
+    conversation?: { loadingIndicator?: string; scrollButtonBackground?: string; scrollButtonBorder?: string; scrollButtonIcon?: string; container?: ViewStyle; content?: ViewStyle; empty?: ViewStyle; loadingOlder?: ViewStyle; scrollButton?: ViewStyle; row?: ViewStyle; }
+    generatedUI?: { container?: ViewStyle; }
+    icons?: Partial<AIIcons>
+    markdown: Partial<{ autolink: TextStyle; blockQuoteBar: ViewStyle; blockQuoteSection: ViewStyle; blockQuoteSectionBar: ViewStyle; blockQuoteText: TextStyle | ViewStyle; br: TextStyle; codeBlock: TextStyle; codeBlockLineNumberGutter: ViewStyle; codeBlockContainer: ViewStyle; codeBlockWrapper: ViewStyle; codeBlockLineNumberCell: TextStyle; codeBlockHeaderContainer: ViewStyle; codeBlockHeaderTitle: TextStyle; del: TextStyle; em: TextStyle; heading: TextStyle; heading1: TextStyle; heading2: TextStyle; heading3: TextStyle; heading4: TextStyle; heading5: TextStyle; heading6: TextStyle; hr: ViewStyle; image: ImageStyle; inlineCode: TextStyle; list: ViewStyle; listItem: ViewStyle; listItemBullet: TextStyle; listItemNumber: TextStyle; listItemText: TextStyle; listRow: ViewStyle; mailTo: TextStyle; mentions: TextStyle; newline: TextStyle; noMargin: TextStyle; paragraph: TextStyle; paragraphCenter: TextStyle; paragraphWithImage: ViewStyle; strong: TextStyle; sublist: ViewStyle; table: ViewStyle; tableHeader: ViewStyle; tableHeaderCell: TextStyle; tableRow: ViewStyle; tableRowCell: TextStyle; tableRowLast: ViewStyle; text: TextStyle; u: TextStyle; url: TextStyle; view: ViewStyle; }>
+    message?: { userMessageBackground?: string; userMessageText?: string; messageAction?: string; attachmentBackground?: string; attachmentBorder?: string; attachmentIcon?: string; attachmentIconBackground?: string; attachmentName?: string; attachmentDetails?: string; attachmentImagePlaceholder?: string; userMessage?: { container?: ViewStyle; attachments?: ViewStyle; bubble?: ViewStyle; text?: TextStyle; editButton?: ViewStyle; }; assistantMessage?: { container?: ViewStyle; attachments?: ViewStyle; }; attachment?: { image?: ImageStyle; file?: ViewStyle; fileIcon?: ViewStyle; fileName?: TextStyle; fileDetails?: TextStyle; }; replyActions?: { container?: ViewStyle; button?: ViewStyle; }; branchSwitcher?: { container?: ViewStyle; button?: ViewStyle; position?: TextStyle; }; sources?: { container?: ViewStyle; item?: ViewStyle; title?: TextStyle; host?: TextStyle; }; }
+    messageParts?: { successColor?: string; container?: ViewStyle; reasoning?: { container?: ViewStyle; rule?: ViewStyle; header?: ViewStyle; title?: TextStyle; summary?: TextStyle; panel?: ViewStyle; }; toolCall?: { container?: ViewStyle; title?: TextStyle; detail?: TextStyle; duration?: TextStyle; }; approvalCard?: { container?: ViewStyle; title?: TextStyle; message?: TextStyle; allowButton?: ViewStyle; allowButtonText?: TextStyle; declineButton?: ViewStyle; declineButtonText?: TextStyle; failure?: TextStyle; }; authorizationCard?: { container?: ViewStyle; title?: TextStyle; message?: TextStyle; outcome?: TextStyle; connectButton?: ViewStyle; connectButtonText?: TextStyle; declineButton?: ViewStyle; declineButtonText?: TextStyle; failure?: TextStyle; }; unsupported?: { container?: ViewStyle; text?: TextStyle; }; }
+    sheet: { contentContainer: ViewStyle; quickActionsCard: ViewStyle; divider: ViewStyle; quickAction: ViewStyle; quickActionLabel: TextStyle; }
+    suggestions?: { background?: string; text?: string; container?: ViewStyle; content?: ViewStyle; item?: ViewStyle; itemText?: TextStyle; }
+    voiceVisualization?: { colors: string[]; backdropColor?: string; }
+const defaultAIIcons: {…}
+    Archive: ({ color, size }: AgentIconProps) => JSX.Element
+    ArrowDown: ({ color, size }: AgentIconProps) => JSX.Element
+    Audio: ({ color, size }: AgentIconProps) => JSX.Element
+    Cancelled: ({ color, size }: AgentIconProps) => JSX.Element
+    Check: ({ color, size }: AgentIconProps) => JSX.Element
+    Chevron: ({ color, size }: AgentIconProps) => JSX.Element
+    Copied: ({ color, size }: AgentIconProps) => JSX.Element
+    Copy: ({ color, size }: AgentIconProps) => JSX.Element
+    Device: ({ color, size }: AgentIconProps) => JSX.Element
+    Edit: ({ color, size }: AgentIconProps) => JSX.Element
+    Failed: ({ color, size }: AgentIconProps) => JSX.Element
+    File: ({ color, size }: AgentIconProps) => JSX.Element
+    HandRaised: ({ color, size }: AgentIconProps) => JSX.Element
+    Image: ({ color, size }: AgentIconProps) => JSX.Element
+    Info: ({ color, size }: AgentIconProps) => JSX.Element
+    Key: ({ color, size }: AgentIconProps) => JSX.Element
+    Pdf: ({ color, size }: AgentIconProps) => JSX.Element
+    Reasoning: ({ color, size }: AgentIconProps) => JSX.Element
+    Regenerate: ({ color, size }: AgentIconProps) => JSX.Element
+    Share: ({ color, size }: AgentIconProps) => JSX.Element
+    ThumbsDown: ({ color, size }: AgentIconProps) => JSX.Element
+    ThumbsDownFilled: ({ color, size }: AgentIconProps) => JSX.Element
+    ThumbsUp: ({ color, size }: AgentIconProps) => JSX.Element
+    ThumbsUpFilled: ({ color, size }: AgentIconProps) => JSX.Element
+    Video: ({ color, size }: AgentIconProps) => JSX.Element
+const DefaultMessageComposerFactory: {…}
+    ComposerInputTrailingView: ComponentType<ComposerInputTrailingParams>
+    ComposerInputView: ComponentType<ComposerInputParams>
+    ComposerPickerView: ComponentType<ComposerPickerParams>
+    LeadingComposerView: ComponentType<LeadingComposerParams>
+    TrailingComposerView: ComponentType<TrailingComposerParams>
+const DefaultSessionConnectingState: () => JSX.Element
+const DefaultSessionEmptyState: () => JSX.Element
+const DefaultSessionFooter: ({ showToolCalls, state }: DefaultSessionFooterProps) => JSX.Element | null
+type DefaultSessionFooterProps = {…}
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState
+const defineAIUIComponent: <Arguments>(definition: AIUIComponentDefinition, Component: ComponentType<AIUIComponentProps<Arguments>>) => AIUIComponent
+type DictationError = {…}
+    code: string
+    message: string
+type DictationLevel = {…}
+    level: number
+type DictationStartOptions = {…}
+    interimResults?: boolean
+    language?: string
+    silenceTimeoutMs?: number
+type DictationStateValue = 'idle' | 'starting' | 'listening' | 'stopping'
+const dictationStore: StateStore<DictationStoreState>
+type DictationStoreState = {…}
+    error?: DictationError | null
+    isRecording: boolean
+    source?: string | null
+    state: DictationStateValue
+    transcript: string
+function isAnswering: (status: ThinkingStatus) => boolean
+const isDictationAvailable: () => boolean
+const isPublicWebURL: (url: string) => boolean
+const isWebOrEmailLink: (url: string) => boolean
+type LeadingComposerParams = {…}
+    disabled: boolean
+    expanded: boolean
+    onTap: () => void
+type MarkdownRules = {…}
+    Array?: { readonly [x: string]: ArrayNodeOutput<any> | undefined; readonly react?: ArrayNodeOutput<ReactElements>; readonly html?: ArrayNodeOutput<string>; }
+    autolink?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    blockQuote?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    br?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    codeBlock?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    def?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput; readonly html?: HtmlNodeOutput; }
+    del?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    em?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    escape?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    fence?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    heading?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    hr?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    image?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    inlineCode?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    lheading?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    link?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    list?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    mailto?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    newline?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, string>; readonly html?: HtmlNodeOutput; }
+    nptable?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    paragraph?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    refimage?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    reflink?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    strong?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    table?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    tableSeparator?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+    text?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, string>; readonly html?: HtmlNodeOutput; }
+    u?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: RefiningNodeOutput<ReactElements, ReactElement>; readonly html?: HtmlNodeOutput; }
+    url?: { readonly order?: number; readonly match?: MatchFunction; readonly quality?: (capture: Capture, state: State, prevCapture: string) => number; readonly parse?: SingleNodeParseFunction; readonly react?: ReactNodeOutput | null; readonly html?: HtmlNodeOutput | null; }
+type MarkdownStyle<{ autolink: TextStyle; blockQuoteBar: ViewStyle; blockQuoteSection: ViewStyle; blockQuoteSectionBar: ViewStyle; blockQuoteText: TextStyle | ViewStyle; br: TextStyle; codeBlock: TextStyle; codeBlockLineNumberGutter: ViewStyle; codeBlockContainer: ViewStyle; codeBlockWrapper: ViewStyle; codeBlockLineNumberCell: TextStyle; codeBlockHeaderContainer: ViewStyle; codeBlockHeaderTitle: TextStyle; del: TextStyle; em: TextStyle; heading: TextStyle; heading1: TextStyle; heading2: TextStyle; heading3: TextStyle; heading4: TextStyle; heading5: TextStyle; heading6: TextStyle; hr: ViewStyle; image: ImageStyle; inlineCode: TextStyle; list: ViewStyle; listItem: ViewStyle; listItemBullet: TextStyle; listItemNumber: TextStyle; listItemText: TextStyle; listRow: ViewStyle; mailTo: TextStyle; mentions: TextStyle; newline: TextStyle; noMargin: TextStyle; paragraph: TextStyle; paragraphCenter: TextStyle; paragraphWithImage: ViewStyle; strong: TextStyle; sublist: ViewStyle; table: ViewStyle; tableHeader: ViewStyle; tableHeaderCell: TextStyle; tableRow: ViewStyle; tableRowCell: TextStyle; tableRowLast: ViewStyle; text: TextStyle; u: TextStyle; url: TextStyle; view: ViewStyle; }> = {…}
+    autolink?: TextStyle
+    blockQuoteBar?: ViewStyle
+    blockQuoteSection?: ViewStyle
+    blockQuoteSectionBar?: ViewStyle
+    blockQuoteText?: ViewStyle | TextStyle
+    br?: TextStyle
+    codeBlock?: TextStyle
+    codeBlockContainer?: ViewStyle
+    codeBlockHeaderContainer?: ViewStyle
+    codeBlockHeaderTitle?: TextStyle
+    codeBlockLineNumberCell?: TextStyle
+    codeBlockLineNumberGutter?: ViewStyle
+    codeBlockWrapper?: ViewStyle
+    del?: TextStyle
+    em?: TextStyle
+    heading1?: TextStyle
+    heading2?: TextStyle
+    heading3?: TextStyle
+    heading4?: TextStyle
+    heading5?: TextStyle
+    heading6?: TextStyle
+    heading?: TextStyle
+    hr?: ViewStyle
+    image?: ImageStyle
+    inlineCode?: TextStyle
+    list?: ViewStyle
+    listItem?: ViewStyle
+    listItemBullet?: TextStyle
+    listItemNumber?: TextStyle
+    listItemText?: TextStyle
+    listRow?: ViewStyle
+    mailTo?: TextStyle
+    mentions?: TextStyle
+    newline?: TextStyle
+    noMargin?: TextStyle
+    paragraph?: TextStyle
+    paragraphCenter?: TextStyle
+    paragraphWithImage?: ViewStyle
+    strong?: TextStyle
+    sublist?: ViewStyle
+    table?: ViewStyle
+    tableHeader?: ViewStyle
+    tableHeaderCell?: TextStyle
+    tableRow?: ViewStyle
+    tableRowCell?: TextStyle
+    tableRowLast?: ViewStyle
+    text?: TextStyle
+    u?: TextStyle
+    url?: TextStyle
+    view?: ViewStyle
+const mergeAgentTheme: (style: DeepPartial<AgentTheme> | undefined, theme?: AgentTheme) => AgentTheme
+const MessageComposer: ({ bottomSheetInsets, chatOptions, composerFactory, composerState, disabled, enableAttachments, enableVoiceDictation, header, images, keyboardOffset, placeholder, state, }: MessageComposerProps) => JSX.Element
+type MessageComposerFactory = {…}
+    ComposerInputTrailingView: ComponentType<ComposerInputTrailingParams>
+    ComposerInputView: ComponentType<ComposerInputParams>
+    ComposerPickerView: ComponentType<ComposerPickerParams>
+    LeadingComposerView: ComponentType<LeadingComposerParams>
+    TrailingComposerView: ComponentType<TrailingComposerParams>
+const MessageComposerInputView: ({ composer, disabled, isAnswering: answering, onSend, onStop, placeholder, trailing, }: ComposerInputParams) => JSX.Element
+const MessageComposerPickerView: ({ bottomInset, composer, enableAttachments, onPickPhotos, onTakePhoto, }: ComposerPickerParams) => JSX.Element
+type MessageComposerProps = {…}
+    bottomSheetInsets?: { readonly bottom: number; } | undefined
+    chatOptions?: ReadonlyArray<ChatOption> | undefined
+    composerFactory?: Partial<MessageComposerFactory> | undefined
+    composerState?: MessageComposerState | undefined
+    disabled?: boolean | undefined
+    enableAttachments?: boolean | undefined
+    enableVoiceDictation?: boolean | undefined
+    header?: ReactNode
+    images?: ((attachments: readonly ComposerAttachment[]) => Promise<ImageSource[]>) | undefined
+    keyboardOffset?: number | undefined
+    placeholder?: string | undefined
+    state: AgentSessionState
+class MessageComposerState: typeof MessageComposerState
+    new(initial?: Partial<Pick<MessageComposerStateValue<ComposerAttachment>, 'chatOptions' | 'text' | 'selectedChatOption'>> | undefined): MessageComposerState
+    addAttachments: (attachments: Iterable<Omit<ComposerAttachment, 'id'>>) => void
+    cancelEditing: () => void
+    clearAfterSending: () => void
+    clearSent: (sent: Pick<MessageComposerStateValue<ComposerAttachment>, 'text' | 'attachments'>) => void
+    getSnapshot: () => MessageComposerStateValue<ComposerAttachment>
+    listeners: any
+    removeAttachment: (id: string) => void
+    selectChatOption: (option: ChatOption | undefined) => void
+    setChatOptions: (chatOptions: readonly ChatOption[]) => void
+    setPickerShown: (pickerShown: boolean) => void
+    setText: (text: string) => void
+    startEditing: (text: string, onSave: (text: string) => void) => void
+    subscribe: (listener: () => void) => (() => void)
+    update: any
+    value: any
+type MessageComposerStateValue = {…}
+    attachments: ReadonlyArray<ComposerAttachment>
+    chatOptions: ReadonlyArray<ChatOption>
+    editing: ComposerEditing | undefined
+    pickerShown: boolean
+    selectedChatOption: ChatOption | undefined
+    text: string
+const MessageList: (props: MessageListProps) => JSX.Element
+type MessageListAction = 'regenerate' | 'edit' | 'rate'
+type MessageListActions = ReadonlyArray<MessageListAction>
+type MessageListProps = {…}
+    actions?: MessageListActions | undefined
+    bottomInset?: number | undefined
+    componentFactory?: Partial<AgentSessionComponentFactory> | undefined
+    composerState?: MessageComposerState | undefined
+    keyboardOffset?: number | undefined
+    markdown?: ReplyMarkdownOptions | undefined
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState
+    ui?: AIUIHost | undefined
+const OfflineBanner: ({ onRetry }: OfflineBannerProps) => JSX.Element
+type OfflineBannerProps = {…}
+    onRetry: () => void
+const optionalAIUIParameter: (name: string, type: AIUIJSONSchema, description?: string) => AIUIParameter
+type OtherPartParams = {…}
+    message: AIMessage
+    part: OtherPart
+const parseAIUIComponentDefinition: (json: unknown) => AIUIComponentDefinition | undefined
+const readConnectorSignInResult: (returned: string) => ConnectorSignInResult | null
+type ReplyActionsParams = {…}
+    actions: AIReplyActions | undefined
+    isLatestReply: boolean
+    message: AIMessage
+    text: string
+type ReplyMarkdownOptions = {…}
+    onLink?: ((url: string) => void | Promise<void>) | undefined
+    paragraphNumberOfLines?: number | undefined
+    rules?: MarkdownRules | undefined (as declared)
+const requiredAIUIParameter: (name: string, type: AIUIJSONSchema, description?: string) => AIUIParameter
+const SelectedAttachmentsRow: ({ attachments, onRemove }: SelectedAttachmentsRowProps) => JSX.Element | null
+type SelectedAttachmentsRowProps = {…}
+    attachments: ReadonlyArray<ComposerAttachment>
+    onRemove: (id: string) => void
+const SelectedChatOptionChip: ({ disabled, onRemove, option }: SelectedChatOptionChipProps) => JSX.Element
+type SelectedChatOptionChipProps = {…}
+    disabled?: boolean | undefined
+    onRemove: () => void
+    option: ChatOption
+const SessionErrorState: ({ failed, onRetry }: SessionErrorStateProps) => JSX.Element
+type SessionErrorStateProps = {…}
+    failed: { readonly kind: 'failed'; readonly message: string; readonly cause: Error | undefined; readonly isOffline: boolean; }
+    onRetry: () => void
+type SessionFailure = {…}
+    cause: Error | undefined
+    isOffline: boolean
+    kind: 'failed'
+    message: string
+const SourcesRow: ({ sources }: SourcesRowProps) => JSX.Element | null
+type SourcesRowProps = {…}
+    sources: ReadonlyArray<SourcePart>
+const SpeechToTextButton: (props: SpeechToTextButtonProps) => React.JSX.Element | null
+type SpeechToTextButtonProps = {…}
+    disabled?: boolean | undefined
+    lang?: string | undefined
+    onError?: ((error: SpeechToTextError) => void) | undefined
+    onStart?: (() => void) | undefined
+    onTranscript: (text: string) => void
+type SpeechToTextError = string
+const StreamingMessageView: ForwardRefExoticComponent<StreamingMessageViewProps & RefAttributes<StreamingMessageViewRef>>
+type StreamingMessageViewProps = {…}
+    letterInterval?: number
+    onLink?: (url: string) => void | Promise<void>
+    onWritingChange?: (isWriting: boolean) => void
+    paragraphNumberOfLines?: number
+    renderingLetterCount?: number
+    rules?: MarkdownRules (as declared)
+    text: string
+type StreamingMessageViewRef = {…}
+    skipAnimation: () => void
+const StreamingReasoningView: ({ footnote, maxExpandedHeight, ...props }: StreamingReasoningViewProps) => JSX.Element
+type StreamingReasoningViewProps = {…}
+    duration?: number | undefined
+    footnote?: ReactNode
+    initiallyExpanded?: boolean | undefined
+    isThinking?: boolean | undefined
+    maxExpandedHeight?: number | undefined
+    part?: ReasoningPart | undefined
+    showsLiveReasoning?: boolean | undefined
+    since?: number | undefined
+    stepKey?: string | undefined
+    summary?: string | undefined
+    text?: string | undefined
+const SuggestionsView: ({ onSuggestionTap, suggestions }: SuggestionsViewProps) => JSX.Element | null
+type SuggestionsViewProps = {…}
+    onSuggestionTap: (suggestion: string) => void
+    suggestions: ReadonlyArray<string>
+const thinkHarderChatOption: (strings: AgentStrings, reasoningEffort?: string) => ChatOption
+const ToolApprovalCard: ({ approval, onDecide }: ToolApprovalCardProps) => JSX.Element
+type ToolApprovalCardProps = {…}
+    approval: AIToolApproval
+    onDecide: (allowed: boolean) => void
+const ToolAuthorizationCard: ({ authorization, onConnect, onDecline }: ToolAuthorizationCardProps) => JSX.Element
+type ToolAuthorizationCardProps = {…}
+    authorization: AIToolAuthorization
+    onConnect: () => void
+    onDecline: () => void
+type ToolAuthorizationParams = {…}
+    authorization: AIToolAuthorization
+    call: AIToolCall
+    onConnect: () => void
+    onDecline: () => void
+const ToolCallsPanel: ({ onRetryAuthorization, showToolCalls, toolCalls }: ToolCallsPanelProps) => JSX.Element | null
+type ToolCallsPanelProps = {…}
+    onRetryAuthorization?: ((call: AIToolCall) => void) | undefined
+    showToolCalls?: boolean | undefined
+    toolCalls: ReadonlyArray<AIToolCall>
+type TrailingComposerParams = {…}
+    composer: MessageComposerState
+const UnsupportedPartView: (_: OtherPartParams) => JSX.Element
+function useAgentSessionState: (agent: AgentHandle | undefined, options?: AgentSessionStateOptions) => AgentSessionState | undefined
+const useAgentStrings: () => AgentStrings
+const useAgentTheme: () => AgentTheme
+const useAIIcons: () => AIIcons
+const useAIUIEntrance: () => { scope: (children: ReactNode) => React.JSX.Element; style: ({ transformOrigin: string; } | AnimatedStyleHandle<{ opacity: number; } | { filter?: { blur: number; }[]; opacity: number; transform: ({ translateY: number; scale?: never; } | { scale: number; translateY?: never; })[]; }>)[]; }
+const useAIUIHostRefresh: (host: AIUIHost | undefined) => number
+const useComponentFactory: () => AgentSessionComponentFactory
+const useDictation: (defaultOptions?: DictationStartOptions, { source }?: UseDictationOptions) => { start: (override?: DictationStartOptions) => Promise<void>; stop: () => void; toggle: () => void; cancel: () => void; }
+const useDictationAudioLevel: () => SharedValue<number | null>
+type UseDictationOptions = {…}
+    source?: string
+const useDictationState: () => { state: DictationStateValue; isRecording: boolean; error: DictationError | null | undefined; source: string | null | undefined; }
+const useDictationTranscript: () => { transcript: string; }
+const useMessageComposerState: <A extends { id: string; }>(composer: MessageComposerState<A>) => MessageComposerStateValue<A>
+const UserMessageItem: ({ attachments, branch, onEdit, text }: UserMessageItemProps) => JSX.Element
+type UserMessageItemProps = {…}
+    attachments: ReadonlyArray<MessageAttachment>
+    branch?: BranchSwitch | undefined
+    message: AIMessage
+    onEdit?: ((text: string) => void) | undefined
+    text: string
+type UserMessageParams = {…}
+    attachments: ReadonlyArray<MessageAttachment>
+    branch?: BranchSwitch | undefined
+    message: AIMessage
+    onEdit?: ((text: string) => void) | undefined
+    text: string
+
+## @stream-io/stream-agents-react-native/voice
+const DEFAULT_LISTENING_COLORS: ReadonlyArray<string>
+const DefaultVoiceViewFactory: {…}
+    Captions: ComponentType<VoiceCaptionsProps>
+    Controls: ComponentType<VoiceControlsProps>
+    Indicator: ComponentType<VoiceIndicatorProps>
+    ToolApproval: ComponentType<VoiceToolApprovalCardProps>
+    ToolCalls: ComponentType<ToolCallsPanelProps>
+    TopBar: ComponentType
+function phaseLabel: (phase: VoicePhase, strings: { readonly voiceConnecting: string; readonly voiceReady: string; readonly voiceListening: string; readonly voiceThinking: string; readonly voiceSpeaking: string; readonly voiceWorkingOn: (skills: readonly string[]) => string; }) => string
+function troubleText: (context: string, strings: { readonly agentCantHear: string; readonly agentCantAnswer: string; readonly agentCantSpeak: string; readonly agentFailed: string; }) => string
+function visualizationState: (phase: VoicePhase) => VoiceAgentState
+type VoiceAgentState = 'connecting' | 'thinking' | 'idle' | 'listening' | 'speaking'
+const VoiceCaptions: ({ caption, style }: VoiceCaptionsProps) => React.JSX.Element
+type VoiceCaptionsProps = {…}
+    caption: VoiceCaption | undefined
+    style?: ViewStyle | undefined
+const VoiceControls: ({ canMute, canStart, failed, isActive, isMuted, onHangUp, onStart, onToggleMute, style, }: VoiceControlsProps) => React.JSX.Element
+type VoiceControlsProps = {…}
+    canMute: boolean
+    canStart?: boolean | undefined
+    failed: boolean
+    isActive: boolean
+    isMuted: boolean
+    onHangUp: () => void
+    onStart: () => void
+    onToggleMute: () => void
+    style?: ViewStyle | undefined
+const VoiceGlow: (props: VoiceGlowProps) => React.JSX.Element
+type VoiceGlowProps = Omit<ViewProps, 'children'> & { state: VoiceAgentState; audioLevel?: SharedValue<number | null> | undefined; colors?: string[] | undefined; expressivity?: number | undefined; stateLabels?: Partial<Record<VoiceAgentState, string>> | undefined; }
+const VoiceIndicator: ({ audioLevel, colors, label, listeningColors, showStatusLabel, state, style, visual, }: VoiceIndicatorProps) => React.JSX.Element
+type VoiceIndicatorProps = {…}
+    audioLevel?: SharedValue<number | null> | undefined
+    colors?: ReadonlyArray<string> | undefined
+    label: string
+    listeningColors?: ReadonlyArray<string> | undefined
+    showStatusLabel?: boolean | undefined
+    state: VoiceAgentState
+    style?: ViewStyle | undefined
+    visual?: VoiceVisual | undefined
+const VoiceToolApprovalCard: ({ approval, onDecide }: VoiceToolApprovalCardProps) => React.JSX.Element
+type VoiceToolApprovalCardProps = {…}
+    approval: VoiceToolApproval
+    onDecide: (allowed: boolean) => void
+const VoiceView: ({ autoStart, indicatorColors, listeningColors, onHangUp, style, viewFactory, visual, voice, }: VoiceViewProps) => React.JSX.Element
+type VoiceViewFactory = {…}
+    Captions: ComponentType<VoiceCaptionsProps>
+    Controls: ComponentType<VoiceControlsProps>
+    Indicator: ComponentType<VoiceIndicatorProps>
+    ToolApproval: ComponentType<VoiceToolApprovalCardProps>
+    ToolCalls: ComponentType<ToolCallsPanelProps>
+    TopBar: ComponentType
+type VoiceViewProps = {…}
+    autoStart?: boolean | undefined
+    indicatorColors?: ReadonlyArray<string> | undefined
+    listeningColors?: ReadonlyArray<string> | undefined
+    onHangUp?: (() => void) | undefined
+    style?: ViewStyle | undefined
+    viewFactory?: Partial<VoiceViewFactory> | undefined
+    visual?: VoiceVisual | undefined
+    voice: VoiceState
+type VoiceVisual = 'glow' | 'wave'
+type VoiceVisualizationProps = Omit<ViewProps, 'children'> & { state: VoiceAgentState; audioLevel?: SharedValue<number | null> | undefined; colors?: string[] | undefined; expressivity?: number | undefined; stateLabels?: Partial<Record<VoiceAgentState, string>> | undefined; }
+const VoiceWave: (props: VoiceWaveProps) => React.JSX.Element
+type VoiceWaveProps = Omit<ViewProps, 'children'> & { state: VoiceAgentState; audioLevel?: SharedValue<number | null> | undefined; colors?: string[] | undefined; expressivity?: number | undefined; stateLabels?: Partial<Record<VoiceAgentState, string>> | undefined; }
+
+## @stream-io/stream-agents-react-native/a2ui
+const A2UI_BASIC_COMPONENTS: {…}
+const A2UI_DEFAULT_CATALOG_ID: 'getstream.io:app-catalog'
+const A2UI_LEGACY_CATALOG_ID: 'stream-app-catalog'
+const A2UI_PROTOCOL_OVERVIEW: string
+const A2UI_VERSION: '1.0'
+const A2UI_WEB_CATALOG_ID: 'stream-app-catalog'
+const A2UIChild: ({ node }: { node: unknown; }) => React.JSX.Element | null
+const A2UIChildren: ({ nodes }: { nodes: unknown; }) => React.JSX.Element
+type A2UIComponentProps = {…}
+    node: ComponentNode<ComponentApi<ZodTypeAny>, NodeProps>
+    props: Record<string, unknown>
+type A2UIComponents<Record<string, ComponentType<A2UIComponentProps>>> = {…}
+type A2UIError = {…}
+    code: string
+    message: string
+    path?: string | undefined
+    surfaceId?: string | undefined
+type A2UIIcon = ComponentClass<{ color: string; size: number; }, any> | FunctionComponent<{ color: string; size: number; }>
+type A2UIIcons<Record<string, A2UIIcon>> = {…}
+const a2uiInstructions: (config?: A2UIInstructionsConfig) => Promise<string>
+type A2UIInstructionsConfig = {…}
+    catalogId?: string | undefined
+    components?: Array<AIUIComponent | AIUIComponentDefinition> | undefined
+    examples?: Array<string> | undefined
+    fence?: string | undefined
+    keep?: Array<string> | undefined
+    notes?: Array<string> | undefined
+    preamble?: string | undefined
+    remove?: Array<string> | undefined
+    removing?: Array<string> | undefined
+    rules?: Array<string> | undefined
+    tools?: Array<AIUIClientToolDefinition> | undefined
+class A2UIInstructionsError: typeof A2UIInstructionsError
+    new(problems: string[]): A2UIInstructionsError
+    cause?: unknown
+    message: string
+    name: string
+    problems: Array<string>
+    stack?: string
+const a2uiProblems: (text: string, config?: Pick<A2UIInstructionsConfig, 'catalogId' | 'components' | 'keep' | 'remove' | 'removing' | 'tools'>) => Promise<string[]>
+type A2UIRendererOptions = {…}
+    catalogId?: string
+    components?: Partial<Record<string, ComponentType<A2UIComponentProps>>>
+    icons?: Partial<Record<string, A2UIIcon>>
+    instructions?: string
+    locale?: string
+    mediaUrl?: AIUIMediaURL
+    onError?: (error: A2UIError, messageId?: string) => void
+    removing?: Array<string>
+const createA2UIRenderer: (options?: A2UIRendererOptions) => AIUIRenderer

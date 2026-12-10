@@ -1,4 +1,5 @@
 import type { ImageSource } from "@stream-io/stream-agents";
+import { isImageAttachment } from "@stream-io/stream-agents/react";
 
 import type { ComposerAttachment } from "./MessageComposerState";
 
@@ -11,7 +12,7 @@ import type { ComposerAttachment } from "./MessageComposerState";
  */
 
 // An attachment without a type is a photo, as the pickers give them.
-const isImage = (attachment: ComposerAttachment) => !attachment.mimeType || attachment.mimeType.startsWith("image/");
+const isImage = (attachment: ComposerAttachment) => isImageAttachment(attachment.mimeType);
 
 const source = (attachment: ComposerAttachment): ImageSource | undefined => {
   if (!isImage(attachment)) {

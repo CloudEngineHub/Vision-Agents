@@ -1,33 +1,41 @@
 import type { AgentSessionState, AgentSessionStateValue, AIMessage } from "@stream-io/stream-agents/chat";
-import { useStateStore } from "@stream-io/stream-agents/react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AIThinkingClock,
+  AIThinkingTurnContext,
+  aiUIDocumentOf,
+  branchSwitchOf,
+  hasOtherReplyVersions,
+  isAnswering,
+  messageListShown,
+  type MessageListActions,
+  type MessageListEntry,
+  type MessageListTurnRows,
+  NO_MESSAGE_LIST_ACTIONS,
+  type MessageListOffers,
+  replyActionsOf,
+  sameMessageAttachments,
+  uiPartOf,
+  useAIUIHostRefresh,
+  useIsomorphicLayoutEffect,
+  useLoadOlderScheduler,
+  useMessageListRows,
+  useReplyWriting,
+  useStateStore,
+} from "@stream-io/stream-agents/react";
+import { type ComponentType, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { aiUIDocumentOf } from "../generative-ui/AIUIDocument.js";
 import type { AIUIHost } from "../generative-ui/AIUIHost.js";
-import { AIUIGenerated, useAIUIHostRefresh } from "../generative-ui/AIUIView.js";
+import { AIUIGenerated } from "../generative-ui/AIUIView.js";
 import { IconArrowDown, IconLoading } from "../icons.js";
-import { cx, prefersReducedMotion, useIsomorphicLayoutEffect } from "../internal/utils.js";
+import { cx, prefersReducedMotion } from "../internal/utils.js";
 import { AIThinkingView } from "../reasoning/StreamingReasoningView.js";
-import { AIThinkingClock, AIThinkingTurnContext } from "../reasoning/thinkingClock.js";
 import { useAgentStrings } from "../strings.js";
 import {
   type AgentSessionComponentFactory,
-  type AIReplyActions,
-  type BranchSwitch,
+  type AssistantMessageParams,
   ComponentFactoryProvider,
   useComponentFactory,
 } from "./AgentSessionComponentFactory.js";
-import { AIPendingMessageTracker, isAnswering, type MessageListEntry, type MessageListTurn, turnsOf, uiPartOf } from "./entries.js";
-
-/**
- * What a `MessageList` offers the person to do with its messages, besides copying and sharing
- * replies: write a reply again, rate replies (kept on this device), and edit their questions.
- * Each is offered only where the state says it can be done, and never while the agent answers.
- */
-export type MessageListAction = "regenerate" | "rate" | "edit";
-
-/** The actions a `MessageList` offers: none by default. `["regenerate", "rate", "edit"]` for all. */
-export type MessageListActions = readonly MessageListAction[];
 
 export type MessageListProps = {
   readonly state: AgentSessionState;
@@ -52,33 +60,6 @@ export type MessageListProps = {
 
 // How far from the end still counts as at the end, in pixels.
 const END_SLACK = 32;
-// How long the spinner above the turns stays in view before older messages load, so a list
-// that opens at its end does not load for the frame its start shows.
-const LOAD_OLDER_DELAY_MS = 300;
-
-const NO_ACTIONS: MessageListActions = Object.freeze([]);
-
-const listShown = ({ hasOlderMessages, isSwitchingBranch, messages, ratings, status }: AgentSessionStateValue) => ({
-  hasOlderMessages,
-  isSwitchingBranch,
-  messages,
-  ratings,
-  status,
-});
-
-// The turn's first round of thinking, which takes over the seconds the turn was seen thinking.
-const firstStepOf = (turn: MessageListTurn | undefined) => {
-  for (const { message } of turn?.entries ?? []) {
-    if (!message || message.role === "user") {
-      continue;
-    }
-    const step = message.parts.find((part) => part.type === "reasoning");
-    if (step) {
-      return step.id;
-    }
-  }
-  return undefined;
-};
 
 const scrollScroller = (scroller: HTMLElement, top: number, smooth: boolean) => {
   if (typeof scroller.scrollTo !== "function") {
@@ -88,51 +69,16 @@ const scrollScroller = (scroller: HTMLElement, top: number, smooth: boolean) => 
   scroller.scrollTo({ behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto", top });
 };
 
-type Offers = {
-  readonly state: AgentSessionState;
-  readonly actions: MessageListActions;
-  readonly busy: boolean;
-  readonly ratings: AgentSessionStateValue["ratings"];
-};
-
-// The ‹ i/n › switcher of a message with several versions of the kind `of`. Its arrows are left
-// out at their ends, and while the agent answers or another version is on its way.
-const branchOf = ({ busy, state }: Offers, message: AIMessage, of: "reply" | "question"): BranchSwitch | undefined => {
-  const { branch } = message;
-  if (branch?.of !== of || !(branch.count > 1)) {
-    return undefined;
-  }
-  return {
-    count: branch.count,
-    index: branch.index,
-    onNext: !busy && branch.index < branch.count ? () => state.switchBranch(message, "next") : undefined,
-    onPrevious: !busy && branch.index > 1 ? () => state.switchBranch(message, "previous") : undefined,
-  };
-};
-
-// What the person can do with a finished reply: rate it, write it again, and switch between its versions.
-const replyActionsOf = (offers: Offers, reply: AIMessage): AIReplyActions | undefined => {
-  const { actions, busy, ratings, state } = offers;
-  const branch = branchOf(offers, reply, "reply");
-  const onRate = actions.includes("rate") ? (rating: "positive" | "negative" | null) => state.rate(reply, rating) : undefined;
-  const onRegenerate =
-    actions.includes("regenerate") && !busy && state.canRegenerate(reply) ? () => state.regenerate(reply) : undefined;
-  if (!branch && !onRate && !onRegenerate && !actions.length) {
-    return undefined;
-  }
-  return { branch, onRate, onRegenerate, rating: ratings[reply.id] };
-};
-
 type EntryViewProps = {
   readonly entry: MessageListEntry;
-  readonly offers: Offers;
+  /** When the agent started thinking again between the steps of this reply, if it is. */
+  readonly thinkingSince: number | undefined;
+  readonly offers: MessageListOffers;
   readonly ui: AIUIHost | undefined;
   /** The host's version: what its renderers show changed when it does. */
   readonly uiVersion: unknown;
   readonly showToolCalls: boolean;
 };
-
-const sameAttachments = (a: readonly unknown[], b: readonly unknown[]) => a === b || (a.length === 0 && b.length === 0);
 
 // A row draws the same while its message does: the state keeps a message that didn't change the
 // same object, so a reply streaming in at the end leaves the rows above it alone.
@@ -141,15 +87,25 @@ const sameEntry = ({ entry: a, ...was }: EntryViewProps, { entry: b, ...is }: En
   a.message === b.message &&
   a.pending?.message === b.pending?.message &&
   a.isLatestReply === b.isLatestReply &&
-  sameAttachments(a.sentAttachments, b.sentAttachments) &&
+  sameMessageAttachments(a.sentAttachments, b.sentAttachments) &&
+  was.thinkingSince === is.thinkingSince &&
   was.offers === is.offers &&
   was.ui === is.ui &&
   was.uiVersion === is.uiVersion &&
   was.showToolCalls === is.showToolCalls;
 
-const EntryView = memo(({ entry, offers, showToolCalls, ui }: EntryViewProps) => {
+// A reply's view draws again when its message does, not when its actions come and go as its text is
+// typed out.
+const AssistantMessageView = memo(
+  ({ slot: Slot, ...params }: AssistantMessageParams & { readonly slot: ComponentType<AssistantMessageParams> }) => <Slot {...params} />,
+);
+AssistantMessageView.displayName = "AssistantMessageView";
+
+const EntryView = memo(({ entry, offers, showToolCalls, thinkingSince, ui }: EntryViewProps) => {
   const { AssistantMessage, ReplyActions, UserMessage } = useComponentFactory();
   const { message, pending } = entry;
+  const isReply = !!message && message.role !== "user";
+  const { isWriting, onWritingChange } = useReplyWriting(isReply ? message.id : undefined, !!message?.isGenerating);
   if (!message) {
     return pending ? <UserMessage attachments={pending.attachments} message={pending.message} text={pending.text} /> : null;
   }
@@ -159,7 +115,7 @@ const EntryView = memo(({ entry, offers, showToolCalls, ui }: EntryViewProps) =>
     return (
       <UserMessage
         attachments={entry.sentAttachments.length ? entry.sentAttachments : message.attachments}
-        branch={branchOf(offers, message, "question")}
+        branch={branchSwitchOf(offers, message, "question")}
         message={message}
         onEdit={canEdit ? (text) => state.edit(message, text) : undefined}
         text={message.text}
@@ -177,22 +133,26 @@ const EntryView = memo(({ entry, offers, showToolCalls, ui }: EntryViewProps) =>
       {content}
     </AIUIGenerated>
   ) : undefined;
-  // A finished reply has its actions under it whether it answers in text or in UI, once written.
-  const hasAnswer = message.text !== "" || message.attachments.length > 0 || showsUI;
+  // A finished reply has its actions under it whether it answers in text or in UI, once written,
+  // and a version with neither for its switcher.
+  const hasAnswer = message.text !== "" || message.attachments.length > 0 || showsUI || hasOtherReplyVersions(message);
   const isWritingUI = showsUI && document.isStreaming;
   return (
     <div className="str-agents__message-list__reply">
-      <AssistantMessage
+      <AssistantMessageView
         attachments={message.attachments}
         generatedUI={generatedUI}
         isGenerating={message.isGenerating}
         message={message}
+        onWritingChange={onWritingChange}
         parts={message.parts}
         showToolCalls={showToolCalls}
+        slot={AssistantMessage}
         state={state}
         text={showsUI ? "" : message.text}
       />
-      {!message.isGenerating && hasAnswer && !isWritingUI && (
+      {thinkingSince !== undefined && <AIThinkingView since={thinkingSince} />}
+      {!message.isGenerating && !isWriting && hasAnswer && !isWritingUI && (
         <ReplyActions
           actions={replyActionsOf(offers, message)}
           isLatestReply={entry.isLatestReply}
@@ -206,13 +166,13 @@ const EntryView = memo(({ entry, offers, showToolCalls, ui }: EntryViewProps) =>
 EntryView.displayName = "EntryView";
 
 type TurnViewProps = {
-  readonly turn: MessageListTurn;
+  readonly turn: MessageListTurnRows;
   readonly isLatest: boolean;
   /** Whether the agent thinks under the turn, the latest. */
   readonly thinking: boolean;
   readonly minHeight: number | undefined;
   readonly clock: AIThinkingClock;
-  readonly offers: Offers;
+  readonly offers: MessageListOffers;
   readonly ui: AIUIHost | undefined;
   readonly uiVersion: unknown;
   readonly showToolCalls: boolean;
@@ -222,7 +182,7 @@ type TurnViewProps = {
 const TurnView = ({ clock, isLatest, minHeight, offers, register, showToolCalls, thinking, turn, ui, uiVersion }: TurnViewProps) => {
   const { Footer } = useComponentFactory();
   const { id } = turn;
-  const firstStepId = firstStepOf(turn);
+  const firstStepId = turn.rows[0]?.firstStepId;
   // The same while the turn's thinking is, so its views don't draw again for a reply's words.
   const thinkingTurn = useMemo(() => ({ clock, firstStepId, key: id }), [clock, firstStepId, id]);
   const ref = useCallback((element: HTMLDivElement | null) => register(id, element), [id, register]);
@@ -234,11 +194,19 @@ const TurnView = ({ clock, isLatest, minHeight, offers, register, showToolCalls,
       style={minHeight === undefined ? undefined : { minHeight }}
     >
       <AIThinkingTurnContext.Provider value={thinkingTurn}>
-        {turn.entries.map((entry) => (
-          <EntryView entry={entry} key={entry.id} offers={offers} showToolCalls={showToolCalls} ui={ui} uiVersion={uiVersion} />
+        {turn.rows.map(({ entry, key, thinkingSince }) => (
+          <EntryView
+            entry={entry}
+            key={key}
+            offers={offers}
+            showToolCalls={showToolCalls}
+            thinkingSince={thinkingSince}
+            ui={ui}
+            uiVersion={uiVersion}
+          />
         ))}
         {isLatest && thinking && <AIThinkingView />}
-        {isLatest && <Footer showToolCalls={showToolCalls} state={offers.state} />}
+        {turn.tail !== undefined && <Footer showToolCalls={showToolCalls} state={offers.state} />}
       </AIThinkingTurnContext.Provider>
     </div>
   );
@@ -266,7 +234,7 @@ export const MessageList = (props: MessageListProps) =>
   );
 
 const MessageListContent = ({
-  actions = NO_ACTIONS,
+  actions = NO_MESSAGE_LIST_ACTIONS,
   bottomInset = 0,
   className,
   showToolCalls = true,
@@ -275,9 +243,8 @@ const MessageListContent = ({
 }: MessageListProps) => {
   const strings = useAgentStrings();
   const { EmptyView, Footer } = useComponentFactory();
-  const { hasOlderMessages, isSwitchingBranch, messages: all, ratings, status } = useStateStore(state.state, listShown);
+  const { hasOlderMessages, isSwitchingBranch, messages: all, ratings, status } = useStateStore(state.state, messageListShown);
 
-  const [tracker] = useState(() => new AIPendingMessageTracker());
   const [clock] = useState(() => new AIThinkingClock());
 
   // Every reply's UI reaches its renderer before any row asks for its view, oldest first, whether
@@ -285,25 +252,13 @@ const MessageListContent = ({
   const uiVersion = useAIUIHostRefresh(ui);
   ui?.receive(all);
   const canShowUI = useMemo(() => (ui ? ui.canShow.bind(ui) : undefined), [ui]);
-  const { entries, pending } = useMemo(() => {
-    const { messages, pending } = tracker.split(all);
-    return { entries: tracker.entries(messages, pending, canShowUI), pending };
-  }, [all, canShowUI, tracker]);
-  const busy = isAnswering(status) || isSwitchingBranch;
-  const thinking = isAnswering(status) && (entries[entries.length - 1]?.isFromUser ?? !!pending);
-
-  // The rows that started a turn keep starting one, so a turn keeps its key as older messages load.
-  const turnStarts = useRef(new Set<string>());
-  const turns = useMemo(() => turnsOf(entries, turnStarts.current), [entries]);
+  const { turns } = useMessageListRows({ canShowUI, clock, messages: all, status });
   const latest = turns[turns.length - 1];
-  const latestHasReplies = (latest?.entries.length ?? 0) > 1;
-  const latestHasFirstStep = firstStepOf(latest) !== undefined;
-  // Before the views below read it: a turn's thinking starts and ends once.
-  useIsomorphicLayoutEffect(() => {
-    clock.update(latest?.id, thinking, latestHasReplies, latestHasFirstStep);
-  }, [clock, latest?.id, latestHasFirstStep, latestHasReplies, thinking]);
+  // The agent thinks under the latest turn until its reply shows something.
+  const thinking = !!latest?.tail?.isThinking;
+  const busy = isAnswering(status) || isSwitchingBranch;
 
-  const offers = useMemo<Offers>(() => ({ actions, busy, ratings, state }), [actions, busy, ratings, state]);
+  const offers = useMemo<MessageListOffers>(() => ({ actions, busy, ratings, state }), [actions, busy, ratings, state]);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -451,32 +406,40 @@ const MessageListContent = ({
   }, [checkEnd, firstTurnId, height, lastTurnId, loadsOlder, noteHeld]);
 
   // Loads older messages once the spinner above the turns has been in view a moment, and again
-  // whenever the first turn changes while it is in view.
+  // while it stays in view, 3 s later after a load that failed.
   const spinnerRef = useRef<HTMLDivElement>(null);
+  const spinnerInView = useRef(false);
+  const loadOlder = useCallback(() => state.loadOlderMessages(), [state]);
+  const olderLoads = useLoadOlderScheduler({
+    canLoadNow: () => spinnerInView.current,
+    load: loadsOlder ? loadOlder : undefined,
+  });
   useEffect(() => {
     const spinner = spinnerRef.current;
     const scroller = scrollerRef.current;
     if (!loadsOlder || !spinner || !scroller || typeof IntersectionObserver === "undefined") {
       return;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver(
       ([visible]) => {
-        clearTimeout(timer);
-        if (visible?.isIntersecting) {
-          timer = setTimeout(() => state.loadOlderMessages(), LOAD_OLDER_DELAY_MS);
+        spinnerInView.current = !!visible?.isIntersecting;
+        if (spinnerInView.current) {
+          olderLoads.schedule();
+        } else {
+          olderLoads.cancel();
         }
       },
       { root: scroller },
     );
     observer.observe(spinner);
     return () => {
-      clearTimeout(timer);
+      spinnerInView.current = false;
+      olderLoads.cancel();
       observer.disconnect();
     };
-  }, [firstTurnId, loadsOlder, state]);
+  }, [loadsOlder, olderLoads]);
 
-  const renderTurn = (turn: MessageListTurn) => {
+  const renderTurn = (turn: MessageListTurnRows) => {
     const isLatest = turn.id === lastTurnId;
     return (
       <TurnView

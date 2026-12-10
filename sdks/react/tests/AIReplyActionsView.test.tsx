@@ -16,8 +16,8 @@ const actions = (fields: Partial<AIReplyActions> = {}): AIReplyActions => ({
   ...fields,
 });
 
-const view = (replyActions: AIReplyActions | undefined = undefined) => (
-  <AIReplyActionsView actions={replyActions} isLatestReply message={message} text="The answer" />
+const view = (replyActions: AIReplyActions | undefined = undefined, text = "The answer") => (
+  <AIReplyActionsView actions={replyActions} isLatestReply message={message} text={text} />
 );
 
 const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
@@ -56,6 +56,27 @@ describe("AIReplyActionsView", () => {
     await act(() => vi.advanceTimersByTimeAsync(1_500));
     expect(queryByLabel(container, "Copied")).toBeUndefined();
     expect(queryByLabel(container, "Copy")).toBeDefined();
+  });
+
+  it("forgets it copied once the view shows another reply", async () => {
+    const { container, rerender } = render(view());
+    click(byLabel(container, "Copy"));
+    await flush();
+    expect(queryByLabel(container, "Copied")).toBeDefined();
+
+    rerender(view(undefined, "Another answer"));
+    expect(queryByLabel(container, "Copied")).toBeUndefined();
+    expect(queryByLabel(container, "Copy")).toBeDefined();
+  });
+
+  it("offers no Copy or Share for a reply without text, and nothing at all with nothing to offer", () => {
+    const { container, rerender } = render(view(actions({ onRegenerate: () => undefined }), " "));
+    expect(queryByLabel(container, "Copy")).toBeUndefined();
+    expect(queryByLabel(container, "Share")).toBeUndefined();
+    expect(queryByLabel(container, "Regenerate")).toBeDefined();
+
+    rerender(view(undefined, ""));
+    expect(container.querySelector('[role="toolbar"]')).toBeNull();
   });
 
   it("copies through a selection where the browser has no clipboard API, leaving nothing behind", async () => {

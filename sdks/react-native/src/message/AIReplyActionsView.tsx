@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCopiedFlag } from "@stream-io/stream-agents/react";
 import { Pressable, Share, StyleSheet, View } from "react-native";
 
 import { type AIIcon, useAIIcons } from "../icons";
@@ -7,9 +7,6 @@ import type { ReplyActionsParams } from "../session/AgentSessionComponentFactory
 import { useAgentStrings } from "../strings";
 import { useAgentTheme } from "../theme";
 import { AIBranchSwitcher } from "./AIBranchSwitcher";
-
-/** How long the copy button shows its check. */
-const COPIED_MS = 1500;
 
 type ActionProps = {
   Icon: AIIcon;
@@ -46,15 +43,7 @@ export const AIReplyActionsView = ({ actions, text }: AIReplyActionsViewProps) =
   const strings = useAgentStrings();
   const { message } = useAgentTheme();
   const icons = useAIIcons();
-  const [isCopied, setIsCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  // A list that reuses this view for another reply: what was copied was the other reply.
-  const [replyText, setReplyText] = useState(text);
-  if (replyText !== text) {
-    setReplyText(text);
-    setIsCopied(false);
-  }
+  const { isCopied, markCopied } = useCopiedFlag(text);
 
   // A reply that answers only in UI or attachments has no text to copy or share.
   const hasText = text.trim() !== "";
@@ -63,9 +52,7 @@ export const AIReplyActionsView = ({ actions, text }: AIReplyActionsViewProps) =
     setString && hasText
       ? () => {
           setString(text);
-          setIsCopied(true);
-          clearTimeout(timer.current);
-          timer.current = setTimeout(() => setIsCopied(false), COPIED_MS);
+          markCopied();
         }
       : undefined;
 

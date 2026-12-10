@@ -276,27 +276,6 @@ describe("MessageComposer", () => {
     expect(composer.getSnapshot().selectedChatOption).toBeUndefined();
   });
 
-  it("takes only what was sent out of the composer, keeping what was written and picked meanwhile", () => {
-    const composer = new MessageComposerState();
-    composer.setText("The gate is B4");
-    composer.addFiles([new File(["x"], "pass.png", { type: "image/png" })]);
-    const sent = composer.getSnapshot();
-
-    // Written and picked while the photo was read.
-    composer.setText("The gate is B4 and the seat?");
-    composer.addFiles([new File(["y"], "seat.png", { type: "image/png" })]);
-    composer.clearSent(sent);
-
-    expect(composer.getSnapshot().text).toBe("and the seat?");
-    expect(composer.getSnapshot().attachments.map(({ file }) => file.name)).toEqual(["seat.png"]);
-
-    composer.setText("Unrelated");
-    composer.clearSent({ text: "The gate is B4", attachments: [] });
-    expect(composer.getSnapshot().text).toBe("Unrelated");
-    composer.clearSent({ text: "Unrelated", attachments: composer.getSnapshot().attachments });
-    expect(composer.getSnapshot()).toMatchObject({ text: "", attachments: [] });
-  });
-
   it("keeps the draft when its photo can't be read, and asks the text once more is written, leaving the photo out", async () => {
     const composer = new MessageComposerState();
     const { container, input, state } = setUp(undefined, composer);

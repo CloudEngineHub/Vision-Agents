@@ -1,4 +1,11 @@
 import type { AIToolCall } from "@stream-io/stream-agents/chat";
+import {
+  formatCallDuration,
+  isToolCallFinished,
+  isToolCallWaiting,
+  toolCallDetail,
+  useToolCallElapsed,
+} from "@stream-io/stream-agents/react";
 
 import {
   IconAIHandRaised,
@@ -8,34 +15,8 @@ import {
   IconLoading,
   IconMinusCircle,
 } from "../icons.js";
-import { cx, formatCallDuration, useNow } from "../internal/utils.js";
-import { type AgentStrings, useAgentStrings } from "../strings.js";
-
-/** Whether a tool call is over, one way or another. */
-export const isToolCallFinished = (call: AIToolCall): boolean =>
-  call.status === "completed" || call.status === "failed" || call.status === "cancelled";
-
-const isWaiting = (call: AIToolCall) =>
-  call.status === "awaiting_approval" || call.status === "awaiting_authorization";
-
-/** What a tool call's row says under its title: its own detail, else its status in words. */
-export const toolCallDetail = (call: AIToolCall, strings: AgentStrings): string | undefined => {
-  if (call.approval?.decision === "declined") {
-    return call.detail ?? strings.toolCallDeclined;
-  }
-  switch (call.status) {
-    case "awaiting_approval":
-      return call.detail ?? strings.toolCallAwaitingApproval;
-    case "awaiting_authorization":
-      return call.detail ?? strings.toolCallAwaitingAuthorization;
-    case "failed":
-      return call.detail ?? strings.toolCallFailed;
-    case "cancelled":
-      return call.detail ?? strings.toolCallCancelled;
-    default:
-      return call.detail;
-  }
-};
+import { cx } from "../internal/utils.js";
+import { useAgentStrings } from "../strings.js";
 
 // A status this package doesn't know reads as still running.
 const StatusIcon = ({ call }: { call: AIToolCall }) => {
@@ -67,12 +48,10 @@ export type AIToolCallViewProps = {
 export const AIToolCallView = ({ className, part }: AIToolCallViewProps) => {
   const strings = useAgentStrings();
   const finished = isToolCallFinished(part);
-  const waiting = isWaiting(part);
+  const waiting = isToolCallWaiting(part);
   const running = !finished && !waiting;
-  const now = useNow(running && part.startedAt !== undefined);
+  const elapsedMs = useToolCallElapsed(part);
   const detail = toolCallDetail(part, strings);
-  const elapsedMs =
-    part.durationMs ?? (running && part.startedAt !== undefined ? Math.max(0, now - part.startedAt) : undefined);
   return (
     <div
       className={cx("str-agents__tool-call", `str-agents__tool-call--${running ? "running" : part.status}`, className)}
@@ -91,7 +70,7 @@ export const AIToolCallView = ({ className, part }: AIToolCallViewProps) => {
         <span className="str-agents__tool-call__title">{part.title}</span>
         {detail && <span className="str-agents__tool-call__detail">{detail}</span>}
       </span>
-      {elapsedMs !== undefined && !waiting && (
+      {elapsedMs !== undefined && (
         <span className="str-agents__tool-call__duration">{formatCallDuration(elapsedMs / 1000)}</span>
       )}
     </div>

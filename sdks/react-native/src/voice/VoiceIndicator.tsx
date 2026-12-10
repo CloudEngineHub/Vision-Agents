@@ -1,3 +1,4 @@
+import { type VoiceAgentState, type VoiceVisual, voiceIndicatorColors } from "@stream-io/stream-agents/react";
 import React from "react";
 import { StyleSheet, Text, View, type ViewStyle } from "react-native";
 
@@ -5,15 +6,8 @@ import type { SharedValue } from "react-native-reanimated";
 
 import { primitives } from "../internal/tokens";
 import { useAgentTheme } from "../theme";
-import type { VoiceAgentState } from "./types";
 import { VoiceGlow } from "./VoiceGlow";
 import { VoiceWave } from "./VoiceWave";
-
-/** How a voice agent is drawn: as a glowing globe, or as a wave along a line. */
-export type VoiceVisual = "glow" | "wave";
-
-/** The colors the indicator takes while the person talks, as on iOS and the web. */
-export const DEFAULT_LISTENING_COLORS: readonly string[] = Object.freeze(["#ff5c3d", "#ff8a47", "#f5425c"]);
 
 export type VoiceIndicatorProps = {
   /** What the agent is doing, which sets how the visual moves. */
@@ -37,14 +31,14 @@ export const VoiceIndicator = ({
   audioLevel,
   colors,
   label,
-  listeningColors = DEFAULT_LISTENING_COLORS,
+  listeningColors,
   showStatusLabel = true,
   state,
   style,
   visual = "glow",
 }: VoiceIndicatorProps) => {
   const theme = useAgentTheme();
-  const shown = state === "listening" ? listeningColors : colors;
+  const shown = voiceIndicatorColors(state, colors, listeningColors);
   const props = {
     audioLevel,
     state,

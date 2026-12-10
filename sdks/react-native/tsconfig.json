@@ -21,6 +21,7 @@
       "@stream-io/stream-agents": ["../js/src/index.ts"],
       "@stream-io/stream-agents/chat": ["../js/src/chat.ts"],
       "@stream-io/stream-agents/react": ["../js/src/react.ts"],
+      "@stream-io/stream-agents/react/a2ui": ["../js/src/react/a2ui.ts"],
       "@stream-io/stream-agents/video": ["../js/src/video.ts"]
     }
   },

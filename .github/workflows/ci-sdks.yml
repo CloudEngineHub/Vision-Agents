@@ -14,6 +14,8 @@ on:
       - 'sdks/react-native/**'
       # The example built on the React views, checked against them.
       - 'examples/voice_agents/react_assistant/**'
+      # The example built on the React Native views, bundled against them.
+      - 'examples/voice_agents/react_native_assistant/**'
       # The root Yarn workspace the JS SDK is installed from.
       - 'package.json'
       - 'yarn.lock'
@@ -44,6 +46,8 @@ on:
       - 'sdks/react-native/**'
       # The example built on the React views, checked against them.
       - 'examples/voice_agents/react_assistant/**'
+      # The example built on the React Native views, bundled against them.
+      - 'examples/voice_agents/react_native_assistant/**'
       # The root Yarn workspace the JS SDK is installed from.
       - 'package.json'
       - 'yarn.lock'
@@ -141,12 +145,12 @@ jobs:
           cache: yarn
           cache-dependency-path: yarn.lock
 
-      # Only the SDK, its React and React Native views, the example built on the React views and
-      # what they need: the other example apps in the workspace are not installed. The workspace
-      # root is, for the release tooling the release plugin's tests run.
+      # Only the SDK, its React and React Native views, the examples built on them and what they
+      # need: the other example apps in the workspace are not installed. The workspace root is, for
+      # the release tooling the release plugin's tests run.
       - name: 'JS: install'
         if: ${{ !cancelled() }}
-        run: yarn workspaces focus @stream-io/stream-agents-root @stream-io/stream-agents @stream-io/stream-agents-react @stream-io/stream-agents-react-native react-assistant
+        run: yarn workspaces focus @stream-io/stream-agents-root @stream-io/stream-agents @stream-io/stream-agents-react @stream-io/stream-agents-react-native react-assistant react-native-assistant
 
       # The generated types are committed so that installing the package needs no code
       # generation, which only holds while they are the ones the spec describes.
@@ -211,6 +215,21 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: sdks/react-native
         run: yarn build
+
+      # Jest reads the core's source, but an app's Metro reads its build: ES2023 output Hermes
+      # cannot run, or a directive or import only a bundler trips on, shows here rather than on a
+      # device. `expo export` bundles with Metro and compiles the bundle to Hermes bytecode.
+      - name: 'React Native example: bundle with Metro and Hermes'
+        if: ${{ !cancelled() }}
+        working-directory: examples/voice_agents/react_native_assistant
+        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/react-native-export"
+
+      # Both views hand on what they share from the core's React entries: a move there that
+      # changes what an app can import, or the type it gets, fails here until it is reviewed
+      # and recorded with `node sdks/scripts/api-snapshot.mjs`.
+      - name: 'Views: check their public API against the recorded snapshot'
+        if: ${{ !cancelled() }}
+        run: node sdks/scripts/api-snapshot.mjs --check
 
       # The same suite again with stream-chat 9 in place of the 10 the lockfile has: an app may
       # hand either to the SDK, and the SDK reads both by shape. Then with the newest 10, rather

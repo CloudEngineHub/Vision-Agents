@@ -11,6 +11,7 @@ const coreEntries = {
   "@stream-io/stream-agents": "index.ts",
   "@stream-io/stream-agents/chat": "chat.ts",
   "@stream-io/stream-agents/react": "react.ts",
+  "@stream-io/stream-agents/react/a2ui": "react/a2ui.ts",
   "@stream-io/stream-agents/video": "video.ts",
 };
 
@@ -27,11 +28,13 @@ module.exports = (request, options) => {
   if (core) {
     return path.join(coreSource, core);
   }
-  // The core's source imports its own modules as `./x.js`, which is `./x.ts` on disk.
+  // The core's source imports its own modules as `./x.js`, which is `./x.ts` or `./x.tsx` on disk.
   if (options.basedir.startsWith(coreSource) && request.startsWith(".") && request.endsWith(".js")) {
-    const source = path.resolve(options.basedir, request.replace(/\.js$/, ".ts"));
-    if (fs.existsSync(source)) {
-      return source;
+    for (const extension of [".ts", ".tsx"]) {
+      const source = path.resolve(options.basedir, request.replace(/\.js$/, extension));
+      if (fs.existsSync(source)) {
+        return source;
+      }
     }
   }
   if (isBare(request) && isOutside(options.basedir) && ownPackages.has(packageNameOf(request))) {

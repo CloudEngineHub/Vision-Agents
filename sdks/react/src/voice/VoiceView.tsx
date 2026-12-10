@@ -1,15 +1,23 @@
-import { useStateStore } from "@stream-io/stream-agents/react";
-import type { VoiceState, VoiceStateValue, VoiceTrouble } from "@stream-io/stream-agents/video";
-import { type ComponentType, useEffect, useMemo, useRef } from "react";
+import {
+  phaseLabel,
+  shownOf,
+  troubleOf,
+  useAutoStartOnce,
+  useStateStore,
+  useVoiceViewFactory,
+  visualizationState,
+  type VoiceVisual,
+} from "@stream-io/stream-agents/react";
+import type { VoiceState } from "@stream-io/stream-agents/video";
+import { type ComponentType, useMemo } from "react";
 
 import { cx } from "../internal/utils.js";
-import { type AgentStrings, useAgentStrings } from "../strings.js";
+import { useAgentStrings } from "../strings.js";
 import { ToolCallsPanel, type ToolCallsPanelProps } from "../tools/ToolCallsPanel.js";
 import { CallAudio } from "./CallAudio.js";
-import { phaseLabel, troubleText, visualizationState } from "./presence.js";
 import { VoiceCaptions, type VoiceCaptionsProps } from "./VoiceCaptions.js";
 import { VoiceControls, type VoiceControlsProps } from "./VoiceControls.js";
-import { VoiceIndicator, type VoiceIndicatorProps, type VoiceVisual } from "./VoiceIndicator.js";
+import { VoiceIndicator, type VoiceIndicatorProps } from "./VoiceIndicator.js";
 import { VoiceToolApprovalCard, type VoiceToolApprovalCardProps } from "./VoiceToolApprovalCard.js";
 
 /**
@@ -63,30 +71,6 @@ export type VoiceViewProps = {
   readonly className?: string | undefined;
 };
 
-const shownOf = ({
-  call,
-  canStart,
-  caption,
-  error,
-  isActive,
-  isCallJoined,
-  isMuted,
-  pendingApproval,
-  phase,
-  toolCalls,
-}: VoiceStateValue) => ({
-  call,
-  canStart,
-  caption,
-  error,
-  isActive,
-  isCallJoined,
-  isMuted,
-  pendingApproval,
-  phase,
-  toolCalls,
-});
-
 /**
  * A spoken conversation with an agent: its glow or wave, moving with whoever talks, what it is
  * doing, the tools it calls, the captions, a tool's question, and the buttons to start, mute and
@@ -107,21 +91,14 @@ export const VoiceView = ({
   voice,
 }: VoiceViewProps) => {
   const strings = useAgentStrings();
-  const factory = useMemo(() => (viewFactory ? { ...DefaultVoiceViewFactory, ...viewFactory } : DefaultVoiceViewFactory), [viewFactory]);
+  const factory = useVoiceViewFactory(DefaultVoiceViewFactory, viewFactory);
   const { call, canStart, caption, error, isActive, isCallJoined, isMuted, pendingApproval, phase, toolCalls } = useStateStore(
     voice.state,
     shownOf,
   );
   const audioLevel = useMemo(() => () => voice.audioLevel(), [voice]);
 
-  const started = useRef(false);
-  useEffect(() => {
-    if (autoStart && !started.current) {
-      started.current = true;
-      voice.start();
-    }
-    // Once, as the view shows.
-  }, [autoStart]);
+  useAutoStartOnce(voice, autoStart);
 
   const reason = troubleOf(error, strings);
 
@@ -169,7 +146,3 @@ export const VoiceView = ({
     </div>
   );
 };
-
-/** What went wrong, in words: the call's own error, or the part of the agent that failed. */
-const troubleOf = (error: VoiceTrouble | undefined, strings: AgentStrings) =>
-  error?.kind === "agent" ? troubleText(error.failure.context, strings) : error?.failure.message;

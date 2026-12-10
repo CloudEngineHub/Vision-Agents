@@ -507,9 +507,13 @@ export class AgentSessionState {
     this.driver.clearError();
   }
 
-  /** Loads the channel's messages before the oldest one loaded. */
-  loadOlderMessages(): void {
-    this.driver.loadOlderMessages();
+  /**
+   * Loads the channel's messages before the oldest one loaded. Settles once the load is over:
+   * `true` when it loaded or there was nothing to load, `false` when it failed, which `status`
+   * says. It never rejects, so it needs no `catch` when nothing waits for it.
+   */
+  loadOlderMessages(): Promise<boolean> {
+    return this.driver.loadOlderMessages();
   }
 
   /** Allows or declines the tool call `toolCallId`, which waits for the person. */
@@ -625,7 +629,7 @@ export interface Driver {
   interrupt(): void;
   retry(): void;
   clearError(): void;
-  loadOlderMessages(): void;
+  loadOlderMessages(): Promise<boolean>;
   decideTool(toolCallId: string, allowed: boolean): void;
   connectTool(toolCallId: string): void;
   declineToolAuthorization(toolCallId: string): void;
@@ -742,7 +746,9 @@ class PreviewDriver implements Driver {
     }
   }
 
-  loadOlderMessages(): void {}
+  loadOlderMessages(): Promise<boolean> {
+    return Promise.resolve(true);
+  }
   decideTool(): void {}
   connectTool(): void {}
   declineToolAuthorization(): void {}

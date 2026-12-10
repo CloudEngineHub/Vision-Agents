@@ -19,7 +19,7 @@ export type ChatListControllerOptions<T> = {
   keyExtractor: (item: T) => string;
   listRef: RefObject<LegendListRef | null>;
   /** Loads the rows before the first one. `undefined` once there are none left. */
-  loadOlderMessages?: (() => Promise<void> | void) | undefined;
+  loadOlderMessages?: (() => Promise<boolean | void> | void) | undefined;
 };
 
 /**

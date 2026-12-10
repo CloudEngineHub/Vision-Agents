@@ -62,7 +62,7 @@ describe("AIMessageAttachmentView", () => {
     expect(link?.getAttribute("href")).toBe("https://cdn.example.com/files/itinerary.pdf?sig=1");
     expect(link?.getAttribute("download")).toBe("itinerary.pdf");
     expect(container.querySelector(".str-agents__message-attachment__file-name")?.textContent).toBe("itinerary.pdf");
-    expect(container.querySelector(".str-agents__message-attachment__file-details")?.textContent).toBe("PDF · 2.34 MB");
+    expect(container.querySelector(".str-agents__message-attachment__file-details")?.textContent).toBe("PDF · 2.23 MB");
   });
 
   it("names a file without a name by its URL, and its type by its media type when the URL has no extension", () => {

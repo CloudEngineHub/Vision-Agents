@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { FALLBACK_COLOR } from "@stream-io/stream-agents/react";
 import { cx, useReducedMotion } from "../internal/utils.js";
 
 import {
@@ -22,7 +23,7 @@ import {
 import { ease, MIC, REDUCED, scales } from "./driver.js";
 import { glowContains, toLocalPoint } from "./hitArea.js";
 import { audioLevelInput, expressivityInput } from "./math.js";
-import { FALLBACK_COLOR, readVoiceTheme, toHsvPalette } from "./palette.js";
+import { readVoiceTheme, toHsvPalette } from "./palette.js";
 import type { VoiceVisualizationProps } from "./types.js";
 import { useVoiceStateLabel } from "./useVoiceStateLabel.js";
 

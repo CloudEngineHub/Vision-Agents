@@ -1,8 +1,7 @@
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { Linking } from "react-native";
+import { isWebOrEmailLink, useStableCallback } from "@stream-io/stream-agents/react";
 
-import { isWebOrEmailLink } from "../generative-ui/AIUIHelpers";
-import { useStableCallback } from "../internal/hooks/useStableCallback";
 import type { MarkdownRules } from "../markdown/types";
 
 /** How replies show their Markdown, as `MessageList` and `AgentSessionView` take it. */

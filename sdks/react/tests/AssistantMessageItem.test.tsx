@@ -1,7 +1,7 @@
 import { AgentSessionState, type AIMessage, type MessagePart, previewMessage } from "@stream-io/stream-agents/chat";
 import { describe, expect, it, vi } from "vitest";
 
-import { AgentSessionView, type OtherPartParams } from "../src/index.js";
+import { AgentSessionView, AssistantMessageItem, type OtherPartParams } from "../src/index.js";
 import { approval, question, toolCall } from "./fixtures.js";
 import { buttonsNamed, cleanup, render } from "./render.js";
 
@@ -66,6 +66,29 @@ describe("AssistantMessageItem", () => {
       "Checking seats",
       "Checked hotels",
     ]);
+  });
+
+  it("hears that the reply is typing from its last text that shows, past an empty one after it", () => {
+    const writing: boolean[] = [];
+    const item = (text: string) => {
+      const parts: MessagePart[] = [{ type: "text", text }, { type: "text", text: "" }];
+      return (
+        <AssistantMessageItem
+          attachments={[]}
+          isGenerating={false}
+          message={replyWith(parts)}
+          onWritingChange={(isWriting) => void writing.push(isWriting)}
+          parts={parts}
+          state={undefined}
+          text={text}
+        />
+      );
+    };
+    const { rerender } = render(item("Hi"));
+    rerender(item("Hi there, friend"));
+
+    // The empty part draws nothing, so the one before it is what types.
+    expect(writing).toContain(true);
   });
 
   it("shows nothing for a part it does not read, and the reply's other parts around it", () => {

@@ -14,9 +14,10 @@ import {
   type ViewStyle,
 } from "react-native";
 
+import { useReplyState } from "@stream-io/stream-agents/react/a2ui";
+
 import { primitives } from "../../internal/tokens";
 import { useAgentStrings } from "../../strings";
-import { useReplyState } from "../useReplyState";
 
 /** A moment as the field reads and writes it: its day, and its time when it has one. */
 type Moment = {

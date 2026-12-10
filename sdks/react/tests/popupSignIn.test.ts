@@ -5,7 +5,6 @@ import {
   CONNECTOR_SIGN_IN_CHANNEL,
   ConnectorSignInError,
   popupSignIn,
-  readConnectorSignInResult,
 } from "../src/index.js";
 
 const LAUNCH = "https://router.example/v1/connectors/attempts/a1/launch";
@@ -231,13 +230,8 @@ describe("completeConnectorSignIn", () => {
   });
 
 
-  it("reads only an outcome the router sends, and reports nothing for another query", () => {
-    expect(readConnectorSignInResult("?connection_id=conn_1&status=account_mismatch")).toEqual({
-      connectionId: "conn_1",
-      status: "account_mismatch",
-    });
-    expect(readConnectorSignInResult("?connection_id=conn_1&status=hacked")).toBeNull();
-    expect(readConnectorSignInResult("?connection_id=../x&status=connected")).toBeNull();
+  it("reports nothing for a query without an outcome", () => {
     expect(completeConnectorSignIn({ close: false, search: "" })).toBeNull();
+    expect(completeConnectorSignIn({ close: false, search: "?connection_id=conn_1&status=hacked" })).toBeNull();
   });
 });

@@ -1,16 +1,9 @@
 import type { SourcePart } from "@stream-io/stream-agents/chat";
+import { hostOf } from "@stream-io/stream-agents/react";
 
 import { safeLinkUrl } from "../internal/urls.js";
 import { cx } from "../internal/utils.js";
 import { useAgentStrings } from "../strings.js";
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-};
 
 export type SourcesRowProps = {
   readonly sources: readonly SourcePart[];
@@ -27,10 +20,12 @@ export const SourcesRow = ({ className, sources }: SourcesRowProps) => {
     <ul aria-label={strings.sources} className={cx("str-agents__sources", className)}>
       {sources.map((source) => {
         const href = safeLinkUrl(source.url);
+        // Only a page that opens names its site: the text of any other address stays out of the page.
+        const host = href ? hostOf(source.url) : "";
         const content = (
           <>
-            <span className="str-agents__sources__title">{source.title || hostOf(source.url)}</span>
-            <span className="str-agents__sources__host">{hostOf(source.url)}</span>
+            <span className="str-agents__sources__title">{source.title || host}</span>
+            <span className="str-agents__sources__host">{host}</span>
           </>
         );
         return (

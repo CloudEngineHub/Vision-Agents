@@ -1,25 +1,20 @@
+import {
+  type ChatOption,
+  type ChatOptionsListProps,
+  thinkHarderChatOptionWith,
+  toggledChatOption,
+  useMessageComposerState,
+} from "@stream-io/stream-agents/react";
 import { useEffect, useRef } from "react";
 
 import { IconAIReasoning, IconImage, IconXmarkSmall } from "../icons.js";
 import { cx } from "../internal/utils.js";
 import { type AgentStrings, useAgentStrings } from "../strings.js";
-import { type ChatOption, type MessageComposerState, useMessageComposerState } from "./MessageComposerState.js";
+import type { MessageComposerState } from "./MessageComposerState.js";
 
 /** "Think harder": a way to ask with a higher `reasoningEffort`, `high` unless told otherwise. */
-export const thinkHarderChatOption = (strings: AgentStrings, reasoningEffort = "high"): ChatOption => ({
-  id: "think-harder",
-  title: strings.thinkHarder,
-  description: strings.thinkHarderDescription,
-  icon: <IconAIReasoning />,
-  reasoningEffort,
-});
-
-export type ChatOptionsListProps = {
-  readonly options: readonly ChatOption[];
-  readonly selectedId: string | undefined;
-  /** Called with the option the person picked. */
-  readonly onSelect: (option: ChatOption) => void;
-};
+export const thinkHarderChatOption: (strings: AgentStrings, reasoningEffort?: string) => ChatOption =
+  thinkHarderChatOptionWith(<IconAIReasoning />);
 
 /** The ways to ask, one menu item each: the counterpart of iOS's `ChatOptionsList`. */
 export const ChatOptionsList = ({ onSelect, options, selectedId }: ChatOptionsListProps) => (
@@ -116,7 +111,7 @@ export const MessageComposerPickerView = ({ composer, enableAttachments, onPickP
         </button>
       )}
       <ChatOptionsList
-        onSelect={(option) => composer.selectChatOption(option.id === selectedChatOption?.id ? undefined : option)}
+        onSelect={(option) => composer.selectChatOption(toggledChatOption(selectedChatOption, option))}
         options={chatOptions}
         selectedId={selectedChatOption?.id}
       />

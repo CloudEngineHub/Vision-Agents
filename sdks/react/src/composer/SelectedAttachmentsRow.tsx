@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { useIsomorphicLayoutEffect } from "@stream-io/stream-agents/react";
 
 import { IconFile, IconXmark } from "../icons.js";
-import { cx, useIsomorphicLayoutEffect } from "../internal/utils.js";
+import { cx } from "../internal/utils.js";
 import { useAgentStrings } from "../strings.js";
 import type { ComposerAttachment } from "./MessageComposerState.js";
 

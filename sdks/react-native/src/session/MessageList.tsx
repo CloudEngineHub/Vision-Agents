@@ -1,42 +1,46 @@
 import type { AgentSessionState, AgentSessionStateValue, AIMessage } from "@stream-io/stream-agents/chat";
-import { useStateStore } from "@stream-io/stream-agents/react";
+import {
+  AIThinkingClock,
+  AIThinkingTurnContext,
+  aiUIDocumentOf,
+  AIUIErrorBoundary,
+  branchSwitchOf,
+  hasOtherReplyVersions,
+  isAnswering,
+  messageListShown,
+  type MessageListActions,
+  type MessageListEntry,
+  type MessageListRow,
+  NO_MESSAGE_LIST_ACTIONS,
+  type MessageListOffers,
+  replyActionsOf,
+  type RowPosition,
+  uiPartOf,
+  useAIUIHostRefresh,
+  useMessageListRows,
+  useReplyWriting,
+  useStateStore,
+} from "@stream-io/stream-agents/react";
 import type { LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { createContext, memo, useCallback, useContext, useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 
 import type { MessageComposerState } from "../composer/MessageComposerState";
-import { aiUIDocumentOf } from "../generative-ui/AIUIDocument";
 import type { AIUIHost } from "../generative-ui/AIUIHost";
-import { AIUIErrorBoundary } from "../generative-ui/AIUIErrorBoundary";
-import { AIUIGenerated, useAIUIHostRefresh } from "../generative-ui/AIUIView";
+import { AIUIGenerated } from "../generative-ui/AIUIView";
 import { primitives } from "../internal/tokens";
 import { ReplyMarkdownProvider, type ReplyMarkdownOptions } from "../message/ReplyMarkdown";
 import { AIThinkingView } from "../reasoning/StreamingReasoningView";
-import { type AIThinkingClock, AIThinkingTurnContext } from "../reasoning/thinkingClock";
 import { useAgentTheme } from "../theme";
 import {
   type AgentSessionComponentFactory,
-  type AIReplyActions,
-  type BranchSwitch,
   ComponentFactoryProvider,
   DefaultAgentSessionComponentFactory,
   useComponentFactory,
 } from "./AgentSessionComponentFactory";
 import { EditingComposerContext } from "./editing";
-import { hasOtherReplyVersions, isAnswering, type MessageListEntry, uiPartOf } from "./entries";
 import { AIChatList } from "./list/AIChatList";
-import { type MessageListRow, type RowPosition, useMessageListRows } from "./rows";
-
-/**
- * What a `MessageList` offers the person to do with its messages, besides copying and sharing
- * replies: write a reply again, rate replies (kept on this device), and edit their questions.
- * Each is offered only where the state says it can be done, and never while the agent answers.
- */
-export type MessageListAction = "regenerate" | "rate" | "edit";
-
-/** The actions a `MessageList` offers: none by default. `["regenerate", "rate", "edit"]` for all. */
-export type MessageListActions = readonly MessageListAction[];
 
 export type MessageListProps = {
   readonly state: AgentSessionState;
@@ -85,51 +89,6 @@ export type MessageListProps = {
   readonly markdown?: ReplyMarkdownOptions | undefined;
 };
 
-const NO_ACTIONS: MessageListActions = Object.freeze([]);
-
-const listShown = ({ hasOlderMessages, isSwitchingBranch, messages, ratings, status }: AgentSessionStateValue) => ({
-  hasOlderMessages,
-  isSwitchingBranch,
-  messages,
-  ratings,
-  status,
-});
-
-type Offers = {
-  readonly state: AgentSessionState;
-  readonly actions: MessageListActions;
-  readonly busy: boolean;
-  readonly ratings: AgentSessionStateValue["ratings"];
-};
-
-// The ‹ i/n › switcher of a message with several versions of the kind `of`. Its arrows are left
-// out at their ends, and while the agent answers or another version is on its way.
-const branchOf = ({ busy, state }: Offers, message: AIMessage, of: "reply" | "question"): BranchSwitch | undefined => {
-  const { branch } = message;
-  if (branch?.of !== of || !(branch.count > 1)) {
-    return undefined;
-  }
-  return {
-    count: branch.count,
-    index: branch.index,
-    onNext: !busy && branch.index < branch.count ? () => state.switchBranch(message, "next") : undefined,
-    onPrevious: !busy && branch.index > 1 ? () => state.switchBranch(message, "previous") : undefined,
-  };
-};
-
-// What the person can do with a finished reply: rate it, write it again, and switch between its versions.
-const replyActionsOf = (offers: Offers, reply: AIMessage): AIReplyActions | undefined => {
-  const { actions, busy, ratings, state } = offers;
-  const branch = branchOf(offers, reply, "reply");
-  const onRate = actions.includes("rate") ? (rating: "positive" | "negative" | null) => state.rate(reply, rating) : undefined;
-  const onRegenerate =
-    actions.includes("regenerate") && !busy && state.canRegenerate(reply) ? () => state.regenerate(reply) : undefined;
-  if (!branch && !onRate && !onRegenerate && !actions.length) {
-    return undefined;
-  }
-  return { branch, onRate, onRegenerate, rating: ratings[reply.id] };
-};
-
 // The tallest each row of the latest turn has been, by row key. The turn never shrinks while it is
 // the latest: the room the list leaves under it to keep its question at the top follows a row that
 // shrinks (a sign-in going, reasoning folding, the thinking going) only a frame later, and in that
@@ -142,7 +101,7 @@ type TurnFloor = { heights: Map<string, number>; turnKey: string | undefined };
 // its item is a new object, or when this changes.
 type ListContextValue = {
   readonly clock: AIThinkingClock;
-  readonly offers: Offers;
+  readonly offers: MessageListOffers;
   readonly showToolCalls: boolean;
   readonly turnFloor: TurnFloor;
   readonly ui: AIUIHost | undefined;
@@ -162,23 +121,9 @@ const ROW_GAPS: Record<RowPosition, number> = {
 const REPLY_ACTIONS_IN = FadeIn.duration(200).easing(Easing.out(Easing.ease));
 const THINKING_IN = REPLY_ACTIONS_IN;
 
-// Whether the reply's text is being typed out, which its actions wait for, and whether it was
-// seen being written, so its actions and UI come in rather than just show.
-const useReplyWriting = (messageId: string | undefined, isGenerating: boolean) => {
-  const [writing, setWriting] = useState<string>();
-  const [watched, setWatched] = useState<string>();
-  const isWriting = !!messageId && writing === messageId;
-  if (messageId && (isGenerating || isWriting) && watched !== messageId) setWatched(messageId);
-  const onWritingChange = useMemo(
-    () => (value: boolean) => setWriting((current) => (value ? messageId : current === messageId ? undefined : current)),
-    [messageId],
-  );
-  return { isWriting, onWritingChange, wasWatched: !!messageId && watched === messageId };
-};
-
 type EntryViewProps = {
   readonly entry: MessageListEntry;
-  readonly offers: Offers;
+  readonly offers: MessageListOffers;
   readonly showToolCalls: boolean;
   readonly thinkingSince: number | undefined;
   readonly ui: AIUIHost | undefined;
@@ -198,7 +143,7 @@ const EntryView = ({ entry, offers, showToolCalls, thinkingSince, ui }: EntryVie
     return (
       <UserMessage
         attachments={entry.sentAttachments.length ? entry.sentAttachments : message.attachments}
-        branch={branchOf(offers, message, "question")}
+        branch={branchSwitchOf(offers, message, "question")}
         message={message}
         onEdit={canEdit ? (text) => state.edit(message, text) : undefined}
         text={message.text}
@@ -381,7 +326,7 @@ export const MessageList = (props: MessageListProps) =>
   );
 
 const MessageListContent = ({
-  actions = NO_ACTIONS,
+  actions = NO_MESSAGE_LIST_ACTIONS,
   bottomInset = 0,
   composerState,
   keyboardOffset,
@@ -391,14 +336,15 @@ const MessageListContent = ({
   ui,
 }: MessageListProps) => {
   const { EmptyView, Footer } = useComponentFactory();
-  const { hasOlderMessages, isSwitchingBranch, messages: all, ratings, status } = useStateStore(state.state, listShown);
+  const { hasOlderMessages, isSwitchingBranch, messages: all, ratings, status } = useStateStore(state.state, messageListShown);
 
   // Every reply's UI reaches its renderer before any row asks for its view, oldest first, whether
   // or not the row is on screen. The rows show again when the host says what one shows changed.
   const uiVersion = useAIUIHostRefresh(ui);
   ui?.receive(all);
   const canShowUI = useMemo(() => (ui ? ui.canShow.bind(ui) : undefined), [ui]);
-  const { anchorKey, clock, rows } = useMessageListRows({ canShowUI, messages: all, status });
+  const [clock] = useState(() => new AIThinkingClock());
+  const { anchorKey, rows } = useMessageListRows({ canShowUI, clock, messages: all, status });
   const busy = isAnswering(status) || isSwitchingBranch;
 
   const latestTurnKey = useMemo(() => rows.find((row) => row.key === anchorKey)?.turnKey, [anchorKey, rows]);

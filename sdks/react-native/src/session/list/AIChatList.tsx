@@ -30,8 +30,11 @@ export type AIChatListProps<T> = {
    * keyboard covers the list only as far as it rises past that. Defaults to the bottom safe area.
    */
   keyboardOffset?: number | undefined;
-  /** Loads the rows before the first one. `undefined` once there are none left. */
-  loadOlderMessages?: (() => Promise<void> | void) | undefined;
+  /**
+   * Loads the rows before the first one, settling once the load is over: it failed when it
+   * resolves to `false` or rejects, and is asked again 3 s later. `undefined` once there are none left.
+   */
+  loadOlderMessages?: (() => Promise<boolean | void> | void) | undefined;
   testID?: string | undefined;
 };
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { type SpeechToTextError, useStableCallback } from "@stream-io/stream-agents/react";
 
-import { useStableCallback } from "../internal/utils.js";
 
 // The Web Speech API, which TypeScript's DOM types leave out. Kept here rather than added to the
 // global `Window`, which would reach every app's types through this package's declarations.
@@ -36,8 +36,6 @@ const speechRecognition = (): SpeechRecognitionConstructor | undefined => {
   return speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
 };
 
-/** Why dictation stopped short: the browser's error code, such as `not-allowed` or `no-speech`. */
-export type SpeechToTextError = string;
 
 export type UseSpeechToTextOptions = {
   /** The language listened for, such as `es-ES`. The page's, else `en-US`, by default. */

@@ -25,7 +25,7 @@ const scrollToStart = () => {
 
 const advance = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
 
-const Chat = ({ loadOlderMessages }: { loadOlderMessages?: (() => Promise<void>) | undefined }) => (
+const Chat = ({ loadOlderMessages }: { loadOlderMessages?: (() => Promise<boolean | void>) | undefined }) => (
   <AIChatList
     anchorKey={undefined}
     data={["Hi", "Hello"]}
@@ -83,6 +83,26 @@ describe("AIChatList loading older messages", () => {
     expect(loads).toEqual(["failed"]);
     await advance(2999);
     // Asking at once again would hammer a backend that's down.
+    expect(loads).toEqual(["failed"]);
+    await advance(1);
+    expect(loads).toEqual(["failed", "loaded"]);
+  });
+
+  it("waits 3 s after a load that settled as failed, as AgentSessionState settles one", async () => {
+    const loads: string[] = [];
+    // `AgentSessionState.loadOlderMessages()` never rejects: a failed load resolves to `false`.
+    const load = () => {
+      loads.push(loads.length === 0 ? "failed" : "loaded");
+      return Promise.resolve(loads.length > 1);
+    };
+    await renderList(<Chat />);
+    await act(async () => {
+      screen.rerender(<Chat loadOlderMessages={load} />);
+    });
+    scrollToStart();
+    await advance(300);
+    expect(loads).toEqual(["failed"]);
+    await advance(2999);
     expect(loads).toEqual(["failed"]);
     await advance(1);
     expect(loads).toEqual(["failed", "loaded"]);

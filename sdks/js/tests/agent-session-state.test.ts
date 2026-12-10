@@ -745,7 +745,10 @@ describe("AgentSessionState", () => {
       await router.socket();
       await until(() => value().messages.length === 2 && value().hasOlderMessages, "the first page never loaded");
 
-      conversation.loadOlderMessages();
+      // Settles with how the load went, and never rejects. A second ask waits for the same load.
+      const asked = conversation.loadOlderMessages();
+      assert.equal(conversation.loadOlderMessages(), asked);
+      assert.equal(await asked, false);
       await until(() => value().status.kind === "error", "the failed load never showed");
       const status = value().status;
       assert.equal(status.kind === "error" && status.canRetry, true);
@@ -756,6 +759,30 @@ describe("AgentSessionState", () => {
         value().messages.map((message) => message.id),
         ["q0", "q1", "r1"],
       );
+      assert.deepEqual([value().hasOlderMessages, value().status.kind], [false, "idle"]);
+    });
+
+    it("clears a failed load once loading older messages again works, as a list asks again on its own", async () => {
+      const streamChat = await chatClient(router.url);
+      api.use({ chat: streamChat as never });
+      router.serve("POST", QUERY_PATH, (_request, calls) =>
+        calls === 0
+          ? channelPage([question("q1", 3), reply("r1", 4)])
+          : calls === 1
+            ? { status: 400, body: { code: 4, message: "The older page could not be read", StatusCode: 400 } }
+            : channelPage([question("q0", 1)]),
+      );
+      const conversation = AgentSessionState.create(api.agent("support"), { pageSize: 2 });
+      const value = held(conversation);
+      await router.socket();
+      await until(() => value().messages.length === 2 && value().hasOlderMessages, "the first page never loaded");
+
+      assert.equal(await conversation.loadOlderMessages(), false);
+      await until(() => value().status.kind === "error", "the failed load never showed");
+
+      // Asked again, as the list's scheduler does 3 s later, not through `retry()`.
+      assert.equal(await conversation.loadOlderMessages(), true);
+      await until(() => value().messages.length === 3, "the older page never loaded");
       assert.deepEqual([value().hasOlderMessages, value().status.kind], [false, "idle"]);
     });
 

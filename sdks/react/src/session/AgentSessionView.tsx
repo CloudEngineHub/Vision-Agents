@@ -1,12 +1,11 @@
-import type { AgentSessionState, AgentSessionStateValue } from "@stream-io/stream-agents/chat";
-import { useStateStore } from "@stream-io/stream-agents/react";
+import type { AgentSessionState } from "@stream-io/stream-agents/chat";
+import { type MessageListActions, useAgentSessionView } from "@stream-io/stream-agents/react";
 import { useState } from "react";
 
 import { MessageComposerState } from "../composer/MessageComposerState.js";
 import type { AIUIHost } from "../generative-ui/AIUIHost.js";
 import { cx } from "../internal/utils.js";
 import { type AgentSessionComponentFactory, ComponentFactoryProvider, useComponentFactory } from "./AgentSessionComponentFactory.js";
-import type { MessageListActions } from "./MessageList.js";
 
 export type AgentSessionViewProps = {
   /** The conversation it shows and writes in. */
@@ -27,26 +26,17 @@ export type AgentSessionViewProps = {
   readonly className?: string | undefined;
 };
 
-const sessionShown = ({ connection, hasMessages, isOffline }: AgentSessionStateValue) => ({
-  connection,
-  hasMessages,
-  isOffline,
-});
-
 const SessionBody = ({ actions, className, showToolCalls = true, state, suggestions = [], ui }: AgentSessionViewProps) => {
   const factory = useComponentFactory();
-  const { connection, hasMessages, isOffline } = useStateStore(state.state, sessionShown);
   // The composer's, so a suggestion is asked as the composer would ask it: with the reasoning
   // effort of the way to ask picked there.
   const [composerState] = useState(() => new MessageComposerState());
-  const askSuggestion = (suggestion: string) => {
-    const { selectedChatOption } = composerState.getSnapshot();
-    state.createResponse(suggestion, { reasoningEffort: selectedChatOption?.reasoningEffort });
-  };
-  const retry = () => state.retry();
-  const connecting = connection.kind === "connecting";
+  const { askSuggestion, body: shows, connecting, connection, hasMessages, isOffline, retry } = useAgentSessionView(
+    state,
+    composerState,
+  );
   const body = (() => {
-    if (connecting && !hasMessages) {
+    if (shows === "connecting") {
       return <factory.ConnectingView />;
     }
     if (connection.kind === "failed") {

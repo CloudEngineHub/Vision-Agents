@@ -1,34 +1,14 @@
-import type { MessagePart, SourcePart } from "@stream-io/stream-agents/chat";
+import type { MessagePart } from "@stream-io/stream-agents/chat";
+import { shownParts, toolCallActions, useAIThinkingTurn, visibleToolParts } from "@stream-io/stream-agents/react";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 
-import { useAIThinkingTurn } from "../reasoning/thinkingClock";
 import { type AssistantMessageParams, useComponentFactory } from "../session/AgentSessionComponentFactory";
 import { useAgentTheme } from "../theme";
-import { AIMessagePartView, toolCallActions } from "./AIMessagePartView";
+import { AIMessagePartView } from "./AIMessagePartView";
 import { SourcesRow } from "./SourcesRow";
 import { StreamingMessageView } from "./StreamingMessageView";
-
-type Shown = { part: MessagePart } | { sources: SourcePart[] };
-
-// The parts in order, the sources next to each other in one row.
-const shownParts = (parts: readonly MessagePart[]): Shown[] => {
-  const shown: Shown[] = [];
-  for (const part of parts) {
-    if (part.type !== "source") {
-      shown.push({ part });
-      continue;
-    }
-    const last = shown[shown.length - 1];
-    if (last && "sources" in last) {
-      last.sources.push(part);
-    } else {
-      shown.push({ sources: [part] });
-    }
-  }
-  return shown;
-};
 
 const STEP_IN = FadeIn.duration(200).easing(Easing.out(Easing.ease));
 
@@ -70,9 +50,14 @@ export const AssistantMessageItem = ({
   const takesOverThinking = (part: MessagePart) =>
     part.type === "reasoning" && !!turn && turn.firstStepId === part.id && turn.clock.start(turn.key) !== undefined;
   let lastText: MessagePart | undefined;
+  // The last text that shows, as an empty one draws nothing.
   for (const part of parts) {
-    if (part.type === "text") lastText = part;
+    if (part.type === "text" && part.text !== "") lastText = part;
   }
+  // Once the reply has words, its calls that are over have done their part: only those still under
+  // way, a sign-in to retry, and a failure, which stays in the history to say what went wrong, keep
+  // their rows.
+  const visibleTools = visibleToolParts(parts, text);
   let hasText = false;
   let hasUI = false;
   // Kept by position: a row the list reuses for another reply updates the views it has, and each
@@ -102,7 +87,12 @@ export const AssistantMessageItem = ({
     }
     return (
       <StepView comesIn={isGenerating && !takesOverThinking(part)} key={index}>
-        <AIMessagePartView actions={actions} message={message} part={part} showToolCalls={showToolCalls} />
+        <AIMessagePartView
+          actions={actions}
+          message={message}
+          part={part}
+          showToolCalls={part.type === "tool" && !visibleTools.has(part) ? false : showToolCalls}
+        />
       </StepView>
     );
   });

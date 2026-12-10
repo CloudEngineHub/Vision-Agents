@@ -1,4 +1,4 @@
-import { isRecord } from "../internal/utils.js";
+import { isRecord } from "@stream-io/stream-agents/react";
 
 /** The Chart.js chart types a reply can draw. */
 export const CHART_TYPES = ["pie", "bar", "line", "bubble", "doughnut", "polarArea", "radar", "scatter"] as const;

@@ -55,7 +55,10 @@ What the version does not move:
   never releases them: a change that should ship in the views without touching them gets a commit
   with their scope. Their `@stream-io/stream-agents` peer range is one core minor (`~0.9.0`),
   because a breaking core change moves only the minor: move it in a `sdk-react` or
-  `sdk-react-native` commit when the views take a new core minor.
+  `sdk-react-native` commit when the views take a new core minor. Most of what the views show is
+  the core's `./react`, so a change that moves view logic into the core, or that the views start
+  reading from it, also raises the views' peer to the core patch that has it (`~0.9.4`), in the
+  same pull request.
 - **Dart** releases the version committed in `sdks/dart/stream_agents_core/pubspec.yaml`,
   `sdks/dart/stream_agents_ui/pubspec.yaml`, and `sdks/dart/stream_agents_voice/pubspec.yaml`, if
   it has no `sdk-dart-v*` tag yet. To have a release of the repo include Dart, its CHANGELOG pull

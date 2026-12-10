@@ -10,7 +10,10 @@ The model writes the card as a program in a fenced block, the router splits it o
 streams, and the apps render it with their own renderer (`AIUIHost` in
 `@stream-io/stream-agents-react`, with its `./openui` and `./a2ui` entries, `AIUIHost` in
 `@stream-io/stream-agents-react-native`, with its `./a2ui` entry, `stream_agents_ui`,
-`StreamAgentsUI`). The router knows no UI format beyond OpenUI patches; it carries the program as
+`StreamAgentsUI`). The two React hosts are one, the core's (`@stream-io/stream-agents/react`),
+each package giving it how a link opens, and the A2UI runtime both draw with, the stream, the
+catalogs, the instructions and their check, secrets and the reply's state, is the core's
+`./react/a2ui`. The router knows no UI format beyond OpenUI patches; it carries the program as
 text.
 
 ```

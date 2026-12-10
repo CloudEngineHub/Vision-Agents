@@ -1,5 +1,5 @@
-import type { AgentSessionState, AgentSessionStateValue, AIMessage, AIToolCall } from "@stream-io/stream-agents/chat";
-import { useStateStore } from "@stream-io/stream-agents/react";
+import type { AgentSessionState } from "@stream-io/stream-agents/chat";
+import { type SessionFailure, sessionFailureText, useSessionFooter } from "@stream-io/stream-agents/react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useAIIcons } from "../icons";
@@ -33,9 +33,6 @@ export const DefaultSessionConnectingState = () => {
   );
 };
 
-/** Why a session could not be opened: `SessionConnectionState` when it is `failed`. */
-export type SessionFailure = Extract<AgentSessionStateValue["connection"], { kind: "failed" }>;
-
 export type SessionErrorStateProps = {
   readonly failed: SessionFailure;
   readonly onRetry: () => void;
@@ -65,13 +62,12 @@ export const SessionErrorState = ({ failed, onRetry }: SessionErrorStateProps) =
   const strings = useAgentStrings();
   const { colors } = useAgentTheme();
   const { Failed } = useAIIcons();
+  const { message, title } = sessionFailureText(failed, strings);
   return (
     <View accessibilityRole="alert" style={styles.centered}>
       <Failed color={colors.accent_red} size={24} />
-      <Text style={[styles.title, { color: colors.black }]}>
-        {failed.isOffline ? strings.offlineTitle : strings.connectionFailedTitle}
-      </Text>
-      <Text style={[styles.message, { color: colors.grey }]}>{failed.isOffline ? strings.offlineMessage : failed.message}</Text>
+      <Text style={[styles.title, { color: colors.black }]}>{title}</Text>
+      <Text style={[styles.message, { color: colors.grey }]}>{message}</Text>
       <Button label={strings.retry} onPress={onRetry} primary />
     </View>
   );
@@ -95,39 +91,11 @@ export const OfflineBanner = ({ onRetry }: OfflineBannerProps) => {
   );
 };
 
-/**
- * The live tool calls not yet on the latest reply. With `showToolCalls` false, only the sign-ins
- * that can be retried, which the person has to act on.
- */
-export const unrenderedActiveToolCalls = (
-  activeToolCalls: readonly AIToolCall[],
-  messages: readonly AIMessage[],
-  showToolCalls: boolean,
-): AIToolCall[] => {
-  const latest = messages[messages.length - 1];
-  const rendered = new Set<string>();
-  if (latest?.role === "assistant") {
-    for (const part of latest.parts) {
-      if (part.type === "tool") {
-        rendered.add(part.call.id);
-      }
-    }
-  }
-  const pending = activeToolCalls.filter((call) => !rendered.has(call.id));
-  return showToolCalls ? pending : pending.filter((call) => call.authorization?.canRetry);
-};
-
 export type DefaultSessionFooterProps = {
   readonly state: AgentSessionState;
   /** Whether passive tool call rows show. True by default. */
   readonly showToolCalls?: boolean | undefined;
 };
-
-const footerShown = ({ activeToolCalls, messages, status }: AgentSessionStateValue) => ({
-  activeToolCalls,
-  messages,
-  status,
-});
 
 /**
  * What shows under the latest turn: what the agent is working on, its tool calls not yet on its
@@ -136,21 +104,20 @@ const footerShown = ({ activeToolCalls, messages, status }: AgentSessionStateVal
 export const DefaultSessionFooter = ({ showToolCalls = true, state }: DefaultSessionFooterProps) => {
   const strings = useAgentStrings();
   const { colors } = useAgentTheme();
-  const { activeToolCalls, messages, status } = useStateStore(state.state, footerShown);
-  const toolCalls = unrenderedActiveToolCalls(activeToolCalls, messages, showToolCalls);
-  const label = status.kind === "thinking" ? status.label : undefined;
-  if (!label && !toolCalls.length && status.kind !== "error") {
+  const footer = useSessionFooter(state, showToolCalls);
+  if (!footer) {
     return null;
   }
+  const { error, label, toolCalls } = footer;
   return (
     <View style={styles.footer} testID="ai-session-footer">
       {label ? <AITypingIndicatorView text={label} /> : null}
       <ToolCallsPanel onRetryAuthorization={(call) => state.retryToolAuthorization(call)} showToolCalls toolCalls={toolCalls} />
-      {status.kind === "error" ? (
+      {error ? (
         <View accessibilityRole="alert" style={styles.error}>
-          <Text style={[styles.message, styles.errorText, { color: colors.accent_red }]}>{status.message}</Text>
+          <Text style={[styles.message, styles.errorText, { color: colors.accent_red }]}>{error.message}</Text>
           <View style={styles.buttons}>
-            {status.canRetry ? <Button label={strings.retry} onPress={() => state.retry()} primary /> : null}
+            {error.canRetry ? <Button label={strings.retry} onPress={() => state.retry()} primary /> : null}
             <Button label={strings.dismiss} onPress={() => state.clearError()} />
           </View>
         </View>

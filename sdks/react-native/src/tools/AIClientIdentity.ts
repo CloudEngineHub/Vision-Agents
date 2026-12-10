@@ -1,3 +1,4 @@
+import { randomUUID } from "@stream-io/stream-agents/react";
 import { Platform } from "react-native";
 
 import NativeStreamAgentsAgent from "../native-specs/NativeStreamAgentsAgent";
@@ -5,9 +6,6 @@ import NativeStreamAgentsAgent from "../native-specs/NativeStreamAgentsAgent";
 // Used when the app is built without the package's native code, so the id still holds for as long
 // as the app runs.
 let inMemoryId: string | undefined;
-
-const randomHex = (length: number) =>
-  Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 
 /** A stable identifier for this install, for addressing client tool calls to it. */
 export const AIClientIdentity = {
@@ -23,7 +21,7 @@ export const AIClientIdentity = {
     } catch {
       // Falls back to an id kept in memory.
     }
-    inMemoryId ??= `${Platform.OS}-${randomHex(32)}`;
+    inMemoryId ??= `${Platform.OS}-${randomUUID().replace(/-/g, "")}`;
     return inMemoryId;
   },
 };

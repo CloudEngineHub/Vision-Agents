@@ -6,8 +6,8 @@ import SimpleMarkdown, {
   type ParserRules,
   type ReactOutputRule,
 } from "simple-markdown";
+import { isRecord, useStableCallback } from "@stream-io/stream-agents/react";
 
-import { useStableCallback } from "../internal/hooks/useStableCallback";
 import { getLocalRules } from "./rules";
 import { getLocalStyles } from "./styles";
 import type { MarkdownRules, MarkdownStyle } from "./types";
@@ -29,9 +29,6 @@ export type AIMarkdownProps = {
   paragraphNumberOfLines?: number;
 };
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /**
  * The sources merged into a new object, later over earlier: nested plain objects merge, anything
  * else, such as a rule's function, replaces. No source is changed.
@@ -43,9 +40,9 @@ const mergeDeep = (...sources: (Record<string, unknown> | undefined)[]) => {
       if (value === undefined) continue;
       const current = merged[key];
       merged[key] =
-        isPlainObject(value) && isPlainObject(current)
+        isRecord(value) && isRecord(current)
           ? mergeDeep(current, value)
-          : isPlainObject(value)
+          : isRecord(value)
             ? mergeDeep(value)
             : value;
     }
@@ -72,7 +69,7 @@ const nestsTooDeep = (nodes: unknown) => {
       for (const item of value) pending.push([item, depth]);
       continue;
     }
-    if (!isPlainObject(value)) continue;
+    if (!isRecord(value)) continue;
     const level = typeof value.type === "string" ? depth + 1 : depth;
     if (level > MAX_NESTING) return true;
     // Where simple-markdown keeps a node's children: inline and block content, list items and

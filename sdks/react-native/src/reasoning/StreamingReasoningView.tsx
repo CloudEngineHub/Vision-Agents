@@ -1,4 +1,3 @@
-import type { ReasoningPart } from "@stream-io/stream-agents/chat";
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   I18nManager,
@@ -19,36 +18,22 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+import {
+  headingsAsBold,
+  type ReasoningStateProps,
+  splitReasoningParagraphs,
+  useAIThinkingTurn,
+  useReasoningState,
+  useTextReveal,
+} from "@stream-io/stream-agents/react";
 
 import { useAIIcons } from "../icons";
-import { formatMinutesAndSeconds, useNow } from "../internal/format";
 import { Shimmer } from "../internal/Shimmer";
 import { primitives } from "../internal/tokens";
 import { AIMarkdown } from "../markdown/AIMarkdown";
 import { useReplyLinkHandler, useReplyMarkdown } from "../message/ReplyMarkdown";
 import { useAgentStrings } from "../strings";
 import { type AgentTheme, AgentThemeProvider, type DeepPartial, useAgentTheme } from "../theme";
-import { FINISHED_REASONING_SHOWN_MS, useAIThinkingTurn } from "./thinkingClock";
-
-/**
- * Splits reasoning at blank lines. Reasoning only grows at its end, so a paragraph's position
- * is a stable identity.
- */
-export const splitReasoningParagraphs = (text: string) =>
-  text
-    .split("\n\n")
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean);
-
-// A heading reads as a bold line, since a paragraph of thinking has no document to structure.
-const headingsAsBold = (paragraph: string) =>
-  paragraph
-    .split("\n")
-    .map((line) => {
-      const heading = /^ *#+\s*(.*)$/.exec(line)?.[1]?.trim();
-      return heading ? `**${heading}**` : line;
-    })
-    .join("\n");
 
 // Links open, and rules apply, as in the reply's text.
 const ReasoningParagraph = memo(({ text }: { text: string }) => {
@@ -61,41 +46,6 @@ const ReasoningParagraph = memo(({ text }: { text: string }) => {
   );
 });
 ReasoningParagraph.displayName = "ReasoningParagraph";
-
-// Reveals text that grows a little at a time, a sixth of the backlog every frame at 30 fps, as
-// new thoughts arrive about that often. Text that is replaced, or not animated, shows at once.
-const useTextReveal = (text: string, animated: boolean) => {
-  const [shown, setShown] = useState(text);
-  const shownRef = useRef(text);
-  const targetRef = useRef(text);
-
-  useEffect(() => {
-    const grows = animated && text.startsWith(shownRef.current);
-    targetRef.current = text;
-    if (!grows) {
-      shownRef.current = text;
-      setShown(text);
-      return;
-    }
-    const timer = setInterval(() => {
-      const target = targetRef.current;
-      const current = shownRef.current;
-      if (current.length >= target.length) {
-        clearInterval(timer);
-        return;
-      }
-      let end = current.length + Math.max(1, Math.floor((target.length - current.length) / 6));
-      // never split a surrogate pair
-      const code = target.charCodeAt(end - 1);
-      if (code >= 0xd800 && code <= 0xdbff) end += 1;
-      shownRef.current = target.slice(0, end);
-      setShown(shownRef.current);
-    }, 1000 / 30);
-    return () => clearInterval(timer);
-  }, [animated, text]);
-
-  return shown;
-};
 
 const ReasoningPanel = ({ isLive, maxHeight, text }: { isLive: boolean; maxHeight: number; text: string }) => {
   const shown = useTextReveal(text, isLive);
@@ -128,33 +78,16 @@ const ReasoningPanel = ({ isLive, maxHeight, text }: { isLive: boolean; maxHeigh
   );
 };
 
-export type StreamingReasoningViewProps = {
-  /** A round of the model's thinking, whose text, summary and duration it shows. */
-  readonly part?: ReasoningPart | undefined;
-  /** The thinking so far, in place of `part.text`. Blank lines separate paragraphs, and Markdown is rendered. */
-  readonly text?: string | undefined;
-  /** Whether the model is still thinking. `part.isStreaming` by default. */
-  readonly isThinking?: boolean | undefined;
-  /** How long the model thought, in seconds, in place of `part.durationMs`. */
-  readonly duration?: number | undefined;
-  /** A one-line summary beside the header once done, in place of `part.summary`. */
-  readonly summary?: string | undefined;
-  /** When the thinking began (`Date.now()`), for a header that counts from before it showed. */
-  readonly since?: number | undefined;
-  /** Whether the reasoning is open once the model is done. False by default. */
-  readonly initiallyExpanded?: boolean | undefined;
-  /** Whether the reasoning is open while the model thinks. True by default. */
-  readonly showsLiveReasoning?: boolean | undefined;
+/**
+ * A round of the model's thinking, as `ReasoningStateProps` takes it: blank lines in its text
+ * separate paragraphs, and Markdown is rendered. `MessageList` passes the message's id with
+ * `stepKey`, since `part.id` is only unique within a message.
+ */
+export type StreamingReasoningViewProps = ReasoningStateProps & {
   /** How tall the reasoning grows, in points, before it scrolls. 260 by default. */
   readonly maxExpandedHeight?: number | undefined;
   /** A note under the open reasoning, such as how long it is kept. */
   readonly footnote?: ReactNode | undefined;
-  /**
-   * Which round this is, across a conversation: when it changes, the view starts afresh, as for
-   * another reply's round when a list reuses it. `part.id` by default, which is only unique within
-   * a message: `MessageList` passes the message's id with it.
-   */
-  readonly stepKey?: string | undefined;
 };
 
 // A spring with a response of 0.45 and a damping fraction of 0.95: a stiffness of
@@ -211,9 +144,6 @@ const Fold = ({
   );
 };
 
-const opensByDefault = (isThinking: boolean, showsLiveReasoning: boolean, initiallyExpanded: boolean) =>
-  isThinking ? showsLiveReasoning : initiallyExpanded;
-
 /**
  * A round of the model's thinking: a header that counts the seconds while it thinks ("Thinking…
  * 7s") and says how long it thought once done ("Thought for 12s"), over the thinking itself,
@@ -221,121 +151,33 @@ const opensByDefault = (isThinking: boolean, showsLiveReasoning: boolean, initia
  * header opens or folds it. In a `MessageList` that showed the agent thinking, the reply's first
  * round takes over that thinking: its seconds count from when the question was asked.
  */
-export const StreamingReasoningView = ({
-  duration: durationProp,
-  footnote,
-  initiallyExpanded = false,
-  isThinking: isThinkingProp,
-  maxExpandedHeight = 260,
-  part,
-  showsLiveReasoning = true,
-  since,
-  stepKey: stepKeyProp,
-  summary: summaryProp,
-  text: textProp,
-}: StreamingReasoningViewProps) => {
+export const StreamingReasoningView = ({ footnote, maxExpandedHeight = 260, ...props }: StreamingReasoningViewProps) => {
   const strings = useAgentStrings();
   const theme = useAgentTheme();
   const { Chevron, Reasoning } = useAIIcons();
   const { colors, messageParts } = theme;
   const reasoningStyle = messageParts?.reasoning;
-  const turn = useAIThinkingTurn();
+  const { expanded, isNewStep, isThinking, opensAtFirst, showsFootnote, step, summary, text, title, toggle } =
+    useReasoningState(props, strings);
 
-  const text = textProp ?? part?.text ?? part?.summary ?? "";
-  const isThinking = isThinkingProp ?? part?.isStreaming ?? false;
-  const ownDuration = durationProp ?? (part?.durationMs !== undefined ? part.durationMs / 1000 : undefined);
-  const summary = summaryProp ?? part?.summary;
-
-  // The turn whose thinking this round takes over, when it is the first round of a turn that was
-  // seen thinking.
-  const thinkingTurn =
-    part && turn && turn.firstStepId === part.id && turn.clock.start(turn.key) !== undefined ? turn : undefined;
-  const clock = thinkingTurn?.clock;
-  const turnKey = thinkingTurn?.key;
-  useEffect(() => {
-    if (isThinking && clock && turnKey !== undefined) clock.firstStepStreams(turnKey);
-  }, [clock, isThinking, turnKey]);
-
-  const opensFirst = () => opensByDefault(isThinking, showsLiveReasoning, initiallyExpanded);
-  // A conversation's first round that arrived done, with the answer, shows its thinking before
-  // it folds: the model sent none of it while it thought.
-  const showsWhenFinished = () =>
-    !isThinking && text !== "" && !!thinkingTurn && thinkingTurn.clock.showsFirstStep(thinkingTurn.key);
-
-  // What the reader chose by pressing the header. Until they do, the reasoning is open while
-  // the model thinks and folded once it is done.
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const [open, setOpen] = useState(opensFirst);
-  const [thinkingSince, setThinkingSince] = useState(() => since ?? Date.now());
-  const [thoughtFor, setThoughtFor] = useState<number>();
-  const [showsFinished, setShowsFinished] = useState(showsWhenFinished);
   // The panel shrinks in place as it folds, so what is below it glides up rather than jumps, and
   // goes once folded. Live reasoning joins at no height and unfolds; a finished trace that opens
   // with the round shows at once.
-  const [mounted, setMounted] = useState(() => opensFirst() && text !== "");
+  const [mounted, setMounted] = useState(opensAtFirst);
   // How far the fold is open, made the first time the round opens: most rounds, such as those of
   // replies from history, are never opened, and a list that scrolls fast mounts them all the time.
-  const [startsOpen, setStartsOpen] = useState(() => opensFirst() && text !== "" && !isThinking);
+  const [startsOpen, setStartsOpen] = useState(() => opensAtFirst && !isThinking);
   const progressRef = useRef<SharedValue<number>>(undefined);
-  const wasThinking = useRef(isThinking);
 
-  // Another round, such as another reply's when a list reuses this view: everything above starts
-  // again from it, as a view mounted for it would.
-  const stepKey = stepKeyProp ?? part?.id;
-  const [shownStep, setShownStep] = useState(stepKey);
-  const isNewStep = shownStep !== stepKey;
+  // Another round, such as another reply's when a list reuses this view: the fold starts again
+  // from it, as a view mounted for it would.
   if (isNewStep) {
-    const opens = opensFirst() && text !== "";
-    setShownStep(stepKey);
-    setChoice(null);
-    setOpen(opensFirst());
-    setThinkingSince(since ?? Date.now());
-    setThoughtFor(undefined);
-    setShowsFinished(showsWhenFinished());
-    setMounted(opens);
-    setStartsOpen(opens && !isThinking);
-    wasThinking.current = isThinking;
+    setMounted(opensAtFirst);
+    setStartsOpen(opensAtFirst && !isThinking);
   }
   useLayoutEffect(() => {
     if (progressRef.current) progressRef.current.value = startsOpen ? 1 : 0;
-  }, [shownStep, startsOpen]);
-
-  useEffect(() => {
-    if (!showsFinished) return;
-    setOpen(true);
-    const timer = setTimeout(() => setOpen(false), FINISHED_REASONING_SHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [showsFinished, shownStep]);
-
-  useEffect(() => {
-    if (wasThinking.current === isThinking) return;
-    wasThinking.current = isThinking;
-    if (isThinking) {
-      setThinkingSince(Date.now());
-    } else {
-      if (clock && turnKey !== undefined) clock.firstStepDone(turnKey, ownDuration);
-      setThoughtFor(Math.max(ownDuration ?? 0, (Date.now() - thinkingSince) / 1000));
-    }
-    setOpen(choice ?? opensByDefault(isThinking, showsLiveReasoning, initiallyExpanded));
-  }, [choice, clock, initiallyExpanded, isThinking, ownDuration, showsLiveReasoning, thinkingSince, turnKey]);
-
-  const start = since ?? (thinkingTurn ? thinkingTurn.clock.start(thinkingTurn.key) : undefined);
-  const now = useNow(isThinking);
-  const elapsed = Math.max(ownDuration ?? 0, (now - (start ?? thinkingSince)) / 1000);
-  const measured =
-    !isThinking && thinkingTurn ? thinkingTurn.clock.durationOfFirstStep(thinkingTurn.key, ownDuration) : undefined;
-  const thought = measured ?? ownDuration ?? thoughtFor;
-
-  const title = isThinking
-    ? elapsed >= 1
-      ? strings.thinkingFor(formatMinutesAndSeconds(elapsed))
-      : strings.thinking
-    : thought !== undefined
-      ? strings.thoughtFor(formatMinutesAndSeconds(Math.max(1, thought)))
-      : strings.thoughtProcess;
-
-  // Live reasoning is open before any of it arrives, but there is nothing to show until then.
-  const expanded = open && text !== "";
+  }, [step, startsOpen]);
 
   // Not while this render is for the round shown before: it renders again for the new one at once.
   if (!isNewStep && expanded && !mounted) setMounted(true);
@@ -371,10 +213,7 @@ export const StreamingReasoningView = ({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        onPress={() => {
-          setChoice(!expanded);
-          setOpen(!expanded);
-        }}
+        onPress={toggle}
         style={[styles.header, reasoningStyle?.header]}
       >
         <Shimmer active={isThinking} style={styles.lead}>
@@ -395,10 +234,10 @@ export const StreamingReasoningView = ({
         )}
       </Pressable>
       {progress && mounted && text !== "" ? (
-        <Fold expanded={expanded} onFolded={setMounted} progress={progress} step={shownStep}>
+        <Fold expanded={expanded} onFolded={setMounted} progress={progress} step={step}>
           <AgentThemeProvider style={panelStyle}>
             <ReasoningPanel isLive={isThinking} maxHeight={maxExpandedHeight} text={text} />
-            {footnote && !isThinking && (choice === true || initiallyExpanded) ? footnote : null}
+            {footnote && showsFootnote ? footnote : null}
           </AgentThemeProvider>
         </Fold>
       ) : null}

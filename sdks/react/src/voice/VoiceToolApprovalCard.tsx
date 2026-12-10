@@ -1,4 +1,4 @@
-import type { AIToolApproval } from "@stream-io/stream-agents/chat";
+import { voiceToolApprovalOf } from "@stream-io/stream-agents/react";
 import type { VoiceToolApproval } from "@stream-io/stream-agents/video";
 
 import { cx } from "../internal/utils.js";
@@ -16,18 +16,10 @@ export type VoiceToolApprovalCardProps = {
  * A tool's question, asked over the call: the tool runs only once it is allowed. The counterpart
  * of iOS's `VoiceToolApprovalCard`.
  */
-export const VoiceToolApprovalCard = ({ approval, className, onDecide }: VoiceToolApprovalCardProps) => {
-  const { request, isSending, failed } = approval;
-  const shown: AIToolApproval = {
-    id: request.id,
-    title: request.approval.title,
-    message: request.approval.message ?? "",
-    reason: request.reason || undefined,
-    allowTitle: request.approval.allowTitle,
-    declineTitle: request.approval.declineTitle,
-    decision: undefined,
-    isSending,
-    failed,
-  };
-  return <ToolApprovalCard approval={shown} className={cx("str-agents__voice-tool-approval", className)} onDecide={onDecide} />;
-};
+export const VoiceToolApprovalCard = ({ approval, className, onDecide }: VoiceToolApprovalCardProps) => (
+  <ToolApprovalCard
+    approval={voiceToolApprovalOf(approval)}
+    className={cx("str-agents__voice-tool-approval", className)}
+    onDecide={onDecide}
+  />
+);

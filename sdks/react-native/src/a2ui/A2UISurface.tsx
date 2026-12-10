@@ -7,7 +7,6 @@ import React, {
   useLayoutEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { type AccessibilityProps, View as RNView, type ViewProps } from "react-native";
 import Animated from "react-native-reanimated";
@@ -15,37 +14,25 @@ import Animated from "react-native-reanimated";
 import {
   type ComponentApi,
   type ComponentNode,
-  effect,
-  getValue,
   isComponentNode,
   isWritable,
   NodeResolver,
-  peekValue,
   ResolvedBinding,
-  type Signal,
   type SurfaceModel,
 } from "@a2ui/web_core";
+import { AIUIComponentView, isRecord } from "@stream-io/stream-agents/react";
+import {
+  a2uiAccessibilityOf,
+  a2uiEmit,
+  A2UIEngineContext,
+  A2UIReplyContext,
+  keepSecretPath,
+  useSignalValue,
+} from "@stream-io/stream-agents/react/a2ui";
 
-import { A2UIEngineContext, A2UIReplyContext } from "./A2UIContexts";
-import { keepSecretPath } from "./secrets";
+import type { NativeA2UIEngine } from "./A2UIRenderer";
 
-import { AIUIComponentView } from "../generative-ui/AIUIComponent";
 import { useAIUIComesIn, useAIUIEntrance } from "../generative-ui/AIUIEntrance";
-import { isRecord } from "../generative-ui/AIUIHelpers";
-
-/** The value of an A2UI signal, following it. */
-export const useSignalValue = <T,>(signal: Signal<T>) => {
-  const subscribe = useCallback(
-    (onChange: () => void) =>
-      effect(() => {
-        getValue(signal);
-        onChange();
-      }),
-    [signal],
-  );
-  const getSnapshot = useCallback(() => peekValue(signal), [signal]);
-  return useSyncExternalStore(subscribe, getSnapshot);
-};
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (!isRecord(value)) return false;
@@ -78,24 +65,22 @@ const viewPropsOf = (props: Record<string, unknown>) => {
   return view;
 };
 
+/** The engine of the surfaces below, as React Native draws them. */
+export const useNativeA2UIEngine = () =>
+  useContext(A2UIEngineContext) as NativeA2UIEngine | undefined;
+
 /** The axis the parent of a part lays its children out on, which a part's weight grows along. */
 export const A2UIAxisContext = createContext<"column" | "row">("column");
-
-const said = (value: unknown) =>
-  value === undefined || value === null || value === "" ? undefined : String(value);
 
 // What the agent tells assistive technology about a part, with its `accessibility`: what to call
 // it, what more to say about it, whether to announce its changes, and whether to leave it out.
 const accessibilityOf = (accessibility: unknown): AccessibilityProps => {
-  if (!isRecord(accessibility)) return {};
-  const { description, hidden, label, live } = accessibility;
-  const named = said(label);
-  const described = said(description);
+  const { description, hidden, label, live } = a2uiAccessibilityOf(accessibility);
   return {
-    ...(named ? { accessibilityLabel: named } : {}),
-    ...(described ? { accessibilityHint: described } : {}),
-    ...(live === "polite" || live === "assertive" ? { accessibilityLiveRegion: live } : {}),
-    ...(hidden === true
+    ...(label ? { accessibilityLabel: label } : {}),
+    ...(description ? { accessibilityHint: description } : {}),
+    ...(live ? { accessibilityLiveRegion: live } : {}),
+    ...(hidden
       ? { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" }
       : {}),
   };
@@ -109,7 +94,7 @@ const PlacedComponent = ({
   node: ComponentNode;
   props: Record<string, unknown>;
 }) => {
-  const engine = useContext(A2UIEngineContext);
+  const engine = useNativeA2UIEngine();
   const reply = useContext(A2UIReplyContext);
   const component = engine?.appComponent(node.type);
   const names = component?.definition.parameters.map(({ name }) => name);
@@ -129,14 +114,7 @@ const PlacedComponent = ({
       args={args}
       component={component}
       context={{
-        emit: (event, label, payload = {}) =>
-          void engine.host.send({
-            format: "a2ui",
-            label,
-            messageId,
-            name: event,
-            payload: { ...payload, component: name },
-          }),
+        emit: a2uiEmit(engine.host, messageId, name),
         host: engine.host,
         isStreaming: reply.isStreaming,
         messageId,
@@ -176,7 +154,7 @@ const holdsParts = (value: unknown): boolean =>
 const hiddenStyle = { display: "none" } as const;
 
 const A2UINode = memo(({ node }: { node: ComponentNode }) => {
-  const engine = useContext(A2UIEngineContext);
+  const engine = useNativeA2UIEngine();
   const axis = useContext(A2UIAxisContext);
   const resolved = useSignalValue(node.props) as Record<string, unknown>;
   const props = useMemo(() => viewPropsOf(resolved), [resolved]);

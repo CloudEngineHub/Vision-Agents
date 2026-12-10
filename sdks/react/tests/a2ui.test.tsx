@@ -8,9 +8,8 @@ import {
   type A2UIRendererOptions,
   createA2UIRenderer,
 } from "../src/a2ui.js";
-import { a2uiMessagesIn, normalizeA2UIMessage, supportsA2UIVersion } from "../src/a2ui/A2UIStream.js";
-import { A2UIEngineContext, A2UIIcon } from "../src/a2ui/basicComponents.js";
-import { a2uiAppCatalogDocument, a2uiTypeName } from "../src/a2ui/catalogDocument.js";
+import { A2UIEngineContext } from "@stream-io/stream-agents/react/a2ui";
+import { A2UIIcon } from "../src/a2ui/basicComponents.js";
 import { type AIUIAction, AIUIHost, defineAIUIComponent, parseAIUIComponentDefinition } from "../src/index.js";
 import {
   allByTestId,
@@ -83,57 +82,7 @@ const surfaceWith = (components: Record<string, unknown>[], dataModel = {}) => [
   line({ updateComponents: { components, surfaceId: "s" } }),
 ];
 
-describe("a2uiMessagesIn", () => {
-  it("reads the messages one per line, in an array, pretty-printed, or among words", () => {
-    const one = '{"version":"1.0","deleteSurface":{"surfaceId":"a"}}';
-    const two = '{"version":"1.0","deleteSurface":{"surfaceId":"b"}}';
-    expect(a2uiMessagesIn(`${one}\n${two}`)).toEqual([one, two]);
-    expect(a2uiMessagesIn(`[${one},${two}]`)).toEqual([one, two]);
-    expect(a2uiMessagesIn(`Here it is:\n${one}\nand more.`)).toEqual([one]);
-    expect(a2uiMessagesIn('{\n  "version": "1.0",\n  "deleteSurface": {"surfaceId": "a"}\n}')).toHaveLength(1);
-  });
-
-  it("leaves out a message still being written", () => {
-    expect(a2uiMessagesIn('{"version":"1.0"}\n{"version":"1.0","updateComp')).toEqual(['{"version":"1.0"}']);
-  });
-
-  it("is not misled by braces and quotes inside strings", () => {
-    const tricky = '{"text":"a } and a \\" and a {"}';
-    expect(a2uiMessagesIn(tricky)).toEqual([tricky]);
-  });
-});
-
 describe("the A2UI versions and catalog it reads", () => {
-  it("reads 1.0 in the spellings an agent writes, and no other version", () => {
-    for (const version of [undefined, "1", "1.0", "1.0.0", "v1", "v1.0"]) {
-      expect(supportsA2UIVersion(version)).toBe(true);
-    }
-    for (const version of ["0.9", "2.0", "v0.8"]) {
-      expect(supportsA2UIVersion(version)).toBe(false);
-    }
-  });
-
-  it("writes every message as 1.0, and names the app's catalog for a surface naming none", () => {
-    expect(normalizeA2UIMessage({ version: "v1.0" }, "app").version).toBe("1.0");
-    expect(normalizeA2UIMessage({ createSurface: { surfaceId: "s" }, version: "1.0" }, "app")).toEqual({
-      createSurface: { catalogId: "app", surfaceId: "s" },
-      version: "1.0",
-    });
-    expect(
-      normalizeA2UIMessage({ createSurface: { catalogId: "other", surfaceId: "s" }, version: "1.0" }, "app").createSurface,
-    ).toEqual({ catalogId: "other", surfaceId: "s" });
-  });
-
-  it("describes the app's components to the agent as StreamChatA2UI does", () => {
-    expect(a2uiTypeName("place_card")).toBe("PlaceCard");
-    const document = a2uiAppCatalogDocument(A2UI_DEFAULT_CATALOG_ID, [placeCard]);
-    expect(document.components.PlaceCard).toMatchObject({
-      description:
-        "One place of a plan, with its photo and a short summary, which the phone loads from Wikipedia, so it needs no image URL. Use one per sight, beach, monastery, village or day trip. Tapping the card asks you about the place.",
-      required: ["component", "title"],
-    });
-  });
-
   it("tells the agent's backend its fence, catalog and instructions, as StreamChatA2UI does", async () => {
     const { ui } = setup();
     const { renderers } = await ui.capabilities();
@@ -307,6 +256,29 @@ describe("a reply written in A2UI", () => {
     await waitFor(() => expect(opened).toEqual([new URL("https://en.wikipedia.org/wiki/Ohrid")]));
   });
 
+  it("hands the app's own open a deep link from openUrl, which the app decides about", async () => {
+    const { opened, ui } = setup();
+    show(ui, [
+      line({ createSurface: { surfaceId: "s" } }),
+      line({
+        updateComponents: {
+          components: [
+            {
+              action: { functionCall: { "@call": "openUrl", args: { url: "myapp://orders/23" } } },
+              child: "label",
+              component: "Button",
+              id: "root",
+            },
+            { component: "Text", id: "label", text: "Open the order" },
+          ],
+          surfaceId: "s",
+        },
+      }),
+    ]);
+    click(await waitFor(() => byRole("button", "Open the order")));
+    await waitFor(() => expect(opened).toEqual([new URL("myapp://orders/23")]));
+  });
+
   it("opens the links of its Markdown the way the host allows, not wherever they point", async () => {
     const { opened, ui } = setup();
     show(ui, [
@@ -414,10 +386,11 @@ describe("the catalog id", () => {
     line({ updateComponents: { components: [{ component: "PlaceCard", id: "root", title: "Plaošnik" }], surfaceId: "s" } }),
   ];
 
-  it("names no domain by default, which link enrichment would preview under every reply", () => {
-    expect(A2UI_DEFAULT_CATALOG_ID).toBe("stream-app-catalog");
-    expect(A2UI_DEFAULT_CATALOG_ID).not.toMatch(/\./);
-    expect(A2UI_LEGACY_CATALOG_ID).toBe("getstream.io:app-catalog");
+  // Converged on the id every platform's renderer and the agents router announce; the web's
+  // former default is the legacy id now, which a renderer with the default id still shows.
+  it("is the one every platform announces by default, with the web's former default as the legacy id", () => {
+    expect(A2UI_DEFAULT_CATALOG_ID).toBe("getstream.io:app-catalog");
+    expect(A2UI_LEGACY_CATALOG_ID).toBe("stream-app-catalog");
   });
 
   it("shows surfaces naming the default, or the default's former id from history", async () => {
@@ -992,8 +965,11 @@ describe("as StreamChatA2UI and the Compose renderer do", () => {
     const instructions = String((renderers[0] as unknown as { instructions: string }).instructions);
     expect(instructions.startsWith("Plan trips as UI.")).toBe(true);
     expect(instructions).toContain("## The app's tools");
+    // Converged on React Native's: each tool is a function of the catalog, with its arguments
+    // there, rather than written out in the list.
+    expect(instructions).toContain("- `weather` (read-only): Today’s weather.\n");
     expect(instructions).toContain(
-      '- `weather` (read-only): Today’s weather. Arguments: `{"properties":{"city":{"type":"string"}},"type":"object"}`',
+      '"weather":{"description":"Today’s weather.","properties":{"@call":{"const":"weather"},"args":{"properties":{"city":{"type":"string"}}',
     );
     expect(instructions).toContain("- `book_table`");
   });

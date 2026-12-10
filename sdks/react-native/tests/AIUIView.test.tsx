@@ -11,7 +11,7 @@ import {
   AIUIView,
   defineAIUIComponent,
   parseAIUIComponentDefinition,
-} from "../src/generative-ui";
+} from "../src";
 
 // Shows a document's text as a card, or nothing for the content `nothing`.
 const cardRenderer: AIUIRenderer = {

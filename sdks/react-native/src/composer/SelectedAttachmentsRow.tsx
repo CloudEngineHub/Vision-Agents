@@ -1,3 +1,4 @@
+import { isImageAttachment } from "@stream-io/stream-agents/react";
 import { useMemo } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
@@ -9,7 +10,7 @@ import { useAgentTheme } from "../theme";
 import type { ComposerAttachment } from "./MessageComposerState";
 
 // An attachment without a type is a photo, as the pickers give them.
-const isImage = (attachment: ComposerAttachment) => !attachment.mimeType || attachment.mimeType.startsWith("image");
+const isImage = (attachment: ComposerAttachment) => isImageAttachment(attachment.mimeType);
 
 export type SelectedAttachmentsRowProps = {
   readonly attachments: readonly ComposerAttachment[];

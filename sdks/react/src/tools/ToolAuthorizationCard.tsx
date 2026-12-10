@@ -1,29 +1,15 @@
 import type { AIToolAuthorization } from "@stream-io/stream-agents/chat";
+import { toolAuthorizationOutcome } from "@stream-io/stream-agents/react";
 
 import { IconLoading } from "../icons.js";
 import { cx } from "../internal/utils.js";
-import { type AgentStrings, useAgentStrings } from "../strings.js";
+import { useAgentStrings } from "../strings.js";
 
 export type ToolAuthorizationCardProps = {
   readonly authorization: AIToolAuthorization;
   readonly onConnect: () => void;
   readonly onDecline: () => void;
   readonly className?: string | undefined;
-};
-
-const outcomeOf = (authorization: AIToolAuthorization, strings: AgentStrings) => {
-  switch (authorization.status) {
-    case undefined:
-      return undefined;
-    case "connected":
-      return strings.connectedTo(authorization.providerName ?? authorization.title);
-    case "declined":
-      return strings.notConnected;
-    case "expired":
-      return strings.signInExpired;
-    default:
-      return strings.signInDidntComplete;
-  }
 };
 
 /**
@@ -33,7 +19,7 @@ const outcomeOf = (authorization: AIToolAuthorization, strings: AgentStrings) =>
 export const ToolAuthorizationCard = ({ authorization, className, onConnect, onDecline }: ToolAuthorizationCardProps) => {
   const strings = useAgentStrings();
   const open = authorization.status === undefined;
-  const outcome = outcomeOf(authorization, strings);
+  const outcome = toolAuthorizationOutcome(authorization, strings);
   return (
     <div
       aria-busy={authorization.isSending}

@@ -1,15 +1,17 @@
-import type { AIUIComponent } from "../generative-ui/AIUIComponent.js";
 import {
+  type AIUIClientToolDefinition,
+  type AIUIComponent,
   type AIUIDocument,
   aiUIDocumentText,
-} from "../generative-ui/AIUIDocument.js";
+  type AIUIEngine,
+  type AIUIRenderer,
+} from "@stream-io/stream-agents/react";
+
 import type { AIUIHost } from "../generative-ui/AIUIHost.js";
 import {
   type AIUIMediaURL,
   aiUIPublicMediaURL,
 } from "../generative-ui/AIUIMedia.js";
-import type { AIUIEngine, AIUIRenderer } from "../generative-ui/AIUIRenderer.js";
-import type { AIUIClientToolDefinition } from "../generative-ui/AIUITools.js";
 import {
   AIUIRuntimeLoader,
   AIUIRuntimeView,

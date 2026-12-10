@@ -1,5 +1,6 @@
+import { MAXIMUM_COLORS } from "@stream-io/stream-agents/react";
+
 import { VoiceVisualizationBounce } from "./bounce.js";
-import { MAXIMUM_COLORS } from "./palette.js";
 import type { Hsv, VoiceAgentState } from "./types.js";
 
 export type VoiceDriverInput = {

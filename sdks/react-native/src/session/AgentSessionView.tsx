@@ -1,5 +1,5 @@
-import type { AgentSessionState, AgentSessionStateValue } from "@stream-io/stream-agents/chat";
-import { useStateStore } from "@stream-io/stream-agents/react";
+import type { AgentSessionState } from "@stream-io/stream-agents/chat";
+import { type MessageListActions, useAgentSessionView } from "@stream-io/stream-agents/react";
 import { useState } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 
@@ -7,7 +7,6 @@ import { MessageComposerState } from "../composer/MessageComposerState";
 import type { AIUIHost } from "../generative-ui/AIUIHost";
 import type { ReplyMarkdownOptions } from "../message/ReplyMarkdown";
 import { type AgentSessionComponentFactory, ComponentFactoryProvider, useComponentFactory } from "./AgentSessionComponentFactory";
-import type { MessageListActions } from "./MessageList";
 
 export type AgentSessionViewProps = {
   /** The conversation it shows and writes in. */
@@ -34,26 +33,17 @@ export type AgentSessionViewProps = {
   readonly style?: StyleProp<ViewStyle> | undefined;
 };
 
-const sessionShown = ({ connection, hasMessages, isOffline }: AgentSessionStateValue) => ({
-  connection,
-  hasMessages,
-  isOffline,
-});
-
 const SessionBody = ({ actions, markdown, showToolCalls = true, state, style, suggestions = [], ui }: AgentSessionViewProps) => {
   const factory = useComponentFactory();
-  const { connection, hasMessages, isOffline } = useStateStore(state.state, sessionShown);
-  // One composer for the list and the composer: editing a question fills it.
+  // One composer for the list and the composer: editing a question fills it, and a starter is
+  // asked with the way to ask picked there.
   const [composerState] = useState(() => new MessageComposerState());
-  const retry = () => state.retry();
-  // As the composer would ask it: with the reasoning effort of the way to ask picked there.
-  const askSuggestion = (suggestion: string) => {
-    const { selectedChatOption } = composerState.getSnapshot();
-    state.createResponse(suggestion, { reasoningEffort: selectedChatOption?.reasoningEffort });
-  };
-  const connecting = connection.kind === "connecting";
+  const { askSuggestion, body: shows, connecting, connection, hasMessages, isOffline, retry } = useAgentSessionView(
+    state,
+    composerState,
+  );
   const body = (() => {
-    if (connecting && !hasMessages) {
+    if (shows === "connecting") {
       return <factory.ConnectingView />;
     }
     if (connection.kind === "failed") {

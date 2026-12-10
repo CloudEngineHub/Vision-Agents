@@ -1,9 +1,7 @@
 import type { Schemas } from "./client.js";
+import { mergeOpenUIStatements, type OpenUIKeep, splitOpenUIStatements } from "./openui-program.js";
 import {
-  mergeOpenUIStatements,
   participantOf,
-  splitOpenUIStatements,
-  type OpenUIKeep,
   type ReasoningStep,
   type ToolCallStep,
   type TranscriptCaptureStatus,

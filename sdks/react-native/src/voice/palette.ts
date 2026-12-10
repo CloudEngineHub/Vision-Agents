@@ -1,13 +1,9 @@
+import { MAXIMUM_COLORS } from "@stream-io/stream-agents/react";
 import { processColor } from "react-native";
 
 import type { Hsv } from "./types";
 
-export const MAXIMUM_COLORS = 5;
-
 export type Rgb = [number, number, number];
-
-/** Used when neither the `colors` prop nor the theme gives a readable color. */
-export const FALLBACK_COLOR = "#005fff";
 
 /**
  * Reads any color React Native understands (names, `#rgb[a]`, `#rrggbb[aa]`, `rgb()`, `hsl()`, ...)

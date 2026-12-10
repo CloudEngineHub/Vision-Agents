@@ -1,23 +1,8 @@
+import type { VoiceAgentState } from "@stream-io/stream-agents/react";
 import type { ComponentPropsWithoutRef } from "react";
 
-/**
- * What a voice agent is doing, which a voice visualization shows as motion.
- *
- * The states differ only in how a visualization moves, never in its colors, and changing the
- * state eases from one motion into the next.
- *
- * - `idle`: waiting to be spoken to, a calm, barely-there shimmer.
- * - `connecting`: not ready yet, a loader sweep with a pulsing breath.
- * - `listening`: hearing somebody, a gentle expand and contract.
- * - `thinking`: working on an answer, a slow turn or a travelling wave.
- * - `speaking`: talking, strong motion that ebbs and pauses like speech.
- */
-export type VoiceAgentState =
-  | "idle"
-  | "connecting"
-  | "listening"
-  | "thinking"
-  | "speaking";
+// The core's, named here too for the modules that draw it.
+export type { VoiceAgentState };
 
 /**
  * How `VoiceGlow` is drawn. Either way it moves the same; only the look and the cost differ.

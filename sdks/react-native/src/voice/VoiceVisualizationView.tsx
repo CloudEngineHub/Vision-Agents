@@ -1,3 +1,4 @@
+import { voiceStateLabel } from "@stream-io/stream-agents/react";
 import React, { type ReactNode, useCallback, useMemo, useState } from "react";
 import {
   type GestureResponderEvent,
@@ -12,7 +13,7 @@ import Animated from "react-native-reanimated";
 
 import type { VoiceVisualizationStyle } from "./styles";
 
-import type { VoiceAgentState, VoiceVisualizationProps } from "./types";
+import type { VoiceVisualizationProps } from "./types";
 import { useVoiceVisualization, type VoiceVisualization } from "./useVoiceVisualization";
 
 import { useAgentStrings } from "../strings";
@@ -50,13 +51,6 @@ export const VoiceVisualizationView = ({
   ...restProps
 }: ViewProps) => {
   const strings = useAgentStrings();
-  const defaultStateLabels: Record<VoiceAgentState, string> = {
-    connecting: strings.voiceConnecting,
-    idle: strings.voiceReady,
-    listening: strings.voiceListening,
-    speaking: strings.voiceSpeaking,
-    thinking: strings.voiceThinking,
-  };
   const visualization = useVoiceVisualization(
     { audioLevel, colors, expressivity, state },
     visualStyle,
@@ -129,7 +123,7 @@ export const VoiceVisualizationView = ({
       }
       accessibilityRole="image"
       accessibilityValue={
-        accessibilityValue ?? { text: stateLabels?.[state] ?? defaultStateLabels[state] }
+        accessibilityValue ?? { text: stateLabels?.[state] ?? voiceStateLabel(state, strings) }
       }
       accessible
       onLayout={handleLayout}

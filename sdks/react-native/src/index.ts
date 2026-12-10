@@ -8,29 +8,14 @@ import { registerCameraFrames } from "./native/cameraFrames";
 registerCameraFrames();
 
 export { AgentSessionView, type AgentSessionViewProps } from "./session/AgentSessionView";
-export { useAgentSessionState } from "./session/useAgentSessionState";
 export {
   type AgentSessionComponentFactory,
-  type AIReplyActions,
-  type AssistantMessageParams,
-  type AttachmentParams,
-  type BranchSwitch,
   ComponentFactoryProvider,
   type ConnectionFailedParams,
   DefaultAgentSessionComponentFactory,
-  type OtherPartParams,
-  type ReplyActionsParams,
-  type ToolAuthorizationParams,
   useComponentFactory,
-  type UserMessageParams,
 } from "./session/AgentSessionComponentFactory";
-export {
-  MessageList,
-  type MessageListAction,
-  type MessageListActions,
-  type MessageListProps,
-} from "./session/MessageList";
-export { isAnswering } from "./session/entries";
+export { MessageList, type MessageListProps } from "./session/MessageList";
 export {
   DefaultSessionConnectingState,
   DefaultSessionEmptyState,
@@ -40,7 +25,6 @@ export {
   type OfflineBannerProps,
   SessionErrorState,
   type SessionErrorStateProps,
-  type SessionFailure,
 } from "./session/SessionStates";
 
 export { UserMessageItem, type UserMessageItemProps } from "./message/UserMessageItem";
@@ -61,14 +45,7 @@ export { AIToolCallView, type AIToolCallViewProps } from "./tools/AIToolCallView
 export { ToolApprovalCard, type ToolApprovalCardProps } from "./tools/ToolApprovalCard";
 export { ToolAuthorizationCard, type ToolAuthorizationCardProps } from "./tools/ToolAuthorizationCard";
 export { ToolCallsPanel, type ToolCallsPanelProps } from "./tools/ToolCallsPanel";
-export {
-  authSessionSignIn,
-  type AuthSessionSignInOptions,
-  ConnectorSignInError,
-  type ConnectorSignInResult,
-  type ConnectorSignInStatus,
-  readConnectorSignInResult,
-} from "./tools/authSessionSignIn";
+export { authSessionSignIn, type AuthSessionSignInOptions } from "./tools/authSessionSignIn";
 export { AIClientIdentity } from "./tools/AIClientIdentity";
 
 export {
@@ -95,17 +72,9 @@ export {
   type MessageComposerProps,
   type TrailingComposerParams,
 } from "./composer/MessageComposer";
-export {
-  type ChatOption,
-  type ComposerAttachment,
-  type ComposerEditing,
-  MessageComposerState,
-  type MessageComposerStateValue,
-  useMessageComposerState,
-} from "./composer/MessageComposerState";
+export { type ComposerAttachment, MessageComposerState, type MessageComposerStateValue } from "./composer/MessageComposerState";
 export {
   ChatOptionsList,
-  type ChatOptionsListProps,
   type ComposerPickerParams,
   MessageComposerPickerView,
   SelectedChatOptionChip,
@@ -113,8 +82,8 @@ export {
   thinkHarderChatOption,
 } from "./composer/ChatOptions";
 export { SelectedAttachmentsRow, type SelectedAttachmentsRowProps } from "./composer/SelectedAttachmentsRow";
-export { SuggestionsView, type SuggestionsViewProps } from "./composer/SuggestionsView";
-export { SpeechToTextButton, type SpeechToTextButtonProps, type SpeechToTextError } from "./composer/SpeechToTextButton";
+export { SuggestionsView } from "./composer/SuggestionsView";
+export { SpeechToTextButton, type SpeechToTextButtonProps } from "./composer/SpeechToTextButton";
 
 export * from "./dictation";
 
@@ -131,3 +100,11 @@ export {
   useAgentTheme,
 } from "./theme";
 export { type AIIcon, type AIIconProps, type AIIcons, defaultAIIcons, useAIIcons } from "./icons";
+
+// What this package hands on from the views' shared core, one file per area.
+export * from "./shared/session";
+export * from "./shared/reasoning";
+export * from "./shared/message";
+export * from "./shared/tools";
+export * from "./shared/generative-ui";
+export * from "./shared/composer";

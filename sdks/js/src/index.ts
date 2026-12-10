@@ -179,8 +179,8 @@ export {
   type Resumption,
 } from "./reconnect.js";
 export { toolCallTitle, turnToolCalls, type ToolCallStatus } from "./tool-calls.js";
+export { mergeOpenUIStatements } from "./openui-program.js";
 export {
-  mergeOpenUIStatements,
   type ReasoningStep,
   type ToolCallStep,
   type TranscriptCaptureStatus,

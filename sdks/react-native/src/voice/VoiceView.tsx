@@ -1,19 +1,27 @@
-import { useStateStore } from "@stream-io/stream-agents/react";
-import type { VoiceState, VoiceStateValue, VoiceTrouble } from "@stream-io/stream-agents/video";
-import React, { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  phaseLabel,
+  shownOf,
+  troubleOf,
+  useAutoStartOnce,
+  useStateStore,
+  useVoiceViewFactory,
+  visualizationState,
+  type VoiceVisual,
+} from "@stream-io/stream-agents/react";
+import type { VoiceState } from "@stream-io/stream-agents/video";
+import React, { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View, type ViewStyle } from "react-native";
 
 import { type SharedValue, useSharedValue } from "react-native-reanimated";
 
 import { primitives } from "../internal/tokens";
-import { type AgentStrings, useAgentStrings } from "../strings";
+import { useAgentStrings } from "../strings";
 import { useAgentTheme } from "../theme";
 import { ToolCallsPanel, type ToolCallsPanelProps } from "../tools/ToolCallsPanel";
 import { requestMicrophone, startCallAudio, stopCallAudio } from "./callAudio";
-import { phaseLabel, troubleText, visualizationState } from "./presence";
 import { VoiceCaptions, type VoiceCaptionsProps } from "./VoiceCaptions";
 import { VoiceControls, type VoiceControlsProps } from "./VoiceControls";
-import { VoiceIndicator, type VoiceIndicatorProps, type VoiceVisual } from "./VoiceIndicator";
+import { VoiceIndicator, type VoiceIndicatorProps } from "./VoiceIndicator";
 import { VoiceToolApprovalCard, type VoiceToolApprovalCardProps } from "./VoiceToolApprovalCard";
 
 /**
@@ -63,28 +71,6 @@ export type VoiceViewProps = {
   readonly onHangUp?: (() => void) | undefined;
   readonly style?: ViewStyle | undefined;
 };
-
-const shownOf = ({
-  canStart,
-  caption,
-  error,
-  isActive,
-  isCallJoined,
-  isMuted,
-  pendingApproval,
-  phase,
-  toolCalls,
-}: VoiceStateValue) => ({
-  canStart,
-  caption,
-  error,
-  isActive,
-  isCallJoined,
-  isMuted,
-  pendingApproval,
-  phase,
-  toolCalls,
-});
 
 /** How often the level of whoever talks is read into the visual: as often as it changes on a call. */
 const LEVEL_INTERVAL_MS = 33;
@@ -153,10 +139,7 @@ export const VoiceView = ({
 }: VoiceViewProps) => {
   const strings = useAgentStrings();
   const { colors } = useAgentTheme();
-  const factory = useMemo(
-    () => (viewFactory ? { ...DefaultVoiceViewFactory, ...viewFactory } : DefaultVoiceViewFactory),
-    [viewFactory],
-  );
+  const factory = useVoiceViewFactory(DefaultVoiceViewFactory, viewFactory);
   const { canStart, caption, error, isActive, isCallJoined, isMuted, pendingApproval, phase, toolCalls } = useStateStore(
     voice.state,
     shownOf,
@@ -188,14 +171,7 @@ export const VoiceView = ({
     voice.start();
   }, [voice]);
 
-  const started = useRef(false);
-  useEffect(() => {
-    if (autoStart && !started.current) {
-      started.current = true;
-      void start();
-    }
-    // Once, as the view shows.
-  }, [autoStart]);
+  useAutoStartOnce({ start }, autoStart);
 
   const reason = microphoneRefused ? strings.microphoneNeeded : troubleOf(error, strings);
 
@@ -248,10 +224,6 @@ export const VoiceView = ({
     </View>
   );
 };
-
-/** What went wrong, in words: the call's own error, or the part of the agent that failed. */
-const troubleOf = (error: VoiceTrouble | undefined, strings: AgentStrings) =>
-  error?.kind === "agent" ? troubleText(error.failure.context, strings) : error?.failure.message;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { StyleSheet, Text } from "react-native";
 import { getAnimatedStyle as reanimatedStyleOf } from "react-native-reanimated";
 
-import { AIUIHost, type AIUIRenderer } from "../src/generative-ui";
+import { AIUIHost, type AIUIRenderer } from "../src";
 import { AIReplyActionsView } from "../src/message/AIReplyActionsView";
 import type { AssistantMessageParams } from "../src/session/AgentSessionComponentFactory";
 import { MessageList, type MessageListProps } from "../src/session/MessageList";

@@ -1,3 +1,5 @@
+import { ConnectorSignInError, readConnectorSignInResult } from "@stream-io/stream-agents/react";
+
 import NativeStreamAgentsAgent from "../native-specs/NativeStreamAgentsAgent";
 
 // A connector's sign-in in the platform's web authentication session, for `AgentSessionState`'s
@@ -7,61 +9,6 @@ import NativeStreamAgentsAgent from "../native-specs/NativeStreamAgentsAgent";
 // server sees, and the session opens it as it is (`ASWebAuthenticationSession` on iOS, an Auth Tab
 // or a Custom Tab on Android). The page goes to the provider, which sends the person back through
 // the router to the session's return URL, on this app's scheme, with how it ended in the query.
-
-/** How the router says a consent ended, in the return URL's `status` query parameter. */
-export type ConnectorSignInStatus = "connected" | "denied" | "failed" | "account_mismatch";
-
-const OUTCOMES: readonly string[] = [
-  "connected",
-  "denied",
-  "failed",
-  "account_mismatch",
-] satisfies ConnectorSignInStatus[];
-
-const CONNECTION_ID = /^[\w-]{1,128}$/;
-
-/** The sign-in's outcome, as the return URL says it. */
-export type ConnectorSignInResult = {
-  readonly connectionId: string;
-  readonly status: ConnectorSignInStatus;
-};
-
-/**
- * Why a sign-in could not be opened: the app was built without the package's native code
- * (`unavailable`), or the platform's session failed to open (`failed`). The card then says the
- * sign-in couldn't open.
- */
-export class ConnectorSignInError extends Error {
-  readonly reason: "failed" | "unavailable";
-
-  constructor(reason: ConnectorSignInError["reason"], message?: string) {
-    super(message ?? `The sign-in couldn't be opened (${reason}).`);
-    this.name = "ConnectorSignInError";
-    this.reason = reason;
-  }
-}
-
-/**
- * Reads the router's redirect to the return URL: `…?connection_id=…&status=…`. Read without
- * `URL`, whose parts throw on React Native before 0.80.
- */
-export const readConnectorSignInResult = (returned: string): ConnectorSignInResult | null => {
-  const query = returned.split("#")[0]?.split("?")[1] ?? "";
-  const params: Record<string, string> = {};
-  for (const pair of query.split("&")) {
-    const [name, value = ""] = pair.split("=");
-    if (!name) continue;
-    try {
-      params[decodeURIComponent(name)] = decodeURIComponent(value.replace(/\+/g, " "));
-    } catch {
-      // A parameter that isn't valid percent-encoding is left out.
-    }
-  }
-  const connectionId = params.connection_id ?? "";
-  const status = params.status ?? "";
-  if (!CONNECTION_ID.test(connectionId) || !OUTCOMES.includes(status)) return null;
-  return { connectionId, status: status as ConnectorSignInStatus };
-};
 
 export type AuthSessionSignInOptions = {
   /**

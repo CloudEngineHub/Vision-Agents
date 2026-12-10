@@ -1,36 +1,27 @@
 import { type ComponentPropsWithoutRef, type ComponentType } from "react";
+import type { AIUIDocument, AIUIRenderer } from "@stream-io/stream-agents/react";
+import {
+  A2UIEngine,
+  type A2UIEngineKit,
+  type A2UIError,
+  createA2UIRendererCore,
+} from "@stream-io/stream-agents/react/a2ui-engine";
 
-import type { AIUIDocument } from "../generative-ui/AIUIDocument.js";
 import type { AIUIHost } from "../generative-ui/AIUIHost.js";
 import {
   type AIUIMediaURL,
   aiUIPublicMediaURL,
 } from "../generative-ui/AIUIMedia.js";
-import type { AIUIEngine, AIUIRenderer } from "../generative-ui/AIUIRenderer.js";
 import {
   AIUIRuntimeLoader,
   AIUIRuntimeView,
 } from "../generative-ui/AIUIRuntimeLoader.js";
-import { A2UIPlaceholder } from "./A2UIPlaceholder.js";
-import { A2UI_DEFAULT_CATALOG_ID, A2UI_LEGACY_CATALOG_ID } from "./catalogDocument.js";
-import { A2UI_VERSION, supportsA2UIVersion } from "./A2UIStream.js";
 import { a2uiInstructions } from "./A2UIInstructions.js";
-// Types only: the runtime, with the A2UI packages, loads in the browser when a reply first
-// shows A2UI.
+import { A2UIPlaceholder } from "./A2UIPlaceholder.js";
+// Types only: the runtime, with `@a2ui/react`, loads in the browser when a reply first shows
+// A2UI.
 import type { ReactA2uiComponentProps } from "@a2ui/react";
-import type { A2UIReplyState, A2UIRuntime } from "./runtime.js";
-
-export { A2UI_DEFAULT_CATALOG_ID, A2UI_LEGACY_CATALOG_ID };
-
-/** What went wrong in a reply's A2UI, as the A2UI specification reports it to an agent. */
-export type A2UIError = {
-  /** A code such as `VALIDATION_FAILED` or `EXPRESSION_ERROR`. */
-  code: string;
-  message: string;
-  /** Where in the message it went wrong, as a JSON pointer. */
-  path?: string | undefined;
-  surfaceId?: string | undefined;
-};
+import type { A2UIRuntime } from "./runtime.js";
 
 /** The components of A2UI's basic catalog, each of which an app can draw its own way or leave out. */
 export type A2UIBasicComponentName =
@@ -103,38 +94,26 @@ export type A2UIRendererOptions = {
   onError?: ((error: A2UIError, messageId?: string) => void) | undefined;
 };
 
-const reportA2UIError = (
-  options: A2UIRendererOptions,
-  error: A2UIError,
-  messageId?: string,
-) => {
-  if (options.onError) options.onError(error, messageId);
-  else console.error(`A reply's A2UI can't show: ${error.code} ${error.message}`, error);
-};
-
 /**
- * Shows the A2UI of one conversation. Each reply's surfaces are its own, kept for as long as
- * the host keeps the engine, so what the person entered survives scrolling.
+ * Shows the A2UI of one conversation, with `@a2ui/react`, which loads when a reply first shows
+ * A2UI. Each reply's surfaces are its own, kept for as long as the host keeps the engine, so what
+ * the person entered survives scrolling.
  */
-export class A2UIEngine implements AIUIEngine {
-  readonly catalogId: string;
+export class WebA2UIEngine extends A2UIEngine {
   readonly basicComponents: NonNullable<A2UIRendererOptions["basicComponents"]>;
-  readonly host: AIUIHost;
   readonly iconFont?: string | undefined;
   readonly icons?: A2UIRendererOptions["icons"] | undefined;
   /** What an image, video or sound the agent links to loads. */
   readonly mediaURL: AIUIMediaURL;
-  /** Loads the runtime, the A2UI packages, when a reply first shows A2UI. */
+  /** Loads the runtime, `@a2ui/react`, when a reply first shows A2UI. */
   readonly loader: AIUIRuntimeLoader<A2UIRuntime>;
-  /** Each reply's surfaces, by the reply's id. */
-  readonly replies = new Map<string, A2UIReplyState>();
-
-  private readonly options: A2UIRendererOptions;
 
   constructor(host: AIUIHost, options: A2UIRendererOptions) {
-    this.host = host;
-    this.options = options;
-    this.catalogId = options.catalogId ?? A2UI_DEFAULT_CATALOG_ID;
+    super(host, {
+      catalogId: options.catalogId,
+      onError: options.onError,
+      remove: removedOf(options),
+    });
     this.basicComponents = options.basicComponents ?? {};
     this.iconFont = options.iconFont;
     this.icons = options.icons;
@@ -150,23 +129,10 @@ export class A2UIEngine implements AIUIEngine {
     );
   }
 
-  /**
-   * Tells the app what went wrong, after the current render: a reply's messages are applied
-   * as it first shows, and an app may set state when told.
-   */
-  report(error: A2UIError, messageId?: string) {
-    queueMicrotask(() => reportA2UIError(this.options, error, messageId));
-  }
-
-  remove(messageId: string) {
-    this.replies.get(messageId)?.dispose();
-    this.replies.delete(messageId);
-  }
-
   view(document: AIUIDocument, messageId: string) {
     if (this.loader.showsText(document)) return null;
     // A finished reply whose A2UI made no surface shows its text instead, once that is known.
-    if (this.loader.runtime?.showsNothing(this, document, messageId)) return null;
+    if (this.loader.runtime && this.showsNothing(document, messageId)) return null;
     return (
       <AIUIRuntimeView
         loader={this.loader}
@@ -177,7 +143,27 @@ export class A2UIEngine implements AIUIEngine {
       />
     );
   }
+
+  // The A2UI core, which loads with the runtime: the catalogs and a reply's surfaces are made
+  // only once it has, as a reply's surfaces first show.
+  protected override engineKit(): A2UIEngineKit {
+    const runtime = this.loader.runtime;
+    if (!runtime) throw new Error("A reply's A2UI was made before the A2UI runtime loaded");
+    return runtime.a2uiEngineKit;
+  }
+
+  // The basic catalog's components and the app's as `@a2ui/react` draws them: the catalogs are
+  // made once the runtime has loaded, as a reply's surfaces first show.
+  protected override catalogViews() {
+    return this.loader.runtime?.catalogViews(this) ?? {};
+  }
 }
+
+// The basic catalog's components the app leaves out.
+const removedOf = (options: A2UIRendererOptions) =>
+  Object.entries(options.basicComponents ?? {})
+    .filter(([, view]) => view === null)
+    .map(([name]) => name);
 
 /**
  * The renderer of [A2UI](https://a2ui.org) 1.0 for `AIUIHost`, on the official A2UI packages
@@ -185,43 +171,14 @@ export class A2UIEngine implements AIUIEngine {
  * catalog, so the agent places them like the basic catalog's own. The counterpart of
  * `A2UIRenderer` in StreamChatA2UI.
  */
-export const createA2UIRenderer = (options: A2UIRendererOptions = {}): AIUIRenderer => {
-  const catalogId = options.catalogId ?? A2UI_DEFAULT_CATALOG_ID;
-  return {
-    // As StreamChatA2UI's: the fence, the catalog and the instructions for both, with the
-    // app's own instructions first and its tools, written with the A2UI core, which loads to
-    // write them. Without them, when it can't load, the rest still goes to the agent's backend.
-    capabilities: async (components, tools = []) => {
-      const fence = `ui:a2ui@${A2UI_VERSION}`;
-      const remove = Object.entries(options.basicComponents ?? {})
-        .filter(([, view]) => view === null)
-        .map(([name]) => name);
-      let instructions: string | undefined;
-      try {
-        instructions = await a2uiInstructions({
-          catalogId,
-          components,
-          fence,
-          ...(options.instructions?.trim()
-            ? { preamble: options.instructions.trim() }
-            : {}),
-          ...(remove.length ? { remove } : {}),
-          ...(tools.length ? { tools } : {}),
-        });
-      } catch (error) {
-        reportA2UIError(options, {
-          code: "EXECUTION_ERROR",
-          message: `The A2UI instructions couldn't be written: ${String(error)}`,
-        });
-      }
-      return {
-        catalog_id: catalogId,
-        fence,
-        ...(instructions === undefined ? {} : { instructions }),
-      };
+export const createA2UIRenderer = (options: A2UIRendererOptions = {}): AIUIRenderer =>
+  createA2UIRendererCore(
+    {
+      catalogId: options.catalogId,
+      instructions: options.instructions,
+      onError: options.onError,
+      remove: removedOf(options),
     },
-    createEngine: (host) => new A2UIEngine(host, options),
-    format: "a2ui",
-    supports: supportsA2UIVersion,
-  };
-};
+    (host) => new WebA2UIEngine(host as AIUIHost, options),
+    a2uiInstructions,
+  );

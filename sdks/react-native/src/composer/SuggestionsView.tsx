@@ -1,15 +1,9 @@
+import type { SuggestionsViewProps } from "@stream-io/stream-agents/react";
 import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 
 import { primitives } from "../internal/tokens";
 import { useAgentStrings } from "../strings";
 import { useAgentTheme } from "../theme";
-
-export type SuggestionsViewProps = {
-  /** Starters for a conversation, such as "What's on my calendar today?". */
-  readonly suggestions: readonly string[];
-  /** Called with the suggestion the person picked, such as to ask it. */
-  readonly onSuggestionTap: (suggestion: string) => void;
-};
 
 /**
  * A row of starter chips for an empty conversation, scrolling sideways. Picking one hands its text

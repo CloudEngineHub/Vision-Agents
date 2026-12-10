@@ -6,6 +6,7 @@ import {
   type MessageRating,
   previewMessage,
 } from "@stream-io/stream-agents/chat";
+import { AIThinkingClock, AIThinkingTurnContext } from "@stream-io/stream-agents/react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { type ReactNode, useState } from "react";
 import { Linking, Share, Text } from "react-native";
@@ -13,12 +14,11 @@ import { Linking, Share, Text } from "react-native";
 import { MessageComposerState } from "../src/composer/MessageComposerState";
 import { type AIIcon, defaultAIIcons } from "../src/icons";
 import { AIBranchSwitcher } from "../src/message/AIBranchSwitcher";
-import { AIMessageAttachmentView, attachmentDetails, formatFileSize } from "../src/message/AIMessageAttachmentView";
+import { AIMessageAttachmentView } from "../src/message/AIMessageAttachmentView";
 import { AIReplyActionsView } from "../src/message/AIReplyActionsView";
 import { AssistantMessageItem } from "../src/message/AssistantMessageItem";
 import { SourcesRow } from "../src/message/SourcesRow";
 import { UserMessageItem } from "../src/message/UserMessageItem";
-import { AIThinkingClock, AIThinkingTurnContext } from "../src/reasoning/thinkingClock";
 import {
   type AgentSessionComponentFactory,
   type AIReplyActions,
@@ -108,37 +108,6 @@ const shownInOrder = (node: ReturnType<typeof screen.toJSON>): string[] => {
   const children = (node.children ?? []).flatMap((child) => (typeof child === "string" ? [child] : shownInOrder(child)));
   return [...own, ...children];
 };
-
-describe("formatFileSize", () => {
-  it("writes three significant digits in the largest unit that fits", () => {
-    expect(formatFileSize(0)).toBe("0.00 B");
-    expect(formatFileSize(512)).toBe("512 B");
-    expect(formatFileSize(2_453_000)).toBe("2.34 MB");
-  });
-
-  it("rounds a size just below the next unit instead of turning exponential", () => {
-    expect(formatFileSize(1000)).toBe("1000 B");
-    expect(formatFileSize(1023 * 1024)).toBe("1023 kB");
-  });
-});
-
-describe("attachmentDetails", () => {
-  it("joins the type and the size", () => {
-    expect(attachmentDetails(attachment({ kind: "file", name: "report.pdf", size: 2_453_000 }))).toBe("PDF · 2.34 MB");
-  });
-
-  it("takes the type from the URL, then the media type, never from a data URL", () => {
-    expect(attachmentDetails(attachment({ kind: "file", url: "https://x.io/a/notes.txt?v=1" }))).toBe("TXT");
-    expect(attachmentDetails(attachment({ kind: "file", mimeType: "image/svg+xml" }))).toBe("SVG");
-    expect(attachmentDetails(attachment({ kind: "image", url: "data:image/png;base64,iVBORw0KGgo=", mimeType: "image/png" }))).toBe(
-      "PNG",
-    );
-  });
-
-  it("is empty with nothing to say", () => {
-    expect(attachmentDetails(attachment({ kind: "file" }))).toBe("");
-  });
-});
 
 describe("AIMessageAttachmentView", () => {
   it("shows an image as a thumbnail named for it, which does not open", () => {
@@ -381,7 +350,7 @@ describe("AssistantMessageItem", () => {
       item(
         replyWith([
           { type: "reasoning", id: "think-1", text: "They want the cheapest.", summary: undefined, isStreaming: false, durationMs: 4000 },
-          { type: "tool", call: toolCall({ status: "completed", title: "Searched flights" }) },
+          { type: "tool", call: toolCall({ status: "running", title: "Searching flights" }) },
           { type: "text", text: "The cheapest is on Tuesday." },
           { type: "source", id: "s1", title: "Fares", url: "https://example.com/fares", citation: undefined },
           { type: "text", text: "Shall I book it?" },
@@ -392,6 +361,23 @@ describe("AssistantMessageItem", () => {
     // A view that grouped parts by kind (all text first, say) or dropped one fails here.
     const markers = ["#ai-reasoning", "#ai-tool-call", "The cheapest is on Tuesday.", "#ai-sources", "Shall I book it?"];
     expect(shownInOrder(screen.toJSON()).filter((shown) => markers.includes(shown))).toEqual(markers);
+  });
+
+  it("drops the rows of the calls that are over once the reply has words, but keeps those under way and failures", () => {
+    const calls: MessagePart[] = [
+      { type: "tool", call: toolCall({ id: "c1", status: "completed", title: "Searched flights" }) },
+      { type: "tool", call: toolCall({ id: "c2", status: "running", title: "Checking seats" }) },
+      { type: "tool", call: toolCall({ id: "c3", status: "failed", title: "Checked hotels" }) },
+    ];
+    const rows = () => ["Searched flights", "Checking seats", "Checked hotels"].filter((title) => screen.queryByText(title));
+
+    const { rerender } = render(item(replyWith(calls)));
+    expect(rows()).toEqual(["Searched flights", "Checking seats", "Checked hotels"]);
+    rerender(item(replyWith([...calls, { type: "text", text: "Tuesday is cheapest." }])));
+    expect(rows()).toEqual(["Checking seats", "Checked hotels"]);
+    // The reply's text without a text part.
+    rerender(item(replyWith(calls, { text: "Tuesday is cheapest." })));
+    expect(rows()).toEqual(["Checking seats", "Checked hotels"]);
   });
 
   it("puts the sources next to each other in one row", () => {
@@ -411,7 +397,7 @@ describe("AssistantMessageItem", () => {
   });
 
   it("shows a reply's text after its steps when its parts don't have it, then its attachments", () => {
-    const message = replyWith([{ type: "tool", call: toolCall({ status: "completed", title: "Charted it" }) }], {
+    const message = replyWith([{ type: "tool", call: toolCall({ status: "running", title: "Charting it" }) }], {
       text: "The answer",
       attachments: [attachment({ kind: "file", name: "chart.csv" })],
     });
@@ -424,7 +410,7 @@ describe("AssistantMessageItem", () => {
   it("shows the UI the agent wrote in place of its text, where its parts have it", () => {
     const message = replyWith(
       [
-        { type: "tool", call: toolCall({ status: "completed", title: "Planned it" }) },
+        { type: "tool", call: toolCall({ status: "running", title: "Planning it" }) },
         { type: "ui", format: "a2ui", content: "{}", isStreaming: false, version: "1" },
         { type: "text", text: "Your plan, as text" },
       ],

@@ -1204,6 +1204,17 @@ throws, the card shows `failed`, and when it answers false the answer is taken b
 `AgentSessionState.preview({ messages, status, reply })` has no session behind it, for a story,
 a test or a design review.
 
+**Views of your own.** The views `@stream-io/stream-agents-react` and
+`@stream-io/stream-agents-react-native` draw are built on what the `/react` entry has besides its
+hooks: the rows of a conversation (`useMessageListRows`), what its list offers a reply
+(`replyActionsOf`, `branchSwitchOf`), a reply typed out as it streams (`useStreamingMessage`), its
+reasoning, tool calls and sign-ins, the composer's state and send (`MessageComposerState`,
+`useComposerSend`), the generated UI's host (`AIUIHost`) and the default strings
+(`coreAgentStrings`). A view of your own, on the web or on React Native, can take the same and
+draw it its own way. `/react/a2ui` is the A2UI runtime both packages draw with, over the optional
+peer `@a2ui/web_core`, and `/react/a2ui-engine` its engine and renderer core without it, for a
+view that loads `@a2ui/web_core` only once a reply shows A2UI.
+
 ## A reply as it is heard
 
 The Chat channel has the agent's reply as fast as the model writes it, seconds ahead of the

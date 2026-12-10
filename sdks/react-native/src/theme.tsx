@@ -1,5 +1,6 @@
 import React, { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { ImageStyle, TextStyle, ViewStyle } from "react-native";
+import { isRecord } from "@stream-io/stream-agents/react";
 
 import type { AIIcons } from "./icons";
 import type { MarkdownStyle } from "./markdown/types";
@@ -489,14 +490,11 @@ export type DeepPartial<T> = T extends (...args: never[]) => unknown
     ? { [K in keyof T]?: DeepPartial<T[K]> }
     : T;
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const mergeInto = (target: Record<string, unknown>, source: Record<string, unknown>) => {
   for (const [key, value] of Object.entries(source)) {
     if (value === undefined) continue;
     const current = target[key];
-    target[key] = isPlainObject(value) && isPlainObject(current) ? mergeInto({ ...current }, value) : value;
+    target[key] = isRecord(value) && isRecord(current) ? mergeInto({ ...current }, value) : value;
   }
   return target;
 };

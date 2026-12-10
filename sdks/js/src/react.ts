@@ -33,6 +33,17 @@ import { Tools, type Tool } from "./tools.js";
 
 export { useStateStore };
 
+// What the React and React Native views share, one barrel per area of them.
+export * from "./react/internal/index.js";
+export * from "./react/strings.js";
+export * from "./react/session/index.js";
+export * from "./react/reasoning/index.js";
+export * from "./react/message/index.js";
+export * from "./react/tools/index.js";
+export * from "./react/generative-ui/index.js";
+export * from "./react/composer/index.js";
+export * from "./react/voice/index.js";
+
 const EMPTY_TURNS: readonly Turn[] = Object.freeze([]);
 const turnsOf = ({ turns }: SessionState) => ({ turns });
 

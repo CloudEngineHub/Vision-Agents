@@ -65,6 +65,35 @@ describe("StreamingMessageView", () => {
     expect(shown(container)).toBe("Retry it");
   });
 
+  it("reports when it starts and stops typing", () => {
+    const writing: boolean[] = [];
+    const onWritingChange = (isWriting: boolean) => void writing.push(isWriting);
+    const { rerender } = render(<StreamingMessageView onWritingChange={onWritingChange} text="Hi" />);
+    rerender(<StreamingMessageView onWritingChange={onWritingChange} text="Hi there, friend" />);
+    advance(400);
+
+    expect(writing).toEqual([false, true, false]);
+  });
+
+  it("reports it stopped typing when it goes while it types", () => {
+    const writing: boolean[] = [];
+    const onWritingChange = (isWriting: boolean) => void writing.push(isWriting);
+    const { rerender, unmount } = render(<StreamingMessageView onWritingChange={onWritingChange} text="Hi" />);
+    rerender(<StreamingMessageView onWritingChange={onWritingChange} text="Hi there, friend" />);
+    unmount();
+
+    expect(writing).toEqual([false, true, false]);
+  });
+
+  it("shows another text of the same length at once, rather than typing it from where the last stopped", () => {
+    const { container, rerender } = render(<StreamingMessageView text="" />);
+    rerender(<StreamingMessageView text="First answer" />);
+    advance(16 * 3);
+    rerender(<StreamingMessageView text="Other answer" />);
+
+    expect(shown(container)).toBe("Other answer");
+  });
+
   it("renders what it typed as Markdown", () => {
     const { container } = render(<StreamingMessageView text={"**Ohrid** first, then `Struga`"} />);
 

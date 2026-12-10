@@ -21,7 +21,14 @@ import {
 
 import Svg, { Path } from "react-native-svg";
 
-import type { ComponentContext } from "@a2ui/web_core";
+import { isRecord } from "@stream-io/stream-agents/react";
+import {
+  choiceOptionsOf,
+  errorsOf,
+  followUpPlaceOf,
+  textOf,
+  useReplyState,
+} from "@stream-io/stream-agents/react/a2ui";
 
 import { DateTimeInputView } from "./DateTimeInput";
 import { A2UI_ICON_PATHS } from "./iconPaths";
@@ -29,26 +36,17 @@ import { MediaLink } from "./Media";
 
 import type { A2UIComponentProps, A2UIComponents } from "./types";
 
-import { isRecord } from "../../generative-ui/AIUIHelpers";
 import { primitives } from "../../internal/tokens";
 import { AIMarkdown } from "../../markdown/AIMarkdown";
 import { useAgentStrings } from "../../strings";
 import { useAgentTheme } from "../../theme";
-import { A2UIEngineContext } from "../A2UIContexts";
-import { A2UIAxisContext, A2UIChild, A2UIChildren } from "../A2UISurface";
-import { useReplyState } from "../useReplyState";
+import { A2UIAxisContext, A2UIChild, A2UIChildren, useNativeA2UIEngine } from "../A2UISurface";
 
 // Whether a Text is the label of a Button, where it shows as words rather than as Markdown.
 const A2UILabelContext = createContext<TextStyle | undefined>(undefined);
 
-const textOf = (value: unknown) =>
-  typeof value === "string" ? value : value === undefined || value === null ? "" : String(value);
-
 const stringsOf = (value: unknown) =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-
-const errorsOf = ({ isValid, validationErrors }: Record<string, unknown>) =>
-  isValid === false ? stringsOf(validationErrors) : [];
 
 const setterOf = (props: Record<string, unknown>, key: string) => {
   const setter = props[`set${key.charAt(0).toUpperCase()}${key.slice(1)}`];
@@ -106,7 +104,7 @@ const HEADINGS: Record<string, TextStyle> = {
 
 const Text = ({ props }: A2UIComponentProps) => {
   const theme = useA2UITheme();
-  const engine = useContext(A2UIEngineContext);
+  const engine = useNativeA2UIEngine();
   const label = useContext(A2UILabelContext);
   const palette = usePalette();
   const text = textOf(props.text);
@@ -148,7 +146,7 @@ const RESIZE_MODES: Record<string, ImageResizeMode> = {
 
 // The address to load for a link the agent wrote, as the renderer's `mediaUrl` allows: by
 // default a public web link, never one on the person's network.
-const useMediaSource = (value: unknown) => useContext(A2UIEngineContext)?.mediaSource(value);
+const useMediaSource = (value: unknown) => useNativeA2UIEngine()?.mediaSource(value);
 
 const ImageComponent = ({ props }: A2UIComponentProps) => {
   const theme = useA2UITheme();
@@ -178,7 +176,7 @@ const SVG_PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-]+$/;
 const ICON_SIZE = 24;
 
 const Icon = ({ props }: A2UIComponentProps) => {
-  const engine = useContext(A2UIEngineContext);
+  const engine = useNativeA2UIEngine();
   const palette = usePalette();
   const { name } = props;
   // The app's own icon, by the name the agent gives.
@@ -390,31 +388,6 @@ const Divider = ({ props }: A2UIComponentProps) => {
   );
 };
 
-// Whether the component `id` is a borderless Button.
-const isBorderlessButton = (context: ComponentContext, id: unknown) => {
-  if (typeof id !== "string") return false;
-  const component = context.surfaceComponents.get(id);
-  return component?.type === "Button" && component.properties.variant === "borderless";
-};
-
-/**
- * Where a borderless Button is among the follow-ups of a Column: `first`, or `after` another
- * borderless Button, which a hairline then parts it from. A borderless Button anywhere else, such
- * as in a Row, is not a follow-up, and reads as a link.
- */
-const followUpPlaceOf = (context: ComponentContext | undefined): "first" | "after" | undefined => {
-  if (!context) return undefined;
-  const { id } = context.componentModel;
-  for (const parent of context.surfaceComponents.values) {
-    const { children } = parent.properties;
-    if (parent.type !== "Column" || !Array.isArray(children)) continue;
-    const index = children.indexOf(id);
-    if (index < 0) continue;
-    return index > 0 && isBorderlessButton(context, children[index - 1]) ? "after" : "first";
-  }
-  return undefined;
-};
-
 const Button = ({ node, props }: A2UIComponentProps) => {
   const theme = useA2UITheme();
   const palette = usePalette();
@@ -561,9 +534,9 @@ const ChoicePicker = ({ props }: A2UIComponentProps) => {
   const chips = textOf(props.displayStyle) === "chips";
   const chosen = stringsOf(props.value);
   const setValue = setterOf(props, "value");
-  const options = (Array.isArray(props.options) ? props.options.filter(isRecord) : [])
-    .map((option) => ({ label: textOf(option.label), value: textOf(option.value) }))
-    .filter(({ label }) => !filter || label.toLowerCase().includes(filter.toLowerCase()));
+  const options = choiceOptionsOf(props.options).filter(
+    ({ label }) => !filter || label.toLowerCase().includes(filter.toLowerCase()),
+  );
   const toggle = (value: string) => {
     if (!setValue) return;
     if (single) setValue(chosen.includes(value) ? [] : [value]);

@@ -1,22 +1,9 @@
 import type { AIToolApproval } from "@stream-io/stream-agents/chat";
+import { approvalLines } from "@stream-io/stream-agents/react";
 
 import { IconLoading } from "../icons.js";
 import { cx } from "../internal/utils.js";
 import { useAgentStrings } from "../strings.js";
-
-/** The agent's reason, as a sentence, then what allowing the call shares. */
-export const approvalLines = (approval: AIToolApproval): string[] => {
-  const lines: string[] = [];
-  const reason = approval.reason?.trim();
-  if (reason) {
-    const sentence = reason.charAt(0).toUpperCase() + reason.slice(1);
-    lines.push(/[.!?…]$/.test(sentence) ? sentence : `${sentence}.`);
-  }
-  if (approval.message) {
-    lines.push(approval.message);
-  }
-  return lines;
-};
 
 export type ToolApprovalCardProps = {
   readonly approval: AIToolApproval;

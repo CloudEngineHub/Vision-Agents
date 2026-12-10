@@ -1,9 +1,13 @@
-import { type ReactNode, useSyncExternalStore } from "react";
+import {
+  type AIUIDocument,
+  AIUIEntranceContext,
+  AIUIErrorBoundary,
+  type AIUIHost,
+  useAIUIHostRefresh,
+} from "@stream-io/stream-agents/react";
+import type { ReactNode } from "react";
 
-import type { AIUIDocument } from "./AIUIDocument.js";
-import { AIUIEntranceStage } from "./AIUIEntrance.js";
-import { AIUIErrorBoundary } from "./AIUIErrorBoundary.js";
-import type { AIUIHost } from "./AIUIHost.js";
+import { AIUIEntrance, AIUIEntranceStage } from "./AIUIEntrance.js";
 
 /**
  * A reply's generated UI as it shows in place of the reply's text: as wide as the reply, coming
@@ -22,24 +26,12 @@ export const AIUIGenerated = ({
 }) => {
   return (
     <AIUIEntranceStage className="str-agents__ui" isStreaming={isStreaming}>
-      <AIUIErrorBoundary onError={onError}>{children}</AIUIErrorBoundary>
+      <AIUIEntranceContext.Provider value={AIUIEntrance}>
+        <AIUIErrorBoundary onError={onError}>{children}</AIUIErrorBoundary>
+      </AIUIEntranceContext.Provider>
     </AIUIEntranceStage>
   );
 };
-
-const subscribeToNothing = () => () => undefined;
-const noVersion = () => 0;
-
-/**
- * Shows the conversation's replies again whenever the host says what one of them shows changed,
- * such as once a renderer's runtime loads.
- */
-export const useAIUIHostRefresh = (host: AIUIHost | undefined) =>
-  useSyncExternalStore(
-    host ? host.subscribe : subscribeToNothing,
-    host ? host.getVersion : noVersion,
-    host ? host.getVersion : noVersion,
-  );
 
 export type AIUIViewProps = {
   document: AIUIDocument;

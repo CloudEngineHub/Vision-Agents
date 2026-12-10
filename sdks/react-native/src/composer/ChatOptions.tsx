@@ -1,3 +1,10 @@
+import {
+  type ChatOption,
+  type ChatOptionsListProps,
+  thinkHarderChatOptionWith,
+  toggledChatOption,
+  useMessageComposerState,
+} from "@stream-io/stream-agents/react";
 import { type ComponentType, useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -9,7 +16,7 @@ import { primitives } from "../internal/tokens";
 import { type AgentStrings, useAgentStrings } from "../strings";
 import { useAgentTheme } from "../theme";
 import { BottomSheet } from "./BottomSheet";
-import { type ChatOption, type MessageComposerState, useMessageComposerState } from "./MessageComposerState";
+import type { MessageComposerState } from "./MessageComposerState";
 
 // The bulb of "Think harder", in the colour of the chip it shows on.
 const ThinkHarderIcon = () => {
@@ -19,20 +26,8 @@ const ThinkHarderIcon = () => {
 };
 
 /** "Think harder": a way to ask with a higher `reasoningEffort`, `high` unless told otherwise. */
-export const thinkHarderChatOption = (strings: AgentStrings, reasoningEffort = "high"): ChatOption => ({
-  id: "think-harder",
-  title: strings.thinkHarder,
-  description: strings.thinkHarderDescription,
-  icon: <ThinkHarderIcon />,
-  reasoningEffort,
-});
-
-export type ChatOptionsListProps = {
-  readonly options: readonly ChatOption[];
-  readonly selectedId: string | undefined;
-  /** Called with the option the person picked. */
-  readonly onSelect: (option: ChatOption) => void;
-};
+export const thinkHarderChatOption: (strings: AgentStrings, reasoningEffort?: string) => ChatOption =
+  thinkHarderChatOptionWith(<ThinkHarderIcon />);
 
 /**
  * The items of the chat options menu, one per option, each with its icon, title and description:
@@ -157,7 +152,7 @@ export const MessageComposerPickerView = ({
             ) : null}
             <ChatOptionsList
               // Picking the option already picked removes it.
-              onSelect={(option) => composer.selectChatOption(option.id === selectedId ? undefined : option)}
+              onSelect={(option) => composer.selectChatOption(toggledChatOption(selectedChatOption, option))}
               options={chatOptions}
               selectedId={selectedId}
             />

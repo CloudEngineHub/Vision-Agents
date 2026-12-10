@@ -1,3 +1,4 @@
+import { LONGEST_PHOTO_SIDE, PHOTO_QUALITY } from "@stream-io/stream-agents/react";
 import { PermissionsAndroid, Platform } from "react-native";
 
 import type { ComposerAttachment } from "./MessageComposerState";
@@ -17,10 +18,6 @@ export type MediaPicker = {
   /** A photo from the camera. None when the person cancels or may not take one. */
   readonly takePhoto: () => Promise<PickedPhoto[]>;
 };
-
-/** The longest side a picker shrinks a photo to, in points. */
-const LONGEST_PHOTO_SIDE = 1280;
-const PHOTO_QUALITY = 0.7;
 
 // Only the parts of the optional pickers read here.
 type ExpoAsset = {

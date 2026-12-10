@@ -114,6 +114,21 @@ describe("StreamingReasoningView", () => {
     click(header(container));
     expect(container.querySelector(".str-agents__reasoning__footnote")?.textContent).toBe("Kept for 30 days");
   });
+
+  it("starts afresh for another round, as when a list reuses the view", () => {
+    const { container, rerender } = render(<StreamingReasoningView part={round({ text: "First", durationMs: 3_000 })} />);
+    click(header(container));
+    expect(header(container).getAttribute("aria-expanded")).toBe("true");
+
+    // Another round: folded until its reader opens it.
+    rerender(<StreamingReasoningView part={round({ id: "r2", text: "Second", durationMs: 3_000 })} />);
+    expect(header(container).getAttribute("aria-expanded")).toBe("false");
+
+    // While the round stays the same, what its reader chose stays too.
+    click(header(container));
+    rerender(<StreamingReasoningView part={round({ id: "r2", text: "Second, longer", durationMs: 3_000 })} />);
+    expect(header(container).getAttribute("aria-expanded")).toBe("true");
+  });
 });
 
 describe("AIThinkingView", () => {

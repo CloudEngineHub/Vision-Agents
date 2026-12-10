@@ -1,4 +1,5 @@
 import type { MessageAttachment, MessageRole } from "@stream-io/stream-agents/chat";
+import { attachmentDetails, attachmentDisplayName } from "@stream-io/stream-agents/react";
 
 import { IconFile } from "../icons.js";
 import { safeAttachmentUrl } from "../internal/urls.js";
@@ -6,37 +7,6 @@ import { cx } from "../internal/utils.js";
 import { useAgentStrings } from "../strings.js";
 
 export { safeAttachmentUrl } from "../internal/urls.js";
-
-const extensionOf = (attachment: MessageAttachment) => {
-  for (const candidate of [attachment.name, attachment.url]) {
-    if (!candidate || candidate.startsWith("data:")) {
-      continue;
-    }
-    const file = candidate.split(/[?#]/)[0]?.split("/").pop() ?? "";
-    const dot = file.lastIndexOf(".");
-    if (dot > 0 && dot < file.length - 1) {
-      return file.slice(dot + 1);
-    }
-  }
-  return attachment.mimeType?.split("/")[1]?.split(/[+;]/)[0];
-};
-
-const fileSize = (bytes: number) => {
-  const units = ["B", "KB", "MB", "GB"];
-  let size = bytes;
-  let unit = 0;
-  while (size >= 1000 && unit < units.length - 1) {
-    size /= 1000;
-    unit += 1;
-  }
-  return `${unit === 0 ? size : size.toFixed(2)} ${units[unit]}`;
-};
-
-/** An attachment's type and size, such as "PDF · 2.34 MB". */
-export const attachmentDetails = (attachment: MessageAttachment): string =>
-  [extensionOf(attachment)?.toUpperCase(), attachment.size === undefined ? undefined : fileSize(attachment.size)]
-    .filter(Boolean)
-    .join(" · ");
 
 export type AIMessageAttachmentViewProps = {
   readonly attachment: MessageAttachment;
@@ -52,10 +22,7 @@ export type AIMessageAttachmentViewProps = {
 export const AIMessageAttachmentView = ({ attachment, className, role = "assistant" }: AIMessageAttachmentViewProps) => {
   const strings = useAgentStrings();
   const url = safeAttachmentUrl(attachment.url);
-  const name =
-    attachment.name ||
-    (url && !url.startsWith("data:") ? url.split(/[?#]/)[0]?.split("/").pop() : undefined) ||
-    (attachment.kind === "image" ? strings.image : strings.file);
+  const name = attachmentDisplayName(attachment, strings, url);
   const classes = cx(
     "str-agents__message-attachment",
     `str-agents__message-attachment--${attachment.kind}`,

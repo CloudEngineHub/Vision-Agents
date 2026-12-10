@@ -7,40 +7,19 @@
 // back to (the session's `returnUrl`, which runs `completeConnectorSignIn`) reports how it ended
 // over a BroadcastChannel instead.
 
+import {
+  ConnectorSignInError,
+  type ConnectorSignInResult,
+  isConnectorSignInStatus,
+  readConnectorSignInResult,
+} from "@stream-io/stream-agents/react";
+
 /** The BroadcastChannel the return page reports a sign-in's outcome on. */
 export const CONNECTOR_SIGN_IN_CHANNEL = "stream-agents-connector-sign-in";
 
 const READY = "va.connector.oauth.ready";
 const HANDOFF = "va.connector.oauth.handoff";
 const RESULT = "va.connector.oauth.result";
-
-/** How the router says a sign-in ended, in the return page's `status` query parameter. */
-export type ConnectorSignInStatus = "connected" | "denied" | "failed" | "account_mismatch";
-
-const OUTCOMES: readonly string[] = ["connected", "denied", "failed", "account_mismatch"] satisfies ConnectorSignInStatus[];
-
-const CONNECTION_ID = /^[\w-]{1,128}$/;
-
-/** A sign-in's outcome, as the return page read it from its query. */
-export type ConnectorSignInResult = {
-  readonly connectionId: string;
-  readonly status: ConnectorSignInStatus;
-};
-
-/**
- * Why a sign-in could not be opened: the browser blocked the popup (`blocked`), the launch page
- * never asked for the token, as when it does not take it from this origin (`unreachable`), or the
- * page carries no token to hand it (`unavailable`). The card then says the sign-in couldn't open.
- */
-export class ConnectorSignInError extends Error {
-  readonly reason: "blocked" | "unavailable" | "unreachable";
-
-  constructor(reason: ConnectorSignInError["reason"]) {
-    super(`The sign-in couldn't be opened (${reason}).`);
-    this.name = "ConnectorSignInError";
-    this.reason = reason;
-  }
-}
 
 export type PopupSignInOptions = {
   /** The BroadcastChannel name, the return page's too. `CONNECTOR_SIGN_IN_CHANNEL` by default. */
@@ -100,7 +79,7 @@ const listen = (signIn: PendingSignIn) => {
     channel = new BroadcastChannel(signIn.channelName);
     channel.onmessage = (event: MessageEvent) => {
       const data = event.data as { status?: unknown; type?: unknown } | null;
-      if (data?.type !== RESULT || typeof data.status !== "string" || !OUTCOMES.includes(data.status)) {
+      if (data?.type !== RESULT || !isConnectorSignInStatus(data.status)) {
         return;
       }
       deliver(signIn.channelName, data.status === "connected");
@@ -200,7 +179,7 @@ export const popupSignIn = ({
         const data = event.data as { status?: unknown; type?: unknown } | null;
         // The return page tells this window, its opener, alone: no other tab's sign-in hears it.
         if (event.origin === window.location.origin && data?.type === RESULT && signIn.handedOff) {
-          if (typeof data.status === "string" && OUTCOMES.includes(data.status)) {
+          if (isConnectorSignInStatus(data.status)) {
             finish(data.status === "connected");
           }
           return;
@@ -242,17 +221,6 @@ export const popupSignIn = ({
       stops.push(() => clearInterval(closedTimer));
     });
   };
-};
-
-/** Reads the router's redirect to the return page: `?connection_id=…&status=…`. */
-export const readConnectorSignInResult = (search: string): ConnectorSignInResult | null => {
-  const params = new URLSearchParams(search);
-  const connectionId = params.get("connection_id") ?? "";
-  const status = params.get("status") ?? "";
-  if (!CONNECTION_ID.test(connectionId) || !OUTCOMES.includes(status)) {
-    return null;
-  }
-  return { connectionId, status: status as ConnectorSignInStatus };
 };
 
 export type CompleteConnectorSignInOptions = {

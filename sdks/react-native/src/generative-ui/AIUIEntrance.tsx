@@ -1,5 +1,4 @@
 import React, {
-  createContext,
   type ReactNode,
   useContext,
   useEffect,
@@ -19,35 +18,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { AIUICascade, AIUIStageContext } from "@stream-io/stream-agents/react";
+
 import { useReduceMotion } from "../internal/hooks/useReduceMotion";
-
-/**
- * Spaces out the parts of a reply's UI that come in together, so they come in one after another
- * rather than at once.
- */
-export class AIUICascade {
-  /** How long after the part before it a part comes in, in seconds. */
-  static readonly step = 0.1;
-  /** The longest a part waits for the parts before it, in seconds. */
-  static readonly longestWait = 0.4;
-
-  private next = 0;
-
-  /** How long a part that comes in at `now`, in seconds, waits for the parts before it. */
-  delay(now = (typeof performance === "undefined" ? Date.now() : performance.now()) / 1000) {
-    const start = Math.min(Math.max(now, this.next), now + AIUICascade.longestWait);
-    this.next = start + AIUICascade.step;
-    return start - now;
-  }
-}
-
-type AIUIStage = {
-  cascade: AIUICascade;
-  /** Whether what shows now comes in with the part around it, rather than on its own. */
-  isCarried: boolean;
-};
-
-const AIUIStageContext = createContext<AIUIStage | undefined>(undefined);
 
 // A spring with a response of 0.7 and a damping of 0.88. It settles in about as long.
 const SPRING = { dampingRatio: 0.88, duration: 700 };

@@ -77,6 +77,18 @@ yarn test                    # vitest and happy-dom
 yarn build                   # dist/: one module per source file, the types, and styles.css
 ```
 
+### What lives in the core
+
+What the web and React Native views share, and draw differently, is the core's, in
+`sdks/js/src/react/` (the `@stream-io/stream-agents/react` entry) and `sdks/js/src/react/a2ui/`
+(`@stream-io/stream-agents/react/a2ui`): the rows of a conversation and what its list offers,
+streaming text and reasoning, tool calls and sign-ins, the generated UI's host, the composer's
+state and send, voice presence, the strings both platforms show, and the A2UI runtime. This
+package keeps the markup, the styling and the DOM glue (the speech recogniser, popups, the clipboard, scroll), and re-exports what it takes from the core
+through `src/shared/<area>.ts`, so an app's imports name only this package. A change both platforms
+should have goes in the core, with its test in `sdks/js/tests/`; this package's tests cover how it
+draws.
+
 The stylesheet is `src/styles/*.css`, joined in name order into `dist/styles.css`.
 `00-tokens.css` and `10-components.css` were converted once from stream-chat-react 15.1.0's and
 are edited by hand from here on. A test checks that every custom property the stylesheet reads

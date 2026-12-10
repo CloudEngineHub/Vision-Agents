@@ -5001,6 +5001,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@stream-io/stream-agents@workspace:sdks/js"
   dependencies:
+    "@a2ui/web_core": "npm:~0.15.0"
     "@stream-io/logger": "npm:^2.1.0"
     "@stream-io/node-sdk": "npm:^0.9.8"
     "@stream-io/state-store": "npm:^1.4.0"
@@ -5020,11 +5021,14 @@ __metadata:
     ws: "npm:^8.23.1"
     zod: "npm:^4.6.7"
   peerDependencies:
+    "@a2ui/web_core": ~0.15.0
     "@stream-io/video-client": ^1.0.0
     react: ">=18"
     stream-chat: ^9.0.0 || ^10.0.2
     use-sync-external-store: ^1.5.0
   peerDependenciesMeta:
+    "@a2ui/web_core":
+      optional: true
     "@stream-io/video-client":
       optional: true
     react:

@@ -1,45 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
+import { useStableCallback, useStreamingMessage } from "@stream-io/stream-agents/react";
 
 import type { AIUIMediaURL } from "../generative-ui/AIUIMedia.js";
 import { cx } from "../internal/utils.js";
 import { AIMarkdown, type AIMarkdownCodeBlocks } from "../markdown/AIMarkdown.js";
-
-// However much of the answer has arrived is written out within this, so the text on screen is
-// never far behind the agent: a long chunk is typed fast, a trickle at the pace it comes.
-const CATCH_UP_MS = 400;
-// One frame, the step of the pace.
-const FRAME_MS = 16;
-
-/**
- * The part of `text` written out so far. Text that grows is typed out from where it was; text
- * there from the start, such as a reply loaded from history, shows at once.
- */
-const useTypedText = (text: string) => {
-  const [written, setWritten] = useState(text.length);
-  const cursor = useRef(text.length);
-  useEffect(() => {
-    if (cursor.current > text.length) {
-      // Replaced by a shorter text: there is nothing past its end to keep.
-      cursor.current = text.length;
-      setWritten(text.length);
-    }
-    if (cursor.current >= text.length) {
-      return;
-    }
-    // Enough letters a frame to write what is behind in CATCH_UP_MS, kept until more arrives.
-    const step = Math.max(1, Math.ceil(((text.length - cursor.current) * FRAME_MS) / CATCH_UP_MS));
-    const timer = setInterval(() => {
-      if (cursor.current >= text.length) {
-        clearInterval(timer);
-        return;
-      }
-      cursor.current = Math.min(text.length, cursor.current + step);
-      setWritten(cursor.current);
-    }, FRAME_MS);
-    return () => clearInterval(timer);
-  }, [text]);
-  return text.slice(0, written);
-};
 
 export type StreamingMessageViewProps = {
   /** The text in Markdown. What it gains after it first shows is typed out. */
@@ -47,16 +11,24 @@ export type StreamingMessageViewProps = {
   readonly codeBlocks?: AIMarkdownCodeBlocks | undefined;
   /** Which images load, as `AIMarkdown`'s `imageUrl`. None by default: each shows as a link. */
   readonly imageUrl?: AIUIMediaURL | undefined;
+  /** Called when the text starts or stops being typed out, such as to show what follows it once it is. */
+  readonly onWritingChange?: ((isWriting: boolean) => void) | undefined;
   readonly className?: string | undefined;
 };
 
 /** A reply's text as Markdown, typed out as it streams in. */
-export const StreamingMessageView = ({ className, codeBlocks, imageUrl, text }: StreamingMessageViewProps) => {
-  const typed = useTypedText(text);
+export const StreamingMessageView = ({ className, codeBlocks, imageUrl, onWritingChange, text }: StreamingMessageViewProps) => {
+  const { isWriting, streamedMessageText } = useStreamingMessage({ text });
+  const reportWriting = useStableCallback((writing: boolean) => onWritingChange?.(writing));
+  useEffect(() => {
+    reportWriting(isWriting);
+  }, [isWriting, reportWriting]);
+  // A view that goes while it types, as the reply's UI takes the place of its text, is done.
+  useEffect(() => () => reportWriting(false), [reportWriting]);
   return (
     <div className={cx("str-agents__streaming-message", className)}>
       <AIMarkdown codeBlocks={codeBlocks} imageUrl={imageUrl}>
-        {typed}
+        {streamedMessageText}
       </AIMarkdown>
     </div>
   );

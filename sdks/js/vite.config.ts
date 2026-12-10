@@ -18,6 +18,8 @@ const entries = Object.fromEntries(
   }),
 );
 
+const reactEntries = new Set(Object.keys(entries).filter((name) => name === "react" || name.startsWith("react/")));
+
 // The peers stay the app's own copies, and Node's modules stay Node's. So does the one
 // dependency: `StateStore` is a class with protected members, which TypeScript tells apart by
 // where it was declared, so a copy built in here would not be the one Stream's other packages
@@ -35,7 +37,13 @@ export default defineConfig({
       external: (id) => id.startsWith("node:") || peers.some((peer) => id === peer || id.startsWith(`${peer}/`)),
       // A module per source file, laid out as tsc lays them out, so the subpaths share one copy
       // of each and `sideEffects` still names chat.js and video.js.
-      output: { preserveModules: true, preserveModulesRoot: "src" },
+      output: {
+        preserveModules: true,
+        preserveModulesRoot: "src",
+        // The React entries hold contexts and hooks: a React Server Component that imports one
+        // treats it as client code. The modules behind them are reached only through them.
+        banner: (chunk) => (chunk.isEntry && reactEntries.has(chunk.name) ? '"use client";' : ""),
+      },
     },
   },
 });

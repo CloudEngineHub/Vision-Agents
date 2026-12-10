@@ -1,10 +1,11 @@
 import { AgentSessionState } from "@stream-io/stream-agents/chat";
+import { useMessageComposerState } from "@stream-io/stream-agents/react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Image, Modal, Pressable, Text } from "react-native";
 
 import { thinkHarderChatOption } from "../src/composer/ChatOptions";
 import { MessageComposer, type MessageComposerProps } from "../src/composer/MessageComposer";
-import { MessageComposerState, useMessageComposerState } from "../src/composer/MessageComposerState";
+import { MessageComposerState } from "../src/composer/MessageComposerState";
 import { SuggestionsView } from "../src/composer/SuggestionsView";
 import { defaultAgentStrings } from "../src/strings";
 import { question, reply } from "./fixtures";
@@ -197,6 +198,24 @@ describe("MessageComposer", () => {
 
     expect(lastAttachmentUrls(state)).toEqual([]);
     expect(composer.getSnapshot()).toMatchObject({ attachments: [], text: "" });
+  });
+
+  // Defect: the composer emptied once its photos were read, losing what was written and picked
+  // while they were.
+  it("takes only what was sent out of the composer, keeping what was written and picked meanwhile", async () => {
+    let read: (images: { url: string }[]) => void = () => {};
+    const { composer, state } = setUp({ images: () => new Promise((resolve) => (read = resolve)) });
+    act(() => composer.addAttachments([{ name: "ohrid.jpg", uri: "file:///ohrid.jpg" }]));
+    fireEvent.changeText(input(), "Where is this?");
+    fireEvent.press(screen.getByRole("button", { name: "Send" }));
+
+    fireEvent.changeText(input(), "Where is this? And when was it built?");
+    act(() => composer.addAttachments([{ name: "bay.jpg", uri: "file:///bay.jpg" }]));
+    await act(async () => read([{ url: "https://cdn.example/ohrid.jpg" }]));
+
+    expect(asked(state)).toEqual(["Where is this?"]);
+    expect(composer.getSnapshot().text).toBe("And when was it built?");
+    expect(composer.getSnapshot().attachments.map(({ name }) => name)).toEqual(["bay.jpg"]);
   });
 
   // Defect: an edit asked as a new question, photos picked during an edit dropped without a word,

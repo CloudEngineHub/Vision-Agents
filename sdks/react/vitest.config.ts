@@ -11,6 +11,8 @@ export default defineConfig({
       { find: /^@stream-io\/stream-agents$/, replacement: core("index.ts") },
       { find: /^@stream-io\/stream-agents\/chat$/, replacement: core("chat.ts") },
       { find: /^@stream-io\/stream-agents\/react$/, replacement: core("react.ts") },
+      { find: /^@stream-io\/stream-agents\/react\/a2ui$/, replacement: core("react/a2ui.ts") },
+      { find: /^@stream-io\/stream-agents\/react\/a2ui-engine$/, replacement: core("react/a2ui-engine.ts") },
       { find: /^@stream-io\/stream-agents\/video$/, replacement: core("video.ts") },
     ],
     dedupe: ["react", "react-dom"],

@@ -2,8 +2,8 @@ import { type PropsWithChildren, useMemo } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { clamp, scrollTo, useAnimatedRef, useSharedValue } from "react-native-reanimated";
+import { useStableCallback } from "@stream-io/stream-agents/react";
 
-import { useStableCallback } from "../internal/hooks/useStableCallback";
 
 export const MarkdownReactiveScrollView = ({ children }: PropsWithChildren) => {
   const scrollViewRef = useAnimatedRef<Animated.ScrollView>();

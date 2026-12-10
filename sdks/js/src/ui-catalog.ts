@@ -1,4 +1,5 @@
 import { ConfigurationError } from "./errors/index.js";
+import { parseOpenUIAssignment, scanOpenUIStatements } from "./openui-program.js";
 import { A2UI_BASIC_CATALOG } from "./generated/a2ui.js";
 import { A2UI_IDENTIFIER, compileA2UIPrompt } from "./ui-a2ui.js";
 import { checkBlueprint, extractFence, uiOpening, uiPascalName, uiRules, UI_BLUEPRINTS_HEADING } from "./ui-prompt.js";
@@ -89,7 +90,6 @@ const BUILTINS: readonly BuiltinComponent[] = [
 ];
 
 const PORTABLE_NAME = /^[a-z][a-z0-9_]{0,63}$/;
-const IDENT_PATTERN = /^\$?[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Validates portable components and compiles a deterministic, prefix-cache-safe system prompt section. */
 export function compileUIPrompt(
@@ -294,69 +294,23 @@ export function validateOpenUIProgram(program: string, knownArity?: ReadonlyMap<
   if (!trimmed) {
     return ["program is empty"];
   }
-  const stmts: string[] = [];
-  let current = "";
-  let quote = "";
-  let escaped = false;
-  let depth = 0;
-
-  for (const line of trimmed.split("\n")) {
-    if (!quote && depth === 0) {
-      const clean = line.trim();
-      if (!clean || clean.startsWith("//") || clean.startsWith("#")) {
-        continue;
-      }
-    }
-    current = current ? `${current}\n${line}` : line;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i]!;
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (quote) {
-        if (ch === "\\") {
-          escaped = true;
-        } else if (ch === quote) {
-          quote = "";
-        }
-        continue;
-      }
-      if (ch === "/" && line[i + 1] === "/") {
-        break;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === "(" || ch === "[" || ch === "{") {
-        depth++;
-      } else if (ch === ")" || ch === "]" || ch === "}") {
-        depth--;
-        if (depth < 0) {
-          return ["unmatched closing bracket"];
-        }
-      }
-    }
-    if (!quote && depth === 0) {
-      const s = current.trim();
-      if (s) {
-        stmts.push(s);
-      }
-      current = "";
-    }
+  const { statements: stmts, unclosed, unmatchedClose } = scanOpenUIStatements(trimmed);
+  if (unmatchedClose) {
+    return ["unmatched closing bracket"];
   }
-  if (quote || depth !== 0) {
+  if (unclosed) {
     return ["unclosed string or bracket"];
   }
 
   const defined = new Map<string, string>();
   const order: string[] = [];
   for (const stmt of stmts) {
-    const split = splitAssign(stmt);
+    const split = parseOpenUIAssignment(stmt);
     if (!split) {
       return [`invalid statement ${JSON.stringify(stmt)}`];
     }
-    defined.set(split.lhs, split.rhs);
-    order.push(split.lhs);
+    defined.set(split.ident, split.rhs);
+    order.push(split.ident);
   }
   if (!defined.has("root")) {
     return ["root is not defined"];
@@ -413,28 +367,6 @@ export function validateOpenUIProgram(program: string, knownArity?: ReadonlyMap<
     }
   }
   return problems;
-}
-
-function splitAssign(stmt: string): { lhs: string; rhs: string } | undefined {
-  for (let i = 0; i < stmt.length; i++) {
-    if (stmt[i] !== "=") {
-      continue;
-    }
-    const prev = i > 0 ? stmt[i - 1] : "";
-    if (prev === "!" || prev === "<" || prev === ">" || prev === "=") {
-      continue;
-    }
-    if (stmt[i + 1] === "=") {
-      i++;
-      continue;
-    }
-    const lhs = stmt.slice(0, i).trim();
-    if (!IDENT_PATTERN.test(lhs)) {
-      return undefined;
-    }
-    return { lhs, rhs: stmt.slice(i + 1).trim() };
-  }
-  return undefined;
 }
 
 function stripLiterals(s: string): string {

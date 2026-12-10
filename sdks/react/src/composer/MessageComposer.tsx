@@ -1,11 +1,22 @@
-import type { AgentSessionState, AgentSessionStateValue } from "@stream-io/stream-agents/chat";
-import { useStateStore } from "@stream-io/stream-agents/react";
+import type { AgentSessionState } from "@stream-io/stream-agents/chat";
+import {
+  type ChatOption,
+  type ComposerInputParams as CoreComposerInputParams,
+  type ComposerInputTrailingParams as CoreComposerInputTrailingParams,
+  isAnswering,
+  statusShown,
+  type TrailingComposerParams as CoreTrailingComposerParams,
+  useComposerSend,
+  useDictationDraft,
+  useIsomorphicLayoutEffect,
+  useMessageComposerState,
+  useStateStore,
+} from "@stream-io/stream-agents/react";
 import {
   type ComponentType,
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
-  type ReactNode,
   useEffect,
   useMemo,
   useRef,
@@ -13,15 +24,14 @@ import {
 } from "react";
 
 import { IconPlus, IconSend, IconStopFill } from "../icons.js";
-import { cx, useIsomorphicLayoutEffect } from "../internal/utils.js";
-import { isAnswering } from "../session/entries.js";
+import { cx } from "../internal/utils.js";
 import { useAgentStrings } from "../strings.js";
 import {
   type ComposerPickerParams,
   MessageComposerPickerView,
   SelectedChatOptionChip,
 } from "./ChatOptions.js";
-import { type ChatOption, MessageComposerState, useMessageComposerState } from "./MessageComposerState.js";
+import { type ComposerAttachment, MessageComposerState } from "./MessageComposerState.js";
 import { photoSources } from "./photos.js";
 import { SelectedAttachmentsRow } from "./SelectedAttachmentsRow.js";
 import { SpeechToTextButton } from "./SpeechToTextButton.js";
@@ -38,30 +48,13 @@ export type LeadingComposerParams = {
 };
 
 /** What the `ComposerInputView` slot renders: the text, with what goes in and beside it. */
-export type ComposerInputParams = {
-  readonly composer: MessageComposerState;
-  readonly placeholder: string;
-  readonly disabled: boolean;
-  /** Whether the agent is answering, while which the send button stops it instead. */
-  readonly isAnswering: boolean;
-  /** Asks what the person wrote. It sends nothing while it is blank or the agent is answering. */
-  readonly onSend: () => void;
-  /** Stops the answer under way. */
-  readonly onStop: () => void;
-  /** What `ComposerInputTrailingView` renders, at the end of the text. */
-  readonly trailing: ReactNode;
-};
+export type ComposerInputParams = CoreComposerInputParams<MessageComposerState>;
 
 /** What the `ComposerInputTrailingView` slot renders: the controls at the end of the text. */
-export type ComposerInputTrailingParams = {
-  readonly composer: MessageComposerState;
-  readonly disabled: boolean;
-};
+export type ComposerInputTrailingParams = CoreComposerInputTrailingParams<MessageComposerState>;
 
 /** What the `TrailingComposerView` slot renders: anything after the text. */
-export type TrailingComposerParams = {
-  readonly composer: MessageComposerState;
-};
+export type TrailingComposerParams = CoreTrailingComposerParams<MessageComposerState>;
 
 /**
  * The views of a `MessageComposer`, one per slot: the counterpart of iOS's
@@ -208,24 +201,10 @@ export const MessageComposerInputView = ({
   );
 };
 
-/** `heard` after what the person had typed, a space between them. */
-const afterDraft = (draft: string, heard: string) => (draft.trim() === "" ? heard : /\s$/.test(draft) ? draft + heard : `${draft} ${heard}`);
-
 /** The dictation button, which adds what the person says after what they typed. */
-const ComposerDictationButton = ({ composer, disabled }: ComposerInputTrailingParams) => {
-  // The text as dictation began: each transcript is all that was heard since, so it replaces
-  // only what the last one wrote.
-  const draft = useRef("");
-  return (
-    <SpeechToTextButton
-      disabled={disabled}
-      onStart={() => {
-        draft.current = composer.getSnapshot().text;
-      }}
-      onTranscript={(heard) => composer.setText(afterDraft(draft.current, heard))}
-    />
-  );
-};
+const ComposerDictationButton = ({ composer, disabled }: ComposerInputTrailingParams) => (
+  <SpeechToTextButton disabled={disabled} {...useDictationDraft(composer)} />
+);
 
 const Nothing = () => null;
 
@@ -264,6 +243,8 @@ export type MessageComposerProps = {
   readonly className?: string | undefined;
 };
 
+const filesAsPhotos = (attachments: readonly ComposerAttachment[]) => photoSources(attachments.map(({ file }) => file));
+
 // Visually hidden but still in the page: the leading button opens it.
 const hiddenFileInput: CSSProperties = {
   border: 0,
@@ -276,8 +257,6 @@ const hiddenFileInput: CSSProperties = {
   whiteSpace: "nowrap",
   width: "1px",
 };
-
-const statusShown = ({ status }: AgentSessionStateValue) => ({ status });
 
 /**
  * Where the person writes to the agent: the counterpart of iOS's `MessageComposer`. It asks what
@@ -313,37 +292,9 @@ export const MessageComposer = ({
     }
   }, [chatOptions, composer]);
 
-  // Photos are shrunk before they are sent: the draft stays, and no second send starts, until then.
-  const converting = useRef(false);
-  const send = () => {
-    // Enter while the agent answers doesn't send: the send button is a stop button meanwhile.
-    if (disabled || converting.current || isAnswering(state.state.getLatestValue().status)) {
-      return;
-    }
-    const { attachments, selectedChatOption, text } = composer.getSnapshot();
-    const trimmed = text.trim();
-    if (!trimmed && !attachments.length) {
-      return;
-    }
-    const reasoningEffort = selectedChatOption?.reasoningEffort;
-    if (!attachments.length) {
-      composer.clearAfterSending();
-      state.createResponse(trimmed, { reasoningEffort });
-      return;
-    }
-    converting.current = true;
-    void photoSources(attachments.map(({ file }) => file))
-      .then((images) => {
-        // Nothing that could be read is not sent, and the draft stays for the person to change.
-        if (trimmed || images.length) {
-          composer.clearSent({ attachments, text });
-          state.createResponse(trimmed, { images, reasoningEffort });
-        }
-      })
-      .finally(() => {
-        converting.current = false;
-      });
-  };
+  // Photos are shrunk before they are sent. Enter while the agent answers doesn't send: the send
+  // button is a stop button meanwhile.
+  const send = useComposerSend(state, composer, filesAsPhotos, disabled);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

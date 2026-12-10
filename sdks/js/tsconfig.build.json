@@ -7,5 +7,5 @@
     "declarationMap": false,
     "stripInternal": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

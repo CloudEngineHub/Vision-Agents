@@ -1,0 +1,1401 @@
+## @stream-io/stream-agents-react
+const AddAttachmentsButton: ({ disabled, expanded, onTap, opensMenu }: LeadingComposerParams) => JSX.Element
+type AgentSessionComponentFactory = {…}
+    AssistantMessage: ComponentType<AssistantMessageParams>
+    Attachment: ComponentType<AttachmentParams>
+    ConnectingView: ComponentType
+    ConnectionFailedView: ComponentType<SessionErrorStateProps>
+    EmptyView: ComponentType
+    Footer: ComponentType<DefaultSessionFooterProps>
+    MessageComposer: ComponentType<MessageComposerProps>
+    MessageList: ComponentType<MessageListProps>
+    OfflineBanner: ComponentType<OfflineBannerProps>
+    OtherPart: ComponentType<OtherPartParams>
+    ReplyActions: ComponentType<ReplyActionsParams>
+    SuggestionsView: ComponentType<SuggestionsViewProps>
+    ToolAuthorization: ComponentType<ToolAuthorizationParams>
+    TopBar: ComponentType<{ readonly hasMessages: boolean; }>
+    UserMessage: ComponentType<UserMessageParams>
+const AgentSessionView: ({ componentFactory, ...props }: AgentSessionViewProps) => JSX.Element
+type AgentSessionViewProps = {…}
+    actions?: MessageListActions | undefined
+    className?: string | undefined
+    componentFactory?: Partial<AgentSessionComponentFactory> | undefined
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState
+    suggestions?: ReadonlyArray<string> | undefined
+    ui?: AIUIHost | undefined
+type AgentStrings = {…}
+    addAttachments: string
+    agentCantAnswer: string
+    agentCantHear: string
+    agentCantSpeak: string
+    agentFailed: string
+    allow: string
+    answerNotSent: string
+    cancel: string
+    cancelEditing: string
+    chart: (series: readonly string[]) => string
+    chartLoading: string
+    chatOptions: string
+    close: string
+    composerInput: string
+    composerPlaceholder: string
+    connect: string
+    connectedTo: (provider: string) => string
+    connecting: string
+    connectingAccount: string
+    connectionFailedTitle: string
+    copied: string
+    copy: string
+    dismiss: string
+    dontAllow: string
+    edit: string
+    editMessage: string
+    editing: string
+    emptyStateMessage: string
+    emptyStateTitle: string
+    file: string
+    hangUp: string
+    image: string
+    imageLink: (description: string) => string
+    loadingOlderMessages: string
+    muteMicrophone: string
+    nextVersion: string
+    notConnected: string
+    notNow: string
+    offlineBanner: string
+    offlineMessage: string
+    offlineTitle: string
+    photos: string
+    previousVersion: string
+    rateNegative: string
+    ratePositive: string
+    recognizerUnavailable: string
+    regenerate: string
+    removeAttachment: (name: string) => string
+    removeChatOption: (title: string) => string
+    replyActions: string
+    retry: string
+    retryVoiceCall: string
+    save: string
+    scrollToLatest: string
+    search: string
+    send: string
+    share: string
+    signInCouldntOpen: string
+    signInDidntComplete: string
+    signInExpired: string
+    sources: string
+    speechRecognitionDenied: string
+    startDictation: string
+    startVoiceCall: string
+    stopDictation: string
+    stopGenerating: string
+    suggestions: string
+    talk: string
+    thinkHarder: string
+    thinkHarderDescription: string
+    thinking: string
+    thinkingFor: (duration: string) => string
+    thought: string
+    thoughtFor: (duration: string) => string
+    thoughtProcess: string
+    toolCallAwaitingApproval: string
+    toolCallAwaitingAuthorization: string
+    toolCallCancelled: string
+    toolCallDeclined: string
+    toolCallFailed: string
+    tryAgain: string
+    unknownFileName: string
+    unmuteMicrophone: string
+    versionOf: (index: number, count: number) => string
+    voiceAgent: (state: string) => string
+    voiceConnecting: string
+    voiceListening: string
+    voiceReady: string
+    voiceSpeaking: string
+    voiceThinking: string
+    voiceWorkingOn: (skills: readonly string[]) => string
+const AgentStringsProvider: ({ children, strings }: AgentStringsProviderProps) => JSX.Element
+type AgentStringsProviderProps = {…}
+    children?: ReactNode
+    strings: Partial<AgentStrings>
+const AI_UI_ACTION_MAX_BYTES: number
+const AIBranchSwitcher: ({ className, count, index, onNext, onPrevious }: AIBranchSwitcherProps) => JSX.Element | null
+type AIBranchSwitcherProps = {…}
+    className?: string | undefined
+    count: number
+    index: number
+    onNext: (() => void) | undefined
+    onPrevious: (() => void) | undefined
+const AIChart: ({ data, fallback }: AIMarkdownCodeBlockProps) => JSX.Element
+const AIMarkdown: ({ children, codeBlocks, imageUrl }: AIMarkdownProps) => JSX.Element
+type AIMarkdownCodeBlockProps = {…}
+    data: string
+    fallback: ReactNode
+type AIMarkdownCodeBlocks<Record<string, ComponentType<AIMarkdownCodeBlockProps>>> = {…}
+const AIMarkdownImageUrlProvider: ({ children, imageUrl }: AIMarkdownImageUrlProviderProps) => JSX.Element
+type AIMarkdownImageUrlProviderProps = {…}
+    children?: ReactNode
+    imageUrl: AIUIMediaURL | undefined
+type AIMarkdownProps = {…}
+    children: string
+    codeBlocks?: Readonly<Record<string, ComponentType<AIMarkdownCodeBlockProps>>> | undefined
+    imageUrl?: AIUIMediaURL | undefined
+const AIMessageAttachmentView: ({ attachment, className, role }: AIMessageAttachmentViewProps) => JSX.Element
+type AIMessageAttachmentViewProps = {…}
+    attachment: MessageAttachment
+    className?: string | undefined
+    role?: MessageRole | undefined
+const AIMessagePartView: ({ actions, message, onWritingChange, part, showToolCalls }: AIMessagePartViewProps) => JSX.Element | null
+type AIMessagePartViewProps = {…}
+    actions: ToolCallActions
+    message: AIMessage
+    onWritingChange?: ((isWriting: boolean) => void) | undefined
+    part: MessagePart
+    showToolCalls?: boolean | undefined
+type AIReplyActions = {…}
+    branch: BranchSwitch | undefined
+    onRate: ((rating: MessageRating | null) => void) | undefined
+    onRegenerate: (() => void) | undefined
+    rating: MessageRating | undefined
+const AIReplyActionsView: ({ actions, className, text }: AIReplyActionsViewProps) => JSX.Element | null
+type AIReplyActionsViewProps = {…}
+    actions: AIReplyActions | undefined
+    className?: string | undefined
+    isLatestReply: boolean
+    message: AIMessage
+    text: string
+const AIThinkingView: ({ className, since }: AIThinkingViewProps) => JSX.Element
+type AIThinkingViewProps = {…}
+    className?: string | undefined
+    since?: number | undefined
+const AIToolCallView: ({ className, part }: AIToolCallViewProps) => JSX.Element
+type AIToolCallViewProps = {…}
+    className?: string | undefined
+    part: AIToolCall
+const AITypingIndicatorView: ({ className, text }: AITypingIndicatorViewProps) => JSX.Element
+type AITypingIndicatorViewProps = {…}
+    className?: string | undefined
+    text: string
+type AIUIAction = {…}
+    format: AIUIFormat
+    label: string
+    messageId: string
+    name: string
+    payload: Record<string, unknown>
+const aiUIActionJSON: (action: AIUIAction) => AIUIActionJSON
+type AIUIActionJSON = {…}
+    format: AIUIFormat
+    message_id: string
+    name: string
+    payload: Record<string, unknown>
+    v: 1
+const aiUIActionProblem: (action: AIUIAction) => string | undefined
+class AIUICascade: typeof AIUICascade
+    new(): AIUICascade
+    static longestWait: 0.4
+    static step: 0.1
+    delay: (now?: number) => number
+    next: any
+type AIUIClientTool = {…}
+    description?: string
+    inputSchema?: Record<string, unknown>
+    name: string
+    readOnly?: boolean
+    run: (args: Record<string, unknown>) => unknown
+type AIUIClientToolDefinition = {…}
+    description?: string
+    inputSchema?: Record<string, unknown>
+    name: string
+    readOnly?: boolean
+const aiUIClientToolJSON: ({ description, inputSchema, name, readOnly, }: AIUIClientToolDefinition) => { inputSchema: Record<string, unknown>; name: string; description?: string; annotations: { readOnlyHint: boolean; }; }
+type AIUIComponent = {…}
+    Component: ComponentType<AIUIComponentProps<never>>
+    definition: AIUIComponentDefinition
+type AIUIComponentContext = {…}
+    emit: (event: string, label: string, payload?: Record<string, unknown>) => void
+    host: AIUIHost
+    isStreaming: boolean
+    messageId: string
+type AIUIComponentDefinition = {…}
+    description: string
+    events: Array<AIUIComponentEvent>
+    name: string
+    parameters: Array<AIUIParameter>
+const aiUIComponentDefinitionJSON: (definition: AIUIComponentDefinition) => { description: string; events: { parameters?: AIUIJSONSchema; description: string; name: string; }[]; name: string; parameters: AIUIJSONSchema; }
+type AIUIComponentEvent = {…}
+    description: string
+    name: string
+    parameters: Array<AIUIParameter>
+type AIUIComponentProps<Arguments> = {…}
+    args: Arguments
+    context: AIUIComponentContext
+const AIUIComponentView: ({ args, component, context, }: { args: Record<string, unknown>; component: AIUIComponent; context: AIUIComponentContext; }) => JSX.Element | null
+type AIUIDocument = {…}
+    content: string
+    format: AIUIFormat
+    isStreaming: boolean
+    version: string | undefined
+const aiUIDocumentOf: ({ content, format, isStreaming, version }: UIPart) => AIUIDocument
+const aiUIDocumentText: (document: AIUIDocument) => string
+type AIUIEngine = {…}
+    receive?: (document: AIUIDocument, messageId: string) => void
+    remove?: (messageId: string) => void
+    view: (document: AIUIDocument, messageId: string) => ReactNode | null
+const AIUIEntrance: ({ children, className, }: { children: ReactNode; className?: string | undefined; }) => JSX.Element
+const AIUIEntranceStage: ({ children, className, isStreaming, }: { children: ReactNode; isStreaming: boolean; className?: string | undefined; }) => JSX.Element
+type AIUIFormat = 'a2ui' | 'openui' | (string & {})
+const AIUIGenerated: ({ children, isStreaming, onError, }: { children: ReactNode; isStreaming: boolean; onError: (error: unknown) => void; }) => JSX.Element
+class AIUIHost: typeof AIUIHost
+    new({ open, ...options }: AIUIHostOptions): AIUIHost
+    canShow: (document: AIUIDocument) => boolean
+    capabilities: () => Promise<{ v: number; tools?: { inputSchema: Record<string, unknown>; name: string; description?: string; annotations: { readOnlyHint: boolean; }; }[]; components: { description: string; events: { parameters?: AIUIJSONSchema; description: string; name: string; }[]; name: string; parameters: AIUIJSONSchema; }[]; renderers: { format: AIUIFormat; }[]; }>
+    component: (name: string) => AIUIComponent | undefined
+    components: Array<AIUIComponent>
+    content: (document: AIUIDocument, messageId: string) => ReactNode | null
+    engineOf: any
+    engines: any
+    fail: (messageId: string, error: unknown) => void
+    failed: any
+    getVersion: () => number
+    hasFailed: (messageId: string) => boolean
+    lastSend: any
+    listeners: any
+    open: (link: string | { readonly href: string; }) => void
+    options: any
+    receive: (messages: readonly AIMessage[]) => void
+    received: any
+    refresh: () => void
+    refreshing: any
+    renderers: Array<AIUIRenderer>
+    reportRenderError: (error: unknown, messageId: string) => void
+    runTool: (name: string, args?: Record<string, unknown>, { userInitiated }?: { userInitiated?: boolean; }) => Promise<unknown>
+    send: (action: AIUIAction) => Promise<boolean>
+    setState: (messageId: string, state: unknown) => void
+    state: (messageId: string) => unknown
+    states: any
+    subscribe: (listener: () => void) => () => void
+    toolDefinitions: Array<AIUIClientToolDefinition>
+    toolNames: Array<string>
+    tools: any
+    version: any
+type AIUIHostOptions = {…}
+    components?: Array<AIUIComponent>
+    onError?: (error: unknown, action: AIUIAction) => void
+    onRenderError?: (error: unknown, messageId: string) => void
+    open?: (url: URL) => void
+    renderers: Array<AIUIRenderer>
+    send: (action: AIUIAction) => Promise<unknown> | unknown
+    tools?: Array<AIUIClientTool>
+type AIUIJSONSchema = {…}
+const aiUIMediaSource: (value: unknown, mediaURL?: AIUIMediaURL) => string | undefined
+type AIUIMediaURL = (url: URL) => URL | string | null | undefined
+type AIUIParameter = {…}
+    description?: string | undefined
+    isRequired: boolean
+    name: string
+    type: AIUIJSONSchema
+const AIUIParameterType: {…}
+    array: (items: AIUIJSONSchema) => AIUIJSONSchema
+    boolean: AIUIJSONSchema
+    date: AIUIJSONSchema
+    dateTime: AIUIJSONSchema
+    enumeration: (values: string[]) => AIUIJSONSchema
+    integer: AIUIJSONSchema
+    number: AIUIJSONSchema
+    object: (fields: AIUIParameter[]) => AIUIJSONSchema
+    string: AIUIJSONSchema
+    url: AIUIJSONSchema
+const aiUIPublicMediaURL: AIUIMediaURL
+type AIUIRenderer = {…}
+    capabilities?: (components: AIUIComponent[], tools: AIUIClientToolDefinition[]) => Record<string, unknown> | Promise<Record<string, unknown>>
+    createEngine: (host: AIUIHost) => AIUIEngine
+    format: AIUIFormat
+    supports?: (version: string | undefined) => boolean
+class AIUIRuntimeLoader: typeof AIUIRuntimeLoader
+    new<Runtime>(host: AIUIHost, importRuntime: () => Promise<Runtime>, onFailure: (error: unknown) => void): AIUIRuntimeLoader<Runtime>
+    failed: any
+    host: any
+    importRuntime: any
+    load: () => Promise<Runtime>
+    loading: any
+    onFailure: any
+    runtime?: Runtime
+    showsText: (document: AIUIDocument) => boolean
+const AIUIRuntimeView: <Runtime>({ loader, placeholder, render, }: AIUIRuntimeViewProps<Runtime>) => JSX.Element
+type AIUIRuntimeViewProps<Runtime> = {…}
+    loader: AIUIRuntimeLoader<Runtime>
+    placeholder: ReactNode
+    render: (runtime: Runtime) => ReactNode
+class AIUIToolError: typeof AIUIToolError
+    new(toolName: string, message: string, options?: { cause?: unknown; }): AIUIToolError
+    cause?: unknown
+    message: string
+    name: string
+    stack?: string
+    toolName: string
+const AIUIView: ({ document, host, messageId }: AIUIViewProps) => JSX.Element | null
+type AIUIViewProps = {…}
+    document: AIUIDocument
+    host: AIUIHost
+    messageId: string
+const AssistantMessageItem: ({ attachments, className, generatedUI, isGenerating, message, onConnectTool, onDecideTool, onDeclineAuthorization, onRetryAuthorization, onWritingChange, parts, showToolCalls, state, text, }: AssistantMessageItemProps) => JSX.Element
+type AssistantMessageItemProps = {…}
+    attachments: ReadonlyArray<MessageAttachment>
+    className?: string | undefined
+    generatedUI?: ReactNode
+    isGenerating: boolean
+    message: AIMessage
+    onConnectTool?: ((toolCallId: string) => void) | undefined
+    onDecideTool?: ((toolCallId: string, allowed: boolean) => void) | undefined
+    onDeclineAuthorization?: ((toolCallId: string) => void) | undefined
+    onRetryAuthorization?: ((call: AIToolCall) => void) | undefined
+    onWritingChange?: ((isWriting: boolean) => void) | undefined
+    parts: ReadonlyArray<MessagePart>
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState | undefined
+    text: string
+type AssistantMessageParams = {…}
+    attachments: ReadonlyArray<MessageAttachment>
+    generatedUI?: ReactNode
+    isGenerating: boolean
+    message: AIMessage
+    onConnectTool?: ((toolCallId: string) => void) | undefined
+    onDecideTool?: ((toolCallId: string, allowed: boolean) => void) | undefined
+    onDeclineAuthorization?: ((toolCallId: string) => void) | undefined
+    onRetryAuthorization?: ((call: AIToolCall) => void) | undefined
+    onWritingChange?: ((isWriting: boolean) => void) | undefined
+    parts: ReadonlyArray<MessagePart>
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState | undefined
+    text: string
+type AttachmentParams = {…}
+    attachment: MessageAttachment
+    role: MessageRole
+type BranchSwitch = {…}
+    count: number
+    index: number
+    onNext: (() => void) | undefined
+    onPrevious: (() => void) | undefined
+type ChatOption = {…}
+    description?: string | undefined
+    icon?: ReactNode
+    id: string
+    reasoningEffort?: string | undefined
+    shortTitle?: string | undefined
+    title: string
+const ChatOptionsList: ({ onSelect, options, selectedId }: ChatOptionsListProps) => JSX.Element
+type ChatOptionsListProps = {…}
+    onSelect: (option: ChatOption) => void
+    options: ReadonlyArray<ChatOption>
+    selectedId: string | undefined
+const completeConnectorSignIn: ({ channelName, close, search, }?: CompleteConnectorSignInOptions) => ConnectorSignInResult | null
+type CompleteConnectorSignInOptions = {…}
+    channelName?: string | undefined
+    close?: boolean | undefined
+    search?: string | undefined
+const ComponentFactoryProvider: ({ children, componentFactory, }: { children?: ReactNode; componentFactory: Partial<AgentSessionComponentFactory> | undefined; }) => JSX.Element
+type ComposerAttachment = {…}
+    file: File
+    id: string
+type ComposerEditing = {…}
+    onSave: (text: string) => void
+type ComposerInputParams = {…}
+    composer: MessageComposerState
+    disabled: boolean
+    isAnswering: boolean
+    onSend: () => void
+    onStop: () => void
+    placeholder: string
+    trailing: ReactNode
+type ComposerInputTrailingParams = {…}
+    composer: MessageComposerState
+    disabled: boolean
+type ComposerPickerParams = {…}
+    composer: MessageComposerState
+    enableAttachments: boolean
+    onPickPhotos: () => void
+type ConnectionFailedParams = {…}
+    failed: { readonly kind: 'failed'; readonly message: string; readonly cause: Error | undefined; readonly isOffline: boolean; }
+    onRetry: () => void
+const CONNECTOR_SIGN_IN_CHANNEL: 'stream-agents-connector-sign-in'
+class ConnectorSignInError: typeof ConnectorSignInError
+    new(reason: ConnectorSignInError['reason'], message?: string): ConnectorSignInError
+    cause?: unknown
+    message: string
+    name: string
+    reason: 'failed' | 'blocked' | 'unreachable' | 'unavailable'
+    stack?: string
+type ConnectorSignInResult = {…}
+    connectionId: string
+    status: ConnectorSignInStatus
+type ConnectorSignInStatus = 'failed' | 'connected' | 'denied' | 'account_mismatch'
+const decodeAIUIArguments: <Arguments = Record<string, unknown>>(args: Record<string, unknown>, parameters: AIUIParameter[]) => Arguments | undefined
+const DefaultAgentSessionComponentFactory: {…}
+    AssistantMessage: ComponentType<AssistantMessageParams>
+    Attachment: ComponentType<AttachmentParams>
+    ConnectingView: ComponentType
+    ConnectionFailedView: ComponentType<SessionErrorStateProps>
+    EmptyView: ComponentType
+    Footer: ComponentType<DefaultSessionFooterProps>
+    MessageComposer: ComponentType<MessageComposerProps>
+    MessageList: ComponentType<MessageListProps>
+    OfflineBanner: ComponentType<OfflineBannerProps>
+    OtherPart: ComponentType<OtherPartParams>
+    ReplyActions: ComponentType<ReplyActionsParams>
+    SuggestionsView: ComponentType<SuggestionsViewProps>
+    ToolAuthorization: ComponentType<ToolAuthorizationParams>
+    TopBar: ComponentType<{ readonly hasMessages: boolean; }>
+    UserMessage: ComponentType<UserMessageParams>
+const defaultAgentStrings: {…}
+    addAttachments: string
+    agentCantAnswer: string
+    agentCantHear: string
+    agentCantSpeak: string
+    agentFailed: string
+    allow: string
+    answerNotSent: string
+    cancel: string
+    cancelEditing: string
+    chart: (series: readonly string[]) => string
+    chartLoading: string
+    chatOptions: string
+    close: string
+    composerInput: string
+    composerPlaceholder: string
+    connect: string
+    connectedTo: (provider: string) => string
+    connecting: string
+    connectingAccount: string
+    connectionFailedTitle: string
+    copied: string
+    copy: string
+    dismiss: string
+    dontAllow: string
+    edit: string
+    editMessage: string
+    editing: string
+    emptyStateMessage: string
+    emptyStateTitle: string
+    file: string
+    hangUp: string
+    image: string
+    imageLink: (description: string) => string
+    loadingOlderMessages: string
+    muteMicrophone: string
+    nextVersion: string
+    notConnected: string
+    notNow: string
+    offlineBanner: string
+    offlineMessage: string
+    offlineTitle: string
+    photos: string
+    previousVersion: string
+    rateNegative: string
+    ratePositive: string
+    recognizerUnavailable: string
+    regenerate: string
+    removeAttachment: (name: string) => string
+    removeChatOption: (title: string) => string
+    replyActions: string
+    retry: string
+    retryVoiceCall: string
+    save: string
+    scrollToLatest: string
+    search: string
+    send: string
+    share: string
+    signInCouldntOpen: string
+    signInDidntComplete: string
+    signInExpired: string
+    sources: string
+    speechRecognitionDenied: string
+    startDictation: string
+    startVoiceCall: string
+    stopDictation: string
+    stopGenerating: string
+    suggestions: string
+    talk: string
+    thinkHarder: string
+    thinkHarderDescription: string
+    thinking: string
+    thinkingFor: (duration: string) => string
+    thought: string
+    thoughtFor: (duration: string) => string
+    thoughtProcess: string
+    toolCallAwaitingApproval: string
+    toolCallAwaitingAuthorization: string
+    toolCallCancelled: string
+    toolCallDeclined: string
+    toolCallFailed: string
+    tryAgain: string
+    unknownFileName: string
+    unmuteMicrophone: string
+    versionOf: (index: number, count: number) => string
+    voiceAgent: (state: string) => string
+    voiceConnecting: string
+    voiceListening: string
+    voiceReady: string
+    voiceSpeaking: string
+    voiceThinking: string
+    voiceWorkingOn: (skills: readonly string[]) => string
+const DefaultMessageComposerFactory: {…}
+    ComposerInputTrailingView: ComponentType<ComposerInputTrailingParams>
+    ComposerInputView: ComponentType<ComposerInputParams>
+    ComposerPickerView: ComponentType<ComposerPickerParams>
+    LeadingComposerView: ComponentType<LeadingComposerParams>
+    TrailingComposerView: ComponentType<TrailingComposerParams>
+const DefaultSessionConnectingState: () => JSX.Element
+const DefaultSessionEmptyState: () => JSX.Element
+const DefaultSessionFooter: ({ showToolCalls, state }: DefaultSessionFooterProps) => JSX.Element | null
+type DefaultSessionFooterProps = {…}
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState
+const defineAIUIComponent: <Arguments>(definition: AIUIComponentDefinition, Component: ComponentType<AIUIComponentProps<Arguments>>) => AIUIComponent
+const IconAIDevice: ({ className, ...props }: IconProps) => JSX.Element
+const IconAIHandRaised: ({ className, ...props }: IconProps) => JSX.Element
+const IconAIKey: ({ className, ...props }: IconProps) => JSX.Element
+const IconAIReasoning: ({ className, ...props }: IconProps) => JSX.Element
+const IconAIShare: ({ className, ...props }: IconProps) => JSX.Element
+const IconAIThumbsDown: ({ className, ...props }: IconProps) => JSX.Element
+const IconAIThumbsDownFill: ({ className, ...props }: IconProps) => JSX.Element
+const IconAIThumbsUp: ({ className, ...props }: IconProps) => JSX.Element
+const IconAIThumbsUpFill: ({ className, ...props }: IconProps) => JSX.Element
+const IconArrowDown: ({ className, ...props }: IconProps) => JSX.Element
+const IconCamera: ({ className, ...props }: IconProps) => JSX.Element
+const IconCheckmark: ({ className, ...props }: IconProps) => JSX.Element
+const IconChevronLeft: ({ className, ...props }: IconProps) => JSX.Element
+const IconChevronRight: ({ className, ...props }: IconProps) => JSX.Element
+const IconCopy: ({ className, ...props }: IconProps) => JSX.Element
+const IconEdit: ({ className, ...props }: IconProps) => JSX.Element
+const IconExclamationCircleFill: ({ className, ...props }: IconProps) => JSX.Element
+const IconFile: ({ className, ...props }: IconProps) => JSX.Element
+const IconImage: ({ className, ...props }: IconProps) => JSX.Element
+const IconInfo: ({ className, ...props }: IconProps) => JSX.Element
+const IconLoading: ({ className, ...props }: IconProps) => JSX.Element
+const IconMicrophoneSolid: ({ className, ...props }: IconProps) => JSX.Element
+const IconMinusCircle: ({ className, ...props }: IconProps) => JSX.Element
+const IconMute: ({ className, ...props }: IconProps) => JSX.Element
+const IconPlus: ({ className, ...props }: IconProps) => JSX.Element
+type IconProps = SVGProps<SVGSVGElement>
+    accentHeight?: string | number | undefined
+    accumulate?: 'none' | 'sum' | undefined
+    additive?: 'sum' | 'replace' | undefined
+    alignmentBaseline?: 'auto' | 'baseline' | 'before-edge' | 'text-before-edge' | 'middle' | 'central' | 'after-edge' | 'text-after-edge' | 'ideographic' | 'alphabetic' | 'hanging' | 'mathematical' | 'inherit' | undefined
+    allowReorder?: 'no' | 'yes' | undefined
+    alphabetic?: string | number | undefined
+    amplitude?: string | number | undefined
+    arabicForm?: 'initial' | 'medial' | 'terminal' | 'isolated' | undefined
+    aria-activedescendant?: string | undefined
+    aria-atomic?: (boolean | 'true' | 'false') | undefined
+    aria-autocomplete?: 'list' | 'none' | 'inline' | 'both' | undefined
+    aria-braillelabel?: string | undefined
+    aria-brailleroledescription?: string | undefined
+    aria-busy?: (boolean | 'true' | 'false') | undefined
+    aria-checked?: boolean | 'true' | 'false' | 'mixed' | undefined
+    aria-colcount?: number | undefined
+    aria-colindex?: number | undefined
+    aria-colindextext?: string | undefined
+    aria-colspan?: number | undefined
+    aria-controls?: string | undefined
+    aria-current?: boolean | 'time' | 'true' | 'false' | 'page' | 'step' | 'location' | 'date' | undefined
+    aria-describedby?: string | undefined
+    aria-description?: string | undefined
+    aria-details?: string | undefined
+    aria-disabled?: (boolean | 'true' | 'false') | undefined
+    aria-dropeffect?: 'copy' | 'link' | 'none' | 'execute' | 'move' | 'popup' | undefined
+    aria-errormessage?: string | undefined
+    aria-expanded?: (boolean | 'true' | 'false') | undefined
+    aria-flowto?: string | undefined
+    aria-grabbed?: (boolean | 'true' | 'false') | undefined
+    aria-haspopup?: boolean | 'dialog' | 'menu' | 'grid' | 'listbox' | 'tree' | 'true' | 'false' | undefined
+    aria-hidden?: (boolean | 'true' | 'false') | undefined
+    aria-invalid?: boolean | 'true' | 'false' | 'grammar' | 'spelling' | undefined
+    aria-keyshortcuts?: string | undefined
+    aria-label?: string | undefined
+    aria-labelledby?: string | undefined
+    aria-level?: number | undefined
+    aria-live?: 'off' | 'assertive' | 'polite' | undefined
+    aria-modal?: (boolean | 'true' | 'false') | undefined
+    aria-multiline?: (boolean | 'true' | 'false') | undefined
+    aria-multiselectable?: (boolean | 'true' | 'false') | undefined
+    aria-orientation?: 'horizontal' | 'vertical' | undefined
+    aria-owns?: string | undefined
+    aria-placeholder?: string | undefined
+    aria-posinset?: number | undefined
+    aria-pressed?: boolean | 'true' | 'false' | 'mixed' | undefined
+    aria-readonly?: (boolean | 'true' | 'false') | undefined
+    aria-relevant?: 'text' | 'additions' | 'additions removals' | 'additions text' | 'all' | 'removals' | 'removals additions' | 'removals text' | 'text additions' | 'text removals' | undefined
+    aria-required?: (boolean | 'true' | 'false') | undefined
+    aria-roledescription?: string | undefined
+    aria-rowcount?: number | undefined
+    aria-rowindex?: number | undefined
+    aria-rowindextext?: string | undefined
+    aria-rowspan?: number | undefined
+    aria-selected?: (boolean | 'true' | 'false') | undefined
+    aria-setsize?: number | undefined
+    aria-sort?: 'none' | 'ascending' | 'descending' | 'other' | undefined
+    aria-valuemax?: number | undefined
+    aria-valuemin?: number | undefined
+    aria-valuenow?: number | undefined
+    aria-valuetext?: string | undefined
+    ascent?: string | number | undefined
+    attributeName?: string | undefined
+    attributeType?: string | undefined
+    autoReverse?: (boolean | 'true' | 'false') | undefined
+    azimuth?: string | number | undefined
+    baseFrequency?: string | number | undefined
+    baseProfile?: string | number | undefined
+    baselineShift?: string | number | undefined
+    bbox?: string | number | undefined
+    begin?: string | number | undefined
+    bias?: string | number | undefined
+    by?: string | number | undefined
+    calcMode?: string | number | undefined
+    capHeight?: string | number | undefined
+    children?: ReactNode
+    className?: string | undefined
+    clip?: string | number | undefined
+    clipPath?: string | undefined
+    clipPathUnits?: string | number | undefined
+    clipRule?: string | number | undefined
+    color?: string | undefined
+    colorInterpolation?: string | number | undefined
+    colorInterpolationFilters?: 'auto' | 'inherit' | 'sRGB' | 'linearRGB' | undefined
+    colorProfile?: string | number | undefined
+    colorRendering?: string | number | undefined
+    contentScriptType?: string | number | undefined
+    contentStyleType?: string | number | undefined
+    crossOrigin?: '' | 'anonymous' | 'use-credentials' | undefined
+    cursor?: string | number | undefined
+    cx?: string | number | undefined
+    cy?: string | number | undefined
+    d?: string | undefined
+    dangerouslySetInnerHTML?: { __html: string | TrustedHTML; } | undefined
+    decelerate?: string | number | undefined
+    descent?: string | number | undefined
+    diffuseConstant?: string | number | undefined
+    direction?: string | number | undefined
+    display?: string | number | undefined
+    divisor?: string | number | undefined
+    dominantBaseline?: 'auto' | 'text-before-edge' | 'middle' | 'central' | 'text-after-edge' | 'ideographic' | 'alphabetic' | 'hanging' | 'mathematical' | 'inherit' | 'use-script' | 'no-change' | 'reset-size' | undefined
+    dur?: string | number | undefined
+    dx?: string | number | undefined
+    dy?: string | number | undefined
+    edgeMode?: string | number | undefined
+    elevation?: string | number | undefined
+    enableBackground?: string | number | undefined
+    end?: string | number | undefined
+    exponent?: string | number | undefined
+    externalResourcesRequired?: (boolean | 'true' | 'false') | undefined
+    fill?: string | undefined
+    fillOpacity?: string | number | undefined
+    fillRule?: 'inherit' | 'nonzero' | 'evenodd' | undefined
+    filter?: string | undefined
+    filterRes?: string | number | undefined
+    filterUnits?: string | number | undefined
+    floodColor?: string | number | undefined
+    floodOpacity?: string | number | undefined
+    focusable?: 'auto' | (boolean | 'true' | 'false') | undefined
+    fontFamily?: string | undefined
+    fontSize?: string | number | undefined
+    fontSizeAdjust?: string | number | undefined
+    fontStretch?: string | number | undefined
+    fontStyle?: string | number | undefined
+    fontVariant?: string | number | undefined
+    fontWeight?: string | number | undefined
+    format?: string | number | undefined
+    fr?: string | number | undefined
+    from?: string | number | undefined
+    fx?: string | number | undefined
+    fy?: string | number | undefined
+    g1?: string | number | undefined
+    g2?: string | number | undefined
+    glyphName?: string | number | undefined
+    glyphOrientationHorizontal?: string | number | undefined
+    glyphOrientationVertical?: string | number | undefined
+    glyphRef?: string | number | undefined
+    gradientTransform?: string | undefined
+    gradientUnits?: string | undefined
+    hanging?: string | number | undefined
+    height?: string | number | undefined
+    horizAdvX?: string | number | undefined
+    horizOriginX?: string | number | undefined
+    href?: string | undefined
+    id?: string | undefined
+    ideographic?: string | number | undefined
+    imageRendering?: string | number | undefined
+    in2?: string | number | undefined
+    in?: string | undefined
+    intercept?: string | number | undefined
+    k1?: string | number | undefined
+    k2?: string | number | undefined
+    k3?: string | number | undefined
+    k4?: string | number | undefined
+    k?: string | number | undefined
+    kernelMatrix?: string | number | undefined
+    kernelUnitLength?: string | number | undefined
+    kerning?: string | number | undefined
+    key?: Key | null | undefined
+    keyPoints?: string | number | undefined
+    keySplines?: string | number | undefined
+    keyTimes?: string | number | undefined
+    lang?: string | undefined
+    lengthAdjust?: string | number | undefined
+    letterSpacing?: string | number | undefined
+    lightingColor?: string | number | undefined
+    limitingConeAngle?: string | number | undefined
+    local?: string | number | undefined
+    markerEnd?: string | undefined
+    markerHeight?: string | number | undefined
+    markerMid?: string | undefined
+    markerStart?: string | undefined
+    markerUnits?: string | number | undefined
+    markerWidth?: string | number | undefined
+    mask?: string | undefined
+    maskContentUnits?: string | number | undefined
+    maskUnits?: string | number | undefined
+    mathematical?: string | number | undefined
+    max?: string | number | undefined
+    media?: string | undefined
+    method?: string | undefined
+    min?: string | number | undefined
+    mode?: string | number | undefined
+    name?: string | undefined
+    nonce?: string | undefined
+    numOctaves?: string | number | undefined
+    offset?: string | number | undefined
+    onAbort?: ReactEventHandler<SVGSVGElement> | undefined
+    onAbortCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onAnimationEnd?: AnimationEventHandler<SVGSVGElement> | undefined
+    onAnimationEndCapture?: AnimationEventHandler<SVGSVGElement> | undefined
+    onAnimationIteration?: AnimationEventHandler<SVGSVGElement> | undefined
+    onAnimationIterationCapture?: AnimationEventHandler<SVGSVGElement> | undefined
+    onAnimationStart?: AnimationEventHandler<SVGSVGElement> | undefined
+    onAnimationStartCapture?: AnimationEventHandler<SVGSVGElement> | undefined
+    onAuxClick?: MouseEventHandler<SVGSVGElement> | undefined
+    onAuxClickCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onBeforeInput?: InputEventHandler<SVGSVGElement> | undefined
+    onBeforeInputCapture?: InputEventHandler<SVGSVGElement> | undefined
+    onBeforeToggle?: ToggleEventHandler<SVGSVGElement> | undefined
+    onBlur?: FocusEventHandler<SVGSVGElement> | undefined
+    onBlurCapture?: FocusEventHandler<SVGSVGElement> | undefined
+    onCanPlay?: ReactEventHandler<SVGSVGElement> | undefined
+    onCanPlayCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onCanPlayThrough?: ReactEventHandler<SVGSVGElement> | undefined
+    onCanPlayThroughCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onChange?: ChangeEventHandler<SVGSVGElement, Element> | undefined
+    onChangeCapture?: ChangeEventHandler<SVGSVGElement, Element> | undefined
+    onClick?: MouseEventHandler<SVGSVGElement> | undefined
+    onClickCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onCompositionEnd?: CompositionEventHandler<SVGSVGElement> | undefined
+    onCompositionEndCapture?: CompositionEventHandler<SVGSVGElement> | undefined
+    onCompositionStart?: CompositionEventHandler<SVGSVGElement> | undefined
+    onCompositionStartCapture?: CompositionEventHandler<SVGSVGElement> | undefined
+    onCompositionUpdate?: CompositionEventHandler<SVGSVGElement> | undefined
+    onCompositionUpdateCapture?: CompositionEventHandler<SVGSVGElement> | undefined
+    onContextMenu?: MouseEventHandler<SVGSVGElement> | undefined
+    onContextMenuCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onCopy?: ClipboardEventHandler<SVGSVGElement> | undefined
+    onCopyCapture?: ClipboardEventHandler<SVGSVGElement> | undefined
+    onCut?: ClipboardEventHandler<SVGSVGElement> | undefined
+    onCutCapture?: ClipboardEventHandler<SVGSVGElement> | undefined
+    onDoubleClick?: MouseEventHandler<SVGSVGElement> | undefined
+    onDoubleClickCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onDrag?: DragEventHandler<SVGSVGElement> | undefined
+    onDragCapture?: DragEventHandler<SVGSVGElement> | undefined
+    onDragEnd?: DragEventHandler<SVGSVGElement> | undefined
+    onDragEndCapture?: DragEventHandler<SVGSVGElement> | undefined
+    onDragEnter?: DragEventHandler<SVGSVGElement> | undefined
+    onDragEnterCapture?: DragEventHandler<SVGSVGElement> | undefined
+    onDragExit?: DragEventHandler<SVGSVGElement> | undefined
+    onDragExitCapture?: DragEventHandler<SVGSVGElement> | undefined
+    onDragLeave?: DragEventHandler<SVGSVGElement> | undefined
+    onDragLeaveCapture?: DragEventHandler<SVGSVGElement> | undefined
+    onDragOver?: DragEventHandler<SVGSVGElement> | undefined
+    onDragOverCapture?: DragEventHandler<SVGSVGElement> | undefined
+    onDragStart?: DragEventHandler<SVGSVGElement> | undefined
+    onDragStartCapture?: DragEventHandler<SVGSVGElement> | undefined
+    onDrop?: DragEventHandler<SVGSVGElement> | undefined
+    onDropCapture?: DragEventHandler<SVGSVGElement> | undefined
+    onDurationChange?: ReactEventHandler<SVGSVGElement> | undefined
+    onDurationChangeCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onEmptied?: ReactEventHandler<SVGSVGElement> | undefined
+    onEmptiedCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onEncrypted?: ReactEventHandler<SVGSVGElement> | undefined
+    onEncryptedCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onEnded?: ReactEventHandler<SVGSVGElement> | undefined
+    onEndedCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onError?: ReactEventHandler<SVGSVGElement> | undefined
+    onErrorCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onFocus?: FocusEventHandler<SVGSVGElement> | undefined
+    onFocusCapture?: FocusEventHandler<SVGSVGElement> | undefined
+    onGotPointerCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onGotPointerCaptureCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onInput?: InputEventHandler<SVGSVGElement> | undefined
+    onInputCapture?: InputEventHandler<SVGSVGElement> | undefined
+    onInvalid?: ReactEventHandler<SVGSVGElement> | undefined
+    onInvalidCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onKeyDown?: KeyboardEventHandler<SVGSVGElement> | undefined
+    onKeyDownCapture?: KeyboardEventHandler<SVGSVGElement> | undefined
+    onKeyPress?: KeyboardEventHandler<SVGSVGElement> | undefined
+    onKeyPressCapture?: KeyboardEventHandler<SVGSVGElement> | undefined
+    onKeyUp?: KeyboardEventHandler<SVGSVGElement> | undefined
+    onKeyUpCapture?: KeyboardEventHandler<SVGSVGElement> | undefined
+    onLoad?: ReactEventHandler<SVGSVGElement> | undefined
+    onLoadCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onLoadStart?: ReactEventHandler<SVGSVGElement> | undefined
+    onLoadStartCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onLoadedData?: ReactEventHandler<SVGSVGElement> | undefined
+    onLoadedDataCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onLoadedMetadata?: ReactEventHandler<SVGSVGElement> | undefined
+    onLoadedMetadataCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onLostPointerCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onLostPointerCaptureCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onMouseDown?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseDownCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseEnter?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseLeave?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseMove?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseMoveCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseOut?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseOutCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseOver?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseOverCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseUp?: MouseEventHandler<SVGSVGElement> | undefined
+    onMouseUpCapture?: MouseEventHandler<SVGSVGElement> | undefined
+    onPaste?: ClipboardEventHandler<SVGSVGElement> | undefined
+    onPasteCapture?: ClipboardEventHandler<SVGSVGElement> | undefined
+    onPause?: ReactEventHandler<SVGSVGElement> | undefined
+    onPauseCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onPlay?: ReactEventHandler<SVGSVGElement> | undefined
+    onPlayCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onPlaying?: ReactEventHandler<SVGSVGElement> | undefined
+    onPlayingCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onPointerCancel?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerCancelCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerDown?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerDownCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerEnter?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerLeave?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerMove?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerMoveCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerOut?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerOutCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerOver?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerOverCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerUp?: PointerEventHandler<SVGSVGElement> | undefined
+    onPointerUpCapture?: PointerEventHandler<SVGSVGElement> | undefined
+    onProgress?: ReactEventHandler<SVGSVGElement> | undefined
+    onProgressCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onRateChange?: ReactEventHandler<SVGSVGElement> | undefined
+    onRateChangeCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onReset?: ReactEventHandler<SVGSVGElement> | undefined
+    onResetCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onScroll?: UIEventHandler<SVGSVGElement> | undefined
+    onScrollCapture?: UIEventHandler<SVGSVGElement> | undefined
+    onScrollEnd?: UIEventHandler<SVGSVGElement> | undefined
+    onScrollEndCapture?: UIEventHandler<SVGSVGElement> | undefined
+    onSeeked?: ReactEventHandler<SVGSVGElement> | undefined
+    onSeekedCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onSeeking?: ReactEventHandler<SVGSVGElement> | undefined
+    onSeekingCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onSelect?: ReactEventHandler<SVGSVGElement> | undefined
+    onSelectCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onStalled?: ReactEventHandler<SVGSVGElement> | undefined
+    onStalledCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onSubmit?: SubmitEventHandler<SVGSVGElement> | undefined
+    onSubmitCapture?: SubmitEventHandler<SVGSVGElement> | undefined
+    onSuspend?: ReactEventHandler<SVGSVGElement> | undefined
+    onSuspendCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onTimeUpdate?: ReactEventHandler<SVGSVGElement> | undefined
+    onTimeUpdateCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onToggle?: ToggleEventHandler<SVGSVGElement> | undefined
+    onTouchCancel?: TouchEventHandler<SVGSVGElement> | undefined
+    onTouchCancelCapture?: TouchEventHandler<SVGSVGElement> | undefined
+    onTouchEnd?: TouchEventHandler<SVGSVGElement> | undefined
+    onTouchEndCapture?: TouchEventHandler<SVGSVGElement> | undefined
+    onTouchMove?: TouchEventHandler<SVGSVGElement> | undefined
+    onTouchMoveCapture?: TouchEventHandler<SVGSVGElement> | undefined
+    onTouchStart?: TouchEventHandler<SVGSVGElement> | undefined
+    onTouchStartCapture?: TouchEventHandler<SVGSVGElement> | undefined
+    onTransitionCancel?: TransitionEventHandler<SVGSVGElement> | undefined
+    onTransitionCancelCapture?: TransitionEventHandler<SVGSVGElement> | undefined
+    onTransitionEnd?: TransitionEventHandler<SVGSVGElement> | undefined
+    onTransitionEndCapture?: TransitionEventHandler<SVGSVGElement> | undefined
+    onTransitionRun?: TransitionEventHandler<SVGSVGElement> | undefined
+    onTransitionRunCapture?: TransitionEventHandler<SVGSVGElement> | undefined
+    onTransitionStart?: TransitionEventHandler<SVGSVGElement> | undefined
+    onTransitionStartCapture?: TransitionEventHandler<SVGSVGElement> | undefined
+    onVolumeChange?: ReactEventHandler<SVGSVGElement> | undefined
+    onVolumeChangeCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onWaiting?: ReactEventHandler<SVGSVGElement> | undefined
+    onWaitingCapture?: ReactEventHandler<SVGSVGElement> | undefined
+    onWheel?: WheelEventHandler<SVGSVGElement> | undefined
+    onWheelCapture?: WheelEventHandler<SVGSVGElement> | undefined
+    opacity?: string | number | undefined
+    operator?: string | number | undefined
+    order?: string | number | undefined
+    orient?: string | number | undefined
+    orientation?: string | number | undefined
+    origin?: string | number | undefined
+    overflow?: string | number | undefined
+    overlinePosition?: string | number | undefined
+    overlineThickness?: string | number | undefined
+    paintOrder?: string | number | undefined
+    panose1?: string | number | undefined
+    part?: string | undefined
+    path?: string | undefined
+    pathLength?: string | number | undefined
+    patternContentUnits?: string | undefined
+    patternTransform?: string | number | undefined
+    patternUnits?: string | undefined
+    pointerEvents?: string | number | undefined
+    points?: string | undefined
+    pointsAtX?: string | number | undefined
+    pointsAtY?: string | number | undefined
+    pointsAtZ?: string | number | undefined
+    preserveAlpha?: (boolean | 'true' | 'false') | undefined
+    preserveAspectRatio?: string | undefined
+    primitiveUnits?: string | number | undefined
+    r?: string | number | undefined
+    radius?: string | number | undefined
+    ref?: Ref<SVGSVGElement> | undefined
+    refX?: string | number | undefined
+    refY?: string | number | undefined
+    renderingIntent?: string | number | undefined
+    repeatCount?: string | number | undefined
+    repeatDur?: string | number | undefined
+    requiredExtensions?: string | number | undefined
+    requiredFeatures?: string | number | undefined
+    restart?: string | number | undefined
+    result?: string | undefined
+    role?: AriaRole | undefined
+    rotate?: string | number | undefined
+    rx?: string | number | undefined
+    ry?: string | number | undefined
+    scale?: string | number | undefined
+    seed?: string | number | undefined
+    shapeRendering?: string | number | undefined
+    slope?: string | number | undefined
+    slot?: string | undefined
+    spacing?: string | number | undefined
+    specularConstant?: string | number | undefined
+    specularExponent?: string | number | undefined
+    speed?: string | number | undefined
+    spreadMethod?: string | undefined
+    startOffset?: string | number | undefined
+    stdDeviation?: string | number | undefined
+    stemh?: string | number | undefined
+    stemv?: string | number | undefined
+    stitchTiles?: string | number | undefined
+    stopColor?: string | undefined
+    stopOpacity?: string | number | undefined
+    strikethroughPosition?: string | number | undefined
+    strikethroughThickness?: string | number | undefined
+    string?: string | number | undefined
+    stroke?: string | undefined
+    strokeDasharray?: string | number | undefined
+    strokeDashoffset?: string | number | undefined
+    strokeLinecap?: 'inherit' | 'butt' | 'round' | 'square' | undefined
+    strokeLinejoin?: 'inherit' | 'round' | 'miter' | 'bevel' | undefined
+    strokeMiterlimit?: string | number | undefined
+    strokeOpacity?: string | number | undefined
+    strokeWidth?: string | number | undefined
+    style?: CSSProperties | undefined
+    suppressHydrationWarning?: boolean | undefined
+    surfaceScale?: string | number | undefined
+    systemLanguage?: string | number | undefined
+    tabIndex?: number | undefined
+    tableValues?: string | number | undefined
+    target?: string | undefined
+    targetX?: string | number | undefined
+    targetY?: string | number | undefined
+    textAnchor?: 'middle' | 'inherit' | 'start' | 'end' | undefined
+    textDecoration?: string | number | undefined
+    textLength?: string | number | undefined
+    textRendering?: string | number | undefined
+    to?: string | number | undefined
+    transform?: string | undefined
+    type?: string | undefined
+    u1?: string | number | undefined
+    u2?: string | number | undefined
+    underlinePosition?: string | number | undefined
+    underlineThickness?: string | number | undefined
+    unicode?: string | number | undefined
+    unicodeBidi?: string | number | undefined
+    unicodeRange?: string | number | undefined
+    unitsPerEm?: string | number | undefined
+    vAlphabetic?: string | number | undefined
+    vHanging?: string | number | undefined
+    vIdeographic?: string | number | undefined
+    vMathematical?: string | number | undefined
+    values?: string | undefined
+    vectorEffect?: string | number | undefined
+    version?: string | undefined
+    vertAdvY?: string | number | undefined
+    vertOriginX?: string | number | undefined
+    vertOriginY?: string | number | undefined
+    viewBox?: string | undefined
+    viewTarget?: string | number | undefined
+    visibility?: string | number | undefined
+    width?: string | number | undefined
+    widths?: string | number | undefined
+    wordSpacing?: string | number | undefined
+    writingMode?: string | number | undefined
+    x1?: string | number | undefined
+    x2?: string | number | undefined
+    x?: string | number | undefined
+    xChannelSelector?: string | undefined
+    xHeight?: string | number | undefined
+    xlinkActuate?: string | undefined
+    xlinkArcrole?: string | undefined
+    xlinkHref?: string | undefined
+    xlinkRole?: string | undefined
+    xlinkShow?: string | undefined
+    xlinkTitle?: string | undefined
+    xlinkType?: string | undefined
+    xmlBase?: string | undefined
+    xmlLang?: string | undefined
+    xmlSpace?: string | undefined
+    xmlns?: string | undefined
+    xmlnsXlink?: string | undefined
+    y1?: string | number | undefined
+    y2?: string | number | undefined
+    y?: string | number | undefined
+    yChannelSelector?: string | undefined
+    z?: string | number | undefined
+    zoomAndPan?: string | undefined
+const IconRefresh: ({ className, ...props }: IconProps) => JSX.Element
+const IconSend: ({ className, ...props }: IconProps) => JSX.Element
+const IconStopFill: ({ className, ...props }: IconProps) => JSX.Element
+const IconXmark: ({ className, ...props }: IconProps) => JSX.Element
+const IconXmarkSmall: ({ className, ...props }: IconProps) => JSX.Element
+function isAnswering: (status: ThinkingStatus) => boolean
+const isPersonActing: () => boolean
+const isPublicWebURL: (url: URL) => boolean
+const isWebOrEmailLink: (url: URL) => boolean
+type LeadingComposerParams = {…}
+    disabled: boolean
+    expanded: boolean
+    onTap: () => void
+    opensMenu: boolean
+const MessageComposer: ({ chatOptions, className, composerFactory, composerState, disabled, enableAttachments, enableVoiceDictation, placeholder, state, }: MessageComposerProps) => JSX.Element
+type MessageComposerFactory = {…}
+    ComposerInputTrailingView: ComponentType<ComposerInputTrailingParams>
+    ComposerInputView: ComponentType<ComposerInputParams>
+    ComposerPickerView: ComponentType<ComposerPickerParams>
+    LeadingComposerView: ComponentType<LeadingComposerParams>
+    TrailingComposerView: ComponentType<TrailingComposerParams>
+const MessageComposerInputView: ({ composer, disabled, isAnswering: answering, onSend, onStop, placeholder, trailing, }: ComposerInputParams) => JSX.Element
+const MessageComposerPickerView: ({ composer, enableAttachments, onPickPhotos }: ComposerPickerParams) => JSX.Element | null
+type MessageComposerProps = {…}
+    chatOptions?: ReadonlyArray<ChatOption> | undefined
+    className?: string | undefined
+    composerFactory?: Partial<MessageComposerFactory> | undefined
+    composerState?: MessageComposerState | undefined
+    disabled?: boolean | undefined
+    enableAttachments?: boolean | undefined
+    enableVoiceDictation?: boolean | undefined
+    placeholder?: string | undefined
+    state: AgentSessionState
+class MessageComposerState: typeof MessageComposerState
+    new(initial?: Partial<Pick<MessageComposerStateValue<ComposerAttachment>, 'chatOptions' | 'text' | 'selectedChatOption'>> | undefined): MessageComposerState
+    addAttachments: (attachments: Iterable<Omit<ComposerAttachment, 'id'>>) => void
+    addFiles: (files: Iterable<File>) => void
+    cancelEditing: () => void
+    clearAfterSending: () => void
+    clearSent: (sent: Pick<MessageComposerStateValue<ComposerAttachment>, 'text' | 'attachments'>) => void
+    getSnapshot: () => MessageComposerStateValue<ComposerAttachment>
+    listeners: any
+    removeAttachment: (id: string) => void
+    selectChatOption: (option: ChatOption | undefined) => void
+    setChatOptions: (chatOptions: readonly ChatOption[]) => void
+    setPickerShown: (pickerShown: boolean) => void
+    setText: (text: string) => void
+    startEditing: (text: string, onSave: (text: string) => void) => void
+    subscribe: (listener: () => void) => (() => void)
+    update: any
+    value: any
+type MessageComposerStateValue = {…}
+    attachments: ReadonlyArray<ComposerAttachment>
+    chatOptions: ReadonlyArray<ChatOption>
+    editing: ComposerEditing | undefined
+    pickerShown: boolean
+    selectedChatOption: ChatOption | undefined
+    text: string
+const MessageList: (props: MessageListProps) => JSX.Element
+type MessageListAction = 'regenerate' | 'edit' | 'rate'
+type MessageListActions = ReadonlyArray<MessageListAction>
+type MessageListProps = {…}
+    actions?: MessageListActions | undefined
+    bottomInset?: number | undefined
+    className?: string | undefined
+    componentFactory?: Partial<AgentSessionComponentFactory> | undefined
+    showToolCalls?: boolean | undefined
+    state: AgentSessionState
+    ui?: AIUIHost | undefined
+const OfflineBanner: ({ onRetry }: OfflineBannerProps) => JSX.Element
+type OfflineBannerProps = {…}
+    onRetry: () => void
+const optionalAIUIParameter: (name: string, type: AIUIJSONSchema, description?: string) => AIUIParameter
+type OtherPartParams = {…}
+    message: AIMessage
+    part: OtherPart
+const parseAIUIComponentDefinition: (json: unknown) => AIUIComponentDefinition | undefined
+const popupSignIn: ({ channelName, closedPollIntervalMs, popupFeatures, popupName, readyTimeoutMs, timeoutMs, }?: PopupSignInOptions) => ((url: string) => Promise<boolean>)
+type PopupSignInOptions = {…}
+    channelName?: string | undefined
+    closedPollIntervalMs?: number | undefined
+    popupFeatures?: string | undefined
+    popupName?: string | undefined
+    readyTimeoutMs?: number | undefined
+    timeoutMs?: number | undefined
+const readConnectorSignInResult: (returned: string) => ConnectorSignInResult | null
+type ReplyActionsParams = {…}
+    actions: AIReplyActions | undefined
+    isLatestReply: boolean
+    message: AIMessage
+    text: string
+const requiredAIUIParameter: (name: string, type: AIUIJSONSchema, description?: string) => AIUIParameter
+const safeAttachmentUrl: (url: string | undefined) => string | undefined
+const SelectedAttachmentsRow: ({ attachments, className, onRemove }: SelectedAttachmentsRowProps) => JSX.Element | null
+type SelectedAttachmentsRowProps = {…}
+    attachments: ReadonlyArray<ComposerAttachment>
+    className?: string | undefined
+    onRemove: (id: string) => void
+const SelectedChatOptionChip: ({ className, onRemove, option }: SelectedChatOptionChipProps) => JSX.Element
+type SelectedChatOptionChipProps = {…}
+    className?: string | undefined
+    onRemove: () => void
+    option: ChatOption
+const SessionErrorState: ({ failed, onRetry }: SessionErrorStateProps) => JSX.Element
+type SessionErrorStateProps = {…}
+    failed: { readonly kind: 'failed'; readonly message: string; readonly cause: Error | undefined; readonly isOffline: boolean; }
+    onRetry: () => void
+type SessionFailure = {…}
+    cause: Error | undefined
+    isOffline: boolean
+    kind: 'failed'
+    message: string
+const SourcesRow: ({ className, sources }: SourcesRowProps) => JSX.Element | null
+type SourcesRowProps = {…}
+    className?: string | undefined
+    sources: ReadonlyArray<SourcePart>
+const SpeechToTextButton: ({ className, disabled, lang, onError, onStart, onTranscript }: SpeechToTextButtonProps) => JSX.Element | null
+type SpeechToTextButtonProps = {…}
+    className?: string | undefined
+    disabled?: boolean | undefined
+    lang?: string | undefined
+    onError?: ((error: SpeechToTextError) => void) | undefined
+    onStart?: (() => void) | undefined
+    onTranscript: (text: string) => void
+type SpeechToTextError = string
+const StreamingMessageView: ({ className, codeBlocks, imageUrl, onWritingChange, text }: StreamingMessageViewProps) => JSX.Element
+type StreamingMessageViewProps = {…}
+    className?: string | undefined
+    codeBlocks?: Readonly<Record<string, ComponentType<AIMarkdownCodeBlockProps>>> | undefined
+    imageUrl?: AIUIMediaURL | undefined
+    onWritingChange?: ((isWriting: boolean) => void) | undefined
+    text: string
+const StreamingReasoningView: ({ className, footnote, maxExpandedHeight, ...props }: StreamingReasoningViewProps) => JSX.Element
+type StreamingReasoningViewProps = Omit<ReasoningStateProps, 'stepKey'> & { readonly maxExpandedHeight?: number | undefined; readonly footnote?: ReactNode | undefined; readonly className?: string | undefined; }
+const SuggestionsView: ({ className, onSuggestionTap, suggestions }: SuggestionsViewProps) => JSX.Element | null
+type SuggestionsViewProps = {…}
+    className?: string | undefined
+    onSuggestionTap: (suggestion: string) => void
+    suggestions: ReadonlyArray<string>
+const thinkHarderChatOption: (strings: AgentStrings, reasoningEffort?: string) => ChatOption
+const ToolApprovalCard: ({ approval, className, onDecide }: ToolApprovalCardProps) => JSX.Element
+type ToolApprovalCardProps = {…}
+    approval: AIToolApproval
+    className?: string | undefined
+    onDecide: (allowed: boolean) => void
+const ToolAuthorizationCard: ({ authorization, className, onConnect, onDecline }: ToolAuthorizationCardProps) => JSX.Element
+type ToolAuthorizationCardProps = {…}
+    authorization: AIToolAuthorization
+    className?: string | undefined
+    onConnect: () => void
+    onDecline: () => void
+type ToolAuthorizationParams = {…}
+    authorization: AIToolAuthorization
+    call: AIToolCall
+    onConnect: () => void
+    onDecline: () => void
+const ToolCallsPanel: ({ className, onRetryAuthorization, showToolCalls, toolCalls }: ToolCallsPanelProps) => JSX.Element | null
+type ToolCallsPanelProps = {…}
+    className?: string | undefined
+    onRetryAuthorization?: ((call: AIToolCall) => void) | undefined
+    showToolCalls?: boolean | undefined
+    toolCalls: ReadonlyArray<AIToolCall>
+type TrailingComposerParams = {…}
+    composer: MessageComposerState
+function useAgentSessionState: (agent: AgentHandle | undefined, options?: AgentSessionStateOptions) => AgentSessionState | undefined
+const useAgentStrings: () => AgentStrings
+const useAIUIEntrance: () => { props: { className: string; 'data-entrance': string; style: { transitionDelay: string; } | undefined; }; scope: (children: ReactNode) => JSX.Element; }
+const useAIUIHostRefresh: (host: AIUIHost | undefined) => number
+const useComponentFactory: () => AgentSessionComponentFactory
+const useMessageComposerState: <A extends { id: string; }>(composer: MessageComposerState<A>) => MessageComposerStateValue<A>
+const UserMessageItem: ({ attachments, branch, className, message, onEdit, text }: UserMessageItemProps) => JSX.Element
+type UserMessageItemProps = {…}
+    attachments: ReadonlyArray<MessageAttachment>
+    branch?: BranchSwitch | undefined
+    className?: string | undefined
+    message: AIMessage
+    onEdit?: ((text: string) => void) | undefined
+    text: string
+type UserMessageParams = {…}
+    attachments: ReadonlyArray<MessageAttachment>
+    branch?: BranchSwitch | undefined
+    message: AIMessage
+    onEdit?: ((text: string) => void) | undefined
+    text: string
+const useSpeechToText: ({ lang, onError, onTranscript }?: UseSpeechToTextOptions) => { readonly isListening: boolean; readonly isSupported: boolean; readonly start: () => void; readonly stop: () => void; }
+type UseSpeechToTextOptions = {…}
+    lang?: string | undefined
+    onError?: ((error: SpeechToTextError) => void) | undefined
+    onTranscript?: ((text: string) => void) | undefined
+
+## @stream-io/stream-agents-react/voice
+const CallAudio: ({ call }: { readonly call: Call; }) => JSX.Element
+const DEFAULT_LISTENING_COLORS: ReadonlyArray<string>
+const DefaultVoiceViewFactory: {…}
+    Captions: ComponentType<VoiceCaptionsProps>
+    Controls: ComponentType<VoiceControlsProps>
+    Indicator: ComponentType<VoiceIndicatorProps>
+    ToolApproval: ComponentType<VoiceToolApprovalCardProps>
+    ToolCalls: ComponentType<ToolCallsPanelProps>
+    TopBar: ComponentType
+function phaseLabel: (phase: VoicePhase, strings: { readonly voiceConnecting: string; readonly voiceReady: string; readonly voiceListening: string; readonly voiceThinking: string; readonly voiceSpeaking: string; readonly voiceWorkingOn: (skills: readonly string[]) => string; }) => string
+function troubleText: (context: string, strings: { readonly agentCantHear: string; readonly agentCantAnswer: string; readonly agentCantSpeak: string; readonly agentFailed: string; }) => string
+const useAudioLevel: (stream: MediaStream | null | undefined) => () => number | null
+function visualizationState: (phase: VoicePhase) => VoiceAgentState
+type VoiceAgentState = 'connecting' | 'thinking' | 'idle' | 'listening' | 'speaking'
+const VoiceCaptions: ({ caption, className }: VoiceCaptionsProps) => JSX.Element
+type VoiceCaptionsProps = {…}
+    caption: VoiceCaption | undefined
+    className?: string | undefined
+const VoiceControls: ({ canMute, canStart, className, failed, isActive, isMuted, onHangUp, onStart, onToggleMute, }: VoiceControlsProps) => JSX.Element
+type VoiceControlsProps = {…}
+    canMute: boolean
+    canStart?: boolean | undefined
+    className?: string | undefined
+    failed: boolean
+    isActive: boolean
+    isMuted: boolean
+    onHangUp: () => void
+    onStart: () => void
+    onToggleMute: () => void
+const VoiceGlow: ({ className, rendering, ...props }: VoiceGlowProps) => JSX.Element
+type VoiceGlowProps = Omit<Omit<DetailedHTMLProps<HTMLAttributes<HTMLDivElement>, HTMLDivElement>, 'ref'>, 'children'> & { state: VoiceAgentState; audioLevel?: (() => number | null | undefined) | undefined; colors?: string[] | undefined; expressivity?: number | undefined; } & { rendering?: VoiceGlowRendering; }
+type VoiceGlowRendering = 'auto' | 'css'
+const VoiceIndicator: ({ audioLevel, className, colors, label, listeningColors, showStatusLabel, state, visual, }: VoiceIndicatorProps) => JSX.Element
+type VoiceIndicatorProps = {…}
+    audioLevel?: (() => number | null | undefined) | undefined
+    className?: string | undefined
+    colors?: ReadonlyArray<string> | undefined
+    label: string
+    listeningColors?: ReadonlyArray<string> | undefined
+    showStatusLabel?: boolean | undefined
+    state: VoiceAgentState
+    visual?: VoiceVisual | undefined
+const VoiceToolApprovalCard: ({ approval, className, onDecide }: VoiceToolApprovalCardProps) => JSX.Element
+type VoiceToolApprovalCardProps = {…}
+    approval: VoiceToolApproval
+    className?: string | undefined
+    onDecide: (allowed: boolean) => void
+const VoiceView: ({ autoStart, className, indicatorColors, listeningColors, onHangUp, viewFactory, visual, voice, }: VoiceViewProps) => JSX.Element
+type VoiceViewFactory = {…}
+    Captions: ComponentType<VoiceCaptionsProps>
+    Controls: ComponentType<VoiceControlsProps>
+    Indicator: ComponentType<VoiceIndicatorProps>
+    ToolApproval: ComponentType<VoiceToolApprovalCardProps>
+    ToolCalls: ComponentType<ToolCallsPanelProps>
+    TopBar: ComponentType
+type VoiceViewProps = {…}
+    autoStart?: boolean | undefined
+    className?: string | undefined
+    indicatorColors?: ReadonlyArray<string> | undefined
+    listeningColors?: ReadonlyArray<string> | undefined
+    onHangUp?: (() => void) | undefined
+    viewFactory?: Partial<VoiceViewFactory> | undefined
+    visual?: VoiceVisual | undefined
+    voice: VoiceState
+type VoiceVisual = 'glow' | 'wave'
+type VoiceVisualizationProps = Omit<Omit<DetailedHTMLProps<HTMLAttributes<HTMLDivElement>, HTMLDivElement>, 'ref'>, 'children'> & { state: VoiceAgentState; audioLevel?: (() => number | null | undefined) | undefined; colors?: string[] | undefined; expressivity?: number | undefined; }
+const VoiceWave: ({ className, ...props }: VoiceWaveProps) => JSX.Element
+type VoiceWaveProps = Omit<Omit<DetailedHTMLProps<HTMLAttributes<HTMLDivElement>, HTMLDivElement>, 'ref'>, 'children'> & { state: VoiceAgentState; audioLevel?: (() => number | null | undefined) | undefined; colors?: string[] | undefined; expressivity?: number | undefined; }
+
+## @stream-io/stream-agents-react/openui
+const createOpenUIRenderer: (options?: OpenUIRendererOptions) => AIUIRenderer
+const OPENUI_FENCE: 'openui-lang'
+type OpenUIError = {…}
+    code: string
+    component?: string | undefined
+    message: string
+    statementId?: string | undefined
+const openUIInstructions: (components: AIUIComponent[], options?: Pick<OpenUIRendererOptions, 'devtools' | 'instructions' | 'library'> & { tools?: AIUIClientToolDefinition[] | undefined; }) => Promise<string>
+type OpenUILibrary = Library<ComponentRenderer<any>, DefinedAction<any, string>>
+    __libraryId: string
+    actions?: { readonly [x: string]: DefinedAction<any, string>; }
+    componentGroups: Array<ComponentGroup> | undefined
+    components: Record<string, DefinedComponent<any, ComponentRenderer<any>>>
+    extend?: <A2 extends DefinedAction<any, string> = never>(extension: LibraryExtension<ComponentRenderer<any>, A2>) => Required<Library<ComponentRenderer<any>, DefinedAction<any, string> | A2>>
+    functions?: Record<string, DefinedFunction<any, any>>
+    id: string | undefined
+    prompt: (options?: PromptOptions) => string
+    root: string | undefined
+    toJSONSchema: () => LibraryJSONSchema
+    toSpec: () => PromptSpec
+type OpenUIRendererOptions = {…}
+    devtools?: boolean | undefined
+    instructions?: string | undefined
+    library?: OpenUILibrary | undefined
+    mediaUrl?: AIUIMediaURL | undefined
+    onError?: ((error: OpenUIError, messageId?: string) => void) | undefined
+    toolProvider?: Record<string, (args: Record<string, unknown>) => Promise<unknown>> | undefined
+
+## @stream-io/stream-agents-react/a2ui
+const A2UI_DEFAULT_CATALOG_ID: 'getstream.io:app-catalog'
+const A2UI_LEGACY_CATALOG_ID: 'stream-app-catalog'
+const A2UI_PROTOCOL_OVERVIEW: string
+const A2UI_VERSION: '1.0'
+type A2UIBasicComponent = ComponentClass<ReactA2uiComponentProps<Record<string, unknown>>, any> | FunctionComponent<ReactA2uiComponentProps<Record<string, unknown>>>
+type A2UIBasicComponentName = 'AudioPlayer' | 'Button' | 'Card' | 'CheckBox' | 'ChoicePicker' | 'Column' | 'DateTimeInput' | 'Divider' | 'Icon' | 'Image' | 'List' | 'Modal' | 'Row' | 'Slider' | 'Tabs' | 'Text' | 'TextField' | 'Video'
+type A2UIError = {…}
+    code: string
+    message: string
+    path?: string | undefined
+    surfaceId?: string | undefined
+const a2uiInstructions: (config?: A2UIInstructionsConfig) => Promise<string>
+type A2UIInstructionsConfig = {…}
+    catalogId?: string | undefined
+    components?: Array<AIUIComponent | AIUIComponentDefinition> | undefined
+    examples?: Array<string> | undefined
+    fence?: string | undefined
+    keep?: Array<string> | undefined
+    notes?: Array<string> | undefined
+    preamble?: string | undefined
+    remove?: Array<string> | undefined
+    removing?: Array<string> | undefined
+    rules?: Array<string> | undefined
+    tools?: Array<AIUIClientToolDefinition> | undefined
+class A2UIInstructionsError: typeof A2UIInstructionsError
+    new(problems: string[]): A2UIInstructionsError
+    cause?: unknown
+    message: string
+    name: string
+    problems: Array<string>
+    stack?: string
+const a2uiProblems: (text: string, config?: Pick<A2UIInstructionsConfig, 'catalogId' | 'components' | 'keep' | 'remove' | 'removing' | 'tools'>) => Promise<string[]>
+type A2UIRendererOptions = {…}
+    basicComponents?: Partial<Record<A2UIBasicComponentName, A2UIBasicComponent | null>> | undefined
+    catalogId?: string | undefined
+    iconFont?: string | undefined
+    icons?: Partial<Record<string, ComponentType<Omit<SVGProps<SVGSVGElement>, 'ref'>>>> | undefined
+    instructions?: string | undefined
+    mediaUrl?: AIUIMediaURL | undefined
+    onError?: ((error: A2UIError, messageId?: string) => void) | undefined
+const createA2UIRenderer: (options?: A2UIRendererOptions) => AIUIRenderer

@@ -1,7 +1,7 @@
 import React, { type PropsWithChildren, useCallback, useMemo } from "react";
 import { Pressable, type PressableProps, Text, View } from "react-native";
+import { useStableCallback } from "@stream-io/stream-agents/react";
 
-import { useStableCallback } from "../../internal/hooks/useStableCallback";
 import { setClipboardString } from "../../internal/clipboard";
 import { primitives } from "../../internal/tokens";
 import { useAgentStrings } from "../../strings";

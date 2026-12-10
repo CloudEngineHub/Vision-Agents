@@ -1,7 +1,8 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
+import type { SpeechToTextError } from "@stream-io/stream-agents/react";
 import { DeviceEventEmitter } from "react-native";
 
-import { SpeechToTextButton, type SpeechToTextError } from "../src/composer/SpeechToTextButton";
+import { SpeechToTextButton } from "../src/composer/SpeechToTextButton";
 import { dictationStore, dictationStoreApi } from "../src/dictation/store";
 import { useDictation } from "../src/dictation/useDictation";
 import { useDictationAudioLevel } from "../src/dictation/useDictationAudioLevel";

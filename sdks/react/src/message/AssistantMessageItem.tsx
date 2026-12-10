@@ -1,44 +1,12 @@
-import type { MessagePart, SourcePart } from "@stream-io/stream-agents/chat";
+import type { MessagePart } from "@stream-io/stream-agents/chat";
 import type { ReactNode } from "react";
+import { shownParts, toolCallActions, visibleToolParts } from "@stream-io/stream-agents/react";
 
 import { cx } from "../internal/utils.js";
 import { type AssistantMessageParams, useComponentFactory } from "../session/AgentSessionComponentFactory.js";
-import { isToolCallFinished } from "../tools/AIToolCallView.js";
-import { AIMessagePartView, toolCallActions } from "./AIMessagePartView.js";
+import { AIMessagePartView } from "./AIMessagePartView.js";
 import { SourcesRow } from "./SourcesRow.js";
 import { StreamingMessageView } from "./StreamingMessageView.js";
-
-type Shown = { key: string; part: MessagePart } | { key: string; sources: SourcePart[] };
-
-// The parts in order, the sources next to each other in one row.
-const shownParts = (parts: readonly MessagePart[]): Shown[] => {
-  const shown: Shown[] = [];
-  parts.forEach((part, index) => {
-    if (part.type !== "source") {
-      shown.push({ key: partKey(part, index), part });
-      return;
-    }
-    const last = shown[shown.length - 1];
-    if (last && "sources" in last) {
-      last.sources.push(part);
-    } else {
-      shown.push({ key: `sources-${part.id}`, sources: [part] });
-    }
-  });
-  return shown;
-};
-
-const partKey = (part: MessagePart, index: number) => {
-  switch (part.type) {
-    case "reasoning":
-    case "other":
-      return `${part.type}-${part.id}`;
-    case "tool":
-      return `tool-${part.call.id}`;
-    default:
-      return `${part.type}-${index}`;
-  }
-};
 
 export type AssistantMessageItemProps = AssistantMessageParams & { readonly className?: string | undefined };
 
@@ -57,6 +25,7 @@ export const AssistantMessageItem = ({
   onDecideTool,
   onDeclineAuthorization,
   onRetryAuthorization,
+  onWritingChange,
   parts,
   showToolCalls,
   state,
@@ -65,10 +34,18 @@ export const AssistantMessageItem = ({
   const { Attachment } = useComponentFactory();
   const actions = toolCallActions(state, { onConnectTool, onDecideTool, onDeclineAuthorization, onRetryAuthorization });
   const showsUI = generatedUI !== undefined && generatedUI !== null;
+  // The list holds the reply's actions until its last text is typed out: the last that shows, as
+  // an empty one draws nothing.
+  let lastText: MessagePart | undefined;
+  for (const part of parts) {
+    if (part.type === "text" && part.text !== "") {
+      lastText = part;
+    }
+  }
   // Once the reply has words, its calls that are over have done their part: only those still under
   // way, a sign-in to retry, and a failure, which stays in the history to say what went wrong, keep
   // their rows.
-  const said = text.trim() !== "" || parts.some((part) => part.type === "text" && part.text.trim() !== "");
+  const visibleTools = visibleToolParts(parts, text);
   let hasText = false;
   let hasUI = false;
   const rendered: ReactNode[] = shownParts(parts).map((shown) => {
@@ -96,10 +73,9 @@ export const AssistantMessageItem = ({
         <AIMessagePartView
           actions={actions}
           message={message}
+          onWritingChange={part === lastText ? onWritingChange : undefined}
           part={part}
-          showToolCalls={
-            part.type === "tool" && said && isToolCallFinished(part.call) && part.call.status !== "failed" ? false : showToolCalls
-          }
+          showToolCalls={part.type === "tool" && !visibleTools.has(part) ? false : showToolCalls}
         />
       </div>
     );
@@ -111,7 +87,7 @@ export const AssistantMessageItem = ({
     >
       {rendered}
       {/* A reply whose text is not among its parts shows it after them. */}
-      {!hasText && !showsUI && text !== "" && <StreamingMessageView text={text} />}
+      {!hasText && !showsUI && text !== "" && <StreamingMessageView onWritingChange={onWritingChange} text={text} />}
       {showsUI && !hasUI && <div className="str-agents__assistant-message__ui">{generatedUI}</div>}
       {attachments.length > 0 && (
         <div className="str-agents__assistant-message__attachments">

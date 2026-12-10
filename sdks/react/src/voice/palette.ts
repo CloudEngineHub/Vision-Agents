@@ -1,6 +1,6 @@
-import type { Hsv } from "./types.js";
+import { MAXIMUM_COLORS } from "@stream-io/stream-agents/react";
 
-export const MAXIMUM_COLORS = 5;
+import type { Hsv } from "./types.js";
 
 type Rgb = [number, number, number];
 
@@ -96,9 +96,6 @@ export const luminance = (color: string) => {
   );
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 };
-
-/** Used when neither the `colors` prop nor the theme gives a readable color. */
-export const FALLBACK_COLOR = "#005fff";
 
 /**
  * The theme a voice visualization reads from its root: the accent color (the root's `color`) as

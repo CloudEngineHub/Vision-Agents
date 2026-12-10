@@ -1,9 +1,10 @@
 import type { AIToolAuthorization, AIToolCall, ReasoningPart } from "@stream-io/stream-agents/chat";
+import type { ToolCallActions } from "@stream-io/stream-agents/react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ActivityIndicator, I18nManager, StyleSheet, Text } from "react-native";
 import type { ReactTestInstance } from "react-test-renderer";
 
-import { AIToolCallPartView, type ToolCallActions } from "../src/message/AIMessagePartView";
+import { AIToolCallPartView } from "../src/message/AIMessagePartView";
 import { AIThinkingView, StreamingReasoningView } from "../src/reasoning/StreamingReasoningView";
 import { ComponentFactoryProvider } from "../src/session/AgentSessionComponentFactory";
 import { AIToolCallView } from "../src/tools/AIToolCallView";
@@ -74,15 +75,29 @@ describe("AIToolCallView", () => {
     expect(screen.UNSAFE_getAllByType(ActivityIndicator)).toHaveLength(1);
   });
 
-  it("shows how long a finished call took, in tenths below a second, and no time while it runs", () => {
+  it("shows how long a finished call took, in tenths below a second", () => {
     const { rerender } = render(<AIToolCallView part={toolCall({ status: "completed", durationMs: 420 })} />);
     expect(screen.getByText("0.4s")).toBeTruthy();
 
     rerender(<AIToolCallView part={toolCall({ status: "completed", durationMs: 65_000 })} />);
     expect(screen.getByText("1m 5s")).toBeTruthy();
+  });
 
-    rerender(<AIToolCallView part={toolCall({ status: "running", durationMs: 65_000 })} />);
-    expect(screen.queryByText("1m 5s")).toBeNull();
+  it("ticks while a call runs, shows no time while it waits for the person, and stops once it is done", () => {
+    jest.useFakeTimers();
+    const startedAt = Date.now();
+    const { rerender } = render(<AIToolCallView part={toolCall({ status: "running", startedAt })} />);
+    expect(screen.getByText("0s")).toBeTruthy();
+
+    act(() => jest.advanceTimersByTime(3_000));
+    expect(screen.getByText("3s")).toBeTruthy();
+
+    rerender(<AIToolCallView part={toolCall({ status: "awaiting_approval", startedAt, durationMs: 3_000 })} />);
+    expect(screen.queryByText("3s")).toBeNull();
+
+    rerender(<AIToolCallView part={toolCall({ status: "completed", startedAt, durationMs: 3_000 })} />);
+    act(() => jest.advanceTimersByTime(5_000));
+    expect(screen.getByText("3s")).toBeTruthy();
   });
 });
 

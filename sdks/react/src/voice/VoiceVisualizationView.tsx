@@ -1,10 +1,11 @@
 import { type PointerEvent, useEffect, useRef } from "react";
-import { cx, useReducedMotion, useStableCallback } from "../internal/utils.js";
+import { FALLBACK_COLOR, useStableCallback } from "@stream-io/stream-agents/react";
+import { cx, useReducedMotion } from "../internal/utils.js";
 
 import { type VoiceDriverInput, VoiceVisualizationDriver } from "./driver.js";
 import { audioLevelInput, expressivityInput } from "./math.js";
 import { toLocalPoint } from "./hitArea.js";
-import { FALLBACK_COLOR, readVoiceTheme, toHsvPalette } from "./palette.js";
+import { readVoiceTheme, toHsvPalette } from "./palette.js";
 import type { VoiceRenderer } from "./renderers/types.js";
 import type { Hsv, VoiceVisualizationProps } from "./types.js";
 import { useVoiceStateLabel } from "./useVoiceStateLabel.js";

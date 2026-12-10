@@ -1,16 +1,10 @@
 import type { SourcePart } from "@stream-io/stream-agents/chat";
+import { hostOf, safeLinkUrl } from "@stream-io/stream-agents/react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { primitives } from "../internal/tokens";
 import { useAgentStrings } from "../strings";
 import { useAgentTheme } from "../theme";
-
-// The host of a web address, without `www.`. React Native's `URL` has no `hostname`, so it is read
-// from the text; anything else shows as it is.
-const hostOf = (url: string) => /^[a-z][a-z\d+.-]*:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i.exec(url)?.[1]?.replace(/^www\./i, "") ?? url;
-
-// Only a web page opens: a link such as `javascript:` shows without one.
-const isWebUrl = (url: string) => /^https?:\/\//i.test(url);
 
 export type SourcesRowProps = {
   readonly sources: readonly SourcePart[];
@@ -43,13 +37,15 @@ export const SourcesRow = ({ sources }: SourcesRowProps) => {
           </>
         );
         const itemStyle = [defaultStyles.item, { borderColor: colors.grey_gainsboro }, styles?.item];
-        return isWebUrl(source.url) ? (
+        // Only a web page opens: a link such as `javascript:` shows without one.
+        const href = safeLinkUrl(source.url);
+        return href ? (
           <Pressable
             accessibilityHint={source.citation}
             accessibilityRole="link"
             key={source.id}
             onPress={() => {
-              Linking.openURL(source.url).catch(() => undefined);
+              Linking.openURL(href).catch(() => undefined);
             }}
             style={({ pressed }) => [itemStyle, { opacity: pressed ? 0.7 : 1 }]}
           >

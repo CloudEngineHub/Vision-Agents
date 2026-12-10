@@ -1,10 +1,15 @@
-import React, { type ReactNode, useSyncExternalStore } from "react";
+import React, { type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 
-import type { AIUIDocument } from "./AIUIDocument";
-import { AIUIEntranceStage } from "./AIUIEntrance";
-import { AIUIErrorBoundary } from "./AIUIErrorBoundary";
-import type { AIUIHost } from "./AIUIHost";
+import {
+  type AIUIDocument,
+  AIUIEntranceContext,
+  AIUIErrorBoundary,
+  type AIUIHost,
+  useAIUIHostRefresh,
+} from "@stream-io/stream-agents/react";
+
+import { AIUIEntrance, AIUIEntranceStage } from "./AIUIEntrance";
 
 import { useAgentTheme } from "../theme";
 
@@ -36,25 +41,14 @@ export const AIUIGenerated = ({
       resetKey={messageId}
       style={[styles.generated, generatedUI?.container]}
     >
-      <AIUIErrorBoundary onError={onError} resetKey={messageId}>
-        {children}
-      </AIUIErrorBoundary>
+      <AIUIEntranceContext.Provider value={AIUIEntrance}>
+        <AIUIErrorBoundary onError={onError} resetKey={messageId}>
+          {children}
+        </AIUIErrorBoundary>
+      </AIUIEntranceContext.Provider>
     </AIUIEntranceStage>
   );
 };
-
-const subscribeToNothing = () => () => undefined;
-const noVersion = () => 0;
-
-/**
- * Shows the conversation's replies again whenever the host says what one of them shows changed,
- * such as a finished reply that turned out to show nothing of its own.
- */
-export const useAIUIHostRefresh = (host: AIUIHost | undefined) =>
-  useSyncExternalStore(
-    host ? host.subscribe : subscribeToNothing,
-    host ? host.getVersion : noVersion,
-  );
 
 export type AIUIViewProps = {
   document: AIUIDocument;

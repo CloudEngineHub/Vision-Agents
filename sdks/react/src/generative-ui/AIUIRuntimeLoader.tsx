@@ -1,6 +1,6 @@
+import type { AIUIDocument } from "@stream-io/stream-agents/react";
 import { type ReactNode, useEffect, useState } from "react";
 
-import type { AIUIDocument } from "./AIUIDocument.js";
 import type { AIUIHost } from "./AIUIHost.js";
 
 /**

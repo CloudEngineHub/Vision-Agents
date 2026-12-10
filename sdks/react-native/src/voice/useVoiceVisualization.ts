@@ -1,3 +1,4 @@
+import { FALLBACK_COLOR } from "@stream-io/stream-agents/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useColorScheme } from "react-native";
 
@@ -17,7 +18,7 @@ import {
   type VoiceDriverInput,
 } from "./driver";
 import { audioLevelInput, expressivityInput } from "./math";
-import { FALLBACK_COLOR, luminance, toHsvPalette } from "./palette";
+import { luminance, toHsvPalette } from "./palette";
 import type { VoiceVisualizationStyle } from "./styles";
 import type { VoiceVisualizationProps } from "./types";
 

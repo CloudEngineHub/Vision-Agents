@@ -1,4 +1,5 @@
-import type { AgentSessionState, AIMessage, AIToolCall, MessagePart } from "@stream-io/stream-agents/chat";
+import type { AIMessage, AIToolCall, MessagePart } from "@stream-io/stream-agents/chat";
+import { type ToolCallActions, toolPartView } from "@stream-io/stream-agents/react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useAIIcons } from "../icons";
@@ -13,25 +14,6 @@ import { ToolCallsPanel } from "../tools/ToolCallsPanel";
 import { SourcesRow } from "./SourcesRow";
 import { StreamingMessageView } from "./StreamingMessageView";
 
-/** What answers a tool call's question or sign-in: a conversation's actions, or the app's own. */
-export type ToolCallActions = {
-  readonly onDecideTool: ((toolCallId: string, allowed: boolean) => void) | undefined;
-  readonly onConnectTool: ((toolCallId: string) => void) | undefined;
-  readonly onDeclineAuthorization: ((toolCallId: string) => void) | undefined;
-  readonly onRetryAuthorization: ((call: AIToolCall) => void) | undefined;
-};
-
-/** The actions of `state`, where `actions` names none of its own. */
-export const toolCallActions = (
-  state: AgentSessionState | undefined,
-  actions: Partial<ToolCallActions> = {},
-): ToolCallActions => ({
-  onDecideTool: actions.onDecideTool ?? (state ? (id, allowed) => state.decideTool(id, allowed) : undefined),
-  onConnectTool: actions.onConnectTool ?? (state ? (id) => state.connectTool(id) : undefined),
-  onDeclineAuthorization: actions.onDeclineAuthorization ?? (state ? (id) => state.declineToolAuthorization(id) : undefined),
-  onRetryAuthorization: actions.onRetryAuthorization ?? (state ? (call) => state.retryToolAuthorization(call) : undefined),
-});
-
 export type AIToolCallPartViewProps = {
   readonly call: AIToolCall;
   readonly actions: ToolCallActions;
@@ -43,26 +25,23 @@ export type AIToolCallPartViewProps = {
  * A tool call of a reply: its row, then, while it waits for the person here, its question
  * (`ToolApprovalCard`, only with an `approval`) or its sign-in (the `ToolAuthorization` slot).
  */
-export const AIToolCallPartView = ({ actions, call, showToolCalls = true }: AIToolCallPartViewProps) => {
+export const AIToolCallPartView = ({ actions, call, showToolCalls }: AIToolCallPartViewProps) => {
   const { ToolAuthorization } = useComponentFactory();
-  const { onConnectTool, onDecideTool, onDeclineAuthorization, onRetryAuthorization } = actions;
-  const { approval, authorization } = call;
+  const { question, retry, showsRow, signIn } = toolPartView(call, actions, showToolCalls);
   return (
     <View style={styles.tool}>
-      {authorization?.canRetry && onRetryAuthorization ? (
-        <ToolCallsPanel onRetryAuthorization={onRetryAuthorization} toolCalls={[call]} />
-      ) : showToolCalls ? (
+      {retry ? (
+        <ToolCallsPanel onRetryAuthorization={retry} toolCalls={[call]} />
+      ) : showsRow ? (
         <AIToolCallView part={call} />
       ) : null}
-      {call.status === "awaiting_approval" && approval && onDecideTool ? (
-        <ToolApprovalCard approval={approval} onDecide={(allowed) => onDecideTool(call.id, allowed)} />
-      ) : null}
-      {call.status === "awaiting_authorization" && authorization?.url && onConnectTool && onDeclineAuthorization ? (
+      {question ? <ToolApprovalCard approval={question.approval} onDecide={question.decide} /> : null}
+      {signIn ? (
         <ToolAuthorization
-          authorization={authorization}
+          authorization={signIn.authorization}
           call={call}
-          onConnect={() => onConnectTool(call.id)}
-          onDecline={() => onDeclineAuthorization(call.id)}
+          onConnect={signIn.connect}
+          onDecline={signIn.decline}
         />
       ) : null}
     </View>

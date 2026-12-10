@@ -18,9 +18,19 @@ import {
 } from "react";
 import type { ReactA2uiComponentProps } from "@a2ui/react";
 import type { ComponentContext } from "@a2ui/web_core";
+import { isRecord, useIsomorphicLayoutEffect } from "@stream-io/stream-agents/react";
+import {
+  a2uiAccessibilityOf,
+  A2UIEngineContext,
+  choiceOptionsOf,
+  errorsOf,
+  followUpPlaceOf,
+  keepSecretPath,
+  textOf,
+} from "@stream-io/stream-agents/react/a2ui";
 
 import { useAIUIEntrance } from "../generative-ui/AIUIEntrance.js";
-import { aiUILinkOpener, isRecord } from "../generative-ui/AIUIHelpers.js";
+import { aiUILinkOpener } from "../generative-ui/AIUIHelpers.js";
 import { aiUIMediaSource } from "../generative-ui/AIUIMedia.js";
 import {
   IconCamera,
@@ -38,11 +48,11 @@ import {
 import { cx } from "../internal/utils.js";
 import { AIMarkdown } from "../markdown/AIMarkdown.js";
 import { useAgentStrings } from "../strings.js";
-import type { A2UIEngine } from "./A2UIRenderer.js";
+import type { WebA2UIEngine } from "./A2UIRenderer.js";
 import { UIButton, UICheckbox, UIFieldError, UITextInput } from "./controls.js";
 
-/** The engine of the surfaces below, for what in them reaches the host, such as links. */
-export const A2UIEngineContext = createContext<A2UIEngine | undefined>(undefined);
+/** The engine of the surfaces below, as this package draws them. */
+const useWebA2UIEngine = () => useContext(A2UIEngineContext) as WebA2UIEngine | undefined;
 
 // Whether a Text is the label of a Button, where it shows as words rather than as Markdown.
 const A2UILabelContext = createContext(false);
@@ -60,22 +70,16 @@ type Accessibility = {
   "aria-live"?: "assertive" | "polite";
 };
 
-const said = (value: unknown) =>
-  value === undefined || value === null || value === "" ? undefined : String(value);
-
 // What the agent tells assistive technology about a part, with its `accessibility`, as the A2UI
 // elements tell it: what to call it, what more to say about it, whether to announce its changes,
 // and whether to leave it out.
 const accessibilityOf = ({ accessibility }: Weighted): Accessibility => {
-  if (!isRecord(accessibility)) return {};
-  const { description, hidden, label, live } = accessibility;
-  const named = said(label);
-  const described = said(description);
+  const { description, hidden, label, live } = a2uiAccessibilityOf(accessibility);
   return {
-    ...(named ? { "aria-label": named } : {}),
-    ...(described ? { "aria-description": described } : {}),
-    ...(live === "polite" || live === "assertive" ? { "aria-live": live } : {}),
-    ...(hidden === true ? { "aria-hidden": true } : {}),
+    ...(label ? { "aria-label": label } : {}),
+    ...(description ? { "aria-description": description } : {}),
+    ...(live ? { "aria-live": live } : {}),
+    ...(hidden ? { "aria-hidden": true } : {}),
   };
 };
 
@@ -92,14 +96,6 @@ const usePart = (props: Weighted) => {
     scope,
   };
 };
-
-const textOf = (value: unknown) =>
-  typeof value === "string" ? value : value == null ? "" : String(value);
-
-const errorsOf = ({ isValid, validationErrors }: Checked) =>
-  isValid === false && Array.isArray(validationErrors)
-    ? validationErrors.filter((error): error is string => typeof error === "string")
-    : [];
 
 type Checked = { isValid?: unknown; validationErrors?: unknown };
 
@@ -120,34 +116,6 @@ type ButtonProps = Checked &
     child?: unknown;
     variant?: unknown;
   };
-
-const isBorderlessButton = (context: ComponentContext, id: unknown) => {
-  if (typeof id !== "string") return false;
-  const component = context.surfaceComponents.get(id);
-  return component?.type === "Button" && component.properties.variant === "borderless";
-};
-
-/**
- * Where a borderless Button is among the follow-ups of a Column: `first`, or `after` another
- * borderless Button, which a hairline then parts it from. A borderless Button anywhere else, such
- * as in a Row, is not a follow-up, and reads as a link.
- */
-const followUpPlaceOf = (
-  context: ComponentContext | undefined,
-): "first" | "after" | undefined => {
-  if (!context) return undefined;
-  const { id } = context.componentModel;
-  for (const parent of context.surfaceComponents.values) {
-    const { children } = parent.properties;
-    if (parent.type !== "Column" || !Array.isArray(children)) continue;
-    const index = children.indexOf(id);
-    if (index < 0) continue;
-    return index > 0 && isBorderlessButton(context, children[index - 1])
-      ? "after"
-      : "first";
-  }
-  return undefined;
-};
 
 /**
  * A2UI's Button as Stream's: primary for the main call to action, and borderless as a ghost
@@ -227,7 +195,7 @@ export const A2UIText = ({ props }: ReactA2uiComponentProps<TextProps>) =>
 
 // A Text that is a part of its own, coming in when it shows.
 const A2UITextPart = (props: TextProps) => {
-  const engine = useContext(A2UIEngineContext);
+  const engine = useWebA2UIEngine();
   const { part } = usePart(props);
   const text = textOf(props.text);
   const variant = typeof props.variant === "string" ? props.variant : "body";
@@ -269,7 +237,7 @@ type TextFieldProps = Checked &
   };
 
 /** A2UI's TextField as Stream's text input, or a text area for long text. */
-export const A2UITextField = ({ props }: ReactA2uiComponentProps<TextFieldProps>) => {
+export const A2UITextField = ({ context, props }: ReactA2uiComponentProps<TextFieldProps>) => {
   // What names and describes the field goes on its input; the rest on the part.
   const {
     part: { "aria-description": description, "aria-label": name, ...part },
@@ -284,6 +252,17 @@ export const A2UITextField = ({ props }: ReactA2uiComponentProps<TextFieldProps>
   const change = (next: string) => {
     if (typeof props.setValue === "function") props.setValue(next);
   };
+  // What an obscured field holds, such as a password, never reaches the agent: where it writes,
+  // as it resolved here, such as in a list's row, is kept from it.
+  const written: unknown = context.componentModel.properties.value;
+  const secretPath =
+    props.variant === "obscured" && isRecord(written) && typeof written["@path"] === "string"
+      ? context.dataContext.resolvePath(written["@path"])
+      : undefined;
+  const { surface } = context.dataContext;
+  useIsomorphicLayoutEffect(() => {
+    if (secretPath && surface) keepSecretPath(surface, secretPath);
+  }, [secretPath, surface]);
   const field =
     props.variant === "longText" ? (
       <div
@@ -351,19 +330,6 @@ type ChoicePickerProps = Checked &
     variant?: unknown;
   };
 
-type Option = { label: string; value: string };
-
-const optionsOf = (options: unknown): Option[] =>
-  Array.isArray(options)
-    ? options.flatMap((option: unknown) => {
-        if (typeof option !== "object" || option === null) return [];
-        const { label, value } = option as Record<string, unknown>;
-        return typeof value === "string"
-          ? [{ label: textOf(label) || value, value }]
-          : [];
-      })
-    : [];
-
 /**
  * A2UI's ChoicePicker: Stream's check marks, or chips as Stream's buttons, choosing one option
  * or several. A filterable one has a search field above its options.
@@ -392,7 +358,7 @@ export const A2UIChoicePicker = ({
     else props.setValue([...selected, value]);
   };
   const needle = filter.trim().toLowerCase();
-  const options = optionsOf(props.options).filter(
+  const options = choiceOptionsOf(props.options).filter(
     (option) =>
       props.filterable !== true ||
       needle === "" ||
@@ -508,7 +474,7 @@ type IconProps = Weighted & { name?: unknown };
  * name as words. An icon the agent draws as an SVG path shows as it.
  */
 export const A2UIIcon = ({ props }: ReactA2uiComponentProps<IconProps>) => {
-  const engine = useContext(A2UIEngineContext);
+  const engine = useWebA2UIEngine();
   const { part } = usePart(props);
   const classes = cx("str-agents__a2ui-icon", part.className);
   const { name } = props;
@@ -669,7 +635,7 @@ const FITS: Record<string, string> = { scaleDown: "scale-down" };
  */
 export const A2UIImage = ({ props }: ReactA2uiComponentProps<ImageProps>) => {
   const { part } = usePart(props);
-  const engine = useContext(A2UIEngineContext);
+  const engine = useWebA2UIEngine();
   const src = aiUIMediaSource(props.url, engine?.mediaURL);
   const variant = typeof props.variant === "string" ? props.variant : "default";
   const fit = typeof props.fit === "string" ? (ownOf(FITS, props.fit) ?? props.fit) : "cover";
@@ -690,7 +656,7 @@ type VideoProps = Weighted & { posterUrl?: unknown; url?: unknown };
 /** A2UI's Video, loading only what the renderer's `mediaUrl` allows. */
 export const A2UIVideo = ({ props }: ReactA2uiComponentProps<VideoProps>) => {
   const { part } = usePart(props);
-  const engine = useContext(A2UIEngineContext);
+  const engine = useWebA2UIEngine();
   const src = aiUIMediaSource(props.url, engine?.mediaURL);
   const poster = aiUIMediaSource(props.posterUrl, engine?.mediaURL);
   if (!src) return null;
@@ -711,7 +677,7 @@ type AudioPlayerProps = Weighted & { description?: unknown; url?: unknown };
 /** A2UI's AudioPlayer, loading only what the renderer's `mediaUrl` allows. */
 export const A2UIAudioPlayer = ({ props }: ReactA2uiComponentProps<AudioPlayerProps>) => {
   const { part } = usePart(props);
-  const engine = useContext(A2UIEngineContext);
+  const engine = useWebA2UIEngine();
   const src = aiUIMediaSource(props.url, engine?.mediaURL);
   if (!src) return null;
   const description = textOf(props.description);

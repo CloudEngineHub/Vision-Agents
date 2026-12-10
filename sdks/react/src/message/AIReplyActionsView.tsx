@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCopiedFlag } from "@stream-io/stream-agents/react";
 
 import {
   IconAIShare,
@@ -35,26 +35,17 @@ const copyText = async (text: string) => {
 export type AIReplyActionsViewProps = ReplyActionsParams & { readonly className?: string | undefined };
 
 /**
- * The actions under a finished reply: the switcher between its versions, copy, share (the
- * system's share sheet where the browser has one, else a copy), and, as `actions` offers them,
- * regenerate and a thumbs up or down. `AgentSessionView` shows none by default: pass it as the
- * `ReplyActions` slot.
+ * The actions under a finished reply: the switcher between its versions, copy and share (the
+ * system's share sheet where the browser has one, else a copy) when it has text, and, as
+ * `actions` offers them, regenerate and a thumbs up or down. Nothing with nothing to offer.
+ * `AgentSessionView` shows none by default: pass it as the `ReplyActions` slot.
  */
 export const AIReplyActionsView = ({ actions, className, text }: AIReplyActionsViewProps) => {
   const strings = useAgentStrings();
-  const [isCopied, setIsCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const { isCopied, markCopied } = useCopiedFlag(text);
 
   const copy = () => {
-    copyText(text).then(
-      () => {
-        setIsCopied(true);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => setIsCopied(false), 1500);
-      },
-      () => undefined,
-    );
+    copyText(text).then(markCopied, () => undefined);
   };
   const share = () => {
     if (typeof navigator.share !== "function") {
@@ -71,15 +62,24 @@ export const AIReplyActionsView = ({ actions, className, text }: AIReplyActionsV
   const rating = actions?.rating;
   const onRate = actions?.onRate;
   const copyLabel = isCopied ? strings.copied : strings.copy;
+  // A reply that answers only in UI or attachments has no text to copy or share.
+  const hasText = text.trim() !== "";
+  if (!hasText && !actions?.onRegenerate && !onRate && !(actions?.branch && actions.branch.count > 1)) {
+    return null;
+  }
   return (
     <div aria-label={strings.replyActions} className={cx("str-agents__reply-actions", className)} role="toolbar">
       {actions?.branch && <AIBranchSwitcher {...actions.branch} />}
-      <button aria-label={copyLabel} className="str-agents__reply-actions__button" onClick={copy} title={copyLabel} type="button">
-        {isCopied ? <IconCheckmark /> : <IconCopy />}
-      </button>
-      <button aria-label={strings.share} className="str-agents__reply-actions__button" onClick={share} title={strings.share} type="button">
-        <IconAIShare />
-      </button>
+      {hasText && (
+        <>
+          <button aria-label={copyLabel} className="str-agents__reply-actions__button" onClick={copy} title={copyLabel} type="button">
+            {isCopied ? <IconCheckmark /> : <IconCopy />}
+          </button>
+          <button aria-label={strings.share} className="str-agents__reply-actions__button" onClick={share} title={strings.share} type="button">
+            <IconAIShare />
+          </button>
+        </>
+      )}
       {actions?.onRegenerate && (
         <button
           aria-label={strings.regenerate}

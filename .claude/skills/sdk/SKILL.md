@@ -217,7 +217,8 @@ What each ships:
   `@stream-io/stream-agents-react-native` (`sdks/react-native`): stream-chat-react-native's AI components
   ported onto `AgentSessionState` under the same names, with `./voice` and `./a2ui` entries, its own native
   modules (dictation, sign-in, install id) and an Expo config plugin. Nothing in it depends on
-  `stream-chat-react-native`.
+  `stream-chat-react-native`. What the two view packages share, everything but how it draws, is
+  the core's: its `./react` entry and, for A2UI, `./react/a2ui`, which both re-export.
 * Swift: one package with the products `core` (`StreamAgentsCore`) with chat in it, `voice`
   (`StreamAgentsVoice`), the only one that depends on Stream Video, and `ui` (`StreamAgentsUI`),
   Stream Chat's AI components ported onto the SDK's own types, which show an `AgentSessionState`

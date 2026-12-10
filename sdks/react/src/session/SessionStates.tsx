@@ -1,5 +1,5 @@
-import type { AgentSessionState, AgentSessionStateValue, AIMessage, AIToolCall } from "@stream-io/stream-agents/chat";
-import { useStateStore } from "@stream-io/stream-agents/react";
+import type { AgentSessionState } from "@stream-io/stream-agents/chat";
+import { type SessionFailure, sessionFailureText, useSessionFooter } from "@stream-io/stream-agents/react";
 
 import { IconExclamationCircleFill, IconLoading } from "../icons.js";
 import { cx } from "../internal/utils.js";
@@ -30,9 +30,6 @@ export const DefaultSessionConnectingState = () => {
   );
 };
 
-/** Why a session could not be opened: `SessionConnectionState` when it is `failed`. */
-export type SessionFailure = Extract<AgentSessionStateValue["connection"], { kind: "failed" }>;
-
 export type SessionErrorStateProps = {
   readonly failed: SessionFailure;
   readonly onRetry: () => void;
@@ -41,15 +38,14 @@ export type SessionErrorStateProps = {
 /** Says why the session could not be opened, offline or not, with a button that tries again. */
 export const SessionErrorState = ({ failed, onRetry }: SessionErrorStateProps) => {
   const strings = useAgentStrings();
+  const { message, title } = sessionFailureText(failed, strings);
   return (
     <div className="str-agents__session-error" role="alert">
       <span className="str-agents__session-error__icon">
         <IconExclamationCircleFill />
       </span>
-      <div className="str-agents__session-error__title">
-        {failed.isOffline ? strings.offlineTitle : strings.connectionFailedTitle}
-      </div>
-      <div className="str-agents__session-error__message">{failed.isOffline ? strings.offlineMessage : failed.message}</div>
+      <div className="str-agents__session-error__title">{title}</div>
+      <div className="str-agents__session-error__message">{message}</div>
       <button className="str-agents__button str-agents__button--primary" onClick={onRetry} type="button">
         {strings.retry}
       </button>
@@ -74,39 +70,11 @@ export const OfflineBanner = ({ onRetry }: OfflineBannerProps) => {
   );
 };
 
-/**
- * The live tool calls not yet on the latest reply. With `showToolCalls` false, only the sign-ins
- * that can be retried, which the person has to act on.
- */
-export const unrenderedActiveToolCalls = (
-  activeToolCalls: readonly AIToolCall[],
-  messages: readonly AIMessage[],
-  showToolCalls: boolean,
-): AIToolCall[] => {
-  const latest = messages[messages.length - 1];
-  const rendered = new Set<string>();
-  if (latest?.role === "assistant") {
-    for (const part of latest.parts) {
-      if (part.type === "tool") {
-        rendered.add(part.call.id);
-      }
-    }
-  }
-  const pending = activeToolCalls.filter((call) => !rendered.has(call.id));
-  return showToolCalls ? pending : pending.filter((call) => call.authorization?.canRetry);
-};
-
 export type DefaultSessionFooterProps = {
   readonly state: AgentSessionState;
   /** Whether passive tool call rows show. True by default. */
   readonly showToolCalls?: boolean | undefined;
 };
-
-const footerShown = ({ activeToolCalls, messages, status }: AgentSessionStateValue) => ({
-  activeToolCalls,
-  messages,
-  status,
-});
 
 /**
  * What shows under the latest turn: what the agent is working on, its tool calls not yet on its
@@ -114,12 +82,11 @@ const footerShown = ({ activeToolCalls, messages, status }: AgentSessionStateVal
  */
 export const DefaultSessionFooter = ({ showToolCalls = true, state }: DefaultSessionFooterProps) => {
   const strings = useAgentStrings();
-  const { activeToolCalls, messages, status } = useStateStore(state.state, footerShown);
-  const toolCalls = unrenderedActiveToolCalls(activeToolCalls, messages, showToolCalls);
-  const label = status.kind === "thinking" ? status.label : undefined;
-  if (!label && !toolCalls.length && status.kind !== "error") {
+  const footer = useSessionFooter(state, showToolCalls);
+  if (!footer) {
     return null;
   }
+  const { error, label, toolCalls } = footer;
   return (
     <div className="str-agents__session-footer">
       {label && (
@@ -135,13 +102,13 @@ export const DefaultSessionFooter = ({ showToolCalls = true, state }: DefaultSes
         showToolCalls
         toolCalls={toolCalls}
       />
-      {status.kind === "error" && (
+      {error && (
         <div className={cx("str-agents__session-footer__error")} role="alert">
           <span className="str-agents__session-footer__error-icon">
             <IconExclamationCircleFill />
           </span>
-          <span className="str-agents__session-footer__error-text">{status.message}</span>
-          {status.canRetry && (
+          <span className="str-agents__session-footer__error-text">{error.message}</span>
+          {error.canRetry && (
             <button className="str-agents__session-footer__retry" onClick={() => state.retry()} type="button">
               {strings.retry}
             </button>

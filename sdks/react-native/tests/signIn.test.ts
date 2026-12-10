@@ -1,5 +1,7 @@
+import { ConnectorSignInError } from "@stream-io/stream-agents/react";
+
 import { AIClientIdentity } from "../src/tools/AIClientIdentity";
-import { authSessionSignIn, ConnectorSignInError, readConnectorSignInResult } from "../src/tools/authSessionSignIn";
+import { authSessionSignIn } from "../src/tools/authSessionSignIn";
 
 type Person = "connects" | "denies" | "closes" | Error;
 
@@ -62,23 +64,6 @@ describe("authSessionSignIn", () => {
     await expect(authSessionSignIn({ callbackScheme: "myapp" })(launchPage)).rejects.toMatchObject({
       reason: "unavailable",
     });
-  });
-});
-
-describe("readConnectorSignInResult", () => {
-  it("reads only an outcome the router sends", () => {
-    expect(readConnectorSignInResult("myapp://x?status=connected&connection_id=conn-1")).toEqual({
-      connectionId: "conn-1",
-      status: "connected",
-    });
-    expect(readConnectorSignInResult("myapp://x?status=account_mismatch&connection_id=conn-1#frag")).toEqual({
-      connectionId: "conn-1",
-      status: "account_mismatch",
-    });
-    expect(readConnectorSignInResult("myapp://x?status=maybe&connection_id=conn-1")).toBeNull();
-    expect(readConnectorSignInResult("myapp://x?status=connected&connection_id=a/b")).toBeNull();
-    expect(readConnectorSignInResult("myapp://x?status=connected")).toBeNull();
-    expect(readConnectorSignInResult("myapp://x")).toBeNull();
   });
 });
 

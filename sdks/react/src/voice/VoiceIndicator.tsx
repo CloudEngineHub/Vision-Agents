@@ -1,13 +1,8 @@
+import { type VoiceAgentState, type VoiceVisual, voiceIndicatorColors } from "@stream-io/stream-agents/react";
+
 import { cx } from "../internal/utils.js";
-import type { VoiceAgentState } from "./types.js";
 import { VoiceGlow } from "./VoiceGlow.js";
 import { VoiceWave } from "./VoiceWave.js";
-
-/** How a voice agent is drawn: as a glowing globe, or as a wave along a line. */
-export type VoiceVisual = "glow" | "wave";
-
-/** The colors the indicator takes while the person talks, as on iOS. */
-export const DEFAULT_LISTENING_COLORS: readonly string[] = Object.freeze(["#ff5c3d", "#ff8a47", "#f5425c"]);
 
 export type VoiceIndicatorProps = {
   /** What the agent is doing, which sets how the visual moves. */
@@ -32,12 +27,12 @@ export const VoiceIndicator = ({
   className,
   colors,
   label,
-  listeningColors = DEFAULT_LISTENING_COLORS,
+  listeningColors,
   showStatusLabel = true,
   state,
   visual = "glow",
 }: VoiceIndicatorProps) => {
-  const shown = state === "listening" ? listeningColors : colors;
+  const shown = voiceIndicatorColors(state, colors, listeningColors);
   const props = {
     audioLevel,
     className: "str-agents__voice-indicator__visual",

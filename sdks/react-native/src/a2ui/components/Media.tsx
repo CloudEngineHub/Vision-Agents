@@ -6,10 +6,11 @@ import { Pressable, StyleSheet, Text } from "react-native";
 
 import Svg, { Path } from "react-native-svg";
 
+import { A2UIEngineContext } from "@stream-io/stream-agents/react/a2ui";
+
 import { A2UI_ICON_PATHS } from "./iconPaths";
 
 import { primitives } from "../../internal/tokens";
-import { A2UIEngineContext } from "../A2UIContexts";
 
 export type MediaPalette = {
   accent: string;

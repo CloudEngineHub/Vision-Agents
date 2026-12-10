@@ -1,5 +1,6 @@
+import { MAXIMUM_COLORS } from "@stream-io/stream-agents/react";
+
 import { advanceBounce, type BounceState, bounceScale, createBounce, startBounce } from "./bounce";
-import { MAXIMUM_COLORS } from "./palette";
 import type { Hsv, VoiceAgentState } from "./types";
 
 /**

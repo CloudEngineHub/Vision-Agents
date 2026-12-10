@@ -1,3 +1,6 @@
+// Reads the device's network from `@react-native-community/netinfo` when the app has it, as the
+// main entry does, for an app that imports only this one.
+import "./internal/network";
 import { registerCameraFrames } from "./native/cameraFrames";
 
 // The agent can look through the call's camera wherever this package is loaded, with nothing for

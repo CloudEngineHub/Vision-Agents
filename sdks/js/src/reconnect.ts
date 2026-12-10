@@ -119,9 +119,79 @@ export function reconnectOptionsOf(given: false | ReconnectOptions | undefined):
 }
 
 /**
- * @internal What the device says about its network: a browser's `navigator.onLine`, and its
- * `online` and `visibilitychange` events. Where there is neither, as in Node, it is always
- * online and never wakes anybody.
+ * What says whether the device has a network, for a runtime with no browser to ask: React
+ * Native's, which `@stream-io/stream-agents-react-native` reads from
+ * `@react-native-community/netinfo` when the app has it, or an app's own. Handed to
+ * `setNetworkSource`.
+ *
+ * A session that drops while it says there is none shows `offline` and dials nothing until it
+ * says there is again, so it should say none only when it knows: a reachability check that a
+ * firewall can fail would hold every reconnect.
+ */
+export interface NetworkSource {
+  /** Whether the device has no network now. False where it cannot tell yet. */
+  offline(): boolean;
+  /**
+   * Calls `changed` each time what `offline()` says may have changed. Returns what stops it.
+   * Calling it when nothing changed is harmless: only a change is acted on.
+   */
+  subscribe(changed: () => void): () => void;
+}
+
+/**
+ * A browser's network: `navigator.onLine`, and its `online` and `offline` events. Where there is
+ * none, as in Node, it is always online and never calls anybody.
+ */
+const browserNetwork: NetworkSource = {
+  offline() {
+    const navigator = (globalThis as { navigator?: { onLine?: unknown } }).navigator;
+    return navigator?.onLine === false;
+  },
+  subscribe(changed) {
+    const target = globalThis as {
+      addEventListener?: (type: string, listener: () => void) => void;
+      removeEventListener?: (type: string, listener: () => void) => void;
+    };
+    if (typeof target.addEventListener !== "function") {
+      return () => undefined;
+    }
+    target.addEventListener("online", changed);
+    target.addEventListener("offline", changed);
+    return () => {
+      target.removeEventListener?.("online", changed);
+      target.removeEventListener?.("offline", changed);
+    };
+  },
+};
+
+/** What every session and conversation reads the device's network from. */
+let networkSource: NetworkSource = browserNetwork;
+
+/** What each follower of the network does when `setNetworkSource` names another source. */
+const switching = new Set<() => void>();
+
+/**
+ * Says where the device's network is read from, for every session and conversation, the ones
+ * already open included: the network is the device's, not one client's. Undefined goes back to
+ * the browser's. `@stream-io/stream-agents-react-native` sets one from
+ * `@react-native-community/netinfo` when the app has it; an app with another way to tell sets
+ * its own.
+ *
+ * ```ts
+ * setNetworkSource({
+ *   offline: () => !connected,
+ *   subscribe: (changed) => onConnectivityChange(changed),
+ * });
+ * ```
+ */
+export function setNetworkSource(source: NetworkSource | undefined): void {
+  networkSource = source ?? browserNetwork;
+  for (const follower of [...switching]) follower();
+}
+
+/**
+ * @internal What a session's reconnect reads: whether the device has a network, and a call when
+ * it comes back or the page is shown again, so it dials at once rather than wait.
  */
 export interface Network {
   /** Whether the device says it has no network. Never true where it cannot tell. */
@@ -130,64 +200,69 @@ export interface Network {
   watch(wake: () => void): () => void;
 }
 
-/** @internal The browser's, or nothing where there is no browser. */
+/**
+ * @internal The device's, from the source `setNetworkSource` named, else the browser's. A watch
+ * wakes only when the network comes back from none, not on every call of its source, which may
+ * call when nothing changed: a reconnect woken each time would dial with no wait between. It
+ * also wakes when another source is named, so the reconnect reads that one.
+ */
 export const deviceNetwork: Network = {
   offline() {
-    const navigator = (globalThis as { navigator?: { onLine?: unknown } }).navigator;
-    return navigator?.onLine === false;
+    return networkSource.offline();
   },
   watch(wake) {
-    const target = globalThis as {
-      addEventListener?: (type: string, listener: () => void) => void;
-      removeEventListener?: (type: string, listener: () => void) => void;
-    };
     const page = (globalThis as { document?: EventTarget & { visibilityState?: string } }).document;
     const visible = () => {
       if (page?.visibilityState === "visible") {
         wake();
       }
     };
-    if (typeof target.addEventListener === "function") {
-      target.addEventListener("online", wake);
-    }
+    const stopFollowing = followNetwork((gone) => {
+      if (!gone) {
+        wake();
+      }
+    }, wake);
     page?.addEventListener("visibilitychange", visible);
     return () => {
-      if (typeof target.removeEventListener === "function") {
-        target.removeEventListener("online", wake);
-      }
+      stopFollowing();
       page?.removeEventListener("visibilitychange", visible);
     };
   },
 };
 
 /**
- * @internal Calls `changed` with whether the device has gone offline, each time its browser says
- * the network went or came back (`offline` and `online`). Only a change to none counts, as for a
- * session's own socket: a first reading of none is not believed, since a router on this device
- * can still be reached. Where there is no browser it never calls. Returns what stops it.
+ * @internal Calls `changed` with whether the device has gone offline, each time its network
+ * source says it went or came back. Only a change counts: a first reading of none is not believed
+ * as a change, since a router on this device can still be reached. When `setNetworkSource` names
+ * another source it follows that one, and a reading of it that differs is a change; `switched`
+ * is called after. Where there is nothing to read it never calls. Returns what stops it.
  */
-export function followNetwork(changed: (gone: boolean) => void): () => void {
-  const target = globalThis as {
-    addEventListener?: (type: string, listener: () => void) => void;
-    removeEventListener?: (type: string, listener: () => void) => void;
+export function followNetwork(changed: (gone: boolean) => void, switched?: () => void): () => void {
+  let online = !networkSource.offline();
+  let stop: () => void = () => undefined;
+  const follow = () => {
+    const source = networkSource;
+    const read = () => {
+      const now = !source.offline();
+      if (now === online) {
+        return;
+      }
+      online = now;
+      changed(!now);
+    };
+    stop = source.subscribe(read);
+    return read;
   };
-  if (typeof target.addEventListener !== "function") {
-    return () => undefined;
-  }
-  let online = !deviceNetwork.offline();
-  const read = () => {
-    const now = !deviceNetwork.offline();
-    if (now === online) {
-      return;
-    }
-    online = now;
-    changed(!now);
+  follow();
+  const onSwitch = () => {
+    stop();
+    follow()();
+    switched?.();
   };
-  target.addEventListener("online", read);
-  target.addEventListener("offline", read);
+  switching.add(onSwitch);
   return () => {
-    target.removeEventListener?.("online", read);
-    target.removeEventListener?.("offline", read);
+    switching.delete(onSwitch);
+    stop();
   };
 }
 

@@ -791,6 +791,9 @@ type MessageListProps = {…}
     showToolCalls?: boolean | undefined
     state: AgentSessionState
     ui?: AIUIHost | undefined
+interface NetworkSource
+    offline: () => boolean
+    subscribe: (changed: () => void) => () => void
 const OfflineBanner: ({ onRetry }: OfflineBannerProps) => JSX.Element
 type OfflineBannerProps = {…}
     onRetry: () => void
@@ -828,6 +831,7 @@ type SessionFailure = {…}
     isOffline: boolean
     kind: 'failed'
     message: string
+function setNetworkSource: (source: NetworkSource | undefined) => void
 const SourcesRow: ({ sources }: SourcesRowProps) => JSX.Element | null
 type SourcesRowProps = {…}
     sources: ReadonlyArray<SourcePart>

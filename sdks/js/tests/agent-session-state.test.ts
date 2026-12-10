@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 import { AgentSessionState, type AIMessage, type AIToolCall, type AgentSessionStateOptions } from "../src/chat.js";
-import { Client, Tools } from "../src/index.js";
+import { Client, Tools, setNetworkSource } from "../src/index.js";
+import { TestNetworkSource } from "./device.js";
 import { TestRouter, type Answer, type Connection } from "./router.js";
 import { QUERY_PATH, arrive, channelPage, chatClient, chatMessage, until, update, type TestChat } from "./stream-chat.js";
 
@@ -857,6 +858,45 @@ describe("AgentSessionState", () => {
       } finally {
         restore();
       }
+    });
+
+    it("shows the device offline from the network source the app set, where there is no browser to ask", async () => {
+      const network = new TestNetworkSource();
+      setNetworkSource(network);
+      try {
+        const { conversation, value } = await opened();
+        assert.equal(value().isOffline, false);
+
+        network.set(true);
+        assert.equal(value().isOffline, true, "React Native has no online or offline events: only the source can say");
+
+        network.set(false);
+        assert.equal(value().isOffline, false);
+
+        await conversation.close();
+        assert.equal(network.listening, 0, "a closed conversation stops listening to the device's network");
+      } finally {
+        setNetworkSource(undefined);
+      }
+    });
+
+    it("follows a network source named while the conversation is open, as the device's network it is", async () => {
+      const network = new TestNetworkSource();
+      network.set(true);
+      try {
+        const { value } = await opened();
+        assert.equal(value().isOffline, false);
+
+        setNetworkSource(network);
+        assert.equal(value().isOffline, true, "the source named says there is no network");
+
+        network.set(false);
+        assert.equal(value().isOffline, false);
+        assert.equal(network.listening, 1, "listens to the source named, once");
+      } finally {
+        setNetworkSource(undefined);
+      }
+      assert.equal(network.listening, 0, "lets go of a source once another is named");
     });
 
     it("hands the function the conversation to carry on when it opens the session again", async () => {

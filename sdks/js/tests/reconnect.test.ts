@@ -14,6 +14,7 @@ import {
   type ReconnectOptions,
   type SessionOptions,
   isLive,
+  setNetworkSource,
 } from "../src/index.js";
 import {
   HEALTHCHECK_INTERVAL_MS,
@@ -23,6 +24,7 @@ import {
   type Network,
 } from "../src/reconnect.js";
 import { useAgentChatSessionState, useStateStore } from "../src/react.js";
+import { TestNetworkSource } from "./device.js";
 import { captureLogs, messages, quiet } from "./logs.js";
 import { mounted } from "./mounted.js";
 import { TestRouter, type Connection } from "./router.js";
@@ -827,6 +829,59 @@ describe("Session reconnecting", () => {
     assert.ok(await router.socketWithin(1_000), "dialled once the network was back, not after the wait");
     await until(() => session.state.getLatestValue().connection.kind === "connected");
     await session.close();
+  });
+
+  it("holds a reconnect while the network source the app set says there is none, and dials once it is back", async () => {
+    const network = new TestNetworkSource();
+    setNetworkSource(network);
+    try {
+      const [session, first] = await opened({ reconnect: { ...QUICK, baseDelayMs: 60_000, maxDelayMs: 60_000 } });
+      network.set(true);
+      first.socket.terminate();
+      await until(() => session.state.getLatestValue().connection.kind === "offline");
+      assert.equal(await router.socketWithin(100), undefined, "nothing dialled while offline");
+
+      network.set(false);
+      assert.ok(await router.socketWithin(1_000), "dialled once the network was back, not after the wait");
+      await until(() => session.state.getLatestValue().connection.kind === "connected");
+      await session.close();
+    } finally {
+      setNetworkSource(undefined);
+    }
+  });
+
+  it("keeps to its waits when the network source calls with nothing changed, as NetInfo does all the time", async () => {
+    const network = new TestNetworkSource();
+    setNetworkSource(network);
+    try {
+      const [session, first] = await opened({ reconnect: { ...QUICK, baseDelayMs: 60_000, maxDelayMs: 60_000 } });
+      first.socket.terminate();
+      await until(() => session.state.getLatestValue().connection.kind === "reconnecting");
+
+      network.poke();
+      network.poke();
+      assert.equal(await router.socketWithin(200), undefined, "a call that changed nothing does not hurry the dial");
+      await session.close();
+    } finally {
+      setNetworkSource(undefined);
+    }
+  });
+
+  it("reads a network source named while it waits to dial again", async () => {
+    const network = new TestNetworkSource();
+    network.set(true);
+    try {
+      const [session, first] = await opened({ reconnect: { ...QUICK, baseDelayMs: 60_000, maxDelayMs: 60_000 } });
+      first.socket.terminate();
+      await until(() => session.state.getLatestValue().connection.kind === "reconnecting");
+
+      setNetworkSource(network);
+      await until(() => session.state.getLatestValue().connection.kind === "offline");
+      assert.equal(await router.socketWithin(100), undefined, "nothing dialled while the source says there is no network");
+      await session.close();
+    } finally {
+      setNetworkSource(undefined);
+    }
   });
 
   it("ends with the socket, as before, when told not to reconnect", async () => {

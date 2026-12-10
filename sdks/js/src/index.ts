@@ -174,7 +174,9 @@ export {
 
 export {
   RECONNECT_DEFAULTS,
+  setNetworkSource,
   type ConnectionState,
+  type NetworkSource,
   type ReconnectOptions,
   type Resumption,
 } from "./reconnect.js";

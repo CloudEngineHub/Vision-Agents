@@ -192,8 +192,8 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 	heard := config.Models.STT
 	was := sandboxOfConfig(config)
 
-	if message, ok := s.residencyComplaint(patch.RoutingPolicy); !ok {
-		return nil, invalidRequest(message)
+	if refusal, ok := s.residencyRefusal(patch.RoutingPolicy); !ok {
+		return nil, refusal
 	}
 	groups := patch.Tools
 	if groups == nil {

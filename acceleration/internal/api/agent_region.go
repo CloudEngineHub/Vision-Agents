@@ -184,7 +184,7 @@ func (s *Server) routingPolicyRefusal(ctx context.Context, config store.AgentCon
 		fix = changeAppPolicy
 	}
 	if effective == shardmap.PolicyCanadaOnly {
-		return refuse(fmt.Sprintf("%s keeps work in Canada, and no model runs there yet: %s", named, fix)), true, nil
+		return refuse(fmt.Sprintf("%s keeps work in %s, and no model runs there yet: %s", named, geographyName(shardmap.GeographyCanada), fix)), true, nil
 	}
 	if !effective.Strict() {
 		return APIError{}, false, nil
@@ -193,7 +193,7 @@ func (s *Server) routingPolicyRefusal(ctx context.Context, config store.AgentCon
 	if allowed := s.shards.Allowed(effective); allowed != nil && s.directory != nil && s.directory.Shard() != "" &&
 		!slices.Contains(allowed, s.directory.Shard()) {
 		return refuse(fmt.Sprintf("%s keeps this agent's work in %s, and this app is served from a region outside it: %s",
-			named, geography, fix)), true, nil
+			named, geographyName(geography), fix)), true, nil
 	}
 	// The region and the geography are both us or eu, so they compare directly.
 	if region := cmp.Or(config.Region, pricing.DefaultRegion); region != geography {
@@ -210,7 +210,7 @@ func (s *Server) routingPolicyRefusal(ctx context.Context, config store.AgentCon
 			}
 		}
 		return bodyFieldRefusal("region", fmt.Sprintf("%s keeps this agent's work in %s, so its models must run there too: %s",
-			named, geography, fix), region), true, nil
+			named, geographyName(geography), fix), region), true, nil
 	}
 	// A child runs its models in its own region, inside this agent's conversation.
 	for i, child := range config.Agents {
@@ -224,7 +224,7 @@ func (s *Server) routingPolicyRefusal(ctx context.Context, config store.AgentCon
 		if cmp.Or(found.Region, pricing.DefaultRegion) != geography {
 			return bodyFieldRefusal(fmt.Sprintf("agents[%d].config", i), fmt.Sprintf("%s keeps this agent's work in %s, "+
 				"and the agent %q it hands work to runs its models outside it: set that agent's region to %s",
-				named, geography, found.Name, geography), child.Config), true, nil
+				named, geographyName(geography), found.Name, geography), child.Config), true, nil
 		}
 	}
 	return APIError{}, false, nil

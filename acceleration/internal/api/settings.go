@@ -148,8 +148,8 @@ func (s *Server) updateAppSettings(ctx context.Context, request *updateAppSettin
 	if s.store == nil {
 		return nil, errNoConfigs
 	}
-	if message, ok := s.residencyComplaint(request.Body.RoutingPolicy); !ok {
-		return nil, invalidRequest(message)
+	if refusal, ok := s.residencyRefusal(request.Body.RoutingPolicy); !ok {
+		return nil, refusal
 	}
 	if request.Body.RoutingPolicy != nil {
 		err := s.store.Apps.SetRoutingPolicy(ctx, customerID, shardmap.Policy(*request.Body.RoutingPolicy))
@@ -163,19 +163,31 @@ func (s *Server) updateAppSettings(ctx context.Context, request *updateAppSettin
 	return s.getAppSettings(ctx, nil)
 }
 
-// residencyComplaint refuses a residency policy whose geography this sharded deployment runs no
-// shard in (shardmap.Map.Allowed): its work would be refused wherever it landed, and its
-// reminders and campaign dials claimed by no shard. An unsharded deployment allows any.
-func (s *Server) residencyComplaint(policy *RoutingPolicy) (string, bool) {
+// residencyRefusal refuses a routing policy that keeps work in a geography where this deployment has
+// no shard, since no shard could serve that work. An unsharded deployment allows every policy.
+func (s *Server) residencyRefusal(policy *RoutingPolicy) (APIError, bool) {
 	if policy == nil {
-		return "", true
+		return APIError{}, true
 	}
 	if allowed := s.shards.Allowed(shardmap.Policy(*policy)); allowed == nil || len(allowed) > 0 {
-		return "", true
+		return APIError{}, true
 	}
-	geography := shardmap.Policy(*policy).Residency()
-	return fmt.Sprintf("routing_policy %s keeps work in %s, and this deployment has no region there: %s",
-		*policy, geography, chooseAnotherPolicy), false
+	message := fmt.Sprintf("routing_policy %s keeps work in %s, and this deployment has no region there: %s",
+		*policy, geographyName(shardmap.Policy(*policy).Residency()), chooseAnotherPolicy)
+	return bodyFieldRefusal(routingPolicyField, message, string(*policy)), false
+}
+
+// geographyName is the place a caller reads for a geography key of shardmap.
+func geographyName(geography string) string {
+	switch geography {
+	case shardmap.GeographyUS:
+		return "the US"
+	case shardmap.GeographyEU:
+		return "the EU"
+	case shardmap.GeographyCanada:
+		return "Canada"
+	}
+	return geography
 }
 
 // getAppSettings reports which Stream app the calling app's work goes into, and whether it

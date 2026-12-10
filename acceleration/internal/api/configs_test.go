@@ -3432,22 +3432,31 @@ func (s *ConfigsSuite) TestAPatchSetsAnAgentsRoutingPolicy() {
 	s.Equal("us_only", stored.RoutingPolicy)
 }
 
-// Catches a policy whose work every request would refuse, and no shard would claim, stored by
-// any of the three writes.
-func (s *ConfigsSuite) TestAResidencyPolicyOfAGeographyWithNoShardIsRefusedOnEveryWriteOnAShardedDeployment() {
+// Catches a create, update or patch that stores canada_only or us_only where the deployment has no region
+// there, or refuses it with invalid_request and no field. The sync already names routing_policy.
+func (s *ConfigsSuite) TestAResidencyPolicyOfAGeographyWithNoShardIsRefusedAtTheFieldOnEveryWriteOnAShardedDeployment() {
 	created := s.createConfig(map[string]any{"name": "resident-" + s.utils.uuid()})
 	sharded := s.onShardedNode()
-	for _, write := range []struct{ method, path string }{
-		{http.MethodPost, "/v1/agents/configs"},
-		{http.MethodPut, "/v1/agents/configs/" + created.Id},
-		{http.MethodPatch, "/v1/agents/configs/" + created.Id},
-	} {
-		status, body := sharded.call(write.method, write.path,
-			map[string]any{"name": "resident-" + s.utils.uuid(), "routing_policy": "us_only"})
-		s.Equal(http.StatusBadRequest, status, "%s: %s", write.method, body)
-		s.Contains(string(body), `"code":"invalid_request"`, write.method)
-		s.Contains(string(body), "choose another routing_policy", write.method)
-		s.NotContains(string(body), "shard_routing", write.method)
+	for _, refused := range []struct{ policy, place string }{{"canada_only", "Canada"}, {"us_only", "the US"}} {
+		for _, write := range []struct{ method, path string }{
+			{http.MethodPost, "/v1/agents/configs"},
+			{http.MethodPut, "/v1/agents/configs/" + created.Id},
+			{http.MethodPatch, "/v1/agents/configs/" + created.Id},
+		} {
+			label := write.method + " " + refused.policy
+			status, body := sharded.call(write.method, write.path,
+				map[string]any{"name": "resident-" + s.utils.uuid(), "routing_policy": refused.policy})
+
+			message := s.refusedAt("routing_policy", writeAnswer{write: write.method, status: status, body: body})
+			reason := "routing_policy " + refused.policy + " keeps work in " + refused.place +
+				", and this deployment has no region there: choose another routing_policy"
+			s.Contains(message, reason, label)
+			s.Contains(message, "(body.routing_policy: "+refused.policy+")", label)
+			s.NotContains(message, "shard_routing", label)
+			var answered ErrorResponse
+			s.Require().NoError(json.Unmarshal(body, &answered), label)
+			s.Equal(map[string]string{"routing_policy": reason}, answered.Error.ExceptionFields, label)
+		}
 	}
 	stored, err := s.store.AgentConfigs.Get(context.Background(), s.customerID(), created.Id)
 	s.Require().NoError(err)

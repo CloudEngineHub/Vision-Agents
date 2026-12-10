@@ -156,8 +156,8 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	if s.store == nil {
 		return nil, errNoConfigs
 	}
-	if message, ok := s.residencyComplaint(request.Body.RoutingPolicy); !ok {
-		return nil, invalidRequest(message)
+	if refusal, ok := s.residencyRefusal(request.Body.RoutingPolicy); !ok {
+		return nil, refusal
 	}
 	if message, ok, err := s.unboundConnectors(ctx, customerID, request.Body.Connectors, request.Body.Tools); err != nil {
 		return nil, err
@@ -269,8 +269,8 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	if s.store == nil {
 		return nil, errNoConfigs
 	}
-	if message, ok := s.residencyComplaint(request.Body.RoutingPolicy); !ok {
-		return nil, invalidRequest(message)
+	if refusal, ok := s.residencyRefusal(request.Body.RoutingPolicy); !ok {
+		return nil, refusal
 	}
 
 	existing, err := s.store.AgentConfigs.Get(ctx, customerID, request.Id)

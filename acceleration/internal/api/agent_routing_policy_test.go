@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/shardmap"
@@ -136,7 +137,7 @@ func (s *ConfigsSuite) TestCanadaOnlyIsRefusedOnEveryWrite() {
 
 	for _, answer := range s.everyWrite(s.serverClient, stored, map[string]any{"routing_policy": "canada_only"}) {
 		message := s.refusedAt("routing_policy", answer)
-		s.Contains(message, "no model runs there yet: choose another routing_policy", answer.write)
+		s.Contains(message, "routing_policy canada_only keeps work in Canada, and no model runs there yet: choose another routing_policy", answer.write)
 	}
 	s.storedPolicy(stored.Id, "")
 }
@@ -184,8 +185,10 @@ func (s *ConfigsSuite) TestAStrictPolicyOfAGeographyTheAgentsRegionIsOutsideIsRe
 		}
 		for _, answer := range s.everyWrite(s.serverClient, stored, sent) {
 			message := s.refusedAt("region", answer)
-			s.Contains(message, "set region to "+shardmap.Policy(sent["routing_policy"].(string)).Residency(),
-				"%s %v", answer.write, sent)
+			residency := shardmap.Policy(sent["routing_policy"].(string)).Residency()
+			s.Contains(message, "routing_policy "+sent["routing_policy"].(string)+" keeps this agent's work in "+
+				map[string]string{"us": "the US", "eu": "the EU"}[residency]+
+				", so its models must run there too: set region to "+residency, "%s %v", answer.write, sent)
 			s.True(strings.HasSuffix(message, "(body.region: "+region+")"), "%s %v: %s", answer.write, sent, message)
 		}
 	}
@@ -254,17 +257,35 @@ func (s *ConfigsSuite) TestASyncOfAnEmptyRoutingPolicyClearsTheStoredOne() {
 }
 
 // Catches a sync of a policy that no shard of the deployment can serve answering invalid_request
-// with no field. The sync must name routing_policy and the policy it was sent, as its other
-// refusals do.
+// with no field, or with a message that does not name the place. The sync must name
+// routing_policy and the policy it was sent, as its other refusals do.
 func (s *ConfigsSuite) TestASyncOfAResidencyPolicyOfAGeographyWithNoShardIsRefusedAtTheFieldOnAShardedDeployment() {
-	for _, policy := range []string{"us_only", "canada_only"} {
-		status, body := s.onShardedNode().call(http.MethodPost, "/v1/agents/sync",
-			map[string]any{"name": "resident-" + s.utils.uuid(), "hash": "v1", "routing_policy": policy})
+	s.syncRefusedWithPlace("us_only", "the US")
+	s.syncRefusedWithPlace("canada_only", "Canada")
+}
 
-		message := s.refusedAt("routing_policy", writeAnswer{write: "sync " + policy, status: status, body: body})
-		s.Contains(message, "choose another routing_policy", policy)
-		s.Contains(message, "(body.routing_policy: "+policy+")", policy)
-		s.NotContains(message, "shard_routing", policy)
+func (s *ConfigsSuite) syncRefusedWithPlace(policy, place string) {
+	status, body := s.onShardedNode().call(http.MethodPost, "/v1/agents/sync",
+		map[string]any{"name": "resident-" + s.utils.uuid(), "hash": "v1", "routing_policy": policy})
+
+	message := s.refusedAt("routing_policy", writeAnswer{write: "sync " + policy, status: status, body: body})
+	reason := "routing_policy " + policy + " keeps work in " + place +
+		", and this deployment has no region there: choose another routing_policy"
+	s.Contains(message, reason, policy)
+	s.Contains(message, "(body.routing_policy: "+policy+")", policy)
+	s.NotContains(message, "shard_routing", policy)
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(body, &answered), policy)
+	s.Equal(map[string]string{"routing_policy": reason}, answered.Error.ExceptionFields, policy)
+}
+
+// Control: every write accepts a policy whose geography has a region in this deployment, as before.
+func (s *ConfigsSuite) TestAResidencyPolicyOfAGeographyWithARegionIsTakenOnEveryWrite() {
+	stored := s.createConfig(map[string]any{"name": "resident-" + s.utils.uuid(), "region": "eu"})
+
+	for _, answer := range s.everyWrite(s.onShardedNode(), stored, map[string]any{"routing_policy": "eu_only", "region": "eu"}) {
+		s.Less(answer.status, 300, "%s: %s", answer.write, answer.body)
+		s.Equal(RoutingPolicy("eu_only"), *s.writtenPolicy(answer), answer.write)
 	}
 }
 
@@ -308,9 +329,22 @@ func (s *RouterSuite) setAppPolicy(policy shardmap.Policy) {
 func (s *RoutingPolicySuite) TestAStrictPolicyIsRefusedOnARouterOutsideItsGeography() {
 	written := s.agentInEU()
 
-	for _, answer := range s.everyWrite(s.serverClient, written, map[string]any{"routing_policy": "eu_only", "region": "eu"}) {
-		message := s.refusedAt("routing_policy", answer)
-		s.Contains(message, "served from a region outside it: choose another routing_policy", answer.write)
+	inUSElsewhere, _, _ := s.otherNodeHolding(nil, s.sealer, slog.New(slog.DiscardHandler), func(o *Options) {
+		o.ShardRouting = shardmap.Map{Home: "there", Residency: map[string][]string{shardmap.GeographyUS: {nowhere}}}
+	})
+	for _, refused := range []struct {
+		policy, region, place string
+		client                *testClient
+	}{
+		{"eu_only", "eu", "the EU", s.serverClient},
+		{"us_only", "us", "the US", s.serverClient.on(inUSElsewhere)},
+	} {
+		for _, answer := range s.everyWrite(refused.client, s.agentIn(refused.region),
+			map[string]any{"routing_policy": refused.policy, "region": refused.region}) {
+			message := s.refusedAt("routing_policy", answer)
+			s.Contains(message, "routing_policy "+refused.policy+" keeps this agent's work in "+refused.place+
+				", and this app is served from a region outside it: choose another routing_policy", answer.write)
+		}
 	}
 	for _, answer := range s.everyWrite(s.serverClient.on(s.other), written, map[string]any{"routing_policy": "eu_only", "region": "eu"}) {
 		s.Less(answer.status, 300, "%s: %s", answer.write, answer.body)
@@ -371,7 +405,12 @@ func (s *ConfigsSuite) TestASaveWhoseAppPolicyCannotBeReadIsAFailure() {
 
 // agentInEU is an agent config of the test's app in region eu, with no policy of its own.
 func (s *RoutingPolicySuite) agentInEU() AgentConfig {
-	config := store.AgentConfig{CustomerID: s.customerID(), Name: "config-" + s.utils.uuid(), Mode: store.AgentModeVoice, Region: "eu"}
+	return s.agentIn("eu")
+}
+
+// agentIn is an agent config of the test's app in region, with no policy of its own.
+func (s *RoutingPolicySuite) agentIn(region string) AgentConfig {
+	config := store.AgentConfig{CustomerID: s.customerID(), Name: "config-" + s.utils.uuid(), Mode: store.AgentModeVoice, Region: region}
 	s.Require().NoError(s.store.AgentConfigs.Insert(context.Background(), &config))
 	return AgentConfig{Id: config.ID, Name: config.Name}
 }
@@ -379,16 +418,23 @@ func (s *RoutingPolicySuite) agentInEU() AgentConfig {
 // Catches check (c) reading only the agent's own region: an agent hands its conversation to its
 // children, which run their models in their own regions.
 func (s *ChildAgentsSuite) TestAStrictAgentWhoseChildRunsOutsideItsGeographyIsRefused() {
-	child := s.textConfig("echo/echo-model")
-	parent := map[string]any{"name": "lead-" + s.utils.uuid(), "mode": "text", "region": "eu", "routing_policy": "eu_only",
-		"agents": []ChildAgent{{Config: child.Name, Tool: "ask"}}}
+	for _, row := range []struct{ policy, region, childRegion, place string }{
+		{"eu_only", "eu", "us", "the EU"},
+		{"us_only", "us", "eu", "the US"},
+	} {
+		child := s.textConfig("echo/echo-model")
+		s.change(child.Id, func(config *store.AgentConfig) { config.Region = row.childRegion })
+		parent := map[string]any{"name": "lead-" + s.utils.uuid(), "mode": "text", "region": row.region, "routing_policy": row.policy,
+			"agents": []ChildAgent{{Config: child.Name, Tool: "ask"}}}
 
-	status, body := s.serverClient.call(http.MethodPost, "/v1/agents/configs", parent)
-	message := s.refusedAt("agents[0].config", writeAnswer{write: "create", status: status, body: body})
-	s.Contains(message, "set that agent's region to eu")
+		status, body := s.serverClient.call(http.MethodPost, "/v1/agents/configs", parent)
+		message := s.refusedAt("agents[0].config", writeAnswer{write: "create " + row.policy, status: status, body: body})
+		s.Contains(message, "routing_policy "+row.policy+" keeps this agent's work in "+row.place+", and the agent "+
+			strconv.Quote(child.Name)+" it hands work to runs its models outside it: set that agent's region to "+row.region, row.policy)
 
-	s.change(child.Id, func(config *store.AgentConfig) { config.Region = "eu" })
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", parent, nil))
+		s.change(child.Id, func(config *store.AgentConfig) { config.Region = row.region })
+		s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", parent, nil), row.policy)
+	}
 }
 
 // Catches a child deleted from the store failing its strict parent's save: a deleted child runs

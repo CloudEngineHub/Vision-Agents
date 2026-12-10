@@ -1,6 +1,5 @@
 import Foundation
 import StreamAgentsCore
-import StreamChat
 
 /// Where the router is, where the token backend is, and who this phone is.
 ///
@@ -40,11 +39,11 @@ enum Assistant {
 
     static let agents: StreamAgents = {
         let agents = StreamAgents(url: routerURL, customerID: customerID, apiKey: streamAPIKey)
-        // Stream Chat's token provider: the same closure would connect a `ChatClient`.
+        // StreamCore's token provider: the same closure would connect `StreamVideo`.
         agents.setUser(user) { completion in
             Task {
                 do {
-                    completion(.success(try Token(rawValue: try await streamToken())))
+                    completion(.success(UserToken(rawValue: try await streamToken())))
                 } catch {
                     completion(.failure(error))
                 }

@@ -1,5 +1,4 @@
 import Foundation
-import StreamChat
 import StreamCore
 
 /// A message of a conversation with an agent as the router keeps it: one of the Stream Chat
@@ -37,15 +36,32 @@ struct AgentMessage: Sendable {
 
     /// One of the channel's messages, with the UI the socket streamed for it while it is written
     /// in `customData`.
-    init(_ message: ChatMessage, reasoning: LiveReasoning, customData: [String: RawJSON]?) {
+    init(_ message: ChannelMessage, reasoning: LiveReasoning, customData: [String: RawJSON]?) {
         self.init(
-            id: message.id, text: message.text, extraData: message.extraData, writtenBy: message.author.id,
-            steps: message.allAttachments.map { (type: $0.type.rawValue, payload: $0.payload) },
-            attachments: message.imageAttachments.map { .image($0.imageURL, name: $0.title) }
-                + message.fileAttachments.map {
-                    .file($0.assetURL, name: $0.title, size: $0.file.size, mimeType: $0.file.mimeType.nonBlank)
-                },
-            reasoning: reasoning, customData: customData)
+            id: message.id, text: message.text, extraData: message.custom, writtenBy: message.authorID,
+            steps: message.attachments.map { (type: $0.type, payload: (try? JSONEncoder().encode($0.payload)) ?? Data()) },
+            attachments: Self.files(of: message), reasoning: reasoning, customData: customData)
+    }
+
+    /// The images a message carries, then its files, read as Stream Chat's own client reads them:
+    /// an image from `image`, `image_url` or `asset_url`, named by `title`, `fallback` or `name`,
+    /// and a file from `asset_url`. One without its address is left out.
+    static func files(of message: ChannelMessage) -> [MessageAttachment] {
+        let images = message.attachments.filter { $0.type == "image" }.compactMap { image -> MessageAttachment? in
+            let fields = image.payload
+            guard let url = ["image", "image_url", "asset_url"].lazy.compactMap({ fields[$0]?.stringValue.flatMap(URL.init) }).first
+            else { return nil }
+            let name = ["title", "fallback", "name"].lazy.compactMap { fields[$0]?.stringValue }.first
+            return .image(url, name: name?.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        let files = message.attachments.filter { $0.type == "file" }.compactMap { file -> MessageAttachment? in
+            let fields = file.payload
+            guard let url = fields["asset_url"]?.stringValue.flatMap(URL.init) else { return nil }
+            // Its author wrote it: a size no Int64 holds is unknown, rather than a trap.
+            let size = fields["file_size"]?.numberValue.flatMap { Int64(exactly: $0.rounded()) } ?? 0
+            return .file(url, name: fields["title"]?.stringValue, size: size, mimeType: fields["mime_type"]?.stringValue?.nonBlank)
+        }
+        return images + files
     }
 
     /// One of the channel's messages, by what it holds: its custom data, its author, and its

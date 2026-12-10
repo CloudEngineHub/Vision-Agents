@@ -1,6 +1,5 @@
 import Combine
 import Foundation
-import StreamChat
 import StreamCore
 import SwiftUI
 import UIKit
@@ -19,12 +18,9 @@ final class MessageFeed {
     let session: AgentSession
 
     /// The session's channel, or nil for an incognito session.
-    private let channel: ChatChannelController?
-    private let listener: Listener?
+    private let channel: ChatChannel?
     /// What the observer was last told, which a tool call's answer reads the call from.
     private(set) var messages: [AgentMessage] = []
-    /// Each reply's thinking in full, from its live updates. A stored step keeps only its opening.
-    private var reasoning = LiveReasoning()
     /// Each reply's UI as the session's socket streams it, which shows before the channel catches
     /// up.
     private var liveUI = LiveUI()
@@ -37,23 +33,8 @@ final class MessageFeed {
     /// Opens the session's channel, unless it is incognito, and follows it and the session.
     init(_ session: AgentSession) async throws {
         self.session = session
-        if session.session.conversationID.isEmpty {
-            channel = nil
-            listener = nil
-        } else {
-            let channel = try await session.chat()
-            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-                channel.synchronize { error in
-                    if let error { done.resume(throwing: error) } else { done.resume() }
-                }
-            }
-            self.channel = channel
-            // The client's events rather than the channel's list: the list can fold several live
-            // updates into one, and each update carries its own window of the reply's thinking.
-            listener = Listener(channel: channel)
-        }
-        listener?.messagesChanged = { [weak self] in self?.publish() }
-        listener?.messageUpdated = { [weak self] message in self?.read(message) }
+        channel = session.session.conversationID.isEmpty ? nil : try await session.chat()
+        channel?.changed = { [weak self] in self?.publish() }
         follow()
     }
 
@@ -65,14 +46,12 @@ final class MessageFeed {
 
     /// Loads the channel's messages before the oldest one loaded.
     func loadOlderMessages() async throws {
-        guard let channel else { return }
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-            channel.loadPreviousMessages { error in
-                if let error { done.resume(throwing: error) } else { done.resume() }
-            }
-        }
-        publish()
+        try await channel?.loadOlderMessages()
     }
+
+    /// Why the session's channel stopped following the conversation, until it follows it again.
+    /// The observer is told each time it changes.
+    var failure: AgentsError? { channel?.failure }
 
     /// Answers a tool call's question from the card that shows it. A call the router holds
     /// itself, such as a connector's that asks first, and a card the channel kept from before
@@ -256,11 +235,10 @@ final class MessageFeed {
             observer(messages, false)
             return
         }
-        let shown = channel.messages.reversed().filter { $0.deletedAt == nil }
-        let live = liveUI.overlay(shown)
-        messages = shown.map { AgentMessage($0, reasoning: reasoning, customData: live[$0.id]) }
-        let hasOlderMessages = channel.state == .remoteDataFetched && !channel.hasLoadedAllPreviousMessages
-        observer(messages, hasOlderMessages)
+        let shown = channel.state.messages.filter { !$0.isDeleted && !$0.isShadowed }
+        let live = liveUI.overlay(shown.map { (id: $0.id, custom: $0.custom) })
+        messages = shown.map { AgentMessage($0, reasoning: channel.state.reasoning, customData: live[$0.id]) }
+        observer(messages, !channel.state.hasLoadedAllPrevious)
     }
 
     /// Takes in the UI the socket streamed.
@@ -272,41 +250,5 @@ final class MessageFeed {
                 publish()
             }
         }
-    }
-
-    private func read(_ message: ChatMessage) {
-        let before = reasoning
-        reasoning.read(message)
-        if reasoning != before {
-            publish()
-        }
-    }
-}
-
-/// Hands the feed the channel's changes and the live updates of its messages, as Stream Chat
-/// tells a controller's delegate, which stays out of the feed's API.
-@MainActor
-private final class Listener: ChatChannelControllerDelegate, EventsControllerDelegate {
-    var messagesChanged: () -> Void = {}
-    var messageUpdated: (ChatMessage) -> Void = { _ in }
-    private let channel: ChatChannelController
-    private let events: EventsController
-
-    init(channel: ChatChannelController) {
-        self.channel = channel
-        events = channel.client.eventsController()
-        channel.delegate = self
-        events.delegate = self
-    }
-
-    func channelController(
-        _ channelController: ChatChannelController, didUpdateMessages changes: [ListChange<ChatMessage>]
-    ) {
-        messagesChanged()
-    }
-
-    func eventsController(_ controller: EventsController, didReceiveEvent event: Event) {
-        guard let event = event as? MessageUpdatedEvent, event.cid == channel.cid else { return }
-        messageUpdated(event.message)
     }
 }

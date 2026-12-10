@@ -2398,7 +2398,7 @@ struct RouterServer {
     }
 
     /// A server's frame, which is never masked.
-    private static func frame(_ opcode: UInt8, _ payload: Data) -> Data {
+    static func frame(_ opcode: UInt8, _ payload: Data) -> Data {
         var data = Data([0x80 | opcode])
         if payload.count < 126 {
             data.append(UInt8(payload.count))
@@ -2409,7 +2409,7 @@ struct RouterServer {
     }
 
     /// Takes the first whole frame off `buffer`, unmasking it, or nil while it has none.
-    private static func nextFrame(_ buffer: inout Data) -> (UInt8, Data)? {
+    static func nextFrame(_ buffer: inout Data) -> (UInt8, Data)? {
         let bytes = [UInt8](buffer)
         guard bytes.count >= 2 else { return nil }
         var length = Int(bytes[1] & 0x7f)

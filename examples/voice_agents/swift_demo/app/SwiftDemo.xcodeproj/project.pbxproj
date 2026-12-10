@@ -16,7 +16,6 @@
 		A1000108 /* VoiceMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000009 /* VoiceMeter.swift */; };
 		A1000109 /* Captions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000A /* Captions.swift */; };
 		A1000201 /* StreamAgentsCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000301 /* StreamAgentsCore */; };
-		A1000202 /* StreamChat in Frameworks */ = {isa = PBXBuildFile; productRef = A1000302 /* StreamChat */; };
 		A1000204 /* StreamVideo in Frameworks */ = {isa = PBXBuildFile; productRef = A1000304 /* StreamVideo */; };
 		A1000205 /* StreamAgentsVoice in Frameworks */ = {isa = PBXBuildFile; productRef = A1000305 /* StreamAgentsVoice */; };
 		A1000206 /* StreamAgentsUI in Frameworks */ = {isa = PBXBuildFile; productRef = A1000306 /* StreamAgentsUI */; };
@@ -41,7 +40,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1000201 /* StreamAgentsCore in Frameworks */,
-				A1000202 /* StreamChat in Frameworks */,
 				A1000204 /* StreamVideo in Frameworks */,
 				A1000205 /* StreamAgentsVoice in Frameworks */,
 				A1000206 /* StreamAgentsUI in Frameworks */,
@@ -101,7 +99,6 @@
 			name = SwiftDemo;
 			packageProductDependencies = (
 				A1000301 /* StreamAgentsCore */,
-				A1000302 /* StreamChat */,
 				A1000304 /* StreamVideo */,
 				A1000305 /* StreamAgentsVoice */,
 				A1000306 /* StreamAgentsUI */,
@@ -136,7 +133,6 @@
 			mainGroup = A1000500;
 			packageReferences = (
 				A1000B01 /* XCLocalSwiftPackageReference "../../../.." */,
-				A1000B05 /* XCRemoteSwiftPackageReference "stream-chat-swift" */,
 				A1000B06 /* XCRemoteSwiftPackageReference "stream-video-swift" */,
 			);
 			productRefGroup = A1000502 /* Products */;
@@ -299,14 +295,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		A1000B05 /* XCRemoteSwiftPackageReference "stream-chat-swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/GetStream/stream-chat-swift";
-			requirement = {
-				branch = develop;
-				kind = branch;
-			};
-		};
 		A1000B06 /* XCRemoteSwiftPackageReference "stream-video-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/GetStream/stream-video-swift";
@@ -321,11 +309,6 @@
 		A1000301 /* StreamAgentsCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = StreamAgentsCore;
-		};
-		A1000302 /* StreamChat */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = A1000B05 /* XCRemoteSwiftPackageReference "stream-chat-swift" */;
-			productName = StreamChat;
 		};
 		A1000304 /* StreamVideo */ = {
 			isa = XCSwiftPackageProductDependency;

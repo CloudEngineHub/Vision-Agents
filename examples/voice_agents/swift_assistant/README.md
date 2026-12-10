@@ -54,9 +54,8 @@ It listens on `:8098`, beside the Swift demo's on `:8099`.
 
 Put the `STREAM_API_KEY` the router runs with in `Assistant.streamAPIKey`, in
 `app/SwiftAssistant/Assistant.swift`, then open `app/SwiftAssistant.xcodeproj` in Xcode 26 or newer and
-run it on a simulator. The app
-takes `stream-chat-swift` from its `develop` branch, and its views from the repository's own
-package: `StreamAgentsUI`, with its renderers of A2UI and OpenUI, `StreamAgentsA2UI` and
+run it on a simulator. The app takes its views from the repository's own package:
+`StreamAgentsUI`, with its renderers of A2UI and OpenUI, `StreamAgentsA2UI` and
 `StreamAgentsOpenUI`.
 Close `SwiftDemo.xcodeproj` first: it opens the same local package, the repository's root, and Xcode
 gives a local package to one window at a time, so the other reports "Missing package product".

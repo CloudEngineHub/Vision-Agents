@@ -1,7 +1,6 @@
 import Foundation
-import StreamChat
-// `User` and `RawJSON` cross the public API, so an app importing this has them, as Stream Chat
-// and Stream Video hand over theirs.
+// `User`, `RawJSON` and `UserToken` cross the public API, so an app importing this has them, as
+// Stream Video hands over its own.
 @_exported import StreamCore
 // `AIAppearance` is made from these. Only the tokens: StreamCoreUI's other names, such as
 // `ImageResize` and `BoxShadow`, would clash with StreamChatCommonUI's for apps that import both.
@@ -112,7 +111,7 @@ public struct SessionOptions: Sendable {
 ///     let agents = StreamAgents(apiKey: "your_api_key")
 ///     agents.setUser(User(id: "jlahey")) { completion in
 ///         Task {
-///             do { completion(.success(try Token(rawValue: try await yourBackend.agentToken()))) }
+///             do { completion(.success(UserToken(rawValue: try await yourBackend.agentToken()))) }
 ///             catch { completion(.failure(error)) }
 ///         }
 ///     }
@@ -147,11 +146,11 @@ public struct StreamAgents: Sendable {
     /// The reminders and later work agents hold for this user.
     public var scheduledTasks: ScheduledTasks { ScheduledTasks(backend: backend) }
 
-    /// Says who this device is acting for, and how to prove it, with Stream Chat's
-    /// `TokenProvider`: the closure an app hands `ChatClient.connectUser` works here too. See
+    /// Says who this device is acting for, and how to prove it, with StreamCore's
+    /// `UserTokenProvider`: the closure an app hands `StreamVideo` works here too. See
     /// `Backend.setUser`: another user than the one set disconnects the Stream clients built for
     /// the last one and detaches the sessions opened as them.
-    public func setUser(_ user: User, token: @escaping TokenProvider) {
+    public func setUser(_ user: User, token: @escaping UserTokenProvider) {
         backend.setUser(user, token: token)
     }
 
@@ -167,8 +166,9 @@ public struct StreamAgents: Sendable {
         backend.setUser(guest)
     }
 
-    /// Forgets the user, which is what signing out is, and disconnects the Stream Chat and Video
-    /// clients built for them. The ones the app gave with `use` stay connected. Every session
+    /// Forgets the user, which is what signing out is, and disconnects the Stream Chat connection
+    /// and Video client built for them. The Video client the app gave with `use` stays connected.
+    /// Every session
     /// opened as them is detached, and left running on the router for them to attach to again.
     public func clearUser() {
         backend.clearUser()
@@ -203,9 +203,9 @@ public struct StreamAgents: Sendable {
         try backend.forgetGuest(store)
     }
 
-    /// Disconnects the Stream Chat and Video clients built for the app's sessions. Clients the
-    /// app handed over with `use` are its own and stay connected; closing a session
-    /// disconnects nothing.
+    /// Disconnects the Stream Chat connection and Video client built for the app's sessions. A
+    /// Video client the app handed over with `use` is its own and stays connected; closing a
+    /// session disconnects nothing.
     public func disconnect() async {
         await backend.disconnectStream()
     }

@@ -18,8 +18,9 @@ One package, published from this repository, with these products:
 - `StreamAgentsCore` (`sdks/swift/core`): the generated client, the socket, the conversation
   state, `session.chat()` (the Stream Chat channel a text session is kept in) and
   `AIAppearance`, the colors, fonts, icons and strings the views of ui and voice share. It
-  depends on `stream-chat-swift` (`StreamChat` only) and StreamCore's `StreamCore` and
-  `StreamCoreUI`, and never on Stream Video or `StreamChatAI`. The module is not named after its
+  depends on StreamCore's `StreamCore` and `StreamCoreUI` only: never on `stream-chat-swift`,
+  which it reads the channel without (see [Stream Chat](#stream-chat)), Stream Video or
+  `StreamChatAI`. The module is not named after its
   client, `StreamAgents`, so `StreamAgentsCore.Session` picks the SDK's type over an app's.
 - `StreamAgentsVoice` (`sdks/swift/voice`): `VoiceSession` (joining the agent's call over Stream
   Video), `agents.voice`, `agents.use(_: StreamVideo)` and the views that show a voice agent
@@ -47,15 +48,12 @@ without re-exporting it, so an app on a call imports both.
   `AIAppearance.localizationProvider`: that is how voice's views share it without the UI. What
   only voice reads of it is `package` (`voiceVisualizationPalette`).
 - Stream's types cross the public API only where an app uses Stream's own SDK: the app's
-  `StreamVideo` or `ChatClient` in `use`, `chat()` answering a `ChatChannelController`,
-  `VoiceSession.call`, `LiveReasoning.read(_:)` taking a `ChatMessage`, `setUser` taking
-  Stream Chat's `TokenProvider`, so one closure connects a `ChatClient` and this. The exception is
-  StreamCore, which Chat and Video both stand on: its `User` is who `setUser` acts for and its
+  `StreamVideo` in `use` and `VoiceSession.call`. The exception is StreamCore, which Chat and
+  Video both stand on: its `User` is who `setUser` acts for, its `UserTokenProvider` and
+  `UserToken` are how `setUser` asks for a token (the closure an app hands `StreamVideo`), and its
   `RawJSON` is every open-ended value, and core `@_exported import`s it as they do. Do not
   write a second `User` or JSON enum beside them. Nothing generated crosses.
-- iOS only, because Stream Video is and Stream Chat's macOS build does not compile under
-  Swift 6. `stream-chat-swift` is required from 5.17. A demo pinning `develop` by revision
-  overrides that requirement, so its pin has to be past 5.17 too.
+- iOS only, because Stream Video is.
 - Core builds with Xcode 27. `stream-video-swift` is required
   from 1.54.0, since 1.51.0's `StreamVideoSwiftUI` does not compile under Xcode 27.
 - Declare `platforms:`. An unspecified platform makes consumers discover availability
@@ -270,6 +268,73 @@ keeps the app running and its tools are still called, as Video exempts a call in
 background task is ended on every way out (foreground, `close()`, `detach()`, the socket stopping,
 the session released): one left running past its time gets the app killed.
 
+## Stream Chat
+
+A text session's conversation is a Stream Chat channel (`session.conversationID`, `type:id`;
+the router's channels are `agent`). Core reads it with a client of its own, not
+`stream-chat-swift`: the views need the channel's messages and their changes, nothing of Chat's
+local database, offline queue, sending, reads or reactions. It is read only: a question goes
+through `responses.create`, and the router writes both sides. `chat()` is internal; only
+`MessageFeed` reads it.
+
+- `ChatConnection` (`@MainActor`) is the user's one connection, built by `Backend.shared("chat")`
+  as Video's client is, so every session shares it and signing out or another user disconnects
+  it. It opens `wss://chat.stream-io-api.com/api/v2/connect?api_key=…&stream-auth-type=jwt` and
+  sends the token in the first frame (`WSAuthMessageRequest`, products `chat`, the user's id,
+  name and image), never in the address. Stream answers `connection.ok` with the connection id,
+  or `connection.error` and a close.
+- `ChatSocket` (an `actor`) is one socket: one read loop, the handshake, and health. Stream
+  drops a client it has not heard from in 35 s and answers each frame with `health.check`, but
+  answers a WebSocket ping with no pong, so every 25 s the socket sends
+  `[{"type":"health.check","client_id":ID}]` and lets go of one with no answer 10 s later, as
+  `SessionSocket.drop` does. Health checks never reach the channel.
+- Reconnects follow `AgentSession`'s: `Reconnection`, `Recovery` (the network and the app's
+  background), `DefaultRetryStrategy`, started over after `steadyAfter`. The token is read from
+  the backend (`streamCredentials`) for every attempt and request, never kept: one `setUser`
+  handed over since is what goes, and a token Stream refused with a 401 is let go
+  (`identity.expire`), so it is never sent again. Stream's code 40 (an expired token) over the
+  socket or a query is tried once more with the next token; any other refusal (41–43 a bad
+  token, 2 a bad key, any other 4xx but 429) fails the connection rather than asking again,
+  and every channel following it hears why (`Signal.failed`) until a channel next asks for it.
+  Each `await` of an attempt can end it (`disconnect()`), so it is checked after the token and
+  after the socket opens, and a socket opened for an attempt that is over is closed.
+  `ChatSocket.close()` counts as a new opening, so an `open` still waiting throws.
+- `ChatChannel` (`@MainActor`) watches one channel:
+  `POST /api/v2/chat/channels/{type}/{id}/query` with `watch`, the newest 25 and the socket's
+  `connection_id`. It subscribes before it asks, and reads the connection's events in one
+  sequential pump after the answer is applied, so an event that came meanwhile is not undone
+  by an older snapshot. A watch is its socket's: each time the socket opens again the channel
+  is watched again and its newest page read again. One Stream fails is asked again after a
+  wait that runs beside the pump, not in it (`ChatConnection.remind`), so events still apply
+  and a socket that opens meanwhile is watched at once; one Stream refuses (a 4xx) is the
+  channel's `failure`. The pump holds the channel only while it handles a signal, so a
+  channel nobody holds goes even while Stream fails it. The connection counts the channels
+  following each channel, and the last to go sends `stop-watching` with the socket's
+  `connection_id`, once and at best; a watch of the same channel waits for a stop on its way,
+  since Stream taking the stop after the watch would leave it unwatched. An older page is the
+  same query with `id_lt` and no watch.
+- `MessageFeed.failure` is the channel's, and `AgentSessionState` shows it as
+  `connection = .failed`; `retry()` makes the feed again, which opens a failed connection again.
+- What the frames and answers mean is `ChannelState`, a value tested without a network:
+  `message.new` (a thread reply that is not `show_in_channel` is left out), `message.updated`
+  (also the reply's `reasoning` window, into `LiveReasoning`), `message.deleted` (a
+  `hard_delete` removes it, otherwise it is kept marked deleted and `MessageFeed` leaves it out:
+  the router hard-deletes its placeholders), `channel.truncated`. A message older than the one
+  held (`ChannelMessage.changedAt`: `updated_at`, or `deleted_at` once deleted, since a delete
+  does not move `updated_at`) does not replace it. A message Stream marks
+  `shadowed` (its author is shadow banned) is left out as one deleted is, as Stream Chat's own
+  client hides it. A page read again keeps what
+  was loaded before its first message and replaces the rest; a full page with no message held
+  starts over.
+- Stream's v2 API nests a message's custom data under `custom`, and each attachment's too;
+  `ChannelMessage` flattens an attachment as Stream Chat's own client does (its fields with
+  `custom` merged in, its own fields winning), which is what the router's steps and
+  `AgentMessage`'s images and files read. Timestamps are integer nanoseconds, which a `Double`
+  holds to within a few hundred, so they are compared strictly. Any member of a channel writes its messages' fields, so a number read from one
+  never traps (`Int64(exactly:)`, not `Int64(_:)`).
+- Errors are Stream's body (`code` a number, `StatusCode`, `message`, `more_info`) as an
+  `HTTPFailure`, `code` its number as a string.
+
 ## Frames
 
 Distinct types per direction: `AgentEvent` in, `Command` out. Never one bidirectional type
@@ -392,9 +457,9 @@ Stream's alone, for chat and video, and the router is still reached by customer 
 
 ```swift
 let agents = StreamAgents(apiKey: "your_api_key")
-agents.setUser(User(id: "jlahey")) { completion in   // Stream Chat's TokenProvider
+agents.setUser(User(id: "jlahey")) { completion in   // StreamCore's UserTokenProvider
     Task {
-        do { completion(.success(try Token(rawValue: try await yourBackend.agentToken()))) }
+        do { completion(.success(UserToken(rawValue: try await yourBackend.agentToken()))) }
         catch { completion(.failure(error)) }
     }
 }
@@ -435,16 +500,16 @@ list, opening, attaching or forking a session, minting a guest.
 Async/await only. No completion handlers, no `.shared` singleton, no configuration read from
 `Info.plist` or the environment.
 
-**A token provider, not a token,** for anything with credentials. `Backend` takes Stream Chat's
-`TokenProvider` in `setUser`, asks it through `Backend.ask` (on the main queue, as Stream Chat
-does; the first answer heard, a second ignored rather than resuming a continuation twice, and a
+**A token provider, not a token,** for anything with credentials. `Backend` takes StreamCore's
+`UserTokenProvider` in `setUser`, asks it through `Backend.ask` (on the main queue, as Stream's
+SDKs do; the first answer heard, a second ignored rather than resuming a continuation twice, and a
 completion released uncalled failing the fetch rather than hanging it) and threads the result
 through requests, the socket handshake and a single 401 retry, single-flighted. The retry goes
 only to the user the refused request was sent for (`expireToken(_:sentFor:)`, the user id read
 before the token): a body written for one user is never sent again as the next. Inside, a token
 is the async `FetchToken`, which the string form of `setUser` and guest renewal hand over
 directly. There is no public `TokenProvider` of our own: one beside Stream Chat's is ambiguous
-wherever an app importing both names it.
+wherever an app importing both names it, and StreamCore's is what Stream Video takes too.
 It is the one completion handler in the public API, so that an app writes its provider once.
 
 **Stream is set up once.** The key, the user and the token from `setUser` are the one identity
@@ -452,7 +517,8 @@ for the router, Stream Chat and Stream Video. `VoiceSession.join()` and `session
 no credentials: `Backend.shared` builds one client per kind, key and user, single-flighted and
 shared by every session, and hands Stream a provider that asks `streamCredentials(refresh:
 true)`, so an hour-long call outlives its token and two clients refreshing at once fetch one.
-`agents.use(_:)` hands over the app's own `ChatClient` or `StreamVideo`, which is used first,
+The chat's is a `ChatConnection` of core's own (see [Stream Chat](#stream-chat)), never one an
+app hands over. `agents.use(_:)` hands over the app's own `StreamVideo`, which is used first,
 kept across `setUser` and never disconnected here; one connected as another user, or still
 connected once no user is set (after signing out it can only be the last user's), is a
 `.configuration` error (`Backend.check(_:connectedAs:opening:)`). `agents.disconnect()` closes only what was built, and closing a session
@@ -493,9 +559,8 @@ protocol, no mapping. Its views take `AgentSessionState` and core's `AIMessage`,
 and `ToolCall` directly, and `AIConversationView(state:)` with `AIComposerView(state:)` is what
 an app writes. The view factories (`AIConversationViewFactory`, `AIComposerViewFactory`) are the
 one kind of protocol it keeps, so an app puts views of its own in their slots. Reading the
-channel lives in core's `MessageFeed`, and is tested there. `swift_assistant` uses it;
-`swift_demo`'s chat still uses `StreamChatAI` through a package reference of its own, with its
-own `AgentChat.swift`, and its voice screen uses `StreamAgentsVoice`'s views and
+channel lives in core's `MessageFeed`, over core's own `ChatChannel`, and is tested there.
+`swift_assistant` uses it; `swift_demo`'s voice screen uses `StreamAgentsVoice`'s views and
 `StreamAgentsUI`'s approval card. What the router writes is what it renders:
 
 - A text session's reply is a message marked `ai_generated`, with `generating` true until done:
@@ -503,9 +568,9 @@ own `AgentChat.swift`, and its voice screen uses `StreamAgentsVoice`'s views and
 - Its steps are `ai_reasoning` and `ai_tool_call` attachments, in order, which core reads into
   the message's parts (`ReplySteps`) for `AIMessagePartsView`.
 - A reasoning step stores only its opening. The whole of it comes a window at a time on the
-  live updates' `reasoning` field; `MessageFeed` reassembles it with `LiveReasoning`, fed from the
-  client's `MessageUpdatedEvent`s (the channel's message list can fold updates together), so the
-  reasoning part holds all of it for `StreamingReasoningView`. Look a step up by its reply and its
+  live updates' `reasoning` field; `ChannelState` reassembles it with `LiveReasoning`, fed from
+  every `message.updated` the socket brings (a page read again can fold updates together), so
+  the reasoning part holds all of it for `StreamingReasoningView`. Look a step up by its reply and its
   id: every reply numbers its steps from `r1`.
 - A call that asks first is `awaiting_approval` with an `approval`: `AIToolApprovalView(call:state:)`,
   answered by `state.decideTool`, which is `session.decide` with a `ShownToolCall` read from the
@@ -593,9 +658,12 @@ Three layers, in order of how much they cost to run:
    `PostureTests` fails offline if the generated client holds an operation the spec does not
    mark `x-client-accessible`, and with `INTEGRATION_ROUTER_KEY` and `_SECRET` checks a
    device token's 403s against a router in `api_key` mode (see the JS README for that router).
-3. **Builds.** `VoiceSession` and `chat()` are wrappers over Stream's SDKs, and the demos are
-   views; build them for the simulator. What they share is in `Backend` and tested there
-   (`StreamCredentialsTests`).
+3. **Builds.** `VoiceSession` is a wrapper over Stream Video, and the demos are views; build
+   them for the simulator. What it shares with the chat is in `Backend` and tested there
+   (`StreamCredentialsTests`). The chat is core's own, so it is tested like the session: what
+   its frames mean on `ChannelState`, and the socket and queries against `ChatServer`, a fake
+   Stream Chat on `127.0.0.1` (`ChatTests.swift`), with frames captured from Stream's API
+   (`ChatFixtures.swift`).
 
 One test target, `StreamAgentsTests`, covers both products: the voice tests stand on the fake
 router and fixtures the core tests define, and `@testable import StreamAgentsVoice` beside
@@ -650,8 +718,10 @@ frames or bodies by default. Never put a token in a query string.
 Reject it if it:
 
 - mutates conversation state off the main actor, or hops per frame;
-- exposes a generated type publicly, or a Stream type outside `use`, `chat()`,
-  `VoiceSession.call`, `LiveReasoning` and `setUser`'s `TokenProvider`;
+- exposes a generated type publicly, or a Stream type outside `use(_: StreamVideo)` and
+  `VoiceSession.call` (StreamCore's `User`, `RawJSON`, `UserToken` and `UserTokenProvider` aside);
+- makes core depend on `stream-chat-swift` again, or teaches its chat client what the views do
+  not read (sending, reactions, reads, offline storage);
 - runs a tool that has an `approval` before `decide` allows it;
 - builds a second Stream client for a user who already has one, or disconnects one the app
   handed over;

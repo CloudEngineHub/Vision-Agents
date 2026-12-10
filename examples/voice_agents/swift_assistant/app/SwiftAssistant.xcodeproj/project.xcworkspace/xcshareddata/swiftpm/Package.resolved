@@ -1,15 +1,6 @@
 {
-  "originHash" : "a804a3ac9b33779d4d8e9598ae2943572e770eb5f0c8e5f8eda544367c031bc4",
+  "originHash" : "061f5c3c456b405fd02ebf8aad7a4720d9bc4d979f64440c19efb4bd9755ef48",
   "pins" : [
-    {
-      "identity" : "stream-chat-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/GetStream/stream-chat-swift",
-      "state" : {
-        "branch" : "develop",
-        "revision" : "cf9079d7f35527998a4b5e4258608d981917300c"
-      }
-    },
     {
       "identity" : "stream-core-swift",
       "kind" : "remoteSourceControl",
@@ -17,15 +8,6 @@
       "state" : {
         "revision" : "880e48dc91ea15de2f104ae4f6da38d185846a0d",
         "version" : "0.18.0"
-      }
-    },
-    {
-      "identity" : "stream-logs-ui-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/GetStream/stream-logs-ui-swift.git",
-      "state" : {
-        "revision" : "47b7c4621169c398adacb4000ad171ae81a5adf5",
-        "version" : "0.2.0"
       }
     },
     {

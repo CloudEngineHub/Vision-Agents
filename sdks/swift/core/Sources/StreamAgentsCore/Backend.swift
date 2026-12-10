@@ -1,5 +1,4 @@
 import Foundation
-import StreamChat
 import StreamCore
 
 /// The one identity Stream's own SDKs connect with: the app's key, the user `setUser` named
@@ -92,6 +91,10 @@ public struct Backend: Sendable {
     /// and one set of timeouts.
     public let urlSession: URLSession
 
+    /// Stream Chat, which a session's conversation is kept in. Tests point it at a server of their
+    /// own.
+    var chatURL = URL(string: "https://chat.stream-io-api.com")!
+
     let identity = Identity()
     let guests = Guests()
 
@@ -125,19 +128,18 @@ public struct Backend: Sendable {
 
     /// Says who this device is acting for, and how to prove it.
     ///
-    /// `token` is Stream Chat's `TokenProvider`, so the closure an app hands `ChatClient`'s
-    /// `connectUser` works here too, called on the main queue as Stream Chat calls it. It is
-    /// asked once, then again after a 401, because a token expires and an hour-long conversation
+    /// `token` is StreamCore's `UserTokenProvider`, so the closure an app hands `StreamVideo`
+    /// works here too, called on the main queue. It is asked once, then again after a 401, because a token expires and an hour-long conversation
     /// should not end when it does. An answer after the first is ignored; a completion let go of
     /// without being called fails the request. One kept and never called holds every request
     /// until the next `setUser`.
     ///
     /// On a local router the token is not read, and the user id is what names the end user.
-    /// Another user than the one set disconnects the Stream Chat and Video clients built for the
-    /// last one and detaches the sessions opened as them, as `clearUser` does; the same user with
+    /// Another user than the one set disconnects the Stream Chat connection and Video client built
+    /// for the last one and detaches the sessions opened as them, as `clearUser` does; the same user with
     /// a new token keeps both. A session opened before any user was set, as a local router
     /// allows, is nobody's, and the first `setUser` detaches it.
-    public func setUser(_ user: User, token: @escaping TokenProvider) {
+    public func setUser(_ user: User, token: @escaping UserTokenProvider) {
         identity.set(user, token: { try await Self.ask(token) })
     }
 
@@ -153,10 +155,10 @@ public struct Backend: Sendable {
         identity.set(User(id: guest.id, name: guest.name.isEmpty ? nil : guest.name), token: token(for: guest))
     }
 
-    /// One token from a provider that answers through a completion, asked on the main queue as
-    /// Stream Chat asks it. The first answer is the one heard, and a completion the provider lets
+    /// One token from a provider that answers through a completion, asked on the main queue. The
+    /// first answer is the one heard, and a completion the provider lets
     /// go of without calling fails the request rather than holding every request after it.
-    static func ask(_ provider: @escaping TokenProvider) async throws -> String {
+    static func ask(_ provider: @escaping UserTokenProvider) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let answer = TokenAnswer(continuation)
             DispatchQueue.main.async {
@@ -165,8 +167,8 @@ public struct Backend: Sendable {
         }
     }
 
-    /// Forgets the user, which is what signing out is, and disconnects the Stream Chat and Video
-    /// clients built for them. The ones the app gave with `use` stay connected.
+    /// Forgets the user, which is what signing out is, and disconnects the Stream Chat connection
+    /// and Video client built for them. The Video client the app gave with `use` stays connected.
     ///
     /// Every session opened as them is detached, as `AgentSession.detach()` detaches it: its socket
     /// would go on carrying their conversation and running their tools here. The router keeps each

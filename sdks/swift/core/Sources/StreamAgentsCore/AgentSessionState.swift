@@ -93,8 +93,9 @@ public final class AgentSessionState: ObservableObject {
     /// Stops the answer under way. What was written so far stays.
     public func interrupt() { driver?.interrupt() }
 
-    /// Opens the session again when it could not be opened or its socket stopped, and otherwise
-    /// asks the last question again, or dismisses an error asking again cannot help.
+    /// Opens the session again when it could not be opened or its socket stopped, its
+    /// conversation's channel too when that stopped following it, and otherwise asks the last
+    /// question again, or dismisses an error asking again cannot help.
     public func retry() { driver?.retry() }
 
     /// Dismisses the error. A question that could not be sent is taken back with it.
@@ -270,6 +271,9 @@ private final class LiveChat: Driver {
         didSet { show() }
     }
     private var feed: MessageFeed?
+    /// Why the feed's channel stopped following the conversation, which shows as the session
+    /// failing.
+    private var channelFailure: AgentsError?
     /// When each tool call began, on this device's clock, by its id.
     private var startedAt: [String: Date] = [:]
     private var sessionFailure: AgentsError?
@@ -502,6 +506,12 @@ private final class LiveChat: Driver {
                     guard attempt == self.attempt, !isClosed else { return }
                 }
             }
+            if let feed, feed.failure != nil {
+                // Its channel stopped following the conversation, so it is opened again.
+                self.feed = nil
+                following = []
+                channelFailure = nil
+            }
             if feed == nil {
                 let feed = try await MessageFeed(session)
                 guard attempt == self.attempt, !isClosed else { return }
@@ -521,8 +531,9 @@ private final class LiveChat: Driver {
     }
 
     private func follow(_ session: AgentSession, _ feed: MessageFeed) {
-        feed.observe { [weak self] messages, hasOlderMessages in
+        feed.observe { [weak self, weak feed] messages, hasOlderMessages in
             self?.received(messages, hasOlderMessages: hasOlderMessages, in: session)
+            self?.channel(failed: feed?.failure)
         }
         // Published from the main actor, which is where the session changes. Each comes before
         // the session holds it, so the value handed over is what is read.
@@ -551,6 +562,23 @@ private final class LiveChat: Driver {
             self?.chat.forget(event.string("tool_call_id"))
         }
         .store(in: &following)
+    }
+
+    /// The conversation's channel stopped following it, as when Stream refused the user's token
+    /// for good, or followed it again. Stopped, it shows as the session failing, which `retry()`
+    /// opens again; following again, as once another conversation opened the connection again,
+    /// it is ready.
+    private func channel(failed failure: AgentsError?) {
+        guard !isClosed else { return }
+        let before = channelFailure
+        channelFailure = failure
+        if let failure {
+            guard before == nil else { return }
+            state?.connection = .failed(
+                message: failure.localizedDescription, cause: failure, isOffline: failure.isOffline)
+        } else if before != nil, case .failed = state?.connection {
+            state?.connection = .ready
+        }
     }
 
     private func received(_ messages: [AgentMessage], hasOlderMessages: Bool, in session: AgentSession) {

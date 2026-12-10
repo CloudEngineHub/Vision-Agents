@@ -58,8 +58,9 @@ public enum SessionConnectionState: Sendable {
     case connecting
     /// The session is open and its conversation shows.
     case ready
-    /// The session could not be opened. `message` is for a person, `isOffline` says the device
-    /// could not reach the network, and `retry()` tries again.
+    /// The session could not be opened, or its conversation's channel stopped following it, as
+    /// when Stream refused the user's token for good. `message` is for a person, `isOffline`
+    /// says the device could not reach the network, and `retry()` tries again.
     case failed(message: String, cause: AgentsError? = nil, isOffline: Bool = false)
 
     /// Connection error details when the state is `.failed`, or nil otherwise.

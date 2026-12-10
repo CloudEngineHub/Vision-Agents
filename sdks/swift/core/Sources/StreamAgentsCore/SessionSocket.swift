@@ -253,8 +253,9 @@ extension SessionSocket {
 }
 
 /// Tells whoever opened a socket when its upgrade was answered: taken, or the task ended first.
-/// The task's own delegate, so it works whatever session the app hands over.
-private final class Upgrade: NSObject, URLSessionWebSocketDelegate, Sendable {
+/// The task's own delegate, so it works whatever session the app hands over. The router's socket
+/// and Stream Chat's both wait on it.
+final class Upgrade: NSObject, URLSessionWebSocketDelegate, Sendable {
     private struct State {
         var opened: Bool?
         var waiting: CheckedContinuation<Bool, Never>?

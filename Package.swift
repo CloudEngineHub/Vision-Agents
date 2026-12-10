@@ -9,12 +9,11 @@ let package = Package(
     defaultLocalization: "en",
     // iOS 15 is the floor. The session state is an ObservableObject rather than @Observable,
     // which would have made it iOS 17, and nothing else here or in the Stream SDKs needs more.
-    // iOS only, because Stream Video is, and Stream Chat's macOS build does not compile under
-    // Swift 6.
+    // iOS only, because Stream Video is.
     platforms: [.iOS(.v15)],
     // Products of one package. `StreamAgentsCore` is every app's: the conversation comes off the
-    // session socket, a text session's channel opens on Stream Chat as the user `setUser` named,
-    // and `AIAppearance` styles the views of the others. `StreamAgentsVoice` is for an app that
+    // session socket, a text session's channel is read from Stream Chat over a connection of its
+    // own as the user `setUser` named, and `AIAppearance` styles the views of the others. `StreamAgentsVoice` is for an app that
     // talks to an agent too: `VoiceSession` joins the agent's call on Stream Video, so only an
     // app that takes it links Stream Video, and the views that show a voice agent are there too.
     // `StreamAgentsUI` is the views, which show an `AgentSessionState`, and `StreamAgentsA2UI`
@@ -27,12 +26,11 @@ let package = Package(
         .library(name: "StreamAgentsOpenUI", targets: ["StreamAgentsOpenUI"]),
     ],
     // StreamCore is what Chat and Video stand on: the generated client runs on its runtime, as
-    // theirs does, and `User` and `RawJSON` are its own. `AIAppearance` and the views stand on
-    // its StreamCoreUI.
-    // 5.17 is the first stream-chat-swift that builds with Xcode 26 over SwiftPM.
+    // theirs does, and `User`, `RawJSON` and `UserToken` are its own. `AIAppearance` and the views
+    // stand on its StreamCoreUI. Stream Chat is not a dependency: core reads a conversation's
+    // channel with a client of its own (`ChatConnection`).
     dependencies: [
         .package(url: "https://github.com/GetStream/stream-core-swift.git", from: "0.18.0"),
-        .package(url: "https://github.com/GetStream/stream-chat-swift", from: "5.17.0"),
         .package(url: "https://github.com/GetStream/stream-video-swift", from: "1.54.0"),
     ],
     targets: [
@@ -41,7 +39,6 @@ let package = Package(
             dependencies: [
                 .product(name: "StreamCore", package: "stream-core-swift"),
                 .product(name: "StreamCoreUI", package: "stream-core-swift"),
-                .product(name: "StreamChat", package: "stream-chat-swift"),
             ],
             path: "sdks/swift/core/Sources/StreamAgentsCore",
             resources: [.process("Resources")]

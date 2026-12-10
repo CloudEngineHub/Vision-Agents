@@ -29,7 +29,7 @@ Add only the products your app needs. An app that only chats never compiles or l
 
 | Module | What it provides | Depends on |
 | --- | --- | --- |
-| `StreamAgentsCore` | The client (`StreamAgents`), sessions (`AgentSession`), the conversation state (`AgentSessionState`), tools (`AgentTool`) and theming (`AIAppearance`). No UI. | `StreamCore`, `StreamChat` |
+| `StreamAgentsCore` | The client (`StreamAgents`), sessions (`AgentSession`), the conversation state (`AgentSessionState`), tools (`AgentTool`) and theming (`AIAppearance`). No UI. | `StreamCore` |
 | `StreamAgentsUI` | Drop-in SwiftUI chat: `AgentSessionView`, `MessageList`, `MessageComposer`, reasoning, tool call and approval cards, connector sign-in. Re-exports `StreamAgentsCore`. | `StreamAgentsCore` |
 | `StreamAgentsVoice` | Real-time voice and camera over Stream Video: `VoiceSession`, `VoiceState`, `VoiceView`, `VoiceControls`, `VoiceGlow`, `VoiceWave`. | `StreamAgentsCore`, `StreamVideo` |
 | `StreamAgentsOpenUI` | Renders the interactive UI an agent writes in OpenUI (`OpenUIRenderer`). | `StreamAgentsUI` |
@@ -56,7 +56,7 @@ targets: [
 ]
 ```
 
-Stream Chat comes with `StreamAgentsUI` and Stream Video with `StreamAgentsVoice`, so you don't add them yourself. The first resolve clones the whole repository (about 300 MB), so it takes a while.
+Stream Video comes with `StreamAgentsVoice`, so you don't add it yourself. Reading a conversation needs no Stream Chat SDK: `StreamAgentsCore` connects to Stream Chat itself. The first resolve clones the whole repository (about 300 MB), so it takes a while.
 
 Add the `Info.plist` usage descriptions for what your app uses:
 
@@ -67,7 +67,7 @@ Add the `Info.plist` usage descriptions for what your app uses:
 
 ### 1. Sign in and open a session
 
-Create `StreamAgents` with your Stream API key and set the user. In development, paste a token from `getstream token jlahey --ttl 2h`. In production, pass a `TokenProvider` closure that fetches the token from your backend; it is asked again when the token expires.
+Create `StreamAgents` with your Stream API key and set the user. In development, paste a token from `getstream token jlahey --ttl 2h`. In production, pass a `UserTokenProvider` closure that fetches the token from your backend; it is asked again when the token expires.
 
 ```swift
 import StreamAgentsCore
@@ -84,7 +84,7 @@ func startSession() async throws -> AgentSession {
 }
 ```
 
-The same user and token sign in to Stream Chat and Stream Video. If your app already has a `ChatClient` or `StreamVideo`, hand it over with `agents.use(chatClient)` or `agents.use(streamVideo)`.
+The same user and token sign in to Stream Chat and Stream Video. If your app already has a `StreamVideo`, hand it over with `agents.use(streamVideo)`.
 
 ### 2. Show a chat screen
 

@@ -116,12 +116,14 @@ func (d *dispatcher) Run(ctx context.Context, call llm.ToolCall) ([]llm.ContentP
 	if !ok {
 		// A name under a bound alias that was not opened is a tool the grant does not
 		// allow, or one the provider stopped offering. It goes nowhere else.
-		if alias, _, cut := strings.Cut(call.Name, mcp.Separator); cut && d.spec.boundAlias(alias) {
+		alias, _, cut := strings.Cut(call.Name, mcp.Separator)
+		if binding, bound := d.spec.binding(alias); cut && bound {
 			// A binding waiting for its person to log in answers with the login.
 			if waiting, ok := d.logins.waiting(alias); ok {
 				return d.runLogin(ctx, waiting, call)
 			}
 			if why, found := d.leftOut[call.Name]; found {
+				reportRefused(ctx, binding.ConnectorID, store.InvocationDenied, why)
 				return llm.TextParts(toolLeftOut(why)), nil
 			}
 			return nil, errUnknownTool(call.Name)
@@ -227,7 +229,7 @@ func answerOf(exchange *core.Exchange) failure {
 // Every call is also counted, by its connector and how it ended, and timed (metrics.go), and
 // reported to the agent for its own line (agent.ReportTool): the connector, the kind and the
 // line's redacted words of the failure: its provider_body when it has one, else its
-// provider_message.
+// provider_message. A denied call is reported as refused, since nothing was sent.
 func (d *dispatcher) record(ctx context.Context, r route, call llm.ToolCall, started time.Time, how failure, err error) {
 	sessionID := d.spec.ID
 	var arguments []store.ArgumentShape
@@ -264,7 +266,8 @@ func (d *dispatcher) record(ctx context.Context, r route, call llm.ToolCall, sta
 		row.ProviderStatus = &how.status
 	}
 	d.invocations.Record(row)
-	agent.ReportTool(ctx, agent.ToolReport{Connector: row.ConnectorID, ErrorCode: how.kind, Error: cmp.Or(body, message)})
+	agent.ReportTool(ctx, agent.ToolReport{Connector: row.ConnectorID, ErrorCode: how.kind, Error: cmp.Or(body, message),
+		Refused: how.kind == store.InvocationDenied})
 	if how.kind == "" {
 		return
 	}
@@ -638,9 +641,19 @@ func (d *dispatcher) recheck(ctx context.Context, r route) (store.ConnectorBindi
 	return current, nil
 }
 
-// boundAlias reports whether a connector binding of the spec is called alias.
-func (s Spec) boundAlias(alias string) bool {
-	return slices.ContainsFunc(s.ConnectorBindings, func(b store.ConnectorBinding) bool { return b.Name == alias })
+// binding is the connector binding of the spec called alias, if there is one.
+func (s Spec) binding(alias string) (store.ConnectorBinding, bool) {
+	index := slices.IndexFunc(s.ConnectorBindings, func(b store.ConnectorBinding) bool { return b.Name == alias })
+	if index < 0 {
+		return store.ConnectorBinding{}, false
+	}
+	return s.ConnectorBindings[index], true
+}
+
+// reportRefused reports a call the router answered itself, without calling the provider. The
+// agent's line then logs it as refused, not as a call that worked.
+func reportRefused(ctx context.Context, connector, code, why string) {
+	agent.ReportTool(ctx, agent.ToolReport{Connector: connector, ErrorCode: code, Error: why, Refused: true})
 }
 
 // toolPolicy is what the binding of the tool offered as name asks of the agent
@@ -650,11 +663,11 @@ func (s Spec) boundAlias(alias string) bool {
 // bound alias, or a binding with no policy.
 func (d *dispatcher) toolPolicy(name string) agent.ToolPolicy {
 	alias, _, cut := strings.Cut(name, mcp.Separator)
-	index := slices.IndexFunc(d.spec.ConnectorBindings, func(b store.ConnectorBinding) bool { return b.Name == alias })
-	if !cut || index < 0 || d.spec.ConnectorBindings[index].Policy == nil {
+	binding, bound := d.spec.binding(alias)
+	if !cut || !bound || binding.Policy == nil {
 		return agent.ToolPolicy{}
 	}
-	policy := d.spec.ConnectorBindings[index].Policy
+	policy := binding.Policy
 	return agent.ToolPolicy{PreSpeech: policy.PreSpeech, Waits: policy.OnInterrupt == store.InterruptWait,
 		Cancels: policy.OnInterrupt == store.InterruptCancel}
 }

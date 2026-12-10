@@ -488,7 +488,7 @@ func (a *Agent) confirm(ctx context.Context, confirmation llm.ToolCall) ([]llm.C
 	hold := a.toolHolds[confirmation.ID]
 	answered := hold != nil && hold.answered
 	a.mu.Unlock()
-	a.logToolBack(call, a.loggedTool(*report, err), time.Since(began), toolOutcome(ctx.Err() != nil, err != nil, false, answered),
+	a.logToolBack(call, a.loggedTool(*report, err), time.Since(began), toolOutcome(ctx.Err() != nil, err != nil, report.Refused, answered),
 		"approval", "allowed", "confirmation", confirmation.ID)
 	return parts, true, err
 }

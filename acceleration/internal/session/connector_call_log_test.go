@@ -483,7 +483,7 @@ func (s *CallLogSuite) TestACallThatAnswersIsReportedWithItsConnector() {
 	app := s.connection("", "primary")
 	d, _ := s.logging(s.spec(s.config(s.fixed("crm", app, "whoami")), "", nil))
 
-	said, report, err := s.reported(d, "crm__whoami")
+	said, report, err := s.reported(d, "crm__whoami", "{}")
 
 	s.Require().NoError(err)
 	s.Equal("primary", said)
@@ -498,10 +498,23 @@ func (s *CallLogSuite) TestATimedOutCallIsReportedAsAnUnknownOutcome() {
 	binding.TimeoutMs = 200
 	d, _ := s.logging(s.spec(s.config(binding), "", nil))
 
-	_, report, err := s.reported(d, "crm__slow")
+	_, report, err := s.reported(d, "crm__slow", "{}")
 
 	s.Require().NoError(err)
 	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationOutcomeUnknown}, report)
+}
+
+// An MCP server that answers isError has failed the call even though the answer came in a 200, so
+// the agent's line must say it failed and in the tool's words.
+func (s *CallLogSuite) TestAnIsErrorAnswerIsReportedAsAFailureInTheToolsWords() {
+	app := s.connection("", "primary")
+	d, _ := s.logging(s.spec(s.config(s.fixed("crm", app, "fails")), "", nil))
+
+	_, report, err := s.reported(d, "crm__fails", "{}")
+
+	s.Require().Error(err)
+	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationExternalServer,
+		Error: "the record is locked"}, report)
 }
 
 func (s *CallLogSuite) TestARefusedCallIsReportedWithTheReason() {
@@ -510,11 +523,11 @@ func (s *CallLogSuite) TestARefusedCallIsReportedWithTheReason() {
 	d, _ := s.logging(s.spec(config, "", nil))
 	s.rebind(config, s.fixed("crm", app))
 
-	_, report, err := s.reported(d, "crm__whoami")
+	_, report, err := s.reported(d, "crm__whoami", "{}")
 
 	s.Require().Error(err)
 	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationDenied,
-		Error: `session: connector "crm": the tool is no longer granted, so crm__whoami was not called`}, report)
+		Error: `session: connector "crm": the tool is no longer granted, so crm__whoami was not called`, Refused: true}, report)
 }
 
 // A failure is reported in the words the row keeps, with what the call's Exchange redacts
@@ -525,7 +538,7 @@ func (s *CallLogSuite) TestAFailureIsReportedWithoutTheTokenTheProviderEchoes() 
 	s.provider.answer("primary", http.StatusBadRequest, http.Header{"Content-Type": {"text/plain"}},
 		"invalid token "+tokenOf("primary"))
 
-	_, report, err := s.reported(d, "crm__whoami")
+	_, report, err := s.reported(d, "crm__whoami", "{}")
 
 	s.Require().Error(err)
 	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationExternalServer,
@@ -533,11 +546,11 @@ func (s *CallLogSuite) TestAFailureIsReportedWithoutTheTokenTheProviderEchoes() 
 	s.Equal("the call failed: external_server", s.row(app).ErrorMessage, "what the provider said is the log's")
 }
 
-// reported runs the tool name on d with no arguments under a context the agent reads a report
+// reported runs the tool name on d with arguments under a context the agent reads a report
 // from, and returns what the model reads, the report and the error.
-func (s *CallLogSuite) reported(d *dispatcher, name string) (string, agent.ToolReport, error) {
+func (s *connectorFixture) reported(d *dispatcher, name, arguments string) (string, agent.ToolReport, error) {
 	ctx, report := agent.WithToolReport(s.ctx)
-	parts, err := d.Run(ctx, llm.ToolCall{ID: uuid.NewString(), Name: name, Arguments: "{}"})
+	parts, err := d.Run(ctx, llm.ToolCall{ID: uuid.NewString(), Name: name, Arguments: arguments})
 	return llm.TextOf(parts), *report, err
 }
 

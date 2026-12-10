@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	persistent "github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
@@ -351,6 +352,47 @@ func (s *AttachConnectorsSuite) TestAToolWhoseSchemaChangedIsNotOffered() {
 		s.JSONEq(configWhoami, drifted)
 		s.Equal("the secret", kept)
 	}
+}
+
+// TestACallOfAToolWhoseSchemaChangedIsReportedAsRefused: the router answers the call itself and
+// sends nothing. The agent's line must log it as refused, not as a call that worked. The model
+// reads what it read before.
+func (s *AttachConnectorsSuite) TestACallOfAToolWhoseSchemaChangedIsReportedAsRefused() {
+	app := s.connection("", "primary")
+	stale := s.fixed("crm", app, "secret", "whoami")
+	stale.Tools[1].SchemaDigest = staleDigest
+	d, _, _, err := s.attach(s.spec(s.config(stale), "", nil))
+	s.Require().NoError(err)
+
+	said, report, err := s.reported(d, "crm__whoami", "{}")
+
+	s.Require().NoError(err)
+	s.JSONEq(configWhoami, said)
+	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationDenied, Error: configWhy, Refused: true}, report)
+}
+
+// TestARefusedCallOfASecondBindingNamesItsOwnConnector: with two bindings, a call the router
+// refuses on the second one is reported with the second one's connector, not the first's.
+func (s *AttachConnectorsSuite) TestARefusedCallOfASecondBindingNamesItsOwnConnector() {
+	first := s.fixed("crm", s.connection("", "primary"), "secret")
+	s.connectorID = "custom_tickets"
+	manifest, err := core.ParseManifest([]byte(s.crmManifest(s.connectorID, 1)))
+	s.Require().NoError(err)
+	definition, err := s.store.ConnectorDefinitions.Revise(s.ctx, s.customerID, manifest)
+	s.Require().NoError(err)
+	s.revision = definition.Revision
+	stale := s.fixed("tickets", s.connection("", "secondary"), "secret", "whoami")
+	stale.Tools[1].SchemaDigest = staleDigest
+	d, _, _, err := s.attach(s.spec(s.config(first, stale), "", nil))
+	s.Require().NoError(err)
+
+	_, report, err := s.reported(d, "tickets__whoami", "{}")
+
+	s.Require().NoError(err)
+	s.Equal("custom_tickets", report.Connector)
+	s.Equal(store.InvocationDenied, report.ErrorCode)
+	s.Contains(report.Error, "tickets's whoami", "the reason names the second binding's tool")
+	s.True(report.Refused)
 }
 
 // TestABindingWhoseEveryToolChangedOpensOnlyWhenOptional: with no tool left to offer a required

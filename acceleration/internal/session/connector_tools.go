@@ -283,19 +283,19 @@ func selections(spec Spec) (map[string]string, []ConnectorUnavailable, error) {
 		if _, twice := selected[selection.Name]; twice {
 			return nil, nil, stack.Wrap(invalid(fmt.Errorf("session: connector %q is chosen twice", selection.Name)))
 		}
-		index := slices.IndexFunc(spec.ConnectorBindings, func(b store.ConnectorBinding) bool { return b.Name == selection.Name })
-		if index >= 0 && spec.ConnectorBindings[index].Connection.Type == selectionSession {
+		binding, bound := spec.binding(selection.Name)
+		if bound && binding.Connection.Type == selectionSession {
 			selected[selection.Name] = selection.ConnectionID
 			continue
 		}
 		switch {
 		case spec.ForkedFrom != "" || !spec.Reopened.IsZero():
 			connectorID := ""
-			if index >= 0 {
-				connectorID = spec.ConnectorBindings[index].ConnectorID
+			if bound {
+				connectorID = binding.ConnectorID
 			}
 			dropped = append(dropped, ConnectorUnavailable{Name: selection.Name, ConnectorID: connectorID, Reason: unavailableDropped})
-		case index >= 0:
+		case bound:
 			return nil, nil, stack.Wrap(connectorSetup(fmt.Errorf("session: connector %q has the agent config's fixed connection, which a session cannot replace", selection.Name)))
 		default:
 			return nil, nil, stack.Wrap(connectorSetup(fmt.Errorf("session: the agent config has no connector binding %q to choose a connection for", selection.Name)))

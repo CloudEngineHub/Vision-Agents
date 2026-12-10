@@ -100,7 +100,7 @@ func (s *ConnectorApprovalSuite) TestADeclinedCallIsNotSentAndTheModelIsTold() {
 	s.Equal("declined by the person", row.ErrorMessage)
 }
 
-// The line of a call the user declined names its connector and says it failed: the report
+// The line of a call the user declined names its connector and says it was refused: the report
 // is kept on the call's own context.
 func (s *ConnectorApprovalSuite) TestADeclinedCallIsReportedToTheAgent() {
 	d, _ := s.holding("whoami")
@@ -111,7 +111,7 @@ func (s *ConnectorApprovalSuite) TestADeclinedCallIsReportedToTheAgent() {
 	s.NoError(d.answerApproval("call-1", "command-1", anyone, false, "Not now"))
 	s.answerOf(answer)
 
-	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationDenied, Error: "declined by the person"}, *report)
+	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationDenied, Error: "declined by the person", Refused: true}, *report)
 }
 
 // A call allowed after its connector was unbound is refused at the recheck, and its line

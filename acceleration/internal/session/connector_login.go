@@ -247,6 +247,7 @@ func (d *dispatcher) runLogin(ctx context.Context, l *login, call llm.ToolCall) 
 		return nil, err
 	}
 	if opened == nil {
+		reportRefused(ctx, l.binding.ConnectorID, store.InvocationCustomerAuth, answerStatus(instead))
 		return llm.TextParts(instead), nil
 	}
 	if verb == loginListTools {
@@ -262,6 +263,7 @@ func (d *dispatcher) runLogin(ctx context.Context, l *login, call llm.ToolCall) 
 	name := l.binding.Name + mcp.Separator + asked.Tool
 	found, ok := opened.routes[name]
 	if why, left := opened.leftOut[name]; !ok && left {
+		reportRefused(ctx, l.binding.ConnectorID, store.InvocationDenied, why)
 		return llm.TextParts(toolLeftOut(why)), nil
 	}
 	if !ok {
@@ -651,6 +653,16 @@ func loginStopped(name string) string {
 		Message: fmt.Sprintf("The reply was stopped before the user connected %s, so nothing was done with it.", name),
 	})
 	return string(raw)
+}
+
+// answerStatus is the status of one of the answers above. The line logs it in place of the whole
+// answer, whose message is words for the model. The answers are marshaled here, so they parse.
+func answerStatus(answer string) string {
+	var parsed struct {
+		Status string `json:"status"`
+	}
+	_ = json.Unmarshal([]byte(answer), &parsed)
+	return parsed.Status
 }
 
 // authorizationRequired is the status a waiting binding's tools answer with until the person

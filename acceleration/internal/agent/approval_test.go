@@ -166,6 +166,24 @@ func (s *AgentSuite) TestAnApprovedCallThatFailedIsLoggedAsFailed() {
 	})
 }
 
+// An approved run that the router answered itself, without sending it, is logged as refused.
+func (s *AgentSuite) TestAnApprovedCallTheRouterRefusedIsLoggedAsRefused() {
+	s.onFakeClock(func() {
+		lines := s.confirmedLines(`{"tool_call_id":"call-1","allowed":true}`,
+			func(ctx context.Context, _ llm.ToolCall) ([]llm.ContentPart, error) {
+				ReportTool(ctx, ToolReport{Connector: "github", ErrorCode: "denied", Error: "rate limited by the router: retry after 3s", Refused: true})
+				return llm.TextParts("connector_rate_limited: retry_after_seconds: 3"), nil
+			})
+
+		s.Require().Len(lines, 3)
+		ran := lines[1]
+		s.Equal("refused", ran["outcome"])
+		s.Equal(false, ran["success"])
+		s.Equal("denied", ran["error_code"])
+		s.Equal("rate limited by the router: retry after 3s", ran["error"])
+	})
+}
+
 // interruptedRun has the caller say yes to booking order 12, under a tool policy, and talk
 // over the run, and returns the line the run was logged with.
 func (s *AgentSuite) interruptedRun(policy ToolPolicy) map[string]any {

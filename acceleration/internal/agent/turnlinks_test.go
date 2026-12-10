@@ -286,6 +286,21 @@ func (s *AgentSuite) TestAConnectorCallItsRunnerReportsFailedIsLoggedAsFailed() 
 	s.NotContains(back, "error", "the runner said no words of the failure")
 }
 
+// A connector call the router answered itself, such as one whose tool was left out, was never
+// sent. The line says it was refused and failed, and gives the reason the router reported.
+func (s *AgentSuite) TestAConnectorCallTheRouterRefusedIsLoggedAsRefused() {
+	back := s.reportedBy(&reportingTool{
+		report: ToolReport{Connector: "github", ErrorCode: "denied", Error: "github's lookup_order cannot be used", Refused: true},
+		result: `{"status":"unavailable_tool"}`,
+	})
+
+	s.Equal("refused", back["outcome"])
+	s.Equal("github", back["connector"])
+	s.Equal(false, back["success"])
+	s.Equal("denied", back["error_code"])
+	s.Equal("github's lookup_order cannot be used", back["error"])
+}
+
 func (s *AgentSuite) TestAConnectorCallThatAnsweredNamesItsConnector() {
 	back := s.reportedBy(&reportingTool{report: ToolReport{Connector: "github"}, result: "order 12 ships tomorrow"})
 

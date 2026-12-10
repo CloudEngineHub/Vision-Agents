@@ -14,7 +14,6 @@ Work happens on the `main` branch here, and the agents docs live in getstream.io
 | `sdks/react/`     | `@stream-io/stream-agents-react`: the React views of a conversation (`AgentSessionView`, `MessageComposer`, the voice views in `./voice`), on the core's `AgentSessionState`, as Swift's `StreamAgentsUI`/`StreamAgentsVoice`. What it shares with React Native is the core's `./react` and `./react/a2ui` |
 | `sdks/react-native/` | `@stream-io/stream-agents-react-native`: the React Native views of a conversation (`AgentSessionView`, `MessageComposer`, `VoiceView` (a voice call over Stream Video) and `VoiceGlow`/`VoiceWave` in `./voice`, A2UI in `./a2ui`), on the core's `AgentSessionState`, with its native modules (dictation, sign-in, install id) and an Expo config plugin. What it shares with the web views is the core's `./react` and `./react/a2ui` |
 | `plugins/`        | 44 Python packages, one per provider. `plugins/stream` is the client for `acceleration/` |
-| `sdks/swift/`     | One iOS package: `StreamAgentsCore` (`core`: state and API, the chat channel, `AIAppearance`), `StreamAgentsVoice` (`voice`: voice over Stream Video and the voice views, the only one that depends on it) and `StreamAgentsUI` (`ui`: the views, Stream Chat's AI components on the SDK's own types, without Stream Video), with `StreamAgentsOpenUI` and `StreamAgentsA2UI` for generated UI |
 | `examples/voice_agents/` | Runnable agents. `simple_voice_ai` is the smallest one                  |
 | `tui/`            | Go terminal UI for a conversation with an agent: the terminal counterpart of the Volt dashboard (`GetStream/volt-dashboard`) |
 | `sdks/kotlin/` | Client-side SDK for Android: one module, `core`; its views are Stream Chat's AI components |
@@ -99,7 +98,7 @@ uv sync && uv run simple_voice_ai.py
 
 It stores the agent's directory on the router, then opens a demo call in the browser; talk into it.
 
-The client generators (`plugins/stream/generate.py`, `sdks/swift/generate.py`) are standalone uv scripts with inline metadata: `uv run <script>` does not resolve the workspace.
+The client generators (`plugins/stream/generate.py`) are standalone uv scripts with inline metadata: `uv run <script>` does not resolve the workspace.
 
 Python commands all use `uv`. Never `python -m`. If you hit dependency issues, stop and ask.
 

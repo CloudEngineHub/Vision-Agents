@@ -20,8 +20,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "android-assistant"
 
-// The SDK as it is in this checkout, not a published one, as swift_assistant builds against
-// sdks/swift/core.
+// The SDK as it is in this checkout, not a published one.
 includeBuild("../../../sdks/kotlin") {
     dependencySubstitution {
         substitute(module("io.getstream:stream-agents-android-core")).using(project(":core"))

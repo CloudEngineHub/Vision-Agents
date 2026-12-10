@@ -214,18 +214,18 @@ func (s *FolderUISuite) TestTheSharedA2UIFixtureCompilesToItsInstructions() {
 }
 
 func (s *FolderUISuite) TestTheA2UICatalogIsTheOneTheSwiftRendererWritesForTheSameComponents() {
-	// swift_assistant's a2ui/instructions.md is written by stream-chat-swift's A2UI renderer
+	// assistant's a2ui/instructions.md is written by the Swift SDK's A2UI renderer
 	// from its UIComponents.json and keep list, so this holds the catalog an agent is told
 	// about to the one the apps draw, and fails when a2ui/basic_catalog.json is older than the
 	// renderer that wrote it (regenerate both).
-	app := filepath.Join("..", "..", "..", "examples", "voice_agents", "swift_assistant")
+	app := filepath.Join("..", "..", "..", "examples", "voice_agents", "assistant")
 	raw, err := os.ReadFile(filepath.Join(app, "a2ui", "prompt.json"))
 	s.Require().NoError(err)
 	var prompt struct {
 		Keep []string `json:"keep"`
 	}
 	s.Require().NoError(json.Unmarshal(raw, &prompt))
-	components, err := os.ReadFile(filepath.Join(app, "app", "SwiftAssistant", "UIComponents.json"))
+	components, err := os.ReadFile(filepath.Join(app, "UIComponents.json"))
 	s.Require().NoError(err)
 	written, err := os.ReadFile(filepath.Join(app, "a2ui", "instructions.md"))
 	s.Require().NoError(err)

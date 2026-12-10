@@ -28,12 +28,12 @@ on:
       - 'acceleration/api/openapi.yaml'
       - '.github/workflows/ci-sdks.yml'
       - 'sdks/testdata/ui/**'
-      - 'examples/voice_agents/swift_assistant/a2ui/prompt.json'
-      - 'examples/voice_agents/swift_assistant/app/SwiftAssistant/UIComponents.json'
+      - 'examples/voice_agents/assistant/a2ui/prompt.json'
+      - 'examples/voice_agents/assistant/UIComponents.json'
       - '!**/*.md'
       # A Markdown file the Go SDK's ui_test.go reads: it must stay after the *.md exclusion,
       # which would otherwise drop it.
-      - 'examples/voice_agents/swift_assistant/a2ui/instructions.md'
+      - 'examples/voice_agents/assistant/a2ui/instructions.md'
   pull_request:
     branches: [ "**" ]
     # A draft runs nothing: CI starts when the pull request is marked ready (ready_for_review)
@@ -60,12 +60,12 @@ on:
       - 'acceleration/api/openapi.yaml'
       - '.github/workflows/ci-sdks.yml'
       - 'sdks/testdata/ui/**'
-      - 'examples/voice_agents/swift_assistant/a2ui/prompt.json'
-      - 'examples/voice_agents/swift_assistant/app/SwiftAssistant/UIComponents.json'
+      - 'examples/voice_agents/assistant/a2ui/prompt.json'
+      - 'examples/voice_agents/assistant/UIComponents.json'
       - '!**/*.md'
       # A Markdown file the Go SDK's ui_test.go reads: it must stay after the *.md exclusion,
       # which would otherwise drop it.
-      - 'examples/voice_agents/swift_assistant/a2ui/instructions.md'
+      - 'examples/voice_agents/assistant/a2ui/instructions.md'
 
 permissions:
   contents: read

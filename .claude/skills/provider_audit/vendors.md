@@ -109,7 +109,7 @@ locally.
 | Vendor | Used for | Source | Left | Read |
 | --- | --- | --- | --- | --- |
 | Sentry | router errors | `SENTRY_DSN`, read by the SDK (`acceleration/cmd/router/main.go:168`) | event quota of the plan ([quotas](https://docs.sentry.io/pricing/quotas/)) | dashboard only: https://sentry.io/settings/billing/ |
-| GitHub Actions | CI; `runs-on: xcode-27` (`.github/workflows/client-sdks.yml:144`) | `.github/workflows/` | included minutes, then billed ([doc](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions)) | dashboard only: https://github.com/organizations/GetStream/settings/billing |
+| GitHub Actions | CI | `.github/workflows/` | included minutes, then billed ([doc](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions)) | dashboard only: https://github.com/organizations/GetStream/settings/billing |
 | CodeRabbit | PR review | `.coderabbit.yaml` | seats | dashboard only: https://app.coderabbit.ai/settings/subscription |
 | GitGuardian | secret scanning | a GitGuardian API key | API quota | `GET api.gitguardian.com/v1/quotas` ([doc](https://api.gitguardian.com/docs#tag/Quota/operation/quotas)); not in the script |
 

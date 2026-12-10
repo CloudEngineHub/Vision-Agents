@@ -23,7 +23,7 @@ abstract final class Demo {
         : 'http://$_localhost:8080',
   );
 
-  /// The base URL of swift_demo's backend, `go run ./backend`, from `--dart-define=BACKEND_URL`.
+  /// The base URL of `demo`'s backend, `go run ./backend`, from `--dart-define=BACKEND_URL`.
   ///
   /// It signs the Stream token this device connects with, since a device holds no secret to
   /// sign one with.
@@ -45,8 +45,8 @@ abstract final class Demo {
   /// `--dart-define=STREAM_API_KEY=...`: the chat channel and the call are in that Stream app.
   static const streamApiKey = String.fromEnvironment('STREAM_API_KEY');
 
-  /// The agent swift_demo's `go run ./configure` stored, by the name in its `agent.yaml`.
-  static const agentName = 'swift_demo';
+  /// The agent `demo`'s `go run ./configure` stored, by the name in its `agent.yaml`.
+  static const agentName = 'demo';
 
   /// The user this device talks as, to whom a call waiting for approval is addressed.
   static const userId = 'demo-caller';
@@ -73,14 +73,14 @@ abstract final class Demo {
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
       throw http.ClientException(
-        'the backend did not answer in time: is `go run ./backend` in swift_demo running?',
+        'the backend did not answer in time: is `go run ./backend` in `demo` running?',
         url,
       );
     }
     if (response.statusCode != 200) {
       throw http.ClientException(
         'the backend would not mint a Stream token (${response.statusCode}): is '
-        '`go run ./backend` in swift_demo running?',
+        '`go run ./backend` in `demo` running?',
         url,
       );
     }

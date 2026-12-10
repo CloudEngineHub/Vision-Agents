@@ -37,7 +37,7 @@ import { errorOf } from "../src/react/a2ui/errors.js";
 import { withoutPaths } from "../src/react/a2ui/secrets.js";
 import { a2uiMessagesIn, normalizeA2UIMessage, supportsA2UIVersion } from "../src/react/a2ui/stream.js";
 
-// The Swift assistant's "Plan a weekend in Ohrid" example, as its `a2ui/prompt.json` and
+// The assistant sample's "Plan a weekend in Ohrid" example, as its `a2ui/prompt.json` and
 // `UIComponents.json` write it: the views' test data, built here again for the core's own tests.
 const ohridLines = [
   '{"version":"1.0","createSurface":{"surfaceId":"ohrid-weekend","catalogId":"getstream.io:app-catalog","dataModel":{"pace":["relaxed"],"interests":[]}}}',
@@ -143,7 +143,7 @@ const example = (lines: string[]) =>
     `\`\`\`ui:a2ui@1.0\n${lines.join("\n")}\n\`\`\``,
   ].join("\n\n");
 
-// The basic catalog's part the Swift assistant's `a2ui/prompt.json` keeps.
+// The basic catalog's part the assistant sample's `a2ui/prompt.json` keeps.
 const keep = [
   "Text",
   "Icon",

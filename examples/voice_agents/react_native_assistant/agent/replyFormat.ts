@@ -6,7 +6,7 @@ import { AgentConfig } from './config';
  */
 export type ReplyFormat = 'markdown' | 'a2ui' | 'openui';
 
-/** Asks swift_assistant's backend how the agent answers. */
+/** Asks `assistant`'s backend how the agent answers. */
 export const replyFormat = async (): Promise<ReplyFormat> => {
   const response = await fetch(`${AgentConfig.tokenUrl}/reply-format`);
   if (!response.ok) {

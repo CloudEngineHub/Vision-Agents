@@ -1,8 +1,8 @@
 # Android demo
 
-The Android half of [swift_demo](../swift_demo): the same agent, talked to by an Android app.
+The Android half of [demo](../demo): the same agent, talked to by an Android app.
 The agent, its skill and its knowledge, and the two Go programs that store it and sign the
-phone's Stream token, are all swift_demo's. Only the app is here.
+phone's Stream token, are all `demo`'s. Only the app is here.
 
 ```
 settings.gradle.kts   builds the app against sdks/kotlin as it is in this checkout
@@ -11,10 +11,10 @@ app/                  the phone half: chat, voice, and tools that run on the dev
 
 ## Run it
 
-Start the router and store the agent as [swift_demo's README](../swift_demo/README.md) says:
+Start the router and store the agent as [demo's README](../demo/README.md) says:
 `docker compose up --build` from the repo root with `ROUTER_AUTH_MODE=noauth` and
 `DEVELOPMENT=true` in the repo `.env` (that README says when it also needs `ROUTER_DEV_KEK`), then
-`go run ./configure` and `go run ./backend` in `examples/voice_agents/swift_demo`.
+`go run ./configure` and `go run ./backend` in `examples/voice_agents/demo`.
 
 Then tell the app the Stream key, in `local.properties` here, which git ignores:
 

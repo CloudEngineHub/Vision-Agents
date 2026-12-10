@@ -46,7 +46,7 @@ void main() {
   });
 }
 
-/// The swift_assistant backend on this machine, answering what a test scripted.
+/// The `assistant` backend on this machine, answering what a test scripted.
 final class _FakeBackend {
   _FakeBackend._(this._server) {
     _server.listen(_handle);

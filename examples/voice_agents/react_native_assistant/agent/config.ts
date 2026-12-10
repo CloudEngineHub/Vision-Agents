@@ -22,7 +22,7 @@ export const AgentConfig = {
   /** The customer `go run ./configure` stored the agent under. */
   customerId: process.env.EXPO_PUBLIC_AGENT_CUSTOMER_ID || 'examples',
   /** The agent, by the name in its `agent.yaml`. */
-  agentName: process.env.EXPO_PUBLIC_AGENT_NAME || 'swift_assistant',
+  agentName: process.env.EXPO_PUBLIC_AGENT_NAME || 'assistant',
   user: {
     id: process.env.EXPO_PUBLIC_AGENT_USER_ID || 'rn-ai-sample-user',
     name: 'Alex',

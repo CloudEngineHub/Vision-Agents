@@ -29,7 +29,7 @@ object Assistant {
     val routerUrl: String = BuildConfig.ROUTER_URL
 
     /**
-     * This app's backend, which is `go run ./backend` in swift_assistant. A phone holds no secret
+     * This app's backend, which is `go run ./backend` in `assistant`. A phone holds no secret
      * to sign a Stream token with, so it asks this for one.
      */
     val backendUrl: String = BuildConfig.BACKEND_URL
@@ -44,7 +44,7 @@ object Assistant {
     /** Where the sign-ins a conversation asks for go back to, kept with its session. */
     const val RETURN_URL: String = "$CALLBACK_SCHEME:/connected"
 
-    /** The customer swift_assistant's `go run ./configure` stored the agent under. */
+    /** The customer `assistant`'s `go run ./configure` stored the agent under. */
     const val CUSTOMER_ID: String = "examples"
 
     /**
@@ -52,8 +52,8 @@ object Assistant {
      */
     val streamApiKey: String = BuildConfig.STREAM_API_KEY
 
-    /** The agent swift_assistant's `go run ./configure` stored, by the name in its `agent.yaml`. */
-    const val AGENT_NAME: String = "swift_assistant"
+    /** The agent `assistant`'s `go run ./configure` stored, by the name in its `agent.yaml`. */
+    const val AGENT_NAME: String = "assistant"
 
     /**
      * Who this phone is. Every conversation listed is theirs, and they are the same person the

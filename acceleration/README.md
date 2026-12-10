@@ -3502,7 +3502,6 @@ generator, so it is never edited by hand. After changing an operation:
 go run ./cmd/openapi
 (cd ../sdks/go && go generate ./...)
 uv run ../plugins/stream/generate.py
-uv run ../sdks/swift/generate.py
 uv run ../sdks/kotlin/generate.py
 (cd ../sdks/js && yarn types)
 REPO=$(git rev-parse --show-toplevel)
@@ -3527,9 +3526,11 @@ The usage service's operations are a spec of their own, `internal/usage/server/o
 which no SDK is generated from. Render it from the service's binary, whose error responses it
 describes: `go run ./cmd/usage openapi`.
 
-The Swift client is generated from a filter rather than from the whole spec, and
-`generate.py --check` fails if anything in that filter is not marked `x-client-accessible`,
-or if the committed client was generated from another version of the spec's client part.
+The Swift client, in [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), is generated from a filter
+rather than from the whole spec, and its `generate.py --check` fails if anything in that
+filter is not marked `x-client-accessible`, or if the committed client was generated from
+another version of the spec's client part. Its `contract-drift.yml` runs that check against
+this repository's `main` every weekday.
 Dropping that mark is therefore the whole of removing an operation from the iOS SDK.
 
 The JavaScript client generates types and no runtime, because one package has to work in a

@@ -163,7 +163,7 @@ Before judging a change, read the skill for the area it touches: the `go` skill
   `acceleration/api/`, `plugins/stream/`, or one of `sdks/go/`, `sdks/js/`, `sdks/dotnet/`,
   `sdks/php/`, `sdks/rust/`, `sdks/ruby/`, `sdks/kotlin/`, `sdks/dart/`, run
   `"$SKILL/scripts/generated.sh" <review-dir> <baseRefName>`.
-  It checks `openapi.yaml` and the generated code of every SDK that CI checks, except Swift, at the
+  It checks `openapi.yaml` and the generated code of every SDK that CI checks, at the
   head and at the merge base. It needs Docker and fails without it. It still exits 1 only for
   drift that the PR introduces. Drift it reports as inherited from the base is not
   a finding. Leave the posture integration test to CI. An operation added to

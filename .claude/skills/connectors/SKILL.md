@@ -192,7 +192,7 @@ declines it, and a consent that is refused, fails or is not finished in ten minu
 Either way the model is told, and nothing runs. A native app opens
 `url#handoff_token=<handoff_token>` in its web authentication sheet, with its own scheme as the
 session's `return_url`. On iOS that is StreamAgentsUI's `AIToolAuthorizationView`, which
-`examples/voice_agents/swift_assistant` uses for Gmail and Linear. A spoken turn on a call has
+`examples/voice_agents/assistant` uses for Gmail and Linear. A spoken turn on a call has
 no reply to show it on, so by voice the binding answers that it is not available.
 
 `require_approval: ["create_issue", "delete_*"]` on a binding holds each call of a tool it names

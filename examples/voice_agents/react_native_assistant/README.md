@@ -1,8 +1,8 @@
 # React Native assistant
 
-The React Native half of [swift_assistant](../swift_assistant): Juno, the same agent, talked to
+The React Native half of [assistant](../assistant): Juno, the same agent, talked to
 from an Expo app on iOS and Android. The agent, its instructions, and the two Go programs that
-store it and sign the phone's Stream token are all swift_assistant's. Only the app is here. The
+store it and sign the phone's Stream token are all `assistant`'s. Only the app is here. The
 other apps are [android_assistant](../android_assistant), [flutter_assistant](../flutter_assistant)
 and, in a browser, [react_assistant](../react_assistant).
 
@@ -17,12 +17,12 @@ tests/        Jest tests of agent/
 
 ## Run it
 
-Start the router in proxy mode, as in the [Swift demo](../swift_demo/README.md#run-it), so it
+Start the router in proxy mode, as in the [demo](../demo/README.md#run-it), so it
 trusts the customer and user ids the phone sends. Then store the agent and leave its backend
-running, both from swift_assistant, as [its README](../swift_assistant/README.md#run-it) says:
+running, both from `assistant`, as [its README](../assistant/README.md#run-it) says:
 
 ```bash
-cd examples/voice_agents/swift_assistant
+cd examples/voice_agents/assistant
 STREAM_ACCELERATION_URL=http://localhost:8080 \
 STREAM_ACCELERATION_CUSTOMER_ID=examples \
 go run ./configure

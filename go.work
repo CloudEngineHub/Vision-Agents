@@ -5,10 +5,10 @@ use (
 	./acceleration/cmd/phonecheck
 	./examples/routers/chorus_asr_example
 	./examples/routers/stt_realtime_example
-	./examples/voice_agents/swift_assistant/backend
-	./examples/voice_agents/swift_assistant/configure
-	./examples/voice_agents/swift_demo/backend
-	./examples/voice_agents/swift_demo/configure
+	./examples/voice_agents/assistant/backend
+	./examples/voice_agents/assistant/configure
+	./examples/voice_agents/demo/backend
+	./examples/voice_agents/demo/configure
 	./performance_benchmark
 	./sdks/go
 	./tui

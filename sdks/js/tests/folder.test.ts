@@ -979,8 +979,8 @@ describe("loadFolder", () => {
     for (const dir of [
       "examples/voice_agents/android_lix/agents/lix",
       "examples/voice_agents/crew_assistant",
-      "examples/voice_agents/swift_assistant",
-      "examples/voice_agents/swift_demo",
+      "examples/voice_agents/assistant",
+      "examples/voice_agents/demo",
     ]) {
       const folder = await loadFolder(join(repo, dir));
       assert.ok(folder.settings?.tools?.length, `${dir} declares tool groups`);

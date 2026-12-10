@@ -1,4 +1,4 @@
-// The Swift assistant's "Plan a weekend in Ohrid" example: the A2UI an agent is prompted to
+// The assistant sample's "Plan a weekend in Ohrid" example: the A2UI an agent is prompted to
 // write (`a2ui/prompt.json`) and the app's components it places (`UIComponents.json`).
 // Kept as the shared files write them, key order included: `x-order` aside, the order is what
 // the agent reads.

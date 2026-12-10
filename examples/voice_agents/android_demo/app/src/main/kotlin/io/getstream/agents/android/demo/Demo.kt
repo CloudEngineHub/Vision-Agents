@@ -29,7 +29,7 @@ object Demo {
     val routerUrl: String = BuildConfig.ROUTER_URL
 
     /**
-     * This app's own backend, which is `go run ./backend` in swift_demo. A device holds no
+     * This app's own backend, which is `go run ./backend` in `demo`. A device holds no
      * secret to sign a Stream token with, so it asks this for one.
      */
     val backendUrl: String = BuildConfig.BACKEND_URL
@@ -48,12 +48,12 @@ object Demo {
     val streamApiKey: String = BuildConfig.STREAM_API_KEY
 
     /**
-     * The agent swift_demo's `go run ./configure` stored, by the name in its `agent.yaml`.
+     * The agent `demo`'s `go run ./configure` stored, by the name in its `agent.yaml`.
      *
      * The app is told which agent it talks to rather than finding out, because reading the
      * configs is server-side only.
      */
-    const val AGENT_NAME: String = "swift_demo"
+    const val AGENT_NAME: String = "demo"
 
     /** Who this device is. A call waiting for approval is addressed to them. */
     val user: User = User(id = "demo-caller", name = "Demo caller")

@@ -33,7 +33,7 @@ abstract class ComponentDefinitions : DefaultTask() {
 // The agent's own description of the components it can place in a reply, which its instructions
 // are written from too: one file for the agent and every app that runs it.
 val componentDefinitions = tasks.register<ComponentDefinitions>("componentDefinitions") {
-    source = rootProject.layout.projectDirectory.file("../swift_assistant/app/SwiftAssistant/UIComponents.json")
+    source = rootProject.layout.projectDirectory.file("../assistant/UIComponents.json")
 }
 
 androidComponents {

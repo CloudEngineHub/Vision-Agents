@@ -7,7 +7,7 @@ and `MessageComposer` for the chat, A2UI for checklists, quizzes and forms, and 
 what the agent does in your name.
 
 The backend is [crew_assistant](..), the folder above this one, forked from
-[swift_assistant](../../swift_assistant). It stands in for the restaurant's schedule, handbook, equipment and leaders'
+[assistant](../../assistant). It stands in for the restaurant's schedule, handbook, equipment and leaders'
 inbox, hosts their tools on the router, signs each person's Stream token, and makes the agent
 speak first when something happens, such as a clock-in. Everything the app asks it carries the
 user's Stream token, and the backend acts for that user alone.

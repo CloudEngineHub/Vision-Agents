@@ -74,7 +74,7 @@ export class FakeSession {
       failure: undefined,
       isAwaitingSpeech: false,
       isOnCall: false,
-      session: { agent_id: 'swift_assistant', call_id: '', id, user_id: 'vision-agent' } as Schemas['Session'],
+      session: { agent_id: 'assistant', call_id: '', id, user_id: 'vision-agent' } as Schemas['Session'],
       speech: undefined,
       toolCalls: new Map(),
       turns: [],

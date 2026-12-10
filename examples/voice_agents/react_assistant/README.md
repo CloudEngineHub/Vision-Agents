@@ -1,8 +1,8 @@
 # React assistant
 
-The web half of [swift_assistant](../swift_assistant): Juno, the same agent, talked to from a
+The web half of [assistant](../assistant): Juno, the same agent, talked to from a
 browser. The agent, its instructions, and the two Go programs that store it and sign the page's
-Stream token are all swift_assistant's, as they are for the [Android app](../android_assistant).
+Stream token are all `assistant`'s, as they are for the [Android app](../android_assistant).
 Only the page is here.
 
 ```
@@ -20,12 +20,12 @@ That takes Node 22.18 or newer: `stream-chat` 10's own floor, above Vite 8's.
 
 ## Run it
 
-Start the router in proxy mode, as in the [Swift demo](../swift_demo/README.md#run-it), so it
+Start the router in proxy mode, as in the [demo](../demo/README.md#run-it), so it
 trusts the customer and user ids the page sends. Then store the agent and leave its backend
-running, both from swift_assistant, as [its README](../swift_assistant/README.md#run-it) says:
+running, both from `assistant`, as [its README](../assistant/README.md#run-it) says:
 
 ```bash
-cd examples/voice_agents/swift_assistant
+cd examples/voice_agents/assistant
 STREAM_ACCELERATION_URL=http://localhost:8080 \
 STREAM_ACCELERATION_CUSTOMER_ID=examples \
 go run ./configure
@@ -107,20 +107,20 @@ yarn build        # types, then the bundle
 - **Interactive replies**: the gear in the top bar picks how Juno answers, as the iOS app's
   settings do: in text, or with interactive UI written in [A2UI](https://a2ui.org) or
   [OpenUI](https://openui.com). It is the
-  agent's instructions, kept by swift_assistant's backend (`GET`/`PUT /reply-format`), so every
+  agent's instructions, kept by `assistant`'s backend (`GET`/`PUT /reply-format`), so every
   app answers the same way, from the next conversation on. "Plan a weekend in Ohrid" then
   answers with a card in place of the reply's words: a map of the places with their pins
   dropping in, Juno's calendar for those days, a tab per day of place cards with their Wikipedia
   photos, and a form to change the plan. The map, the place cards and the calendar are the
   page's own components (`tripComponents.tsx`), described once for every platform in
-  swift_assistant's `UIComponents.json`; the rest is the format's own: A2UI's basic catalog,
+  `assistant`'s `UIComponents.json`; the rest is the format's own: A2UI's basic catalog,
   drawn by `@stream-io/stream-agents-react/a2ui` on the official `@a2ui/web_core` and
   `@a2ui/react`, or OpenUI's chat library, drawn by `@stream-io/stream-agents-react/openui` on
   the official `@openuidev` packages. Tapping a place or sending the form is the person's next question, in their words,
   with what they did as its `uiAction`, so the agent answers with a new plan. One done while
   Juno is still answering isn't sent, and the line over the composer says so.
 - **A card brings its own tool.** Ask "Where should we eat in Ohrid tonight?" for restaurant
-  cards and a seat selector of a venue's tables (swift_assistant's `UIComponents.json`). The agent cannot book
+  cards and a seat selector of a venue's tables (`assistant`'s `UIComponents.json`). The agent cannot book
   a table until a seat selector is on the screen: the card defines `reserve_table`
   (`reserveTable.ts`) and gives it to the conversation's session the first time it shows, with
   `Session.addTools`. Tapping a free table then has the agent call it, which asks first
@@ -158,7 +158,7 @@ yarn build        # types, then the bundle
   keeps its own in the browser (`reminders.ts`): `add_reminder` puts a reminder there, with a
   notification at its time, and `list_events` reads it. Notifications are asked for when the
   person allows the first reminder. A tool that asks first asks on its step in the reply.
-  `send_email` has swift_assistant's backend send it through the router's proxy for the
+  `send_email` has `assistant`'s backend send it through the router's proxy for the
   person's Gmail (`POST /gmail/send`). A seat selector card adds `reserve_table` while it
   is shown (see "A card brings its own tool" above).
 - **Connect Gmail and Linear in the chat.** Every new conversation names
@@ -171,7 +171,7 @@ yarn build        # types, then the bundle
   then carries on at the router. Not now is `session.declineLogin`, which ends the call there.
   The router needs connectors on (`ROUTER_CONNECTORS_ENABLED=true` and a `ROUTER_PUBLIC_URL`).
   Linear registers its own OAuth client; Gmail needs a Google OAuth client, as
-  [swift_assistant's README](../swift_assistant/README.md#gmail-and-linear) says.
+  [assistant's README](../assistant/README.md#gmail-and-linear) says.
 
 The page is the user `juno-owner`, Alex, as the phones are, so all three list the same
 conversations. To be somebody else, with conversations and connected accounts of their own, set

@@ -1,4 +1,4 @@
-// The Swift assistant's "Plan a weekend in Ohrid" example, as its OpenUI instructions
+// The assistant sample's "Plan a weekend in Ohrid" example, as its OpenUI instructions
 // (`openui/instructions.md`) teach the agent to write it.
 export const ohridProgram = [
   "root = Card([header, intro, map, calendar, days, tip, refine, next])",

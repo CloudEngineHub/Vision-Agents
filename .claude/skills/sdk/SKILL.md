@@ -219,7 +219,7 @@ What each ships:
   modules (dictation, sign-in, install id) and an Expo config plugin. Nothing in it depends on
   `stream-chat-react-native`. What the two view packages share, everything but how it draws, is
   the core's: its `./react` entry and, for A2UI, `./react/a2ui`, which both re-export.
-* Swift: one package with the products `core` (`StreamAgentsCore`) with chat in it, `voice`
+* Swift, in [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift): one package with the products `core` (`StreamAgentsCore`) with chat in it, `voice`
   (`StreamAgentsVoice`), the only one that depends on Stream Video, and `ui` (`StreamAgentsUI`),
   Stream Chat's AI components ported onto the SDK's own types, which show an `AgentSessionState`
   (`AIConversationView(state:)`), with `StreamAgentsOpenUI` and `StreamAgentsA2UI` for generated
@@ -235,8 +235,8 @@ its list against the spec, and posture tests check what the generated client can
 operation, since it serves Node too, and the router refuses a browser the server-side ones. Stream is set up
 once, as its note below says: the key, user and token from `setUser` are the one identity for the router,
 Stream Chat and Stream Video. Generated code is committed. `.github/workflows/client-sdks.yml` regenerates the Kotlin code and fails on a diff.
-It also runs Dart's `dart run tool/generate.dart --check` and Swift's `generate.py --check`, which does not
-regenerate. JS's `yarn types --check` runs in `ci-sdks.yml`.
+It also runs Dart's `dart run tool/generate.dart --check`. Swift's `generate.py --check`, which does not
+regenerate, runs in GetStream/stream-agents-swift, against this repository's `main` every weekday too. JS's `yarn types --check` runs in `ci-sdks.yml`.
 
 Here is an example of the syntax the JS SDK. Do something similar for other SDKs, but keep it aligned with the language best practices
 

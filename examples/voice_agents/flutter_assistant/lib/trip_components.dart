@@ -24,7 +24,7 @@ import 'device_tools.dart';
 /// The phone's own views the agent can place in the UI of a reply, such as a trip plan.
 ///
 /// What each one is, what the agent fills in and what it reports back are in
-/// `assets/UIComponents.json`, a copy of swift_assistant's, which the agent's instructions are
+/// `assets/UIComponents.json`, a copy of `assistant`'s, which the agent's instructions are
 /// written from too. Each one loads what it shows on the phone: the place cards their photos
 /// from Wikipedia, and the calendar the person's own days, which the agent never sees.
 abstract final class TripComponents {

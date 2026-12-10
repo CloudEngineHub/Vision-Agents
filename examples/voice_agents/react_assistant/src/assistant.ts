@@ -16,7 +16,7 @@ export const Assistant = {
   routerUrl: import.meta.env.VITE_ROUTER_URL || "http://localhost:8080",
 
   /**
-   * This app's backend, swift_assistant's `go run ./backend`, through the dev server. A page holds
+   * This app's backend, `assistant`'s `go run ./backend`, through the dev server. A page holds
    * no secret to sign a Stream token with and may not reach its person's Gmail connection on the
    * router, so it asks this.
    */
@@ -28,14 +28,14 @@ export const Assistant = {
    */
   returnUrl: `${window.location.origin}/connected.html`,
 
-  /** The customer swift_assistant's `go run ./configure` stored the agent under. */
+  /** The customer `assistant`'s `go run ./configure` stored the agent under. */
   customerId: "examples",
 
   /** The `STREAM_API_KEY` the router runs with, which the conversations' channels and calls are in. */
   streamApiKey: import.meta.env.VITE_STREAM_API_KEY ?? "",
 
-  /** The agent swift_assistant's `go run ./configure` stored, by the name in its `agent.yaml`. */
-  agentName: "swift_assistant",
+  /** The agent `assistant`'s `go run ./configure` stored, by the name in its `agent.yaml`. */
+  agentName: "assistant",
 
   /**
    * Who this page is. By default the same person the iOS and Android apps are, so all three list

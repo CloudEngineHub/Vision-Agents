@@ -27,7 +27,7 @@ const SHOWN: { format: ReplyFormat; title: string; description: string }[] = [
   { format: "openui", title: "Interactive (OpenUI)", description: "The same, in OpenUI" },
 ];
 
-/** Asks swift_assistant's backend how the agent answers. */
+/** Asks `assistant`'s backend how the agent answers. */
 export async function replyFormat(): Promise<ReplyFormat> {
   const response = await fetch(`${Assistant.backendUrl}/reply-format`);
   if (!response.ok) throw new Error(`the backend could not say how Juno answers (${response.status})`);

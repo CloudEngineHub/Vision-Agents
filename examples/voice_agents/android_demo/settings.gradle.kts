@@ -20,8 +20,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "android-demo"
 
-// The SDK as it is in this checkout, not a published one, as swift_demo builds against
-// sdks/swift/core.
+// The SDK as it is in this checkout, not a published one.
 includeBuild("../../../sdks/kotlin") {
     dependencySubstitution {
         substitute(module("io.getstream:stream-agents-android-core")).using(project(":core"))

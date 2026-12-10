@@ -1,8 +1,8 @@
 # Flutter assistant
 
-The Flutter half of [swift_assistant](../swift_assistant): Juno, the same agent, talked to by a
+The Flutter half of [assistant](../assistant): Juno, the same agent, talked to by a
 Flutter app on iOS and Android. The agent, its instructions, and the two Go programs that store
-it and sign the phone's Stream token are all swift_assistant's. Only the app is here, as with
+it and sign the phone's Stream token are all `assistant`'s. Only the app is here, as with
 [android_assistant](../android_assistant).
 
 ```
@@ -13,12 +13,12 @@ android/   the app, with the calendar over the calendar provider (CalendarChanne
 
 ## Run it
 
-Start the router in proxy mode, as in the [Swift demo](../swift_demo/README.md#run-it), so it
+Start the router in proxy mode, as in the [demo](../demo/README.md#run-it), so it
 trusts the customer and user ids the phone sends. Then store the agent and leave its backend
-running, both from swift_assistant, as [its README](../swift_assistant/README.md#run-it) says:
+running, both from `assistant`, as [its README](../assistant/README.md#run-it) says:
 
 ```bash
-cd examples/voice_agents/swift_assistant
+cd examples/voice_agents/assistant
 STREAM_ACCELERATION_URL=http://localhost:8080 \
 STREAM_ACCELERATION_CUSTOMER_ID=examples \
 go run ./configure
@@ -67,7 +67,7 @@ A2UI and OpenUI generative UI renderers are `stream_chat_flutter_ai_a2ui` and
 
 ## Gmail and Linear
 
-The agent binds `gmail` and `linear` as each person's own (`connectors:` in swift_assistant's
+The agent binds `gmail` and `linear` as each person's own (`connectors:` in `assistant`'s
 `agent.yaml`). Ask "what are my most important Linear tickets?" before Linear is connected, and
 the agent's Linear call waits for you to sign in. Its step in the reply asks you to connect
 Linear, with Connect and Not now.
@@ -103,12 +103,12 @@ Connectors › Connections, or with `DELETE /v1/agents/connections/{id}`.
 
 What it takes, once, besides the router's `ROUTER_CONNECTORS_ENABLED=true`, `ROUTER_DEV_KEK`
 and `ROUTER_PUBLIC_URL` in the repo-root `.env` (restart the router after a change), and
-swift_assistant's `go run ./configure` again, which binds both:
+`assistant`'s `go run ./configure` again, which binds both:
 
 - Linear needs nothing more, since its MCP server registers the router's client by itself
   (dynamic client registration).
 - Gmail needs a Google OAuth client, set up as
-  [swift_assistant's README](../swift_assistant/README.md#gmail-and-linear) says, with
+  [assistant's README](../assistant/README.md#gmail-and-linear) says, with
   `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback` as an authorized redirect URI and
   set as the app's own with `PUT /v1/agents/connectors/gmail/oauth-client`. Without one, the
   agent says Gmail cannot be connected here.
@@ -145,7 +145,7 @@ swift_assistant's `go run ./configure` again, which binds both:
   the chat. The chat's socket stays open and runs the tools, and a tool that asks first asks on a
   card over the call; the call is followed by a second session with none. The agent is Stream's
   voice glow, moving with its voice in Stream's colors and with yours in red, with a word for
-  what it is doing and captions a sentence at a time, paced to its voice, as swift_assistant's
+  what it is doing and captions a sentence at a time, paced to its voice, as the iOS assistant's
   are. The microphone is asked for as voice mode opens. Hang up, the close button or Back take
   the agent off the call and go back to the chat.
 - **The camera** button in voice mode shows Juno what the phone is pointing at, through the back
@@ -159,7 +159,7 @@ swift_assistant's `go run ./configure` again, which binds both:
   `send_email` (asks first, showing who it goes to). A tool that asks first asks on its step in
   the reply. On iOS a reminder goes in Reminders; Android has no Reminders an app can add to, so
   there it is an event in the calendar new events go in, at the time it is due, with an alert
-  then, and it takes a due time, as android_assistant's does. `send_email` has swift_assistant's
+  then, and it takes a due time, as android_assistant's does. `send_email` has `assistant`'s
   backend send it through the router's proxy for the person's Gmail (`POST /gmail/send`). A seat
   selector card adds `reserve_table` once it is written, while a card has a free table not yet
   booked (see [Interactive UI](#interactive-ui)).
@@ -171,19 +171,19 @@ the backend's URLs, the customer id, the Stream key, the agent's name and the us
 ## Interactive UI
 
 The gear beside New chat in the drawer opens Settings, where **Replies** chooses how the agent
-answers: in Markdown, or with interactive UI in A2UI or OpenUI. swift_assistant's backend keeps
+answers: in Markdown, or with interactive UI in A2UI or OpenUI. `assistant`'s backend keeps
 the choice as what the agent is told (`GET` and `PUT /reply-format`), so the app has nothing to
 switch: its `AIUIHost` has a renderer for each format, and a reply shows whichever UI it carries
 in `custom.ai_ui`. A conversation keeps the instructions it started with, so the next new one is
 the first to answer the new way, and earlier replies keep theirs. How the agent learns to write
 each format, and the prompts generated for it, are in
-[swift_assistant's README](../swift_assistant/README.md#interactive-ui).
+[assistant's README](../assistant/README.md#interactive-ui).
 
 With A2UI or OpenUI chosen, ask "Plan a weekend in Ohrid" and the reply is UI rather than text: a
 map of the places, the person's own calendar for those days, place cards with their photos, and
 follow-ups. The map, the place cards and the calendar are the app's own widgets
 (`lib/trip_components.dart`), described in `assets/UIComponents.json`, a copy of
-swift_assistant's, and both formats place them. They load what they show on the phone: the photos
+`assistant`'s, and both formats place them. They load what they show on the phone: the photos
 from Wikipedia and the calendar from the device, which the agent never sees. Tapping a place, a
 follow-up or a form's button asks the agent again: the person's message says what they did in
 words and carries the action as `custom.ai_ui_action` (`responses.create(uiAction:)`).

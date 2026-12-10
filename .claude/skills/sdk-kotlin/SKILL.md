@@ -7,7 +7,7 @@ description: How to build and extend the Kotlin/Android SDK in sdks/kotlin. Read
 
 The per-language half of [sdk](../sdk/SKILL.md). It records the decisions the modules in
 [`sdks/kotlin`](../../../sdks/kotlin) already follow, so a change lands consistently rather than
-re-litigating them. It mirrors [sdk-swift](../sdk-swift/SKILL.md): the two SDKs are the same
+re-litigating them. It mirrors [sdk-swift](https://github.com/GetStream/stream-agents-swift/blob/main/.claude/skills/sdk-swift/SKILL.md): the two SDKs are the same
 API in two languages, and a feature added to one belongs in the other.
 
 Assume Kotlin 2.4, JVM 17 bytecode, AGP 9, Gradle with the version catalogue in

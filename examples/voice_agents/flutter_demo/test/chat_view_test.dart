@@ -17,7 +17,7 @@ void main() {
       );
       final controller = AgentSessionController(
         agents: agents,
-        agent: 'swift_demo',
+        agent: 'demo',
         autoOpen: false,
       );
 
@@ -51,7 +51,7 @@ void main() {
       );
       final controller = AgentSessionController(
         agents: agents,
-        agent: 'swift_demo',
+        agent: 'demo',
         options: const SessionOptions(incognito: true),
         autoOpen: false,
       );

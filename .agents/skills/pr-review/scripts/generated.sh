@@ -12,8 +12,7 @@ DIR=$(cd "$1" && pwd)
 BASE=$2
 docker info >/dev/null
 
-# The generated code of each SDK that CI checks, except Swift. The Swift generator is in a private
-# repository.
+# The generated code of each SDK that CI checks.
 GENERATED=(
   sdks/go/acceleration/generated.go
   plugins/stream/vision_agents/plugins/stream/_generated

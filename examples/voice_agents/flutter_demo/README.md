@@ -1,8 +1,8 @@
 # Flutter demo
 
-The Flutter half of [swift_demo](../swift_demo): the same agent, talked to by a Flutter app on
+The Flutter half of [demo](../demo): the same agent, talked to by a Flutter app on
 iOS and Android. The agent, its skill and its knowledge, and the two Go programs that store it and
-sign the phone's Stream token, are all swift_demo's. Only the app is here.
+sign the phone's Stream token, are all `demo`'s. Only the app is here.
 
 ```
 pubspec.yaml   builds the app against sdks/dart as it is in this checkout
@@ -11,12 +11,12 @@ lib/           the phone half: chat, voice, and tools that run on the device
 
 ## Run it
 
-Start the router and store the agent as [swift_demo's README](../swift_demo/README.md) says:
+Start the router and store the agent as [demo's README](../demo/README.md) says:
 `docker compose up --build` from the repo root with `ROUTER_AUTH_MODE=proxy` in the repo
 `.env` (that README says when it also needs `ROUTER_DEV_KEK`), then
 `go run ./configure` and
 `STREAM_API_SECRET=<the router's STREAM_API_SECRET> go run ./backend` in
-`examples/voice_agents/swift_demo`. The backend signs the phone's Stream token with that secret,
+`examples/voice_agents/demo`. The backend signs the phone's Stream token with that secret,
 and does not start without it.
 
 Then run the app on a simulator or emulator, with the `STREAM_API_KEY` the router runs with:

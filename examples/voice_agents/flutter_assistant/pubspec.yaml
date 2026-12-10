@@ -1,5 +1,5 @@
 name: flutter_assistant
-description: The Flutter half of swift_assistant — Juno, the same agent, talked to by a Flutter app.
+description: The Flutter half of the assistant sample — Juno, the same agent, talked to by a Flutter app.
 publish_to: none
 version: 0.1.0
 

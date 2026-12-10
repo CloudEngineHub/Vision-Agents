@@ -6,12 +6,9 @@ on:
     branches: [ "main" ]
     paths:
       - 'sdks/kotlin/**'
-      - 'sdks/swift/**'
-      - 'Package.swift'
       - 'sdks/dart/**'
       - 'examples/voice_agents/flutter_demo/**'
       - 'examples/voice_agents/flutter_assistant/**'
-      - 'examples/voice_agents/swift_demo/app/**'
       - 'examples/voice_agents/android_demo/**'
       - 'examples/voice_agents/android_assistant/**'
       - 'examples/voice_agents/android_default/**'
@@ -25,12 +22,9 @@ on:
     types: [ opened, synchronize, reopened, ready_for_review ]
     paths:
       - 'sdks/kotlin/**'
-      - 'sdks/swift/**'
-      - 'Package.swift'
       - 'sdks/dart/**'
       - 'examples/voice_agents/flutter_demo/**'
       - 'examples/voice_agents/flutter_assistant/**'
-      - 'examples/voice_agents/swift_demo/app/**'
       - 'examples/voice_agents/android_demo/**'
       - 'examples/voice_agents/android_assistant/**'
       - 'examples/voice_agents/android_default/**'
@@ -45,15 +39,13 @@ permissions:
 # The live posture tests are left out: they skip without INTEGRATION_ROUTER_KEY and
 # VISION_AGENTS_URL, which nothing here sets.
 jobs:
-  # A pull request builds only the SDKs it touches, so a Dart change does not wait on the
-  # macOS runner. A push to main builds them all.
+  # A pull request builds only the SDKs it touches. A push to main builds them all.
   changes:
     if: github.event.pull_request.draft != true
     runs-on: { group: github-public-amd64 }
     outputs:
       kotlin: ${{ steps.filter.outputs.kotlin }}
       dart: ${{ steps.filter.outputs.dart }}
-      swift: ${{ steps.filter.outputs.swift }}
     steps:
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: filter
@@ -72,12 +64,6 @@ jobs:
               - 'sdks/dart/**'
               - 'examples/voice_agents/flutter_demo/**'
               - 'examples/voice_agents/flutter_assistant/**'
-              - 'acceleration/api/openapi.yaml'
-              - '.github/workflows/client-sdks.yml'
-            swift:
-              - 'sdks/swift/**'
-              - 'Package.swift'
-              - 'examples/voice_agents/swift_demo/app/**'
               - 'acceleration/api/openapi.yaml'
               - '.github/workflows/client-sdks.yml'
 
@@ -224,129 +210,10 @@ jobs:
           flutter analyze
           flutter test
 
-  swift:
-    needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.swift == 'true'
-    # The examples add StreamChatAI, whose iOS 13 target Xcode 26 refuses beside MarkdownUI's
-    # iOS 15. macos-26 carries only Xcode 26; this image carries 27, betas included.
-    runs-on: xcode-27
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: '27.0'
-
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        with:
-          version: "0.13.6"
-
-      # The client is generated with Stream's generator, which lives in the private chat
-      # repository and is not checked out here, so this does not regenerate. It checks that
-      # every operation the client calls is still one a device may reach, and that the
-      # committed client was generated from the spec's client part as it is now: generate.py
-      # records a hash of that part in sdks/swift/core/generated.json. A spec-only PR runs
-      # this job too (the swift filter lists openapi.yaml). PostureTests reads the committed
-      # client against the spec.
-      - name: Client operations are still client-side and the client is up to date
-        run: uv run sdks/swift/generate.py --check
-
-      # generate.py's own rules: what makes the client stale and what does not.
-      - name: generate.py tests
-        run: uv run --no-project --with pytest --with pyyaml pytest -c /dev/null --rootdir=sdks/swift --confcutdir=sdks/swift sdks/swift/test_generate.py
-
-      # Both builds resolve into one checkout directory, so the Stream SDKs and WebRTC are
-      # fetched once a run. Each compiles into its own DerivedData: swift_demo takes the
-      # versions its Package.resolved pins, the core build those Package.swift allows, and a
-      # module built from one StreamWebRTC's headers fails the build that has the other's.
-      - uses: actions/cache/restore@v4
-        id: packages
-        with:
-          path: ${{ runner.temp }}/spm
-          key: swiftpm-${{ runner.os }}-xcode27-${{ hashFiles('Package.swift', 'examples/voice_agents/swift_demo/app/SwiftDemo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-          restore-keys: swiftpm-${{ runner.os }}-xcode27-
-
-      # The package is iOS only, so it is tested on a simulator rather than with `swift test`.
-      # It has two products, so Xcode's scheme for all of it, tests included, is
-      # `stream-agents-Package`.
-      - name: Build core tests
-        id: build-core
-        timeout-minutes: 15
-        run: |
-          device=$(xcrun simctl list devices available -j | python3 -c "import json, sys; devices = json.load(sys.stdin)['devices']; print(next(d['udid'] for runtime, found in devices.items() if 'iOS' in runtime for d in found if d['name'].startswith('iPhone')))")
-          echo "SIMULATOR=$device" >> "$GITHUB_ENV"
-          xcodebuild build-for-testing -scheme stream-agents-Package -destination "platform=iOS Simulator,id=$device" \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -derivedDataPath "$RUNNER_TEMP/DerivedData"
-
-      # Booting takes this runner minutes and starves whatever runs beside it, and tests
-      # started before it has finished time out, so it boots alone between build and test.
-      # bootstatus returns when the boot is "Finished", but the simulator's own services
-      # (MTLCompilerService, assetsd, diagnosticd) then keep every core of the runner busy
-      # for a few minutes more, and an xcodebuild that starts meanwhile waits behind them.
-      # The loop waits until a command in the simulator answers within 2 s. It has waited up to
-      # 350 s in CI, so it gives up after 7 minutes: with the 111 s the slowest bootstatus took
-      # and one more try, that stays under this step's 10-minute limit.
-      - name: Boot the simulator
-        timeout-minutes: 10
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR" -b
-          deadline=$((SECONDS + 420))
-          while true; do
-            start=$SECONDS
-            xcrun simctl spawn "$SIMULATOR" launchctl list > /dev/null
-            # SECONDS counts whole seconds, so a difference of 1 means under 2 s.
-            [ $((SECONDS - start)) -le 1 ] && break
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "The simulator did not answer within 2 s in 7 minutes. Starting the tests anyway."
-              break
-            fi
-            sleep 5
-          done
-
-      # Parallel testing clones the simulator, and a clone left behind keeps xcodebuild
-      # waiting after the tests have finished. A failure's diagnostics take the simulator
-      # ten minutes to give up on and add nothing the test log lacks.
-      # The tests run once, in 2 to 25 s (the XCTest pass runs 0 tests; all of them use swift-testing).
-      # The rest is xcodebuild starting and the simulator launching the test host. Before the Boot
-      # step waited for the simulator to settle, that took 125 to 439 s in 53 of 55 runs on main,
-      # and 2 runs hit the 10-minute limit. In 7 runs since, this step took 44 to 106 s.
-      - name: Test core
-        timeout-minutes: 15
-        run: |
-          xcodebuild test-without-building -scheme stream-agents-Package -destination "platform=iOS Simulator,id=$SIMULATOR" \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -parallel-testing-enabled NO -disable-concurrent-destination-testing -collect-test-diagnostics never
-
-      - name: Shut down the simulator
-        if: always() && env.SIMULATOR != ''
-        run: xcrun simctl shutdown "$SIMULATOR" || true
-
-      - name: Build swift_demo
-        id: build-demo
-        working-directory: examples/voice_agents/swift_demo/app
-        timeout-minutes: 10
-        run: |
-          xcodebuild -project SwiftDemo.xcodeproj -scheme SwiftDemo -destination 'generic/platform=iOS Simulator' \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -derivedDataPath "$RUNNER_TEMP/SwiftDemoDerivedData" build
-
-      # Saved even when a test fails, so a red run still leaves the next one a warm cache. Only
-      # a push to main saves it: a pull request's copy serves that pull request alone and fills
-      # the cache that all workflows of the repository share. Not from a cancelled run, a failed
-      # core build or a failed swift_demo build, whose fetch may have stopped half way: a key
-      # once saved is restored as is and never saved again.
-      - uses: actions/cache/save@v4
-        if: >-
-          !cancelled() && github.event_name == 'push' && steps.packages.outcome == 'success'
-          && steps.build-core.outcome == 'success' && steps.build-demo.outcome != 'failure'
-          && steps.packages.outputs.cache-hit != 'true'
-        with:
-          path: ${{ runner.temp }}/spm
-          key: ${{ steps.packages.outputs.cache-primary-key }}
 
 concurrency:
   # The event is in the key so a pull request from a fork's `main` never joins main's push group.
   group: ci-client-sdks-${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   # A running run on main is not cancelled by a newer push, and a newer push replaces only a pending
-  # one. Only a finished push run saves the Swift package cache (#2235, #2225). A pull request run
-  # still cancels the one before it.
+  # one. A pull request run still cancels the one before it.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

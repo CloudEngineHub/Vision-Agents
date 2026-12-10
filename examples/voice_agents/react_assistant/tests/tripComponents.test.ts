@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseAIUIComponentDefinition } from "@stream-io/stream-agents-react";
 
-import described from "../../swift_assistant/app/SwiftAssistant/UIComponents.json";
+import described from "../../assistant/UIComponents.json";
 import { applyBrandProfile, BRAND_PROFILES } from "../src/brandTheme";
 import { calendarDays } from "../src/reminders";
 

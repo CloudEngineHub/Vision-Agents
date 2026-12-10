@@ -23,7 +23,7 @@ import UIKit
 
 /// The calendar and the reminders, for the agent's list_events and add_reminder tools.
 ///
-/// EventKit, as swift_assistant's tools use it. What the phone could not do comes back as a
+/// EventKit, as the iOS assistant's tools use it. What the phone could not do comes back as a
 /// `tool_failure` error whose message the model reads.
 final class CalendarChannel {
   private let store = EKEventStore()

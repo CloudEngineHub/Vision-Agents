@@ -1,8 +1,8 @@
 # Android assistant
 
-The Android half of [swift_assistant](../swift_assistant): Juno, the same agent, talked to by an
+The Android half of [assistant](../assistant): Juno, the same agent, talked to by an
 Android app. The agent, its instructions, and the two Go programs that store it and sign the
-phone's Stream token are all swift_assistant's. Only the app is here. The web app is
+phone's Stream token are all `assistant`'s. Only the app is here. The web app is
 [react_assistant](../react_assistant).
 
 ```
@@ -13,12 +13,12 @@ app/                  the phone half: Compose over stream-agents-android-core an
 ## Run it
 
 Start the router in noauth mode (`ROUTER_AUTH_MODE=noauth` and `DEVELOPMENT=true`), as in the
-[Swift demo](../swift_demo/README.md#run-it), so it trusts the unsigned token naming the app and
+[demo](../demo/README.md#run-it), so it trusts the unsigned token naming the app and
 user that the phone sends. Then store the agent and leave its backend running, both from
-swift_assistant, as [its README](../swift_assistant/README.md#run-it) says:
+`assistant`, as [its README](../assistant/README.md#run-it) says:
 
 ```bash
-cd examples/voice_agents/swift_assistant
+cd examples/voice_agents/assistant
 STREAM_ACCELERATION_URL=http://localhost:8080 \
 STREAM_ACCELERATION_CUSTOMER_ID=examples \
 go run ./configure
@@ -83,7 +83,7 @@ substituted with its projects.
 - **Interactive replies**: the gear at the top right of the drawer, beside New chat, opens
   Settings, where Reply format chooses how Juno answers: in Markdown, or with interactive UI in
   [A2UI](https://a2ui.org) or [OpenUI](https://openui.com). It is the agent's instructions, kept by
-  swift_assistant's backend (`GET`/`PUT /reply-format`), so every app answers the same way, from
+  `assistant`'s backend (`GET`/`PUT /reply-format`), so every app answers the same way, from
   the next new conversation on. The app reads it on opening and keeps the last choice on the
   phone. With A2UI or OpenUI, "Plan a weekend in Ohrid" answers with UI in place of the reply's
   words, which `AgentSessionScreen` draws with `stream-agents-android-a2ui`'s `A2UIRenderer` or
@@ -94,7 +94,7 @@ substituted with its projects.
   `uiAction`, so the agent answers again.
 - **The trip's own components**: the map, the place cards and the calendar, `trip_map`,
   `place_card` and `calendar_check`, are the app's own views (`components/TripComponents.kt`),
-  described once in swift_assistant's `app/SwiftAssistant/UIComponents.json`, which the build
+  described once in `assistant`'s `UIComponents.json`, which the build
   copies into the app's assets, so "Plan a weekend in Ohrid" places them in either format as on
   iOS. They load what they show on the phone: a place's photo and summary from Wikipedia
   (`PlaceCard.kt`), and the person's own calendar for the plan's days (`CalendarCheck.kt`),
@@ -154,7 +154,7 @@ substituted with its projects.
   calendar and the location are each asked for the first time a tool needs them, and a tool the
   person refused tells the agent so. Android has no Reminders an app can add to, so a reminder is
   an event in the calendar new events go in, at the time it is due, with an alert then; it takes
-  a due time, which iOS's may leave out. `send_email` has swift_assistant's backend send it
+  a due time, which iOS's may leave out. `send_email` has `assistant`'s backend send it
   through the router's proxy for the person's Gmail (`POST /gmail/send`).
 - **Sign-ins go back to the app.** Every new conversation names
   `io.getstream.visionagents.androidassistant:/connected` as its session's `return_url`, the

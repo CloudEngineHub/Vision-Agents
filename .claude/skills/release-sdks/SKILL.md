@@ -12,7 +12,6 @@ own workflow, so one can also be released alone, between releases of the repo.
 | SDK | Package | Registry | Workflow | On a release `vX.Y.Z` | Tag |
 | --- | --- | --- | --- | --- | --- |
 | Python | `vision-agents` and the plugins | PyPI | `release.yml` | `X.Y.Z`, from the tag | `v*` |
-| Swift | `stream-agents` (SwiftPM) | this repository | none | the tag is the version | `v*` |
 | .NET | `getstream-calypso` | NuGet | `release-sdk-dotnet.yml` | `X.Y.Z` | `sdk-dotnet-v*` |
 | Ruby | `getstream-vision-agents` | RubyGems | `release-sdk-ruby.yml` | `X.Y.Z` | `sdk-ruby-v*` |
 | Rust | `vision-agents` | crates.io | `release-sdk-rust.yml` | `X.Y.Z` | `sdk-rust-v*` |
@@ -112,7 +111,7 @@ One SDK's own workflow takes the same inputs and can be run directly.
   dry runs included, that works out another version. Going to 1.0.0 is a decision: remove it and the breaking-change rule in
   `sdks/js/release.config.mjs`.
 - The version in `version.rb`, `Cargo.toml` and `package.json` is not maintained. The release
-  writes the one it publishes into the package and commits nothing back. Dart, Go and Swift do
+  writes the one it publishes into the package and commits nothing back. Dart and Go do
   name their version in a file, as above.
 - A job that publishes runs in the `registry-publish` environment and only from `main`, and a
   job that holds a registry's OIDC token restores no dependency cache.

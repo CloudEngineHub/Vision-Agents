@@ -32,7 +32,7 @@ export const approval = (fields: Partial<AIToolApproval> = {}): AIToolApproval =
 export const question = (id: string, text: string) => previewMessage({ id, role: "user", text });
 export const reply = (id: string, text: string) => previewMessage({ id, role: "assistant", text });
 
-/** The components the Swift assistant describes once for every platform, as portable JSON. */
+/** The components the assistant sample describes once for every platform, as portable JSON. */
 export const uiComponents = [
   {
     description: "One place of a plan, with its photo and a short summary.",

@@ -22,7 +22,7 @@ abstract final class Assistant {
     const String.fromEnvironment('ROUTER_URL', defaultValue: 'http://localhost:8080'),
   );
 
-  /// Where swift_assistant's backend, `go run ./backend`, is.
+  /// Where `assistant`'s backend, `go run ./backend`, is.
   ///
   /// A phone holds no secret to sign a Stream token with and may not reach its person's Gmail
   /// connection on the router, so it asks this.
@@ -30,7 +30,7 @@ abstract final class Assistant {
     const String.fromEnvironment('BACKEND_URL', defaultValue: 'http://localhost:8098'),
   );
 
-  /// The customer swift_assistant's `go run ./configure` stored the agent under, on a local
+  /// The customer `assistant`'s `go run ./configure` stored the agent under, on a local
   /// router.
   ///
   /// Empty for Stream's hosted router, which knows the customer from the key and the token.
@@ -41,10 +41,10 @@ abstract final class Assistant {
   /// The conversations' channels and calls are in that Stream app.
   static const streamApiKey = String.fromEnvironment('STREAM_API_KEY');
 
-  /// The agent swift_assistant's `go run ./configure` stored, by the name in its `agent.yaml`.
+  /// The agent `assistant`'s `go run ./configure` stored, by the name in its `agent.yaml`.
   ///
   /// The iOS and Android apps talk to it too.
-  static const agentName = 'swift_assistant';
+  static const agentName = 'assistant';
 
   /// The scheme the router sends a sign-in back to, once the person has answered the provider
   /// an agent's tool needs, such as Linear or Gmail.

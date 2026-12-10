@@ -57,10 +57,6 @@ In the root `CHANGELOG.md`:
   ending with the PR number, e.g. `(#2207)`. Since AI-3557, PRs add only breaking-change lines,
   so most of the entries are written here. Skip docs-only, CI-only, test-only and skill-only PRs.
 
-In `sdks/swift/core/Sources/StreamAgentsCore/Backend.swift`, set `version` to `X.Y.Z`. The tag is the
-Swift SDK's release, and SwiftPM gives a package no way to read it, so this literal is what an iOS
-app names itself with in `X-Stream-Client`.
-
 For the release to publish the Dart SDK too, set `version` in
 `sdks/dart/stream_agents_core/pubspec.yaml`, `sdks/dart/stream_agents_ui/pubspec.yaml`, and
 `sdks/dart/stream_agents_voice/pubspec.yaml` (along with their inter-package constraints) and

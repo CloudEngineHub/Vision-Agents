@@ -36,7 +36,7 @@ Read exactly one of these before mapping anything, plus this file:
 - GPT Live: [references/gpt-live.md](references/gpt-live.md)
 - Deepgram Agents: [references/deepgram-agents.md](references/deepgram-agents.md)
 
-Then set up with the CLI skill at https://getstream.io/SKILL-agents.md (`getstream init`,
+Then set up with the CLI skill at https://getstream.io/SKILL.md (`getstream init`,
 `getstream agents init --template voice|text`, `getstream docs` for anything not covered
 here). For Stream Chat, Video, or Moderation work the migration touches, use the Stream
 skills at https://www.skills.sh/getstream/agent-skills/stream.

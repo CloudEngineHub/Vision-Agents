@@ -51,7 +51,7 @@ Known assets and codes: `FRY-02` (`E-41`, `E-07`), `POS-1` (`E-NET`), `ICE-1` (`
 The agent runs on Stream's hosted Agents.
 
 1. Sync the agent and start its backend, as [crew_assistant's README](../README.md) says: with the
-   beta Stream CLI (`curl -fsSL https://getstream.io/cli/beta/install.sh | bash`) and your Stream
+   Stream CLI (`curl -fsSL https://getstream.io/cli.sh | bash`) and your Stream
    app's key and secret, from the Vision-Agents root:
 
    ```bash

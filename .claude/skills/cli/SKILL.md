@@ -8,7 +8,7 @@ description: How the Stream CLI (getstream) reaches the agents backend, and how 
 The CLI is `getstream`, source in `workspace/cli` (GetStream/cli). Install or update it with:
 
 ```sh
-curl -fsSL https://getstream.io/cli/beta/install.sh | bash
+curl -fsSL https://getstream.io/cli.sh | bash
 ```
 
 ## Which router it talks to

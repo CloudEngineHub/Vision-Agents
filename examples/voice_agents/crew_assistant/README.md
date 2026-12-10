@@ -20,7 +20,7 @@ backend/handbook.go  the handbook's passages, read from the router's knowledge b
 app/                 the React Native app the team member talks to it from
 ```
 
-It runs on Stream's hosted Agents, and is synced and tested with the beta Stream CLI
+It runs on Stream's hosted Agents, and is synced and tested with the Stream CLI
 (`getstream agents`).
 
 [USE_CASES.md](USE_CASES.md) walks through the nine things a team member does with it, and for
@@ -75,7 +75,7 @@ Everything lives in memory and starts from the same restaurant each time the bac
 
 ## Run it
 
-With the beta Stream CLI (`curl -fsSL https://getstream.io/cli/beta/install.sh | bash`), and the
+With the Stream CLI (`curl -fsSL https://getstream.io/cli.sh | bash`), and the
 key and secret of the Stream app the app runs in, from the repo root:
 
 ```bash

@@ -1,7 +1,7 @@
 ---
 name: accelerate-sales-engineer
 description: "Build a short Stream sales-engineering demo for a customer call: one Accelerate agent, their branding, a streaming web chat UI, and a tunnel link to review. Use this whenever someone asks for a customer demo, a POC, a call demo, a sales-engineering build, a tailored agent for a prospect, or to make something to show a company from a name and URL. Also use it when they mention the Stream CLI, Stream Agents, @stream-io/stream-agents, A2UI, or a review tunnel for a prospect, even if they never say demo or skill."
-compatibility: Stream CLI beta (getstream), Slack, Node 22, cloudflared or ngrok
+compatibility: Stream CLI (getstream), Slack, Node 22, cloudflared or ngrok
 ---
 
 # Accelerate sales engineer
@@ -35,10 +35,10 @@ No channel, and nobody says they are a customer: treat them as net-new. Infer th
 
 Put the project in a new directory named for the company, outside any repo and outside the skills folder, and say the path.
 
-Install the beta CLI when `getstream --version` is missing or is semver. A beta build is a date and a hash.
+Install the CLI when `getstream --version` is missing.
 
 ```bash
-curl -fsSL https://getstream.io/cli/beta/install.sh | bash
+curl -fsSL https://getstream.io/cli.sh | bash
 ```
 
 If it needs a login, run `getstream login` and send the user the URL immediately, then keep researching while they approve it.
@@ -46,7 +46,7 @@ If it needs a login, run `getstream login` and send the user the URL immediately
 Follow the agents guide rather than this file. Fetch it and do what it says:
 
 ```bash
-curl -fsSL https://getstream.io/SKILL-agents.md
+curl -fsSL https://getstream.io/SKILL.md
 ```
 
 That means `getstream init`, then `getstream agents init` with a template that matches the modality, then `getstream docs` for the platform quickstart. Read `-h` before inventing a flag.

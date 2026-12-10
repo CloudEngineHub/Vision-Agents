@@ -95,14 +95,14 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: TranscriptionRequest,
 ) -> Response[ErrorResponse | Transcription]:
-    """Transcribe a recording, off the live path
+    """Transcribe a recording
 
-     The non-realtime half of speech-to-text: a whole recording in, a whole transcript out. It is a job
-    rather than a response because an hour of audio takes minutes to transcribe, so this returns
-    immediately with an id to poll, or calls a callback when it is done.
-    Routing works as it does everywhere else, except that the candidates are the providers registered as
-    not realtime - the batch APIs, which are cheaper and more accurate than the same vendor's streaming
-    model.
+     Creates a job that transcribes a whole recording with a batch speech-to-text model. The response has
+    the ID of the job. Get the result with getTranscription, or set callback. If inline is true, the
+    response has the result. The router stores nothing. An inline request must have source.audio of 8
+    MiB or smaller, and must not have source.url or callback. Otherwise, the response is a 400. An
+    inline request has a limit of 90 seconds. If the router refuses an inline request for a billing
+    reason, the response is a 402 or a 403. A client device cannot call it.
 
     Args:
         body (TranscriptionRequest):
@@ -131,14 +131,14 @@ def sync(
     client: AuthenticatedClient | Client,
     body: TranscriptionRequest,
 ) -> ErrorResponse | Transcription | None:
-    """Transcribe a recording, off the live path
+    """Transcribe a recording
 
-     The non-realtime half of speech-to-text: a whole recording in, a whole transcript out. It is a job
-    rather than a response because an hour of audio takes minutes to transcribe, so this returns
-    immediately with an id to poll, or calls a callback when it is done.
-    Routing works as it does everywhere else, except that the candidates are the providers registered as
-    not realtime - the batch APIs, which are cheaper and more accurate than the same vendor's streaming
-    model.
+     Creates a job that transcribes a whole recording with a batch speech-to-text model. The response has
+    the ID of the job. Get the result with getTranscription, or set callback. If inline is true, the
+    response has the result. The router stores nothing. An inline request must have source.audio of 8
+    MiB or smaller, and must not have source.url or callback. Otherwise, the response is a 400. An
+    inline request has a limit of 90 seconds. If the router refuses an inline request for a billing
+    reason, the response is a 402 or a 403. A client device cannot call it.
 
     Args:
         body (TranscriptionRequest):
@@ -162,14 +162,14 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: TranscriptionRequest,
 ) -> Response[ErrorResponse | Transcription]:
-    """Transcribe a recording, off the live path
+    """Transcribe a recording
 
-     The non-realtime half of speech-to-text: a whole recording in, a whole transcript out. It is a job
-    rather than a response because an hour of audio takes minutes to transcribe, so this returns
-    immediately with an id to poll, or calls a callback when it is done.
-    Routing works as it does everywhere else, except that the candidates are the providers registered as
-    not realtime - the batch APIs, which are cheaper and more accurate than the same vendor's streaming
-    model.
+     Creates a job that transcribes a whole recording with a batch speech-to-text model. The response has
+    the ID of the job. Get the result with getTranscription, or set callback. If inline is true, the
+    response has the result. The router stores nothing. An inline request must have source.audio of 8
+    MiB or smaller, and must not have source.url or callback. Otherwise, the response is a 400. An
+    inline request has a limit of 90 seconds. If the router refuses an inline request for a billing
+    reason, the response is a 402 or a 403. A client device cannot call it.
 
     Args:
         body (TranscriptionRequest):
@@ -196,14 +196,14 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: TranscriptionRequest,
 ) -> ErrorResponse | Transcription | None:
-    """Transcribe a recording, off the live path
+    """Transcribe a recording
 
-     The non-realtime half of speech-to-text: a whole recording in, a whole transcript out. It is a job
-    rather than a response because an hour of audio takes minutes to transcribe, so this returns
-    immediately with an id to poll, or calls a callback when it is done.
-    Routing works as it does everywhere else, except that the candidates are the providers registered as
-    not realtime - the batch APIs, which are cheaper and more accurate than the same vendor's streaming
-    model.
+     Creates a job that transcribes a whole recording with a batch speech-to-text model. The response has
+    the ID of the job. Get the result with getTranscription, or set callback. If inline is true, the
+    response has the result. The router stores nothing. An inline request must have source.audio of 8
+    MiB or smaller, and must not have source.url or callback. Otherwise, the response is a 400. An
+    inline request has a limit of 90 seconds. If the router refuses an inline request for a billing
+    reason, the response is a 402 or a 403. A client device cannot call it.
 
     Args:
         body (TranscriptionRequest):

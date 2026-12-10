@@ -9,18 +9,17 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The model that controls an agent's floor, and how long a caller may wait once they stop.
- * Left out or null, the stored choice stays; an empty object is no choice again, which the
- * router's default rules: the flow controller, or stream/chorus-asr at the server's default
- * point where the router defaults every agent to it; {model: flow-controller} keeps the flow
- * controller whatever the router's default; anything else replaces the stored choice whole.
+ * The model that controls the floor of an agent, and the maximum wait after the caller stops.
+ * With an empty object, the router uses its default rules. In an update, if you do not set it
+ * or set it to null, the stored value does not change. Any other value replaces the whole
+ * stored value.
  */
 final readonly class FloorControl
 {
     public function __construct(
-        // The most a caller who has finished may wait for the answer, in milliseconds. It chooses the point of the mo...
+        // The longest time in milliseconds that a caller waits for the answer after they stop speaking. The router se...
         public ?int $maxWaitMs = null,
-        // The model that controls the floor, hearing the caller's audio: when they have finished, and what to do abou...
+        // The model that decides when the agent speaks (the floor). It hears the caller, finds the end of each turn a...
         public ?string $model = null,
     ) {
     }

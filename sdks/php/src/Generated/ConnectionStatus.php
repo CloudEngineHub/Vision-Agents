@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * pending until an account is connected, then connected, needs_reauthorization once the
- * provider stops accepting its credential, and disconnected when it is deleted.
+ * The state of a connection. With pending, no account is connected yet. With connected, an
+ * account is connected. With needs_reauthorization, the provider does not accept the
+ * credential: connect the account again. With disconnected, the connection is deleted.
  */
 enum ConnectionStatus: string
 {

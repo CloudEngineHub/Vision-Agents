@@ -94,20 +94,21 @@ def sync_detailed(
     modality: str | Unset = UNSET,
     region: str | Unset = UNSET,
 ) -> Response[ErrorResponse | Prices]:
-    """Read the price list
+    """Get the price list
 
-     Every item this router prices, at the rates a customer is charged, which are what every answer's
-    X-Stream-Cost-Micros is worked out from: a rate is USD for every per units of its meter, and a long
-    prompt is priced whole at its tier's rates. Each item is priced in its `region`, and work done with
-    the customer's own key at its `byok` price, a fee on top of what the vendor bills the customer;
-    neither falls back to another region's price or the other `byok` state's. Then what the changes
-    scheduled later will set, soonest first, with their reason, an item they withdraw included. The list
-    is the one in memory, so reading it costs no query; a change made on another router shows within 30
-    seconds. Prices are the same for everyone, so any caller may read them.
+     Gets the prices of all items of this router, at the rates that customers pay. The router calculates
+    the X-Stream-Cost-Micros header of each response from these rates. A rate is a price in USD for the
+    number of units in `per` of its meter. The router prices a long prompt fully at the rates of its
+    tier. The router prices each item in its `region`, and work with the customer's own key at its
+    `byok` price, a fee in addition to the bill of the vendor. There is no fallback to the price of
+    another region or of the other `byok` state. The response also has the prices of the scheduled price
+    changes, soonest first, with their reasons and the items that they withdraw. A change on another
+    router shows within 30 seconds. All customers have the same prices. A client device can call it.
 
     Args:
-        modality (str | Unset): Only this modality's items, such as llm, stt, tts, sms or phone.
-        region (str | Unset): Only this region's items, such as us or eu.
+        modality (str | Unset): Only the items of this modality, for example llm, stt, tts, sms or
+            phone.
+        region (str | Unset): Only the items of this region, for example us or eu.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -135,20 +136,21 @@ def sync(
     modality: str | Unset = UNSET,
     region: str | Unset = UNSET,
 ) -> ErrorResponse | Prices | None:
-    """Read the price list
+    """Get the price list
 
-     Every item this router prices, at the rates a customer is charged, which are what every answer's
-    X-Stream-Cost-Micros is worked out from: a rate is USD for every per units of its meter, and a long
-    prompt is priced whole at its tier's rates. Each item is priced in its `region`, and work done with
-    the customer's own key at its `byok` price, a fee on top of what the vendor bills the customer;
-    neither falls back to another region's price or the other `byok` state's. Then what the changes
-    scheduled later will set, soonest first, with their reason, an item they withdraw included. The list
-    is the one in memory, so reading it costs no query; a change made on another router shows within 30
-    seconds. Prices are the same for everyone, so any caller may read them.
+     Gets the prices of all items of this router, at the rates that customers pay. The router calculates
+    the X-Stream-Cost-Micros header of each response from these rates. A rate is a price in USD for the
+    number of units in `per` of its meter. The router prices a long prompt fully at the rates of its
+    tier. The router prices each item in its `region`, and work with the customer's own key at its
+    `byok` price, a fee in addition to the bill of the vendor. There is no fallback to the price of
+    another region or of the other `byok` state. The response also has the prices of the scheduled price
+    changes, soonest first, with their reasons and the items that they withdraw. A change on another
+    router shows within 30 seconds. All customers have the same prices. A client device can call it.
 
     Args:
-        modality (str | Unset): Only this modality's items, such as llm, stt, tts, sms or phone.
-        region (str | Unset): Only this region's items, such as us or eu.
+        modality (str | Unset): Only the items of this modality, for example llm, stt, tts, sms or
+            phone.
+        region (str | Unset): Only the items of this region, for example us or eu.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -171,20 +173,21 @@ async def asyncio_detailed(
     modality: str | Unset = UNSET,
     region: str | Unset = UNSET,
 ) -> Response[ErrorResponse | Prices]:
-    """Read the price list
+    """Get the price list
 
-     Every item this router prices, at the rates a customer is charged, which are what every answer's
-    X-Stream-Cost-Micros is worked out from: a rate is USD for every per units of its meter, and a long
-    prompt is priced whole at its tier's rates. Each item is priced in its `region`, and work done with
-    the customer's own key at its `byok` price, a fee on top of what the vendor bills the customer;
-    neither falls back to another region's price or the other `byok` state's. Then what the changes
-    scheduled later will set, soonest first, with their reason, an item they withdraw included. The list
-    is the one in memory, so reading it costs no query; a change made on another router shows within 30
-    seconds. Prices are the same for everyone, so any caller may read them.
+     Gets the prices of all items of this router, at the rates that customers pay. The router calculates
+    the X-Stream-Cost-Micros header of each response from these rates. A rate is a price in USD for the
+    number of units in `per` of its meter. The router prices a long prompt fully at the rates of its
+    tier. The router prices each item in its `region`, and work with the customer's own key at its
+    `byok` price, a fee in addition to the bill of the vendor. There is no fallback to the price of
+    another region or of the other `byok` state. The response also has the prices of the scheduled price
+    changes, soonest first, with their reasons and the items that they withdraw. A change on another
+    router shows within 30 seconds. All customers have the same prices. A client device can call it.
 
     Args:
-        modality (str | Unset): Only this modality's items, such as llm, stt, tts, sms or phone.
-        region (str | Unset): Only this region's items, such as us or eu.
+        modality (str | Unset): Only the items of this modality, for example llm, stt, tts, sms or
+            phone.
+        region (str | Unset): Only the items of this region, for example us or eu.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -210,20 +213,21 @@ async def asyncio(
     modality: str | Unset = UNSET,
     region: str | Unset = UNSET,
 ) -> ErrorResponse | Prices | None:
-    """Read the price list
+    """Get the price list
 
-     Every item this router prices, at the rates a customer is charged, which are what every answer's
-    X-Stream-Cost-Micros is worked out from: a rate is USD for every per units of its meter, and a long
-    prompt is priced whole at its tier's rates. Each item is priced in its `region`, and work done with
-    the customer's own key at its `byok` price, a fee on top of what the vendor bills the customer;
-    neither falls back to another region's price or the other `byok` state's. Then what the changes
-    scheduled later will set, soonest first, with their reason, an item they withdraw included. The list
-    is the one in memory, so reading it costs no query; a change made on another router shows within 30
-    seconds. Prices are the same for everyone, so any caller may read them.
+     Gets the prices of all items of this router, at the rates that customers pay. The router calculates
+    the X-Stream-Cost-Micros header of each response from these rates. A rate is a price in USD for the
+    number of units in `per` of its meter. The router prices a long prompt fully at the rates of its
+    tier. The router prices each item in its `region`, and work with the customer's own key at its
+    `byok` price, a fee in addition to the bill of the vendor. There is no fallback to the price of
+    another region or of the other `byok` state. The response also has the prices of the scheduled price
+    changes, soonest first, with their reasons and the items that they withdraw. A change on another
+    router shows within 30 seconds. All customers have the same prices. A client device can call it.
 
     Args:
-        modality (str | Unset): Only this modality's items, such as llm, stt, tts, sms or phone.
-        region (str | Unset): Only this region's items, such as us or eu.
+        modality (str | Unset): Only the items of this modality, for example llm, stt, tts, sms or
+            phone.
+        region (str | Unset): Only the items of this region, for example us or eu.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

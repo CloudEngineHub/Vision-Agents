@@ -22,7 +22,7 @@ func (s *DataMoveSuite) TestAnImportedAgentWhoseIdentityNamesAReservedIDIsRefuse
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import", ndjson([]dataLine{line}))
 
 		s.Equal(http.StatusBadRequest, status, column)
-		s.Contains(failure, `store: import agent_configs:{"id":"`+id+`"}: `+field+` may not start with !: Stream keeps those user ids for itself`)
+		s.Contains(failure, `the agent config with ID "`+id+`" cannot be imported: `+field+` must not start with "!"`)
 		s.False(s.holds(id), "the refused row is not written: %s", column)
 	}
 }
@@ -35,7 +35,7 @@ func (s *DataMoveSuite) TestAnImportedAgentWhoseIdentityUserCannotWriteIsRefused
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import", ndjson([]dataLine{line}))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `store: import agent_configs:{"id":"`+id+`"}: identity.user_id may hold only letters, digits, _, . and -, up to 128 of them`)
+	s.Contains(failure, `the agent config with ID "`+id+`" cannot be imported: identity.user_id must have only letters, digits, _, . and -, and 128 characters or fewer`)
 	s.False(s.holds(id))
 }
 
@@ -50,7 +50,7 @@ func (s *DataMoveSuite) TestAChangeGivingAnAgentAReservedIdentityIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/data/import", ndjson([]dataLine{line}))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `store: import agent_configs:{"id":"`+agent.Id+`"}: identity.user_id may not start with !`)
+	s.Contains(failure, `the agent config with ID "`+agent.Id+`" cannot be imported: identity.user_id must not start with "!"`)
 	var stored AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+agent.Id, nil, &stored))
 	s.Require().NotNil(stored.Identity)

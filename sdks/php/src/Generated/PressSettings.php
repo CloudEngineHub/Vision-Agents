@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class PressSettings
 {
     public function __construct(
-        // Offer the tool. Omitted is on.
+        // If true, the agent gets the tool. Defaults to true.
         public ?bool $enabled = null,
     ) {
     }

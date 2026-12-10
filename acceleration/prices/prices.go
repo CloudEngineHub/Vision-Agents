@@ -133,7 +133,7 @@ func (file File) finish(name string) (File, error) {
 func (f File) check() error {
 	for _, entry := range f.Entries {
 		if entry.Region == "" {
-			return fmt.Errorf("%s names no region: every entry names its region, such as %s", Name(entry), pricing.RegionUS)
+			return fmt.Errorf("the entry %q has no region: set region, for example %q", Name(entry), pricing.RegionUS)
 		}
 		// A database keeps neither: local says how a deployment runs a model, which is its
 		// routing config's to say, and a version is the change that wrote the entry.

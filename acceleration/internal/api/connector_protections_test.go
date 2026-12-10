@@ -377,7 +377,7 @@ func (s *AuthorizationsSuite) TestAForcedDeleteThatWaitsForAGrantPastItsBoundCha
 
 	s.Equal(http.StatusServiceUnavailable, answer.Code)
 	s.Contains(answer.Body.String(), `"code":"unavailable"`)
-	s.Contains(answer.Body.String(), "could not all be read just now: try again")
+	s.Contains(answer.Body.String(), "in time: try again")
 	s.NotContains(answer.Body.String(), "internal_error")
 	causes := s.giveUpLines(connector)
 	s.Require().Len(causes, 1)
@@ -406,7 +406,7 @@ func (s *AuthorizationsSuite) TestAForcedDeleteWhoseGrantReadIsHeldPastItsBoundI
 
 	s.Equal(http.StatusServiceUnavailable, answer.Code)
 	s.Contains(answer.Body.String(), `"code":"unavailable"`)
-	s.Contains(answer.Body.String(), "could not all be read just now: try again")
+	s.Contains(answer.Body.String(), "in time: try again")
 	causes := s.giveUpLines(connector)
 	s.Require().Len(causes, 1)
 	s.Contains(causes[0], "level=WARN")

@@ -47,7 +47,7 @@ var (
 	errNoActor      = invalidRequest("a management call names its actor in " + actorIDHeader + ", 1 to 256 characters")
 	errActorID      = invalidRequest(actorIDHeader + " holds a control character or is not UTF-8")
 	errActorName    = invalidRequest(actorNameHeader + " holds a % that is not percent-encoded UTF-8")
-	errCursor       = invalidRequest("cursor is not one this list answered")
+	errCursor       = invalidRequest("cursor must be the next_cursor of a page of this list")
 )
 
 // manageSecurity marks an operation as the management API's, reached with the manage key.

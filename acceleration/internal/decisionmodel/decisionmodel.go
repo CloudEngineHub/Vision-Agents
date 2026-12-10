@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -137,17 +138,16 @@ type Request struct {
 // Validate reports what would make a request meaningless, so a provider does not have to.
 func (r Request) Validate() error {
 	if len(r.Questions) == 0 {
-		return stack.Wrap(errors.New("decisionmodel: at least one question is required"))
+		return stack.Wrap(errors.New("questions must have 1 item or more"))
 	}
 	for id, question := range r.Questions {
 		if strings.TrimSpace(question.Instructions) == "" {
-			return stack.Wrap(fmt.Errorf("decisionmodel: question %q has no instructions", id))
+			return stack.Wrap(fmt.Errorf("the instructions of the question %q must not be empty", quote.Value(id)))
 		}
 		switch question.Type {
 		case TypeChoice, TypeScore, TypeNoul:
 		default:
-			return stack.Wrap(fmt.Errorf("decisionmodel: question %q asks for %q, which is not a question type",
-				id, question.Type))
+			return stack.Wrap(fmt.Errorf(`the type %q of the question %q must be "noul", "choice" or "score"`, quote.Value(string(question.Type)), quote.Value(id)))
 		}
 	}
 	return nil

@@ -95,15 +95,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | SimulationRun]:
-    """Have the conversations
+    """Run a simulation
 
-     Returns once the run is written rather than once it is over: the conversations happen after the
-    answer, and the run says how far along they are. A simulation asking several ways has them all at
-    once.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Starts a run of the simulation, with one conversation for each wording of the scenario. The response
+    comes when the router stores the run, before the conversations end: get the run to see its progress.
+    If the router runs the maximum number of simulation runs now, the response is a 429. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,15 +129,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | SimulationRun | None:
-    """Have the conversations
+    """Run a simulation
 
-     Returns once the run is written rather than once it is over: the conversations happen after the
-    answer, and the run says how far along they are. A simulation asking several ways has them all at
-    once.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Starts a run of the simulation, with one conversation for each wording of the scenario. The response
+    comes when the router stores the run, before the conversations end: get the run to see its progress.
+    If the router runs the maximum number of simulation runs now, the response is a 429. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -158,15 +158,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | SimulationRun]:
-    """Have the conversations
+    """Run a simulation
 
-     Returns once the run is written rather than once it is over: the conversations happen after the
-    answer, and the run says how far along they are. A simulation asking several ways has them all at
-    once.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Starts a run of the simulation, with one conversation for each wording of the scenario. The response
+    comes when the router stores the run, before the conversations end: get the run to see its progress.
+    If the router runs the maximum number of simulation runs now, the response is a 429. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -190,15 +190,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | SimulationRun | None:
-    """Have the conversations
+    """Run a simulation
 
-     Returns once the run is written rather than once it is over: the conversations happen after the
-    answer, and the run says how far along they are. A simulation asking several ways has them all at
-    once.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Starts a run of the simulation, with one conversation for each wording of the scenario. The response
+    comes when the router stores the run, before the conversations end: get the run to see its progress.
+    If the router runs the maximum number of simulation runs now, the response is a 429. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

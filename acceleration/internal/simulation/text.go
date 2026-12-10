@@ -114,7 +114,7 @@ func (w *written) Say(ctx context.Context, text string) (store.SimulationLine, e
 			answer, quiet, failure, gone := w.state()
 			switch {
 			case gone:
-				return store.SimulationLine{}, &told{reason: "simulation: the conversation ended before the agent answered", code: errcode.ModelFailed}
+				return store.SimulationLine{}, &told{reason: "the conversation ended before the agent answered", code: errcode.ModelFailed}
 			// The agent having said something is not enough: it may be about to say the
 			// rest. Waiting until it has nothing left to do and has been quiet about it is
 			// what keeps the caller from talking over the second half of an answer.

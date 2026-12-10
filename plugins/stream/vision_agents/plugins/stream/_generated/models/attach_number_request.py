@@ -15,7 +15,7 @@ T = TypeVar("T", bound="AttachNumberRequest")
 class AttachNumberRequest:
     """
     Attributes:
-        allowed_ips (list[str] | Unset): The vendor's signalling addresses, as IPs or CIDR blocks.
+        allowed_ips (list[str] | Unset): The signaling addresses of the vendor, as IP addresses or CIDR blocks.
     """
 
     allowed_ips: list[str] | Unset = UNSET

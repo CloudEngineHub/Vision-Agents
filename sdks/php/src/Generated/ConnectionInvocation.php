@@ -9,35 +9,34 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One connector tool call a session ran through the connection: the binding, the tool, the
- * shape of its arguments, how long it took and how it failed. No value the call was asked, and
- * nothing it answered, is kept.
+ * A connector tool call that a session made through a connection. It does not contain the
+ * argument values or the result of the call.
  */
 final readonly class ConnectionInvocation
 {
     public function __construct(
-        // The alias the config binds the connector under.
+        // The alias of the binding in the agent config.
         public string $binding,
-        // The agent config whose binding the call went through.
+        // The ID of the agent config whose binding the call used.
         public string $configId,
         public string $connectionId,
         public string $connectorId,
         public string $id,
-        // From the call reaching the router to its answer, the router's own checks included.
+        // The time in milliseconds from when the router got the call until the answer, including the checks of the ro...
         public int $latencyMs,
         public \DateTimeImmutable $startedAt,
-        // The tool's name at the provider, without the alias.
+        // The name of the tool at the provider, without the alias.
         public string $tool,
-        // The shape of what the call was asked, sorted by name. Absent for a call asked with no arguments, for an inc...
+        // The shape of the arguments of the call, sorted by name, without the values. It is absent if the call had no...
         /** @var list<InvocationArgument>|null */
         public ?array $arguments = null,
-        // Why the call failed. A call the router held itself says why in the router's words, such as declined by the...
+        // The reason for the failure. For a call that the router held, it is a text of the router, for example "the p...
         public ?string $errorMessage = null,
-        // How the call failed. Absent for a call that answered.
+        // The type of the failure. It is absent if the call succeeded.
         public InvocationErrorType|string|null $errorType = null,
-        // The HTTP status the provider answered the call's last request with. Absent for a call that answered, and fo...
+        // The HTTP status of the last response of the provider to the call. It is absent if the call succeeded, and i...
         public ?int $providerStatus = null,
-        // The session that called it. Absent for an incognito session, whose calls are tied to no conversation.
+        // The ID of the session that called the tool. It is absent for an incognito session.
         public ?string $sessionId = null,
     ) {
     }

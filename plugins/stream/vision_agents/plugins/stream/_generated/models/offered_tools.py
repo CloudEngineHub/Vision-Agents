@@ -17,14 +17,14 @@ T = TypeVar("T", bound="OfferedTools")
 
 @_attrs_define
 class OfferedTools:
-    """The tools a session's conversation model is offered, as they are sent to it.
+    """The tools that the router sends to the model of a session.
 
     Attributes:
-        tokens (int): Roughly what offering them all costs on every request, in tokens.
-        tools (list[OfferedTool] | None): Every tool, in the order the model is offered them.
-        ungrouped_worker_tools (list[str] | Unset): The names of the tools a connected worker hosted when the session
-            opened that the model is not offered, because no tool group of the agent names them. Absent for a session the
-            router no longer holds.
+        tokens (int): The approximate number of tokens that all tools add to each request.
+        tools (list[OfferedTool] | None): All tools, in the order that the model gets them.
+        ungrouped_worker_tools (list[str] | Unset): The names of the tools of a connected worker that the model does not
+            get, because no tool group of the agent has them. The list is from the time when the session opened. It is
+            absent if the session does not run on this router now.
     """
 
     tokens: int

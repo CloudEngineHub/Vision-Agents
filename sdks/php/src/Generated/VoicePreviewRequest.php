@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class VoicePreviewRequest
 {
     public function __construct(
-        // Which provider's copy of the voice to hear.
+        // The provider that speaks the line.
         public string $provider,
-        // What to say. Omitted says a short greeting.
+        // The line to speak. By default, the voice speaks a short greeting. It must have 500 characters or fewer.
         public ?string $text = null,
     ) {
     }

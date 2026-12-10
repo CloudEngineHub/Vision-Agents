@@ -15,7 +15,7 @@ func TestClassifierSuite(t *testing.T) {
 }
 
 func (s *ClassifierSuite) TestARequestHasToAskSomething() {
-	s.ErrorContains(Request{State: "anything"}.Validate(), "at least one question")
+	s.EqualError(Request{State: "anything"}.Validate(), "questions must have 1 item or more")
 	s.NoError(Request{
 		State:     "anything",
 		Questions: map[string]Question{"heard": Noul("Did anyone speak?", "", "")},

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"time"
@@ -12,26 +13,29 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerkeys"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/danielgtaylor/huma/v2"
 )
 
 // errNoCustomModels is what the model paths say on a deployment without a database.
-var errNoCustomModels = notConfigured("custom_models", "models of your own are not available: no database configured")
+var errNoCustomModels = notConfigured("custom_models", "this deployment cannot store custom models")
 
 // errNoModelKeys is a model given an api key on a deployment that could only store it in
 // the clear.
-var errNoModelKeys = notConfigured("model_keys", "a model's api key cannot be stored: no key encryption key configured")
+var errNoModelKeys = notConfigured("model_keys", "this deployment cannot encrypt the api_key of a custom model")
 
-// errUnknownCustomModel is what a caller is told about a model that is not theirs, or not there.
-var errUnknownCustomModel = notFound("there is no such model")
+// customModelNotFound is the error for a model that does not exist or that belongs to another customer.
+func customModelNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the custom model with ID %q does not exist", quote.Value(id)))
+}
 
 // errModelNameTaken is a create or a rename to a name another of the customer's models has.
 var errModelNameTaken = APIError{
 	Type: ErrorTypeConflict, Code: codeNameTaken,
-	Message: "a model with this name already exists",
-}.WithExceptionFields(map[string]string{"name": "a model with this name already exists"})
+	Message: "a custom model with this name already exists",
+}.WithExceptionFields(map[string]string{"name": "a custom model with this name already exists"})
 
 // listCustomModels returns a page of the calling customer's own models, newest first.
 func (s *Server) listCustomModels(ctx context.Context, request *listCustomModelsRequest) (*listCustomModelsResponse, error) {
@@ -99,7 +103,7 @@ func (s *Server) getCustomModel(ctx context.Context, request *getCustomModelRequ
 
 	model, err := s.store.CustomModels.Get(ctx, customerID, request.Id)
 	if errors.Is(err, store.ErrNoCustomModel) {
-		return nil, errUnknownCustomModel
+		return nil, customModelNotFound(request.Id)
 	}
 	if err != nil {
 		return nil, err
@@ -119,7 +123,7 @@ func (s *Server) updateCustomModel(ctx context.Context, request *updateCustomMod
 
 	model, err := s.store.CustomModels.Get(ctx, customerID, request.Id)
 	if errors.Is(err, store.ErrNoCustomModel) {
-		return nil, errUnknownCustomModel
+		return nil, customModelNotFound(request.Id)
 	}
 	if err != nil {
 		return nil, err
@@ -129,7 +133,7 @@ func (s *Server) updateCustomModel(ctx context.Context, request *updateCustomMod
 	}
 	if err := s.store.CustomModels.Update(ctx, &model); err != nil {
 		if errors.Is(err, store.ErrNoCustomModel) {
-			return nil, errUnknownCustomModel
+			return nil, customModelNotFound(request.Id)
 		}
 		return nil, storeFailure(err, errModelNameTaken)
 	}
@@ -148,7 +152,7 @@ func (s *Server) deleteCustomModel(ctx context.Context, request *deleteCustomMod
 
 	if err := s.store.CustomModels.Delete(ctx, customerID, request.Id); err != nil {
 		if errors.Is(err, store.ErrNoCustomModel) {
-			return nil, errUnknownCustomModel
+			return nil, customModelNotFound(request.Id)
 		}
 		return nil, err
 	}
@@ -166,8 +170,8 @@ func (s *Server) fillCustomModel(ctx context.Context, model *store.CustomModel, 
 		Retention:    options.Retention(text(request.Retention)),
 	}
 	if (handling.TrainsOnData != "" || handling.Retention != "") && !handling.Valid() {
-		return invalidRequest("trains_on_data and retention are declared together: yes, no or unknown, " +
-			"and none or a duration such as 30d")
+		return invalidRequest(`you must set both trains_on_data and retention: set trains_on_data to "yes", "no" or ` +
+			`"unknown", and retention to "none" or a duration such as 30d`)
 	}
 
 	if request.ApiKey != nil {
@@ -236,35 +240,31 @@ func toCustomModel(model store.CustomModel) CustomModel {
 func (s *Server) registerCustomModels(route *apirouting.Router) {
 	route.Get("/agents/models", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listCustomModels",
-		Summary:     "The language models the calling customer serves themselves",
-		Description: "Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "List the custom models",
+		Description: "Lists the language models that the calling customer serves, newest first. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The customer's models, newest first"},
+			"200": {Description: "The models of the customer, newest first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listCustomModels))
 	route.Post("/agents/models", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "createCustomModel",
-		Summary:     "Add a model of the customer's own",
-		Description: "A model the customer serves behind an OpenAI-compatible chat completions endpoint: a " +
-			"fine-tune on Baseten, a vLLM or SGLang deployment, a provider the router does not " +
-			"route. A router config or session names it as `custom/<name>`, and the router calls it " +
-			"as it calls the models it routes. A shared router only dials public https endpoints.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Create a custom model",
+		Description: "Stores a model that the customer serves. The model has an endpoint that is compatible with " +
+			"OpenAI chat completions, for example a fine-tuned model on Baseten, a vLLM or SGLang deployment, or a " +
+			"provider that the router does not route. A router config or a session uses it as `custom/<name>`, and " +
+			"the router calls it in the same way as the models that it routes. A shared router calls only public https endpoints. A client device cannot call it.",
 		DefaultStatus: http.StatusCreated,
 		Responses: map[string]*huma.Response{
-			"201": {Description: "The model was stored"},
+			"201": {Description: "The stored model"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusConflict, http.StatusNotImplemented},
 	}, s.createCustomModel))
 	route.Get("/agents/models/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getCustomModel",
-		Summary:     "One of the customer's models",
-		Description: "Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Get a custom model",
+		Description: "Gets a custom model of the customer. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The model"},
 		},
@@ -272,34 +272,32 @@ func (s *Server) registerCustomModels(route *apirouting.Router) {
 	}, s.getCustomModel))
 	route.Put("/agents/models/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "updateCustomModel",
-		Summary:     "Replace a model",
-		Description: "Everything is replaced but the api key, which is kept when left out and removed when " +
-			"sent empty. Renaming a model breaks every config that names it by its old name.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Replace a custom model",
+		Description: "Replaces a custom model. A field that you do not set gets its default value, unless its " +
+			"description says otherwise. After a rename, the configs that use the old name cannot use the model. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The model as it now is"},
+			"200": {Description: "The updated model"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound, http.StatusConflict, http.StatusNotImplemented},
 	}, s.updateCustomModel))
 	route.Delete("/agents/models/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "deleteCustomModel",
-		Summary:     "Delete a model",
-		Description: "Sessions that name it are refused from then on.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Delete a custom model",
+		Description: "Deletes a custom model. After this, the router refuses the sessions that use it. A client " +
+			"device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The model is gone"},
+			"204": {Description: "The model is deleted"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.deleteCustomModel))
 }
 
 type listCustomModelsRequest struct {
-	Limit  optionalParam[int]    `query:"limit" doc:"Up to 200. Omitted is 25." minimum:"1" maximum:"200"`
-	Cursor optionalParam[string] "query:\"cursor\" doc:\"The `next_cursor` of the previous page. Omitted is the first page.\""
+	Limit  optionalParam[int]    `query:"limit" doc:"The maximum number of models on a page. Defaults to 25." minimum:"1" maximum:"200"`
+	Cursor optionalParam[string] "query:\"cursor\" doc:\"The `next_cursor` of the previous page. By default, the response has the first page.\""
 }
 
 type listCustomModelsResponse struct {
@@ -315,7 +313,7 @@ type createCustomModelResponse struct {
 }
 
 type getCustomModelRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the custom model."`
 }
 
 type getCustomModelResponse struct {
@@ -323,7 +321,7 @@ type getCustomModelResponse struct {
 }
 
 type updateCustomModelRequest struct {
-	Id   string `path:"id" doc:"The resource, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the custom model."`
 	Body CustomModelRequest
 }
 
@@ -332,21 +330,21 @@ type updateCustomModelResponse struct {
 }
 
 type deleteCustomModelRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the custom model."`
 }
 
 // CustomModelRequest is the CustomModelRequest schema.
 type CustomModelRequest struct {
-	Name                   string    "json:\"name\" doc:\"What a config names the model by, as `custom/<name>`. Unique among the customer's models.\" pattern:\"^[a-z0-9][a-z0-9._-]{0,63}$\" example:\"support-qwen\""
-	BaseUrl                string    `json:"base_url" doc:"The endpoint root, up to and including /v1, that chat completions are posted under." minLength:"1" example:"https://model-abc123.api.baseten.co/environments/production/sync/v1"`
-	Model                  string    `json:"model" doc:"The id the endpoint serves the weights under." minLength:"1" example:"Qwen/Qwen3.8-27B"`
-	ApiKey                 *string   `json:"api_key,omitempty" doc:"Sent as a bearer token. Stored sealed and never returned. Left out of an update keeps the one stored; empty removes it." writeOnly:"true"`
-	ContextWindow          *int64    `json:"context_window,omitempty" doc:"Tokens the model accepts, so the router can refuse a conversation that would not fit and keep its default reply cap within it. Omitted is unknown." minimum:"0"`
-	InputModalities        *[]string `json:"input_modalities,omitempty" doc:"Input kinds beyond text the model accepts, e.g. image."`
-	PerMillionInputTokens  *float64  `json:"per_million_input_tokens,omitempty" doc:"What the host bills per million input tokens in USD, so usage can say what a conversation cost. Omitted is free." minimum:"0"`
-	PerMillionOutputTokens *float64  `json:"per_million_output_tokens,omitempty" doc:"What the host bills per million output tokens in USD. Omitted is free." minimum:"0"`
-	TrainsOnData           *string   `json:"trains_on_data,omitempty" doc:"Whether the host trains on what it is sent. Declared with retention, or a session with a data policy is never routed here." enum:"yes,no,unknown"`
-	Retention              *string   `json:"retention,omitempty" doc:"How long the host keeps what it is sent: none, or a duration such as 30d or 24h." example:"none"`
+	Name                   string    "json:\"name\" doc:\"The name of the model. A config uses it as `custom/<name>`. It must be unique among the models of the customer.\" pattern:\"^[a-z0-9][a-z0-9._-]{0,63}$\" example:\"support-qwen\""
+	BaseUrl                string    `json:"base_url" doc:"The root of the endpoint, up to and including /v1. The router posts chat completions under it." minLength:"1" example:"https://model-abc123.api.baseten.co/environments/production/sync/v1"`
+	Model                  string    `json:"model" doc:"The model ID at the endpoint." minLength:"1" example:"Qwen/Qwen3.8-27B"`
+	ApiKey                 *string   `json:"api_key,omitempty" doc:"The key that the router sends as a bearer token. The router stores it encrypted and never returns it. If you do not set it in an update, the stored value does not change. With an empty string, the router removes the stored key." writeOnly:"true"`
+	ContextWindow          *int64    `json:"context_window,omitempty" doc:"The number of tokens that the model accepts. The router uses it to compact the conversation. It also uses it to limit the text of the files in the conversation and to keep the default reply limit of the model inside the context window. It is unknown by default." minimum:"0"`
+	InputModalities        *[]string `json:"input_modalities,omitempty" doc:"The input types other than text that the model accepts, for example image."`
+	PerMillionInputTokens  *float64  `json:"per_million_input_tokens,omitempty" doc:"The price of the host for one million input tokens, in USD. Usage uses it to show the cost of a conversation. Defaults to 0." minimum:"0"`
+	PerMillionOutputTokens *float64  `json:"per_million_output_tokens,omitempty" doc:"The price of the host for one million output tokens, in USD. Defaults to 0." minimum:"0"`
+	TrainsOnData           *string   `json:"trains_on_data,omitempty" doc:"Whether the host trains on the data. Set it together with retention. If you set neither, the router never routes a session with a data policy to this model." enum:"yes,no,unknown"`
+	Retention              *string   `json:"retention,omitempty" doc:"The time that the host stores the data: none, or a duration such as 30d or 24h. Set it together with trains_on_data." example:"none"`
 }
 
 // Resolve refuses a key that no vendor issues, as a provider key is refused. An empty key
@@ -356,17 +354,17 @@ func (r *CustomModelRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer) []
 	if r.ApiKey == nil || *r.ApiKey == "" || providerkeys.Valid(*r.ApiKey) {
 		return nil
 	}
-	return problems(invalid(prefix, "api_key", "must be "+providerkeys.KeyShape, nil))
+	return problems(invalid(prefix, "api_key", "must have "+providerkeys.KeyShape, nil))
 }
 
 // CustomModel is the CustomModel schema.
 type CustomModel struct {
 	Id                     string    `json:"id"`
 	Name                   string    `json:"name"`
-	Target                 string    `json:"target" doc:"What a router config or session names the model by." example:"custom/support-qwen"`
+	Target                 string    `json:"target" doc:"The name that a router config or a session uses for the model." example:"custom/support-qwen"`
 	BaseUrl                string    `json:"base_url"`
 	Model                  string    `json:"model"`
-	HasApiKey              bool      `json:"has_api_key" doc:"Whether a key is stored. The key itself is never returned."`
+	HasApiKey              bool      `json:"has_api_key" doc:"If true, the model has a stored key. The response never contains the key."`
 	ContextWindow          int64     `json:"context_window"`
 	InputModalities        []string  `json:"input_modalities" nullable:"false"`
 	PerMillionInputTokens  float64   `json:"per_million_input_tokens"`
@@ -381,5 +379,5 @@ type CustomModel struct {
 type CustomModelPage struct {
 	HasMore    bool          `json:"has_more"`
 	Items      []CustomModel `json:"items" nullable:"false"`
-	NextCursor *string       "json:\"next_cursor,omitempty\" doc:\"Pass as `cursor` for the next page. Absent on the last one.\""
+	NextCursor *string       "json:\"next_cursor,omitempty\" doc:\"The cursor of the next page. Set it in `cursor`. It is absent on the last page.\""
 }

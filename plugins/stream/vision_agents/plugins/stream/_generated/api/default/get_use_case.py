@@ -92,7 +92,7 @@ def sync_detailed(
 ) -> Response[ErrorResponse | UseCase]:
     """Get a 10DLC use case
 
-     Server-side only.
+     Returns a use case of the app. A client device cannot call it.
 
     Args:
         id (str):
@@ -123,7 +123,7 @@ def sync(
 ) -> ErrorResponse | UseCase | None:
     """Get a 10DLC use case
 
-     Server-side only.
+     Returns a use case of the app. A client device cannot call it.
 
     Args:
         id (str):
@@ -149,7 +149,7 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | UseCase]:
     """Get a 10DLC use case
 
-     Server-side only.
+     Returns a use case of the app. A client device cannot call it.
 
     Args:
         id (str):
@@ -178,7 +178,7 @@ async def asyncio(
 ) -> ErrorResponse | UseCase | None:
     """Get a 10DLC use case
 
-     Server-side only.
+     Returns a use case of the app. A client device cannot call it.
 
     Args:
         id (str):

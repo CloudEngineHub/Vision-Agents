@@ -37,7 +37,7 @@ func (s *UserIDSuite) TestAnOrdinaryOrEmptyIDIsNotReserved() {
 func (s *UserIDSuite) TestAReservedIDIsRefusedInTheFieldThatNamesIt() {
 	s.Equal(&field.Error{
 		Field:   "memory.user_id",
-		Message: "may not start with !: Stream keeps those user ids for itself",
+		Message: `must not start with "!"`,
 		Value:   " !anon",
 	}, validation.UserID("memory.user_id", " !anon"))
 }

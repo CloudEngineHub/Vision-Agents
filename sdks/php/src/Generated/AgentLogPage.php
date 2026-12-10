@@ -11,12 +11,18 @@ use GetStream\VisionAgents\Json;
 final readonly class AgentLogPage
 {
     public function __construct(
+        // A note about the time range that the logs cover.
         public string $coverage,
+        // The number of log entries, of all apps, that this router dropped since it started. If it is more than 0, so...
         public int $droppedLogs,
+        // If true, more logs exist. To get the next page, set cursor to next_cursor.
         public bool $hasMore,
+        // The logs, newest first. They have no details: use getAgentLog to get them.
         /** @var list<AgentLog> */
         public array $items,
+        // The cursor of the next page. It is empty if has_more is false.
         public string $nextCursor,
+        // The cursor for streamAgentLogs. The stream sends the logs that the router records after this list.
         public string $resumeCursor,
     ) {
     }

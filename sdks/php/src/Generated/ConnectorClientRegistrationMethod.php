@@ -7,9 +7,11 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * operator is this deployment's own client, customer one the app registered, managed one the
- * router created for the app (PUT /v1/agents/connectors/{id}/provider-app), dcr one registered
- * on the fly (RFC 7591) and cimd one named by a metadata document.
+ * How an OAuth client is registered. With operator, the client is the client of this
+ * deployment. With customer, you registered the client. With managed, the router created the
+ * client for you (PUT /v1/agents/connectors/{id}/provider-app). With dcr, the router registers
+ * a client at the consent (RFC 7591). With cimd, a client ID metadata document identifies the
+ * client.
  */
 enum ConnectorClientRegistrationMethod: string
 {

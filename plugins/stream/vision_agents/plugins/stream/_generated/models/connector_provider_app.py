@@ -16,17 +16,19 @@ T = TypeVar("T", bound="ConnectorProviderApp")
 
 @_attrs_define
 class ConnectorProviderApp:
-    """The customer's app at a connector's provider, such as a Slack app. Its client secret and signing secret are kept
-    sealed and never returned.
+    """Your app at the provider of a connector, for example a Slack app. The router does not return its client secret or
+    its signing secret.
 
         Attributes:
-            client_id (str): The app's OAuth client, which every consent of the connector's connections uses.
+            client_id (str): The ID of the OAuth client of the app. Each consent of a connection to this connector uses this
+                client.
             connector_id (str):
             created_at (datetime.datetime):
-            provider_app_id (str): The provider's id for the app, such as a Slack app id.
-            registration (ConnectorClientRegistrationMethod): operator is this deployment's own client, customer one the app
-                registered, managed one the router created for the app (PUT /v1/agents/connectors/{id}/provider-app), dcr one
-                registered on the fly (RFC 7591) and cimd one named by a metadata document.
+            provider_app_id (str): The ID of the app at the provider, for example a Slack app ID.
+            registration (ConnectorClientRegistrationMethod): How an OAuth client is registered. With operator, the client
+                is the client of this deployment. With customer, you registered the client. With managed, the router created the
+                client for you (PUT /v1/agents/connectors/{id}/provider-app). With dcr, the router registers a client at the
+                consent (RFC 7591). With cimd, a client ID metadata document identifies the client.
             updated_at (datetime.datetime):
     """
 

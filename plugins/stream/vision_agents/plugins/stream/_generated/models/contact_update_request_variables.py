@@ -11,7 +11,7 @@ T = TypeVar("T", bound="ContactUpdateRequestVariables")
 
 @_attrs_define
 class ContactUpdateRequestVariables:
-    """Replace all of the contact's variables. Same rules as on add."""
+    """The variables of the contact. They replace all current variables. The rules are the same as in addCampaignContacts."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

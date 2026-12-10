@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	quotes "github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -108,12 +111,27 @@ func (r refused) Unwrap() []error { return []error{r.err, ErrRequest} }
 // Refused marks a factory's error as the caller's mistake, see ErrRequest.
 func Refused(err error) error { return refused{err: err} }
 
+// refusedOverwrite marks err as ErrOverwrite and ErrRequest without changing what it says.
+type refusedOverwrite struct{ err error }
+
+func (r refusedOverwrite) Error() string   { return r.err.Error() }
+func (r refusedOverwrite) Unwrap() []error { return []error{r.err, ErrOverwrite, ErrRequest} }
+
+// RefusedOverwrite marks a factory's error as overwrites that the provider could not read,
+// see ErrOverwrite.
+func RefusedOverwrite(err error) error { return refusedOverwrite{err: err} }
+
 // Join joins the errors of the candidates a request was tried on. Once one of them failed
 // on its own account, the request is not the caller's mistake for another one refusing it,
 // or for the customer's policies not allowing another one: the join says every error but is
-// only the ones that are neither.
+// only the ones that are neither. The join puts the errors on one line, because a caller
+// receives the refusals as one message.
 func Join(errs ...error) error {
-	joined := errors.Join(errs...)
+	errs = slices.DeleteFunc(slices.Clone(errs), func(err error) bool { return err == nil })
+	if len(errs) == 0 {
+		return nil
+	}
+	joined := oneLine(errs)
 	failures := slices.DeleteFunc(slices.Clone(errs), func(err error) bool {
 		return errors.Is(err, ErrRequest) || errors.Is(err, ErrModelNotAllowed)
 	})
@@ -122,6 +140,19 @@ func Join(errs ...error) error {
 	}
 	return failedBeside{said: joined, failed: errors.Join(failures...)}
 }
+
+// oneLine is errors.Join with "; " as the separator.
+type oneLine []error
+
+func (o oneLine) Error() string {
+	texts := make([]string, len(o))
+	for i, err := range o {
+		texts[i] = err.Error()
+	}
+	return strings.Join(texts, "; ")
+}
+
+func (o oneLine) Unwrap() []error { return o }
 
 // failedBeside is a join of failures and refusals, see Join.
 type failedBeside struct{ said, failed error }
@@ -152,7 +183,17 @@ func (s Spec) Settings(into any) error {
 	decoder := json.NewDecoder(bytes.NewReader(s.Overwrites))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(into); err != nil {
-		return Refused(stack.Wrap(fmt.Errorf("%w for %s: %w", ErrOverwrite, s.Model, err)))
+		// The text of encoding/json contains its package and Go types. The caller receives only
+		// the name of the field.
+		message := "the overwrites have a field or a value that the model does not accept"
+		var wrongType *json.UnmarshalTypeError
+		if errors.As(err, &wrongType) && wrongType.Field != "" {
+			message = fmt.Sprintf("the field %q of the overwrites has the wrong type", quotes.Value(wrongType.Field))
+		} else if field, unknown := strings.CutPrefix(err.Error(), "json: unknown field "); unknown {
+			field, _ = strconv.Unquote(field)
+			message = fmt.Sprintf("the overwrites have no field %q", quotes.Value(field))
+		}
+		return RefusedOverwrite(stack.Wrap(errors.New(message)))
 	}
 	return nil
 }

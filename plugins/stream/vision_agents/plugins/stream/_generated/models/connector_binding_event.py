@@ -19,14 +19,15 @@ T = TypeVar("T", bound="ConnectorBindingEvent")
 
 @_attrs_define
 class ConnectorBindingEvent:
-    """One MCP event a binding subscribes to on its fixed connection. Each one that arrives opens a text conversation from
-    the config, as the app, with the event's data as the first thing said to it.
+    """An MCP event that a binding subscribes to on its fixed connection. Each event opens a text conversation of the
+    config, with the data of the event as the first message.
 
         Attributes:
-            event (str): The event's name, as the server's events/list gives it, such as issue.created.
-            arguments (ConnectorBindingEventArguments | Unset): The event's filters, as its inputSchema describes them.
-            instructions (str | Unset): What the agent does with the event when it arrives, added to its instructions for
-                that conversation.
+            event (str): The name of the event in events/list of the server, for example issue.created.
+            arguments (ConnectorBindingEventArguments | Unset): The filters of the event. The inputSchema of the event
+                describes them.
+            instructions (str | Unset): What the agent does with the event. The router adds it to the instructions of the
+                conversation.
     """
 
     event: str

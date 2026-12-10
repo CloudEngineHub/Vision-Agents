@@ -15,15 +15,15 @@ T = TypeVar("T", bound="ConnectionClient")
 
 @_attrs_define
 class ConnectionClient:
-    """Which OAuth client a connection's grant was issued to, so a client the router registered on the fly (RFC 7591) can
-    be found at the provider. Its secret is never shown.
+    """The OAuth client that the grant of a connection was issued to. The response does not contain the client secret.
 
-        Attributes:
-            client_id (str): The client identifier, which is not a secret (RFC 6749 section 2.2). For dcr, the one the
-                provider issued when the router registered at the consent.
-            registration (ConnectorClientRegistrationMethod): operator is this deployment's own client, customer one the app
-                registered, managed one the router created for the app (PUT /v1/agents/connectors/{id}/provider-app), dcr one
-                registered on the fly (RFC 7591) and cimd one named by a metadata document.
+    Attributes:
+        client_id (str): The ID of the OAuth client. It is not a secret (RFC 6749, section 2.2). For dcr, it is the ID
+            that the provider gave when the router registered the client during the consent.
+        registration (ConnectorClientRegistrationMethod): How an OAuth client is registered. With operator, the client
+            is the client of this deployment. With customer, you registered the client. With managed, the router created the
+            client for you (PUT /v1/agents/connectors/{id}/provider-app). With dcr, the router registers a client at the
+            consent (RFC 7591). With cimd, a client ID metadata document identifies the client.
     """
 
     client_id: str

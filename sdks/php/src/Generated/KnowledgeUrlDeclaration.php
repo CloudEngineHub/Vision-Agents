@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A page an agent directory declares, in the knowledge base named after it.
+ * A web page from knowledge/urls.yaml of an agent directory.
  */
 final readonly class KnowledgeUrlDeclaration
 {
     public function __construct(
         public string $url,
         public ?string $description = null,
-        // How often the page is read again on its own, in hours. Omit it and the page is read on every sync that chan...
+        // How often the router reads the page again, in hours. By default, the router reads the page again only when...
         public ?int $refreshHours = null,
         public ?string $title = null,
     ) {

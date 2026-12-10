@@ -13,10 +13,10 @@ final readonly class SearchAnswer
     public function __construct(
         public string $model,
         public string $provider,
-        // The sources behind it, most relevant first.
+        // The sources, the most relevant first.
         /** @var list<SearchResult> */
         public array $results,
-        // The provider's own summary, where it offers one. It is what a voice agent wants: a sentence to say rather t...
+        // A short answer from the provider. Only some providers give it.
         public ?string $answer = null,
     ) {
     }

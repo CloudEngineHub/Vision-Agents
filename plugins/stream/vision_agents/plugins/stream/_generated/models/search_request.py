@@ -20,10 +20,10 @@ T = TypeVar("T", bound="SearchRequest")
 class SearchRequest:
     """
     Attributes:
-        query (str): The question, in the caller's own words. Example: perioperative antibiotic guidance.
-        config_id (str | Unset): A stored router config to take the options from. Anything named here as well overrides
-            that one field of it.
-        options (SearchOptions | Unset): How this config finds out today's answers.
+        query (str): The search query. Example: perioperative antibiotic guidance.
+        config_id (str | Unset): The ID or the name of a router config. The search uses the search options of the
+            config. A field that you set in options replaces the same field of the config.
+        options (SearchOptions | Unset): The options of a web search.
         tags (SearchRequestTags | Unset):
     """
 

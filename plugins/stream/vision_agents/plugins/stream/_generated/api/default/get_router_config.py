@@ -90,10 +90,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | RouterConfig]:
-    """One router config
+    """Get a router config
+
+     Returns the router config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -119,10 +121,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | RouterConfig | None:
-    """One router config
+    """Get a router config
+
+     Returns the router config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,10 +147,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | RouterConfig]:
-    """One router config
+    """Get a router config
+
+     Returns the router config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -170,10 +176,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | RouterConfig | None:
-    """One router config
+    """Get a router config
+
+     Returns the router config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

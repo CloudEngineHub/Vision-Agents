@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class GeneratedImage
 {
     public function __construct(
-        // The picture, base64. Decoded and checked before it was returned, and never more than 10 MiB.
+        // The image, base64 encoded. It is 10 MiB or smaller.
         public string $data,
         public int $height,
-        // What the picture is, read off the picture itself rather than the provider's label.
+        // The media type of the image. The router finds it from the image data.
         public string $mediaType,
         public int $width,
-        // The seed the provider reports, which draws the same picture again. Absent when it reports none.
+        // The seed from the provider. With the same prompt and seed, the model makes the same image.
         public ?int $seed = null,
     ) {
     }

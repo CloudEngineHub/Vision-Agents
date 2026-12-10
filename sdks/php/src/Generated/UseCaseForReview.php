@@ -9,13 +9,13 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A use case with the app it is for and the profile it was submitted on.
+ * A use case with the ID of its app and the current business profile of the app.
  */
 final readonly class UseCaseForReview
 {
     public function __construct(
         public \DateTimeImmutable $createdAt,
-        // The app the use case is for.
+        // The ID of the app of the use case.
         public string $customerId,
         public string $id,
         public string $name,
@@ -24,39 +24,39 @@ final readonly class UseCaseForReview
         public ?bool $ageGated = null,
         public ?\DateTimeImmutable $approvedAt = null,
         public ?BusinessProfile $businessProfile = null,
-        // What RCS, WhatsApp, iMessage and voice ask for. Reviewed with the rest; not sent to a vendor yet.
+        // The data that RCS, WhatsApp, iMessage and voice registration need. Stream reviews it with the use case.
         public ?UseCaseChannels $channels = null,
-        // What the messages are for, in at least 40 characters.
+        // The purpose of the messages. To submit the use case, it must have 40 or more characters.
         public ?string $description = null,
         public ?bool $directLending = null,
         public ?bool $embeddedLinks = null,
         public ?bool $embeddedPhone = null,
-        // The answer to HELP: who you are and how to reach support.
+        // The reply to HELP: who you are and how to get support.
         public ?string $helpMessage = null,
-        // Send as this use case from every number assigned to no other one. An app's first use case is its default.
+        // If true, the router uses this use case for each number that has no other use case. The first use case of an...
         public ?bool $isDefault = null,
-        // How a recipient opts in, and where a reviewer can see it, in at least 40 characters.
+        // How a recipient opts in, and where a reviewer can see it. To submit the use case, it must have 40 or more c...
         public ?string $messageFlow = null,
-        // Two to five messages as they will be sent.
+        // Samples of the messages that the app sends. To submit the use case, the list must have 2 or more items, eac...
         /** @var list<string>|null */
         public ?array $messageSamples = null,
-        // The app's numbers that send as this use case, in E.164. Omitted on an update leaves them as they are; empty...
+        // The phone numbers of the app that are assigned to this use case, in E.164 format. With an empty list, the u...
         /** @var list<string>|null */
         public ?array $numbers = null,
-        // The answer to START, and the first message after opting in.
+        // The reply to START. If it is empty, the router sends a default reply.
         public ?string $optInMessage = null,
-        // The answer to STOP.
+        // The reply to STOP.
         public ?string $optOutMessage = null,
-        // What happened to it so far, oldest first. Only on a single use case.
+        // The status changes of the use case, oldest first. It has 200 items or fewer. A list of use cases does not i...
         /** @var list<UseCaseReview>|null */
         public ?array $reviews = null,
         public ?\DateTimeImmutable $submittedAt = null,
-        // The campaign registry's use case, such as CUSTOMER_CARE, ACCOUNT_NOTIFICATION, 2FA, MARKETING or MIXED.
+        // The use case type in the campaign registry, for example CUSTOMER_CARE, ACCOUNT_NOTIFICATION, 2FA, MARKETING...
         public ?string $useCaseType = null,
-        // Who registers the campaign, once Stream approved it.
+        // The vendor that registers the campaign. It is absent before Stream approves the use case.
         public ?string $vendor = null,
         public ?string $vendorCampaignId = null,
-        // The vendor's word for where the campaign stands, such as TCR_ACCEPTED.
+        // The status of the campaign at the vendor, for example TCR_ACCEPTED.
         public ?string $vendorStatus = null,
     ) {
     }

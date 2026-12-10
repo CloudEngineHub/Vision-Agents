@@ -29,7 +29,7 @@ func (s *RefusalDelegatesSuite) TestARefusalAboutMoneyIsAnsweredThroughTheDelega
 	answer, refused := moneyError(policy.ErrNoCredits)
 	s.True(refused)
 	s.Equal("insufficient_credits", answer.Code)
-	s.Equal("no credit left", answer.Message)
+	s.Equal("the organization has no credit left", answer.Message)
 	_, refused = moneyError(session.ErrInvalid)
 	s.False(refused)
 
@@ -53,8 +53,8 @@ func (s *RefusalDelegatesSuite) TestACallersMistakeIsAnsweredThroughTheDelegates
 // side on its context is a device's.
 func (s *RefusalDelegatesSuite) TestOnlyAServerSideCallerReadsWhatAConnectorRefused() {
 	named := fmt.Errorf("binding crm: %w", session.ErrConnectorSetup)
-	hidden := apierr.InvalidRequest("This agent's setup does not allow this session. " +
-		"Your app's developer can see the reason by creating the session from the app's server.")
+	hidden := apierr.InvalidRequest("the setup of the agent does not allow this session: " +
+		"create the session from your backend to see the reason")
 
 	s.Equal(hidden, refusalFor(context.Background(), named))
 	s.Equal(hidden, refusalFor(reqctx.WithServerSide(context.Background(), false), named))

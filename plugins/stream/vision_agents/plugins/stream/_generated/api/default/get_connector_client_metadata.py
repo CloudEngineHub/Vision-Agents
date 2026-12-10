@@ -61,11 +61,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | GetConnectorClientMetadataResponse200]:
-    """The router's OAuth client metadata
+    """Get the OAuth client metadata of the router
 
-     The OAuth Client ID Metadata Document a provider that supports it fetches, at the URL that is the
-    router's client_id. Served only when ROUTER_PUBLIC_URL is https. Unauthenticated because the
-    provider fetches it.
+     Returns the OAuth Client ID Metadata Document of the router. The URL of this document is the
+    client_id of the router. An authorization server that supports these documents gets it. If the
+    public URL of the router does not use https, the response is a 404. It has no authentication. Only
+    the provider calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -88,11 +89,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | GetConnectorClientMetadataResponse200 | None:
-    """The router's OAuth client metadata
+    """Get the OAuth client metadata of the router
 
-     The OAuth Client ID Metadata Document a provider that supports it fetches, at the URL that is the
-    router's client_id. Served only when ROUTER_PUBLIC_URL is https. Unauthenticated because the
-    provider fetches it.
+     Returns the OAuth Client ID Metadata Document of the router. The URL of this document is the
+    client_id of the router. An authorization server that supports these documents gets it. If the
+    public URL of the router does not use https, the response is a 404. It has no authentication. Only
+    the provider calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -111,11 +113,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | GetConnectorClientMetadataResponse200]:
-    """The router's OAuth client metadata
+    """Get the OAuth client metadata of the router
 
-     The OAuth Client ID Metadata Document a provider that supports it fetches, at the URL that is the
-    router's client_id. Served only when ROUTER_PUBLIC_URL is https. Unauthenticated because the
-    provider fetches it.
+     Returns the OAuth Client ID Metadata Document of the router. The URL of this document is the
+    client_id of the router. An authorization server that supports these documents gets it. If the
+    public URL of the router does not use https, the response is a 404. It has no authentication. Only
+    the provider calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -136,11 +139,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | GetConnectorClientMetadataResponse200 | None:
-    """The router's OAuth client metadata
+    """Get the OAuth client metadata of the router
 
-     The OAuth Client ID Metadata Document a provider that supports it fetches, at the URL that is the
-    router's client_id. Served only when ROUTER_PUBLIC_URL is https. Unauthenticated because the
-    provider fetches it.
+     Returns the OAuth Client ID Metadata Document of the router. The URL of this document is the
+    client_id of the router. An authorization server that supports these documents gets it. If the
+    public URL of the router does not use https, the response is a 404. It has no authentication. Only
+    the provider calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -85,16 +85,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AgentUser | ErrorResponse]:
-    """Get a user's phone link
+    """Get the phone link of a user
 
-     The number linked to a user of the app, and how much of what it said before the link the user reads.
-    A user with no number linked has a null phone.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the number of a user of the app, and the part of the past of the number before the link that
+    the user reads. For a user with no number, phone is null. A client device cannot call it.
 
     Args:
-        user_id (str): The Stream user id the app chat knows the user by: the id the app's own
-            token signs.
+        user_id (str): The Stream user ID of the user in the app chat, from the token of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -120,16 +117,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> AgentUser | ErrorResponse | None:
-    """Get a user's phone link
+    """Get the phone link of a user
 
-     The number linked to a user of the app, and how much of what it said before the link the user reads.
-    A user with no number linked has a null phone.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the number of a user of the app, and the part of the past of the number before the link that
+    the user reads. For a user with no number, phone is null. A client device cannot call it.
 
     Args:
-        user_id (str): The Stream user id the app chat knows the user by: the id the app's own
-            token signs.
+        user_id (str): The Stream user ID of the user in the app chat, from the token of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -150,16 +144,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AgentUser | ErrorResponse]:
-    """Get a user's phone link
+    """Get the phone link of a user
 
-     The number linked to a user of the app, and how much of what it said before the link the user reads.
-    A user with no number linked has a null phone.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the number of a user of the app, and the part of the past of the number before the link that
+    the user reads. For a user with no number, phone is null. A client device cannot call it.
 
     Args:
-        user_id (str): The Stream user id the app chat knows the user by: the id the app's own
-            token signs.
+        user_id (str): The Stream user ID of the user in the app chat, from the token of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -183,16 +174,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> AgentUser | ErrorResponse | None:
-    """Get a user's phone link
+    """Get the phone link of a user
 
-     The number linked to a user of the app, and how much of what it said before the link the user reads.
-    A user with no number linked has a null phone.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the number of a user of the app, and the part of the past of the number before the link that
+    the user reads. For a user with no number, phone is null. A client device cannot call it.
 
     Args:
-        user_id (str): The Stream user id the app chat knows the user by: the id the app's own
-            token signs.
+        user_id (str): The Stream user ID of the user in the app chat, from the token of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

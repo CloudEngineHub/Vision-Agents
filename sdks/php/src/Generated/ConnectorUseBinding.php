@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class ConnectorUseBinding
 {
     public function __construct(
-        // The name the agent config binds the connector under.
+        // The alias of the binding in the agent config.
         public string $binding,
         // The name of the agent config.
         public string $configName,

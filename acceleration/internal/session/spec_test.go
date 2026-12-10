@@ -411,7 +411,7 @@ func (s *SpecSuite) TestMoreHistoryMessagesThanASessionReadsBackAreRefused() {
 	}
 	spec := Spec{CustomerID: "acme", Text: true, History: lines}
 
-	s.ErrorContains(spec.Normalize(), "history holds 101 messages")
+	s.ErrorContains(spec.Normalize(), "history must have 100 items or fewer")
 }
 
 func (s *SpecSuite) TestMoreHistoryTextThanASessionReadsBackIsRefused() {
@@ -420,7 +420,7 @@ func (s *SpecSuite) TestMoreHistoryTextThanASessionReadsBackIsRefused() {
 		{Role: "user", Text: half}, {Role: "assistant", Text: half},
 	}}
 
-	s.ErrorContains(spec.Normalize(), "history holds 60002 characters")
+	s.ErrorContains(spec.Normalize(), "history must have 60000 characters of text or fewer in total")
 }
 
 func (s *SpecSuite) TestHistoryAsLongAsASessionReadsBackIsAccepted() {
@@ -1328,7 +1328,7 @@ func (s *SpecSuite) TestAGuestsSessionWhoseSkillsCannotBeReadLosesTheCameraAndFa
 
 	s.True(spec.dropped(permission.SessionVideo))
 	_, err := manager.skills(s.T().Context(), spec)
-	s.ErrorContains(err, `there is no skill called "no-such-skill"`)
+	s.ErrorContains(err, `the skill "no-such-skill" does not exist`)
 }
 
 // A guest carrying on a session the backend opened keeps what its config turned on, the camera of

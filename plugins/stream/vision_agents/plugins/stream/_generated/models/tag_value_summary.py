@@ -15,7 +15,8 @@ class TagValueSummary:
     Attributes:
         cost_micros_total (int):
         request_count (int):
-        share (float): This value's share of what the key covers, from 0 to 1.
+        share (float): The share of the spend of the key that has this value, from 0 to 1. If the key has no spend, it
+            is the share of the requests.
         value (str):  Example: support.
     """
 

@@ -9,13 +9,13 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What the agent does when an answering machine picks up.
+ * The action of the agent when an answering machine answers.
  */
 final readonly class SessionVoicemail
 {
     public function __construct(
         public VoicemailAction|string $action,
-        // Said word for word once the machine's greeting has ended, or once the call counts as a machine, then the ag...
+        // The words that the agent says after the greeting of the machine, or when the call counts as a machine. Then...
         public ?string $message = null,
     ) {
     }

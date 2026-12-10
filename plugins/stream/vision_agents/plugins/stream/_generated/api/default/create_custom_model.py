@@ -100,13 +100,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: CustomModelRequest,
 ) -> Response[CustomModel | ErrorResponse]:
-    """Add a model of the customer's own
+    """Create a custom model
 
-     A model the customer serves behind an OpenAI-compatible chat completions endpoint: a fine-tune on
-    Baseten, a vLLM or SGLang deployment, a provider the router does not route. A router config or
-    session names it as `custom/<name>`, and the router calls it as it calls the models it routes. A
-    shared router only dials public https endpoints.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores a model that the customer serves. The model has an endpoint that is compatible with OpenAI
+    chat completions, for example a fine-tuned model on Baseten, a vLLM or SGLang deployment, or a
+    provider that the router does not route. A router config or a session uses it as `custom/<name>`,
+    and the router calls it in the same way as the models that it routes. A shared router calls only
+    public https endpoints. A client device cannot call it.
 
     Args:
         body (CustomModelRequest):
@@ -135,13 +135,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: CustomModelRequest,
 ) -> CustomModel | ErrorResponse | None:
-    """Add a model of the customer's own
+    """Create a custom model
 
-     A model the customer serves behind an OpenAI-compatible chat completions endpoint: a fine-tune on
-    Baseten, a vLLM or SGLang deployment, a provider the router does not route. A router config or
-    session names it as `custom/<name>`, and the router calls it as it calls the models it routes. A
-    shared router only dials public https endpoints.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores a model that the customer serves. The model has an endpoint that is compatible with OpenAI
+    chat completions, for example a fine-tuned model on Baseten, a vLLM or SGLang deployment, or a
+    provider that the router does not route. A router config or a session uses it as `custom/<name>`,
+    and the router calls it in the same way as the models that it routes. A shared router calls only
+    public https endpoints. A client device cannot call it.
 
     Args:
         body (CustomModelRequest):
@@ -165,13 +165,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: CustomModelRequest,
 ) -> Response[CustomModel | ErrorResponse]:
-    """Add a model of the customer's own
+    """Create a custom model
 
-     A model the customer serves behind an OpenAI-compatible chat completions endpoint: a fine-tune on
-    Baseten, a vLLM or SGLang deployment, a provider the router does not route. A router config or
-    session names it as `custom/<name>`, and the router calls it as it calls the models it routes. A
-    shared router only dials public https endpoints.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores a model that the customer serves. The model has an endpoint that is compatible with OpenAI
+    chat completions, for example a fine-tuned model on Baseten, a vLLM or SGLang deployment, or a
+    provider that the router does not route. A router config or a session uses it as `custom/<name>`,
+    and the router calls it in the same way as the models that it routes. A shared router calls only
+    public https endpoints. A client device cannot call it.
 
     Args:
         body (CustomModelRequest):
@@ -198,13 +198,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: CustomModelRequest,
 ) -> CustomModel | ErrorResponse | None:
-    """Add a model of the customer's own
+    """Create a custom model
 
-     A model the customer serves behind an OpenAI-compatible chat completions endpoint: a fine-tune on
-    Baseten, a vLLM or SGLang deployment, a provider the router does not route. A router config or
-    session names it as `custom/<name>`, and the router calls it as it calls the models it routes. A
-    shared router only dials public https endpoints.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores a model that the customer serves. The model has an endpoint that is compatible with OpenAI
+    chat completions, for example a fine-tuned model on Baseten, a vLLM or SGLang deployment, or a
+    provider that the router does not route. A router config or a session uses it as `custom/<name>`,
+    and the router calls it in the same way as the models that it routes. A shared router calls only
+    public https endpoints. A client device cannot call it.
 
     Args:
         body (CustomModelRequest):

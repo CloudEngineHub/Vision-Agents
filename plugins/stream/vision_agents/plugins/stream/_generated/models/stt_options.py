@@ -21,57 +21,65 @@ T = TypeVar("T", bound="SttOptions")
 
 @_attrs_define
 class SttOptions:
-    """How this config transcribes, live or from a recording. A field that only means something on one of the two forms
-    says so: a recording has no endpointing to do, and a socket has no file to write subtitles from. A provider that
-    cannot express a term refuses the request rather than dropping it silently.
+    """Options for a speech-to-text model, for a live transcription or a recording. If you set an option that only some
+    models support, the router selects only a model that supports it.
 
         Attributes:
-            channels (int | Unset): Transcribe a multichannel recording per channel rather than mixed down.
-            data_policy (DataPolicy | Unset): What a caller requires of what happens to what they send: the audio they had
-                transcribed, or the text they had spoken and the voice speaking it, and the region it is done in. This is a
-                requirement rather than a description: a request naming one is only routed to a model whose declared handling
-                meets it, and if none does the request is refused rather than sent somewhere that does not.
-            detect_language (bool | Unset): Let the provider identify the language instead of being told it.
-            diarize (bool | Unset): Label each stretch of speech with who said it.
-            eager_end_of_turn (bool | Unset): Send a transcript as soon as the model guesses the turn may be over, before it
-                is sure, so a reply can start early. Live only. A model without an eager end of turn transcribes as normal
-                rather than being refused. On by default for en-low-latency and multilingual-low-latency.
-            endpointing (Endpointing | Unset): What decides a turn is over: a long enough pause, or a model reading the
-                words and judging the sentence finished.
-            entities (bool | Unset): Extract named entities from the recording. Recording only.
-            events (bool | Unset): Tag non-speech audio events such as laughter or music.
-            format_ (bool | Unset): Punctuation, capitalisation and smart formatting of numbers and dates.
-            interim (bool | Unset): Emit partial transcripts as they firm up, not only final ones. Live only.
-            keyterms (list[str] | Unset): Business-specific words the transcriber would otherwise get wrong. Up to 100
-                terms, and providers that cannot be told about vocabulary refuse them.
-            languages (list[str] | Unset): ISO codes candidates must cover. Empty with detect_language lets the provider
-                decide.
-            max_speakers (int | Unset): A hard cap on the speakers diarization may find, not a hint. Providers differ in
-                what they allow, so one asked for more than it supports refuses.
-            mode (TranscriptionMode | Unset): How faithfully the transcript follows what was said. verbatim keeps the ums,
-                the repetitions and the false starts; smart removes them, tidies the grammar and formats the result, which is
-                why it cannot also diarize or time the words - they may no longer be the words that were spoken. Almost no
-                provider offers both, so this narrows where a request can go.
-            output (TranscriptFormat | Unset): What a finished transcript is rendered as. json carries the words and
-                speakers; srt and vtt are subtitle files. Recording only.
-            overwrites (SttOptionsOverwrites | Unset): Settings for one provider that this vocabulary has no word for, keyed
-                by provider name, for example {"deepgram": {"eot_threshold": 0.6}}. The provider named parses its own block and
-                refuses a field it does not have, so an overwrite is either sent or reported rather than accepted and dropped.
-                Example: {'deepgram': {'eot_threshold': 0.6}}.
-            profanity_filter (bool | Unset): Mask offensive words rather than writing them down. Only some providers can be
-                told to, so a request for it is routed to one of them or refused.
-            providers (list[str] | Unset): A priority list of where to try, in the order given, which wins over target when
-                it holds anything. Each entry is a provider name, a provider/model or a capability shortcut, and each is
-                expanded where it stands, so the order given is the order tried. Health only moves a provider that is down to
-                the back; unlike a shortcut, this does not reorder on latency, because a caller who wrote an order meant it.
-            redact (bool | Unset): Remove personally identifying information from the transcript.
-            sample_rate (int | Unset): Rate of the PCM sent on the socket. Zero means 16 kHz. Live only. Example: 16000.
-            silence_ms (int | Unset): How long a pause ends a turn, for silence endpointing. Live only. Example: 300.
-            summary (bool | Unset): Summarise the recording, where the provider offers audio intelligence. Recording only.
-            target (str | Unset): A provider/model or a capability shortcut such as en-low-latency for the live path or en-
-                recorded for a recording. Example: en-low-latency.
-            utterance_end_ms (int | Unset): How long after the last word an utterance is declared over. Live only.
-            words (bool | Unset): Word-level timestamps. Recording only.
+            channels (int | Unset): The number of audio channels in a recording. With 2 or more, the provider transcribes
+                each channel separately.
+            data_policy (DataPolicy | Unset): The data rules of a request. The router sends the request only to a model
+                whose declared data handling meets these rules and the rules of your organization and app. Otherwise, it refuses
+                the request.
+            detect_language (bool | Unset): If true, the provider detects the language of the speech.
+            diarize (bool | Unset): If true, the transcript shows which speaker said each part. You cannot set it to true if
+                mode is smart.
+            eager_end_of_turn (bool | Unset): If true, the model sends a transcript when it detects the probable end of the
+                turn, before the end is certain. It applies only to a live transcription. A model without this feature
+                transcribes as usual. Defaults to true if target is not set or is en-low-latency or multilingual-low-latency.
+            endpointing (Endpointing | Unset): How the end of a turn is found. With silence, a pause ends the turn. With
+                semantic, a model checks the words and decides if the sentence is complete.
+            entities (bool | Unset): If true, the provider finds named entities in the recording. It applies only to a
+                recording.
+            events (bool | Unset): Tags for sounds that are not speech, for example laughter or music. If true, the router
+                selects only a model that supports these tags.
+            format_ (bool | Unset): If true, the provider adds punctuation and capital letters, and formats numbers and
+                dates.
+            interim (bool | Unset): If true, the transcriber sends partial transcripts before each final transcript. The
+                router selects only a model that supports them. It applies only to a live transcription.
+            keyterms (list[str] | Unset): Words that the transcriber can get wrong, for example product or company names.
+                The list must have 100 items or fewer.
+            languages (list[str] | Unset): The languages of the speech, as ISO codes. The router selects only a model that
+                supports all of these languages.
+            max_speakers (int | Unset): The maximum number of speakers for diarization. If you set it, the router selects
+                only a model that supports diarization with a maximum number of speakers. You cannot set it if mode is smart.
+            mode (TranscriptionMode | Unset): How exactly the transcript follows the speech. With verbatim, the transcript
+                has the filler words, repetitions and false starts. With smart, the provider removes them, corrects the grammar
+                and formats the text. With smart, diarize and words must not be true, and you cannot set max_speakers. Few
+                providers support both modes.
+            output (TranscriptFormat | Unset): The format of a finished transcript. With json, the transcript has the words
+                and the speakers. With srt or vtt, the transcript is a subtitle file. It applies only to a recording.
+            overwrites (SttOptionsOverwrites | Unset): Settings for one provider that have no field here, keyed by the name
+                of the provider, for example {"deepgram": {"eot_threshold": 0.6}}. In a router config, each key must be a
+                speech-to-text provider of this deployment. If a model refuses its settings, the router tries only the other
+                models of the same provider. Example: {'deepgram': {'eot_threshold': 0.6}}.
+            profanity_filter (bool | Unset): If true, the provider masks offensive words in the transcript.
+            providers (list[str] | Unset): Models to try, in order. Each item is a provider name, a provider/model name or a
+                shortcut. If the list is not empty, the router ignores target. The router moves an unavailable model to the end
+                of the list. The list must have 16 items or fewer.
+            redact (bool | Unset): If true, the provider removes personal information from the transcript.
+            sample_rate (int | Unset): The sample rate in Hz of the PCM audio on the socket. Defaults to 16000. The value 0
+                means 16000. It applies only to a live transcription. Example: 16000.
+            silence_ms (int | Unset): The duration in milliseconds of a pause that ends a turn. It applies only to a live
+                transcription. Example: 300.
+            summary (bool | Unset): If true, the provider summarizes the recording. It applies only to a recording.
+            target (str | Unset): A provider/model or a capability shortcut, for example en-low-latency for a live
+                transcription or en-recorded for a recording. For a live transcription, defaults to en-low-latency. For a
+                recording, defaults to en-recorded, or to multilingual-recorded if languages has a language other than English.
+                Example: en-low-latency.
+            utterance_end_ms (int | Unset): A time in milliseconds after the last word. If you set it, the router selects
+                only a model that supports endpointing. It applies only to a live transcription.
+            words (bool | Unset): If true, the transcript has a timestamp for each word. It applies only to a recording. You
+                cannot set it to true if mode is smart.
     """
 
     channels: int | Unset = UNSET

@@ -15,8 +15,9 @@ T = TypeVar("T", bound="VoicePreviewRequest")
 class VoicePreviewRequest:
     """
     Attributes:
-        provider (str): Which provider's copy of the voice to hear.
-        text (str | Unset): What to say. Omitted says a short greeting.
+        provider (str): The provider that speaks the line.
+        text (str | Unset): The line to speak. By default, the voice speaks a short greeting. It must have 500
+            characters or fewer.
     """
 
     provider: str

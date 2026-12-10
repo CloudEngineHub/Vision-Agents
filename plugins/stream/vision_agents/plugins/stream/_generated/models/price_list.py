@@ -20,12 +20,12 @@ T = TypeVar("T", bound="PriceList")
 class PriceList:
     """
     Attributes:
-        at (datetime.datetime): The moment the list is read at.
+        at (datetime.datetime): The time of the read.
         entries (list[PriceEntry]):
-        unpriced (list[PriceItem]): The items the routing config routes whose work is billable and that no entry prices:
-            each records its rows at nothing until a change prices it, or marks it free.
-        upcoming (list[UpcomingPriceEntry]): The entries of the changes not cancelled that take effect after at, soonest
-            first.
+        unpriced (list[PriceItem]): The routed items with billable work and no entry. The router records their rows at
+            no charge until a price change prices them or marks them free.
+        upcoming (list[UpcomingPriceEntry]): The entries of the price changes that are not cancelled and that take
+            effect after at, soonest first.
     """
 
     at: datetime.datetime

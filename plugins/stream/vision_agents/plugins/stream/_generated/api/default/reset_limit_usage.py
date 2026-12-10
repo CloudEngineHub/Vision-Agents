@@ -100,20 +100,18 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: LimitResetInput,
 ) -> Response[ErrorResponse | SubjectUsage]:
-    """Reset a subject's spend for its limits
+    """Reset the spend of a subject for its limits
 
-     From now until each window ends, the limits of the subject count only the spend after the reset. The
-    reset does not change the usage records, the credit or the spend hard limit of the operator. Usage
-    and invoices still show all the spend. Work that occurs just before the reset can get to the usage
-    records after it. That work counts after the reset, so the router can refuse some seconds of spend
-    in progress. If the subject has no limit, the router answers 409 no_limit.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Resets the spend of a subject for its limits. Until each window ends, the limits of the subject
+    count only the spend after the reset. The reset does not change the usage records, the credit or the
+    spend hard limit. Usage and invoices show all spend. Work just before the reset can get to the usage
+    records after the reset, and then counts after the reset. If the subject has no limit, the response
+    is a 409 no_limit. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        body (LimitResetInput): A reset of one subject's spend for its limits, in the current
-            windows of the intervals named.
+        body (LimitResetInput): A reset of the spend of one subject for its limits, in the current
+            windows of the intervals.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -139,20 +137,18 @@ def sync(
     client: AuthenticatedClient | Client,
     body: LimitResetInput,
 ) -> ErrorResponse | SubjectUsage | None:
-    """Reset a subject's spend for its limits
+    """Reset the spend of a subject for its limits
 
-     From now until each window ends, the limits of the subject count only the spend after the reset. The
-    reset does not change the usage records, the credit or the spend hard limit of the operator. Usage
-    and invoices still show all the spend. Work that occurs just before the reset can get to the usage
-    records after it. That work counts after the reset, so the router can refuse some seconds of spend
-    in progress. If the subject has no limit, the router answers 409 no_limit.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Resets the spend of a subject for its limits. Until each window ends, the limits of the subject
+    count only the spend after the reset. The reset does not change the usage records, the credit or the
+    spend hard limit. Usage and invoices show all spend. Work just before the reset can get to the usage
+    records after the reset, and then counts after the reset. If the subject has no limit, the response
+    is a 409 no_limit. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        body (LimitResetInput): A reset of one subject's spend for its limits, in the current
-            windows of the intervals named.
+        body (LimitResetInput): A reset of the spend of one subject for its limits, in the current
+            windows of the intervals.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -173,20 +169,18 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: LimitResetInput,
 ) -> Response[ErrorResponse | SubjectUsage]:
-    """Reset a subject's spend for its limits
+    """Reset the spend of a subject for its limits
 
-     From now until each window ends, the limits of the subject count only the spend after the reset. The
-    reset does not change the usage records, the credit or the spend hard limit of the operator. Usage
-    and invoices still show all the spend. Work that occurs just before the reset can get to the usage
-    records after it. That work counts after the reset, so the router can refuse some seconds of spend
-    in progress. If the subject has no limit, the router answers 409 no_limit.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Resets the spend of a subject for its limits. Until each window ends, the limits of the subject
+    count only the spend after the reset. The reset does not change the usage records, the credit or the
+    spend hard limit. Usage and invoices show all spend. Work just before the reset can get to the usage
+    records after the reset, and then counts after the reset. If the subject has no limit, the response
+    is a 409 no_limit. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        body (LimitResetInput): A reset of one subject's spend for its limits, in the current
-            windows of the intervals named.
+        body (LimitResetInput): A reset of the spend of one subject for its limits, in the current
+            windows of the intervals.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -210,20 +204,18 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: LimitResetInput,
 ) -> ErrorResponse | SubjectUsage | None:
-    """Reset a subject's spend for its limits
+    """Reset the spend of a subject for its limits
 
-     From now until each window ends, the limits of the subject count only the spend after the reset. The
-    reset does not change the usage records, the credit or the spend hard limit of the operator. Usage
-    and invoices still show all the spend. Work that occurs just before the reset can get to the usage
-    records after it. That work counts after the reset, so the router can refuse some seconds of spend
-    in progress. If the subject has no limit, the router answers 409 no_limit.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Resets the spend of a subject for its limits. Until each window ends, the limits of the subject
+    count only the spend after the reset. The reset does not change the usage records, the credit or the
+    spend hard limit. Usage and invoices show all spend. Work just before the reset can get to the usage
+    records after the reset, and then counts after the reset. If the subject has no limit, the response
+    is a 409 no_limit. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        body (LimitResetInput): A reset of one subject's spend for its limits, in the current
-            windows of the intervals named.
+        body (LimitResetInput): A reset of the spend of one subject for its limits, in the current
+            windows of the intervals.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -99,16 +99,17 @@ def sync_detailed(
     after: int | Unset = UNSET,
     limit: int | Unset = 500,
 ) -> Response[DataChangePage | ErrorResponse]:
-    """What has happened to this app's rows since a cursor
+    """List the data changes
 
-     Oldest first, for replaying onto the deployment that took the export. A change is only returned once
-    every transaction older than it has committed, so following the cursor never steps over a row, and a
-    change carries the row as it now reads rather than the columns that changed, so applying one twice
-    is the same as applying it once.
-    Changes are only recorded for an app that has exported, and only for as long as the deployment's
-    retention window. A cursor older than what is still kept is answered 410, which means export again.
-    A router with shards cannot be the source of a move and answers 400 `not_configured`.
-    Server-side only, and refused when the router runs with ROUTER_AUTH_MODE=noauth.
+     Lists the changes to the data of the calling app after a cursor, oldest first. Apply them on the
+    deployment that imported the export. A change has the full row as it is now, so a change that you
+    apply two times gives the same result as one time. The list has a change only after all older
+    transactions end, so the cursor does not skip a change.
+    The router records the changes of an app after an export or a call of this operation, for 7 days by
+    default. Each call extends this time. The router deletes changes that are older than this time. If
+    the changes after the cursor are not stored, the response is a 410: export again.
+    On a deployment with regions, the response is a 400 not_configured. If the router runs without
+    authentication, the response is a 403. A client device cannot call it.
 
     Args:
         after (int | Unset):
@@ -140,16 +141,17 @@ def sync(
     after: int | Unset = UNSET,
     limit: int | Unset = 500,
 ) -> DataChangePage | ErrorResponse | None:
-    """What has happened to this app's rows since a cursor
+    """List the data changes
 
-     Oldest first, for replaying onto the deployment that took the export. A change is only returned once
-    every transaction older than it has committed, so following the cursor never steps over a row, and a
-    change carries the row as it now reads rather than the columns that changed, so applying one twice
-    is the same as applying it once.
-    Changes are only recorded for an app that has exported, and only for as long as the deployment's
-    retention window. A cursor older than what is still kept is answered 410, which means export again.
-    A router with shards cannot be the source of a move and answers 400 `not_configured`.
-    Server-side only, and refused when the router runs with ROUTER_AUTH_MODE=noauth.
+     Lists the changes to the data of the calling app after a cursor, oldest first. Apply them on the
+    deployment that imported the export. A change has the full row as it is now, so a change that you
+    apply two times gives the same result as one time. The list has a change only after all older
+    transactions end, so the cursor does not skip a change.
+    The router records the changes of an app after an export or a call of this operation, for 7 days by
+    default. Each call extends this time. The router deletes changes that are older than this time. If
+    the changes after the cursor are not stored, the response is a 410: export again.
+    On a deployment with regions, the response is a 400 not_configured. If the router runs without
+    authentication, the response is a 403. A client device cannot call it.
 
     Args:
         after (int | Unset):
@@ -176,16 +178,17 @@ async def asyncio_detailed(
     after: int | Unset = UNSET,
     limit: int | Unset = 500,
 ) -> Response[DataChangePage | ErrorResponse]:
-    """What has happened to this app's rows since a cursor
+    """List the data changes
 
-     Oldest first, for replaying onto the deployment that took the export. A change is only returned once
-    every transaction older than it has committed, so following the cursor never steps over a row, and a
-    change carries the row as it now reads rather than the columns that changed, so applying one twice
-    is the same as applying it once.
-    Changes are only recorded for an app that has exported, and only for as long as the deployment's
-    retention window. A cursor older than what is still kept is answered 410, which means export again.
-    A router with shards cannot be the source of a move and answers 400 `not_configured`.
-    Server-side only, and refused when the router runs with ROUTER_AUTH_MODE=noauth.
+     Lists the changes to the data of the calling app after a cursor, oldest first. Apply them on the
+    deployment that imported the export. A change has the full row as it is now, so a change that you
+    apply two times gives the same result as one time. The list has a change only after all older
+    transactions end, so the cursor does not skip a change.
+    The router records the changes of an app after an export or a call of this operation, for 7 days by
+    default. Each call extends this time. The router deletes changes that are older than this time. If
+    the changes after the cursor are not stored, the response is a 410: export again.
+    On a deployment with regions, the response is a 400 not_configured. If the router runs without
+    authentication, the response is a 403. A client device cannot call it.
 
     Args:
         after (int | Unset):
@@ -215,16 +218,17 @@ async def asyncio(
     after: int | Unset = UNSET,
     limit: int | Unset = 500,
 ) -> DataChangePage | ErrorResponse | None:
-    """What has happened to this app's rows since a cursor
+    """List the data changes
 
-     Oldest first, for replaying onto the deployment that took the export. A change is only returned once
-    every transaction older than it has committed, so following the cursor never steps over a row, and a
-    change carries the row as it now reads rather than the columns that changed, so applying one twice
-    is the same as applying it once.
-    Changes are only recorded for an app that has exported, and only for as long as the deployment's
-    retention window. A cursor older than what is still kept is answered 410, which means export again.
-    A router with shards cannot be the source of a move and answers 400 `not_configured`.
-    Server-side only, and refused when the router runs with ROUTER_AUTH_MODE=noauth.
+     Lists the changes to the data of the calling app after a cursor, oldest first. Apply them on the
+    deployment that imported the export. A change has the full row as it is now, so a change that you
+    apply two times gives the same result as one time. The list has a change only after all older
+    transactions end, so the cursor does not skip a change.
+    The router records the changes of an app after an export or a call of this operation, for 7 days by
+    default. Each call extends this time. The router deletes changes that are older than this time. If
+    the changes after the cursor are not stored, the response is a 410: export again.
+    On a deployment with regions, the response is a 400 not_configured. If the router runs without
+    authentication, the response is a 403. A client device cannot call it.
 
     Args:
         after (int | Unset):

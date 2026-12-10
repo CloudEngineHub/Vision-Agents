@@ -90,10 +90,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | KnowledgeUrl]:
-    """One page, and when it was last read
+    """Get a knowledge URL
+
+     Returns a web page of a knowledge base, with the time of its last read. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -119,10 +122,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | KnowledgeUrl | None:
-    """One page, and when it was last read
+    """Get a knowledge URL
+
+     Returns a web page of a knowledge base, with the time of its last read. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,10 +149,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | KnowledgeUrl]:
-    """One page, and when it was last read
+    """Get a knowledge URL
+
+     Returns a web page of a knowledge base, with the time of its last read. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -170,10 +179,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | KnowledgeUrl | None:
-    """One page, and when it was last read
+    """Get a knowledge URL
+
+     Returns a web page of a knowledge base, with the time of its last read. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

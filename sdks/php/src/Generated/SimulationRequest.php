@@ -11,30 +11,31 @@ use GetStream\VisionAgents\Json;
 final readonly class SimulationRequest
 {
     public function __construct(
-        // What has to be true at the end for the run to have passed.
+        // A statement that must be true at the end of a conversation for the conversation to pass. The judge model ch...
         public string $assertion,
-        // The agent being tested.
+        // The ID of the agent config to test.
         public string $configId,
+        // The name of the simulation.
         public string $name,
-        // What to ask, in your own words and over as many turns as it takes. This is a brief for the caller rather th...
+        // The goal of the simulated caller, in your own words. The caller model uses it as a brief and replies to wha...
         public string $scenario,
-        // How the caller hears the agent. Audio simulations only.
+        // The routing target of the transcriber that the simulated caller uses to hear the agent. Defaults to en-low-...
         public ?string $callerStt = null,
-        // The model that plays the caller. Empty takes llm-scenario-runner, the deployment's fast-tier default.
+        // The routing target of the model that plays the caller. Defaults to llm-scenario-runner.
         public ?string $callerTarget = null,
-        // How the caller speaks. Audio simulations only.
+        // The routing target of the voice model of the simulated caller. Defaults to en-low-latency. Only an audio si...
         public ?string $callerTts = null,
-        // The voice the caller speaks in. Audio simulations only.
+        // The voice of the simulated caller. Only an audio simulation uses it.
         public ?string $callerVoice = null,
-        // The model that rules on the conversations, named the way any other routing target is. Empty takes llm-judge...
+        // The routing target of the judge model, which decides if each conversation passed. Defaults to llm-judge.
         public ?string $judgeTarget = null,
-        // How many times the caller may speak. It is what stops a caller that never decides it is finished. Twelve wh...
+        // The maximum number of times that the simulated caller speaks in a conversation. Defaults to 12. The value 0...
         public ?int $maxTurns = null,
-        // Text hands the agent the words, which tests everything between hearing and answering. Audio generates speec...
+        // How the simulated caller talks to the agent. With text, the caller sends text. With audio, the caller speak...
         public ?string $mode = null,
         /** @var array<string, string>|null */
         public ?array $tags = null,
-        // How many ways of asking the same thing one run tries. The scenario as written is always the first of them,...
+        // The number of wordings of the scenario that one run tries, each in its own conversation. The first wording...
         public ?int $variations = null,
     ) {
     }

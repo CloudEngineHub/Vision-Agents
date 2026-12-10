@@ -102,9 +102,8 @@ def sync_detailed(
 ) -> Response[ErrorResponse | list[ChannelAccount] | None]:
     """List channel lines
 
-     The lines this app has connected, oldest first. Credentials are never read back.
-
-    Server-side only.
+     Lists the connected lines of the app, oldest first. The response does not include the credentials. A
+    client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,9 +128,8 @@ def sync(
 ) -> ErrorResponse | list[ChannelAccount] | None:
     """List channel lines
 
-     The lines this app has connected, oldest first. Credentials are never read back.
-
-    Server-side only.
+     Lists the connected lines of the app, oldest first. The response does not include the credentials. A
+    client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -152,9 +150,8 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | list[ChannelAccount] | None]:
     """List channel lines
 
-     The lines this app has connected, oldest first. Credentials are never read back.
-
-    Server-side only.
+     Lists the connected lines of the app, oldest first. The response does not include the credentials. A
+    client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,9 +174,8 @@ async def asyncio(
 ) -> ErrorResponse | list[ChannelAccount] | None:
     """List channel lines
 
-     The lines this app has connected, oldest first. Credentials are never read back.
-
-    Server-side only.
+     Lists the connected lines of the app, oldest first. The response does not include the credentials. A
+    client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -19,21 +19,21 @@ class Speech:
     Attributes:
         created_at (datetime.datetime):
         id (str):
-        status (RecordingStatus): Where a job has got to. A failed job carries the reason in `error`, and a completed
-            one carries its result.
+        status (RecordingStatus): The status of a job. With queued, the job waits or runs. With completed, the job has
+            its result. With failed, error has the reason.
         updated_at (datetime.datetime):
-        audio (str | Unset): The audio itself, base64, when it was not stored behind a URL.
+        audio (str | Unset): The audio, base64 encoded.
         audio_duration_ms (int | Unset):
-        characters (int | Unset): How much text was spoken, which is what it was billed on.
+        characters (int | Unset): The number of characters that the provider converted to speech.
         completed_at (datetime.datetime | Unset):
         error (str | Unset):
-        format_ (str | Unset): What the audio is encoded as, which is what was asked for. Example: mp3_44100_128.
+        format_ (str | Unset): The format of the audio: codec, sample rate and, for a compressed codec, the bitrate.
+            Example: mp3_44100_128.
         model (str | Unset):
         provider (str | Unset):
-        url (str | Unset): Where the finished audio is, on a deployment that stores it. Empty means the audio came back
-            inline instead.
-        voice (str | Unset): The voice it was spoken in, as the provider knows it, which is the provider's default when
-            none was asked for. Absent when the provider cannot say.
+        url (str | Unset): Deprecated: use audio.
+        voice (str | Unset): The voice of the audio, as the voice ID at the provider. If the request sets no voice, it
+            is the default voice of the provider. It is absent if the provider does not report the voice.
         error_code (str | Unset): The code of the error. A caller can use it to select an action. It is a code of the
             error envelope, for example invalid_request, model_failed or insufficient_credits. invalid_request means that
             the request has an error. The caller can correct the request. The field is absent when error is absent. An older

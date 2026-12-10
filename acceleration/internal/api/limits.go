@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
@@ -30,16 +32,23 @@ const (
 )
 
 var (
-	errNoLimits           = notConfigured("spend_limits", "spend limits are not available: no database configured")
-	errNoSuchLimit        = notFound("there is no such limit in the organization")
-	errManageOrganization = invalidRequest("a management call on limits names its organization in organization_id")
-	// errNoSuchApp answers another organization's app as it answers an app that does not
-	// exist, so the answer says nothing of whose it is.
-	errNoSuchApp = notFound("app_id names no app of the organization")
+	errNoLimits           = notConfigured("spend_limits", "this deployment cannot use spend limits")
+	errManageOrganization = invalidRequest("organization_id must not be empty")
 	// errLimitsManaged is the one answer to every limits operation of an app with sharedID, so it
 	// says nothing of any limit or organization.
-	errLimitsManaged = forbidden("the spend limits of this app are managed by support")
+	errLimitsManaged = forbidden("only Stream support can manage the spend limits of this app")
 )
+
+// limitNotFound is the error for a limit that does not exist or is of another organization.
+func limitNotFound(id int64) APIError {
+	return notFound(fmt.Sprintf("the spend limit with ID %q does not exist", strconv.FormatInt(id, 10)))
+}
+
+// appNotFound returns the same error for an app of another organization and for an app that
+// does not exist. The error does not show the owner of the app.
+func appNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the app with ID %q does not exist", quote.Value(id)))
+}
 
 // What a limit's ids may hold. A key is never an origin (hook:chat), which holds a ':'. A user
 // id is held to Stream Chat's rule for user ids: 1 to 255 bytes of ASCII letters, digits, @, _,
@@ -82,9 +91,12 @@ func namedConstants(registry huma.Registry, enum string, ref *huma.Schema) *huma
 
 func (LimitSubject) Schema(registry huma.Registry) *huma.Schema {
 	return namedConstants(registry, "LimitSubject", namedEnum(registry, "LimitSubject",
-		"Whose spend a limit counts: the organization, one app, a key, an end user of an app, a "+
-			"usage category across the organization or within one app, or a team across the "+
-			"organization or within one app. A team is the user's team, as its token names it.",
+		"The subject of a limit: the spend that the limit counts. With organization, it is the spend of the "+
+			"organization. With app, it is the spend of one app. With api_key, it is the spend of a key. With user, "+
+			"it is the spend of an end user of an app. With category, it is the spend of a usage category in the "+
+			"organization. With app_category, it is the spend of a usage category in one app. With team, it is the "+
+			"spend of a team in the organization. With app_team, it is the spend of a team in one app. The token "+
+			"of a user contains the team.",
 		string(LimitSubjectOrganization), string(LimitSubjectApp), string(LimitSubjectAPIKey), string(LimitSubjectUser),
 		string(LimitSubjectCategory), string(LimitSubjectAppCategory), string(LimitSubjectTeam), string(LimitSubjectAppTeam)))
 }
@@ -94,11 +106,12 @@ type LimitLevel string
 
 func (LimitLevel) Schema(registry huma.Registry) *huma.Schema {
 	return namedConstants(registry, "LimitLevel", namedEnum(registry, "LimitLevel",
-		"Whose ids a limit names. A key's or a user's limit at organization or app level is a "+
-			"default for every key or user there, each counted on its own; at api_key or user level "+
-			"it names one. The most specific level wins. Every other subject has one level: the "+
-			"organization, a category and a team are organization level; an app, and a category "+
-			"or team within one, app level.",
+		"The level of the IDs of a limit. With organization, a limit on api_key or user is a default for each "+
+			"key or user of the organization. With app, a limit on api_key or user is a default for each key or "+
+			"user of the app. For a default, the router counts the spend of each key or user separately. With "+
+			"api_key, the limit is for one key. With user, the limit is for one user. The most specific level "+
+			"applies. The subjects organization, category and team have only the level organization. The "+
+			"subjects app, app_category and app_team have only the level app.",
 		string(store.LevelOrganization), string(store.LevelApp), string(store.LevelAPIKey), string(store.LevelUser)))
 }
 
@@ -107,8 +120,8 @@ type LimitInterval string
 
 func (LimitInterval) Schema(registry huma.Registry) *huma.Schema {
 	return namedConstants(registry, "LimitInterval", namedEnum(registry, "LimitInterval",
-		"The window a limit counts spend over, in UTC: the day, the week from Monday, 14 days "+
-			"counted from Monday 2024-01-01, or the calendar month.",
+		"The window of a limit, in UTC. With daily, it is the day. With weekly, it is the week from Monday. "+
+			"With biweekly, it is 14 days, counted from Monday 2024-01-01. With monthly, it is the calendar month.",
 		string(usage.Daily), string(usage.Weekly), string(usage.Biweekly), string(usage.Monthly)))
 }
 
@@ -117,45 +130,44 @@ type Limit struct {
 	Id                   int64         `json:"id"`
 	Subject              LimitSubject  `json:"subject"`
 	Level                LimitLevel    `json:"level"`
-	AppId                string        `json:"app_id,omitempty" doc:"The app, for a limit at app, api_key or user level, or on an app's category or team."`
-	ApiKey               string        `json:"api_key,omitempty" doc:"The key, for a limit at api_key level."`
-	UserId               string        `json:"user_id,omitempty" doc:"The end user, for a limit at user level."`
-	Team                 string        `json:"team,omitempty" doc:"The team, for a team's limit."`
-	Category             string        `json:"category,omitempty" doc:"The usage category, for a category's limit."`
+	AppId                string        `json:"app_id,omitempty" doc:"The ID of the app, for a limit at the level app, api_key or user, and for a limit on app_category or app_team."`
+	ApiKey               string        `json:"api_key,omitempty" doc:"The key, for a limit at the level api_key."`
+	UserId               string        `json:"user_id,omitempty" doc:"The ID of the end user, for a limit at the level user."`
+	Team                 string        `json:"team,omitempty" doc:"The team, for a limit on team or app_team."`
+	Category             string        `json:"category,omitempty" doc:"The usage category, for a limit on category or app_category."`
 	Interval             LimitInterval `json:"interval"`
-	LimitMicros          int64         `json:"limit_micros" doc:"What the subject may spend in each window, in millionths of a dollar."`
-	EffectiveLimitMicros int64         `json:"effective_limit_micros" doc:"The lowest of limit_micros and the limits, in the same interval, of every subject that contains this one: what the subject can spend before something refuses it."`
+	LimitMicros          int64         `json:"limit_micros" doc:"The maximum spend of the subject in each window, in millionths of a dollar."`
+	EffectiveLimitMicros int64         `json:"effective_limit_micros" doc:"The lowest of limit_micros and the limits in the same interval of all subjects that contain this subject."`
 	Note                 string        `json:"note,omitempty"`
-	UpdatedBy            string        `json:"updated_by" doc:"Who last wrote it, as the audit log names them."`
+	UpdatedBy            string        `json:"updated_by" doc:"The actor of the last change, as in the audit log."`
 	CreatedAt            time.Time     `json:"created_at"`
 	UpdatedAt            time.Time     `json:"updated_at"`
 }
 
 func (*Limit) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A spend limit: what one subject may spend in each window of its interval. " +
-		"Billable work for a subject with no room left under any of its limits is refused, 402 " +
-		"spend_limit_reached, or 429 user_limit_reached with Retry-After for an end user's. A " +
-		"subject is also held to every subject that contains it, so an app's work is refused " +
-		"once its organization's limit is spent."
+	schema.Description = "A spend limit: the maximum spend of one subject in each window of its interval. " +
+		"The limits of all subjects that contain a subject also apply to it. If a subject has no room under a " +
+		"limit and no live grant, the router refuses its billable work with a 402 spend_limit_reached. For an " +
+		"end user, it is a 429 user_limit_reached with Retry-After."
 	return schema
 }
 
 // LimitTarget names the subject a write is about.
 type LimitTarget struct {
 	Subject  LimitSubject `json:"subject"`
-	AppId    string       `json:"app_id,omitempty" maxLength:"255" doc:"The app. Required at app, api_key and user level, and for an app's category or team."`
-	ApiKey   string       `json:"api_key,omitempty" maxLength:"128" doc:"The key: 1 to 128 characters of A-Z, a-z, 0-9, _ and -."`
-	UserId   string       `json:"user_id,omitempty" maxLength:"255" doc:"The end user, as the app's tokens name them, with Stream Chat's rule for user ids: 1 to 255 characters of A-Z, a-z, 0-9, @, _, ., - and space."`
-	Team     string       `json:"team,omitempty" maxLength:"59" doc:"The team, for subject team or app_team: 1 to 59 characters of A-Z, a-z, 0-9, _ . and -."`
-	Category string       `json:"category,omitempty" maxLength:"64" doc:"The usage category, for subject category or app_category: 1 to 64 characters of A-Z, a-z, 0-9, _ . : and -. A team is subject team, never a category starting team:."`
+	AppId    string       `json:"app_id,omitempty" maxLength:"255" doc:"The ID of the app. It is required at the level app, api_key or user, and for subject app_category or app_team."`
+	ApiKey   string       `json:"api_key,omitempty" maxLength:"128" doc:"The key. It must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -."`
+	UserId   string       `json:"user_id,omitempty" maxLength:"255" doc:"The ID of the end user, from the tokens of the app. It must have 1 to 255 characters of A-Z, a-z, 0-9, @, _, ., - and space, as a Stream Chat user ID."`
+	Team     string       `json:"team,omitempty" maxLength:"59" doc:"The team, for subject team or app_team. It must have 1 to 59 characters of A-Z, a-z, 0-9, \"_\", \".\" and \"-\"."`
+	Category string       `json:"category,omitempty" maxLength:"64" doc:"The usage category, for subject category or app_category. It must have 1 to 64 characters of A-Z, a-z, 0-9, \"_\", \".\", \":\" and \"-\". It must not start with \"team:\". For a team, use subject team or app_team."`
 }
 
 // LimitInput is a limit to create.
 type LimitInput struct {
 	LimitTarget
-	Level       LimitLevel    `json:"level,omitempty" doc:"Left out, the level of the most specific id given: api_key or user when it is named, else app when app_id is, else organization."`
+	Level       LimitLevel    `json:"level,omitempty" doc:"The level of the limit. By default, it is the level of the most specific ID that you set: api_key or user, then app for app_id, then organization."`
 	Interval    LimitInterval `json:"interval"`
-	LimitMicros int64         `json:"limit_micros" minimum:"0" maximum:"1000000000000000" doc:"What the subject may spend in each window, in millionths of a dollar. 0 refuses every billable request."`
+	LimitMicros int64         `json:"limit_micros" minimum:"0" maximum:"1000000000000000" doc:"The maximum spend of the subject in each window, in millionths of a dollar. With 0, the router refuses all billable requests of the subject."`
 	Note        string        `json:"note,omitempty" maxLength:"500"`
 }
 
@@ -168,17 +180,17 @@ func closed(schema *huma.Schema, description string) *huma.Schema {
 }
 
 func (*LimitInput) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	return closed(schema, "A spend limit to create. Every limit is the customer's; an unknown field is refused.")
+	return closed(schema, "A spend limit to create. The request must not have unknown fields.")
 }
 
 // ManageLimitInput is a limit staff create for an organization.
 type ManageLimitInput struct {
 	LimitInput
-	OrganizationId string `json:"organization_id" minLength:"1" maxLength:"255" doc:"The organization the limit is for."`
+	OrganizationId string `json:"organization_id" minLength:"1" maxLength:"255" doc:"The ID of the organization of the limit."`
 }
 
 func (*ManageLimitInput) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	return closed(schema, "A spend limit staff create for an organization, for support. It is the customer's like any other.")
+	return closed(schema, "A spend limit that Stream staff create for an organization. The organization changes it with the same operations as for its own limits.")
 }
 
 // LimitChange is what an update changes: the amount and the note. What a limit is on never
@@ -189,7 +201,7 @@ type LimitChange struct {
 }
 
 func (*LimitChange) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	return closed(schema, "What changes about a spend limit: its amount and its note. A field left out keeps what is stored.")
+	return closed(schema, "The changes to a spend limit: the amount and the note. If you do not set a field, its stored value does not change.")
 }
 
 // LimitPage is one page of limits, by id.
@@ -217,18 +229,18 @@ type LimitWindow struct {
 	Interval       LimitInterval `json:"interval"`
 	WindowStart    time.Time     `json:"window_start"`
 	WindowEnd      time.Time     `json:"window_end"`
-	SpentMicros    int64         `json:"spent_micros" doc:"What the subject spent in the window, as the usage records count it."`
-	Limit          *LimitInForce `json:"limit,omitempty" doc:"The limit in force, absent when the subject has none in this interval."`
-	BaselineMicros int64         `json:"baseline_micros" doc:"What the subject had spent in the window when it was last reset; its limit counts spend past this."`
-	RoomMicros     *int64        `json:"room_micros,omitempty" doc:"What the subject may still spend under its own limit in the window: the limit less what it spent since its baseline. Absent with no limit."`
-	OnGrant        bool          `json:"on_grant" doc:"The limit is spent and the subject's work is admitted on one of its grants."`
+	SpentMicros    int64         `json:"spent_micros" doc:"The spend of the subject in the window, from the usage records."`
+	Limit          *LimitInForce `json:"limit,omitempty" doc:"The limit that applies. It is absent if the subject has no limit in this interval."`
+	BaselineMicros int64         `json:"baseline_micros" doc:"The spend of the subject in the window at the last reset. The limit counts only the spend above this value."`
+	RoomMicros     *int64        `json:"room_micros,omitempty" doc:"The remaining amount that the subject can spend under its own limit in the window: the limit, less the spend above the baseline. It is absent if there is no limit."`
+	OnGrant        bool          `json:"on_grant" doc:"If true, the limit is spent and the router admits the work of the subject on one of its grants."`
 }
 
 // SpendHardLimitWindow is the operator's limit on the organization in one window.
 type SpendHardLimitWindow struct {
 	LimitMicros int64     `json:"limit_micros"`
-	SpentMicros int64     `json:"spent_micros" doc:"What the organization spent in the window, as the usage records count it."`
-	RoomMicros  int64     `json:"room_micros" doc:"What it may still spend in the window: the limit less what it spent and what work in flight holds."`
+	SpentMicros int64     `json:"spent_micros" doc:"The spend of the organization in the window, from the usage records."`
+	RoomMicros  int64     `json:"room_micros" doc:"The remaining amount that the organization can spend in the window: the limit, less the spend and the amount reserved for work in progress."`
 	WindowEnd   time.Time `json:"window_end"`
 }
 
@@ -239,9 +251,9 @@ type SpendHardLimitUsage struct {
 }
 
 func (*SpendHardLimitUsage) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The most this organization may spend in the UTC day and in the calendar " +
-		"month, whatever its credit and its own limits. Set by the operator, never by the " +
-		"customer. A missing interval has no limit."
+	schema.Description = "The maximum spend of the organization in the UTC day and in the calendar month. " +
+		"It applies in addition to the credit and the limits of the organization. Only Stream sets it. " +
+		"An absent interval has no limit."
 	return schema
 }
 
@@ -253,20 +265,20 @@ type SubjectUsage struct {
 	UserId         string               `json:"user_id,omitempty"`
 	Team           string               `json:"team,omitempty"`
 	Category       string               `json:"category,omitempty"`
-	Windows        []LimitWindow        `json:"windows" doc:"The current window of every interval, daily first."`
-	Grants         []LimitGrant         `json:"grants" doc:"The subject's live grants, which its work is admitted on once one of its limits is spent."`
+	Windows        []LimitWindow        `json:"windows" doc:"The current window of each interval, daily first."`
+	Grants         []LimitGrant         `json:"grants" doc:"The live grants of the subject. When one of its limits is spent, the router admits its work on a grant."`
 	SpendHardLimit *SpendHardLimitUsage `json:"spend_hard_limit,omitempty"`
 }
 
 // LimitResetInput resets a subject's spend for its limits.
 type LimitResetInput struct {
 	LimitTarget
-	Intervals []LimitInterval `json:"intervals,omitempty" maxItems:"4" doc:"The windows to reset. Left out, every one."`
+	Intervals []LimitInterval `json:"intervals,omitempty" maxItems:"4" doc:"The intervals of the windows to reset. By default, the router resets all intervals."`
 	Reason    string          `json:"reason" minLength:"1" maxLength:"500"`
 }
 
 func (*LimitResetInput) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	return closed(schema, "A reset of one subject's spend for its limits, in the current windows of the intervals named.")
+	return closed(schema, "A reset of the spend of one subject for its limits, in the current windows of the intervals.")
 }
 
 // ManageLimitResetInput is a reset staff make for an organization.
@@ -276,21 +288,21 @@ type ManageLimitResetInput struct {
 }
 
 func (*ManageLimitResetInput) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	return closed(schema, "A reset staff make of one subject's spend for its limits, for support.")
+	return closed(schema, "A reset that Stream staff make of the spend of one subject for its limits.")
 }
 
 // ListLimitsParams pick the limits a list answers.
 type ListLimitsParams struct {
-	Subject  LimitSubject  `query:"subject" doc:"Only limits on this subject. team lists the teams' limits, category every other category's."`
+	Subject  LimitSubject  `query:"subject" doc:"Only the limits on this subject. With team, the list has the limits of teams. With category, it has the limits of the other categories."`
 	Level    LimitLevel    `query:"level"`
 	AppId    string        `query:"app_id"`
-	ApiKeyId string        `query:"api_key_id" doc:"Only limits on this key. Named api_key_id because api_key in the query is the caller's credential, which Stream's proxy requires on every call."`
+	ApiKeyId string        `query:"api_key_id" doc:"Only the limits on this key. The name is api_key_id because api_key in the query is the credential of the caller."`
 	UserId   string        `query:"user_id"`
 	Team     string        `query:"team"`
 	Category string        `query:"category"`
 	Interval LimitInterval `query:"interval"`
-	Limit    int           `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 50."`
-	Cursor   string        `query:"cursor" doc:"The next_cursor of the previous page, sent with the same filters."`
+	Limit    int           `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of limits on a page. Defaults to 50."`
+	Cursor   string        `query:"cursor" doc:"The next_cursor of the previous page. Set the same filters as for the previous page."`
 }
 
 type manageListLimitsRequest struct {
@@ -305,9 +317,9 @@ const maxUsageSubjects = 100
 // several subjects, a list of one going with every subject.
 type LimitUsageParams struct {
 	Subject  LimitSubject `query:"subject" required:"true"`
-	AppId    []string     `query:"app_id,explode" maxItems:"100" doc:"The app of each subject, for every subject but organization, category and team. One goes with every subject."`
-	ApiKeyId []string     `query:"api_key_id,explode" maxItems:"100" doc:"The key of each subject, for subject api_key. Named api_key_id because api_key in the query is the caller's credential, which Stream's proxy requires on every call."`
-	UserId   []string     `query:"user_id,explode" maxItems:"100" doc:"The end user of each subject, for subject user."`
+	AppId    []string     `query:"app_id,explode" maxItems:"100" doc:"The ID of the app of each subject, for all subjects except organization, category and team. With one value, it applies to all subjects."`
+	ApiKeyId []string     `query:"api_key_id,explode" maxItems:"100" doc:"The key of each subject, for subject api_key. The name is api_key_id because api_key in the query is the credential of the caller."`
+	UserId   []string     `query:"user_id,explode" maxItems:"100" doc:"The ID of the end user of each subject, for subject user."`
 	Team     []string     `query:"team,explode" maxItems:"100" doc:"The team of each subject, for subject team or app_team."`
 	Category []string     `query:"category,explode" maxItems:"100" doc:"The usage category of each subject, for subject category or app_category."`
 }
@@ -321,11 +333,11 @@ func (p *LimitUsageParams) targets() ([]LimitTarget, error) {
 		count = max(count, len(list))
 	}
 	if count > maxUsageSubjects {
-		return nil, invalidRequest(fmt.Sprintf("a usage read names at most %d subjects, this one %d", maxUsageSubjects, count))
+		return nil, invalidRequest(fmt.Sprintf("the request must have %d subjects or fewer", maxUsageSubjects))
 	}
 	for _, name := range slices.Sorted(maps.Keys(lists)) {
 		if list := lists[name]; len(list) > 1 && len(list) != count {
-			return nil, invalidRequest(fmt.Sprintf("%s names %d subjects and another list %d: send each list once per subject, or one value for all of them", name, len(list), count))
+			return nil, invalidRequest(fmt.Sprintf("%s has %d values and another list has %d: set one value for all subjects, or one value for each subject", name, len(list), count))
 		}
 	}
 	at := func(list []string, i int) string {
@@ -378,11 +390,10 @@ type subjectUsagesResponse struct {
 
 func (s *Server) registerLimits(app, manage *apirouting.Router) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
-	serverSide := "\n\nServer-side only: one server-side credential of any app changes every limit of its " +
-		"organization, and a request that is not server-side, reads included, answers 403 " +
-		"server_side_only."
-	staff := "\n\nStream staff only, for support: requires a management JWT with scope `manage`, and is audited with source " +
-		"manage. A limit staff write is the customer's like any other, and the customer can change it."
+	serverSide := " A server-side credential of any app of the organization can read and change all limits of " +
+		"the organization. A client device cannot call it."
+	staff := " Only Stream staff can call it, with a management JWT that has the scope `manage`. The audit log records " +
+		"a change with the source manage. The organization can change a limit that Stream staff write."
 	op := func(id, summary, description string, extra ...int) huma.Operation {
 		return huma.Operation{
 			OperationID: id, Summary: summary, Description: description + serverSide,
@@ -392,13 +403,13 @@ func (s *Server) registerLimits(app, manage *apirouting.Router) {
 	manageOp := func(operation huma.Operation) huma.Operation {
 		operation.OperationID = "manage" + strings.ToUpper(operation.OperationID[:1]) + operation.OperationID[1:]
 		operation.Description = strings.ReplaceAll(strings.TrimSuffix(operation.Description, serverSide),
-			"the caller's organization", "the organization named, or any organization's by id") + staff
+			"the organization of the caller", "an organization") + staff
 		operation.Tags, operation.Security = []string{staffTag}, manageSecurity
 		return operation
 	}
 
-	list := op("listLimits", "List the organization's spend limits",
-		"Every limit of the caller's organization, by id, with what each can spend once its parents are counted.")
+	list := op("listLimits", "List the spend limits",
+		"Lists the spend limits of the organization of the caller by ID, each with its effective limit.")
 	app.Get("/spend/limits", apirouting.LegacyHumaController(list, func(ctx context.Context, request *ListLimitsParams) (*limitPageResponse, error) {
 		organization, _, err := s.limitsCaller(ctx)
 		if err != nil {
@@ -414,12 +425,14 @@ func (s *Server) registerLimits(app, manage *apirouting.Router) {
 	}))
 
 	create := op("createLimit", "Create a spend limit",
-		"A limit on one subject, at one level, over one interval; a subject has one per level and interval, "+
-			"so a second answers 409 limit_exists naming the first. A limit above the limit, in the same "+
-			"interval, of a subject that contains it (the organization contains its apps and categories; an "+
-			"app its keys, users and categories; an organization's category the same category in each app) "+
-			"answers 400 limit_above_parent naming that parent. Lowering a parent below a child is allowed, "+
-			"and the child's effective_limit_micros shows it. A category starting team: answers 400 use_team.",
+		"Creates a spend limit on one subject, at one level, for one interval. A subject can have one limit "+
+			"for each level and interval. If the limit exists, the response is a 409 limit_exists with the ID of "+
+			"that limit. If limit_micros is higher than the limit in the same interval of a subject that contains "+
+			"this subject, the response is a 400 limit_above_parent with that limit. The organization contains "+
+			"its apps and categories. An app contains its keys, users and categories. A category of the "+
+			"organization contains the same category in each app. A parent limit can be lower than a child limit, "+
+			"and the effective_limit_micros of the child shows it. If category starts with team:, the response "+
+			"is a 400 use_team.",
 		http.StatusConflict)
 	create.DefaultStatus = http.StatusCreated
 	create.Responses = map[string]*huma.Response{"201": {Description: "The limit was created"}}
@@ -443,7 +456,7 @@ func (s *Server) registerLimits(app, manage *apirouting.Router) {
 		return s.createLimit(ctx, organization, true, request.Body.LimitInput, s.manageAudit(ctx, organization))
 	}))
 
-	get := op("getLimit", "Read a spend limit", "One limit of the caller's organization.")
+	get := op("getLimit", "Get a spend limit", "Gets a spend limit of the organization of the caller.")
 	app.Get("/spend/limits/{limit_id}", apirouting.LegacyHumaController(get, func(ctx context.Context, request *limitIDRequest) (*limitResponse, error) {
 		organization, _, err := s.limitsCaller(ctx)
 		if err != nil {
@@ -458,9 +471,10 @@ func (s *Server) registerLimits(app, manage *apirouting.Router) {
 		return s.getLimit(ctx, "", request.LimitId)
 	}))
 
-	update := op("updateLimit", "Change a spend limit's amount or note",
-		"Only the amount and the note change. A higher amount is held to the parents' as a new limit is "+
-			"(400 limit_above_parent). The router that wrote it holds to it at once, every other within 5 s.")
+	update := op("updateLimit", "Update a spend limit",
+		"Changes the amount or the note of a spend limit. The new amount must not be higher than the limits "+
+			"of the parents, as for a new limit (400 limit_above_parent). The change applies at once on this "+
+			"router and within 10 seconds by default on the other routers.")
 	app.Patch("/spend/limits/{limit_id}", apirouting.LegacyHumaController(update, func(ctx context.Context, request *updateLimitRequest) (*limitResponse, error) {
 		organization, audit, err := s.limitsCaller(ctx)
 		if err != nil {
@@ -476,7 +490,7 @@ func (s *Server) registerLimits(app, manage *apirouting.Router) {
 	}))
 
 	remove := op("deleteLimit", "Delete a spend limit",
-		"The subject is no longer held to it; a default at a level above takes over where there is one.")
+		"Deletes a spend limit. If a default limit exists at a higher level, it then applies to the subject.")
 	remove.DefaultStatus = http.StatusNoContent
 	remove.Responses = map[string]*huma.Response{"204": {Description: "The limit was deleted"}}
 	app.Delete("/spend/limits/{limit_id}", apirouting.LegacyHumaController(remove, func(ctx context.Context, request *limitIDRequest) (*struct{}, error) {
@@ -495,15 +509,14 @@ func (s *Server) registerLimits(app, manage *apirouting.Router) {
 		return nil, s.deleteLimit(ctx, "", request.LimitId, NewLimitAudit(managedBy(ctx), RequestIDFrom(ctx), ""))
 	}))
 
-	read := op("getLimitUsage", "Read what subjects spent against their limits",
-		"Each subject's current window in every interval: what it spent, the limit in force with its "+
-			"effective amount, its baseline since a reset and its room, and for the organization the "+
-			"operator's spend hard limit, which is what admission refuses first, the same on every subject. "+
-			"Up to 100 subjects of one kind, answered in the order asked: repeat the subject's own id "+
-			"(app_id for an app, api_key_id for a key, user_id, team or category), and send app_id once for subjects within "+
-			"one app or once per subject, so every list has one value or one per subject. One subject "+
-			"answers a list of one. Spend is read from the usage records, so it is what admission counts "+
-			"within a few seconds.")
+	read := op("getLimitUsage", "Get the spend of subjects against their limits",
+		"Gets the current window of each interval for each subject: the spend, the limit that applies with its "+
+			"effective amount, the baseline after a reset and the remaining amount. It also gives the spend hard "+
+			"limit of the organization, the same for each subject. The request can have 100 subjects or fewer of "+
+			"one subject type, and the response has them in the same order. Set the ID of each subject: app_id for "+
+			"an app, api_key_id for a key, user_id, team or category. Set app_id once for subjects in one app, or "+
+			"once for each subject. Each list must have one value or one value for each subject. The spend comes "+
+			"from the usage records. It can differ for some seconds from the spend that the router uses to admit work.")
 	app.Get("/spend/limits/usage", apirouting.LegacyHumaController(read, func(ctx context.Context, request *LimitUsageParams) (*subjectUsagesResponse, error) {
 		organization, _, err := s.limitsCaller(ctx)
 		if err != nil {
@@ -518,12 +531,12 @@ func (s *Server) registerLimits(app, manage *apirouting.Router) {
 		return s.limitUsage(ctx, request.OrganizationId, true, &request.LimitUsageParams)
 	}))
 
-	reset := op("resetLimitUsage", "Reset a subject's spend for its limits",
-		"From now until each window ends, the limits of the subject count only the spend after the reset. "+
-			"The reset does not change the usage records, the credit or the spend hard limit of the operator. "+
-			"Usage and invoices still show all the spend. Work that occurs just before the reset can get "+
-			"to the usage records after it. That work counts after the reset, so the router can refuse some "+
-			"seconds of spend in progress. If the subject has no limit, the router answers 409 no_limit.",
+	reset := op("resetLimitUsage", "Reset the spend of a subject for its limits",
+		"Resets the spend of a subject for its limits. Until each window ends, the limits of the subject count "+
+			"only the spend after the reset. The reset does not change the usage records, the credit or the spend "+
+			"hard limit. Usage and invoices show all spend. Work just before the reset can get to the usage records "+
+			"after the reset, and then counts after the reset. If the subject has no limit, the response is a 409 "+
+			"no_limit.",
 		http.StatusConflict)
 	app.Post("/spend/limits/usage/reset", apirouting.LegacyHumaController(reset, func(ctx context.Context, request *resetLimitUsageRequest) (*subjectUsageResponse, error) {
 		organization, audit, err := s.limitsCaller(ctx)
@@ -581,8 +594,8 @@ func (s *Server) sharedID(ctx context.Context, app string) (bool, error) {
 // rather than an app that is its own.
 func (s *Server) billedOrganization(ctx context.Context) bool { return OrganizationFrom(ctx) != "" }
 
-// checkLimitApps answers errNoSuchApp for a subject in an app the organization does not hold,
-// so no caller reads another organization's spend or writes a limit, a reset or a grant on its
+// checkLimitApps returns appNotFound for a subject in an app that does not belong to the
+// organization, so no caller reads another organization's spend or writes a limit, a reset or a grant on its
 // apps. The caller's own app is its organization's whatever is recorded. An app in no organization
 // (billed false) holds only itself: an organization whose id is the same as the app's is another
 // customer's. The apps a read names, up to maxUsageSubjects, are looked up together.
@@ -599,7 +612,7 @@ func (s *Server) checkLimitApps(ctx context.Context, organization string, billed
 		return nil
 	}
 	if !billed {
-		return errNoSuchApp
+		return appNotFound(named[0])
 	}
 	owners, err := s.store.Apps.OrganizationsOf(ctx, named)
 	if err != nil {
@@ -607,7 +620,7 @@ func (s *Server) checkLimitApps(ctx context.Context, organization string, billed
 	}
 	for _, app := range named {
 		if owner, ok := owners[app]; !ok || owner != organization {
-			return errNoSuchApp
+			return appNotFound(app)
 		}
 	}
 	return nil
@@ -640,17 +653,17 @@ func actorName(audit store.LimitAudit) string {
 func target(sent LimitTarget, level LimitLevel, organization, keyField, categoryField string) (usage.SubjectRef, store.LimitLevel, error) {
 	ref := usage.SubjectRef{OrganizationID: organization, AppID: strings.TrimSpace(sent.AppId), APIKey: sent.ApiKey, UserID: sent.UserId}
 	if _, team := usage.TeamOf(sent.Category); team {
-		message := fmt.Sprintf("category %q names a team: send subject team or app_team with team", sent.Category)
+		message := fmt.Sprintf("the category %q is a team: set subject to team or app_team, and set team", quote.Value(sent.Category))
 		return ref, "", APIError{Type: ErrorTypeInvalidRequest, Code: codeUseTeam, Message: message}.
 			WithExceptionFields(map[string]string{categoryField: message})
 	}
 	switch sent.Subject {
 	case LimitSubjectTeam, LimitSubjectAppTeam:
 		if sent.Category != "" {
-			return ref, "", invalidRequest("a team's limit names its team in team, not category")
+			return ref, "", invalidRequest("a limit on a team must not have category: use team")
 		}
 		if err := usage.CheckCategories([]string{usage.TeamPrefix + sent.Team}); err != nil || sent.Team == "" {
-			return ref, "", invalidRequest(fmt.Sprintf("team %q is not 1 to %d characters of A-Z, a-z, 0-9, _ . and -", sent.Team, usage.MaxTeamLength))
+			return ref, "", invalidRequest(fmt.Sprintf("team %q must have 1 to %d characters of A-Z, a-z, 0-9, _, . and -", quote.Value(sent.Team), usage.MaxTeamLength))
 		}
 		ref.Category = usage.TeamPrefix + sent.Team
 		ref.Subject = usage.SubjectCategory
@@ -659,26 +672,26 @@ func target(sent LimitTarget, level LimitLevel, organization, keyField, category
 		}
 	case LimitSubjectCategory, LimitSubjectAppCategory:
 		if sent.Team != "" {
-			return ref, "", invalidRequest("team is for subject team or app_team")
+			return ref, "", invalidRequest("a limit on a category must not have team")
 		}
 		if err := usage.CheckCategories([]string{sent.Category}); err != nil || sent.Category == "" {
-			return ref, "", invalidRequest(fmt.Sprintf("category %q is not 1 to 64 characters of A-Z, a-z, 0-9, _ . : and -", sent.Category))
+			return ref, "", invalidRequest(fmt.Sprintf(`category %q must have 1 to 64 characters of A-Z, a-z, 0-9, "_", ".", ":" and "-"`, quote.Value(sent.Category)))
 		}
 		ref.Category, ref.Subject = sent.Category, usage.Subject(sent.Subject)
 	case LimitSubjectOrganization, LimitSubjectApp, LimitSubjectAPIKey, LimitSubjectUser:
 		if sent.Team != "" || sent.Category != "" {
-			return ref, "", invalidRequest("team and category are only for a team's or a category's limit")
+			return ref, "", invalidRequest(fmt.Sprintf("a limit on %q must not have team or category", string(sent.Subject)))
 		}
 		ref.Subject = usage.Subject(sent.Subject)
 	default:
-		return ref, "", invalidRequest(fmt.Sprintf("subject %q is not one a limit is on", sent.Subject))
+		return ref, "", invalidRequest(fmt.Sprintf("the subject %q does not exist", quote.Value(string(sent.Subject))))
 	}
 	chosen := store.LimitLevel(level)
 	if chosen == "" {
 		chosen = impliedLevel(ref)
 	}
 	if !slices.Contains(store.LimitLevels(ref.Subject), chosen) {
-		return ref, "", invalidRequest(fmt.Sprintf("a limit on %s is not at level %s", sent.Subject, chosen))
+		return ref, "", invalidRequest(fmt.Sprintf("a limit on %q cannot have the level %q", string(sent.Subject), quote.Value(string(chosen))))
 	}
 	// The ids are the level's: a default names no key or user, and the organization's level no app.
 	wants := map[string]bool{
@@ -693,19 +706,19 @@ func target(sent LimitTarget, level LimitLevel, organization, keyField, category
 		}
 		switch {
 		case wants[name] && value == "":
-			return ref, "", invalidRequest(fmt.Sprintf("a limit on %s at level %s names %s", sent.Subject, chosen, field))
+			return ref, "", invalidRequest(fmt.Sprintf("a limit on %q at the level %q must have %s", string(sent.Subject), string(chosen), field))
 		case !wants[name] && value != "":
-			return ref, "", invalidRequest(fmt.Sprintf("a limit on %s at level %s names no %s", sent.Subject, chosen, field))
+			return ref, "", invalidRequest(fmt.Sprintf("a limit on %q at the level %q must not have %s", string(sent.Subject), string(chosen), field))
 		}
 	}
 	if ref.AppID != "" && usage.IDProblem(ref.AppID) != "" {
-		return ref, "", invalidRequest("app_id holds a character an id may not, or is over 255 bytes")
+		return ref, "", invalidRequest("app_id has a character that an ID cannot have, or has more than 255 bytes")
 	}
 	if ref.APIKey != "" && !limitKeyID.MatchString(ref.APIKey) {
-		return ref, "", invalidRequest(keyField + " is 1 to 128 characters of A-Z, a-z, 0-9, _ and -, and an origin such as hook:chat is no key")
+		return ref, "", invalidRequest(keyField + " must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -")
 	}
 	if ref.UserID != "" && (!limitUserID.MatchString(ref.UserID) || usage.IDProblem(ref.UserID) != "") {
-		return ref, "", invalidRequest("user_id is 1 to 255 characters of A-Z, a-z, 0-9, @, _, ., - and space, as Stream Chat's user ids are")
+		return ref, "", invalidRequest("user_id must have 1 to 255 characters of A-Z, a-z, 0-9, @, _, ., - and space")
 	}
 	return ref, chosen, nil
 }
@@ -750,7 +763,7 @@ func aboveParent(limits []store.Limit, row store.Limit) error {
 			continue
 		}
 		message := fmt.Sprintf(
-			"limit_micros %d is above the %s limit of %d on %s (limit %d): a subject never gets more than one that contains it",
+			"limit_micros %d is higher than the %s limit of %d on %s (limit %d)",
 			row.LimitMicros, row.Interval, found.LimitMicros, describedParent(parent), found.ID)
 		return APIError{Type: ErrorTypeInvalidRequest, Code: codeLimitAboveParent, Message: message}.
 			WithExceptionFields(map[string]string{"limit_micros": message})
@@ -858,7 +871,7 @@ func (s *Server) createLimit(ctx context.Context, organization string, billed bo
 	}
 	interval := usage.Interval(sent.Interval)
 	if !interval.Valid() {
-		return nil, invalidRequest(fmt.Sprintf("interval %q is not daily, weekly, biweekly or monthly", sent.Interval))
+		return nil, invalidRequest(`interval must be "daily", "weekly", "biweekly" or "monthly"`)
 	}
 	if err := s.checkLimitApps(ctx, organization, billed, ref); err != nil {
 		return nil, err
@@ -879,7 +892,7 @@ func (s *Server) createLimit(ctx context.Context, organization string, billed bo
 	var exists *store.ErrLimitExists
 	if errors.As(err, &exists) {
 		return nil, APIError{Type: ErrorTypeConflict, Code: codeLimitExists, Message: fmt.Sprintf(
-			"the subject has a %s limit at that level already: limit %d; change it instead", interval, exists.ID)}
+			"the subject already has a %s limit at this level (limit %d): update that limit", interval, exists.ID)}
 	}
 	if err != nil {
 		return nil, err
@@ -891,7 +904,7 @@ func (s *Server) createLimit(ctx context.Context, organization string, billed bo
 func (s *Server) getLimit(ctx context.Context, organization string, id int64) (*limitResponse, error) {
 	row, err := s.store.Limits.Get(ctx, organization, id)
 	if errors.Is(err, store.ErrNoLimit) {
-		return nil, errNoSuchLimit
+		return nil, limitNotFound(id)
 	}
 	if err != nil {
 		return nil, err
@@ -906,7 +919,7 @@ func (s *Server) getLimit(ctx context.Context, organization string, id int64) (*
 func (s *Server) updateLimit(ctx context.Context, organization string, id int64, change LimitChange, audit store.LimitAudit) (*limitResponse, error) {
 	existing, err := s.store.Limits.Get(ctx, organization, id)
 	if errors.Is(err, store.ErrNoLimit) {
-		return nil, errNoSuchLimit
+		return nil, limitNotFound(id)
 	}
 	if err != nil {
 		return nil, err
@@ -928,7 +941,7 @@ func (s *Server) updateLimit(ctx context.Context, organization string, id int64,
 	updated, err := s.store.Limits.Update(ctx, existing.OrganizationID, id,
 		store.LimitChange{LimitMicros: change.LimitMicros, Note: change.Note, UpdatedBy: actorName(audit)}, audit)
 	if errors.Is(err, store.ErrNoLimit) {
-		return nil, errNoSuchLimit
+		return nil, limitNotFound(id)
 	}
 	if err != nil {
 		return nil, err
@@ -945,7 +958,7 @@ func (s *Server) updateLimit(ctx context.Context, organization string, id int64,
 func (s *Server) deleteLimit(ctx context.Context, organization string, id int64, audit store.LimitAudit) error {
 	existing, err := s.store.Limits.Get(ctx, organization, id)
 	if errors.Is(err, store.ErrNoLimit) {
-		return errNoSuchLimit
+		return limitNotFound(id)
 	}
 	if err != nil {
 		return err
@@ -955,7 +968,7 @@ func (s *Server) deleteLimit(ctx context.Context, organization string, id int64,
 	}
 	err = s.store.Limits.Delete(ctx, existing.OrganizationID, id, audit)
 	if errors.Is(err, store.ErrNoLimit) {
-		return errNoSuchLimit
+		return limitNotFound(id)
 	}
 	if err != nil {
 		return err
@@ -1118,7 +1131,7 @@ func (s *Server) resetLimitUsage(ctx context.Context, organization string, bille
 		intervals = nil
 		for _, interval := range sent.Intervals {
 			if !usage.Interval(interval).Valid() {
-				return nil, invalidRequest(fmt.Sprintf("interval %q is not daily, weekly, biweekly or monthly", interval))
+				return nil, invalidRequest(`each item of intervals must be "daily", "weekly", "biweekly" or "monthly"`)
 			}
 			if !slices.Contains(intervals, usage.Interval(interval)) {
 				intervals = append(intervals, usage.Interval(interval))
@@ -1137,7 +1150,7 @@ func (s *Server) resetLimitUsage(ctx context.Context, organization string, bille
 		return ok
 	})
 	if !limited {
-		return nil, APIError{Type: ErrorTypeConflict, Code: codeNoLimit, Message: "the subject has no limit, so there is nothing to reset"}
+		return nil, APIError{Type: ErrorTypeConflict, Code: codeNoLimit, Message: "the subject has no limit: create a limit first"}
 	}
 	spent, err := s.policies.SubjectSpend(ctx, ref, billed)
 	if err != nil {

@@ -13,7 +13,7 @@ T = TypeVar("T", bound="VoicePreview")
 class VoicePreview:
     """
     Attributes:
-        audio (str): The spoken line, base64 encoded.
+        audio (str): The audio, base64 encoded.
         content_type (str):  Example: audio/mpeg.
         provider (str):
     """

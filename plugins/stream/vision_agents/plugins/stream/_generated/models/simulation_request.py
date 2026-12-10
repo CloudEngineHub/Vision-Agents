@@ -20,26 +20,28 @@ T = TypeVar("T", bound="SimulationRequest")
 class SimulationRequest:
     """
     Attributes:
-        assertion (str): What has to be true at the end for the run to have passed.
-        config_id (str): The agent being tested.
-        name (str):
-        scenario (str): What to ask, in your own words and over as many turns as it takes. This is a brief for the
-            caller rather than a script, so it may describe things that depend on what the agent says back.
-        caller_stt (str | Unset): How the caller hears the agent. Audio simulations only.
-        caller_target (str | Unset): The model that plays the caller. Empty takes llm-scenario-runner, the deployment's
-            fast-tier default.
-        caller_tts (str | Unset): How the caller speaks. Audio simulations only.
-        caller_voice (str | Unset): The voice the caller speaks in. Audio simulations only.
-        judge_target (str | Unset): The model that rules on the conversations, named the way any other routing target
-            is. Empty takes llm-judge, the deployment's quality-tier default, since nobody is waiting for it.
-        max_turns (int | Unset): How many times the caller may speak. It is what stops a caller that never decides it is
-            finished. Twelve when left out.
-        mode (SimulationRequestMode | Unset): Text hands the agent the words, which tests everything between hearing and
-            answering. Audio generates speech and runs the whole pipeline, so what is judged is what a caller would actually
-            have heard. Text when left out.
+        assertion (str): A statement that must be true at the end of a conversation for the conversation to pass. The
+            judge model checks it.
+        config_id (str): The ID of the agent config to test.
+        name (str): The name of the simulation.
+        scenario (str): The goal of the simulated caller, in your own words. The caller model uses it as a brief and
+            replies to what the agent says.
+        caller_stt (str | Unset): The routing target of the transcriber that the simulated caller uses to hear the
+            agent. Defaults to en-low-latency. Only an audio simulation uses it.
+        caller_target (str | Unset): The routing target of the model that plays the caller. Defaults to llm-scenario-
+            runner.
+        caller_tts (str | Unset): The routing target of the voice model of the simulated caller. Defaults to en-low-
+            latency. Only an audio simulation uses it.
+        caller_voice (str | Unset): The voice of the simulated caller. Only an audio simulation uses it.
+        judge_target (str | Unset): The routing target of the judge model, which decides if each conversation passed.
+            Defaults to llm-judge.
+        max_turns (int | Unset): The maximum number of times that the simulated caller speaks in a conversation.
+            Defaults to 12. The value 0 means 12.
+        mode (SimulationRequestMode | Unset): How the simulated caller talks to the agent. With text, the caller sends
+            text. With audio, the caller speaks, and the agent uses its full audio pipeline. Defaults to text.
         tags (SimulationRequestTags | Unset):
-        variations (int | Unset): How many ways of asking the same thing one run tries. The scenario as written is
-            always the first of them, and one is what left out means.
+        variations (int | Unset): The number of wordings of the scenario that one run tries, each in its own
+            conversation. The first wording is the scenario as written. Defaults to 1. The value 0 means 1.
     """
 
     assertion: str

@@ -11,8 +11,8 @@ T = TypeVar("T", bound="ToolCallStateCustom")
 
 @_attrs_define
 class ToolCallStateCustom:
-    """The data whoever runs the call last sent with a tool_update, such as what a card under the message shows. Each
-    update with custom replaces it whole, and it is kept once the call finishes.
+    """The data from the last tool_update of the call, for example the content of a card under the message. Each update
+    with custom replaces the data. The data stays after the call ends.
 
     """
 

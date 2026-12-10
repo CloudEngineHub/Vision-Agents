@@ -22,37 +22,37 @@ const MaxBytes = 2048
 // rather than an opener, so it needs no host and no origin.
 func Check(raw string) error {
 	if len(raw) > MaxBytes {
-		return fmt.Errorf("longer than %d bytes", MaxBytes)
+		return fmt.Errorf("must have %d bytes or fewer", MaxBytes)
 	}
 	parsed, err := url.Parse(raw)
 	app := err == nil && NativeAppScheme(parsed.Scheme)
 	if err != nil || !parsed.IsAbs() || (!app && parsed.Hostname() == "") {
-		return errors.New("not an absolute URL with a host")
+		return errors.New("must be an absolute URL with a host")
 	}
 	// A browser's Origin holds the host in punycode (URL Standard, host parsing), so the origin
 	// the launch page would name for a Unicode host never matches event.origin.
 	host := parsed.Hostname()
 	for _, r := range host {
 		if r > unicode.MaxASCII && !app {
-			return errors.New("a host with non-ASCII characters is refused; write it in punycode (xn--)")
+			return errors.New("must have only ASCII characters in the host: write the host in punycode (xn--)")
 		}
 	}
 	// A browser writes an IPv4-mapped address in its hexadecimal form ([::ffff:7f00:1]), not as
 	// written here, so the origin the launch page names would never match.
 	if ip := net.ParseIP(host); ip != nil && strings.Contains(host, ":") && ip.To4() != nil && !app {
-		return errors.New("an IPv4-mapped IPv6 address is refused; write the IPv4 address")
+		return errors.New("must not have an IPv4-mapped IPv6 address: use the IPv4 address")
 	}
 	if parsed.User != nil {
-		return errors.New("a URL carrying a user name or password is refused")
+		return errors.New("must not have a user name or a password")
 	}
 	// An empty fragment ("…#") leaves parsed.Fragment empty, so the string is what is checked.
 	if strings.Contains(raw, "#") {
-		return errors.New("a URL with a fragment is refused (RFC 6749 section 3.1.2)")
+		return errors.New("must not have a fragment")
 	}
 	// The callback adds connection_id and status to the query (finishConnectorConsent); a pair
 	// that does not parse would be dropped there rather than kept.
 	if _, err := url.ParseQuery(parsed.RawQuery); err != nil {
-		return errors.New("a query that is not key=value pairs is refused, since the callback adds to it")
+		return errors.New("must have a query of key=value pairs")
 	}
 	switch parsed.Scheme {
 	case "https":
@@ -63,13 +63,12 @@ func Check(raw string) error {
 		if LoopbackHost(parsed.Hostname()) {
 			return nil
 		}
-		return errors.New("http is taken for a loopback host alone (localhost, 127.0.0.0/8 or [::1]); use https")
+		return errors.New("must use https, or http with a loopback host: localhost, 127.0.0.0/8 or [::1]")
 	}
 	if app {
 		return nil
 	}
-	return errors.New("the scheme must be https, or a native app's own in reverse domain form, " +
-		"such as com.example.app (RFC 8252 section 7.1)")
+	return errors.New(`must use https or the scheme of a native app in reverse domain form, such as "com.example.app"`)
 }
 
 // NativeAppScheme is whether scheme is a native app's private-use one: RFC 8252 section 7.1

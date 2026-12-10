@@ -26,5 +26,5 @@ func UserID(name, id string) *field.Error {
 	if !ReservedUserID(id) {
 		return nil
 	}
-	return field.Invalid(name, "may not start with "+reservedUserIDPrefix+": Stream keeps those user ids for itself", id)
+	return field.Invalid(name, `must not start with "`+reservedUserIDPrefix+`"`, id)
 }

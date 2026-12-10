@@ -377,7 +377,7 @@ func (s *ResponseBranchesSuite) TestThePointPastTheLimitIsRefusedAndTheConversat
 
 	s.Equal(http.StatusConflict, status)
 	s.Equal("branch_limit_reached", errorCode(s, body))
-	s.Contains(string(body), "continue in a new chat")
+	s.Contains(string(body), "continue in a new conversation")
 	s.asks(s.client, opened, "And Monday?")
 }
 

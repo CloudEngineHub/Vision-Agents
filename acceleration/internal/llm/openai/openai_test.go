@@ -70,7 +70,7 @@ func (s *OpenAISuite) TestAnEffortTheModelDoesNotAcceptIsRefused() {
 	_, err := New(Options{APIKey: "k", Model: "gpt-5-mini", ReasoningEffort: "max"})
 
 	s.Require().Error(err)
-	s.ErrorContains(err, "minimal, low, medium, high")
+	s.ErrorContains(err, `["minimal" "low" "medium" "high"]`)
 }
 
 func (s *OpenAISuite) TestAModelIsRecognisedByItsFamily() {
@@ -99,7 +99,7 @@ func (s *OpenAISuite) TestGPT6LunaSolAndTerraCanBeToldNotToThink() {
 
 func (s *OpenAISuite) TestGPT6AstraCannotBeToldNotToThink() {
 	_, err := New(Options{APIKey: "k", Model: "gpt-6-astra", ReasoningEffort: "none"})
-	s.ErrorContains(err, "low, medium, high, xhigh, max")
+	s.ErrorContains(err, `["low" "medium" "high" "xhigh" "max"]`)
 
 	provider, err := New(Options{APIKey: "k", Model: "gpt-6-astra"})
 	s.Require().NoError(err)
@@ -109,7 +109,7 @@ func (s *OpenAISuite) TestGPT6AstraCannotBeToldNotToThink() {
 
 func (s *OpenAISuite) TestGPT61SolCannotBeToldNotToThink() {
 	_, err := New(Options{APIKey: "k", Model: "gpt-6.1-sol", ReasoningEffort: "none"})
-	s.ErrorContains(err, "low, medium, high, xhigh")
+	s.ErrorContains(err, `["low" "medium" "high" "xhigh"]`)
 
 	provider, err := New(Options{APIKey: "k", Model: "gpt-6.1-sol"})
 	s.Require().NoError(err)
@@ -120,14 +120,14 @@ func (s *OpenAISuite) TestGPT61SolCannotBeToldNotToThink() {
 
 func (s *OpenAISuite) TestGPT61SolRefusesMax() {
 	_, err := New(Options{APIKey: "k", Model: "gpt-6.1-sol", ReasoningEffort: "max"})
-	s.ErrorContains(err, "low, medium, high, xhigh")
+	s.ErrorContains(err, `["low" "medium" "high" "xhigh"]`)
 }
 
 func (s *OpenAISuite) TestGPT62SolAndAstraThinkFromLowToMax() {
 	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
 		for _, effort := range []string{"none", "minimal"} {
 			_, err := New(Options{APIKey: "k", Model: model, ReasoningEffort: effort})
-			s.ErrorContains(err, "low, medium, high, xhigh, max", model)
+			s.ErrorContains(err, `["low" "medium" "high" "xhigh" "max"]`, model)
 		}
 
 		provider, err := New(Options{APIKey: "k", Model: model})

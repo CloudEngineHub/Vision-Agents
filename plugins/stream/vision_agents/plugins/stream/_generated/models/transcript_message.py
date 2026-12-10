@@ -18,20 +18,21 @@ class TranscriptMessage:
     """
     Attributes:
         created_at (datetime.datetime):
-        id (str): The stored line's id. A line a participant was heard saying has the line_id its session's hearing and
-            heard frames named it by; any other line has an id Chat gave it.
-        speaker (str): Who said it, the agent under its own user id.
+        id (str): The ID of the stored message. For words that the router heard from a participant, it is the line_id of
+            the hearing and heard frames of the session. For other messages, it is the ID from Stream Chat.
+        speaker (str): The user ID of the speaker. For the agent, it is the user ID of the agent.
         text (str):
-        agent (bool | Unset): Whether the agent said it rather than somebody it was talking to. It is what the line was
-            stored as, so it holds however the agent was named.
-        generating (bool | Unset): The line is still being written: a reply still streaming, or words still being said,
-            stored as they first were. The session's live frames carry the rest.
-        interrupted (bool | Unset): The reply was cut off, by the caller talking over it or its voice failing. Its text
-            is what it was going to say, of which some or none was heard.
-        name (str | Unset): That speaker's display name, when they have one.
-        purpose (TranscriptMessagePurpose | Unset): Why the agent said the line unasked: the call's greeting, a check-in
-            on a caller gone quiet, or an update on work still running. Absent on an answer.
-        turn_id (str | Unset): The turn a reply was written for, as the session's response frames name it.
+        agent (bool | Unset): If true, the agent said the message.
+        generating (bool | Unset): If true, the message is not complete: a reply that streams now, or words that a
+            participant says now. The text is the text that the message had when the router first stored it. The remaining
+            text arrives in the live frames of the session.
+        interrupted (bool | Unset): If true, the reply stopped before its end, because the caller talked over it or its
+            voice failed. The text is the full planned reply. The caller heard some or none of it.
+        name (str | Unset): The display name of the speaker, if the speaker has one.
+        purpose (TranscriptMessagePurpose | Unset): The reason for a message that the agent said with no request. With
+            greeting, it is the greeting of the call. With checkin, it is a check on a caller who is quiet. With update, it
+            is an update on work that runs now. It is absent for an answer.
+        turn_id (str | Unset): The turn of the reply, with the same ID as in the response frames of the session.
     """
 
     created_at: datetime.datetime

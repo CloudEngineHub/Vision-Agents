@@ -16,8 +16,8 @@ T = TypeVar("T", bound="CampaignNext")
 class CampaignNext:
     """
     Attributes:
-        end (CampaignNextEnd | Unset): How the contact ends: successful counts as converted.
-        step (str | Unset): Reserved for branching to another step, which is refused for now.
+        end (CampaignNextEnd | Unset): The end for the contact. With successful, the contact counts as converted.
+        step (str | Unset): Reserved. It must be empty.
     """
 
     end: CampaignNextEnd | Unset = UNSET

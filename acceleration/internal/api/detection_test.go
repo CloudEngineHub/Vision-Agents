@@ -70,7 +70,7 @@ func (s *DetectionSuite) TestADetectionTheProviderFailedSaysSoInNoneOfItsWords()
 
 	s.Equal(DetectionStatusFailed, found.Status)
 	s.Equal(DetectionErrorCode(detection.ProviderFailed), *found.ErrorCode)
-	s.Equal("the provider failed to look at the image", *found.Error)
+	s.Equal("the provider failed to do the detection", *found.Error)
 	s.NotContains(*found.Error, "upstream.invalid")
 	s.NotContains(*found.Error, "overloaded")
 }

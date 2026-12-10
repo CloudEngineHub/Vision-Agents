@@ -14,16 +14,15 @@ T = TypeVar("T", bound="InvocationArgument")
 
 @_attrs_define
 class InvocationArgument:
-    """One argument a connector tool call was asked with: its name, its JSON type and, for a string or an array, its
-    length, so an empty string shows as length 0. Never its value.
+    """An argument of a connector tool call, without its value.
 
-        Attributes:
-            name (str): The argument's name, when the tool's input schema declares it under properties. The arguments it
-                does not declare, whose names a model may choose, are one entry named (undeclared): type object, length their
-                count.
-            type_ (InvocationArgumentType): The argument's JSON type.
-            length (int | Unset): A string's characters (Unicode code points) or an array's elements, or for (undeclared)
-                the number of undeclared arguments. Absent for any other type.
+    Attributes:
+        name (str): The name of the argument, if the input schema of the tool declares it in properties. All arguments
+            that the schema does not declare are one item with the name "(undeclared)", the type object and their count as
+            length.
+        type_ (InvocationArgumentType): The JSON type of the argument.
+        length (int | Unset): For a string, the number of characters (Unicode code points). For an array, the number of
+            items. For "(undeclared)", the number of undeclared arguments. It is absent for other types.
     """
 
     name: str

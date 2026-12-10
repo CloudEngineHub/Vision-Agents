@@ -89,7 +89,7 @@ func TestEveryCategoryIsChecked(t *testing.T) {
 	require.ErrorIs(t, verdict.refusal, ErrBudgetSpent)
 	require.Equal(t, b, verdict.ref)
 	require.EqualValues(t, 2, verdict.limit.ID)
-	require.EqualError(t, verdict.refusal, "the daily limit of $0.00 on category b is spent; it resets at 2026-10-24T00:00:00Z")
+	require.EqualError(t, verdict.refusal, `the daily limit of $0.00 on the category "b" is reached, and the limit resets at 2026-10-24T00:00:00Z`)
 }
 
 func TestARefusalWithEveryWindowSpentResetsWhenTheLastEnds(t *testing.T) {
@@ -116,7 +116,7 @@ func TestARefusalWithEveryWindowSpentResetsWhenTheLastEnds(t *testing.T) {
 	at, ok := ResetsAt(verdict.refusal)
 	require.True(t, ok)
 	require.Equal(t, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), at, "spending again tomorrow is refused by the month")
-	require.ErrorContains(t, verdict.refusal, "the monthly limit of $0.00 on every user of app a1 is spent for user u1")
+	require.ErrorContains(t, verdict.refusal, `the monthly limit of $0.00 on each user of the app with ID "a1" is reached for the user with ID "u1"`)
 
 	daily, _ := usage.Window(usage.Daily, now)
 	windows[usage.Monthly] = spentWindow{start: windows[usage.Monthly].start, micros: 1}
@@ -150,7 +150,7 @@ func TestAUsersRefusalIsItsOwnKindAndSaysWhenItResets(t *testing.T) {
 	require.ErrorIs(t, err, ErrUserLimit)
 	require.False(t, errors.Is(err, ErrBudgetSpent), "a user's limit stops the user alone")
 	require.Equal(t, "user_limit_reached", Code(err))
-	require.EqualError(t, err, "the daily limit of $1.00 on every user of app a1 is spent for user u1; it resets at 2026-10-24T00:00:00Z")
+	require.EqualError(t, err, `the daily limit of $1.00 on each user of the app with ID "a1" is reached for the user with ID "u1", and the limit resets at 2026-10-24T00:00:00Z`)
 	at, ok := ResetsAt(err)
 	require.True(t, ok)
 	require.Equal(t, resets, at)
@@ -158,14 +158,14 @@ func TestAUsersRefusalIsItsOwnKindAndSaysWhenItResets(t *testing.T) {
 
 func TestARefusalNamesWhatItsLimitIsOn(t *testing.T) {
 	cases := map[string]store.Limit{
-		"the organization":              {Subject: usage.SubjectOrganization, Level: store.LevelOrganization},
-		"app a1":                        {Subject: usage.SubjectApp, Level: store.LevelApp, AppID: "a1"},
-		"every key of the organization": {Subject: usage.SubjectAPIKey, Level: store.LevelOrganization},
-		"key k1 of app a1":              {Subject: usage.SubjectAPIKey, Level: store.LevelAPIKey, AppID: "a1", APIKey: "k1"},
-		"user u1 of app a1":             {Subject: usage.SubjectUser, Level: store.LevelUser, AppID: "a1", UserID: "u1"},
-		"team finance":                  {Subject: usage.SubjectCategory, Level: store.LevelOrganization, Category: "team:finance"},
-		"team finance in app a1":        {Subject: usage.SubjectAppCategory, Level: store.LevelApp, AppID: "a1", Category: "team:finance"},
-		"category project:x in app a1":  {Subject: usage.SubjectAppCategory, Level: store.LevelApp, AppID: "a1", Category: "project:x"},
+		"the organization":                                 {Subject: usage.SubjectOrganization, Level: store.LevelOrganization},
+		`the app with ID "a1"`:                             {Subject: usage.SubjectApp, Level: store.LevelApp, AppID: "a1"},
+		"each key of the organization":                     {Subject: usage.SubjectAPIKey, Level: store.LevelOrganization},
+		`the key "k1" of the app with ID "a1"`:             {Subject: usage.SubjectAPIKey, Level: store.LevelAPIKey, AppID: "a1", APIKey: "k1"},
+		`the user with ID "u1" of the app with ID "a1"`:    {Subject: usage.SubjectUser, Level: store.LevelUser, AppID: "a1", UserID: "u1"},
+		`the team "finance"`:                               {Subject: usage.SubjectCategory, Level: store.LevelOrganization, Category: "team:finance"},
+		`the team "finance" in the app with ID "a1"`:       {Subject: usage.SubjectAppCategory, Level: store.LevelApp, AppID: "a1", Category: "team:finance"},
+		`the category "project:x" in the app with ID "a1"`: {Subject: usage.SubjectAppCategory, Level: store.LevelApp, AppID: "a1", Category: "project:x"},
 	}
 	for want, limit := range cases {
 		require.Equal(t, want, whatLimits(limit))

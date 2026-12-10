@@ -42,7 +42,7 @@ func (s *SessionSuite) TestSettingsMoveTheSessionsModelsAndNothingElse() {
 	s.Equal([]string{"alloy", "alloy"}, []string{asked, used})
 
 	err := s.writes(Spec{Origin: OriginBackend}).SetSettings(s.ctx, Settings{Voice: &voice})
-	s.ErrorContains(err, "a text session has no voice")
+	s.ErrorContains(err, "a text session cannot change stt, tts, sts or voice: remove them from the request")
 }
 
 // A label set while SetSettings waits for the reply in flight is kept: SetSettings writes

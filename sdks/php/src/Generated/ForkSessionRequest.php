@@ -9,9 +9,7 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Continue a conversation as a new one. Everything the parent was opened with is inherited;
- * anything named here is written over it, which is what makes a fork useful rather than a copy
- * -- the usual reason to fork is to ask the same question of a different model.
+ * The settings of a fork. They replace the settings of the parent.
  */
 final readonly class ForkSessionRequest
 {
@@ -21,18 +19,18 @@ final readonly class ForkSessionRequest
         /** @var array<string, mixed>|null */
         public ?array $custom = null,
         public ?string $description = null,
-        // Hold the fork off the record. The parent still exists; this conversation onwards is simply not kept.
+        // If true, the router records nothing about the fork. The parent does not change.
         public ?bool $incognito = null,
-        // Carry the parent's history into the fork, so the new conversation continues from what was already said. Fal...
+        // If true, the fork gets the history of the parent. If you set response_id, messages must be true.
         public ?bool $messages = null,
-        // Server-side only: a device sending it is refused with a 403.
+        // Settings of the models for the fork. Only a server-side caller can set it.
         public ?ModelOverwrites $modelOverwrites = null,
-        // What the fork belongs to. Omitted, the parent's is kept. Sent server-side it is also the "project" cost tag...
+        // The project of the fork. If a server-side caller sets it, the router also uses it as the cost tag "project"...
         public ?string $projectId = null,
-        // Carry the parent's history only up to the end of this response, so the fork continues from that point rathe...
+        // The ID of the response where the history of the fork stops. If you set it, messages must be true.
         public ?string $responseId = null,
         public ?string $title = null,
-        // How long the fork's model waits for the result of a tool the caller or a worker runs, in milliseconds, as o...
+        // The maximum time that the model waits for the result of a tool that the caller or a worker runs, in millise...
         public ?int $toolTimeoutMs = null,
     ) {
     }

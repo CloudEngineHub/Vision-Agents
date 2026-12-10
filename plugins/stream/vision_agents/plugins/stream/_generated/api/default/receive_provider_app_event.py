@@ -73,17 +73,18 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse | str]:
-    """Receive a provider app's event
+    """Receive an event of a provider app
 
-     Where a provider delivers the events of one customer's provider app: the Request URL of a customer's
-    Slack app, for one. Unauthenticated because the provider is not a customer: each request is checked
-    by the verifier the connector's manifest names (channel.verifier) against that app's own signing
-    secret, so an event signed for another app is refused and changes nothing. A URL verification is
-    answered with its challenge as text/plain. A signal that a grant ended moves the app's customer's
-    connections of that account to needs_reauthorization, unless they connected after the event. A
-    message goes to the channel bridge, which writes it into the thread channel of its external thread
-    in Stream Chat; a retried delivery is dropped. The body is at most 256 KiB. No SDK wraps it: only a
-    provider calls it.
+     Receives the events that a provider sends for the provider app of one customer, for example to the
+    Request URL of the Slack app of a customer. The router checks each request with the verifier of the
+    connector manifest (channel.verifier) and the signing secret of that app. An event that is signed
+    for another app gets a 401 and changes nothing. The router answers a URL verification with its
+    challenge as text/plain. If an event ends a grant, the connections of the customer to that provider
+    account go to needs_reauthorization, except connections that connected after the event. The router
+    writes each message that an agent answers into the thread channel of its external thread in Stream
+    Chat, and drops a message that the provider sends again. The router also forwards each event to the
+    event destinations of the customer. The body must be 256 KiB or smaller. It has no authentication.
+    Only the provider calls it.
 
     Args:
         connector_id (str):
@@ -115,17 +116,18 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | str | None:
-    """Receive a provider app's event
+    """Receive an event of a provider app
 
-     Where a provider delivers the events of one customer's provider app: the Request URL of a customer's
-    Slack app, for one. Unauthenticated because the provider is not a customer: each request is checked
-    by the verifier the connector's manifest names (channel.verifier) against that app's own signing
-    secret, so an event signed for another app is refused and changes nothing. A URL verification is
-    answered with its challenge as text/plain. A signal that a grant ended moves the app's customer's
-    connections of that account to needs_reauthorization, unless they connected after the event. A
-    message goes to the channel bridge, which writes it into the thread channel of its external thread
-    in Stream Chat; a retried delivery is dropped. The body is at most 256 KiB. No SDK wraps it: only a
-    provider calls it.
+     Receives the events that a provider sends for the provider app of one customer, for example to the
+    Request URL of the Slack app of a customer. The router checks each request with the verifier of the
+    connector manifest (channel.verifier) and the signing secret of that app. An event that is signed
+    for another app gets a 401 and changes nothing. The router answers a URL verification with its
+    challenge as text/plain. If an event ends a grant, the connections of the customer to that provider
+    account go to needs_reauthorization, except connections that connected after the event. The router
+    writes each message that an agent answers into the thread channel of its external thread in Stream
+    Chat, and drops a message that the provider sends again. The router also forwards each event to the
+    event destinations of the customer. The body must be 256 KiB or smaller. It has no authentication.
+    Only the provider calls it.
 
     Args:
         connector_id (str):
@@ -152,17 +154,18 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse | str]:
-    """Receive a provider app's event
+    """Receive an event of a provider app
 
-     Where a provider delivers the events of one customer's provider app: the Request URL of a customer's
-    Slack app, for one. Unauthenticated because the provider is not a customer: each request is checked
-    by the verifier the connector's manifest names (channel.verifier) against that app's own signing
-    secret, so an event signed for another app is refused and changes nothing. A URL verification is
-    answered with its challenge as text/plain. A signal that a grant ended moves the app's customer's
-    connections of that account to needs_reauthorization, unless they connected after the event. A
-    message goes to the channel bridge, which writes it into the thread channel of its external thread
-    in Stream Chat; a retried delivery is dropped. The body is at most 256 KiB. No SDK wraps it: only a
-    provider calls it.
+     Receives the events that a provider sends for the provider app of one customer, for example to the
+    Request URL of the Slack app of a customer. The router checks each request with the verifier of the
+    connector manifest (channel.verifier) and the signing secret of that app. An event that is signed
+    for another app gets a 401 and changes nothing. The router answers a URL verification with its
+    challenge as text/plain. If an event ends a grant, the connections of the customer to that provider
+    account go to needs_reauthorization, except connections that connected after the event. The router
+    writes each message that an agent answers into the thread channel of its external thread in Stream
+    Chat, and drops a message that the provider sends again. The router also forwards each event to the
+    event destinations of the customer. The body must be 256 KiB or smaller. It has no authentication.
+    Only the provider calls it.
 
     Args:
         connector_id (str):
@@ -192,17 +195,18 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | str | None:
-    """Receive a provider app's event
+    """Receive an event of a provider app
 
-     Where a provider delivers the events of one customer's provider app: the Request URL of a customer's
-    Slack app, for one. Unauthenticated because the provider is not a customer: each request is checked
-    by the verifier the connector's manifest names (channel.verifier) against that app's own signing
-    secret, so an event signed for another app is refused and changes nothing. A URL verification is
-    answered with its challenge as text/plain. A signal that a grant ended moves the app's customer's
-    connections of that account to needs_reauthorization, unless they connected after the event. A
-    message goes to the channel bridge, which writes it into the thread channel of its external thread
-    in Stream Chat; a retried delivery is dropped. The body is at most 256 KiB. No SDK wraps it: only a
-    provider calls it.
+     Receives the events that a provider sends for the provider app of one customer, for example to the
+    Request URL of the Slack app of a customer. The router checks each request with the verifier of the
+    connector manifest (channel.verifier) and the signing secret of that app. An event that is signed
+    for another app gets a 401 and changes nothing. The router answers a URL verification with its
+    challenge as text/plain. If an event ends a grant, the connections of the customer to that provider
+    account go to needs_reauthorization, except connections that connected after the event. The router
+    writes each message that an agent answers into the thread channel of its external thread in Stream
+    Chat, and drops a message that the provider sends again. The router also forwards each event to the
+    event destinations of the customer. The body must be 256 KiB or smaller. It has no authentication.
+    Only the provider calls it.
 
     Args:
         connector_id (str):

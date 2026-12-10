@@ -359,10 +359,10 @@ func (s *RecordSuite) TestAFailedTurnKeepsWhichPartFailedAndNothingOfTheCause() 
 
 	s.Require().Len(s.held.finished, 1)
 	s.Equal(store.ResponseFailed, s.held.finished[0].status)
-	s.Equal("llm failed", s.held.finished[0].failure)
+	s.Equal("the session could not use its llm model", s.held.finished[0].failure)
 	s.Equal(errcode.InternalError, s.held.finished[0].failureCode)
 	s.Equal([]string{store.ItemSaid, store.ItemError}, s.held.kinds())
-	s.Equal("llm failed", s.held.items[1].Text)
+	s.Equal("the session could not use its llm model", s.held.items[1].Text)
 }
 
 // Defect: the session stored a turn whose model failed with a code different from the code of

@@ -21,7 +21,7 @@ class CampaignPage:
     Attributes:
         has_more (bool):
         items (list[Campaign]):
-        next_cursor (str | Unset): Pass as cursor for the next page. Absent on the last.
+        next_cursor (str | Unset): The value to set as cursor for the next page. It is absent on the last page.
     """
 
     has_more: bool

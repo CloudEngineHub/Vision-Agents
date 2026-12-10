@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * setting for a field of the config, such as instructions or guardrail. skill, knowledge,
- * knowledge_url and simulation for one item of skills/, knowledge/, knowledge/urls.yaml and
+ * The kind of part that the sync wrote. With setting, a field of the agent config, for example
+ * instructions. With skill, a skill from skills/. With knowledge, a file from knowledge/. With
+ * knowledge_url, a page from knowledge/urls.yaml. With simulation, a simulation from
  * simulations/.
  */
 enum SyncChangeKind: string

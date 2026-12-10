@@ -11,12 +11,12 @@ use GetStream\VisionAgents\Json;
 final readonly class ProviderHealth
 {
     public function __construct(
-        // False once the health window holds enough requests to judge and their error rate crosses the configured thr...
+        // If true, the model is healthy. It is false when the health window has 3 or more requests and the error rate...
         public bool $available,
         public float $errorRate,
         public int $errors,
         public float $latencyMsAvg,
-        // Requests seen in the current health window.
+        // The number of requests in the current health window.
         public int $requests,
     ) {
     }

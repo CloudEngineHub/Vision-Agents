@@ -19,14 +19,14 @@ class CustomModel:
         base_url (str):
         context_window (int):
         created_at (datetime.datetime):
-        has_api_key (bool): Whether a key is stored. The key itself is never returned.
+        has_api_key (bool): If true, the model has a stored key. The response never contains the key.
         id (str):
         input_modalities (list[str]):
         model (str):
         name (str):
         per_million_input_tokens (float):
         per_million_output_tokens (float):
-        target (str): What a router config or session names the model by. Example: custom/support-qwen.
+        target (str): The name that a router config or a session uses for the model. Example: custom/support-qwen.
         updated_at (datetime.datetime):
         retention (str | Unset):
         trains_on_data (str | Unset):

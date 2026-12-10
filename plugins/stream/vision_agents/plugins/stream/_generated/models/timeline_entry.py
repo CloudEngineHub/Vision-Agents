@@ -24,37 +24,42 @@ class TimelineEntry:
     Attributes:
         started_at (datetime.datetime):
         turn_id (str):
-        audio_out_ms (float | Unset): How much the agent spoke.
-        cadence_ms (float | Unset): Last transcript revision to a stable turn ready for the flow controller.
-        decision_ms (float | Unset): Stable turn to the main model request, including flow and queueing.
-        first_audible_frame_ms (float | None | Unset): Last transcript revision to the outgoing track taking the first
-            frame of the reply that was not silence, which is when it could first be heard. Unlike roundtrip_ms it does not
-            include the wait for a long first chunk to be queued. Absent where the edge does not report it.
-        first_frame_queued_ms (float | None | Unset): Last transcript revision to the first frame of the reply being
-            queued for the outgoing track. Absent where the edge does not report it.
-        heard (str | Unset): What the caller said, when it can be matched to this exchange.
-        interrupted (bool | Unset): Whether the caller talked over the answer.
-        llm_ttft_ms (float | None | Unset): The wait between asking the model and its first token.
-        model_calls (list[ModelCallTiming] | Unset): Individual model requests for this turn, including flow and
-            delegated work.
-        model_to_first_text_ms (float | Unset): Main model request to the first text delta admitted to the voice
-            pipeline.
-        roundtrip_ms (float | Unset): Last transcript revision to first audio published; includes cadence settling.
-        said (str | Unset): What the agent answered.
-        speech_end_to_audible_ms (float | None | Unset): Last input audio to the outgoing track taking the first frame
-            of the reply that was not silence, estimated like speech_end_to_audio_ms. It excludes network transport and
-            playback.
-        speech_end_to_audio_ms (float | None | Unset): Last input audio to first output audio, estimated using provider
-            STT processing time plus roundtrip. It excludes network transport and playback.
-        stt_latency_ms (float | None | Unset): The provider's decode time for the transcript that settled the turn.
-        text_to_tts_ms (float | Unset): First text delta to the first TTS request.
-        tts_to_audio_ms (float | Unset): First TTS request to the first audio chunk published to the edge.
-        tts_ttfb_ms (float | None | Unset): The wait between sending the first sentence and the first audio.
-        floor_checks (list[FloorCheck] | Unset): The chorus-asr model's floor-control checks about this turn, the latest
-            40 by when they were asked, oldest first. A check names its turn: the reply the agent was saying when it was
-            asked while the agent talked, whatever turn comes next, and otherwise the caller's turn its words were put as. A
-            check with the floor free whose turn has no entry joins the first turn that began after it. Absent for an agent
-            without chorus-asr floor control.
+        audio_out_ms (float | Unset): The speech time of the agent.
+        cadence_ms (float | Unset): The time from the last change of the transcript to the complete turn that goes to
+            the flow controller, the model that decides whether the agent answers the turn.
+        decision_ms (float | Unset): The time from the complete turn to the request to the main model, with the decision
+            of the flow controller and the wait in the queue.
+        first_audible_frame_ms (float | None | Unset): The time from the last transcript revision to the first frame of
+            the reply that is not silence on the outgoing track. At that time, the caller can first hear the reply.
+            Different from roundtrip_ms, it does not include the wait for a long first chunk to go into the queue. It is
+            absent if the edge does not send it.
+        first_frame_queued_ms (float | None | Unset): The time from the last transcript revision to the first frame of
+            the reply in the queue of the outgoing track. It is absent if the edge does not send it.
+        heard (str | Unset): What the caller said, if the router can match it to this turn.
+        interrupted (bool | Unset): If true, the caller talked over the answer.
+        llm_ttft_ms (float | None | Unset): The time from the request to the model to its first token.
+        model_calls (list[ModelCallTiming] | Unset): The model requests of this turn, with the flow decisions and the
+            work of the subagent.
+        model_to_first_text_ms (float | Unset): The time from the main model request to the first text delta in the
+            voice pipeline.
+        roundtrip_ms (float | Unset): The time from the last transcript revision to the first published audio. It
+            includes cadence_ms.
+        said (str | Unset): The answer of the agent.
+        speech_end_to_audible_ms (float | None | Unset): The time from the last input audio to the first frame of the
+            reply that is not silence on the outgoing track. The router estimates it as it estimates speech_end_to_audio_ms.
+            It does not include network transport and playback.
+        speech_end_to_audio_ms (float | None | Unset): The time from the last input audio to the first output audio. The
+            router estimates it from the STT processing time of the provider and roundtrip_ms. It does not include network
+            transport and playback.
+        stt_latency_ms (float | None | Unset): The decode time of the provider for the transcript that completed the
+            turn.
+        text_to_tts_ms (float | Unset): The time from the first text delta to the first TTS request.
+        tts_to_audio_ms (float | Unset): The time from the first TTS request to the first audio chunk published to the
+            edge.
+        tts_ttfb_ms (float | None | Unset): The time from the first sentence sent to the TTS provider to the first
+            audio.
+        floor_checks (list[FloorCheck] | Unset): The chorus-asr floor-control checks of this turn: the latest 40, with
+            the oldest check first. It is absent for an agent without chorus-asr floor control.
         guardrail (GuardrailCheck | Unset):
     """
 

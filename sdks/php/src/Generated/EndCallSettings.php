@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class EndCallSettings
 {
     public function __construct(
-        // Offer the tool. Omitted is off.
+        // If true, the agent gets the tool.
         public ?bool $enabled = null,
-        // When the agent should end the call, in the caller's terms.
+        // The condition for the agent to end the call, in plain words.
         public ?string $when = null,
     ) {
     }

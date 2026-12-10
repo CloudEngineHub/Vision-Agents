@@ -11,15 +11,15 @@ use GetStream\VisionAgents\Json;
 final readonly class Run
 {
     public function __construct(
-        // The last thing the agent said.
+        // The last text of the agent.
         public string $finalText,
-        // The provider/model routing picked to answer.
+        // The provider and model that answered, as provider/model.
         public string $modelRoute,
-        // The session the run held. It ended with the run, and being incognito, it cannot be read back.
+        // The ID of the session of the run. The session ended with the run. It is incognito, so you cannot read it.
         public string $sessionId,
-        // What the run's model calls spent, the runs of the child agents it called included.
+        // The usage of the model calls of the run, including the calls of the child agents that the run called.
         public CallUsage $usage,
-        // What the runs of the child agents it called spent, by the tool each was called by. Absent when it called none.
+        // The usage of each child agent, by the name of the tool that called it. It is absent if the run called no ch...
         /** @var array<string, mixed>|null */
         public ?array $children = null,
     ) {

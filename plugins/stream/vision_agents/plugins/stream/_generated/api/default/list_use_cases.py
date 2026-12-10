@@ -96,13 +96,12 @@ def sync_detailed(
 ) -> Response[ErrorResponse | UseCasePage]:
     """List 10DLC use cases
 
-     The app's use cases, newest first.
-
-    Server-side only.
+     Lists the use cases of the app, newest first. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of use cases in a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -132,13 +131,12 @@ def sync(
 ) -> ErrorResponse | UseCasePage | None:
     """List 10DLC use cases
 
-     The app's use cases, newest first.
-
-    Server-side only.
+     Lists the use cases of the app, newest first. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of use cases in a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -163,13 +161,12 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | UseCasePage]:
     """List 10DLC use cases
 
-     The app's use cases, newest first.
-
-    Server-side only.
+     Lists the use cases of the app, newest first. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of use cases in a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -197,13 +194,12 @@ async def asyncio(
 ) -> ErrorResponse | UseCasePage | None:
     """List 10DLC use cases
 
-     The app's use cases, newest first.
-
-    Server-side only.
+     Lists the use cases of the app, newest first. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of use cases in a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

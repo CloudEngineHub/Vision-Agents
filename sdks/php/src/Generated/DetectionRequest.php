@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class DetectionRequest
 {
     public function __construct(
-        // The image, base64. A JPEG or PNG of at most 4 MB and 4096 pixels a side; a video frame scaled to 1024 wide...
+        // The image, base64 encoded. It must be a JPEG or a PNG of 4 MiB or smaller. Each side must be 4096 pixels or...
         public string $image,
         public ?DetectionOptions $options = null,
         /** @var array<string, string>|null */

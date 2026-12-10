@@ -75,6 +75,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/publish"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/shardmap"
@@ -419,8 +420,8 @@ type Server struct {
 	// Field so a test need not wait out the real interval.
 	healthcheckEvery time.Duration
 	quota            *quota.Limiter
-	policies          *policy.Enforcer
-	connectors        core.Registry
+	policies         *policy.Enforcer
+	connectors       core.Registry
 	// exporting holds the customers with an export running on this router, one each, and
 	// exports a place for each export running on it, of maxExports.
 	exporting sync.Map
@@ -844,7 +845,7 @@ func (s *Server) Close(ctx context.Context) error {
 
 // methodNotAllowed is the answer to a method a route does not serve.
 func methodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	writeError(w, newAPIError(ErrorTypeMethodNotAllowed, r.Method+" is not served on this route"))
+	writeError(w, newAPIError(ErrorTypeMethodNotAllowed, fmt.Sprintf("the method %q is not allowed on this route", quote.Value(r.Method))))
 }
 
 // NewRouter creates a *routing.Router configured with this Server's OpenAPI
@@ -857,11 +858,11 @@ func (s *Server) NewRouter() *apirouting.Router {
 	s.mux = mux
 
 	notFoundHandler := s.withRequestLog(mux, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, notFound("no such route"))
+		writeError(w, notFound("the route does not exist"))
 	}))
 	methodNotAllowedHandler := s.withRequestLog(mux, http.HandlerFunc(methodNotAllowed))
 	forwardNotFound := s.wrapAppHTTP(false, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, notFound("no such route"))
+		writeError(w, notFound("the route does not exist"))
 	}))
 	forwardMethodNotAllowed := s.wrapAppHTTP(false, http.HandlerFunc(methodNotAllowed))
 
@@ -1410,12 +1411,12 @@ func (s *Server) permissionRefusal(ctx context.Context, set permission.Set, oper
 // A route served by hand is not in the spec, so the operations test cannot check that it names a listed operation.
 var errNoPermissionsListed = APIError{
 	Type: ErrorTypePermission, Code: codePermissionDenied,
-	Message: "this operation is not open to end-user devices. Call it from your server.",
+	Message: "a client device cannot call this operation: call it from your server",
 }
 
 var errServerSideOnly = APIError{
 	Type: ErrorTypePermission, Code: codeServerSideOnly,
-	Message: "this operation is server-side only: it requires a JWT with kind: server",
+	Message: `only a server-side caller can call this operation: use a JWT with "kind": "server"`,
 }
 
 // statusClientClosed is what a request whose caller hung up before it was answered is counted
@@ -1441,7 +1442,7 @@ func (s *Server) wrapAppHTTP(allowAnonymous bool, next http.Handler) http.Handle
 		}
 		span.End()
 		if errors.Is(err, auth.ErrLevelRefused) {
-			s.refuseLevel(w, r, principal)
+			s.refuseLevel(w, r, principal, principal.Kind)
 			return
 		}
 		// The categories are what the request's usage is counted under, so a request naming
@@ -1451,7 +1452,7 @@ func (s *Server) wrapAppHTTP(allowAnonymous bool, next http.Handler) http.Handle
 			ctx = reqctx.WithOrganization(ctx, principal.OrganizationID)
 			ctx = WithLoggedApp(ctx, principal.AppID, principal.APIKey)
 			s.refuseLogged(w, r.WithContext(ctx), APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidUsageCategories,
-				Message: strings.TrimPrefix(err.Error(), "auth: ")})
+				Message: strings.TrimPrefix(err.Error(), auth.ErrInvalidUsageCategories.Error()+": ")})
 			return
 		}
 		if err != nil && !errors.Is(err, auth.ErrUnauthenticated) {
@@ -1473,7 +1474,7 @@ func (s *Server) wrapAppHTTP(allowAnonymous bool, next http.Handler) http.Handle
 					return
 				}
 				if !admitted {
-					s.refuseLevel(w, r, principal)
+					s.refuseLevel(w, r, principal, auth.KindGuest)
 					return
 				}
 			}
@@ -1535,15 +1536,14 @@ func (s *Server) refuseUnchecked(w http.ResponseWriter, r *http.Request, err err
 	writeError(w, internalError())
 }
 
-// refuseLevel answers a caller whose level the app turns away.
-func (s *Server) refuseLevel(w http.ResponseWriter, r *http.Request, principal auth.Principal) {
+// refuseLevel answers a caller of a kind the app turns away.
+func (s *Server) refuseLevel(w http.ResponseWriter, r *http.Request, principal auth.Principal, kind auth.Kind) {
 	s.logger.Debug("refused a level of user this app turns away",
-		"method", r.Method, "path", loggedPath(s.mux, r), "kind", principal.Kind)
+		"method", r.Method, "path", loggedPath(s.mux, r), "kind", kind)
 	// The caller proved which app it is of, so its lines name the app, though it is
 	// no customer here: nothing it asked for is counted under the app.
 	r = r.WithContext(WithLoggedApp(r.Context(), principal.AppID, principal.APIKey))
-	s.refuseLogged(w, r, forbidden("this app does not accept "+
-		"requests from this level of user"))
+	s.refuseLogged(w, r, forbidden(fmt.Sprintf("this app does not accept requests from a caller of the kind %q", kind)))
 }
 
 // guestUser reports whether a user a credential of that kind named is a guest: by kind, or one
@@ -1785,7 +1785,7 @@ func (s *Server) routerFor(modality Modality) (routing.Inspector, bool) {
 // HealthStatus is whether the router is serving, and how each dependency answered.
 type HealthStatus struct {
 	Status       HealthStatusStatus `json:"status" enum:"ok,degraded"`
-	Dependencies map[string]string  `json:"dependencies" doc:"Dependency name to \"ok\" or a failure description." example:"{\"postgres\":\"ok\",\"redis\":\"ok\"}"`
+	Dependencies map[string]string  `json:"dependencies" doc:"The status of each dependency, by name: \"ok\", \"not configured\", \"unavailable\" or a description of the failure." example:"{\"postgres\":\"ok\",\"redis\":\"ok\"}"`
 }
 
 // HealthStatusStatus is whether every dependency answered.
@@ -1808,12 +1808,13 @@ type healthResponse struct {
 func (s *Server) healthController() apirouting.Handler {
 	return apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getHealth",
-		Summary:     "Liveness and dependency check",
+		Summary:     "Check the health of the router",
+		Description: "Returns the status of the router and of each dependency. A caller needs no credentials.",
 		Security:    []map[string][]string{},
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The router is serving"},
+			"200": {Description: "The router is available"},
 			"503": {
-				Description: "A dependency is unavailable",
+				Description: "A dependency is not available",
 				Content: map[string]*huma.MediaType{
 					"application/json": {Schema: &huma.Schema{Ref: "#/components/schemas/HealthStatus"}},
 				},
@@ -2034,7 +2035,7 @@ func (s *Server) getStats(ctx context.Context, request *getStatsRequest) (*getSt
 		return nil, invalidRequest(err.Error())
 	}
 	if s.store == nil {
-		return nil, invalidRequest("statistics are not available: no database configured")
+		return nil, invalidRequest("this deployment cannot store statistics")
 	}
 
 	granularity := toStoreGranularity(request.Granularity.ptr())
@@ -2085,7 +2086,7 @@ func (s *Server) getTagStats(ctx context.Context, request *getTagStatsRequest) (
 		return nil, err
 	}
 	if s.store == nil {
-		return nil, invalidRequest("statistics are not available: no database configured")
+		return nil, invalidRequest("this deployment cannot store statistics")
 	}
 
 	granularity := toStoreGranularity(request.Granularity.ptr())
@@ -2135,7 +2136,7 @@ func (s *Server) getTurnStats(ctx context.Context, request *getTurnStatsRequest)
 		return nil, err
 	}
 	if s.store == nil {
-		return nil, invalidRequest("statistics are not available: no database configured")
+		return nil, invalidRequest("this deployment cannot store statistics")
 	}
 
 	var agentID string
@@ -2197,7 +2198,7 @@ func (s *Server) getSpend(ctx context.Context, request *getSpendRequest) (*getSp
 		return nil, failure
 	}
 	if s.store == nil {
-		return nil, invalidRequest("statistics are not available: no database configured")
+		return nil, invalidRequest("this deployment cannot store statistics")
 	}
 	if scope := request.Scope.ptr(); scope != nil && *scope == spendScopeOrganization {
 		// An app in no organization is its own.
@@ -2261,8 +2262,7 @@ func buildUsageFilter(request *getSpendRequest) (store.UsageFilter, error) {
 		who.Categories = append(who.Categories, usage.TeamPrefix+*team)
 	}
 	if err := usage.CheckCategories(who.Categories); err != nil {
-		return store.UsageFilter{}, APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidUsageCategories,
-			Message: strings.TrimPrefix(err.Error(), "usage: ")}
+		return store.UsageFilter{}, APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidUsageCategories, Message: err.Error()}
 	}
 	return who, nil
 }
@@ -2281,7 +2281,7 @@ func (s *Server) getTagKeys(ctx context.Context, request *getTagKeysRequest) (*g
 		return nil, invalidRequest(err.Error())
 	}
 	if s.store == nil {
-		return nil, invalidRequest("statistics are not available: no database configured")
+		return nil, invalidRequest("this deployment cannot store statistics")
 	}
 
 	found, err := s.store.Requests.TagKeys(ctx, customerID, request.From, request.To, tags)
@@ -2322,7 +2322,7 @@ func (s *Server) getActivity(ctx context.Context, request *getActivityRequest) (
 		return nil, invalidRequest("to must be after from")
 	}
 	if s.store == nil {
-		return nil, invalidRequest("statistics are not available: no database configured")
+		return nil, invalidRequest("this deployment cannot store statistics")
 	}
 
 	buckets, err := s.store.CustomerActivity(ctx, customerID,
@@ -2356,7 +2356,7 @@ func (s *Server) getAgentStats(ctx context.Context, request *getAgentStatsReques
 		return nil, invalidRequest("to must be after from")
 	}
 	if s.store == nil {
-		return nil, invalidRequest("statistics are not available: no database configured")
+		return nil, invalidRequest("this deployment cannot store statistics")
 	}
 
 	configID := value(request.Agent.ptr())
@@ -2426,7 +2426,7 @@ func (s *Server) runRollup(ctx context.Context, request *runRollupRequest) (*run
 		return nil, invalidRequest("to must be after from")
 	}
 	if s.store == nil {
-		return nil, invalidRequest("rollups are not available: no database configured")
+		return nil, invalidRequest("this deployment cannot store statistics")
 	}
 
 	granularity := toStoreGranularity(request.Body.Granularity)
@@ -2450,7 +2450,7 @@ func parseTagFilter(raw *[]string) (map[string]string, error) {
 	for _, entry := range *raw {
 		key, value, found := strings.Cut(entry, ":")
 		if !found || key == "" {
-			return nil, stack.Wrap(fmt.Errorf("tag %q must be written key:value", entry))
+			return nil, stack.Wrap(fmt.Errorf("the tag %q must have the format key:value", quote.Value(entry)))
 		}
 		tags[key] = value
 	}
@@ -2487,8 +2487,8 @@ func checkStatsSpan(granularity store.Granularity, from, to, now time.Time) erro
 		return nil
 	}
 	days := int((span-1)/(24*time.Hour)) + 1
-	return invalidRequest(fmt.Sprintf("%s statistics cover at most %d days, and from and to span %d days",
-		granularity, limit, days))
+	return invalidRequest(fmt.Sprintf("the window is %d days long: with granularity %q, it must be %d days or shorter",
+		days, granularity, limit))
 }
 
 // The spend defaults, matching the spec: the whole bill by where it went, and few enough
@@ -2581,139 +2581,135 @@ func perMillion(rate pricing.Rate) float64 {
 var errMissingCustomer = apierr.ErrMissingCustomer
 
 func unknownModality(modality Modality) APIError {
-	return notConfigured(string(modality), "this deployment does not route "+string(modality))
+	return notConfigured(string(modality), fmt.Sprintf("this deployment does not route the modality %q", quote.Value(string(modality))))
 }
 
 // registerServer declares the operations served in server.go.
 func (s *Server) registerServer(route *apirouting.Router) {
 	route.Get("/{modality}/providers", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listProviders",
-		Summary:     "List the providers configured for a modality and their live health",
+		Summary:     "List the models of a modality",
+		Description: "Lists the models that this deployment routes for the modality, with the health, the benchmarks and the price of each. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The configured providers"},
+			"200": {Description: "The models"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listProviders))
 	route.Get("/{modality}/routes", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listRoutes",
-		Summary:     "List the capability shortcuts offered as a choice, each with the models it resolves to",
-		Description: "The shortcuts a person picking a model is shown, in the order the deployment offers " +
-			"them, so the first is the one a conversation gets by default. Shortcuts that exist only " +
-			"for the router's own use are left out, though they can still be named as a target.",
+		Summary:     "List the capability shortcuts",
+		Description: "Lists the capability shortcuts that have a title, in the order that the deployment sets. " +
+			"Each shortcut has the models that it resolves to now. " +
+			"A shortcut with no title is not in the list, but you can use it as a target. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The offered shortcuts, default first"},
+			"200": {Description: "The capability shortcuts"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listRoutes))
 	route.Get("/{modality}/routes/{target}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "resolveTarget",
-		Summary:     "Resolve a provider name or capability shortcut to a ranked candidate list",
+		Summary:     "Resolve a target",
+		Description: "Returns the candidates for a provider/model name or a capability shortcut. The best candidate is first. " +
+			"If the target does not exist, or no model of the shortcut supports the languages, the response is a 404. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "Candidates in preference order, best first"},
+			"200": {Description: "The candidates. The best candidate is first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.resolveTarget))
 	route.Get("/{modality}/stats", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getStats",
-		Summary:     "Aggregated usage for the calling customer",
+		Summary:     "Get the usage of a modality",
+		Description: "Returns the usage of the calling app for the modality. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "One row per bucket, provider and model"},
+			"200": {Description: "One row for each bucket, provider and model"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getStats))
 	route.Get("/{modality}/stats/tags", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getTagStats",
-		Summary:     "Aggregated usage broken down by the values of one cost label",
-		Description: "What drives the spend. Requests are labelled with whatever keys the customer chooses, " +
-			"so asking for key=project returns one row per project per bucket.",
+		Summary:     "Get the usage by cost label",
+		Description: "Returns the usage of the calling app for the modality, grouped by the values of one cost label. " +
+			"For example, with key=project, the response has one row for each project and bucket. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "One row per bucket and label value"},
+			"200": {Description: "One row for each bucket and label value"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getTagStats))
 	route.Get("/turns/stats", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getTurnStats",
-		Summary:     "Conversational latency for the calling customer",
-		Description: "One row per bucket and agent. A request row measures one provider call; a turn measures " +
-			"what the caller felt, from finishing a sentence to hearing the answer start, with the " +
-			"transcription, model and voice legs kept apart so a slow conversation can be attributed. " +
-			"The percentiles are read off a histogram and are within 5% of the true ones.",
+		Summary:     "Get the turn latency",
+		Description: "Returns the latency of the turns of the calling app. " +
+			"The latency of a turn is the time from the final transcript of the user to the first audio of the agent. " +
+			"The response also has separate latencies for the transcriber, the model and the voice. " +
+			"The percentiles come from a histogram and are within 5% of the true values. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "One row per bucket and agent"},
+			"200": {Description: "One row for each bucket and agent"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.getTurnStats))
 	route.Get("/stats/spend", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getSpend",
-		Summary:     "What the calling customer spent, grouped",
-		Description: "Spend across every modality at once, which is what a bill is. group_by decides what the " +
-			"series are: \"modality\" for where the money went, who asked for it (\"who:app\", " +
-			"\"who:origin\", \"who:user\", \"who:team\" or \"who:category\"), or a cost label for what it " +
-			"was spent on. \"who:origin\" groups by the key the work was started with, or the origin of work " +
-			"no key started, such as hook:chat. A label key holds no ':', so a label named app is still grouped by as " +
-			"group_by=app. \"who:team\" groups by the team the user's token named, work with none under the " +
-			"empty value; \"who:category\" by the other usage categories, and a request carrying several " +
-			"counts once in each, so those rows add up to more than the total.\n" +
-			"scope=organization counts every app of the caller's organization rather than the caller's " +
-			"app alone; grouped by \"who:user\" the value is then <app_id>/<user_id>, since a user id is " +
-			"only unique within its app.\n" +
-			"Only the biggest values keep a series of their own, because a label such as customer_id " +
-			"has as many values as the customer has customers. The rest are summed into a row marked " +
-			"other, whose value is \"other\", and spend carrying no such label at all into the empty " +
-			"value, so the rows still add up to the total.\n" +
-			"Reads the request rows rather than the rollups, so today's spend is there without a " +
-			"rollup having run.",
+		Summary:     "Get the spend",
+		Description: "Returns the spend of the calling app across all modalities, grouped by group_by. " +
+			"With \"modality\", each modality has a series. " +
+			"With \"who:app\", \"who:origin\", \"who:user\", \"who:team\" or \"who:category\", each app, origin, user, team or usage category has a series. " +
+			"With a cost label key, each value of the label has a series. " +
+			"The origin is the API key that started the work, or the source of work that no key started, for example hook:chat. " +
+			"Work with no team has the empty value under \"who:team\". " +
+			"Under \"who:category\", a request with several usage categories counts once in each, so the rows add up to more than the total.\n" +
+			"With scope=organization, the spend includes all apps of the organization. " +
+			"Then each value under \"who:user\" is <app_id>/<user_id>.\n" +
+			"Only the largest values have their own series. The other values are summed into one row with other set to true and the value \"other\". " +
+			"Spend with no value of the label is in the row with the empty value. Because of this, the rows add up to the total.\n" +
+			"The response includes the spend of today before a rollup runs. " +
+			"A client device cannot call it.",
 		// Declared rather than read off the input, so the default is documented without
 		// being filled in: the handler tells a parameter left out from one sent.
 		Parameters: []*huma.Param{
-			{Name: "group_by", In: "query", Description: "\"modality\", who asked (who:app, who:origin, who:user, who:team or who:category), or the cost label to group by.", Schema: &huma.Schema{Type: huma.TypeString, Default: "modality"}},
-			{Name: "limit", In: "query", Description: "How many values keep a series of their own.", Schema: &huma.Schema{Type: huma.TypeInteger, Minimum: bound(1), Maximum: bound(50), Default: 6}},
+			{Name: "group_by", In: "query", Description: "The grouping of the spend: \"modality\", \"who:app\", \"who:origin\", \"who:user\", \"who:team\", \"who:category\" or a cost label key.", Schema: &huma.Schema{Type: huma.TypeString, Default: "modality"}},
+			{Name: "limit", In: "query", Description: "The number of values that have their own series.", Schema: &huma.Schema{Type: huma.TypeInteger, Minimum: bound(1), Maximum: bound(50), Default: 6}},
 		},
 		Responses: map[string]*huma.Response{
-			"200": {Description: "One row per bucket and group, oldest bucket first"},
+			"200": {Description: "One row for each bucket and group. The oldest bucket is first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.getSpend))
 	route.Get("/stats/tags/keys", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getTagKeys",
-		Summary:     "Which cost labels the calling customer's spend carries",
-		Description: "Cost labels are the customer's own, so nothing here knows in advance whether spend is " +
-			"broken down by product, by environment or by the end customer it was incurred for. This " +
-			"reports the keys in use and what each covers, so a reader can be shown the breakdown " +
-			"that means something rather than a list to guess from.\n" +
-			"A key every request carries with a single value -- environment: production and nothing " +
-			"else -- is context rather than a breakdown, and value_count says so.",
+		Summary:     "List the cost label keys",
+		Description: "Lists the cost label keys on the requests of the calling app in the window, with the spend and the largest values of each key. " +
+			"Use value_count to find a key that has only one value. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "One row per label key, largest spend first"},
+			"200": {Description: "One row for each label key. The key with the largest spend is first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.getTagKeys))
 	route.Get("/stats/activity", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getActivity",
-		Summary:     "Who used the calling customer's agents, and how much",
-		Description: "Sessions opened, responses produced and calls held, counted per bucket, alongside how " +
-			"many distinct people were behind them.\n" +
-			"Distinct users are counted rather than summed, which is why the granularity here is " +
-			"days or months rather than the hours the spend paths take: a month's active users are " +
-			"the people who came back, not the sum of its days, so a month has to be asked for as a " +
-			"month.",
+		Summary:     "Get the activity",
+		Description: "Returns the activity of the agents of the calling app for each bucket: the sessions, the responses, the calls and the active users. " +
+			"The active users of a month are the distinct users in the month, so they are not the sum of the days. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "One row per bucket, oldest first"},
+			"200": {Description: "One row for each bucket. The oldest bucket is first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.getActivity))
 	route.Get("/stats/agents", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getAgentStats",
-		Summary:     "How the calling customer's agents ran, across all of them",
-		Description: "The most agents that were running at once, and which tools they called: how often, " +
-			"in how many sessions and after how many turns, how much each call put in front of the model, " +
-			"what the tool's definition costs every turn that carries it and how long a call took.\n" +
-			"With agent, the sessions, turns and tools are that agent config's alone; the peak is still " +
-			"every agent's.\n" +
-			"One figure for the whole window rather than a row per bucket, because neither a peak nor " +
-			"a percentile can be summed out of smaller ones.",
+		Summary:     "Get the agent statistics",
+		Description: "Returns the statistics of the agents of the calling app for the whole window: the maximum number of sessions at the same time, and the calls of each tool. " +
+			"With agent, the sessions, turns and tools are only those of that agent config. The peak is the peak of all agents. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The window's figures"},
+			"200": {Description: "The statistics of the window"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getAgentStats))
@@ -2722,21 +2718,22 @@ func (s *Server) registerServer(route *apirouting.Router) {
 func (s *Server) registerManageRollup(route *apirouting.Router) {
 	route.Post("/stats/rollup", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "runRollup",
-		Summary:     "Aggregate request rows into a rollup table",
-		Description: "Covers every modality and customer in the window, widened to whole buckets. " +
-			"Idempotent: re-running it over the same window recomputes those buckets, so a missed run " +
-			"is fixed by running it again.\n\nStream staff only: requires a management JWT with scope `manage`.",
+		Summary:     "Run a rollup",
+		Description: "Sums the requests of all modalities and customers of the region that answers into the rollup buckets. " +
+			"The window extends to whole buckets. " +
+			"If you run it again over the same window, it calculates the same buckets again. " +
+			"Only Stream staff can call it, with a management JWT that has the scope `manage`. A client device cannot call it.",
 		Tags:     []string{staffTag},
 		Security: manageSecurity,
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The rollup completed"},
+			"200": {Description: "The rollup is complete"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.runRollup))
 }
 
 type listProvidersRequest struct {
-	Modality Modality `path:"modality" doc:"Which kind of model to route."`
+	Modality Modality `path:"modality" doc:"The modality of the models."`
 }
 
 type listProvidersResponse struct {
@@ -2744,7 +2741,7 @@ type listProvidersResponse struct {
 }
 
 type listRoutesRequest struct {
-	Modality Modality `path:"modality" doc:"Which kind of model to route."`
+	Modality Modality `path:"modality" doc:"The modality of the models."`
 }
 
 type listRoutesResponse struct {
@@ -2752,9 +2749,9 @@ type listRoutesResponse struct {
 }
 
 type resolveTargetRequest struct {
-	Modality Modality                `path:"modality" doc:"Which kind of model to route."`
-	Target   string                  `path:"target" doc:"A \"provider/model\" name or a capability shortcut such as en-low-latency."`
-	Language optionalParam[[]string] `query:"language,explode" doc:"Language hints that candidates must cover. Repeat for several."`
+	Modality Modality                `path:"modality" doc:"The modality of the models."`
+	Target   string                  `path:"target" doc:"A provider/model name or a capability shortcut, for example en-low-latency."`
+	Language optionalParam[[]string] `query:"language,explode" doc:"The languages that each candidate must support. It applies to a capability shortcut. Repeat the parameter for each language."`
 }
 
 type resolveTargetResponse struct {
@@ -2762,11 +2759,11 @@ type resolveTargetResponse struct {
 }
 
 type getStatsRequest struct {
-	Modality    Modality                   `path:"modality" doc:"Which kind of model to route."`
+	Modality    Modality                   `path:"modality" doc:"The modality of the usage."`
 	Granularity optionalParam[Granularity] `query:"granularity"`
-	From        time.Time                  `query:"from" doc:"Start of the window, inclusive." required:"true"`
-	To          time.Time                  `query:"to" doc:"End of the window, exclusive. The window is at most 31 days with granularity hourly, and at most 400 days with daily, counted up to now: an end in the future adds nothing to it." required:"true"`
-	Tag         optionalParam[[]string]    `query:"tag,explode" doc:"Only count requests carrying every one of these cost labels, each written \"key:value\". Repeat for several. Filtering reads the request rows rather than the rollups, since a rollup bucket no longer knows which labels its requests carried."`
+	From        time.Time                  `query:"from" doc:"The start of the window. The window includes this time." required:"true"`
+	To          time.Time                  `query:"to" doc:"The end of the window. The window does not include this time. With granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days or shorter. The part of the window after now does not count toward this limit. If from or to is not at the start of a bucket, the response can include all of that bucket." required:"true"`
+	Tag         optionalParam[[]string]    `query:"tag,explode" doc:"Cost labels, each in the format key:value. Only requests with all these labels count. Repeat the parameter for each label."`
 }
 
 type getStatsResponse struct {
@@ -2774,11 +2771,11 @@ type getStatsResponse struct {
 }
 
 type getTagStatsRequest struct {
-	Modality    Modality                   `path:"modality" doc:"Which kind of model to route."`
-	Key         string                     `query:"key" doc:"The cost label to group by." required:"true"`
+	Modality    Modality                   `path:"modality" doc:"The modality of the usage."`
+	Key         string                     `query:"key" doc:"The cost label key to group by." required:"true"`
 	Granularity optionalParam[Granularity] `query:"granularity"`
-	From        time.Time                  `query:"from" doc:"Start of the window, inclusive." required:"true"`
-	To          time.Time                  `query:"to" doc:"End of the window, exclusive. The window is at most 31 days with granularity hourly, and at most 400 days with daily, counted up to now: an end in the future adds nothing to it." required:"true"`
+	From        time.Time                  `query:"from" doc:"The start of the window. The window includes this time." required:"true"`
+	To          time.Time                  `query:"to" doc:"The end of the window. The window does not include this time. With granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days or shorter. The part of the window after now does not count toward this limit. If from or to is not at the start of a bucket, the response can include all of that bucket." required:"true"`
 }
 
 type getTagStatsResponse struct {
@@ -2786,10 +2783,10 @@ type getTagStatsResponse struct {
 }
 
 type getTurnStatsRequest struct {
-	AgentId     optionalParam[string]      `query:"agent_id" doc:"Narrow to one agent. Omit for every agent the customer runs."`
+	AgentId     optionalParam[string]      `query:"agent_id" doc:"The ID of an agent. Only its turns count. By default, the turns of all agents count."`
 	Granularity optionalParam[Granularity] `query:"granularity"`
-	From        time.Time                  `query:"from" doc:"Start of the window, inclusive." required:"true"`
-	To          time.Time                  `query:"to" doc:"End of the window, exclusive. The window is at most 31 days with granularity hourly, and at most 400 days with daily, counted up to now: an end in the future adds nothing to it." required:"true"`
+	From        time.Time                  `query:"from" doc:"The start of the window. The window includes this time." required:"true"`
+	To          time.Time                  `query:"to" doc:"The end of the window. The window does not include this time. With granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days or shorter. The part of the window after now does not count toward this limit. If from or to is not at the start of a bucket, the response can include all of that bucket." required:"true"`
 }
 
 type getTurnStatsResponse struct {
@@ -2805,22 +2802,22 @@ const (
 )
 
 func (SpendScope) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "SpendScope", "Whose spend is counted, or whose usage events are listed: the calling "+
-		"app's, or every app's of its organization. organization is server-side only.", string(spendScopeApp), string(spendScopeOrganization))
+	return namedEnum(registry, "SpendScope", "The apps that the result covers. "+
+		"With app, the result covers only the calling app. With organization, it covers all apps of the organization of the calling app.", string(spendScopeApp), string(spendScopeOrganization))
 }
 
 type getSpendRequest struct {
-	GroupBy     optionalParam[string]      `query:"group_by" doc:"\"modality\", who asked (who:app, who:origin, who:user, who:team or who:category), or the cost label to group by."`
-	Scope       optionalParam[SpendScope]  `query:"scope" doc:"Whose spend: app, the default, or organization."`
+	GroupBy     optionalParam[string]      `query:"group_by" doc:"The grouping of the spend: \"modality\", \"who:app\", \"who:origin\", \"who:user\", \"who:team\", \"who:category\" or a cost label key."`
+	Scope       optionalParam[SpendScope]  `query:"scope" doc:"The apps that the result covers. With app, the result covers only the calling app. With organization, it covers all apps of the organization of the calling app. Defaults to app."`
 	Granularity optionalParam[Granularity] `query:"granularity"`
-	From        time.Time                  `query:"from" doc:"Start of the window, inclusive." required:"true"`
-	To          time.Time                  `query:"to" doc:"End of the window, exclusive. The window is at most 31 days with granularity hourly, and at most 400 days with daily, counted up to now: an end in the future adds nothing to it." required:"true"`
-	Limit       optionalParam[int]         `query:"limit" doc:"How many values keep a series of their own." minimum:"1" maximum:"50"`
-	Tag         optionalParam[[]string]    `query:"tag,explode" doc:"Only count requests carrying every one of these cost labels, each written \"key:value\". Repeat for several."`
-	Origin      optionalParam[string]      `query:"origin" doc:"Only count usage started with this public API key, or by this origin of work no key started, such as hook:chat." maxLength:"255"`
-	UserID      optionalParam[string]      `query:"user_id" doc:"Only count usage for this end user of the app." maxLength:"255"`
-	Team        optionalParam[string]      `query:"team" doc:"Only count usage for this team: its users' tokens name it in their team claim." pattern:"^[A-Za-z0-9_.-]{1,59}$"`
-	Category    optionalParam[[]string]    `query:"category,explode" doc:"Only count usage carrying every one of these usage categories, as the tokens name them. Repeat for several."`
+	From        time.Time                  `query:"from" doc:"The start of the window. The window includes this time." required:"true"`
+	To          time.Time                  `query:"to" doc:"The end of the window. The window does not include this time. With granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days or shorter. The part of the window after now does not count toward this limit. If from or to is not at the start of a bucket, the response can include all of that bucket." required:"true"`
+	Limit       optionalParam[int]         `query:"limit" doc:"The maximum number of group_by values that get a series of their own. The router adds up all other values in one series with the value \"other\"." minimum:"1" maximum:"50"`
+	Tag         optionalParam[[]string]    `query:"tag,explode" doc:"Cost labels, each in the format key:value. Only requests with all these labels count. Repeat the parameter for each label."`
+	Origin      optionalParam[string]      `query:"origin" doc:"An origin: a public API key, or the source of work that no key started, for example hook:chat. Only usage of this origin counts." maxLength:"255"`
+	UserID      optionalParam[string]      `query:"user_id" doc:"The ID of an end user of the app. Only usage of this user counts." maxLength:"255"`
+	Team        optionalParam[string]      `query:"team" doc:"The team. The team claim of the user tokens sets it. Only usage of this team counts." pattern:"^[A-Za-z0-9_.-]{1,59}$"`
+	Category    optionalParam[[]string]    `query:"category,explode" doc:"The usage categories that the tokens set. Only usage with all these categories counts. Repeat the parameter for each category."`
 
 	// APIKeyID is origin's old name, refused rather than ignored: a caller still sending it
 	// would otherwise read every key's spend as if it were one key's.
@@ -2832,9 +2829,9 @@ type getSpendResponse struct {
 }
 
 type getTagKeysRequest struct {
-	From time.Time               `query:"from" doc:"Start of the window, inclusive." required:"true"`
-	To   time.Time               `query:"to" doc:"End of the window, exclusive." required:"true"`
-	Tag  optionalParam[[]string] `query:"tag,explode" doc:"Only consider requests carrying every one of these cost labels, each written \"key:value\". Repeat for several."`
+	From time.Time               `query:"from" doc:"The start of the window. The window includes this time." required:"true"`
+	To   time.Time               `query:"to" doc:"The end of the window. The window does not include this time." required:"true"`
+	Tag  optionalParam[[]string] `query:"tag,explode" doc:"Cost labels, each in the format key:value. Only requests with all these labels count. Repeat the parameter for each label."`
 }
 
 type getTagKeysResponse struct {
@@ -2843,8 +2840,8 @@ type getTagKeysResponse struct {
 
 type getActivityRequest struct {
 	Granularity optionalParam[ActivityGranularity] `query:"granularity"`
-	From        time.Time                          `query:"from" doc:"Start of the window, inclusive." required:"true"`
-	To          time.Time                          `query:"to" doc:"End of the window, exclusive." required:"true"`
+	From        time.Time                          `query:"from" doc:"The start of the window. The window includes this time." required:"true"`
+	To          time.Time                          `query:"to" doc:"The end of the window. The window does not include this time." required:"true"`
 }
 
 type getActivityResponse struct {
@@ -2852,9 +2849,9 @@ type getActivityResponse struct {
 }
 
 type getAgentStatsRequest struct {
-	From  time.Time             `query:"from" doc:"Start of the window, inclusive." required:"true"`
-	To    time.Time             `query:"to" doc:"End of the window, exclusive." required:"true"`
-	Agent optionalParam[string] `query:"agent" doc:"The id of an agent config: only its sessions are counted. Omitted is every agent."`
+	From  time.Time             `query:"from" doc:"The start of the window. The window includes this time." required:"true"`
+	To    time.Time             `query:"to" doc:"The end of the window. The window does not include this time." required:"true"`
+	Agent optionalParam[string] `query:"agent" doc:"The ID of an agent config. Only its sessions count. By default, the sessions of all agents count."`
 }
 
 type getAgentStatsResponse struct {
@@ -2863,28 +2860,28 @@ type getAgentStatsResponse struct {
 
 // AgentStats is how a customer's agents ran over a window, across all of them.
 type AgentStats struct {
-	PeakConcurrentSessions int64       `json:"peak_concurrent_sessions" doc:"The most sessions open at the same time, each one an agent running. A session still open counts up to now."`
-	PeakAt                 *time.Time  `json:"peak_at" nullable:"true" doc:"When that peak was first reached. Null when no session was open in the window."`
-	Sessions               int64       `json:"sessions" doc:"Sessions that took a turn in the window: what a tool's session_share is out of."`
-	AvgTurns               *float64    `json:"avg_turns" nullable:"true" doc:"Turns a session took in the window, on average. A turn is a reply that was not rewound, delegated work that came back after its turn ended included. Null when no session took one."`
-	ToolCalls              ToolStats   `json:"tool_calls" doc:"Every tool call in the window, as one. Its tool is empty."`
-	Tools                  []ToolStats `json:"tools" nullable:"false" doc:"One row per tool, most called first."`
+	PeakConcurrentSessions int64       `json:"peak_concurrent_sessions" doc:"The maximum number of sessions that were open at the same time. A session that is still open counts until now."`
+	PeakAt                 *time.Time  `json:"peak_at" nullable:"true" doc:"The time when the number of open sessions first reached the peak. It is null if no session was open in the window."`
+	Sessions               int64       `json:"sessions" doc:"The number of sessions with a turn in the window. The session_share of a tool is a share of this number."`
+	AvgTurns               *float64    `json:"avg_turns" nullable:"true" doc:"The average number of turns of a session in the window. A turn is a reply that was not rewound. Delegated work that returns after its turn ended also counts. It is null if no session had a turn."`
+	ToolCalls              ToolStats   `json:"tool_calls" doc:"The totals of all tool calls in the window. On this row, tool is empty."`
+	Tools                  []ToolStats `json:"tools" nullable:"false" doc:"One row for each tool. The tool with the most calls is first."`
 }
 
 // ToolStats is how often a tool ran and what it cost.
 type ToolStats struct {
 	Tool              string   `json:"tool"`
 	Calls             int64    `json:"calls"`
-	Failed            int64    `json:"failed" doc:"Calls that ended in an error."`
-	Sessions          int64    `json:"sessions" doc:"Sessions that called it at least once."`
-	SessionShare      *float64 `json:"session_share" nullable:"true" minimum:"0" doc:"Sessions that called it, out of the window's sessions, from 0 to 1. Null when no session took a turn."`
-	AvgTurnsBeforeUse *float64 `json:"avg_turns_before_use" nullable:"true" doc:"Turns a session took before its first call, on average: 0 is a call on the first turn. Null on the row over every tool."`
-	AvgTokens         float64  `json:"avg_tokens" doc:"What a call put in front of the model, its arguments and its result, estimated at four characters a token."`
-	AvgMs             *float64 `json:"avg_ms" nullable:"true" doc:"From the call starting to its result. Null when none was timed."`
+	Failed            int64    `json:"failed" doc:"The number of calls that ended with an error."`
+	Sessions          int64    `json:"sessions" doc:"The number of sessions that called the tool at least once."`
+	SessionShare      *float64 `json:"session_share" nullable:"true" minimum:"0" doc:"The share of the sessions of the window that called the tool, from 0 to 1. It is null if no session had a turn."`
+	AvgTurnsBeforeUse *float64 `json:"avg_turns_before_use" nullable:"true" doc:"The average number of turns of a session before its first call of the tool. The value 0 is a call on the first turn. It is null on the row of all tools."`
+	AvgTokens         float64  `json:"avg_tokens" doc:"The average size of the arguments and the result of a call, in tokens. The size is an estimate."`
+	AvgMs             *float64 `json:"avg_ms" nullable:"true" doc:"The average time from the start of a call to its result, in milliseconds. It is null if no call has a time."`
 	P99Ms             *float64 `json:"p99_ms" nullable:"true"`
-	Loading           string   `json:"loading" doc:"How the latest call had the tool offered: full, summary or deferred. Empty when no call recorded it, as calls made before it was recorded and built-in tools."`
-	DefinitionTokens  *int64   `json:"definition_tokens" nullable:"true" doc:"What the tool's whole definition, its name, description and schema, costs every turn that carries it, estimated at four characters a token. Null when no call recorded it."`
-	SummaryTokens     *int64   `json:"summary_tokens" nullable:"true" doc:"What its definition costs offered as a summary. Null unless its loading is summary."`
+	Loading           string   `json:"loading" doc:"How the model got the tool in the latest call: full, summary or deferred. It is empty if no call recorded it, for example for old calls and built-in tools."`
+	DefinitionTokens  *int64   `json:"definition_tokens" nullable:"true" doc:"The size of the full definition of the tool in each turn that has it, in tokens: the name, the description and the schema. The size is an estimate. It is null if no call recorded it."`
+	SummaryTokens     *int64   `json:"summary_tokens" nullable:"true" doc:"The size of the definition as a summary, in tokens. It is null if loading is not summary."`
 }
 
 type runRollupRequest struct {
@@ -2897,13 +2894,13 @@ type runRollupResponse struct {
 
 // ActivityBucket is the ActivityBucket schema.
 type ActivityBucket struct {
-	ActiveUsers  int64     `json:"active_users" doc:"Distinct end users who opened a session or asked something of an agent in the bucket. A guest who later turned out to be a known user counts as that user.\nA caller that named nobody is not counted, and neither is an anonymous one: an anonymous name is a claim nothing verified, so counting it would make guessing a name enough to inflate this."`
+	ActiveUsers  int64     `json:"active_users" doc:"The number of distinct end users who opened a session or asked an agent something in the bucket. A guest who later became a known user counts as that user. A caller with no user ID and an anonymous user do not count."`
 	Bucket       time.Time `json:"bucket"`
 	Calls        int64     `json:"calls"`
-	Messages     int64     `json:"messages" doc:"Responses the agents produced, which is one per thing asked of them."`
-	PhoneMinutes float64   `json:"phone_minutes" doc:"The part of voice_minutes that arrived over a phone number."`
+	Messages     int64     `json:"messages" doc:"The number of responses of the agents."`
+	PhoneMinutes float64   `json:"phone_minutes" doc:"The part of voice_minutes from calls with a phone number."`
 	Sessions     int64     `json:"sessions"`
-	VoiceMinutes float64   `json:"voice_minutes" doc:"How long those calls lasted. One still running counts up to now."`
+	VoiceMinutes float64   `json:"voice_minutes" doc:"The total length of the calls, in minutes. A call that still runs counts until now."`
 }
 
 // ActivityGranularity Separate from Granularity, and coarser, because distinct users cannot be summed: a month of them is who came back rather than the sum of its days.
@@ -2928,14 +2925,14 @@ func (e ActivityGranularity) Valid() bool {
 }
 
 func (ActivityGranularity) Schema(registry huma.Registry) *huma.Schema {
-	ref := namedEnum(registry, "ActivityGranularity", "Separate from Granularity, and coarser, because distinct users cannot be summed: a month of them is who came back rather than the sum of its days.", "daily", "monthly")
+	ref := namedEnum(registry, "ActivityGranularity", "The length of an activity bucket. With daily, a bucket is one day. With monthly, a bucket is one month.", "daily", "monthly")
 	registry.Map()["ActivityGranularity"].Default = "daily"
 	return ref
 }
 
 // Candidate is the Candidate schema.
 type Candidate struct {
-	CanRecord *bool          `json:"can_record,omitempty" doc:"Whether RecordSpeech can use this candidate. Only set for text to speech: most of its vendors only stream, and a recording passes over them."`
+	CanRecord *bool          `json:"can_record,omitempty" doc:"If true, the candidate can record speech. The router sets it only for the modality tts."`
 	Health    ProviderHealth `json:"health"`
 	Model     string         `json:"model"`
 	Provider  string         `json:"provider"`
@@ -2970,14 +2967,14 @@ func (Granularity) Schema(registry huma.Registry) *huma.Schema {
 
 // ProviderBenchmark What Artificial Analysis measured for this model, refreshed by hand rather than live. A field is absent when the model was not measured on it.
 type ProviderBenchmark struct {
-	CharactersPerSecond   *float64 `json:"characters_per_second,omitempty" doc:"Characters a text-to-speech model synthesises per second on the vendor's API." example:"115"`
-	CostPerTask           *float64 `json:"cost_per_task,omitempty" doc:"US dollars one task of the search benchmark cost, searches and the answering model's tokens together." example:"0.127"`
-	Elo                   *int     `json:"elo,omitempty" doc:"Speech arena Elo rating of a text-to-speech model." example:"1273"`
-	IntelligenceIndex     *int     `json:"intelligence_index,omitempty" doc:"Artificial Analysis Intelligence Index of a text model at the reasoning effort the router asks for." example:"33"`
-	LatencyMs             *int     `json:"latency_ms,omitempty" doc:"Milliseconds a speech-to-text model takes to its final transcript after speech ends." example:"490"`
-	OutputTokensPerSecond *float64 `json:"output_tokens_per_second,omitempty" doc:"Tokens a text model writes per second on the host the router calls." example:"330"`
-	SearchIndex           *int     `json:"search_index,omitempty" doc:"Artificial Analysis Search Index of a search provider, from 0 to 100." example:"74"`
-	WordErrorRate         *float64 `json:"word_error_rate,omitempty" doc:"Streaming AA-WER of a speech-to-text model, from 0 to 1." example:"0.027"`
+	CharactersPerSecond   *float64 `json:"characters_per_second,omitempty" doc:"The number of characters that a text-to-speech model makes into speech each second, on the API of the vendor." example:"115"`
+	CostPerTask           *float64 `json:"cost_per_task,omitempty" doc:"The cost of one task of the search benchmark, in US dollars. It includes the searches and the tokens of the model that answers." example:"0.127"`
+	Elo                   *int     `json:"elo,omitempty" doc:"The Elo rating of a text-to-speech model in the speech arena." example:"1273"`
+	IntelligenceIndex     *int     `json:"intelligence_index,omitempty" doc:"The Artificial Analysis Intelligence Index of a text model, at the reasoning effort that the router uses." example:"33"`
+	LatencyMs             *int     `json:"latency_ms,omitempty" doc:"The time from the end of speech to the final transcript of a speech-to-text model, in milliseconds." example:"490"`
+	OutputTokensPerSecond *float64 `json:"output_tokens_per_second,omitempty" doc:"The number of tokens that a text model writes each second, on the host that the router calls." example:"330"`
+	SearchIndex           *int     `json:"search_index,omitempty" doc:"The Artificial Analysis Search Index of a search provider, from 0 to 100." example:"74"`
+	WordErrorRate         *float64 `json:"word_error_rate,omitempty" doc:"The streaming AA-WER of a speech-to-text model, from 0 to 1." example:"0.027"`
 }
 
 func (*ProviderBenchmark) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -2985,17 +2982,17 @@ func (*ProviderBenchmark) TransformSchema(_ huma.Registry, schema *huma.Schema) 
 	schema.Properties["intelligence_index"].Format = ""
 	schema.Properties["latency_ms"].Format = ""
 	schema.Properties["search_index"].Format = ""
-	schema.Description = "What Artificial Analysis measured for this model, refreshed by hand rather than live. A field is absent when the model was not measured on it."
+	schema.Description = "The Artificial Analysis measurements of the model. A field is absent if Artificial Analysis did not measure it."
 	return schema
 }
 
 // ProviderHealth is the ProviderHealth schema.
 type ProviderHealth struct {
-	Available    bool    `json:"available" doc:"False once the health window holds enough requests to judge and their error rate crosses the configured threshold, and for a speech-to-text model for one health window after a fatal error, such as an account the vendor refuses."`
+	Available    bool    `json:"available" doc:"If true, the model is healthy. It is false when the health window has 3 or more requests and the error rate is 0.5 or higher. It is also false for one health window after a fatal error, for example an account that the vendor does not accept."`
 	ErrorRate    float64 `json:"error_rate"`
 	Errors       int64   `json:"errors"`
 	LatencyMsAvg float64 `json:"latency_ms_avg"`
-	Requests     int64   `json:"requests" doc:"Requests seen in the current health window."`
+	Requests     int64   `json:"requests" doc:"The number of requests in the current health window."`
 }
 
 // ProviderPrice What this deployment is billed for the model, in US dollars. A rate is absent when the model is not billed by that unit.
@@ -3005,7 +3002,7 @@ type ProviderPrice struct {
 }
 
 func (*ProviderPrice) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What this deployment is billed for the model, in US dollars. A rate is absent when the model is not billed by that unit."
+	schema.Description = "The token prices of the model, in US dollars for each million tokens. It is absent if the model has no token prices."
 	return schema
 }
 
@@ -3025,40 +3022,40 @@ type RollupResult struct {
 // SpendBucket is the SpendBucket schema.
 type SpendBucket struct {
 	Bucket          time.Time `json:"bucket"`
-	CostMicrosTotal int64     `json:"cost_micros_total" doc:"Millionths of a dollar, priced from the configured rates."`
-	Other           bool      `json:"other,omitempty" doc:"True on the row that is everything outside the biggest few, summed. Its value is \"other\", which a label can also have: a label of that value is a row of its own, without other."`
+	CostMicrosTotal int64     `json:"cost_micros_total" doc:"The cost, in millionths of a US dollar."`
+	Other           bool      `json:"other,omitempty" doc:"If true, the row adds up all values that have no series of their own, and its value is \"other\". It is not set for a real value that is named \"other\"."`
 	RequestCount    int64     `json:"request_count"`
-	Value           string    `json:"value" doc:"The modality or label value this row is for. \"other\" with other true is everything outside the biggest few, and the empty string is spend carrying no such label at all, so a customer that labels only part of its traffic can see which part." example:"support"`
+	Value           string    `json:"value" doc:"The value of the group_by grouping for the row, for example a modality or a label value. The empty string is the spend with no value for the grouping." example:"support"`
 }
 
 // StatsBucket is the StatsBucket schema.
 type StatsBucket struct {
-	AudioMsTotal           int64     `json:"audio_ms_total" doc:"Billable audio, transcribed or produced."`
+	AudioMsTotal           int64     `json:"audio_ms_total" doc:"The billable audio, transcribed or made, in milliseconds."`
 	Bucket                 time.Time `json:"bucket"`
-	CachedInputTokensTotal int64     `json:"cached_input_tokens_total" doc:"The part of the prompt served from the provider's cache."`
-	CharactersTotal        int64     `json:"characters_total" doc:"Billable text. Zero for providers that bill by audio."`
-	CostMicrosTotal        int64     `json:"cost_micros_total" doc:"Millionths of a dollar, priced from the configured rates."`
+	CachedInputTokensTotal int64     `json:"cached_input_tokens_total" doc:"The part of the input tokens that came from the cache of the provider."`
+	CharactersTotal        int64     `json:"characters_total" doc:"The billable characters of text. It is 0 for providers that bill by audio."`
+	CostMicrosTotal        int64     `json:"cost_micros_total" doc:"The cost, in millionths of a US dollar."`
 	ErrorCount             int64     `json:"error_count"`
-	ImagesTotal            int64     `json:"images_total" doc:"Pictures drawn. Zero outside image."`
-	InputTokensTotal       int64     `json:"input_tokens_total" doc:"Prompt tokens read, cached ones included. Zero outside llm."`
-	Label                  string    `json:"label,omitempty" doc:"The name to show in place of provider and model, for a model that the router selects for its own checks: guardrails, the prompt injection screen and turn-taking. Absent for a model that the agent uses."`
+	ImagesTotal            int64     `json:"images_total" doc:"The number of billable images."`
+	InputTokensTotal       int64     `json:"input_tokens_total" doc:"The number of input tokens, with the cached tokens."`
+	Label                  string    `json:"label,omitempty" doc:"The name to show in place of provider and model. Only the model that the router selects for its own checks has it: guardrails, the prompt injection screen and turn-taking."`
 	LatencyP50Ms           *float64  `json:"latency_p50_ms,omitempty" nullable:"true"`
 	LatencyP95Ms           *float64  `json:"latency_p95_ms,omitempty" nullable:"true"`
 	Model                  string    `json:"model"`
-	OutputTokensTotal      int64     `json:"output_tokens_total" doc:"Generated tokens, reasoning included. Zero outside llm."`
+	OutputTokensTotal      int64     `json:"output_tokens_total" doc:"The number of output tokens, with the reasoning tokens."`
 	Provider               string    `json:"provider"`
 	RequestCount           int64     `json:"request_count"`
-	Uptime                 *float64  `json:"uptime,omitempty" doc:"Successes over total requests in the bucket." nullable:"true"`
+	Uptime                 *float64  `json:"uptime,omitempty" doc:"The share of the requests in the bucket that succeeded." nullable:"true"`
 }
 
 // TagKeySummary is the TagKeySummary schema.
 type TagKeySummary struct {
 	CostMicrosTotal int64             `json:"cost_micros_total"`
-	Coverage        float64           `json:"coverage" doc:"The share of the window's requests that carry this key, from 0 to 1. A key on half the traffic breaks down half the bill, which is worth knowing before it is read as the whole of it."`
+	Coverage        float64           `json:"coverage" doc:"The share of the requests of the window that have this key, from 0 to 1."`
 	Key             string            `json:"key" example:"product"`
 	RequestCount    int64             `json:"request_count"`
-	TopValues       []TagValueSummary `json:"top_values" doc:"The ten largest values, biggest spend first." nullable:"false"`
-	ValueCount      int64             `json:"value_count" doc:"How many distinct values the key was used with. One means it is context rather than a breakdown; hundreds mean it identifies something, such as an end customer, and only its largest values are worth a chart."`
+	TopValues       []TagValueSummary `json:"top_values" doc:"The ten values with the largest spend. The value with the largest spend is first." nullable:"false"`
+	ValueCount      int64             `json:"value_count" doc:"The number of distinct values of the key."`
 }
 
 // TagStatsBucket is the TagStatsBucket schema.
@@ -3067,7 +3064,7 @@ type TagStatsBucket struct {
 	Bucket                 time.Time `json:"bucket"`
 	CachedInputTokensTotal int64     `json:"cached_input_tokens_total"`
 	CharactersTotal        int64     `json:"characters_total"`
-	CostMicrosTotal        int64     `json:"cost_micros_total" doc:"Millionths of a dollar, priced from the configured rates."`
+	CostMicrosTotal        int64     `json:"cost_micros_total" doc:"The cost, in millionths of a US dollar."`
 	ErrorCount             int64     `json:"error_count"`
 	ImagesTotal            int64     `json:"images_total"`
 	InputTokensTotal       int64     `json:"input_tokens_total"`
@@ -3084,7 +3081,7 @@ type TagStatsBucket struct {
 type TagValueSummary struct {
 	CostMicrosTotal int64   `json:"cost_micros_total"`
 	RequestCount    int64   `json:"request_count"`
-	Share           float64 `json:"share" doc:"This value's share of what the key covers, from 0 to 1."`
+	Share           float64 `json:"share" doc:"The share of the spend of the key that has this value, from 0 to 1. If the key has no spend, it is the share of the requests."`
 	Value           string  `json:"value" example:"support"`
 }
 
@@ -3110,18 +3107,18 @@ func (e Tier) Valid() bool {
 }
 
 func (Tier) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "Tier", "What the model optimises for.", "low-latency", "high-quality")
+	return namedEnum(registry, "Tier", "The tier of the model. With low-latency, the model answers fast. With high-quality, the model gives better answers more slowly.", "low-latency", "high-quality")
 }
 
 // TurnStatsBucket is the TurnStatsBucket schema.
 type TurnStatsBucket struct {
 	AgentId          string    `json:"agent_id"`
-	AudioOutMsTotal  float64   `json:"audio_out_ms_total" doc:"How much speech the agent published in the bucket."`
+	AudioOutMsTotal  float64   `json:"audio_out_ms_total" doc:"The total speech of the agent in the bucket, in milliseconds."`
 	Bucket           time.Time `json:"bucket"`
-	InterruptedCount int64     `json:"interrupted_count" doc:"Turns a participant talked over before they finished."`
+	InterruptedCount int64     `json:"interrupted_count" doc:"The number of turns that a participant interrupted before the turn ended."`
 	LlmTtftP50Ms     *float64  `json:"llm_ttft_p50_ms,omitempty" nullable:"true"`
 	LlmTtftP95Ms     *float64  `json:"llm_ttft_p95_ms,omitempty" nullable:"true"`
-	RoundtripP50Ms   *float64  `json:"roundtrip_p50_ms,omitempty" doc:"Settled transcript to first audio published." nullable:"true"`
+	RoundtripP50Ms   *float64  `json:"roundtrip_p50_ms,omitempty" doc:"The median time from the final transcript to the first audio of the agent, in milliseconds." nullable:"true"`
 	RoundtripP95Ms   *float64  `json:"roundtrip_p95_ms,omitempty" nullable:"true"`
 	RoundtripP99Ms   *float64  `json:"roundtrip_p99_ms,omitempty" nullable:"true"`
 	SttLatencyP50Ms  *float64  `json:"stt_latency_p50_ms,omitempty" nullable:"true"`

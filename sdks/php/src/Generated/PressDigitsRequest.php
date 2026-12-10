@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class PressDigitsRequest
 {
     public function __construct(
-        // What to press. Only 0-9, * and # can be pressed, and w waits half a second between two of them.
+        // The digits to press. Available keys: 0-9, A-D, *, #. w is a short pause and W is a long pause.
         public string $digits,
-        // Who is carrying the call, e.g. "telnyx".
+        // The vendor of the call, for example "telnyx".
         public string $vendor,
     ) {
     }

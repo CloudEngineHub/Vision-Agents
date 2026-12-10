@@ -160,7 +160,7 @@ func (s *WhatsAppChannelSuite) TestAWABAIDThatIsNotDigitsIsRefused() {
 			appOwned("whatsapp", "phone_number_id", s.digits(), "waba_id", value))
 
 		s.Equal(http.StatusBadRequest, status, value)
-		s.Contains(failure, `input "waba_id": "`+value+`" does not match`, value)
+		s.Contains(failure, `inputs.waba_id must match the pattern "[0-9]{1,32}"`, value)
 	}
 }
 
@@ -271,7 +271,7 @@ func (s *WhatsAppChannelSuite) TestAHandshakeWhereNoneIsDeclaredAnswersAsOnBase(
 		s.Equal(http.StatusMethodNotAllowed, response.StatusCode, route)
 		s.Equal("application/json", response.Header.Get("Content-Type"), route)
 		s.Empty(response.Header.Get("Allow"), route)
-		s.Contains(body, `"error":{"message":"GET is not served on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":"https://getstream.io/agents/docs/api/errors/#method_not_allowed"}}`, route)
+		s.Contains(body, `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":""}}`, route)
 	}
 }
 

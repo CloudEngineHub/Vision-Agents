@@ -12,18 +12,18 @@ final readonly class PriceChange
 {
     public function __construct(
         public \DateTimeImmutable $createdAt,
-        // The actor that made it, or the router release that loaded it.
+        // The actor that made the price change, or the router release that loaded it.
         public string $createdBy,
         public \DateTimeImmutable $effectiveAt,
         public PriceChangeKind|string $kind,
-        // <UTC yyyymmddhhmmss>_<the name it was given>: the price_version of every row its entries price.
+        // The name of the price change: <UTC yyyymmddhhmmss>_<name>. Each row that its entries price has it as its pr...
         public string $name,
         public string $reason,
         public string $source,
         public ?string $cancelReason = null,
         public ?\DateTimeImmutable $cancelledAt = null,
         public ?string $cancelledBy = null,
-        // The entries it wrote. Absent from a list of changes.
+        // The entries of the price change. It is absent in a list of price changes.
         /** @var list<PriceChangeEntry>|null */
         public ?array $entries = null,
     ) {

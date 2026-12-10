@@ -101,19 +101,17 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ResumeSessionRequest | Unset = UNSET,
 ) -> Response[ErrorResponse | Session]:
-    """Carry a conversation on, with the caller's tool settings
+    """Resume a session
 
-     Carries on a conversation held in writing under its own id, as a message to it does, and answers it
-    as getSession does. A conversation that ended is carried on with the tools its caller declared and
-    the tool_timeout_ms it ran with, wherever it ended; anything named here is written over those. A
-    conversation still running takes tool_timeout_ms for the tool calls that start after it, and keeps
-    its tools until it ends and is carried on. One that cannot be carried on, such as a call that kept
-    no conversation, is answered as it is.
+     Continues a text conversation under its own ID, as respondSession does, and returns the session as
+    getSession does. A session that ended continues with its tools and tool_timeout_ms, unless the
+    request sets them. If a caller of the same kind opened a running session, the session uses
+    tool_timeout_ms for the next tool calls. A running session ignores tools. To change its tools,
+    resume it again after it ends. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (ResumeSessionRequest | Unset): What a caller carrying a conversation on says about
-            its tools, over what it ran with.
+        id (str): The ID of the session.
+        body (ResumeSessionRequest | Unset): The tool settings for a conversation that continues.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -141,19 +139,17 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ResumeSessionRequest | Unset = UNSET,
 ) -> ErrorResponse | Session | None:
-    """Carry a conversation on, with the caller's tool settings
+    """Resume a session
 
-     Carries on a conversation held in writing under its own id, as a message to it does, and answers it
-    as getSession does. A conversation that ended is carried on with the tools its caller declared and
-    the tool_timeout_ms it ran with, wherever it ended; anything named here is written over those. A
-    conversation still running takes tool_timeout_ms for the tool calls that start after it, and keeps
-    its tools until it ends and is carried on. One that cannot be carried on, such as a call that kept
-    no conversation, is answered as it is.
+     Continues a text conversation under its own ID, as respondSession does, and returns the session as
+    getSession does. A session that ended continues with its tools and tool_timeout_ms, unless the
+    request sets them. If a caller of the same kind opened a running session, the session uses
+    tool_timeout_ms for the next tool calls. A running session ignores tools. To change its tools,
+    resume it again after it ends. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (ResumeSessionRequest | Unset): What a caller carrying a conversation on says about
-            its tools, over what it ran with.
+        id (str): The ID of the session.
+        body (ResumeSessionRequest | Unset): The tool settings for a conversation that continues.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -176,19 +172,17 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ResumeSessionRequest | Unset = UNSET,
 ) -> Response[ErrorResponse | Session]:
-    """Carry a conversation on, with the caller's tool settings
+    """Resume a session
 
-     Carries on a conversation held in writing under its own id, as a message to it does, and answers it
-    as getSession does. A conversation that ended is carried on with the tools its caller declared and
-    the tool_timeout_ms it ran with, wherever it ended; anything named here is written over those. A
-    conversation still running takes tool_timeout_ms for the tool calls that start after it, and keeps
-    its tools until it ends and is carried on. One that cannot be carried on, such as a call that kept
-    no conversation, is answered as it is.
+     Continues a text conversation under its own ID, as respondSession does, and returns the session as
+    getSession does. A session that ended continues with its tools and tool_timeout_ms, unless the
+    request sets them. If a caller of the same kind opened a running session, the session uses
+    tool_timeout_ms for the next tool calls. A running session ignores tools. To change its tools,
+    resume it again after it ends. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (ResumeSessionRequest | Unset): What a caller carrying a conversation on says about
-            its tools, over what it ran with.
+        id (str): The ID of the session.
+        body (ResumeSessionRequest | Unset): The tool settings for a conversation that continues.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -214,19 +208,17 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ResumeSessionRequest | Unset = UNSET,
 ) -> ErrorResponse | Session | None:
-    """Carry a conversation on, with the caller's tool settings
+    """Resume a session
 
-     Carries on a conversation held in writing under its own id, as a message to it does, and answers it
-    as getSession does. A conversation that ended is carried on with the tools its caller declared and
-    the tool_timeout_ms it ran with, wherever it ended; anything named here is written over those. A
-    conversation still running takes tool_timeout_ms for the tool calls that start after it, and keeps
-    its tools until it ends and is carried on. One that cannot be carried on, such as a call that kept
-    no conversation, is answered as it is.
+     Continues a text conversation under its own ID, as respondSession does, and returns the session as
+    getSession does. A session that ended continues with its tools and tool_timeout_ms, unless the
+    request sets them. If a caller of the same kind opened a running session, the session uses
+    tool_timeout_ms for the next tool calls. A running session ignores tools. To change its tools,
+    resume it again after it ends. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (ResumeSessionRequest | Unset): What a caller carrying a conversation on says about
-            its tools, over what it ran with.
+        id (str): The ID of the session.
+        body (ResumeSessionRequest | Unset): The tool settings for a conversation that continues.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

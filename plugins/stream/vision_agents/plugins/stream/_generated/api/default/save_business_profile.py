@@ -92,14 +92,13 @@ def sync_detailed(
 ) -> Response[BusinessProfile | ErrorResponse]:
     """Save the business profile
 
-     Replaces who the app says it is. Every use case is registered under it, so submitting one checks it
-    is complete.
-
-    Server-side only.
+     Replaces the business profile of the app. When you submit a use case, the router checks that the
+    profile is complete. A client device cannot call it.
 
     Args:
-        body (BusinessProfileRequest): Who the app is: written once and reused by every channel it
-            registers for. Nothing is required to save it; submitting a use case says what is missing.
+        body (BusinessProfileRequest): The business profile of an app, for 10DLC registration. You
+            can save it with empty fields. When you submit a use case, the response is a 400 that
+            lists the missing fields.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,14 +126,13 @@ def sync(
 ) -> BusinessProfile | ErrorResponse | None:
     """Save the business profile
 
-     Replaces who the app says it is. Every use case is registered under it, so submitting one checks it
-    is complete.
-
-    Server-side only.
+     Replaces the business profile of the app. When you submit a use case, the router checks that the
+    profile is complete. A client device cannot call it.
 
     Args:
-        body (BusinessProfileRequest): Who the app is: written once and reused by every channel it
-            registers for. Nothing is required to save it; submitting a use case says what is missing.
+        body (BusinessProfileRequest): The business profile of an app, for 10DLC registration. You
+            can save it with empty fields. When you submit a use case, the response is a 400 that
+            lists the missing fields.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -157,14 +155,13 @@ async def asyncio_detailed(
 ) -> Response[BusinessProfile | ErrorResponse]:
     """Save the business profile
 
-     Replaces who the app says it is. Every use case is registered under it, so submitting one checks it
-    is complete.
-
-    Server-side only.
+     Replaces the business profile of the app. When you submit a use case, the router checks that the
+    profile is complete. A client device cannot call it.
 
     Args:
-        body (BusinessProfileRequest): Who the app is: written once and reused by every channel it
-            registers for. Nothing is required to save it; submitting a use case says what is missing.
+        body (BusinessProfileRequest): The business profile of an app, for 10DLC registration. You
+            can save it with empty fields. When you submit a use case, the response is a 400 that
+            lists the missing fields.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -190,14 +187,13 @@ async def asyncio(
 ) -> BusinessProfile | ErrorResponse | None:
     """Save the business profile
 
-     Replaces who the app says it is. Every use case is registered under it, so submitting one checks it
-    is complete.
-
-    Server-side only.
+     Replaces the business profile of the app. When you submit a use case, the router checks that the
+    profile is complete. A client device cannot call it.
 
     Args:
-        body (BusinessProfileRequest): Who the app is: written once and reused by every channel it
-            registers for. Nothing is required to save it; submitting a use case says what is missing.
+        body (BusinessProfileRequest): The business profile of an app, for 10DLC registration. You
+            can save it with empty fields. When you submit a use case, the response is a 400 that
+            lists the missing fields.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

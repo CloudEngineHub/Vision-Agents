@@ -13,12 +13,13 @@ T = TypeVar("T", bound="RecordingSource")
 
 @_attrs_define
 class RecordingSource:
-    """Where the audio to work on comes from. A URL is what every vendor's batch API takes and what anything longer than a
-    clip should use; inline bytes save a caller with a short local file from having to host it somewhere first.
+    """The audio to transcribe. You must set url or audio.
 
-        Attributes:
-            audio (str | Unset): The file itself, base64. For clips - a long recording belongs behind a URL.
-            url (str | Unset): A fetchable audio or video file.
+    Attributes:
+        audio (str | Unset): The audio file, base64 encoded. The request body must be 12 MiB or less. Use url for a long
+            recording. You cannot set both audio and url.
+        url (str | Unset): The URL of an audio or video file. The provider downloads the file. You cannot set both audio
+            and url.
     """
 
     audio: str | Unset = UNSET

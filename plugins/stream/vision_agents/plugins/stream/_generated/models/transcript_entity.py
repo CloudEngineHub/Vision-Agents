@@ -13,7 +13,7 @@ T = TypeVar("T", bound="TranscriptEntity")
 
 @_attrs_define
 class TranscriptEntity:
-    """Something the recording named, for the providers that pick them out.
+    """An entity that the provider found in the recording, for example a person.
 
     Attributes:
         text (str):

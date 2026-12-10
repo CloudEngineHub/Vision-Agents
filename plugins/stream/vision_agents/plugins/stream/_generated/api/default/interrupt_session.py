@@ -88,13 +88,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Abandon the reply being spoken
+    """Interrupt a session
 
-     What a caller outside the call has instead of a voice. A murmur is not interrupted, because it was
-    meant to overlap with whoever is talking.
+     Stops the reply that the agent speaks now. It does not stop a short sound of agreement that the
+    agent makes while a user talks. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -120,13 +120,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Abandon the reply being spoken
+    """Interrupt a session
 
-     What a caller outside the call has instead of a voice. A murmur is not interrupted, because it was
-    meant to overlap with whoever is talking.
+     Stops the reply that the agent speaks now. It does not stop a short sound of agreement that the
+    agent makes while a user talks. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,13 +147,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Abandon the reply being spoken
+    """Interrupt a session
 
-     What a caller outside the call has instead of a voice. A murmur is not interrupted, because it was
-    meant to overlap with whoever is talking.
+     Stops the reply that the agent speaks now. It does not stop a short sound of agreement that the
+    agent makes while a user talks. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,13 +177,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Abandon the reply being spoken
+    """Interrupt a session
 
-     What a caller outside the call has instead of a voice. A murmur is not interrupted, because it was
-    meant to overlap with whoever is talking.
+     Stops the reply that the agent speaks now. It does not stop a short sound of agreement that the
+    agent makes while a user talks. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

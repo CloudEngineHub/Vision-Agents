@@ -16,6 +16,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -147,12 +148,12 @@ func (r *Router) delegatedPriced(provider sts.STS, config routing.ProviderConfig
 	}
 	if live, ok := provider.(interface{ BackendModel() string }); ok {
 		if model := live.BackendModel(); model != "" && !r.backend.Priced(delegate(model)) {
-			return routing.Refused(stack.Wrap(fmt.Errorf("%s: backend model %s has no price", config.Name(), model)))
+			return routing.Refused(stack.Wrap(fmt.Errorf("the backend model %q is not available", quote.Value(model))))
 		}
 	}
 	if transcribing, ok := provider.(interface{ TranscriptionModel() string }); ok {
 		if model := transcribing.TranscriptionModel(); model != "" && !r.Recorder().Priced(delegate(model)) {
-			return routing.Refused(stack.Wrap(fmt.Errorf("%s: transcription model %s has no price", config.Name(), model)))
+			return routing.Refused(stack.Wrap(fmt.Errorf("the transcription model %q is not available", quote.Value(model))))
 		}
 	}
 	return nil

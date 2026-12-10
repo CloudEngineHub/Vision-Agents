@@ -20,9 +20,10 @@ class DataChangePage:
     """
     Attributes:
         changes (list[DataChange]):
-        cursor (int): What to pass as `after` next time.
-        caught_up (bool | Unset): Nothing else has happened yet, which is when a switchover is safe: point your SDKs at
-            the new deployment, wait for this to be true once more, and stop.
+        cursor (int): The value of after for the next request.
+        caught_up (bool | Unset): If true, the page has fewer changes than limit, and no more changes exist now. To
+            switch to the new deployment, point your SDKs to it. Then read the changes until caught_up is true again, and
+            stop.
     """
 
     changes: list[DataChange]

@@ -100,18 +100,16 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ClaimGuestRequest,
 ) -> Response[ClaimGuestResult | ErrorResponse]:
-    """Move a guest's conversations onto the account they turned out to be
+    """Claim a guest
 
-     For somebody who talked to an agent and then signed up. Their sessions are rewritten to the real
-    user and the guest is marked claimed, in one transaction: a guest marked claimed whose sessions
-    still say the guest owns them is a person who signed up and lost their history, and sessions moved
-    without the guest being marked is a guest that can be claimed again, by somebody else.
-    Server-side only, and the one operation here that most needs to be. Only the customer's own backend
-    knows that a given guest is a given account -- it is the thing that just authenticated them. A page
-    allowed to ask this could claim anybody's conversations by guessing a guest id, which is the whole
-    attack.
-    A guest another account already claimed is refused. The same claim sent again finishes whatever the
-    first left undone, and moves nothing twice.
+     Moves the conversations of a guest to the account of the user, after the person signs up. In one
+    transaction, the router changes the owner of the sessions to the user and marks the guest as
+    claimed. Only the backend of the customer can call it, because only the backend knows that a guest
+    is a given account. If a page could call it, the page could claim the conversations of any guest
+    with a guessed guest ID. If another account already claimed the guest, the response is a 409. If you
+    send the same claim again, the router finishes the steps that the first claim did not finish and
+    moves nothing twice. With more than one shard, each shard moves its sessions after the claim, and
+    sessions_moved counts only the sessions of this shard. A client device cannot call it.
 
     Args:
         body (ClaimGuestRequest):
@@ -140,18 +138,16 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ClaimGuestRequest,
 ) -> ClaimGuestResult | ErrorResponse | None:
-    """Move a guest's conversations onto the account they turned out to be
+    """Claim a guest
 
-     For somebody who talked to an agent and then signed up. Their sessions are rewritten to the real
-    user and the guest is marked claimed, in one transaction: a guest marked claimed whose sessions
-    still say the guest owns them is a person who signed up and lost their history, and sessions moved
-    without the guest being marked is a guest that can be claimed again, by somebody else.
-    Server-side only, and the one operation here that most needs to be. Only the customer's own backend
-    knows that a given guest is a given account -- it is the thing that just authenticated them. A page
-    allowed to ask this could claim anybody's conversations by guessing a guest id, which is the whole
-    attack.
-    A guest another account already claimed is refused. The same claim sent again finishes whatever the
-    first left undone, and moves nothing twice.
+     Moves the conversations of a guest to the account of the user, after the person signs up. In one
+    transaction, the router changes the owner of the sessions to the user and marks the guest as
+    claimed. Only the backend of the customer can call it, because only the backend knows that a guest
+    is a given account. If a page could call it, the page could claim the conversations of any guest
+    with a guessed guest ID. If another account already claimed the guest, the response is a 409. If you
+    send the same claim again, the router finishes the steps that the first claim did not finish and
+    moves nothing twice. With more than one shard, each shard moves its sessions after the claim, and
+    sessions_moved counts only the sessions of this shard. A client device cannot call it.
 
     Args:
         body (ClaimGuestRequest):
@@ -175,18 +171,16 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ClaimGuestRequest,
 ) -> Response[ClaimGuestResult | ErrorResponse]:
-    """Move a guest's conversations onto the account they turned out to be
+    """Claim a guest
 
-     For somebody who talked to an agent and then signed up. Their sessions are rewritten to the real
-    user and the guest is marked claimed, in one transaction: a guest marked claimed whose sessions
-    still say the guest owns them is a person who signed up and lost their history, and sessions moved
-    without the guest being marked is a guest that can be claimed again, by somebody else.
-    Server-side only, and the one operation here that most needs to be. Only the customer's own backend
-    knows that a given guest is a given account -- it is the thing that just authenticated them. A page
-    allowed to ask this could claim anybody's conversations by guessing a guest id, which is the whole
-    attack.
-    A guest another account already claimed is refused. The same claim sent again finishes whatever the
-    first left undone, and moves nothing twice.
+     Moves the conversations of a guest to the account of the user, after the person signs up. In one
+    transaction, the router changes the owner of the sessions to the user and marks the guest as
+    claimed. Only the backend of the customer can call it, because only the backend knows that a guest
+    is a given account. If a page could call it, the page could claim the conversations of any guest
+    with a guessed guest ID. If another account already claimed the guest, the response is a 409. If you
+    send the same claim again, the router finishes the steps that the first claim did not finish and
+    moves nothing twice. With more than one shard, each shard moves its sessions after the claim, and
+    sessions_moved counts only the sessions of this shard. A client device cannot call it.
 
     Args:
         body (ClaimGuestRequest):
@@ -213,18 +207,16 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ClaimGuestRequest,
 ) -> ClaimGuestResult | ErrorResponse | None:
-    """Move a guest's conversations onto the account they turned out to be
+    """Claim a guest
 
-     For somebody who talked to an agent and then signed up. Their sessions are rewritten to the real
-    user and the guest is marked claimed, in one transaction: a guest marked claimed whose sessions
-    still say the guest owns them is a person who signed up and lost their history, and sessions moved
-    without the guest being marked is a guest that can be claimed again, by somebody else.
-    Server-side only, and the one operation here that most needs to be. Only the customer's own backend
-    knows that a given guest is a given account -- it is the thing that just authenticated them. A page
-    allowed to ask this could claim anybody's conversations by guessing a guest id, which is the whole
-    attack.
-    A guest another account already claimed is refused. The same claim sent again finishes whatever the
-    first left undone, and moves nothing twice.
+     Moves the conversations of a guest to the account of the user, after the person signs up. In one
+    transaction, the router changes the owner of the sessions to the user and marks the guest as
+    claimed. Only the backend of the customer can call it, because only the backend knows that a guest
+    is a given account. If a page could call it, the page could claim the conversations of any guest
+    with a guessed guest ID. If another account already claimed the guest, the response is a 409. If you
+    send the same claim again, the router finishes the steps that the first claim did not finish and
+    moves nothing twice. With more than one shard, each shard moves its sessions after the claim, and
+    sessions_moved counts only the sessions of this shard. A client device cannot call it.
 
     Args:
         body (ClaimGuestRequest):

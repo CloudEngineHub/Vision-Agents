@@ -25,7 +25,7 @@ func TestImagegenSuite(t *testing.T) {
 }
 
 func (s *ImagegenSuite) TestARequestNeedsSomethingToDraw() {
-	s.ErrorContains(Request{Prompt: "  "}.Validate(), "nothing to draw")
+	s.EqualError(Request{Prompt: "  "}.Validate(), "prompt must not be empty")
 	s.NoError(Request{Prompt: "a field"}.Validate())
 }
 

@@ -10,10 +10,10 @@ T = TypeVar("T", bound="LimitGrantRevocation")
 
 @_attrs_define
 class LimitGrantRevocation:
-    """Why a grant ends now.
+    """The reason to revoke a grant.
 
     Attributes:
-        reason (str): Why it ends; more than spaces.
+        reason (str): The reason to revoke the grant.
     """
 
     reason: str

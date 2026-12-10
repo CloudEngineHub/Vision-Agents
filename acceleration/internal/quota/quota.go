@@ -65,7 +65,7 @@ const (
 
 // ErrExhausted is what a caller with nothing left to spend is refused with. It is one error
 // for every bucket and limit, with the limit that was reached, and whose it is, in the message.
-var ErrExhausted = errors.New("quota: the daily limit is spent")
+var ErrExhausted = errors.New("the caller used all of the daily limit")
 
 // Limits is what one caller may spend in a day. A limit of zero is not enforced, which is
 // how a deployment turns one half off without turning the other off with it.
@@ -107,13 +107,13 @@ func (s Setter) Customer() bool { return s.Level != LevelDeployment }
 func (s Setter) String() string {
 	switch s.Level {
 	case LevelUser:
-		return "user " + s.ID
+		return "set for the user"
 	case LevelApp:
-		return "every user of app " + s.ID
+		return "set for each user of the app"
 	case LevelOrganization:
-		return "every user of organization " + s.ID
+		return "set for each user of the organization"
 	}
-	return "the router's default"
+	return "set by the router"
 }
 
 // Limit is one daily number and who set it. Zero is no cap.
@@ -304,7 +304,7 @@ func (l *Limiter) Allow(ctx context.Context, customerID string, caller routing.C
 		}
 		for _, limit := range counter.limits {
 			if limit.spent(spent[i]) >= limit.PerDay {
-				return nearest, stack.Wrap(fmt.Errorf("%w: %d %s a day, for %s", ErrExhausted, limit.PerDay, limit.unit, limit.By))
+				return nearest, stack.Wrap(fmt.Errorf("%w of %d %s %s: try again on the next UTC day", ErrExhausted, limit.PerDay, limit.unit, limit.By))
 			}
 		}
 	}
@@ -559,7 +559,7 @@ func (l *Limiter) Reserve(ctx context.Context, customerID string, caller routing
 			if exhausted == nil {
 				for _, limit := range b.limits {
 					if limit.spent(actual) >= limit.PerDay {
-						exhausted = stack.Wrap(fmt.Errorf("%w: %d %s a day, for %s", ErrExhausted, limit.PerDay, limit.unit, limit.By))
+						exhausted = stack.Wrap(fmt.Errorf("%w of %d %s %s: try again on the next UTC day", ErrExhausted, limit.PerDay, limit.unit, limit.By))
 						break
 					}
 				}

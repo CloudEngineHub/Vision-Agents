@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class ProviderKey
 {
     public function __construct(
-        // When a key for the provider in the region was first put.
+        // The time when the customer first stored a key for the provider in the region.
         public \DateTimeImmutable $createdAt,
-        // The key's last four characters, so one key can be told from another; empty for a key under 16 characters. T...
+        // The last four characters of the key, to tell keys apart. It is empty for a key with fewer than 16 characters.
         public string $keyHint,
         public string $provider,
         public string $region,
-        // When the key now kept was put.
+        // The time when the customer stored the current key.
         public \DateTimeImmutable $updatedAt,
     ) {
     }

@@ -293,7 +293,7 @@ func (s *ResolverSuite) TestARevocationBetweenTwoSavesStands() {
 	s.Error(err)
 	stored := s.f.stored(ref)
 	s.Equal(store.ConnectionNeedsReauthorization, stored.Status, "the uninstall stands")
-	s.Equal("The provider says its app was uninstalled from the account; reconnect the account", stored.LastError)
+	s.Equal(uninstalled, stored.LastError)
 	rows := s.audited(ref, 1)
 	s.Equal(store.AuditGrantRevoked, rows[0].Action, "the grant the uninstall ended")
 	s.Equal(string(core.SignalUninstalled), rows[0].Reason)

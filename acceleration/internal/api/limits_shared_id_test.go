@@ -81,7 +81,7 @@ func (s *SelfHostedLimitsSuite) refusedAsManaged(status int, payload []byte) {
 	s.Require().NoError(json.Unmarshal(payload, &failure))
 	s.Equal("forbidden", failure.Error.Code)
 	s.Equal(ErrorTypePermission, failure.Error.Type)
-	s.Equal("the spend limits of this app are managed by support", failure.Error.Message)
+	s.Equal("only Stream support can manage the spend limits of this app", failure.Error.Message)
 }
 
 // The limits of an organization are its apps': an app in no organization whose id is the

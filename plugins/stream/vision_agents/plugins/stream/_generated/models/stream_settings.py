@@ -17,22 +17,26 @@ T = TypeVar("T", bound="StreamSettings")
 
 @_attrs_define
 class StreamSettings:
-    """Which Stream app the router writes the calling app's conversations, transcripts, calls and phone lines into, and
-    whether that app holds the types they need.
+    """The Stream app where the router writes the conversations, transcripts, calls and phone lines of the calling app, and
+    the state of the types that they need.
 
         Attributes:
-            call_type (StreamTypeState): Whether a Stream app holds a type the router needs. unknown is a type Stream could
-                not be asked about.
-            channel_type (StreamTypeState): Whether a Stream app holds a type the router needs. unknown is a type Stream
-                could not be asked about.
-            tenancy (StreamTenancy): Whose Stream app the router acts in. deployment is one app, the router's own, for every
-                app it serves; app is each app's own.
-            writes_into (StreamWritesInto): Which Stream app the calling app's work is written into: this_app is its own,
-                deployment_app is the router's own app, shared with every app it serves that has none, and nowhere is no app at
-                all, so conversations are not kept and calls cannot be made.
-            checked_at (datetime.datetime | Unset): When Stream was asked. Absent when it could not be, and the types are
-                then unknown. Answers are reused for a minute.
-            stream_app_id (int | Unset): The calling app's own Stream app id, in app mode, when its work is written there.
+            call_type (StreamTypeState): The state of a type that the router needs in a Stream app. With present, the type
+                exists. With missing, the type does not exist. With unsafe, the grants of the type are not safe. With unknown,
+                the router could not get the state from Stream.
+            channel_type (StreamTypeState): The state of a type that the router needs in a Stream app. With present, the
+                type exists. With missing, the type does not exist. With unsafe, the grants of the type are not safe. With
+                unknown, the router could not get the state from Stream.
+            tenancy (StreamTenancy): The owner of the Stream app that the router uses. With deployment, the router uses its
+                own Stream app for all apps. With app, the router uses each app's own Stream app.
+            writes_into (StreamWritesInto): The Stream app where the router writes the work of the calling app. With
+                this_app, it is the app's own Stream app. With deployment_app, it is the Stream app of the router, shared with
+                all apps that have no Stream app of their own. With nowhere, the router has no Stream app that it can use for
+                the app, so it stores no conversations and cannot make calls.
+            checked_at (datetime.datetime | Unset): The time of the last check with Stream. It is absent if the check
+                failed, and then the types are unknown. The router uses the result of a check for one minute.
+            stream_app_id (int | Unset): The ID of the calling app's own Stream app, in app mode, if the router writes its
+                work there.
     """
 
     call_type: StreamTypeState

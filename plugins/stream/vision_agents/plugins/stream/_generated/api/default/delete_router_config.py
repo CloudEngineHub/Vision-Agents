@@ -90,12 +90,10 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a router config
 
-     The requests that ran under it still name it, so the config stops being usable rather than stops
-    having existed.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the router config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -123,12 +121,10 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a router config
 
-     The requests that ran under it still name it, so the config stops being usable rather than stops
-    having existed.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the router config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -151,12 +147,10 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a router config
 
-     The requests that ran under it still name it, so the config stops being usable rather than stops
-    having existed.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the router config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -182,12 +176,10 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a router config
 
-     The requests that ran under it still name it, so the config stops being usable rather than stops
-    having existed.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the router config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

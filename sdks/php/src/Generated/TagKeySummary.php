@@ -12,14 +12,14 @@ final readonly class TagKeySummary
 {
     public function __construct(
         public int $costMicrosTotal,
-        // The share of the window's requests that carry this key, from 0 to 1. A key on half the traffic breaks down...
+        // The share of the requests of the window that have this key, from 0 to 1.
         public float $coverage,
         public string $key,
         public int $requestCount,
-        // The ten largest values, biggest spend first.
+        // The ten values with the largest spend. The value with the largest spend is first.
         /** @var list<TagValueSummary> */
         public array $topValues,
-        // How many distinct values the key was used with. One means it is context rather than a breakdown; hundreds m...
+        // The number of distinct values of the key.
         public int $valueCount,
     ) {
     }

@@ -105,16 +105,16 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a connection
 
-     Disconnects the account and drops its credentials at once, so nothing can use it from here on. The
-    provider is not asked to revoke what it issued. A connection an agent config binds as its fixed
-    connection is refused with a 409 unless force is set. Who may delete it is who may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the connection and its credentials. After the delete, no session can use the connection. If
+    the connector sets revoke_on_delete, the router also asks the provider to revoke the grant. If an
+    agent config binds the connection as its fixed connection, the response is a 409, unless force is
+    true. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        force (bool | Unset): Delete it even while an agent config binds it as its fixed
-            connection. The binding is left in place, naming a connection that no longer exists.
+        id (str): The ID of the connection.
+        force (bool | Unset): If true, the router deletes the connection even if an agent config
+            binds it as its fixed connection. The binding does not change. It refers to a connection
+            that does not exist.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -144,16 +144,16 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a connection
 
-     Disconnects the account and drops its credentials at once, so nothing can use it from here on. The
-    provider is not asked to revoke what it issued. A connection an agent config binds as its fixed
-    connection is refused with a 409 unless force is set. Who may delete it is who may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the connection and its credentials. After the delete, no session can use the connection. If
+    the connector sets revoke_on_delete, the router also asks the provider to revoke the grant. If an
+    agent config binds the connection as its fixed connection, the response is a 409, unless force is
+    true. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        force (bool | Unset): Delete it even while an agent config binds it as its fixed
-            connection. The binding is left in place, naming a connection that no longer exists.
+        id (str): The ID of the connection.
+        force (bool | Unset): If true, the router deletes the connection even if an agent config
+            binds it as its fixed connection. The binding does not change. It refers to a connection
+            that does not exist.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -178,16 +178,16 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a connection
 
-     Disconnects the account and drops its credentials at once, so nothing can use it from here on. The
-    provider is not asked to revoke what it issued. A connection an agent config binds as its fixed
-    connection is refused with a 409 unless force is set. Who may delete it is who may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the connection and its credentials. After the delete, no session can use the connection. If
+    the connector sets revoke_on_delete, the router also asks the provider to revoke the grant. If an
+    agent config binds the connection as its fixed connection, the response is a 409, unless force is
+    true. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        force (bool | Unset): Delete it even while an agent config binds it as its fixed
-            connection. The binding is left in place, naming a connection that no longer exists.
+        id (str): The ID of the connection.
+        force (bool | Unset): If true, the router deletes the connection even if an agent config
+            binds it as its fixed connection. The binding does not change. It refers to a connection
+            that does not exist.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -215,16 +215,16 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a connection
 
-     Disconnects the account and drops its credentials at once, so nothing can use it from here on. The
-    provider is not asked to revoke what it issued. A connection an agent config binds as its fixed
-    connection is refused with a 409 unless force is set. Who may delete it is who may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the connection and its credentials. After the delete, no session can use the connection. If
+    the connector sets revoke_on_delete, the router also asks the provider to revoke the grant. If an
+    agent config binds the connection as its fixed connection, the response is a 409, unless force is
+    true. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        force (bool | Unset): Delete it even while an agent config binds it as its fixed
-            connection. The binding is left in place, naming a connection that no longer exists.
+        id (str): The ID of the connection.
+        force (bool | Unset): If true, the router deletes the connection even if an agent config
+            binds it as its fixed connection. The binding does not change. It refers to a connection
+            that does not exist.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Separate from Granularity, and coarser, because distinct users cannot be summed: a month of
- * them is who came back rather than the sum of its days.
+ * The length of an activity bucket. With daily, a bucket is one day. With monthly, a bucket is
+ * one month.
  */
 enum ActivityGranularity: string
 {

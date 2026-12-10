@@ -7,8 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * approve sends the use case to the vendor; request_changes hands it back to the app to edit;
- * reject ends it.
+ * The decision of the reviewer. With approve, the router sends the use case to the vendor. If
+ * this deployment has no vendor, the use case is approved. With request_changes, the app can
+ * edit the use case and submit it again. With reject, the use case cannot be edited or
+ * submitted.
  */
 enum ReviewDecision: string
 {

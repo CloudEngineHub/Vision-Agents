@@ -88,14 +88,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Stop filling a knowledge base from a page
+    """Delete a knowledge URL
 
-     The passages the page wrote are removed too. Leaving them would have the agent go on answering out
-    of a page nobody subscribes to any more, which is worse than it saying it does not know.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a web page and its passages from a knowledge base. The agent then cannot find the passages.
+    A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -121,14 +120,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Stop filling a knowledge base from a page
+    """Delete a knowledge URL
 
-     The passages the page wrote are removed too. Leaving them would have the agent go on answering out
-    of a page nobody subscribes to any more, which is worse than it saying it does not know.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a web page and its passages from a knowledge base. The agent then cannot find the passages.
+    A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -149,14 +147,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Stop filling a knowledge base from a page
+    """Delete a knowledge URL
 
-     The passages the page wrote are removed too. Leaving them would have the agent go on answering out
-    of a page nobody subscribes to any more, which is worse than it saying it does not know.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a web page and its passages from a knowledge base. The agent then cannot find the passages.
+    A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -180,14 +177,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Stop filling a knowledge base from a page
+    """Delete a knowledge URL
 
-     The passages the page wrote are removed too. Leaving them would have the agent go on answering out
-    of a page nobody subscribes to any more, which is worse than it saying it does not know.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a web page and its passages from a knowledge base. The agent then cannot find the passages.
+    A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

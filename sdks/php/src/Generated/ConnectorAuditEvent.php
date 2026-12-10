@@ -9,39 +9,38 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One grant a connection got, renewed or lost, one export of its access credential, or one
- * direct call sent through it, with the ids that tie it to what caused it. It names no user
- * and no provider account, so it outlives a user's connections being deleted.
+ * An event in the connector audit: a grant of a connection, a token export, a direct call to
+ * the provider or a tool approval. It does not contain a user ID or a provider account ID.
  */
 final readonly class ConnectorAuditEvent
 {
     public function __construct(
         public ConnectorAuditAction|string $action,
-        // The connection, which may since have been deleted.
+        // The ID of the connection. The connection possibly no longer exists.
         public string $connectionId,
         public string $connectorId,
         public \DateTimeImmutable $createdAt,
         public string $id,
         public ConnectionOwnerType|string $ownerType,
-        // The authorization attempt a consent finished. Absent once the connection's user was deleted.
+        // The ID of the authorization attempt of the consent. It is absent after a delete of the connections of the u...
         public ?string $attemptId = null,
-        // The tokens a grant row left, by fingerprint; on a grant_revoked row the provider caused, the tokens that en...
+        // The token fingerprints of a grant event. For grant_revoked, the tokens that ended. It is absent for proxy_c...
         public ?ConnectorAuditCredential $credential = null,
-        // How long a proxy_call took until the provider's answer, in milliseconds. Absent for a grant.
+        // For proxy_call, the time in milliseconds until the response of the provider.
         public ?int $latencyMs = null,
-        // Why: consent or credentials for a created grant; deleted or user_deleted for a delete; for a grant the prov...
+        // The reason for the event. For grant_created, the reason is consent or credentials. For a delete, it is dele...
         public ?string $reason = null,
-        // The X-Request-Id of the API request that caused it. For a change a session's tool call caused, that is the...
+        // The X-Request-Id of the API request that caused the event. For an event from a tool call of a session, it i...
         public ?string $requestId = null,
-        // The connection's credential revision once the change was made. Absent when the change names none, as a delete.
+        // The revision of the credentials after the change. It is absent if the change has no revision, for example a...
         public ?int $revision = null,
-        // The session whose tool call caused it. Absent for an incognito session, and once the connection's user was...
+        // The ID of the session whose tool call caused the event. It is absent for an incognito session, and after a...
         public ?string $sessionId = null,
-        // A proxy_call's status from the provider. Absent when no answer came, and for a grant.
+        // For proxy_call, the HTTP status of the response of the provider. It is absent if the provider did not answer.
         public ?int $statusCode = null,
-        // The host a proxy_call reached. Absent for a grant.
+        // For proxy_call, the host that the call went to.
         public ?string $target = null,
-        // A tool_reapproved row's tools, by name, sorted, each with the digest approved and the one it was pinned at...
+        // For tool_reapproved, the approved tools, sorted by name. Each tool has the approved schema digest and the d...
         /** @var list<ApprovedConnectionTool>|null */
         public ?array $tools = null,
     ) {

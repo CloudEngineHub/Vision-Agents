@@ -51,131 +51,121 @@ T = TypeVar("T", bound="SyncAgentRequest")
 
 @_attrs_define
 class SyncAgentRequest:
-    """An agent directory as it is on disk. Everything after the simulations is what the directory's declaration decides
-    rather than what it holds, and a setting left out leaves whatever is stored, so a model chosen in the dashboard
-    survives a sync that says nothing about it.
+    """An agent directory: agent.yaml, instructions.md, guardrail.md, skills/, knowledge/ and simulations/. If you do not
+    set instructions, guardrail, ui_instructions, skills or knowledge, the sync removes the stored value. If you do not
+    set any other field, its stored value does not change.
 
         Attributes:
-            hash_ (str): A fingerprint of the directory. A second sync with the same hash does nothing.
-            name (str): What the config is called, which is also the directory's name.
-            base_change (str | Unset): The newest change the caller has already seen, as last_change named it. Everything up
-                to it is taken as decided, so the sync is not refused for it again.
-            calls (AgentCalls | Unset): The tools an agent on a phone call is offered: end the call, press keys, transfer.
-            channels (AgentChannels | Unset): The lines this agent answers on besides its Stream Chat channel. Each names a
-                number the app connected with POST /v1/agents/channels, and only one agent may answer on a number. A message
-                that arrives is answered in the sender's own conversation, so what they say is kept and shown wherever the rest
-                of it is.
-            check_changes (bool | Unset): Refuse the sync, with unsynced_changes, when somebody has changed one of the
-                settings it would write since the last sync -- in the dashboard, say. A client that asks for this shows the
-                person what changed (GET /v1/agents/configs/{id}/changes) and syncs again with base_change once they have
-                decided. Omitted, the sync writes over whatever is there, which is what a process syncing on startup wants.
-            connectors (list[AgentConnectorBinding] | Unset): The connectors agent.yaml binds. Sent, they are the whole of
-                the agent's bindings and replace the ones stored, an empty list removing them all. Left out, the stored ones are
-                left alone.
-            dispatch (AgentDispatch | Unset): What the agent leaves to the customer's own server, which waits on
-                /v1/dispatch. Omitted settings are disabled.
-            floor_control (FloorControl | Unset): The model that controls an agent's floor, and how long a caller may wait
-                once they stop. Left out or null, the stored choice stays; an empty object is no choice again, which the
-                router's default rules: the flow controller, or stream/chorus-asr at the server's default point where the router
-                defaults every agent to it; {model: flow-controller} keeps the flow controller whatever the router's default;
-                anything else replaces the stored choice whole.
-            greeting (Greeting | Unset): What the agent says as it joins, before anyone speaks.
-            guardrail (str | Unset): The directory's guardrail.md, whole: frontmatter saying how to screen a turn, then the
-                policy in prose. Empty means every turn is answered.
-            harness (Harness | Unset): Which harness the agent's sessions run: what hands work to the subagent, loads
-                skills, compacts the conversation and starts the sandbox. Set on the agent, never on a session. Omit it for the
-                default, the only one there is.
+            hash_ (str): A hash of the directory. If it is the same as the hash of the last sync, the sync writes nothing. A
+                change to the agent config after the last sync clears the stored hash, so the next sync writes. With
+                check_changes or base_change, the sync also writes if the agent changed after the last sync.
+            name (str): The name of the agent config. If no agent config has this name, the sync creates one.
+            base_change (str | Unset): The last_change from GET /v1/agents/configs/{id}/changes. The sync does not fail with
+                unsynced_changes for this change or for older changes.
+            calls (AgentCalls | Unset): The tools of an agent on a phone call: end the call, press keys and transfer. A tool
+                that you set replaces all stored settings of that tool.
+            channels (AgentChannels | Unset): The phone lines of the agent, in addition to its Stream Chat channel. Only one
+                agent config can use a number.
+            check_changes (bool | Unset): If true, the sync fails with a 409 unsynced_changes when it replaces a change made
+                after the last sync, for example in the dashboard. Get the changes with GET /v1/agents/configs/{id}/changes.
+                Then sync again with base_change.
+            connectors (list[AgentConnectorBinding] | Unset): The connectors whose tools the agent can use, each with an
+                alias that is unique in the config. They replace the stored bindings. With an empty list, the router removes all
+                bindings.
+            dispatch (AgentDispatch | Unset): The work of the agent that your own dispatch worker does. The worker connects
+                to /v1/dispatch. Each setting is disabled by default. patchAgentConfig changes only the settings that you set.
+            floor_control (FloorControl | Unset): The model that controls the floor of an agent, and the maximum wait after
+                the caller stops. With an empty object, the router uses its default rules. In an update, if you do not set it or
+                set it to null, the stored value does not change. Any other value replaces the whole stored value.
+            greeting (Greeting | Unset): The first words of the agent when it joins, before a person speaks.
+            guardrail (str | Unset): A guardrail.md file: frontmatter with the screening method (decision_model, webhook or
+                llm), then the policy as text. A decision_model guardrail can set question to replace the default question to
+                the decision model. By default, or with an empty string, the agent answers every turn.
+            harness (Harness | Unset): The harness of the sessions of the agent. It gives work to the subagent, loads
+                skills, compacts the conversation and starts the sandbox. Defaults to default.
             instructions (str | Unset):
-            keyterms (list[str] | Unset):
+            keyterms (list[str] | Unset): Words that the transcriber can get wrong, for example product or company names.
+                The list must have 100 items or fewer. Providers that cannot use a vocabulary ignore them.
             knowledge (list[KnowledgeDocument] | Unset):
-            knowledge_urls (list[KnowledgeUrlDeclaration] | Unset): The pages the directory's knowledge/urls.yaml declares,
-                the whole of the pages its knowledge base is kept filled from: a page of that knowledge base not listed,
-                including one subscribed to through the knowledge url API, is unsubscribed and its passages removed. Left out or
-                empty, the pages stored stay as they are. They are subscribed to in the same knowledge base as the files, so one
-                lookup covers both.
-            left_out_connectors (list[LeftOutConnector] | Unset): The connectors agent.yaml names that the client left out
-                of connectors, because the app has no connector by the id they name or no connection by the id or label they
-                name. Stored as sent and served on the config, so the dashboard can say what the agent is missing. A non-empty
-                list is refused without connectors: a sync that sends connectors replaces the stored ones with these, or with
-                none when this is left out, and a sync that sends neither leaves them alone. At most 64, as connectors.
-            llm (str | Unset):
-            mcp_servers (list[SyncAgentRequestMcpServersItem] | Unset): No longer read: a server named by URL is now a
-                custom connector, so create one for its URL and name it under connectors. A non-empty list is refused (400); an
-                empty one names nothing.
-            mode (AgentMode | Unset): Whether the agent is spoken to or written to. A voice agent joins a call, transcribes
-                what it hears and speaks its replies. A text agent holds the same conversation in writing, so it uses neither
-                speech target and a session created from it needs no call to join.
-            plugin_events (list[SyncAgentRequestPluginEventsItem] | Unset): No longer read: plugins were replaced by
-                connectors, so name the provider under connectors. A non-empty list is refused (400); an empty one names
-                nothing.
-            plugins (list[str | SyncAgentRequestPluginsItemType1] | Unset): No longer read: plugins were replaced by
-                connectors, so name the provider under connectors. A non-empty list is refused (400); an empty one names
-                nothing.
-            region (str | Unset): agent.yaml's region: where the agent's work is done, us or eu for now. Every model its
-                sessions run is served there and nowhere else, its knowledge base is kept there, and its sandbox is made there.
-                A sync is refused (400), before anything is written, when a model the agent names has no instance there, naming
-                each and the region, when its knowledge base is already kept in another region, since a knowledge base is never
-                moved, or when it names a sandbox and none runs there. Left out, a new agent is in us and a stored one keeps its
-                region. Example: eu.
-            resume_history (ResumeHistory | Unset): How a conversation is handed back to the model when a session carries it
-                on.
-            role (AgentRole | Unset): What the agent is for in the app, beyond answering people. agent_moderator is the
-                app's moderator agent, which reviews flagged messages. One live agent per app holds a role: giving it to a
-                second is refused, and a test copy (tagged draft_of) may share the role of the agent it copies. Left out on an
-                update or a sync, the stored role stays. Omit it for an ordinary agent.
-            sandbox (Sandbox | Unset): Where the agent may run code it writes. A text agent runs it itself; a voice agent
-                hands it to the subagent, since running code takes seconds a call has none of. Omit it and the agent works
-                everything out in its head.
-            sandbox_options (SandboxOptions | Unset): How the sandbox is built, what it may reach and how long code may run
-                in it. Only meaningful with a sandbox. Omit it for the provider's own Python sandbox, no network and a 30 second
-                run.
-            scheduling (AgentScheduling | Unset): Whether the agent may schedule tasks for its users, and the defaults those
-                tasks take.
-            search (str | Unset):
-            simulations (list[SimulationDeclaration] | Unset): The simulations the directory's simulations/*.yaml declare.
-                Sent, they are the whole of the agent's simulations: each is found by name, and one no longer declared is
-                deleted. Left out, the stored ones are left alone.
+            knowledge_urls (list[KnowledgeUrlDeclaration] | Unset): The web pages from knowledge/urls.yaml. The router adds
+                them to the knowledge base that has the name of the agent. This knowledge base also has the knowledge files. The
+                sync removes each page of this knowledge base that is not in the list. If you do not set it, or set an empty
+                list, the stored pages do not change.
+            left_out_connectors (list[LeftOutConnector] | Unset): The connectors in agent.yaml that the client did not add
+                to connectors, because the app has no connector with the ID that agent.yaml names, or no connection with the ID
+                or label that agent.yaml names. If the list is not empty, connectors must also be set. If you set connectors,
+                this list replaces the stored list.
+            llm (str | Unset): The model that answers in the conversation, as a provider/model or a shortcut.
+            mcp_servers (list[SyncAgentRequestMcpServersItem] | Unset): Deprecated: use a custom connector in connectors.
+                The list must be empty.
+            mode (AgentMode | Unset): How a person talks to the agent. With voice, the agent joins a call and talks with
+                speech. With text, the agent uses written messages and needs no call.
+            plugin_events (list[SyncAgentRequestPluginEventsItem] | Unset): Deprecated: use connectors. The list must be
+                empty.
+            plugins (list[str | SyncAgentRequestPluginsItemType1] | Unset): Deprecated: use connectors. The list must be
+                empty.
+            region (str | Unset): The region where the router runs the agent. Available regions: "us", "eu". The models, the
+                knowledge base and the sandbox of the agent must be available in this region. Defaults to us. Example: eu.
+            resume_history (ResumeHistory | Unset): How the router gives a conversation back to the model when a session
+                continues it.
+            role (AgentRole | Unset): The role of the agent in the app. agent_moderator is the moderator agent of the app,
+                which reviews flagged messages. An app can have only one live agent with a given role. A test copy (tagged
+                draft_of) can have the role of the agent that it copies. If you do not set it in an update or a sync, the stored
+                role does not change.
+            sandbox (Sandbox | Unset): Where the agent runs the code that it writes. A text agent runs the code itself, and
+                a voice agent gives it to the subagent. The agent runs no code by default.
+            sandbox_options (SandboxOptions | Unset): The image, resources, network access and run time of the sandbox. They
+                apply only if sandbox is set.
+            scheduling (AgentScheduling | Unset): The settings that let the agent schedule tasks for its users.
+            search (str | Unset): The model that the agent uses to search the web, as a provider/model or a shortcut such as
+                search-fast. Set it to none to give the agent no search tool. Defaults to search-fast.
+            simulations (list[SimulationDeclaration] | Unset): The simulations from simulations/*.yaml. The simulation names
+                must be unique. The sync changes the stored simulation with the same name, adds each new simulation and deletes
+                each simulation of the agent that is not in the list. If you do not set it, the stored simulations do not
+                change.
             skills (list[SkillRequest] | Unset):
-            sts (str | Unset): A speech-to-speech target: one native audio model that hears the caller and speaks back.
-                Naming one makes the agent native, and stt, tts and llm are then not used. Omitted when creating a new voice
-                config with no cascade settings, it defaults to sts-fast where available; on an existing config, omitting it
-                keeps what is stored. An empty string explicitly selects the cascade.
-            stt (str | Unset):
-            subagent (str | Unset): Only a voice agent names one: a text agent runs everything on its llm.
-            tags (SyncAgentRequestTags | Unset):
-            tools (list[ToolGroup] | Unset): agent.yaml's tools: the functions an SDK provides that the agent may offer, in
-                named groups, as AgentConfigRequest's tools names them, with the same rules. Sent, they replace the stored
-                groups whole, an empty list removing them. Left out, the stored ones stay.
+            sts (str | Unset): The speech-to-speech model that hears the caller and speaks the answer, in place of stt, tts
+                and llm. By default, the router uses sts-fast, where it is available, for a new voice config with no stt, tts,
+                llm, keyterms, floor_control or guardrail. With an empty string, the router selects stt, tts and llm.
+            stt (str | Unset): The speech-to-text model, as a provider/model or a shortcut. A text agent does not use it.
+                The router selects the model by default.
+            subagent (str | Unset): The slower model that runs the skills of a voice agent while the voice model speaks. A
+                text agent must not have a subagent. The router selects the subagent by default.
+            tags (SyncAgentRequestTags | Unset): Cost labels that the router adds to each request of a session of this
+                agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value
+                of the team tag must be 1 to 59 letters, digits, _, . and -. A config with the tag draft_of is a test copy of
+                the config with that ID.
+            tools (list[ToolGroup] | Unset): The SDK functions that the agent can use, in named groups. The agent can use a
+                function only if a group lists it. They replace the stored groups. With an empty list, the router removes all
+                groups.
             tts (str | Unset):
             video (SessionVideo | Unset):
-            voice (str | Unset): The voice the agent speaks in, as TtsOptions.voice takes it: a provider's own voice id, or
-                one of your voices, with the custom: prefix to mean only yours. A native agent (sts) takes the vendor's own
-                voice name instead.
-            chat_channels (list[AgentChatChannel] | Unset): agent.yaml's chat_channels: the Stream Chat channel types of the
-                app's own Stream app this agent answers in besides agent channels, as AgentConfigRequest's chat_channels names
-                them, with the same rules. Sent, they replace the stored list whole, an empty list removing it. Left out, the
-                stored list stays.
-            agents (list[ChildAgent] | Unset): agent.yaml's agents: the app's other text agents this one may hand work to,
-                each as a tool, by name. Sent, they replace the stored list whole, an empty list removing it; left out, the
-                stored list stays. An agent named must already exist, so a directory is synced after the agents it names.
-            image (str | Unset): agent.yaml's image: what the agent draws pictures with. Left out, the stored one stays; an
-                empty string removes it.
-            ui_instructions (str | Unset): What teaches the agent's model to answer with UI, which the SDK compiles from
-                agent.yaml's ui key. Kept apart from instructions, so a session opened with ui false is not told them. Left out,
-                the agent is taught none.
-            prompt_cache_ttl (PromptCacheTtl | Unset): How long the model keeps the agent's tools and instructions cached
-                between requests, on providers that let a request choose. 1h suits an agent with a long shared prefix whose
-                sessions or turns are minutes apart; its cache writes bill at a higher rate (at Anthropic, twice the input rate
-                rather than 1.25 times) and are metered as cache_write_1h_input_tokens.
-            knowledge_files (list[KnowledgeFileDigest] | Unset): The files in the directory's knowledge/ that are read
-                rather than sent as text, such as PDF and Word documents, each by its source and the SHA-256 of its content.
-                Sent, they and knowledge are the whole of the knowledge base: a file of it that neither names, including one
-                uploaded through the knowledge file API, is removed. The answer's knowledge_files_to_upload names the ones the
-                knowledge base does not hold with that content, which the client uploads with POST /v1/agents/knowledge/files
-                under the same source. Left out, the uploaded files of the knowledge base are left alone.
-            routing_policy (RoutingPolicy | Unset): Where work runs: closest and us_east use the region the request reached,
-                while us_only, eu_only and canada_only keep it in their geography and refuse a request to a region outside it.
-                Empty means the app's policy on an agent config, and closest on the app.
+            voice (str | Unset): The voice of the agent: the voice ID of a provider, or the ID or name of one of your own
+                voices. Add the prefix custom: to use only your own voices. A speech-to-speech agent uses the voice name of the
+                vendor, for example marin at OpenAI.
+            chat_channels (list[AgentChatChannel] | Unset): The Stream Chat channel types in your Stream app where the agent
+                answers, in addition to agent channels. The types must be unique and must not be agent. It replaces the stored
+                list. With an empty list, the router removes it.
+            agents (list[ChildAgent] | Unset): The text agents of the app that this text agent can give work to, as tools of
+                its model. Each agent must be a text agent that has no agents. The list must not contain this agent. Sync these
+                agents first. It replaces the stored list. With an empty list, the router removes it.
+            image (str | Unset): The model that the agent uses to make images, as a provider/model or a shortcut such as
+                image-fast. If you set it, a text agent with a Chat channel gets the generate_image tool. The agent has no image
+                tool by default. With an empty string, the router removes it.
+            ui_instructions (str | Unset): The instructions that teach the model to answer with UI, for example the section
+                that the SDK makes from the ui key of agent.yaml. The router adds them after the instructions, unless the
+                session sets ui to false. The agent has no UI instructions by default.
+            prompt_cache_ttl (PromptCacheTtl | Unset): The time that the provider stores the tools and instructions of the
+                agent in its cache, if the provider lets a request set it. Use 1h for an agent with a long shared prefix and
+                turns that are minutes apart. Cache writes cost more with 1h. The router meters these writes as
+                cache_write_1h_input_tokens.
+            knowledge_files (list[KnowledgeFileDigest] | Unset): The files in knowledge/ of the directory that the router
+                reads as documents, for example PDF and Word files. Each item has the source of the file and the SHA-256 of its
+                content. By default, the sync does not change the uploaded files of the knowledge base.
+            routing_policy (RoutingPolicy | Unset): The regions where the router can place work. With closest or us_east,
+                the router places the work in the region that receives the request. With us_only, eu_only or canada_only, the
+                router keeps the work in that geography. It refuses a request that a region outside the geography receives. With
+                an empty value, an agent config uses the policy of the app, and the app uses closest.
     """
 
     hash_: str

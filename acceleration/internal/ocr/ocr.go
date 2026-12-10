@@ -67,20 +67,17 @@ type Request struct {
 // Validate reports whether the page is a picture that can be read, and says what kind.
 func (r *Request) Validate() error {
 	if len(r.Image) == 0 {
-		return stack.Wrap(errors.New("ocr: there is no page to read"))
+		return stack.Wrap(errors.New("image must not be empty"))
 	}
 	if len(r.Image) > MaxBytes {
-		return stack.Wrap(fmt.Errorf("ocr: a page may be at most %d bytes", MaxBytes))
+		return stack.Wrap(fmt.Errorf("image must be %d MiB or smaller", MaxBytes>>20))
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(r.Image))
-	if err != nil {
-		return stack.Wrap(fmt.Errorf("ocr: the page is not a JPEG or PNG: %w", err))
-	}
-	if format != "jpeg" && format != "png" {
-		return stack.Wrap(fmt.Errorf("ocr: the page is %s, not a JPEG or PNG", format))
+	if err != nil || format != "jpeg" && format != "png" {
+		return stack.Wrap(errors.New("image must be a JPEG or a PNG"))
 	}
 	if config.Width < 1 || config.Height < 1 || config.Width > MaxSide || config.Height > MaxSide {
-		return stack.Wrap(fmt.Errorf("ocr: the page is %dx%d, and neither side may be over %d", config.Width, config.Height, MaxSide))
+		return stack.Wrap(fmt.Errorf("each side of image must be %d pixels or fewer", MaxSide))
 	}
 	r.MediaType = "image/" + format
 	return nil

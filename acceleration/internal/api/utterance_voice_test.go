@@ -48,7 +48,7 @@ func (s *UtteranceVoiceSuite) SetupTest() {
 func (s *UtteranceVoiceSuite) TestAnUtteranceInAVoiceThatIsNotTheSessionsIsRefusedAndNotSpoken() {
 	opened := s.serverClient.opens("/v1/tts/stream")
 	s.Require().NoError(opened.WriteJSON(frame{"type": "start", "target": "en-low-latency", "voice": s.theirs}))
-	s.Contains(s.await(opened, "error")["error"], "not one of this customer's voices")
+	s.Contains(s.await(opened, "error")["error"], `the voice "`+s.theirs+`" does not exist`)
 
 	speaking := s.speaking("founder")
 	refused, after := "refused "+rand.Text(), "after "+rand.Text()

@@ -74,7 +74,7 @@ func (s *PermissionsSuite) TestAnAnonymousDeviceGetsTheGuestsAnswers() {
 
 	s.Equal(http.StatusForbidden, status)
 	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`an anonymous user cannot use "search.run": sign the user in, or send the request from your server`, message)
+	s.Equal(`the permissions of an anonymous user do not include "search.run": sign the user in, or send the request from your server`, message)
 	s.Equal(http.StatusOK, s.anonymousClient.do(http.MethodGet, "/v1/prices", nil, nil))
 }
 
@@ -327,7 +327,7 @@ func (s *PermissionsSuite) TestAGuestIsRefusedVoiceAndKeepsText() {
 
 	s.Equal(http.StatusForbidden, status)
 	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`a guest cannot use "session.voice": sign the user in, or send the request from your server`, message)
+	s.Equal(`the permissions of a guest do not include "session.voice": sign the user in, or send the request from your server`, message)
 	s.guestClient.createSession(CreateSessionRequest{})
 }
 
@@ -363,7 +363,7 @@ func (s *PermissionsSuite) TestAGuestIsRefusedRecordedClips() {
 
 	s.Equal(http.StatusForbidden, status)
 	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`a guest cannot use "session.video": sign the user in, or send the request from your server`, message)
+	s.Equal(`the permissions of a guest do not include "session.video": sign the user in, or send the request from your server`, message)
 }
 
 // The control: a check that refused every device's clip would refuse the signed-in user's too.
@@ -385,7 +385,7 @@ func (s *PermissionsSuite) TestAGuestIsRefusedTheSettingsOfATurn() {
 
 		s.Equal(http.StatusForbidden, status, field)
 		s.Equal(errcode.PermissionDenied, code, field)
-		s.Equal(`a guest cannot use "turn.settings": sign the user in, or send the request from your server`, message, field)
+		s.Equal(`the permissions of a guest do not include "turn.settings": sign the user in, or send the request from your server`, message, field)
 	}
 }
 
@@ -397,7 +397,7 @@ func (s *PermissionsSuite) TestAGuestIsRefusedAFile() {
 
 	s.Equal(http.StatusForbidden, status)
 	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`a guest cannot use "turn.files": sign the user in, or send the request from your server`, message)
+	s.Equal(`the permissions of a guest do not include "turn.files": sign the user in, or send the request from your server`, message)
 }
 
 // The control: a check that refused every device's settings or file would refuse the signed-in user's too.
@@ -426,7 +426,7 @@ func (s *PermissionsSuite) TestAGuestIsRefusedAVoiceNoteAndItIsNotHeard() {
 
 	s.Equal(http.StatusForbidden, status)
 	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`a guest cannot use "session.voice": sign the user in, or send the request from your server`, message)
+	s.Equal(`the permissions of a guest do not include "session.voice": sign the user in, or send the request from your server`, message)
 	s.heardNoNote(since)
 }
 
@@ -439,7 +439,7 @@ func (s *PermissionsSuite) TestAnAnonymousUserIsRefusedAVoiceNoteAndItIsNotHeard
 
 	s.Equal(http.StatusForbidden, status)
 	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`an anonymous user cannot use "session.voice": sign the user in, or send the request from your server`, message)
+	s.Equal(`the permissions of an anonymous user do not include "session.voice": sign the user in, or send the request from your server`, message)
 	s.heardNoNote(since)
 }
 
@@ -560,7 +560,7 @@ func (s *PermissionsSuite) TestAGuestsForkOfABackendOpenedSessionIsRefusedWhatIt
 
 	s.Equal(http.StatusForbidden, status)
 	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`a guest cannot use "session.incognito": sign the user in, or send the request from your server`, message)
+	s.Equal(`the permissions of a guest do not include "session.incognito": sign the user in, or send the request from your server`, message)
 }
 
 // The control: a guest's fork of its own session asks for nothing new, so it is let in.

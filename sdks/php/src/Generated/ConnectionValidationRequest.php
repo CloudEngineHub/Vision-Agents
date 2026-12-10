@@ -9,13 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What a validate checks the grant's scopes against. An unknown field is refused rather than
- * ignored.
+ * The tools for which a validate checks the granted scopes.
  */
 final readonly class ConnectionValidationRequest
 {
     public function __construct(
-        // The tools to check the granted scopes against, by name: those an agent config will grant. Left out, every t...
+        // The names of the tools for which the router checks the granted scopes. Each name must be a tool of the conn...
         /** @var list<string>|null */
         public ?array $tools = null,
     ) {

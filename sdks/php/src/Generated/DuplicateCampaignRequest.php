@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class DuplicateCampaignRequest
 {
     public function __construct(
-        // none, all, or the contacts never rung, which a stopped or completed campaign alone knows.
+        // The contacts that the new campaign gets. With none, it gets no contacts. With all, it gets all contacts. Wi...
         public string $contacts,
     ) {
     }

@@ -324,12 +324,12 @@ func (s *SessionListSuite) TestOnlyABackendFiltersOrSortsOnReviewScores() {
 	mine := s.client.createSession(textSession(nil))
 	s.reviewed(mine.Id, 1)
 
-	s.refuses(s.client, query(map[string]any{"review_score": 1}), "only a server-side caller may filter on review_score")
+	s.refuses(s.client, query(map[string]any{"review_score": 1}), "only a server-side caller can filter on review_score")
 	s.refuses(s.client, query(map[string]any{"$or": []any{
 		map[string]any{"project_id": "a"}, map[string]any{"review_score": map[string]any{"$lte": 2}}}}),
-		"only a server-side caller may filter on review_score")
+		"only a server-side caller can filter on review_score")
 	s.refuses(s.client, query(nil, SessionSort{Field: SessionSortReviewScore}),
-		"only a server-side caller may sort by review_score")
+		"only a server-side caller can sort by review_score")
 
 	listed := s.client.querySessions(SessionQuery{}).Items
 	s.Require().Len(listed, 1)
@@ -350,11 +350,11 @@ func (s *SessionListSuite) TestABackendListsOneUsersSessionsAndADeviceMayNotName
 
 	for _, named := range []string{stranger.userID, s.client.userID} {
 		s.refuses(s.client, query(map[string]any{"user_id": named}),
-			"only a server-side caller may list another user's sessions")
+			"only a server-side caller can filter on user_id")
 	}
 	s.refuses(s.serverClient, query(map[string]any{"$or": []any{
 		map[string]any{"user_id": s.client.userID}, map[string]any{"user_id": stranger.userID}}}),
-		"user_id may only be at the top level")
+		"user_id must be at the top level")
 }
 
 func (s *SessionListSuite) TestAnOrNeverListsAUserSomebodyElsesSessions() {
@@ -561,7 +561,7 @@ func (s *SessionListSuite) TestNobodyPinsSomebodyElsesSessionOrOneNothingRecords
 	status, message := s.client.failure(http.MethodPatch, "/v1/agents/sessions/"+incognito.Id,
 		UpdateSessionRequest{Pinned: pointerTo(true), Title: pointerTo("Not applied")})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(message, "an incognito session is not recorded, so it cannot be pinned")
+	s.Equal("a session that is not stored cannot be pinned", message)
 	s.Nil(s.client.getSession(incognito.Id).Title, "a refused change changes nothing")
 }
 
@@ -643,11 +643,11 @@ func (s *SessionListSuite) TestAFieldThatIsNoLongerFilteredOnIsRefusedByName() {
 	}
 	for field, condition := range removed {
 		s.refuses(s.serverClient, query(map[string]any{field: condition}),
-			`"`+field+`" cannot be filtered on`,
-			"the fields that can be filtered are project_id, review_score, text, agent, user_id, config_id, state, "+
-				"created_at and custom, combined with $and and $or")
+			`the field "`+field+`" is not a filter field`,
+			"use project_id, review_score, text, agent, user_id, config_id, state, "+
+				"created_at and custom, with $and and $or")
 		s.refuses(s.client, query(map[string]any{"$or": []any{map[string]any{field: condition}}}),
-			`"`+field+`" cannot be filtered on`)
+			`the field "`+field+`" is not a filter field`)
 	}
 }
 
@@ -667,21 +667,21 @@ func (s *SessionListSuite) TestAnOperatorOrAShapeTheFilterDoesNotTakeIsRefused()
 		filter any
 		says   string
 	}{
-		{map[string]any{"$nor": []any{project}}, `"$nor" cannot be filtered on`},
-		{map[string]any{"project_id": map[string]any{"$gt": "a"}}, `project_id does not take "$gt"`},
-		{map[string]any{"agent": map[string]any{"$in": []string{"a"}}}, `agent does not take "$in"`},
-		{map[string]any{"review_score": map[string]any{"$ne": 3}}, `review_score does not take "$ne"`},
-		{map[string]any{"review_score": 6}, "review_score is a whole number from 1 to 5"},
-		{map[string]any{"text": "refund"}, `text takes {"$q": "words"}`},
-		{map[string]any{"$or": []any{text, project}}, "text cannot be used inside $or"},
-		{map[string]any{"$and": []any{map[string]any{"$or": []any{text}}}}, "text cannot be used inside $or"},
-		{map[string]any{"text": map[string]any{"$q": "a"}, "$and": []any{text}}, "text may appear only once"},
-		{nested, "$and and $or nest at most 3 deep"},
-		{map[string]any{"$or": eleven}, "$or takes at most 10 filters, and was sent 11"},
-		{map[string]any{"$and": []any{}}, "$and takes a list of 1 to 10 filters"},
-		{map[string]any{"project_id": map[string]any{"$in": fiftyOne}}, "project_id $in takes a list of 1 to 50 strings"},
-		{thirtyOne, "a filter holds at most 30 field conditions"},
-		{"project_id", "a filter is an object"},
+		{map[string]any{"$nor": []any{project}}, `the field "$nor" is not a filter field`},
+		{map[string]any{"project_id": map[string]any{"$gt": "a"}}, `project_id must not have the operator "$gt"`},
+		{map[string]any{"agent": map[string]any{"$in": []string{"a"}}}, `agent must not have the operator "$in"`},
+		{map[string]any{"review_score": map[string]any{"$ne": 3}}, `review_score must not have the operator "$ne"`},
+		{map[string]any{"review_score": 6}, "review_score must be a whole number from 1 to 5"},
+		{map[string]any{"text": "refund"}, `text must be {"$q": "words"}`},
+		{map[string]any{"$or": []any{text, project}}, "text must not be in $or"},
+		{map[string]any{"$and": []any{map[string]any{"$or": []any{text}}}}, "text must not be in $or"},
+		{map[string]any{"text": map[string]any{"$q": "a"}, "$and": []any{text}}, "text must be in the filter only one time"},
+		{nested, "$and and $or must nest 3 levels or fewer"},
+		{map[string]any{"$or": eleven}, "$or must have 10 filters or fewer"},
+		{map[string]any{"$and": []any{}}, "$and must be a list of 1 to 10 filters"},
+		{map[string]any{"project_id": map[string]any{"$in": fiftyOne}}, "project_id $in must be a list of 1 to 50 strings"},
+		{thirtyOne, "a filter must have 30 field conditions or fewer"},
+		{"project_id", "a filter must be an object"},
 	}
 	for _, refusal := range refusals {
 		s.refuses(s.serverClient, map[string]any{"filter": refusal.filter}, refusal.says)
@@ -711,22 +711,24 @@ func (s *SessionListSuite) TestASortThatIsNotOfferedIsRefusedWithTheOnesThatAre(
 		query map[string]any
 		says  string
 	}{
-		{sorted(key("updated_at")), "updated_at is no longer a sort field"},
-		{sorted(key("updated_at", 1)), "updated_at is no longer a sort field"},
-		{sorted(key("created_at")), `"created_at" is not a field sessions sort on`},
-		{sorted(key("relevance")), "only a text search is sorted by relevance"},
-		{sorted(key("pinned", 1)), "pinned only sorts descending"},
-		{sorted(key("last_message_at"), key("pinned")), "that combination of sort fields is not offered"},
-		{sorted(key("pinned"), key("review_score")), "that combination of sort fields is not offered"},
-		{sorted(key("review_score"), key("last_message_at")), "that combination of sort fields is not offered"},
-		{sorted(key("pinned"), key("last_message_at"), key("review_score")), "that combination of sort fields is not offered"},
-		{sorted(key("last_message_at", 2)), "a sort direction is 1 or -1, not 2"},
-		{searching(sorted(key("last_message_at"))), "a text search is sorted by relevance"},
-		{searching(sorted(key("pinned"), key("last_message_at"))), "a text search is sorted by relevance"},
+		{sorted(key("updated_at")), "updated_at is not a sort field"},
+		{sorted(key("updated_at", 1)), "updated_at is not a sort field"},
+		{sorted(key("created_at")), `"created_at" is not a sort field`},
+		{sorted(key("relevance")), "only a text search can sort by relevance"},
+		{sorted(key("pinned", 1)), "pinned must sort descending"},
+		{sorted(key("last_message_at"), key("pinned")), "this combination of sort fields is not available"},
+		{sorted(key("pinned"), key("review_score")), "this combination of sort fields is not available"},
+		{sorted(key("review_score"), key("last_message_at")), "this combination of sort fields is not available"},
+		{sorted(key("pinned"), key("last_message_at"), key("review_score")), "this combination of sort fields is not available"},
+		{sorted(key("last_message_at", 2)), "the sort direction must be 1 or -1"},
 	}
 	for _, refusal := range refusals {
-		s.refuses(s.serverClient, refusal.query, refusal.says, `sort is one of [{"field":"last_message_at"}]`)
+		s.refuses(s.serverClient, refusal.query, refusal.says, `use [{"field":"last_message_at"}]`)
 	}
+	// A text search sorts only by relevance, so its refusal does not list the other sorts.
+	searchSort := `a text search must sort by relevance, descending: remove sort or use [{"field":"relevance"}]`
+	s.refuses(s.serverClient, searching(sorted(key("last_message_at"))), searchSort)
+	s.refuses(s.serverClient, searching(sorted(key("pinned"), key("last_message_at"))), searchSort)
 }
 
 func (s *SessionListSuite) TestAQueryWithAKeyOrALimitItDoesNotTakeIsRefused() {
@@ -734,7 +736,7 @@ func (s *SessionListSuite) TestAQueryWithAKeyOrALimitItDoesNotTakeIsRefused() {
 		"body.filters")
 	s.refuses(s.serverClient, map[string]any{"limit": 201}, "body.limit")
 	s.refuses(s.serverClient, map[string]any{"limit": "many"})
-	s.refuses(s.serverClient, map[string]any{"cursor": "nonsense"}, "cursor is not one this list handed out")
+	s.refuses(s.serverClient, map[string]any{"cursor": "nonsense"}, "cursor must be the next_cursor of a page of this list")
 }
 
 func (s *SessionListSuite) TestACursorFromOneOrderIsRefusedByAnother() {
@@ -752,7 +754,7 @@ func (s *SessionListSuite) TestACursorFromOneOrderIsRefusedByAnother() {
 	}
 	for _, other := range others {
 		other.Cursor = *page.NextCursor
-		s.refuses(s.serverClient, other, "cursor is not one this list handed out")
+		s.refuses(s.serverClient, other, "cursor must be the next_cursor of a page of this list")
 	}
 	// The order it was made for takes it, written out or left to the default.
 	same := query(nil, SessionSort{Field: SessionSortLastMessageAt, Direction: -1})

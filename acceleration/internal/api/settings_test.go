@@ -191,8 +191,8 @@ func (s *SettingsSuite) TestAResidencyPolicyOfAGeographyWithNoShardIsRefusedOnAS
 		var answered ErrorResponse
 		s.Require().NoError(json.Unmarshal(body, &answered), string(body))
 		s.Equal("validation_failed", answered.Error.Code, refused.policy)
-		reason := "routing_policy " + refused.policy + " keeps work in " + refused.place +
-			", and this deployment has no region there: choose another routing_policy"
+		reason := "this deployment has no region in " + refused.place + `, where the routing_policy "` + refused.policy +
+			`" keeps the work: set a different routing_policy`
 		s.Contains(answered.Error.Message, reason, refused.policy)
 		s.Contains(answered.Error.Message, "(body.routing_policy: "+refused.policy+")", refused.policy)
 		s.Equal(map[string]string{"routing_policy": reason}, answered.Error.ExceptionFields, refused.policy)

@@ -100,7 +100,9 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     region: str | Unset = UNSET,
 ) -> Response[AgentLog | ErrorResponse]:
-    """Redacted structured log details scoped to the customer
+    """Get an agent log
+
+     Returns one log of your agents, with its details. A client device cannot call it.
 
     Args:
         id (str):
@@ -132,7 +134,9 @@ def sync(
     client: AuthenticatedClient | Client,
     region: str | Unset = UNSET,
 ) -> AgentLog | ErrorResponse | None:
-    """Redacted structured log details scoped to the customer
+    """Get an agent log
+
+     Returns one log of your agents, with its details. A client device cannot call it.
 
     Args:
         id (str):
@@ -159,7 +163,9 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     region: str | Unset = UNSET,
 ) -> Response[AgentLog | ErrorResponse]:
-    """Redacted structured log details scoped to the customer
+    """Get an agent log
+
+     Returns one log of your agents, with its details. A client device cannot call it.
 
     Args:
         id (str):
@@ -189,7 +195,9 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     region: str | Unset = UNSET,
 ) -> AgentLog | ErrorResponse | None:
-    """Redacted structured log details scoped to the customer
+    """Get an agent log
+
+     Returns one log of your agents, with its details. A client device cannot call it.
 
     Args:
         id (str):

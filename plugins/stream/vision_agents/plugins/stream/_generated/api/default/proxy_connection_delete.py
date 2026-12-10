@@ -106,26 +106,34 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Call a connection's provider directly (DELETE)
+    """Call the provider of a connection (DELETE)
 
-     Forwards the request to the connector's api_base with path appended, and answers with the provider's
-    answer as it came: status, headers and body. The request goes as it came, but for the router's own
-    credentials (Authorization, Sec-WebSocket-Protocol), the headers older routers read to name the
-    caller (X-Api-Key, Stream-Auth-Type, X-Stream-*, X-Customer-Id) and the query parameters (api_key,
-    token, customer_id, user_id), which never reach the provider; the connection's own credential is
-    added instead. On a 401 the credential is renewed and the request sent once more when the scheme can
-    renew it. A provider's 429 and Retry-After come back as they are, and the connection's calls are
-    then refused with a 429 here until that Retry-After passes. An app's direct calls to one connector
-    are capped per minute (ROUTER_CONNECTORS_PROXY_CALLS_PER_MINUTE, 60 by default); a call over the cap
-    is refused with a 429 and a Retry-After until the minute ends, and is not sent. A path with a dot
-    segment, written or escaped, or with an escaped slash (%2F) or a backslash (%5C), which a provider
-    could resolve to leave api_base, is refused. The body is at most 1 MiB. Point a provider's own SDK
-    at this URL as its base URL, with a server-side JWT in Authorization: Bearer <jwt> and your public
-    key ID in ?api_key=<key_id>. An app-owned connection is the app's backend's; a user-owned one is
-    reached only by a backend acting for that user (user_id claim in the JWT). Each call that is sent
-    leaves one proxy_call audit row.
+     Sends the request to the api_base of the connector, with path added after it. The response is the
+    response of the provider: its status, headers and body. The router removes its own headers and query
+    parameters before it sends the request: the headers Authorization, Sec-WebSocket-Protocol, X-Api-
+    Key, Stream-Auth-Type, X-Customer-Id, X-Stream-Server-Token, X-Stream-Server-Token-Key, X-Stream-
+    User-Id, X-Stream-User-Email, X-Stream-Organization-Id, X-Stream-App-Id and X-Stream-Hook-App, and
+    the query parameters api_key, token, customer_id and user_id. It also removes the hop-by-hop and
+    forwarding headers. Then it adds the credential of the connection. If the provider answers 401 and
+    the auth scheme can renew the credential, the router renews it and sends the request again one time.
+    In a Link header of the response, each URL under api_base changes to the same URL under this
+    operation. If the router has no public URL, the response has no Link header.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    If the provider answers 429 and the connector has a rate limit, the router sends no call under that
+    rate limit to the provider until the Retry-After time passes. It answers each such call with a 429.
+    By default, the router allows 60 direct calls a minute from one app to one connector. A deployment
+    can change this limit. A call above the limit gets a 429 with Retry-After, and the router does not
+    send it. The path must not have a dot segment (also escaped), an escaped slash (%2F) or a backslash
+    (also escaped as %5C). A generated client escapes a slash in path to %2F, so it can call only a path
+    with one segment, for example chat.postMessage. For a longer path, use the SDK of the provider or an
+    HTTP client. The body must be 1 MiB or smaller.
+
+    To use the SDK of the provider, set this URL as its base URL. Set a server-side JWT as its bearer
+    token. Add the public API key of the app as the api_key query parameter. The backend of the app can
+    call a connection that the app owns. For a connection that a user owns, only a backend that acts for
+    that user (the user_id claim of the JWT) can call it. Each call that the router sends adds a
+    proxy_call event to the audit log of the connector (listConnectorAudit). A client device cannot call
+    it.
 
     Args:
         id (str):
@@ -157,26 +165,34 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Call a connection's provider directly (DELETE)
+    """Call the provider of a connection (DELETE)
 
-     Forwards the request to the connector's api_base with path appended, and answers with the provider's
-    answer as it came: status, headers and body. The request goes as it came, but for the router's own
-    credentials (Authorization, Sec-WebSocket-Protocol), the headers older routers read to name the
-    caller (X-Api-Key, Stream-Auth-Type, X-Stream-*, X-Customer-Id) and the query parameters (api_key,
-    token, customer_id, user_id), which never reach the provider; the connection's own credential is
-    added instead. On a 401 the credential is renewed and the request sent once more when the scheme can
-    renew it. A provider's 429 and Retry-After come back as they are, and the connection's calls are
-    then refused with a 429 here until that Retry-After passes. An app's direct calls to one connector
-    are capped per minute (ROUTER_CONNECTORS_PROXY_CALLS_PER_MINUTE, 60 by default); a call over the cap
-    is refused with a 429 and a Retry-After until the minute ends, and is not sent. A path with a dot
-    segment, written or escaped, or with an escaped slash (%2F) or a backslash (%5C), which a provider
-    could resolve to leave api_base, is refused. The body is at most 1 MiB. Point a provider's own SDK
-    at this URL as its base URL, with a server-side JWT in Authorization: Bearer <jwt> and your public
-    key ID in ?api_key=<key_id>. An app-owned connection is the app's backend's; a user-owned one is
-    reached only by a backend acting for that user (user_id claim in the JWT). Each call that is sent
-    leaves one proxy_call audit row.
+     Sends the request to the api_base of the connector, with path added after it. The response is the
+    response of the provider: its status, headers and body. The router removes its own headers and query
+    parameters before it sends the request: the headers Authorization, Sec-WebSocket-Protocol, X-Api-
+    Key, Stream-Auth-Type, X-Customer-Id, X-Stream-Server-Token, X-Stream-Server-Token-Key, X-Stream-
+    User-Id, X-Stream-User-Email, X-Stream-Organization-Id, X-Stream-App-Id and X-Stream-Hook-App, and
+    the query parameters api_key, token, customer_id and user_id. It also removes the hop-by-hop and
+    forwarding headers. Then it adds the credential of the connection. If the provider answers 401 and
+    the auth scheme can renew the credential, the router renews it and sends the request again one time.
+    In a Link header of the response, each URL under api_base changes to the same URL under this
+    operation. If the router has no public URL, the response has no Link header.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    If the provider answers 429 and the connector has a rate limit, the router sends no call under that
+    rate limit to the provider until the Retry-After time passes. It answers each such call with a 429.
+    By default, the router allows 60 direct calls a minute from one app to one connector. A deployment
+    can change this limit. A call above the limit gets a 429 with Retry-After, and the router does not
+    send it. The path must not have a dot segment (also escaped), an escaped slash (%2F) or a backslash
+    (also escaped as %5C). A generated client escapes a slash in path to %2F, so it can call only a path
+    with one segment, for example chat.postMessage. For a longer path, use the SDK of the provider or an
+    HTTP client. The body must be 1 MiB or smaller.
+
+    To use the SDK of the provider, set this URL as its base URL. Set a server-side JWT as its bearer
+    token. Add the public API key of the app as the api_key query parameter. The backend of the app can
+    call a connection that the app owns. For a connection that a user owns, only a backend that acts for
+    that user (the user_id claim of the JWT) can call it. Each call that the router sends adds a
+    proxy_call event to the audit log of the connector (listConnectorAudit). A client device cannot call
+    it.
 
     Args:
         id (str):
@@ -203,26 +219,34 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Call a connection's provider directly (DELETE)
+    """Call the provider of a connection (DELETE)
 
-     Forwards the request to the connector's api_base with path appended, and answers with the provider's
-    answer as it came: status, headers and body. The request goes as it came, but for the router's own
-    credentials (Authorization, Sec-WebSocket-Protocol), the headers older routers read to name the
-    caller (X-Api-Key, Stream-Auth-Type, X-Stream-*, X-Customer-Id) and the query parameters (api_key,
-    token, customer_id, user_id), which never reach the provider; the connection's own credential is
-    added instead. On a 401 the credential is renewed and the request sent once more when the scheme can
-    renew it. A provider's 429 and Retry-After come back as they are, and the connection's calls are
-    then refused with a 429 here until that Retry-After passes. An app's direct calls to one connector
-    are capped per minute (ROUTER_CONNECTORS_PROXY_CALLS_PER_MINUTE, 60 by default); a call over the cap
-    is refused with a 429 and a Retry-After until the minute ends, and is not sent. A path with a dot
-    segment, written or escaped, or with an escaped slash (%2F) or a backslash (%5C), which a provider
-    could resolve to leave api_base, is refused. The body is at most 1 MiB. Point a provider's own SDK
-    at this URL as its base URL, with a server-side JWT in Authorization: Bearer <jwt> and your public
-    key ID in ?api_key=<key_id>. An app-owned connection is the app's backend's; a user-owned one is
-    reached only by a backend acting for that user (user_id claim in the JWT). Each call that is sent
-    leaves one proxy_call audit row.
+     Sends the request to the api_base of the connector, with path added after it. The response is the
+    response of the provider: its status, headers and body. The router removes its own headers and query
+    parameters before it sends the request: the headers Authorization, Sec-WebSocket-Protocol, X-Api-
+    Key, Stream-Auth-Type, X-Customer-Id, X-Stream-Server-Token, X-Stream-Server-Token-Key, X-Stream-
+    User-Id, X-Stream-User-Email, X-Stream-Organization-Id, X-Stream-App-Id and X-Stream-Hook-App, and
+    the query parameters api_key, token, customer_id and user_id. It also removes the hop-by-hop and
+    forwarding headers. Then it adds the credential of the connection. If the provider answers 401 and
+    the auth scheme can renew the credential, the router renews it and sends the request again one time.
+    In a Link header of the response, each URL under api_base changes to the same URL under this
+    operation. If the router has no public URL, the response has no Link header.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    If the provider answers 429 and the connector has a rate limit, the router sends no call under that
+    rate limit to the provider until the Retry-After time passes. It answers each such call with a 429.
+    By default, the router allows 60 direct calls a minute from one app to one connector. A deployment
+    can change this limit. A call above the limit gets a 429 with Retry-After, and the router does not
+    send it. The path must not have a dot segment (also escaped), an escaped slash (%2F) or a backslash
+    (also escaped as %5C). A generated client escapes a slash in path to %2F, so it can call only a path
+    with one segment, for example chat.postMessage. For a longer path, use the SDK of the provider or an
+    HTTP client. The body must be 1 MiB or smaller.
+
+    To use the SDK of the provider, set this URL as its base URL. Set a server-side JWT as its bearer
+    token. Add the public API key of the app as the api_key query parameter. The backend of the app can
+    call a connection that the app owns. For a connection that a user owns, only a backend that acts for
+    that user (the user_id claim of the JWT) can call it. Each call that the router sends adds a
+    proxy_call event to the audit log of the connector (listConnectorAudit). A client device cannot call
+    it.
 
     Args:
         id (str):
@@ -252,26 +276,34 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Call a connection's provider directly (DELETE)
+    """Call the provider of a connection (DELETE)
 
-     Forwards the request to the connector's api_base with path appended, and answers with the provider's
-    answer as it came: status, headers and body. The request goes as it came, but for the router's own
-    credentials (Authorization, Sec-WebSocket-Protocol), the headers older routers read to name the
-    caller (X-Api-Key, Stream-Auth-Type, X-Stream-*, X-Customer-Id) and the query parameters (api_key,
-    token, customer_id, user_id), which never reach the provider; the connection's own credential is
-    added instead. On a 401 the credential is renewed and the request sent once more when the scheme can
-    renew it. A provider's 429 and Retry-After come back as they are, and the connection's calls are
-    then refused with a 429 here until that Retry-After passes. An app's direct calls to one connector
-    are capped per minute (ROUTER_CONNECTORS_PROXY_CALLS_PER_MINUTE, 60 by default); a call over the cap
-    is refused with a 429 and a Retry-After until the minute ends, and is not sent. A path with a dot
-    segment, written or escaped, or with an escaped slash (%2F) or a backslash (%5C), which a provider
-    could resolve to leave api_base, is refused. The body is at most 1 MiB. Point a provider's own SDK
-    at this URL as its base URL, with a server-side JWT in Authorization: Bearer <jwt> and your public
-    key ID in ?api_key=<key_id>. An app-owned connection is the app's backend's; a user-owned one is
-    reached only by a backend acting for that user (user_id claim in the JWT). Each call that is sent
-    leaves one proxy_call audit row.
+     Sends the request to the api_base of the connector, with path added after it. The response is the
+    response of the provider: its status, headers and body. The router removes its own headers and query
+    parameters before it sends the request: the headers Authorization, Sec-WebSocket-Protocol, X-Api-
+    Key, Stream-Auth-Type, X-Customer-Id, X-Stream-Server-Token, X-Stream-Server-Token-Key, X-Stream-
+    User-Id, X-Stream-User-Email, X-Stream-Organization-Id, X-Stream-App-Id and X-Stream-Hook-App, and
+    the query parameters api_key, token, customer_id and user_id. It also removes the hop-by-hop and
+    forwarding headers. Then it adds the credential of the connection. If the provider answers 401 and
+    the auth scheme can renew the credential, the router renews it and sends the request again one time.
+    In a Link header of the response, each URL under api_base changes to the same URL under this
+    operation. If the router has no public URL, the response has no Link header.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    If the provider answers 429 and the connector has a rate limit, the router sends no call under that
+    rate limit to the provider until the Retry-After time passes. It answers each such call with a 429.
+    By default, the router allows 60 direct calls a minute from one app to one connector. A deployment
+    can change this limit. A call above the limit gets a 429 with Retry-After, and the router does not
+    send it. The path must not have a dot segment (also escaped), an escaped slash (%2F) or a backslash
+    (also escaped as %5C). A generated client escapes a slash in path to %2F, so it can call only a path
+    with one segment, for example chat.postMessage. For a longer path, use the SDK of the provider or an
+    HTTP client. The body must be 1 MiB or smaller.
+
+    To use the SDK of the provider, set this URL as its base URL. Set a server-side JWT as its bearer
+    token. Add the public API key of the app as the api_key query parameter. The backend of the app can
+    call a connection that the app owns. For a connection that a user owns, only a backend that acts for
+    that user (the user_id claim of the JWT) can call it. Each call that the router sends adds a
+    proxy_call event to the audit log of the connector (listConnectorAudit). A client device cannot call
+    it.
 
     Args:
         id (str):

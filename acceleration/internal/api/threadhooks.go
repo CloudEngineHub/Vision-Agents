@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -451,21 +453,21 @@ func (s *Server) handThreadTurnToPeer(ctx context.Context, address string, threa
 // peer is answered as no such route, because only the deployment's own worker wrote the message.
 func (s *Server) answerThreadTurnForPeer(w http.ResponseWriter, r *http.Request) {
 	if !node.Forwarded(r.Context()) {
-		writeError(w, notFound("no such route"))
+		writeError(w, notFound("the route does not exist"))
 		return
 	}
 	var handed threadTurnPeerRequest
 	if json.NewDecoder(r.Body).Decode(&handed) != nil {
-		writeError(w, invalidRequest("the thread's message could not be read"))
+		writeError(w, invalidRequest("the router cannot read the thread message"))
 		return
 	}
 	if s.store == nil {
-		writeError(w, notFound("no such thread"))
+		writeError(w, threadNotFound(handed.ChannelID))
 		return
 	}
 	thread, err := s.store.ChannelThreads.Get(r.Context(), handed.ChannelID)
 	if errors.Is(err, store.ErrNoChannelThread) {
-		writeError(w, notFound("no such thread"))
+		writeError(w, threadNotFound(handed.ChannelID))
 		return
 	}
 	if err != nil {
@@ -476,13 +478,18 @@ func (s *Server) answerThreadTurnForPeer(w http.ResponseWriter, r *http.Request)
 	turn, err := s.AnswerQueued(r.Context(), thread, handed.Written)
 	if err != nil {
 		s.logger.Error("could not take the turn of a thread's message a peer handed over", "channel", thread.ChannelID, "error", err)
-		writeError(w, unavailable("the thread's message could not be answered here"))
+		writeError(w, unavailable("the router cannot answer the thread message now: try again later"))
 		return
 	}
 	if turn != nil {
 		go turn()
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+// threadNotFound is the error for a thread channel that the router does not have.
+func threadNotFound(channelID string) APIError {
+	return notFound(fmt.Sprintf("the thread with ID %q does not exist", quote.Value(channelID)))
 }
 
 // threadSpec is the persistent text session held on a thread channel, as the Router's own.

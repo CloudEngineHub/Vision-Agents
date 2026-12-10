@@ -21,10 +21,11 @@ T = TypeVar("T", bound="PricePreview")
 class PricePreview:
     """
     Attributes:
-        confirmation_required (bool): createPriceChange answers 409 confirmation_required without confirm: true.
-        effective_at (datetime.datetime): When the change would take effect.
+        confirmation_required (bool): If true, createPriceChange returns a 409 confirmation_required until you set
+            confirm to true.
+        effective_at (datetime.datetime): The time when the change takes effect if you create it.
         items (list[PricePreviewItem]):
-        needs_confirmation (list[PriceItem] | None | Unset): The items that make it so.
+        needs_confirmation (list[PriceItem] | None | Unset): The items that need confirmation.
     """
 
     confirmation_required: bool

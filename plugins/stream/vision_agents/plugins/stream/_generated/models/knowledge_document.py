@@ -13,9 +13,10 @@ T = TypeVar("T", bound="KnowledgeDocument")
 class KnowledgeDocument:
     """
     Attributes:
-        source (str): Where the document came from, as a reader would recognise it. Passage ids are keyed by it, so
-            posting the same source again replaces what it wrote before. Example: pricing.md.
-        text (str): The document, whole. It is cut into passages here.
+        source (str): The name of the document, for example a file path. If the knowledge base has a document with the
+            same source, the new text replaces it. It must not be empty or only spaces. Example: pricing.md.
+        text (str): The full text of the document. The router cuts it into passages. If the text has only spaces, the
+            router skips the document.
     """
 
     source: str

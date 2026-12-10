@@ -113,7 +113,7 @@ func (s *LogsSuite) TestLogsThatCannotBeReadAreAnInternalError() {
 
 		s.Equal(http.StatusInternalServerError, status, path)
 		s.Contains(string(body), `"code":"internal_error"`, path)
-		s.NotContains(string(body), "storage unavailable", path)
+		s.NotContains(string(body), "cannot store logs", path)
 		s.NotContains(string(body), "deadline", path)
 	}
 }

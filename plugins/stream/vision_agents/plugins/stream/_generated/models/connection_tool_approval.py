@@ -13,10 +13,10 @@ T = TypeVar("T", bound="ConnectionToolApproval")
 class ConnectionToolApproval:
     """
     Attributes:
-        name (str): The tool's name at the provider, as GET .../tools lists it, or (instructions) for a custom
-            connector's server instructions.
-        schema_digest (str): The schema_digest GET .../tools shows for this tool now. Sending it approves the tool at
-            that schema. For (instructions), send the instructions.digest from GET .../tools.
+        name (str): The name of the tool in the list of GET .../tools. For the server instructions of a custom
+            connector, use (instructions).
+        schema_digest (str): The schema_digest of the tool. It must be the schema_digest that GET .../tools shows now.
+            For (instructions), set instructions.digest from GET .../tools.
     """
 
     name: str

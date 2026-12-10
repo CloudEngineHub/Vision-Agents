@@ -14,7 +14,7 @@ final readonly class ReviewQueue
         public bool $hasMore,
         /** @var list<UseCaseForReview> */
         public array $items,
-        // Pass as `cursor` for the next page. Absent on the last one.
+        // The cursor of the next page. Set it as `cursor`. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

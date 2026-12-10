@@ -90,13 +90,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | IndexedKnowledgeDocument]:
-    """One document, with the text it was posted as
+    """Get a knowledge document
 
-     What to start from when editing it: post it again under the same source to replace it. A document
-    written before its text was kept comes back without one.
+     Returns a knowledge document with its text. To change the document, add it again with the same
+    source. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -122,13 +122,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | IndexedKnowledgeDocument | None:
-    """One document, with the text it was posted as
+    """Get a knowledge document
 
-     What to start from when editing it: post it again under the same source to replace it. A document
-    written before its text was kept comes back without one.
+     Returns a knowledge document with its text. To change the document, add it again with the same
+    source. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -149,13 +149,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | IndexedKnowledgeDocument]:
-    """One document, with the text it was posted as
+    """Get a knowledge document
 
-     What to start from when editing it: post it again under the same source to replace it. A document
-    written before its text was kept comes back without one.
+     Returns a knowledge document with its text. To change the document, add it again with the same
+    source. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -179,13 +179,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | IndexedKnowledgeDocument | None:
-    """One document, with the text it was posted as
+    """Get a knowledge document
 
-     What to start from when editing it: post it again under the same source to replace it. A document
-    written before its text was kept comes back without one.
+     Returns a knowledge document with its text. To change the document, add it again with the same
+    source. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

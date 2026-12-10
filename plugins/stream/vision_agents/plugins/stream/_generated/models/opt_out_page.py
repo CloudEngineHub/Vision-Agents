@@ -21,7 +21,7 @@ class OptOutPage:
     Attributes:
         has_more (bool):
         items (list[OptOut]):
-        next_cursor (str | Unset): Pass as `cursor` for the next page. Absent on the last one.
+        next_cursor (str | Unset): The cursor of the next page. Set it as `cursor`. It is absent on the last page.
     """
 
     has_more: bool

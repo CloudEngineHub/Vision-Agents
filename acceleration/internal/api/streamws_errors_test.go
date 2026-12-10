@@ -118,7 +118,7 @@ func TestAStreamSocketErrorARefusalSentIsTheRefusalInEveryFrame(t *testing.T) {
 func TestAStreamSocketErrorAVendorAnsweredSaysNothingOfIt(t *testing.T) {
 	answered := errors.New(`gemini: http 429: {"error":{"code":429,"message":"Resource has been exhausted","status":"RESOURCE_EXHAUSTED"}}`)
 	// gorilla's WriteJSON ends a message with a newline.
-	const internal = `"code":"internal_error","context":"stream","doc_url":"https://getstream.io/agents/docs/api/errors/#internal_error",` +
+	const internal = `"code":"internal_error","context":"stream","doc_url":"",` +
 		`"error":"something went wrong","error_type":"internal","fatal":false`
 	want := map[string]string{
 		"stt": `{` + internal + `,"type":"error"}`,
@@ -142,7 +142,7 @@ func TestAStreamSocketThatIsRefusedNeverSaysACredentialInItsClose(t *testing.T) 
 func TestAStreamSocketThatFailsAtItsVendorSaysNothingOfIt(t *testing.T) {
 	sent, closed := failedAndEnded(t, errors.New(`gemini: http 503: {"error":"backend unavailable"}`))
 
-	require.Equal(t, `{"code":"internal_error","doc_url":"https://getstream.io/agents/docs/api/errors/#internal_error",`+
+	require.Equal(t, `{"code":"internal_error","doc_url":"",`+
 		`"error":"something went wrong","error_type":"internal","type":"error"}`+"\n", sent)
 	require.Equal(t, websocket.CloseInternalServerErr, closed.Code)
 	require.Equal(t, "internal_error", closed.Text)
@@ -154,7 +154,7 @@ func TestAStreamSocketThatFailsOnTheNetworkSaysNothingOfIt(t *testing.T) {
 
 	sent, closed := failedAndEnded(t, failure)
 
-	require.Equal(t, `{"code":"unavailable","doc_url":"https://getstream.io/agents/docs/api/errors/#unavailable",`+
+	require.Equal(t, `{"code":"unavailable","doc_url":"",`+
 		`"error":"something went wrong","error_type":"unavailable","type":"error"}`+"\n", sent)
 	require.Equal(t, websocket.CloseInternalServerErr, closed.Code)
 	require.Equal(t, "unavailable", closed.Text)

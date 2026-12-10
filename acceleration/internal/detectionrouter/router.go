@@ -12,7 +12,6 @@ package detectionrouter
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -22,6 +21,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -131,13 +131,13 @@ func (r *Router) Detect(ctx context.Context, request Request) (Found, error) {
 	for vendor := range request.Overwrites {
 		if !slices.ContainsFunc(candidates, func(candidate routing.Candidate) bool { return candidate.Config.Provider == vendor }) {
 			return Found{}, detection.Fail(detection.UnsupportedOption,
-				fmt.Errorf("detectionrouter: there is an overwrite for %s, which nothing %s resolves to", vendor, where(core)))
+				fmt.Errorf("the key %q of options.overwrites must be a provider of options.target or options.providers", quote.Value(vendor)))
 		}
 	}
 	honouring := func(candidate routing.Candidate) bool { return candidate.Config.Supports(core.Terms) }
 	if !slices.ContainsFunc(candidates, honouring) {
 		return Found{}, detection.Fail(detection.UnsupportedOption,
-			fmt.Errorf("detectionrouter: nothing %s resolves to can honour %s", where(core), named(core.Terms)))
+			fmt.Errorf("no model of options.target or options.providers supports %s", named(core.Terms)))
 	}
 
 	var failures []error
@@ -172,7 +172,7 @@ func (r *Router) Detect(ctx context.Context, request Request) (Found, error) {
 			return found, err
 		}
 		moves.Failed(ctx, config, refusal(err))
-		failures = append(failures, fmt.Errorf("%s: %w", config.Name(), err))
+		failures = append(failures, fmt.Errorf("for the model %q, %w", config.Name(), err))
 	}
 
 	// A request every candidate refused for what it asked is the caller's to change, not a
@@ -183,7 +183,7 @@ func (r *Router) Detect(ctx context.Context, request Request) (Found, error) {
 			code = detection.ProviderFailed
 		}
 	}
-	return Found{}, detection.Fail(code, errors.Join(failures...))
+	return Found{}, detection.Fail(code, routing.Join(failures...))
 }
 
 // lookEstimate is what one look is held at before the vendor is asked: one image for a
@@ -238,18 +238,16 @@ func refusal(err error) error {
 	return err
 }
 
-// where names what a request asked for, for an error about it.
-func where(request routing.Request) string {
-	if len(request.Providers) > 0 {
-		return strings.Join(request.Providers, ", ")
-	}
-	return request.Target
+// fields are the request fields that ask for each term.
+var fields = map[options.Term]string{
+	options.Confidence: "options.min_confidence",
+	options.Embeddings: "options.embeddings",
 }
 
 func named(terms []options.Term) string {
 	names := make([]string, 0, len(terms))
 	for _, term := range terms {
-		names = append(names, string(term))
+		names = append(names, fields[term])
 	}
 	return strings.Join(names, " and ")
 }

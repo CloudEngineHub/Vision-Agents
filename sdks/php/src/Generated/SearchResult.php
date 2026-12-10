@@ -12,9 +12,9 @@ final readonly class SearchResult
 {
     public function __construct(
         public string $url,
-        // How relevant the provider judged it.
+        // The relevance score from the provider.
         public ?float $score = null,
-        // The relevant extract, which is what a model reads.
+        // The relevant text from the source.
         public ?string $text = null,
         public ?string $title = null,
     ) {

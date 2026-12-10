@@ -17,22 +17,22 @@ T = TypeVar("T", bound="DetectionOptions")
 
 @_attrs_define
 class DetectionOptions:
-    """Where to look and what to keep.
+    """The model and the options of a detection.
 
     Attributes:
-        classes (list[str] | Unset): The labels to keep. An open-vocabulary model (detection-open) looks for these words
-            and has to be given at least one; a fixed-class model returns only these of what it found. Matched without
-            regard to case.
-        embeddings (bool | Unset): Return a vector on every box, for matching what was found against what was seen
-            before. Only a model that computes one is asked.
-        min_confidence (float | Unset): Drop boxes scored below this. Only a model that scores its boxes is asked.
-        overwrites (DetectionOptionsOverwrites | Unset): Settings for one provider that the options above have no word
-            for, keyed by provider. No detection provider takes any today: the provider an overwrite names refuses it and
-            the next candidate is asked without it. One naming a provider that is not a candidate is refused.
-        providers (list[str] | Unset): A priority list of where to try, in the order given, which wins over target when
-            it holds anything.
-        target (str | Unset): A provider/model or a capability shortcut. Defaults to detection-fast. Example: detection-
-            open.
+        classes (list[str] | Unset): Labels of the objects to find, not case-sensitive. An open-vocabulary model, such
+            as the models of detection-open, finds these objects and needs at least one label. A model with fixed classes
+            returns only the objects with these labels. A label must not be empty.
+        embeddings (bool | Unset): If true, each box has an embedding, for a comparison with objects found before. The
+            router uses only a model that returns embeddings.
+        min_confidence (float | Unset): Minimum confidence of a box. The response has no box with a lower confidence.
+            The router uses only a model that returns a confidence.
+        overwrites (DetectionOptionsOverwrites | Unset): Settings of providers, keyed by the name of the provider. Each
+            key must be a provider of options.target or options.providers. If a provider cannot use its settings, the router
+            tries the next model.
+        providers (list[str] | Unset): Models to try, in order. Each item is a provider name, a provider/model name or a
+            shortcut. If the list is not empty, the router ignores target. The list must have 16 items or fewer.
+        target (str | Unset): A provider/model name or a shortcut. Defaults to detection-fast. Example: detection-open.
     """
 
     classes: list[str] | Unset = UNSET

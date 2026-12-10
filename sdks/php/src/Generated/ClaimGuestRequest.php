@@ -12,7 +12,7 @@ final readonly class ClaimGuestRequest
 {
     public function __construct(
         public string $guestId,
-        // The account the guest turned out to be.
+        // The ID of the user account of the person.
         public string $userId,
     ) {
     }

@@ -12,18 +12,17 @@ T = TypeVar("T", bound="ConnectorEventDestinationRequest")
 
 @_attrs_define
 class ConnectorEventDestinationRequest:
-    """An event destination to create. An unknown field is refused rather than ignored.
+    """An event destination to create. The router refuses an unknown field.
 
     Attributes:
-        forward (ConnectorEventForward): Which deliveries a destination is sent. unhandled: the ones the router acts on
-            in no way, such as a Slack button click, a reaction or a modal submission, and a message no agent of the app
-            answers: the app's own code next to the router's agent. all: every verified delivery, messages and grant events
-            included, but the provider's URL handshake: the app runs its own agent. Either way a message an agent of the app
-            answers is still answered there. A Slack reply that does not mention the bot, in a thread the agent is not in
-            yet, is unhandled when it arrives. If the mention that starts the thread arrives within 10 minutes, as when
-            Slack retries the mention, the agent answers the reply too. The forward is not taken back, and no event says
-            that the agent answered it.
-        url (str): A public https URL. One that is or resolves to a private, loopback or link-local address is refused.
+        forward (ConnectorEventForward): The deliveries that the destination gets. With unhandled, the destination gets
+            the deliveries that the router does not act on, for example a Slack button click, a reaction, a modal submission
+            or a message that no agent of the app answers. Use it if your own code runs next to the agent of the router.
+            With all, the destination gets all verified deliveries, including messages and grant events. It gets no URL
+            handshake of the provider. Use it if your app runs its own agent. With each value, an agent of the app answers
+            its messages.
+        url (str): The URL of the destination. It must be a public https URL with no userinfo, query or fragment. Its
+            host must not be or resolve to a private, loopback or link-local address.
     """
 
     forward: ConnectorEventForward

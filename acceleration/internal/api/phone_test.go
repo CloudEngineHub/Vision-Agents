@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -73,8 +74,7 @@ func (s *PhoneSuite) TestSearchingAtAVendorNobodyHasWrittenYetIsNotConfigured() 
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(string(body), `"code":"not_configured"`)
-	s.Contains(string(body), "not implemented")
-	s.Contains(string(body), "bics")
+	s.Contains(string(body), `this deployment cannot search numbers of the vendor \"bics\"`)
 }
 
 func (s *PhoneSuite) TestBuyingAtAVendorNobodyHasWrittenYetIsNotConfigured() {
@@ -108,7 +108,7 @@ func (s *PhoneSuite) TestSearchingAtAVendorThatIsNotOneIsRefused() {
 		"/v1/phone/numbers/available?vendor=carrier-pigeon&country=US", nil)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not a known vendor")
+	s.Contains(failure, `the vendor "carrier-pigeon" does not exist`)
 }
 
 func (s *PhoneSuite) TestSearchingEveryVendorSaysNoneCanBeAsked() {
@@ -134,6 +134,15 @@ func (s *PhoneSuite) TestAnAppThatHasBoughtNothingHoldsNoNumbers() {
 	s.Empty(numbers)
 }
 
+func (s *PhoneSuite) TestANumberTheAppDoesNotHoldIsNotFoundWithTheNumber() {
+	number := s.utils.number()
+
+	status, failure := s.serverClient.failure(http.MethodDelete, "/v1/phone/numbers/"+number, nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(`the phone number "`+number+`" does not exist`, failure)
+}
+
 func (s *PhoneSuite) TestANumberCannotBeBoughtWithLabelsTheRollupsCannotCarry() {
 	// A key longer than the rollups index is refused before the vendor is called, so a
 	// number is never bought under a label nothing can be reported on.
@@ -150,7 +159,7 @@ func (s *PhoneSuite) TestASearchOutsideTheUSAndCanadaIsTheClientsToChange() {
 	status, failure := s.serverClient.failure(http.MethodGet, "/v1/phone/numbers/available?country=GB", nil)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "US and Canada")
+	s.Equal(`numbers in the country "GB" are not for sale: use "US" or "CA"`, failure)
 }
 
 func (s *PhoneSuite) TestANumberInJamaicaIsNotBoughtThoughTheRequestSaysUS() {
@@ -159,7 +168,7 @@ func (s *PhoneSuite) TestANumberInJamaicaIsNotBoughtThoughTheRequestSaysUS() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "US and Canada")
+	s.Contains(failure, "are not for sale")
 }
 
 func (s *PhoneSuite) TestBuyingWithoutSayingWhatToBuyIsRefused() {
@@ -174,7 +183,7 @@ func (s *PhoneSuite) TestACallCannotRingForLessThanNoTime() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "less than no time")
+	s.Contains(failure, "must be 0 or higher")
 }
 
 func (s *PhoneSuite) TestACallCannotNameTheNumberItRangUnder() {
@@ -300,7 +309,7 @@ func (s *PhoneSuite) TestTheAnswerPathIsReachedByAVendorThatHasNoCustomerToName(
 
 	s.Equal(http.StatusConflict, status)
 	s.Contains(string(body), `"code":"conflict"`)
-	s.Contains(string(body), "not waiting to be answered")
+	s.Contains(string(body), "the call with this token is not waiting for an answer")
 }
 
 func (s *PhoneSuite) TestOnlyTheAppsOwnBackendMayBuyNumbers() {
@@ -489,7 +498,8 @@ func (s *CallStatusSuite) TestACallIntoASessionWhoseCallCarriesOtherCustomIsAnIn
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(payload, &answered))
 	s.Equal("invalid_request", answered.Error.Code)
-	s.Contains(answered.Error.Message, "already carries other custom data")
+	s.Equal("the call of the session already has other custom data: remove custom or use a new session",
+		answered.Error.Message)
 }
 
 func (s *CallStatusSuite) TestATwilioStatusIsReachedWithoutACustomer() {
@@ -551,7 +561,7 @@ func (s *CallStatusSuite) TestAMachineReportForATokenNoCallWaitsOnIsAConflict() 
 
 	s.Equal(http.StatusConflict, status)
 	s.Contains(failure, `"code":"conflict"`)
-	s.Contains(failure, "that call is not waiting for its status")
+	s.Contains(failure, "the call with this token is not waiting for a status")
 }
 
 func (s *CallStatusSuite) TestAMachineReportThatCannotBeReadIs400() {
@@ -560,7 +570,7 @@ func (s *CallStatusSuite) TestAMachineReportThatCannotBeReadIs400() {
 	status, failure := s.postMachine(token, url.Values{"CallSid": {"CA1"}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "AnsweredBy")
+	s.Contains(failure, "the router cannot read the machine report")
 }
 
 // hangsUpOnMachines opens on sessions a placed call's session whose plan is to hang up on an
@@ -628,7 +638,7 @@ func (s *CallStatusSuite) TestAStatusPostForATokenNoCallWaitsOnIsAConflict() {
 
 	s.Equal(http.StatusConflict, status)
 	s.Contains(failure, `"code":"conflict"`)
-	s.Contains(failure, "that call is not waiting for its status")
+	s.Contains(failure, "the call with this token is not waiting for a status")
 }
 
 func (s *CallStatusSuite) TestAStatusPostOnARouterWithoutTelephonyIsNotConfigured() {
@@ -641,7 +651,7 @@ func (s *CallStatusSuite) TestAStatusPostOnARouterWithoutTelephonyIsNotConfigure
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, `"code":"not_configured"`)
-	s.Contains(failure, "telephony is not configured")
+	s.Contains(failure, "this deployment has no telephony")
 }
 
 func (s *CallStatusSuite) TestAPlanFetchOnARouterWithoutTelephonyIsNotConfigured() {
@@ -654,7 +664,7 @@ func (s *CallStatusSuite) TestAPlanFetchOnARouterWithoutTelephonyIsNotConfigured
 
 	s.Equal(http.StatusBadRequest, status, string(body))
 	s.Contains(string(body), `"code":"not_configured"`)
-	s.Contains(string(body), "telephony is not configured")
+	s.Contains(string(body), "this deployment has no telephony")
 }
 
 func (s *CallStatusSuite) TestAStatusThatCannotBeReadIs400() {
@@ -1101,7 +1111,7 @@ func (s *CallStatusSuite) TestLeavingAMessageOnASpeechToSpeechAgentIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status, "%s", payload)
-	s.Contains(string(payload), "cannot say a fixed voicemail message")
+	s.Contains(string(payload), `a speech-to-speech agent cannot leave a voicemail message: set action to \"hang_up\"`)
 }
 
 func (s *CallStatusSuite) TestAVoicemailMessageOver1000CharactersIsRefused() {
@@ -1287,7 +1297,7 @@ func (s *PhoneSuite) TestTheRefusedDeleteSaysHowToFreeTheConfig() {
 	s.Require().NoError(s.store.PhoneNumbers.SetAgent(context.Background(), s.customerID(), first, config))
 
 	_, failure := s.serverClient.failure(http.MethodDelete, "/v1/agents/configs/"+config, nil)
-	s.Contains(failure, "number "+first+" answers")
+	s.Contains(failure, "the phone number "+strconv.Quote(first)+" uses this agent config")
 	s.Contains(failure, "DELETE /v1/phone/numbers/{e164}/agent")
 
 	s.Require().NoError(s.store.PhoneNumbers.SetAgent(context.Background(), s.customerID(), second, config))
@@ -1309,7 +1319,7 @@ func (s *PhoneSuite) TestANumberThatIsNotAttachedCannotBeGivenAnAgent() {
 		SetNumberAgentRequest{ConfigId: &config})
 
 	s.Equal(http.StatusConflict, status)
-	s.Contains(failure, "attach the number first")
+	s.Equal("the phone number is not attached: attach it first", failure)
 }
 
 func (s *PhoneSuite) TestANumberAttachedToACallOfItsOwnCannotBeGivenAnAgent() {
@@ -1450,7 +1460,7 @@ func (s *CallStatusSuite) TestACallCannotBeRoutedIntoACallDispatchedToAnotherCus
 	status, payload := s.callInto(theirs)
 
 	s.Equal(http.StatusConflict, status, payload)
-	s.Contains(payload, "session_id is taken")
+	s.Contains(payload, "the session_id is already in use")
 }
 
 // A call to a vendor nothing answers is call_not_confirmed: one let past the router's own checks.
@@ -1808,7 +1818,7 @@ func (s *CallStatusSuite) TestADirectoryThatDoesNotAnswerHoldsUpNoSession() {
 	status, payload := s.callInto(s.utils.uuid())
 	s.Less(time.Since(began), 2900*time.Millisecond)
 	s.Equal(http.StatusServiceUnavailable, status, payload)
-	s.Contains(payload, "could not tell whose call")
+	s.Contains(payload, "the router cannot check the owner of the call now")
 	s.Contains(s.logged.String(), "refused a phone call: could not tell whose its call is")
 }
 

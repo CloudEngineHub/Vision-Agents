@@ -9,20 +9,20 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One of the organization's teams: one a spend limit names, or one this month's work carried.
- * A team has no members: each user's token names its team.
+ * A team of the organization: a team that has a spend limit, or a team with work in this
+ * month. A team has no members: the token of each user contains the team.
  */
 final readonly class Team
 {
     public function __construct(
-        // The apps whose work carried the team this calendar month (UTC), by id.
+        // The IDs of the apps with work of the team in this calendar month (UTC).
         /** @var list<string> */
         public array $apps,
-        // The team's spend limits, across the organization and within each app, by id.
+        // The spend limits of the team, in the organization and in each app.
         /** @var list<Limit> */
         public array $limits,
         public string $name,
-        // What the team spent in the current daily, weekly, biweekly and monthly windows.
+        // The spend of the team in the current daily, weekly, biweekly and monthly windows.
         /** @var list<WindowSpend> */
         public array $spent,
     ) {

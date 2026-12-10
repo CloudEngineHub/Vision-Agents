@@ -14,18 +14,17 @@ T = TypeVar("T", bound="LeftOutConnector")
 
 @_attrs_define
 class LeftOutConnector:
-    """A connector agent.yaml names that a sync left out, because the app has no connector by the id it names
-    (connector_not_found) or no connection by the id or label it names (connection_not_found).
+    """A connector in agent.yaml that the client did not add to the sync. The app has no connector with its ID
+    (connector_not_found), or no connection with its ID or label (connection_not_found).
 
         Attributes:
-            connector_id (str): The connector agent.yaml named, or the alias when it named none.
-            name (str): The alias agent.yaml gave the connector.
-            connection (str | Unset): The connection id or label agent.yaml named, which no connection of the app has.
-                Absent only with reason connector_not_found, for a binding that names no connection, such as one each user
-                connects.
-            reason (LeftOutReason | Unset): connector_not_found: the app has no connector by the id agent.yaml names, such
-                as one that was deleted. connection_not_found: the connector exists, and the app has no connection of it by the
-                id or label agent.yaml names.
+            connector_id (str): The ID of the connector in agent.yaml. If agent.yaml has no connector ID, it is the alias.
+            name (str): The alias of the connector in agent.yaml.
+            connection (str | Unset): The connection ID or label in agent.yaml. No connection of the app has this ID or
+                label. It is absent only if reason is connector_not_found and the binding in agent.yaml names no connection.
+            reason (LeftOutReason | Unset): The reason why the client did not add a connector to the sync. With
+                connector_not_found, the app has no connector with the ID in agent.yaml, for example because someone deleted it.
+                With connection_not_found, the app has the connector but no connection of it with the ID or label in agent.yaml.
     """
 
     connector_id: str

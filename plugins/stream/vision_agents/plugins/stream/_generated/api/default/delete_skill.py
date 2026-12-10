@@ -90,10 +90,10 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a skill
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the skill. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the skill.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -121,10 +121,10 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a skill
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the skill. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the skill.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,10 +147,10 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a skill
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the skill. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the skill.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -176,10 +176,10 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a skill
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the skill. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the skill.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

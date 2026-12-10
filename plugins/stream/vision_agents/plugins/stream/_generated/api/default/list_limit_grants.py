@@ -137,29 +137,31 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | LimitGrantPage]:
-    """List the organization's grants
+    """List the grants
 
-     Newest first, revoked, expired and used ones included, each with what it paid for and what it has
-    left.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Lists the grants of the organization in all states, newest first. Each grant has the amount that it
+    paid for and the amount that is left. A server-side caller of any app of the organization can manage
+    the grants of all subjects of the organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject | Unset): Whose spend a limit counts: the organization, one app, a
-            key, an end user of an app, a usage category across the organization or within one app, or
-            a team across the organization or within one app. A team is the user's team, as its token
-            names it.
+        subject (LimitSubject | Unset): The subject of a limit: the spend that the limit counts.
+            With organization, it is the spend of the organization. With app, it is the spend of one
+            app. With api_key, it is the spend of a key. With user, it is the spend of an end user of
+            an app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
         app_id (str | Unset):
-        api_key_id (str | Unset): Only grants for this key. Named api_key_id because api_key in
-            the query is the caller's credential, which Stream's proxy requires on every call.
+        api_key_id (str | Unset): Returns only the grants with this api_key.
         user_id (str | Unset):
         team (str | Unset):
         category (str | Unset):
-        state (LimitGrantState | Unset): Where a grant stands: live (it is drawn once a limit of
-            its subject is spent), used (it paid for its amount), expired (past expires_at) or
-            revoked.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        state (LimitGrantState | Unset): The state of a grant. With live, the router uses the
+            grant when a limit of its subject is spent. With used, the grant has no amount left. With
+            expired, the expires_at time is in the past. With revoked, somebody revoked the grant.
+        limit (int | Unset): The maximum number of grants on a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -201,29 +203,31 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | LimitGrantPage | None:
-    """List the organization's grants
+    """List the grants
 
-     Newest first, revoked, expired and used ones included, each with what it paid for and what it has
-    left.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Lists the grants of the organization in all states, newest first. Each grant has the amount that it
+    paid for and the amount that is left. A server-side caller of any app of the organization can manage
+    the grants of all subjects of the organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject | Unset): Whose spend a limit counts: the organization, one app, a
-            key, an end user of an app, a usage category across the organization or within one app, or
-            a team across the organization or within one app. A team is the user's team, as its token
-            names it.
+        subject (LimitSubject | Unset): The subject of a limit: the spend that the limit counts.
+            With organization, it is the spend of the organization. With app, it is the spend of one
+            app. With api_key, it is the spend of a key. With user, it is the spend of an end user of
+            an app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
         app_id (str | Unset):
-        api_key_id (str | Unset): Only grants for this key. Named api_key_id because api_key in
-            the query is the caller's credential, which Stream's proxy requires on every call.
+        api_key_id (str | Unset): Returns only the grants with this api_key.
         user_id (str | Unset):
         team (str | Unset):
         category (str | Unset):
-        state (LimitGrantState | Unset): Where a grant stands: live (it is drawn once a limit of
-            its subject is spent), used (it paid for its amount), expired (past expires_at) or
-            revoked.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        state (LimitGrantState | Unset): The state of a grant. With live, the router uses the
+            grant when a limit of its subject is spent. With used, the grant has no amount left. With
+            expired, the expires_at time is in the past. With revoked, somebody revoked the grant.
+        limit (int | Unset): The maximum number of grants on a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -260,29 +264,31 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | LimitGrantPage]:
-    """List the organization's grants
+    """List the grants
 
-     Newest first, revoked, expired and used ones included, each with what it paid for and what it has
-    left.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Lists the grants of the organization in all states, newest first. Each grant has the amount that it
+    paid for and the amount that is left. A server-side caller of any app of the organization can manage
+    the grants of all subjects of the organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject | Unset): Whose spend a limit counts: the organization, one app, a
-            key, an end user of an app, a usage category across the organization or within one app, or
-            a team across the organization or within one app. A team is the user's team, as its token
-            names it.
+        subject (LimitSubject | Unset): The subject of a limit: the spend that the limit counts.
+            With organization, it is the spend of the organization. With app, it is the spend of one
+            app. With api_key, it is the spend of a key. With user, it is the spend of an end user of
+            an app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
         app_id (str | Unset):
-        api_key_id (str | Unset): Only grants for this key. Named api_key_id because api_key in
-            the query is the caller's credential, which Stream's proxy requires on every call.
+        api_key_id (str | Unset): Returns only the grants with this api_key.
         user_id (str | Unset):
         team (str | Unset):
         category (str | Unset):
-        state (LimitGrantState | Unset): Where a grant stands: live (it is drawn once a limit of
-            its subject is spent), used (it paid for its amount), expired (past expires_at) or
-            revoked.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        state (LimitGrantState | Unset): The state of a grant. With live, the router uses the
+            grant when a limit of its subject is spent. With used, the grant has no amount left. With
+            expired, the expires_at time is in the past. With revoked, somebody revoked the grant.
+        limit (int | Unset): The maximum number of grants on a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -322,29 +328,31 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | LimitGrantPage | None:
-    """List the organization's grants
+    """List the grants
 
-     Newest first, revoked, expired and used ones included, each with what it paid for and what it has
-    left.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Lists the grants of the organization in all states, newest first. Each grant has the amount that it
+    paid for and the amount that is left. A server-side caller of any app of the organization can manage
+    the grants of all subjects of the organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject | Unset): Whose spend a limit counts: the organization, one app, a
-            key, an end user of an app, a usage category across the organization or within one app, or
-            a team across the organization or within one app. A team is the user's team, as its token
-            names it.
+        subject (LimitSubject | Unset): The subject of a limit: the spend that the limit counts.
+            With organization, it is the spend of the organization. With app, it is the spend of one
+            app. With api_key, it is the spend of a key. With user, it is the spend of an end user of
+            an app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
         app_id (str | Unset):
-        api_key_id (str | Unset): Only grants for this key. Named api_key_id because api_key in
-            the query is the caller's credential, which Stream's proxy requires on every call.
+        api_key_id (str | Unset): Returns only the grants with this api_key.
         user_id (str | Unset):
         team (str | Unset):
         category (str | Unset):
-        state (LimitGrantState | Unset): Where a grant stands: live (it is drawn once a limit of
-            its subject is spent), used (it paid for its amount), expired (past expires_at) or
-            revoked.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        state (LimitGrantState | Unset): The state of a grant. With live, the router uses the
+            grant when a limit of its subject is spent. With used, the grant has no amount left. With
+            expired, the expires_at time is in the past. With revoked, somebody revoked the grant.
+        limit (int | Unset): The maximum number of grants on a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

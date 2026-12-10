@@ -13,7 +13,8 @@ T = TypeVar("T", bound="SetSandboxRecipientsRequest")
 class SetSandboxRecipientsRequest:
     """
     Attributes:
-        recipients (list[str]): Numbers in E.164, at most max_recipients of them.
+        recipients (list[str]): Phone numbers in E.164 format. If max_recipients is higher than 0, the list must have
+            max_recipients items or fewer.
     """
 
     recipients: list[str]

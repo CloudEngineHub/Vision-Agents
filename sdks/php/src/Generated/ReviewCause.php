@@ -11,10 +11,10 @@ use GetStream\VisionAgents\Json;
 final readonly class ReviewCause
 {
     public function __construct(
-        // The calls it explains, which are the sessions that ran them. Only ids that were read.
+        // The IDs of the calls that the cause explains. The list has only calls that the analysis read.
         /** @var list<string> */
         public array $callIds,
-        // What went wrong in those calls.
+        // What went wrong in the calls.
         public string $explanation,
         // What to change in the agent.
         public string $fix,

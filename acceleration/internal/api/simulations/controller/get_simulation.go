@@ -20,7 +20,8 @@ var _ endpoint.Controller[*payload.GetSimulationInput, *payload.GetSimulationOut
 func (GetSimulation) Spec() endpoint.Spec {
 	return endpoint.Spec{
 		Name:              "getSimulation",
-		Summary:           "One simulation",
+		Summary:           "Get a simulation",
+		Description:       "Returns a simulation of the customer. A client device cannot call it.",
 		StatusDescription: "The simulation",
 		Errors: map[int]string{
 			http.StatusBadRequest:   "",
@@ -39,7 +40,7 @@ func (c GetSimulation) Handle(ctx context.Context, in *payload.GetSimulationInpu
 
 	simulation, err := c.Deps.Store().Simulations.Get(ctx, identity.AppID, in.Id)
 	if err != nil {
-		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, ErrUnknownSimulation)
+		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, simulationNotFound(in.Id))
 	}
 	return &payload.GetSimulationOutput{Body: payload.SimulationFromStore(simulation)}, nil
 }

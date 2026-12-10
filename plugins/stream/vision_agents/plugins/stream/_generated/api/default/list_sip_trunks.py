@@ -94,10 +94,11 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[SipTrunk]]:
-    """The calling customer's own SIP trunks
+    """List the SIP trunks
 
-     Trunks outbound calls from the customer's own numbers are dialled through. Passwords are never
-    returned. Answers not_configured on a deployment with no key to seal them with.
+     Lists your own SIP trunks. Outbound calls from the numbers on a trunk go through the trunk. The
+    response has no passwords. If this deployment cannot store SIP trunks, the response is a 400 with
+    the code not_configured. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -120,10 +121,11 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[SipTrunk] | None:
-    """The calling customer's own SIP trunks
+    """List the SIP trunks
 
-     Trunks outbound calls from the customer's own numbers are dialled through. Passwords are never
-    returned. Answers not_configured on a deployment with no key to seal them with.
+     Lists your own SIP trunks. Outbound calls from the numbers on a trunk go through the trunk. The
+    response has no passwords. If this deployment cannot store SIP trunks, the response is a 400 with
+    the code not_configured. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -142,10 +144,11 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[SipTrunk]]:
-    """The calling customer's own SIP trunks
+    """List the SIP trunks
 
-     Trunks outbound calls from the customer's own numbers are dialled through. Passwords are never
-    returned. Answers not_configured on a deployment with no key to seal them with.
+     Lists your own SIP trunks. Outbound calls from the numbers on a trunk go through the trunk. The
+    response has no passwords. If this deployment cannot store SIP trunks, the response is a 400 with
+    the code not_configured. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -166,10 +169,11 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[SipTrunk] | None:
-    """The calling customer's own SIP trunks
+    """List the SIP trunks
 
-     Trunks outbound calls from the customer's own numbers are dialled through. Passwords are never
-    returned. Answers not_configured on a deployment with no key to seal them with.
+     Lists your own SIP trunks. Outbound calls from the numbers on a trunk go through the trunk. The
+    response has no passwords. If this deployment cannot store SIP trunks, the response is a 400 with
+    the code not_configured. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

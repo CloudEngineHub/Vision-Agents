@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -12,48 +13,45 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/sessions/controller"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
 )
 
-var errNoSessionTools = notFound("the session recorded no tools: it ended before they were kept, or kept nothing")
-
 // errOthersTools refuses a change to a session's tools by a caller of another kind than the one
 // that opened it. Its tools are run on that side (session.Seat), so a backend's would go
 // unanswered by a device, and a device's by the backend.
-var errOthersTools = forbidden("a session's tools are declared by the kind of caller that opened it: " +
-	"a device's session by the device, and a backend's by a backend")
+var errOthersTools = forbidden("only the kind of caller that opened the session can change its tools")
 
-var errNoCallerTool = notFound("the session's caller has no tool by that name")
+var errNoCallerTool = notFound("the caller of the session has no tool with this name")
 
 // errToolsFixed refuses a change to the tools of a session on a speech-to-speech model that
 // takes them only when it opens, such as Gemini Live.
-var errToolsFixed = invalidRequest("the session's speech-to-speech model takes its tools only when it " +
-	"opens, so they cannot change during the call")
+var errToolsFixed = invalidRequest("the speech-to-speech model of the session cannot change its tools during the call")
 
 type addSessionToolsRequest struct {
-	ID   string `path:"id" doc:"The session, as returned when it was created."`
+	ID   string `path:"id" doc:"The ID of the session."`
 	Body AddSessionToolsRequest
 }
 
 // AddSessionToolsRequest is tools to give a running session's caller.
 type AddSessionToolsRequest struct {
-	Tools []SessionTool `json:"tools" minItems:"1" doc:"The tools, each declared as it is when a session is created, and each named as no tool the caller already has."`
+	Tools []SessionTool `json:"tools" minItems:"1" doc:"The tools, in the same format as in createSession. The caller must not already have a tool with the same name."`
 }
 
 func (*AddSessionToolsRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "Tools to give a running session's caller."
+	schema.Description = "Tools to add to the caller of a running session."
 	return schema
 }
 
 type removeSessionToolRequest struct {
-	ID   string `path:"id" doc:"The session, as returned when it was created."`
-	Name string `path:"name" doc:"The tool's name, as the caller declared it."`
+	ID   string `path:"id" doc:"The ID of the session."`
+	Name string `path:"name" doc:"The name of the tool, as the caller declared it."`
 }
 
 type listSessionToolsRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the session."`
 }
 
 type listSessionToolsResponse struct {
@@ -62,83 +60,78 @@ type listSessionToolsResponse struct {
 
 // OfferedTools The tools a session's conversation model is offered, as they are sent to it.
 type OfferedTools struct {
-	Tools                []OfferedTool `json:"tools" doc:"Every tool, in the order the model is offered them."`
-	Tokens               int64         `json:"tokens" doc:"Roughly what offering them all costs on every request, in tokens."`
-	UngroupedWorkerTools *[]string     `json:"ungrouped_worker_tools,omitempty" doc:"The names of the tools a connected worker hosted when the session opened that the model is not offered, because no tool group of the agent names them. Absent for a session the router no longer holds."`
+	Tools                []OfferedTool `json:"tools" doc:"All tools, in the order that the model gets them."`
+	Tokens               int64         `json:"tokens" doc:"The approximate number of tokens that all tools add to each request."`
+	UngroupedWorkerTools *[]string     `json:"ungrouped_worker_tools,omitempty" doc:"The names of the tools of a connected worker that the model does not get, because no tool group of the agent has them. The list is from the time when the session opened. It is absent if the session does not run on this router now."`
 }
 
 func (*OfferedTools) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The tools a session's conversation model is offered, as they are sent to it."
+	schema.Description = "The tools that the router sends to the model of a session."
 	return schema
 }
 
 // OfferedTool One tool as the model sees it.
 type OfferedTool struct {
-	Name        string         `json:"name" doc:"How the model asks for it."`
-	Description string         `json:"description" doc:"What the model is told the tool does."`
-	Parameters  map[string]any `json:"parameters,omitempty" doc:"The JSON Schema of its arguments."`
-	Tokens      int64          `json:"tokens" doc:"Roughly what offering it costs on every request, in tokens: its name, description and schema at four characters a token."`
-	Source      string         `json:"source,omitempty" enum:"session,worker,connector,builtin" doc:"Where the tool came from: session, declared by whoever opened the session; worker, hosted by a worker connected when the session opened; connector, opened by one of the agent's connector bindings; builtin, the router's own. A session's tools are fixed when it opens, so a worker that was not connected then leaves none of its tools here. Absent for a session kept before sources were recorded."`
-	Loading     *ToolLoading   `json:"loading,omitempty" doc:"How the tool is offered, as its tool group or connector binding says: full for the router's own. A deferred tool is listed once the model has loaded it. Absent for a session that has ended."`
+	Name        string         `json:"name" doc:"The name that the model uses to call the tool."`
+	Description string         `json:"description" doc:"The description of the tool for the model."`
+	Parameters  map[string]any `json:"parameters,omitempty" doc:"The JSON Schema of the arguments."`
+	Tokens      int64          `json:"tokens" doc:"The approximate number of tokens that the tool adds to each request."`
+	Source      string         `json:"source,omitempty" enum:"session,worker,connector,builtin" doc:"The source of the tool. With session, the caller that opened the session declared it. With worker, a worker that was connected when the session opened has it. With connector, a connector binding of the agent gives it. With builtin, the router gives it. It is absent for old sessions."`
+	Loading     *ToolLoading   `json:"loading,omitempty" doc:"How the model gets the tool. The tool group or the connector binding sets it. A built-in tool has the value full. A deferred tool is in the list only after the model loads it. It is absent for a session that ended."`
 }
 
 func (*OfferedTool) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One tool as the model sees it."
+	schema.Description = "A tool that the model gets."
 	return schema
 }
 
 func (s *Server) registerSessionTools(route *apirouting.Router) {
 	route.Get("/agents/sessions/{id}/tools", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listSessionTools",
-		Summary:     "List the tools a session's model is offered",
-		Description: "The tools the conversation model is offered on every request, with the description " +
-			"and schema each is sent with: the agent's own, its connectors' and the built-in ones this " +
-			"session can carry out, each with where it came from. A worker's tools are here only if a " +
-			"worker hosting them was connected when the session opened and a tool group of the agent " +
-			"names them; `ungrouped_worker_tools` names those that no group names. A session the router " +
-			"no longer holds answers what it was offered when it last opened; one that ended before that was kept, or kept nothing, is a 404.",
+		Summary:     "List the tools of a session",
+		Description: "Lists the tools that the model gets on each request, with their descriptions, schemas and sources. " +
+			"The list has the tools of a worker only if a tool group of the agent config has them. " +
+			"Also, the worker must have been connected when the session opened. ungrouped_worker_tools has the names of the worker tools that no " +
+			"tool group has. " +
+			"For a session that does not run, the list is the tools from when it last opened. " +
+			"If the router recorded no tools for the session, the response is a 404. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The tools"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound},
 	}, s.listSessionTools))
 	route.Post("/agents/sessions/{id}/tools", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "addSessionTools",
-		Summary:       "Give a running session more of the caller's tools",
+		Summary:       "Add tools to a session",
 		DefaultStatus: http.StatusNoContent,
-		Description: "Declares tools on a running session as though they had been declared when it was " +
-			"created, for tools that exist only partway through a conversation, such as the ones a card " +
-			"shown in it brings. Whoever runs the caller's tools is asked to run them over the events " +
-			"socket, a watcher that names the tools it runs (`tools`) included. A tool named as one the " +
-			"caller already has is refused with a 409: to change a tool, remove it, which waits for its " +
-			"calls, then add the new one, so no call is run half under each.\n\n" +
-			"The change waits for the turn in progress and every tool call in flight to finish, and the " +
-			"model is offered the tools from the next turn: a call is only ever checked, and asks its " +
-			"approval, as the tools were when it was made. So do not wait for this from inside a call " +
-			"of one of the session's tools, which it waits for.\n\n" +
-			"The kind of caller that opened the session declares its tools: a device those of the session " +
-			"it opened, and a backend those of a session a backend opened. Anyone else is refused with a " +
-			"403. A name the session offers that is not the caller's (the router's own, a connector's, a " +
-			"worker's or another agent's) is a 409. A session that is not running is a 404. A " +
-			"speech-to-speech model that takes its tools only when it opens, such as Gemini Live, cannot " +
-			"be given more during the call: 400. A speech-to-speech session that drops while the change " +
-			"waits is a 503, and the change can be asked again once the session is back.",
-		Responses: map[string]*huma.Response{"204": {Description: "The model is offered them from the next turn"}},
+		Description: "Adds tools of the caller to a running session, as if the caller declared them when it created the session. " +
+			"The router sends calls of these tools over the events socket to the watchers that run the tools of " +
+			"the caller. A watcher of the caller that set the tools query parameter also gets them. " +
+			"The model gets the tools from the next turn. A call uses the tools as they were when the call was made. " +
+			"This operation waits for the current turn and all tool calls to end. Do not wait for this operation " +
+			"inside a tool call of this session. " +
+			"Only the kind of caller that opened the session can add tools. Otherwise, the response is a 403. " +
+			"If the caller or the session " +
+			"already has a tool with this name, the response is a 409: to change a tool, remove it first. " +
+			"If the session does not run, the response is a 404. If the speech-to-speech model of the session " +
+			"sets its tools at start, the response is a 400. If the speech-to-speech connection ends during the " +
+			"change, the response is a 503: send the request again. " +
+			"A client device can call it.",
+		Responses: map[string]*huma.Response{"204": {Description: "The model gets the tools from the next turn"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound, http.StatusConflict},
 		Extensions: map[string]any{clientAccessibleExtension: true},
 	}, s.addSessionTools))
 	route.Delete("/agents/sessions/{id}/tools/{name}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "removeSessionTool",
-		Summary:       "Withdraw one of the caller's tools from a running session",
+		Summary:       "Remove a tool from a session",
 		DefaultStatus: http.StatusNoContent,
-		Description: "The model is no longer offered the tool from the next turn. The change waits for " +
-			"the turn in progress and every tool call in flight to finish, as adding does, so once it is " +
-			"answered no call of the tool is in flight and none can be made: a handler for it can go. Do " +
-			"not wait for this from inside a call of one of the session's tools, which it waits for. " +
-			"Only the caller's own tools are withdrawn, whether " +
-			"declared when the session was created or added since, and by the kind of caller that opened " +
-			"the session, as for adding: anyone else is refused with a 403. A name the caller has no tool " +
-			"by, and a session that is not running, are a 404.",
-		Responses: map[string]*huma.Response{"204": {Description: "No call of it is in flight, and the model is no longer offered it"}},
+		Description: "Removes a tool of the caller from a running session. The change applies from the next turn. " +
+			"After the response, no call of the tool runs. " +
+			"This operation waits for the current turn and all tool calls to end. Do not wait for this operation " +
+			"inside a tool call of this session. Only the kind of caller that " +
+			"opened the session can remove tools. Otherwise, the response is a 403. If the caller has no tool with this name, the response " +
+			"is a 404. If the session does not run, the response is a 404. A client device can call it.",
+		Responses: map[string]*huma.Response{"204": {Description: "No call of the tool runs, and the model does not get the tool"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound},
 		Extensions: map[string]any{clientAccessibleExtension: true},
@@ -193,7 +186,7 @@ func toolsChanged(err error) error {
 	case errors.Is(err, sts.ErrToolsFixed):
 		return errToolsFixed
 	case errors.Is(err, agent.ErrSpeechEnded):
-		return unavailable(agent.ErrSpeechEnded.Error())
+		return unavailable("the speech-to-speech connection of the session ended during the change: try again")
 	case session.DependencyFailed(err):
 		// A speech-to-speech model given its tools over its connection, which failed.
 		return err
@@ -222,7 +215,7 @@ func (s *Server) listSessionTools(ctx context.Context, request *listSessionTools
 	} else {
 		stored, err := s.store.SessionTools.Get(ctx, found.Stored.CustomerID, request.Id)
 		if errors.Is(err, store.ErrNoSessionTools) {
-			return nil, errNoSessionTools
+			return nil, notFound(fmt.Sprintf("the session with ID %q has no recorded tools", quote.Value(request.Id)))
 		}
 		if err != nil {
 			return nil, err

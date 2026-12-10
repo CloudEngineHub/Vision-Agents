@@ -823,7 +823,7 @@ func (s *PriceListsSuite) TestAChangeInForceCannotBe() {
 		CancelPriceChangeInput{Reason: "Too late."})
 
 	s.Equal(http.StatusConflict, status)
-	s.Contains(message, "write a new change instead")
+	s.Contains(message, "create a new price change")
 }
 
 func (s *PriceListsSuite) TestAnUnknownChangeIsNotFound() {

@@ -273,7 +273,7 @@ func (s *WhatsAppSuite) TestRevision5TakesAWABAIDOrNone() {
 func (s *WhatsAppSuite) TestAWABAIDThatIsNotDigitsIsRefused() {
 	for _, value := range []string{"", "waba-1", "4000 0001", "../4000", "abc123", strings.Repeat("4", 33)} {
 		_, err := s.manifest.Resolve("bearer", map[string]string{"phone_number_id": "200000000000001", "waba_id": value}, nil)
-		s.ErrorContains(err, `input "waba_id"`, value)
+		s.ErrorContains(err, "inputs.waba_id", value)
 	}
 }
 

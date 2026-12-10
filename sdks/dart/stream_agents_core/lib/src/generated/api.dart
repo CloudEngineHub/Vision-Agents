@@ -14,7 +14,7 @@ final class Operations {
 
   final Wire _wire;
 
-  /// Give a running session more of the caller's tools.
+  /// Add tools to a session.
   Future<void> addSessionTools({required String id, required AddSessionToolsRequest body}) async {
     await _wire.send(
       'POST',
@@ -24,7 +24,7 @@ final class Operations {
     );
   }
 
-  /// Mint a guest so somebody can talk to an agent before signing up.
+  /// Create a guest.
   Future<GuestUser> createGuestUser({GuestUserRequest? body}) async {
     final json = await _wire.send(
       'POST',
@@ -35,7 +35,7 @@ final class Operations {
     return GuestUser.fromJson(json);
   }
 
-  /// Ask the agent something and get a handle on the answer.
+  /// Create a response.
   Future<AgentResponse> createResponse({
     required String id,
     required CreateResponseRequest body,
@@ -49,7 +49,7 @@ final class Operations {
     return AgentResponse.fromJson(json);
   }
 
-  /// Join a call as a voice agent.
+  /// Create a session.
   Future<Session> createSession({required CreateSessionRequest body}) async {
     final json = await _wire.send(
       'POST',
@@ -78,7 +78,7 @@ final class Operations {
     );
   }
 
-  /// Continue a conversation as a new one.
+  /// Fork a session.
   Future<Session> forkSession({required String id, ForkSessionRequest? body}) async {
     final json = await _wire.send(
       'POST',
@@ -89,7 +89,7 @@ final class Operations {
     return Session.fromJson(json);
   }
 
-  /// One scheduled task.
+  /// Get a scheduled task.
   Future<ScheduledTask> getScheduledTask({required String id}) async {
     final json = await _wire.send(
       'GET',
@@ -99,7 +99,7 @@ final class Operations {
     return ScheduledTask.fromJson(json);
   }
 
-  /// One session.
+  /// Get a session.
   Future<Session> getSession({required String id}) async {
     final json = await _wire.send(
       'GET',
@@ -109,7 +109,7 @@ final class Operations {
     return Session.fromJson(json);
   }
 
-  /// What the agent did, turn by turn, in the order it happened.
+  /// List the response items of a session.
   Future<AgentResponseItemPage> listResponseItems({
     required String id,
     String? responseId,
@@ -125,7 +125,7 @@ final class Operations {
     return AgentResponseItemPage.fromJson(json);
   }
 
-  /// The turns the agent took in a session.
+  /// List the responses of a session.
   Future<AgentResponsePage> listResponses({required String id, int? limit, String? cursor}) async {
     final json = await _wire.send(
       'GET',
@@ -136,7 +136,7 @@ final class Operations {
     return AgentResponsePage.fromJson(json);
   }
 
-  /// A scheduled task's runs.
+  /// List the runs of a scheduled task.
   Future<ScheduledTaskRunPage> listScheduledTaskRuns({
     required String id,
     int? limit,
@@ -151,7 +151,7 @@ final class Operations {
     return ScheduledTaskRunPage.fromJson(json);
   }
 
-  /// The scheduled tasks of the user, or of the customer.
+  /// List the scheduled tasks.
   Future<ScheduledTaskPage> listScheduledTasks({
     int? limit,
     String? cursor,
@@ -184,7 +184,7 @@ final class Operations {
     return ScheduledTask.fromJson(json);
   }
 
-  /// List or search the caller's sessions.
+  /// Query the sessions.
   Future<SessionPage> querySessions({SessionQuery? body}) async {
     final json = await _wire.send(
       'POST',
@@ -195,7 +195,7 @@ final class Operations {
     return SessionPage.fromJson(json);
   }
 
-  /// Withdraw one of the caller's tools from a running session.
+  /// Remove a tool from a session.
   Future<void> removeSessionTool({required String id, required String name}) async {
     await _wire.send(
       'DELETE',
@@ -214,7 +214,7 @@ final class Operations {
     return ScheduledTask.fromJson(json);
   }
 
-  /// Go back to a response and carry on from there.
+  /// Rewind a session.
   Future<void> rewindSession({required String id, required RewindSessionRequest body}) async {
     await _wire.send(
       'POST',
@@ -224,7 +224,7 @@ final class Operations {
     );
   }
 
-  /// Answer a question out of what is true now.
+  /// Search with a query.
   Future<SearchAnswer> search({required SearchRequest body}) async {
     final json = await _wire.send('POST', '/v1/search', operation: 'search', body: body.toJson());
     return SearchAnswer.fromJson(json);
@@ -241,7 +241,7 @@ final class Operations {
     return Session.fromJson(json);
   }
 
-  /// Stop a running session.
+  /// Stop a session.
   Future<void> stopSession({required String id}) async {
     await _wire.send(
       'POST',
@@ -260,7 +260,7 @@ final class Operations {
     return Session.fromJson(json);
   }
 
-  /// Change a scheduled task.
+  /// Update a scheduled task.
   Future<ScheduledTask> updateScheduledTask({
     required String id,
     required UpdateScheduledTaskRequest body,
@@ -274,7 +274,7 @@ final class Operations {
     return ScheduledTask.fromJson(json);
   }
 
-  /// Change a session.
+  /// Update a session.
   Future<Session> updateSession({required String id, required UpdateSessionRequest body}) async {
     final json = await _wire.send(
       'PATCH',
@@ -286,7 +286,7 @@ final class Operations {
   }
 }
 
-/// Tools to give a running session's caller.
+/// Tools to add to the caller of a running session.
 final class AddSessionToolsRequest {
   const AddSessionToolsRequest({this.tools});
 
@@ -523,7 +523,7 @@ final class AudioSource {
   Map<String, Object?> toJson() => {'url': url};
 }
 
-/// What the call spent, summed over every request it made.
+/// The usage of all requests of a call, failed requests included.
 final class CallUsage {
   const CallUsage({
     required this.cachedInputTokens,
@@ -987,7 +987,7 @@ final class CreateSessionRequest {
   };
 }
 
-/// A file sent with a question.
+/// A file that you send with a question.
 final class FileSource {
   const FileSource({this.name, required this.url});
 
@@ -1008,7 +1008,7 @@ final class FileSource {
   Map<String, Object?> toJson() => {'name': ?name, 'url': url};
 }
 
-/// The model that controls an agent's floor, and how long a caller may wait once they stop.
+/// The model that controls the floor of an agent, and the maximum wait after the caller stops.
 final class FloorControl {
   const FloorControl({this.maxWaitMs, this.model});
 
@@ -1032,7 +1032,7 @@ final class FloorControl {
   Map<String, Object?> toJson() => {'max_wait_ms': ?maxWaitMs, 'model': ?model};
 }
 
-/// Continue a conversation as a new one.
+/// The settings of a fork.
 final class ForkSessionRequest {
   const ForkSessionRequest({
     this.agent,
@@ -1125,7 +1125,7 @@ final class ForkSessionRequest {
   };
 }
 
-/// What the agent says as it joins, before anyone speaks.
+/// The first words of the agent when it joins, before a person speaks.
 final class Greeting {
   const Greeting({this.mode, required this.text});
 
@@ -1287,7 +1287,7 @@ final class ImageSource {
   Map<String, Object?> toJson() => {'detail': ?detail, 'url': url};
 }
 
-/// What to change about the models for one session, over whatever its agent config decided.
+/// Model settings of one session.
 final class ModelOverwrites {
   const ModelOverwrites({
     this.llm,
@@ -1385,7 +1385,7 @@ final class ResponseBranch {
   Map<String, Object?> toJson() => {'count': count, 'index': index, 'of': of};
 }
 
-/// How a conversation is handed back to the model when a session carries it on.
+/// How the router gives a conversation back to the model when a session continues it.
 final class ResumeHistory {
   const ResumeHistory({this.includeTools, this.maxCharacters, this.maxMessages});
 
@@ -1821,7 +1821,7 @@ final class SearchAnswer {
   };
 }
 
-/// How this config finds out today's answers.
+/// The options of a web search.
 final class SearchOptions {
   const SearchOptions({
     this.category,
@@ -2276,7 +2276,7 @@ final class Session {
   };
 }
 
-/// An existing Stream call for the agent to join, by its type and id.
+/// An existing Stream call, by its type and ID.
 final class SessionCall {
   const SessionCall({required this.id, required this.type});
 
@@ -2294,7 +2294,7 @@ final class SessionCall {
   Map<String, Object?> toJson() => {'id': id, 'type': type};
 }
 
-/// How the call the router placed for a session ended.
+/// How the call that the router placed for a session ended.
 final class SessionCallOutcome {
   const SessionCallOutcome({this.answeredAt, this.durationSeconds, this.outcome});
 
@@ -2327,7 +2327,7 @@ final class SessionCallOutcome {
   };
 }
 
-/// The connection a session uses for one of its agent config's connector bindings chosen per session.
+/// The connection that a session uses for a session connector binding of its agent config.
 final class SessionConnectorBinding {
   const SessionConnectorBinding({required this.connectionId, required this.name});
 
@@ -2345,7 +2345,7 @@ final class SessionConnectorBinding {
   Map<String, Object?> toJson() => {'connection_id': connectionId, 'name': name};
 }
 
-/// Which sessions to list.
+/// The sessions to list.
 final class SessionFilter {
   const SessionFilter({
     this.and,
@@ -2442,7 +2442,7 @@ final class SessionFilter {
   };
 }
 
-/// The memory of a session: whether it is on, and whose memories the session keeps.
+/// The memory settings of a session.
 final class SessionMemory {
   const SessionMemory({this.appId, required this.enabled, this.filter, this.userId});
 
@@ -2504,7 +2504,7 @@ final class SessionPage {
   };
 }
 
-/// The number the session acts from, which is what turns transferring on.
+/// The phone number of a session.
 final class SessionPhone {
   const SessionPhone({required this.number, this.vendor, this.vendorCallId, this.voicemail});
 
@@ -2600,7 +2600,7 @@ final class SessionSort {
   Map<String, Object?> toJson() => {'direction': ?direction, 'field': field};
 }
 
-/// One of the caller's own functions.
+/// A function of the caller that the model can call.
 final class SessionTool {
   const SessionTool({
     this.approval,
@@ -2666,7 +2666,7 @@ final class SessionTool {
   };
 }
 
-/// Says a person must allow each call before it runs.
+/// The approval question that a person must answer before each call of the tool runs.
 final class SessionToolApproval {
   const SessionToolApproval({
     this.allowTitle,
@@ -2737,7 +2737,7 @@ final class SessionVideo {
   Map<String, Object?> toJson() => {'max_frames': ?maxFrames, 'source': ?source};
 }
 
-/// What the agent does when an answering machine picks up.
+/// The action of the agent when an answering machine answers.
 final class SessionVoicemail {
   const SessionVoicemail({required this.action, this.message});
 
@@ -2776,7 +2776,7 @@ final class StartSessionVoiceRequest {
   Map<String, Object?> toJson() => {if (call case final value?) 'call': value.toJson()};
 }
 
-/// A full-text match, Stream's $q.
+/// A full-text match, as with $q in Stream.
 final class TextMatch {
   const TextMatch({required this.q});
 
@@ -2790,7 +2790,7 @@ final class TextMatch {
   Map<String, Object?> toJson() => {'\$q': q};
 }
 
-/// A window of time: $gte is its start, which it holds, and $lt its end, which it does not.
+/// A time window.
 final class TimeWindow {
   const TimeWindow({this.gte, this.lt});
 
@@ -2877,7 +2877,7 @@ final class UpdateScheduledTaskRequest {
   };
 }
 
-/// What to change about one session.
+/// The fields to change in a session.
 final class UpdateSessionRequest {
   const UpdateSessionRequest({
     this.custom,

@@ -66,7 +66,7 @@ func (s *DocumentFailureSuite) TestAWordFileWithATablePaddedPastItsBudgetIsTooLa
 	var refused APIError
 	s.Require().ErrorAs(failure, &refused)
 	s.Equal(codeDocumentTooLarge, refused.Code)
-	s.Contains(refused.Message, "tables are longer than")
+	s.Contains(refused.Message, "the tables of the document have more than")
 	s.NotContains(refused.Message, "pages")
 }
 
@@ -83,7 +83,7 @@ func (s *DocumentFailureSuite) TestADamagedFileGetsAFixedMessage() {
 		var refused APIError
 		s.Require().ErrorAs(documentFailure(s.T().Context(), damaged), &refused)
 		s.Equal(codeDocumentUnreadable, refused.Code)
-		s.Equal("the file could not be read: it is damaged", refused.Message)
+		s.Equal("the file is damaged: export it again and send the new copy", refused.Message)
 	}
 }
 
@@ -98,7 +98,7 @@ func (s *DocumentFailureSuite) TestAFileOverThePageLimitIsToldHowManyPagesAreRea
 	var refused APIError
 	s.Require().ErrorAs(failure, &refused)
 	s.Equal(codeDocumentTooLarge, refused.Code)
-	s.Contains(refused.Message, "(at most 100 pages)")
+	s.Contains(refused.Message, "the file must have 100 pages or fewer")
 }
 
 // Defect: a Word file with more pages than the limit was refused by the generic too-large wording,
@@ -123,5 +123,5 @@ func (s *DocumentFailureSuite) TestAWordFileOverThePageLimitIsToldHowManyPagesAr
 	var refused APIError
 	s.Require().ErrorAs(failure, &refused)
 	s.Equal(codeDocumentTooLarge, refused.Code)
-	s.Contains(refused.Message, "(at most 100 pages)")
+	s.Contains(refused.Message, "the file must have 100 pages or fewer")
 }

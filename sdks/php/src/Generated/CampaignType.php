@@ -7,10 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What a campaign rings. standard rings the contacts it was given before launch, and completes
- * once it is done with them. auto_enroll also takes contacts while scheduled, running or
- * paused, starts each on the first step within calling hours, and runs until it is stopped.
- * Fixed once the campaign is created.
+ * The type of a campaign. It cannot change after the campaign is created. With standard, the
+ * campaign calls the contacts that it got before launch, and completes after the last contact.
+ * With auto_enroll, the campaign also accepts contacts when it is scheduled, running or
+ * paused, and runs until you stop it.
  */
 enum CampaignType: string
 {

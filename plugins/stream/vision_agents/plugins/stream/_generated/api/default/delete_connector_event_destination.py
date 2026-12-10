@@ -91,15 +91,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Stop forwarding to an event destination
+    """Delete an event destination
 
-     Removes the destination, and every forward to it not yet sent.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the event destination and all forwards to it that the router did not send yet. A client
+    device cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        destination_id (str): The destination, as returned when it was created.
+        id (str): The ID of the connector, for example slack_bot.
+        destination_id (str): The ID of the event destination.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,15 +126,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Stop forwarding to an event destination
+    """Delete an event destination
 
-     Removes the destination, and every forward to it not yet sent.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the event destination and all forwards to it that the router did not send yet. A client
+    device cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        destination_id (str): The destination, as returned when it was created.
+        id (str): The ID of the connector, for example slack_bot.
+        destination_id (str): The ID of the event destination.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -158,15 +156,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Stop forwarding to an event destination
+    """Delete an event destination
 
-     Removes the destination, and every forward to it not yet sent.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the event destination and all forwards to it that the router did not send yet. A client
+    device cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        destination_id (str): The destination, as returned when it was created.
+        id (str): The ID of the connector, for example slack_bot.
+        destination_id (str): The ID of the event destination.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -192,15 +189,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Stop forwarding to an event destination
+    """Delete an event destination
 
-     Removes the destination, and every forward to it not yet sent.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the event destination and all forwards to it that the router did not send yet. A client
+    device cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        destination_id (str): The destination, as returned when it was created.
+        id (str): The ID of the connector, for example slack_bot.
+        destination_id (str): The ID of the event destination.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

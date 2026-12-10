@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * in_progress while it runs, waiting while it is held for a person's approval, and success,
- * failed or cancelled once it finished. A call declined, or whose approval nobody gave in
- * time, is cancelled with rejected_at.
+ * The status of the call. With in_progress, the call runs. With waiting, a person must approve
+ * the call. With success, the call ended and succeeded. With failed, the call ended and
+ * failed. With cancelled, the call ended without a result. A call that a person declines, or
+ * does not approve in time, is cancelled and has rejected_at.
  */
 enum ToolCallStatus: string
 {

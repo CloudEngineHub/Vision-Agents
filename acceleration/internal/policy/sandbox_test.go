@@ -105,7 +105,7 @@ func (s *PolicySuite) TestATierWithNetworkNoneGetsNoNetwork() {
 		err := s.sandboxAllowed(b.Enforcer, ask)
 		s.Require().ErrorIs(err, ErrSandboxLimit, name)
 		s.False(Transient(err), name)
-		s.Contains(err.Error(), `the "`+tier.Name+`" tier allows sandboxes no network`, name)
+		s.Contains(err.Error(), `the sandbox limits of the tier "`+tier.Name+`" allow no network access`, name)
 	}
 	s.NoError(s.sandboxAllowed(b.Enforcer, SandboxAsk{}), "an isolated sandbox")
 }
@@ -124,7 +124,7 @@ func (s *PolicySuite) TestASandboxAboveTheTierIsRefused() {
 		err := s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: ask})
 		s.Require().ErrorIs(err, ErrSandboxLimit, field)
 		s.Contains(err.Error(), "sandbox_options."+field, "the limit is named")
-		s.Contains(err.Error(), `the "`+tier.Name+`" tier allows at most`)
+		s.Contains(err.Error(), `the sandbox limits of the tier "`+tier.Name+`" allow a maximum of`)
 	}
 	s.NoError(s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{
 		CPU: *limits.MaxCPU, MemoryGB: *limits.MaxMemoryGB, DiskGB: *limits.MaxDiskGB,
@@ -156,10 +156,10 @@ func (s *PolicySuite) TestAnOrganizationsOwnSandboxLimitsAreLaidOverItsTiers() {
 	s.NoError(s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{CPU: cpu}}))
 	err := s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{CPU: cpu + 1}})
 	s.Require().ErrorIs(err, ErrSandboxLimit)
-	s.Contains(err.Error(), "the organization's own sandbox limits")
+	s.Contains(err.Error(), "the sandbox limits of the organization allow")
 	err = s.sandboxAllowed(b.Enforcer, SandboxAsk{Config: sandbox.Config{DiskGB: *limits.MaxDiskGB + 1}})
 	s.Require().ErrorIs(err, ErrSandboxLimit)
-	s.Contains(err.Error(), `the "`+tier.Name+`" tier`, "a field the override leaves is the tier's")
+	s.Contains(err.Error(), `the sandbox limits of the tier "`+tier.Name+`"`, "a field the override leaves is the tier's")
 }
 
 func (s *PolicySuite) TestATierWithNoSandboxLimitsBoundsNothing() {
@@ -266,7 +266,7 @@ func (s *PolicySuite) TestOneSandboxMoreThanTheTierRunsAtOnceIsRefusedOnEveryRou
 	}
 	_, err := there.Take(s.ctx, false)
 	s.Require().ErrorIs(err, ErrSandboxLimit, "another router counts this one's")
-	s.Contains(err.Error(), "at a time")
+	s.Contains(err.Error(), "at the same time")
 
 	releases[0]()
 	releases[0]()

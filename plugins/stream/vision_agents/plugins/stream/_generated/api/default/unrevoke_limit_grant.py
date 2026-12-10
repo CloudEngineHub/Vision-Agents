@@ -107,18 +107,18 @@ def sync_detailed(
 ) -> Response[ErrorResponse | LimitGrant]:
     """Unrevoke a grant
 
-     Makes a revoked grant live again: the next admission draws on it once a limit of its subject is
-    spent, until it is used up, expires or is revoked again. The work admitted while it was revoked is
-    not drawn from it. Unrevoking one that is not revoked changes nothing. An expired grant cannot be
-    unrevoked (400 invalid_expiry), and an organization has at most 20 live grants (409
-    too_many_grants), a used-up one not counted. The router that unrevoked it draws on it at once, the
-    others within 5 s.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Makes a revoked grant live again. The router admits work on it again when a limit of its subject is
+    spent. The grant does not pay for work that the router admitted while it was revoked. An unrevoke of
+    a grant that is not revoked changes nothing. If the grant expired, the response is a 400
+    invalid_expiry. If the organization already has 20 live grants, the response is a 409
+    too_many_grants. A used-up grant is not live. The router that made the change uses the grant
+    immediately. The other routers use it after approximately 5 seconds. A server-side caller of any app
+    of the organization can manage the grants of all subjects of the organization. A client device
+    cannot call it.
 
     Args:
         grant_id (int):
-        body (LimitGrantUnrevocation): Why a revoked grant is live again.
+        body (LimitGrantUnrevocation): The reason to make a revoked grant live again.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -148,18 +148,18 @@ def sync(
 ) -> ErrorResponse | LimitGrant | None:
     """Unrevoke a grant
 
-     Makes a revoked grant live again: the next admission draws on it once a limit of its subject is
-    spent, until it is used up, expires or is revoked again. The work admitted while it was revoked is
-    not drawn from it. Unrevoking one that is not revoked changes nothing. An expired grant cannot be
-    unrevoked (400 invalid_expiry), and an organization has at most 20 live grants (409
-    too_many_grants), a used-up one not counted. The router that unrevoked it draws on it at once, the
-    others within 5 s.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Makes a revoked grant live again. The router admits work on it again when a limit of its subject is
+    spent. The grant does not pay for work that the router admitted while it was revoked. An unrevoke of
+    a grant that is not revoked changes nothing. If the grant expired, the response is a 400
+    invalid_expiry. If the organization already has 20 live grants, the response is a 409
+    too_many_grants. A used-up grant is not live. The router that made the change uses the grant
+    immediately. The other routers use it after approximately 5 seconds. A server-side caller of any app
+    of the organization can manage the grants of all subjects of the organization. A client device
+    cannot call it.
 
     Args:
         grant_id (int):
-        body (LimitGrantUnrevocation): Why a revoked grant is live again.
+        body (LimitGrantUnrevocation): The reason to make a revoked grant live again.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -184,18 +184,18 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | LimitGrant]:
     """Unrevoke a grant
 
-     Makes a revoked grant live again: the next admission draws on it once a limit of its subject is
-    spent, until it is used up, expires or is revoked again. The work admitted while it was revoked is
-    not drawn from it. Unrevoking one that is not revoked changes nothing. An expired grant cannot be
-    unrevoked (400 invalid_expiry), and an organization has at most 20 live grants (409
-    too_many_grants), a used-up one not counted. The router that unrevoked it draws on it at once, the
-    others within 5 s.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Makes a revoked grant live again. The router admits work on it again when a limit of its subject is
+    spent. The grant does not pay for work that the router admitted while it was revoked. An unrevoke of
+    a grant that is not revoked changes nothing. If the grant expired, the response is a 400
+    invalid_expiry. If the organization already has 20 live grants, the response is a 409
+    too_many_grants. A used-up grant is not live. The router that made the change uses the grant
+    immediately. The other routers use it after approximately 5 seconds. A server-side caller of any app
+    of the organization can manage the grants of all subjects of the organization. A client device
+    cannot call it.
 
     Args:
         grant_id (int):
-        body (LimitGrantUnrevocation): Why a revoked grant is live again.
+        body (LimitGrantUnrevocation): The reason to make a revoked grant live again.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -223,18 +223,18 @@ async def asyncio(
 ) -> ErrorResponse | LimitGrant | None:
     """Unrevoke a grant
 
-     Makes a revoked grant live again: the next admission draws on it once a limit of its subject is
-    spent, until it is used up, expires or is revoked again. The work admitted while it was revoked is
-    not drawn from it. Unrevoking one that is not revoked changes nothing. An expired grant cannot be
-    unrevoked (400 invalid_expiry), and an organization has at most 20 live grants (409
-    too_many_grants), a used-up one not counted. The router that unrevoked it draws on it at once, the
-    others within 5 s.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Makes a revoked grant live again. The router admits work on it again when a limit of its subject is
+    spent. The grant does not pay for work that the router admitted while it was revoked. An unrevoke of
+    a grant that is not revoked changes nothing. If the grant expired, the response is a 400
+    invalid_expiry. If the organization already has 20 live grants, the response is a 409
+    too_many_grants. A used-up grant is not live. The router that made the change uses the grant
+    immediately. The other routers use it after approximately 5 seconds. A server-side caller of any app
+    of the organization can manage the grants of all subjects of the organization. A client device
+    cannot call it.
 
     Args:
         grant_id (int):
-        body (LimitGrantUnrevocation): Why a revoked grant is live again.
+        body (LimitGrantUnrevocation): The reason to make a revoked grant live again.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

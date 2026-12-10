@@ -11,7 +11,7 @@ T = TypeVar("T", bound="ConnectorBindingEventArguments")
 
 @_attrs_define
 class ConnectorBindingEventArguments:
-    """The event's filters, as its inputSchema describes them."""
+    """The filters of the event. The inputSchema of the event describes them."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

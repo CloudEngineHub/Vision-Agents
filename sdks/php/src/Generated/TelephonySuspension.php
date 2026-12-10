@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class TelephonySuspension
 {
     public function __construct(
-        // The app that is suspended.
+        // The ID of the suspended app.
         public string $customerId,
-        // Why, for Stream staff. The app is never shown it.
+        // The reason for the suspension, for Stream staff. The app never sees it.
         public string $reason,
-        // When it was suspended, or last changed.
+        // The time of the suspension or of its last change.
         public \DateTimeImmutable $suspendedAt,
-        // Who suspended it.
+        // The person who suspended the app.
         public string $suspendedBy,
     ) {
     }

@@ -8,7 +8,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
-var errBadCursor = errors.New("cursor is not one this list handed out")
+var errBadCursor = errors.New("cursor must be the next_cursor of a page of this list")
 
 // encodeCursor writes the last position of a page as the opaque cursor the next request
 // hands back.

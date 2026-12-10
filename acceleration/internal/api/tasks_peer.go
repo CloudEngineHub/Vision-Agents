@@ -14,11 +14,11 @@ import (
 // including staff manage keys, gets 404.
 func (s *Server) acceptTaskForPeer(w http.ResponseWriter, r *http.Request) {
 	if !node.Forwarded(r.Context()) {
-		writeError(w, notFound("no such route"))
+		writeError(w, notFound("the route does not exist"))
 		return
 	}
 	if s.taskReceiver == nil {
-		writeError(w, unavailable("this router does not accept tasks from other shards; send the task to another router of this shard"))
+		writeError(w, unavailable("this router does not accept tasks from other regions: send the task to another router of this region"))
 		return
 	}
 	accepted, err := s.taskReceiver.Accept(r.Context(), r.Body)
@@ -28,7 +28,7 @@ func (s *Server) acceptTaskForPeer(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.logger.ErrorContext(r.Context(), "could not queue a task another shard sent", "error", err)
-		writeError(w, unavailable("this router could not queue the task; send it again"))
+		writeError(w, unavailable("this router cannot queue the task now: send it again later"))
 		return
 	}
 	writeJSON(w, accepted)

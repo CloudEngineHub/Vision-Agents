@@ -11,8 +11,9 @@ T = TypeVar("T", bound="ClassifyQuestionOptions")
 
 @_attrs_define
 class ClassifyQuestionOptions:
-    """A choice's options, each with a description of what it covers or an empty string where the name says it. Include one
-    for "none of these" whenever the options may not cover an input.
+    """The options of a choice question, keyed by name. Each value is a description of the option, or an empty string if
+    the name is clear. A choice question must have 2 or more options. If the options do not cover all inputs, add an
+    option for "none of these".
 
     """
 

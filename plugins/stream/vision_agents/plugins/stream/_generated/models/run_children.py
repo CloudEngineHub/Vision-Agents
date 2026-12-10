@@ -15,7 +15,10 @@ T = TypeVar("T", bound="RunChildren")
 
 @_attrs_define
 class RunChildren:
-    """What the runs of the child agents it called spent, by the tool each was called by. Absent when it called none."""
+    """The usage of each child agent, by the name of the tool that called it. It is absent if the run called no child
+    agent.
+
+    """
 
     additional_properties: dict[str, CallUsage] = _attrs_field(init=False, factory=dict)
 

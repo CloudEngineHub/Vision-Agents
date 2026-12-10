@@ -9,21 +9,21 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One thing that happened to one row of the calling app's data.
+ * A change to one row of the data of the calling app.
  */
 final readonly class DataChange
 {
     public function __construct(
         public \DateTimeImmutable $at,
-        // What identifies the row, which is all a delete has.
+        // The key columns of the row. A delete has only these columns.
         /** @var array<string, mixed> */
         public array $key,
         public string $op,
-        // Where this sits in the order changes happened, and the cursor to resume from.
+        // The position of the change in the order of all changes. Set it as after to continue after this change.
         public int $seq,
-        // Which table the row is in.
+        // The table of the row.
         public string $table,
-        // The row as it now reads, absent for a delete and never carrying a credential.
+        // The row after the change, with no secrets. It is absent for a delete.
         /** @var array<string, mixed>|null */
         public ?array $row = null,
     ) {

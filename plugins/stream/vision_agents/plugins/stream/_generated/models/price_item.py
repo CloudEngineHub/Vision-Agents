@@ -19,15 +19,15 @@ T = TypeVar("T", bound="PriceItem")
 class PriceItem:
     """
     Attributes:
-        modality (str): Such as llm, stt, tts, sms or phone.
+        modality (str): The modality, for example llm, stt, tts, sms or phone.
         model (str):
         provider (str):
-        region (str): Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is
-            priced only by an entry of its own region, never another region's.
-        byok (bool | Unset): Work done with the customer's own key, which the vendor bills the customer for: priced only
-            by a BYOK entry, and a BYOK entry prices no other work. Left out of an input, false.
-        when (PriceItemWhen | Unset): The item attributes the entry applies to, such as {"service_tier": "flex"}. Absent
-            is the item's default entry.
+        region (str): The region of the work, for example us or eu. The router prices work only with an entry of its own
+            region.
+        byok (bool | Unset): If true, the entry is for work with the customer's own key, which the vendor bills to the
+            customer. Only a BYOK entry prices this work, and a BYOK entry prices no other work.
+        when (PriceItemWhen | Unset): The item attributes of the entry, for example {"service_tier": "flex"}. If it is
+            absent, the entry is the default entry of the item.
     """
 
     modality: str

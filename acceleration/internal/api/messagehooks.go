@@ -198,7 +198,7 @@ func (s *Server) receiveMessageEvent(w http.ResponseWriter, r *http.Request) {
 	if !s.hooksConfigured() {
 		// Refusing is the only safe answer: without the secret there is no way to tell
 		// Stream from anyone who found the URL, and this path starts agents.
-		writeError(w, notConfigured("message_events", "message events are not configured"))
+		writeError(w, notConfigured("message_events", "this deployment cannot receive message events"))
 		return
 	}
 
@@ -216,7 +216,7 @@ func (s *Server) receiveMessageEvent(w http.ResponseWriter, r *http.Request) {
 
 	eventType := getstream.GetEventType(payload)
 	if eventType == "" {
-		writeError(w, invalidRequest("could not read that message event"))
+		writeError(w, invalidRequest("the router cannot read the message event"))
 		return
 	}
 
@@ -227,7 +227,7 @@ func (s *Server) receiveMessageEvent(w http.ResponseWriter, r *http.Request) {
 	if eventType == getstream.EventTypeMessageNew {
 		var event messageEvent
 		if err := json.Unmarshal(payload, &event); err != nil {
-			writeError(w, invalidRequest("could not read that message event"))
+			writeError(w, invalidRequest("the router cannot read the message event"))
 			return
 		}
 		// Every message in the app arrives here; only one written to an agent is worth
@@ -270,7 +270,7 @@ func (s *Server) receiveMessageEvent(w http.ResponseWriter, r *http.Request) {
 					} else {
 						s.logger.ErrorContext(r.Context(), "could not queue a message event", "message", event.Message.ID,
 							"stream_app", origin.app, "error", err)
-						writeError(w, unavailable("could not queue that message event; send it again"))
+						writeError(w, unavailable("the router cannot queue the message event now: try again later"))
 					}
 					return
 				}

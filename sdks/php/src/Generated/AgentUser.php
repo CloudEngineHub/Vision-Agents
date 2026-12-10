@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class AgentUser
 {
     public function __construct(
-        // The number linked to the user, in E.164; null when none is.
+        // The number of the user, in E.164. It is null if the user has no number.
         public string $phone,
-        // The Stream user id, as the app's own token signs it.
+        // The Stream user ID, from the token of the app.
         public string $userId,
-        // true when the user reads all of what the number ever said. Left out otherwise.
+        // If true, the user reads all of the past of the number. It is absent if phone_history_since is set or the us...
         public ?bool $includePhoneHistory = null,
-        // From when on the user reads what the number said: the link's time, the time of a request with include_phone...
+        // The time from which the user reads the past of the number: the time of the link, the time of a request with...
         public ?\DateTimeImmutable $phoneHistorySince = null,
     ) {
     }

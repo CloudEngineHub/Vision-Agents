@@ -76,15 +76,15 @@ func (s *CustomSuite) TestAnMCPConnectorIsRefusedAsBeforeHTTPConnectors() {
 		refusal string
 	}{
 		"client credentials": {func(c *CustomConnector) { c.Schemes = []string{"oauth2_client_credentials"} },
-			"oauth2_client_credentials is not available for a custom connector: it needs a token endpoint a custom connector cannot set"},
+			`schemes must not contain "oauth2_client_credentials" for a custom connector`},
 		"an operator client": {func(c *CustomConnector) { c.Client.Registration = []ClientRegistrationMethod{ClientOperator} },
-			"client.registration cannot be operator for a custom connector: this deployment has no client registered with it"},
+			`client.registration must not contain "operator" for a custom connector`},
 		"oauth2_code without a registration": {func(c *CustomConnector) { c.Client = ClientPolicy{} },
-			"client.registration is required with oauth2_code: name how the OAuth client is registered (customer, cimd or dcr)"},
+			`client.registration must not be empty if schemes contains "oauth2_code": set "customer", "cimd" or "dcr"`},
 		"a plain http server": {func(c *CustomConnector) { c.Endpoint = "http://mcp.acme.example/mcp" },
-			`manifest "custom_acme": endpoints.mcp: "http://mcp.acme.example/mcp" does not start with https:// or a placeholder`},
+			"endpoint must start with https:// or a {name} placeholder"},
 		"no endpoint": {func(c *CustomConnector) { c.Endpoint = "" },
-			`manifest "custom_acme": endpoints.mcp: "" does not start with https:// or a placeholder`},
+			"endpoint must start with https:// or a {name} placeholder"},
 	} {
 		custom := mcpCustom()
 		test.change(&custom)
@@ -130,13 +130,13 @@ func (s *CustomSuite) TestAnHTTPConnectorTakesTheSchemesAnMCPOneTakes() {
 		"none":    {func(c *CustomConnector) { c.Schemes = []string{"none"} }, ""},
 		"oauth2_code": {func(c *CustomConnector) {
 			c.Schemes, c.Client.Registration = []string{"oauth2_code"}, []ClientRegistrationMethod{ClientDCR}
-		}, "oauth2_code is not available for an http custom connector"},
+		}, `schemes must not contain "oauth2_code" for an http custom connector`},
 		"client credentials": {func(c *CustomConnector) { c.Schemes = []string{"oauth2_client_credentials"} },
-			"oauth2_client_credentials is not available for a custom connector"},
+			`schemes must not contain "oauth2_client_credentials" for a custom connector`},
 		"an operator client": {func(c *CustomConnector) { c.Client.Registration = []ClientRegistrationMethod{ClientOperator} },
-			"client.registration cannot be operator"},
+			`client.registration must not contain "operator"`},
 		"oauth2_code without a registration": {func(c *CustomConnector) { c.Schemes = []string{"oauth2_code"} },
-			"client.registration is required with oauth2_code"},
+			`client.registration must not be empty if schemes contains "oauth2_code"`},
 	} {
 		custom := httpCustom()
 		test.change(&custom)
@@ -155,18 +155,31 @@ func (s *CustomSuite) TestAnHTTPConnectorOfAnotherShapeIsRefused() {
 		refusal string
 	}{
 		"an MCP endpoint too": {func(c *CustomConnector) { c.Endpoint = "https://mcp.weather.example/mcp" },
-			"a custom connector has an MCP endpoint or an http base_url and tools, not both"},
-		"no tool":          {func(c *CustomConnector) { c.Tools = nil }, "an http custom connector needs at least one tool"},
-		"no base URL":      {func(c *CustomConnector) { c.BaseURL = "" }, `endpoints.http: "" does not start with https://`},
-		"a plain http URL": {func(c *CustomConnector) { c.BaseURL = "http://api.weather.example/v1" }, `endpoints.http: "http://api.weather.example/v1" does not start with https://`},
+			"a custom connector cannot have both an MCP endpoint and an http base_url or tools"},
+		"no tool":          {func(c *CustomConnector) { c.Tools = nil }, "an http custom connector must have 1 tool or more"},
+		"no base URL":      {func(c *CustomConnector) { c.BaseURL = "" }, "http.base_url must start with https://"},
+		"a plain http URL": {func(c *CustomConnector) { c.BaseURL = "http://api.weather.example/v1" }, "http.base_url must start with https://"},
 		"a tool that breaks a rule": {func(c *CustomConnector) { c.Tools[1].ReadOnly = true },
-			`tool_sources[0].http_tools[1].read_only: a read-only tool must be GET or HEAD, and "create_alert" is POST`},
+			`http.tools[1].read_only must be false if method is "POST"`},
 	} {
 		custom := httpCustom()
 		test.change(&custom)
 		_, err := CustomManifest(custom)
 		s.ErrorContains(err, test.refusal, name)
 	}
+}
+
+// Every problem is told, not only the first, each with its field as the request names it.
+func (s *CustomSuite) TestEveryProblemOfACustomConnectorIsTold() {
+	custom := httpCustom()
+	custom.BaseURL = "http://api.weather.example/v1"
+	custom.Tools[1].ReadOnly = true
+
+	_, err := CustomManifest(custom)
+
+	s.Require().Error(err)
+	s.Contains(err.Error(), "http.base_url must start with https://")
+	s.Contains(err.Error(), `http.tools[1].read_only must be false if method is "POST"`)
 }
 
 // AsCustom keeps an http manifest only when CustomManifest would have made it: anything else a
@@ -205,7 +218,7 @@ func (s *CustomSuite) TestAManifestWithBothEndpointsIsRefused() {
 
 	_, err = m.AsCustom("custom_weather")
 
-	s.ErrorContains(err, "not both")
+	s.ErrorContains(err, "cannot have both")
 }
 
 // CustomConnectorSuite holds CustomManifest to the limits the API's request schema documents,

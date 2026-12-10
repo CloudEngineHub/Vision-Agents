@@ -11,33 +11,33 @@ use GetStream\VisionAgents\Json;
 final readonly class PriceChangeEntry
 {
     public function __construct(
-        // Such as llm, stt, tts, sms or phone.
+        // The modality, for example llm, stt, tts, sms or phone.
         public string $modality,
         public string $model,
         public string $provider,
-        // Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is priced only b...
+        // The region of the work, for example us or eu. The router prices work only with an entry of its own region.
         public string $region,
-        // The item's SKU: the one it is priced under, or the one a withdrawal stopped pricing.
+        // The SKU of the item: the SKU of its price, or the SKU that a withdrawal stopped pricing.
         public string $sku,
-        // Work done with the customer's own key, which the vendor bills the customer for: priced only by a BYOK entry...
+        // If true, the entry is for work with the customer's own key, which the vendor bills to the customer. Only a...
         public ?bool $byok = null,
         public ?bool $free = null,
-        // What customers are charged for long prompts.
+        // The charges to customers for long prompts.
         /** @var list<PriceTier>|null */
         public ?array $priceTiers = null,
-        // What customers are charged, by meter.
+        // The charges to customers, by meter.
         /** @var array<string, mixed>|null */
         public ?array $prices = null,
-        // The vendor's cost, by meter, for reference.
+        // The cost of the vendor, by meter, for reference.
         /** @var array<string, mixed>|null */
         public ?array $rates = null,
-        // The vendor's cost for long prompts, for reference.
+        // The cost of the vendor for long prompts, for reference.
         /** @var list<PriceTier>|null */
         public ?array $tiers = null,
-        // The item attributes the entry applies to, such as {"service_tier": "flex"}. Absent is the item's default en...
+        // The item attributes of the entry, for example {"service_tier": "flex"}. If it is absent, the entry is the d...
         /** @var array<string, string>|null */
         public ?array $when = null,
-        // The change stopped pricing the item under its when.
+        // If true, the price change stopped pricing this item. The item is the one with the same modality, provider,...
         public ?bool $withdrawn = null,
     ) {
     }

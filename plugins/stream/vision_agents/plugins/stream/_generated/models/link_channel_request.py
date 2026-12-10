@@ -13,8 +13,8 @@ T = TypeVar("T", bound="LinkChannelRequest")
 class LinkChannelRequest:
     """
     Attributes:
-        config_id (str): The agent whose channels the number is being claimed on.
-        user_id (str): The end user the number will belong to.
+        config_id (str): The ID of the agent config.
+        user_id (str): The ID of the end user who gets the phone number.
     """
 
     config_id: str

@@ -19,14 +19,14 @@ T = TypeVar("T", bound="ContactInput")
 class ContactInput:
     """
     Attributes:
-        to_number (str): With or without a country code.
-        instructions (str | Unset): What to say to this person, added to whatever the config already says. Up to 2,000
-            characters; longer fails the whole request with 400.
-        time_zone (str | Unset): An IANA zone, which a campaign reading its hours where each contact is goes by before
-            the number's.
-        variables (ContactInputVariables | Unset): Filled into the agent's {{placeholders}}. Names are lowercase
-            letters, digits and underscores, starting with a letter; up to 50, each value up to 1,000 characters on one
-            line.
+        to_number (str): The phone number of the contact, with or without a country code.
+        instructions (str | Unset): Instructions for the agent for this contact, added to the instructions of the agent
+            config. If one value has more than 2000 characters, the response is a 400. The router adds no contacts.
+        time_zone (str | Unset): The IANA time zone of the contact. With the time zone mode contact, the router uses it
+            before the time zone of the phone number.
+        variables (ContactInputVariables | Unset): The values for the {{variable}} placeholders. A name must start with
+            a lowercase letter, have only lowercase letters, digits and underscores, and have 64 characters or fewer. The
+            map must have 50 items or fewer. Each value must have 1000 characters or fewer and no line breaks.
     """
 
     to_number: str

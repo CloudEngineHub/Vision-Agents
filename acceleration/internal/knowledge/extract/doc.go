@@ -40,7 +40,7 @@ func detectOLE(data []byte) (Format, error) {
 func oleStreams(data []byte, read map[string][]byte) (map[string]bool, error) {
 	file, err := mscfb.New(bytes.NewReader(data))
 	if err != nil {
-		return nil, fail(Corrupt, "", fmt.Errorf("the OLE file cannot be opened: %w", err))
+		return nil, fail(Corrupt, "", fmt.Errorf("the router cannot open the OLE file: %w", err))
 	}
 	names := map[string]bool{}
 	for entry, err := file.Next(); err == nil; entry, err = file.Next() {
@@ -48,7 +48,7 @@ func oleStreams(data []byte, read map[string][]byte) (map[string]bool, error) {
 		if _, wanted := read[entry.Name]; wanted && read[entry.Name] == nil {
 			content, err := io.ReadAll(io.LimitReader(entry, int64(len(data))+1))
 			if err != nil {
-				return nil, fail(Corrupt, DOC, fmt.Errorf("stream %s cannot be read: %w", entry.Name, err))
+				return nil, fail(Corrupt, DOC, fmt.Errorf("the router cannot read the stream %q: %w", entry.Name, err))
 			}
 			read[entry.Name] = content
 		}
@@ -105,7 +105,7 @@ func docText(ctx context.Context, word, tableStream []byte) ([]rune, error) {
 	at := fibCsw
 	read16 := func() (int, error) {
 		if at+2 > len(word) {
-			return 0, errors.New("the File Information Block is cut short")
+			return 0, errors.New("the File Information Block is too short")
 		}
 		value := int(binary.LittleEndian.Uint16(word[at:]))
 		at += 2
@@ -123,7 +123,7 @@ func docText(ctx context.Context, word, tableStream []byte) ([]rune, error) {
 	lw := at
 	at += cslw * 4
 	if cslw < 4 || at > len(word) {
-		return nil, errors.New("the File Information Block is cut short")
+		return nil, errors.New("the File Information Block is too short")
 	}
 	// ccpText is how many characters the main document has; footnotes, headers and the
 	// rest follow it in the same pieces.
@@ -145,11 +145,11 @@ func docText(ctx context.Context, word, tableStream []byte) ([]rune, error) {
 	// The piece table is after any number of property runs, each opened by 0x01.
 	for len(clx) > 0 && clx[0] == 0x01 {
 		if len(clx) < 3 {
-			return nil, errors.New("a property run is cut short")
+			return nil, errors.New("a property run is too short")
 		}
 		size := int(int16(binary.LittleEndian.Uint16(clx[1:])))
 		if size < 0 || 3+size > len(clx) {
-			return nil, errors.New("a property run is cut short")
+			return nil, errors.New("a property run is too short")
 		}
 		clx = clx[3+size:]
 	}
@@ -159,7 +159,7 @@ func docText(ctx context.Context, word, tableStream []byte) ([]rune, error) {
 	size := int(binary.LittleEndian.Uint32(clx[1:]))
 	plc := clx[5:]
 	if size > len(plc) || (size-4)%12 != 0 {
-		return nil, errors.New("the piece table is cut short")
+		return nil, errors.New("the piece table is too short")
 	}
 	pieces := (size - 4) / 12
 	descriptors := plc[(pieces+1)*4:]
@@ -175,7 +175,7 @@ func docText(ctx context.Context, word, tableStream []byte) ([]rune, error) {
 		start := int(binary.LittleEndian.Uint32(plc[i*4:]))
 		end := min(int(binary.LittleEndian.Uint32(plc[(i+1)*4:])), ccpText)
 		if start < read {
-			return nil, errors.New("the piece table goes back over text it already holds")
+			return nil, errors.New("two pieces of the piece table overlap")
 		}
 		read = max(read, end)
 		if start >= end {

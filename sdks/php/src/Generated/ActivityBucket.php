@@ -11,16 +11,16 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivityBucket
 {
     public function __construct(
-        // Distinct end users who opened a session or asked something of an agent in the bucket. A guest who later tur...
+        // The number of distinct end users who opened a session or asked an agent something in the bucket. A guest wh...
         public int $activeUsers,
         public \DateTimeImmutable $bucket,
         public int $calls,
-        // Responses the agents produced, which is one per thing asked of them.
+        // The number of responses of the agents.
         public int $messages,
-        // The part of voice_minutes that arrived over a phone number.
+        // The part of voice_minutes from calls with a phone number.
         public float $phoneMinutes,
         public int $sessions,
-        // How long those calls lasted. One still running counts up to now.
+        // The total length of the calls, in minutes. A call that still runs counts until now.
         public float $voiceMinutes,
     ) {
     }

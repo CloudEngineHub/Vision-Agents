@@ -22,62 +22,49 @@ T = TypeVar("T", bound="AgentConnectorBinding")
 
 @_attrs_define
 class AgentConnectorBinding:
-    """A connector whose tools an agent config may call, under an alias. The binding is the grant: the tools it lists, each
-    pinned to the schema it was reviewed against, or for a tool a session binding grants by name alone, to the schema
-    its connection first offered it with. Or tool_patterns, names or path.Match patterns, pinned per connection on first
-    use, on a session binding or a fixed one. A binding has one or the other.
+    """A connector whose tools an agent config can use, under an alias. The binding allows the tools in tools, each pinned
+    to a schema digest, or the tools that match tool_patterns.
 
         Attributes:
-            connection (AgentConnectorSelection): Which connection a binding's tools are called through.
-            connector_id (str): A connector definition the app can see: a built-in, or one of its own, whose id starts with
-                custom_.
-            name (str): The alias, unique within the config: a lowercase letter, then up to 62 lowercase letters, digits, -
-                or _, never __ and not ending in _. The model is offered each tool as <name>__<tool>, split back at the first
-                __, so a __ inside the alias or a _ at its end would split it in the wrong place.
-            tools (list[ConnectorToolGrant]): The exact tools allowed, each named once. There is no wildcard, and an empty
-                list grants none. A session binding may grant a tool by name alone, which pins its schema per connection on
-                first use. A binding that sets tool_patterns sends an empty list: the patterns are the grant instead.
-            events (list[ConnectorBindingEvent] | Unset): MCP events the binding's fixed connection is subscribed to, each
-                opening a text conversation from the config when it arrives. Subscribed when the connection is next validated.
-                Only a fixed binding may declare events: a session binding's connection is picked when a session opens, and an
-                event arrives with no session open.
-            policy (ConnectorBindingPolicy | Unset): How a binding's tool calls behave around speech and interruptions.
-                Every field is optional, and a field left out keeps today's behaviour.
-            require_approval (list[str] | Unset): Names or path.Match patterns of the binding's tools whose every call waits
-                for a person to allow it before the router sends it, such as create_issue or delete_*. The step of the call asks
-                the session's user in its conversation, who answers with the session socket's tool_approval. Declined, or not
-                answered in 10 minutes, the call is not sent and the model is told so. A session with nobody to ask, such as an
-                incognito one or one opened by an MCP event, refuses the call at once. Each entry must match a tool the binding
-                grants, or one of its tool_patterns. Refused with sandbox, whose code calls the API with nobody asked. At most
-                128, the cap tools has.
-            required (bool | Unset): Whether a session needs this connector. A required one that cannot be opened fails the
-                session; an optional one is left out of it. Default: False.
-            sandbox (bool | Unset): Whether code in the session's sandbox may call the connector's API with the binding's
-                connection. The sandbox gets the env var the connector's sandbox block names, holding a placeholder that the
-                sandbox's egress swaps for the credential only in a request to one of its hosts. Refused for a connector without
-                a sandbox block, for a config that sets no sandbox, and for two sandbox bindings whose connectors name the same
-                env var. Omitted is false.
-            timeout_ms (int | Unset): How long one tool call may take, in milliseconds. Omitted, the session's default
-                applies.
-            tool_patterns (list[str] | Unset): Names or path.Match patterns of the tools this binding offers, such as search
-                or linear_*. Set, they are the grant and tools is empty: a binding has one or the other, and these are refused
-                together with a non-empty tools list. A session binding or a fixed one may set them. Each tool a connection
-                lists that matches is pinned on that connection the first time, at the digest listed then, and a later session
-                offers it only while that digest still matches. An empty list is refused. At most 128, the same cap as tools,
-                which is also the most one session offers when more match.
-            loading (ToolLoading | Unset): How a tool is offered to the model. full sends its whole description and input
-                schema from the start. summary sends the first line of its description and its arguments without their
-                descriptions, and the first call returns the full description and schema instead of running it: one more model
-                turn for each tool a conversation uses, for less context on every turn. deferred offers nothing until the model
-                needs it: an agent with a deferred tool is offered search_tool, which finds deferred tools by what they do, and
-                load_tool, which returns their full descriptions and offers them from the model's next step on.
-            output_retention (str | Unset): How long the agent's sessions keep what the binding's tools were given and gave
-                back on the turns they record, as a tool group's output_retention. Omitted or empty, it is kept as long as the
-                session. Example: 30d.
-            templates (list[WhatsAppTemplate] | Unset): The approved WhatsApp message templates the agent may send through
-                this binding. The agent sends utility templates only: it cannot send a listed template of another category, such
-                as marketing. Use it only on a binding of the whatsapp connector that names one connection, and only when that
-                connection has a waba_id: the config is refused otherwise. Omitted, the agent sends no template.
+            connection (AgentConnectorSelection): The connection that the tools of a binding use.
+            connector_id (str): The ID of a connector that the app can see. It is a built-in connector or one of your custom
+                connectors, whose ID starts with custom_.
+            name (str): The alias of the binding. It must be unique in the config, must not contain __ and must not end with
+                _. The model gets each tool as <name>__<tool>.
+            tools (list[ConnectorToolGrant]): The tools that the binding allows. The tool names must be unique. With an
+                empty list, the binding allows no tools. If you set tool_patterns, the list must be empty.
+            events (list[ConnectorBindingEvent] | Unset): The MCP events that the fixed connection of the binding subscribes
+                to. Each event opens a text conversation of the config. Only a fixed binding can have events.
+            policy (ConnectorBindingPolicy | Unset): How the tool calls of a binding behave during speech and interruptions.
+            require_approval (list[str] | Unset): The names or glob patterns of the tools of the binding that a person must
+                approve for each call, for example create_issue or delete_*. The session user approves with tool_approval on the
+                session socket. In a channel of a chat_channels type, the writer of the message that the reply answers approves.
+                If nobody can approve, for example in an incognito session or a session for an MCP event, the router refuses the
+                call at once. If the person declines or does not answer in 10 minutes, the router does not send the call. Each
+                entry must match a tool of the binding. If sandbox is true, the list must be empty.
+            required (bool | Unset): If true, a session fails if it cannot open the connector. Default: False.
+            sandbox (bool | Unset): If true, code in the sandbox of the session can call the API of the connector with the
+                connection of the binding. The sandbox gets the environment variable of the sandbox block of the connector with
+                a placeholder. It puts in the credential only in a request to a host of that block. The agent config must set
+                sandbox, the connector must have a sandbox block, and require_approval must be empty. Two sandbox bindings must
+                not have connectors with the same environment variable.
+            timeout_ms (int | Unset): The maximum duration of one tool call, in milliseconds. By default, the session sets
+                the limit.
+            tool_patterns (list[str] | Unset): The names or glob patterns of the tools that the binding allows, for example
+                search or linear_*. If you set it, tools must be empty. The first session of a connection pins the schema digest
+                of each matching tool. A later session gets the tool only while the digest is the same.
+            loading (ToolLoading | Unset): How the router gives a tool to the model. With full, the router sends the full
+                description and input schema at the start. With summary, the router sends the first line of the description and
+                the arguments without their descriptions. The first call then returns the full description and schema and does
+                not run the tool. With deferred, the router sends nothing at the start. The model finds the tool with
+                search_tool and gets it with load_tool.
+            output_retention (str | Unset): How long the sessions of the agent store the arguments, results and error texts
+                of the tools of this binding. It has the same values as output_retention of a tool group. By default, the router
+                stores them as long as the session. Example: 30d.
+            templates (list[WhatsAppTemplate] | Unset): The approved WhatsApp message templates that the agent can send
+                through this binding. The agent sends only utility templates, not marketing or other categories. The binding
+                must be a fixed binding of the whatsapp connector, and its connection must have a waba_id. By default, the agent
+                sends no template.
     """
 
     connection: AgentConnectorSelection

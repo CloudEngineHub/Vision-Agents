@@ -9,18 +9,18 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A connection's access credential, for the app's backend to call the provider with directly.
- * It holds no refresh token.
+ * The access credential of a connection, for direct calls from your backend to the provider.
+ * It does not contain a refresh token.
  */
 final readonly class ConnectionToken
 {
     public function __construct(
         public string $connectionId,
-        // The HTTP field to send it in: Authorization for an OAuth access token, the connection's own header for an A...
+        // The HTTP header for the credential. For an OAuth access token, it is Authorization. For an API key, it is t...
         public string $header,
-        // The whole field value: Bearer and the access token for an OAuth access token (RFC 6750 section 2.1), the ke...
+        // The value of the header. For an OAuth access token, it is Bearer and the token (RFC 6750, section 2.1). For...
         public string $value,
-        // When it stops working. Absent when the provider gave no expiry. Export again for a fresh one.
+        // The expiry time of the credential. It is absent if the provider gave no expiry time. After this time, expor...
         public ?\DateTimeImmutable $expiresAt = null,
     ) {
     }

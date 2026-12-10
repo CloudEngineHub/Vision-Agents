@@ -17,10 +17,12 @@ class LimitInForce:
     Attributes:
         effective_limit_micros (int):
         id (int):
-        level (LimitLevel): Whose ids a limit names. A key's or a user's limit at organization or app level is a default
-            for every key or user there, each counted on its own; at api_key or user level it names one. The most specific
-            level wins. Every other subject has one level: the organization, a category and a team are organization level;
-            an app, and a category or team within one, app level.
+        level (LimitLevel): The level of the IDs of a limit. With organization, a limit on api_key or user is a default
+            for each key or user of the organization. With app, a limit on api_key or user is a default for each key or user
+            of the app. For a default, the router counts the spend of each key or user separately. With api_key, the limit
+            is for one key. With user, the limit is for one user. The most specific level applies. The subjects
+            organization, category and team have only the level organization. The subjects app, app_category and app_team
+            have only the level app.
         limit_micros (int):
     """
 

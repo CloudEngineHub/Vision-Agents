@@ -11,7 +11,7 @@ T = TypeVar("T", bound="TranscriptionRequestTags")
 
 @_attrs_define
 class TranscriptionRequestTags:
-    """Cost labels for this job."""
+    """Cost labels of the job."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

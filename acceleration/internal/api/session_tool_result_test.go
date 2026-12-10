@@ -229,7 +229,7 @@ func (s *SessionEventsSuite) TestAnUnknownCommandIsReportedWithNoMoreThanTheStar
 
 	s.Require().NoError(watching.WriteJSON(map[string]any{"type": long}))
 
-	s.Equal(`unknown command "`+strings.Repeat("x", 128)+`"`, s.await(watching, "error")["error"])
+	s.Equal(`the command "`+strings.Repeat("x", 128)+`" does not exist`, s.await(watching, "error")["error"])
 }
 
 // A part of an unknown type is reported to every watcher naming its type, so it names no more
@@ -241,5 +241,5 @@ func (s *SessionEventsSuite) TestAnUnknownContentPartIsReportedWithNoMoreThanThe
 		"type": "tool_result", "tool_call_id": "call-nobody-made", "output": []any{map[string]any{"type": strings.Repeat("x", 1<<20)}},
 	}))
 
-	s.Equal(`unknown content part type "`+strings.Repeat("x", 128)+`"`, s.await(watching, "error")["error"])
+	s.Equal(`the content part type "`+strings.Repeat("x", 128)+`" is not valid: use "text" or "image_url"`, s.await(watching, "error")["error"])
 }

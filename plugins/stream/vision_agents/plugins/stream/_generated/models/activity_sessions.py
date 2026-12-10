@@ -18,11 +18,11 @@ T = TypeVar("T", bound="ActivitySessions")
 class ActivitySessions:
     """
     Attributes:
-        ended (list[ActivityEnding] | None): How many of them ended for each reason, by reason, the ones with no reason
-            kept first.
-        latest (list[ActivitySession] | None): The 20 opened last, newest first.
-        opened (int): How many sessions were opened, running ones included.
-        running (int): How many of them have not ended.
+        ended (list[ActivityEnding] | None): The number of ended sessions for each end reason. The sessions with no
+            recorded reason are first.
+        latest (list[ActivitySession] | None): The 20 last opened sessions, newest first.
+        opened (int): The number of opened sessions, including running sessions.
+        running (int): The number of these sessions that did not end.
     """
 
     ended: list[ActivityEnding] | None

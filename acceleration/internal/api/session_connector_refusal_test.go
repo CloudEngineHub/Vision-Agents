@@ -18,13 +18,13 @@ import (
 
 // deviceSetupRefusal is what an end user's device is told when the agent config's connector
 // bindings refuse its session.
-const deviceSetupRefusal = "This agent's setup does not allow this session. " +
-	"Your app's developer can see the reason by creating the session from the app's server."
+const deviceSetupRefusal = "the setup of the agent does not allow this session: " +
+	"create the session from your backend to see the reason"
 
 // deviceAccountRefusal is what an end user's device is told when a required binding needs the
 // user's own connection, and the user has none or has to connect it again.
-const deviceAccountRefusal = "This agent uses an account you have not connected, or one you need to connect again. " +
-	"Connect or reconnect the account, then start the session again."
+const deviceAccountRefusal = "the agent uses an account that is not connected or needs a new connection: " +
+	"connect the account, then start the session again"
 
 // refusedAs is the status and the error body that client is answered request with.
 func (s *SessionConnectorsSuite) refusedAs(client *testClient, method, path string, body any) (int, ErrorDetail) {
@@ -62,13 +62,13 @@ func (s *SessionConnectorsSuite) TestADeviceRefusedByTheConfigsConnectorBindings
 		full    string
 	}{
 		{"a config that binds a sensitive connector beside one that sends data out", s.session(sensitive, nil),
-			`session: connector binding "customers" binds "` + internaltest.ID + `", whose tools read private data, ` +
+			`connector binding "customers" binds "` + internaltest.ID + `", whose tools read private data, ` +
 				`and connector binding "code" can send data out with no person's approval: take them out of this ` +
 				`config, or add to each binding's require_approval its tools that do not only read: "code" create_issue`},
 		{"a fixed binding given a connection of the caller's", s.session(fixed, map[string]string{"crm": mine}),
-			`session: connector "crm" has the agent config's fixed connection, which a session cannot replace`},
+			`the connector binding "crm" has a fixed connection in the agent config: remove the binding from connector_bindings`},
 		{"a connection for a binding the config does not have", s.session(fixed, map[string]string{"billing": mine}),
-			`session: the agent config has no connector binding "billing" to choose a connection for`},
+			`the agent config has no connector binding "billing"`},
 	}
 
 	for _, refused := range cases {
@@ -98,8 +98,8 @@ func (s *SessionConnectorsSuite) TestACarriedOnChatTheConfigNowRefusesIsAnswered
 	s.client.stopSession(opened.Id)
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+config,
 		map[string]any{"connectors": []map[string]any{s.binding("crm", connector, "session", "", echo, true)}}, nil))
-	full := `session: required connector "crm" cannot be used: no_selection: ` +
-		`the session named no connection for it in connector_bindings`
+	full := `the required connector binding "crm" cannot be used (reason "no_selection") because ` +
+		`connector_bindings of the session has no connection for it`
 	routes := []struct {
 		name, method, path string
 		body               any
@@ -138,8 +138,8 @@ func (s *SessionConnectorsSuite) TestASocketStartRefusedByTheConfigsConnectorBin
 	backend := s.await(asBackend, "error")
 
 	s.Equal(deviceAccountRefusal, device["error"])
-	s.Equal(`session: required connector "crm" cannot be used: no_selection: `+
-		`the session named no connection for it in connector_bindings`, backend["error"])
+	s.Equal(`the required connector binding "crm" cannot be used (reason "no_selection") because `+
+		`connector_bindings of the session has no connection for it`, backend["error"])
 }
 
 // TestADeviceWhoseOwnAccountNeedsConnectingIsToldToConnectIt: a required binding refused because
@@ -172,19 +172,19 @@ func (s *SessionConnectorsSuite) TestADeviceWhoseOwnAccountNeedsConnectingIsTold
 	}{
 		// None of the caller's connections is connected, so none is implied either.
 		{"no connection chosen", s.session(required, nil), deviceAccountRefusal,
-			`session: required connector "crm" cannot be used: no_selection: ` +
-				`the session named no connection for it in connector_bindings`},
+			`the required connector binding "crm" cannot be used (reason "no_selection") because ` +
+				`connector_bindings of the session has no connection for it`},
 		{"a connection whose consent expired", s.session(required, map[string]string{"crm": expired}), deviceAccountRefusal,
-			`session: required connector "crm" cannot be used: needs_reauthorization: ` +
-				`the provider no longer takes the connection's credential; reconnect it`},
+			`the required connector binding "crm" cannot be used (reason "needs_reauthorization") because ` +
+				`the provider does not accept the credential of the connection now: reconnect the connection`},
 		{"a connection whose token the provider rejected", s.session(required, map[string]string{"crm": rejected}), deviceAccountRefusal,
-			`session: required connector "crm" cannot be used: credential_rejected: ` +
-				`the provider rejected the connection's token or key, or the connector revision it was saved on is marked broken; ` +
-				`save it again with PUT /v1/agents/connections/{id}/credentials`},
+			`the required connector binding "crm" cannot be used (reason "credential_rejected") because ` +
+				`the provider rejected the token or key of the connection, or the connector revision of the connection is marked as broken: ` +
+				`save the credentials again with PUT /v1/agents/connections/{id}/credentials`},
 		{"a disconnected connection", s.session(required, map[string]string{"crm": disconnected}), deviceAccountRefusal,
-			`session: required connector "crm" cannot be used: not_connected: the connection is not connected`},
+			`the required connector binding "crm" cannot be used (reason "not_connected") because the connection is not connected`},
 		{"the app's disconnected connection on a fixed binding", s.session(fixed, nil), deviceSetupRefusal,
-			`session: required connector "crm" cannot be used: not_connected: the connection is not connected`},
+			`the required connector binding "crm" cannot be used (reason "not_connected") because the connection is not connected`},
 	}
 
 	for _, refused := range cases {
@@ -213,7 +213,7 @@ func (s *SessionConnectorsSuite) TestADeviceStillReadsTheRefusalOfItsOwnConnecto
 		CreateSessionRequest{ConfigId: &config, ConnectorBindings: &twice})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(`session: connector "crm" is chosen twice`, failure)
+	s.Equal(`the binding "crm" is in connector_bindings more than once`, failure)
 }
 
 // TestAToolNameClashIsHiddenFromADeviceOnlyWhenTheDeviceDidNotSendTheTool: a connector tool
@@ -223,7 +223,7 @@ func (s *SessionConnectorsSuite) TestADeviceStillReadsTheRefusalOfItsOwnConnecto
 func (s *SessionConnectorsSuite) TestAToolNameClashIsHiddenFromADeviceOnlyWhenTheDeviceDidNotSendTheTool() {
 	connector := s.connector()
 	mine, echo := s.connection(s.client, connector)
-	full := `session: the tool "crm__echo" is both a connector's and another of the session's`
+	full := `the session has two tools with the name "crm__echo", and one of them is from a connector`
 	// A config offers the caller's and the workers' tools only when a tool group names them.
 	grouped := func() string {
 		config := s.config(s.binding("crm", connector, "session", "", echo))

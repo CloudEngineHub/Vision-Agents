@@ -90,16 +90,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ConnectionTools | ErrorResponse]:
-    """List a connection's tools
+    """List the tools of a connection
 
-     The tools the connection offered when it was last validated, each with the schema digest an agent
-    config's grant pins and whether it only reads. Empty until a validate listed them. Who may read them
-    is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the tools of the connection from the last validate that listed them, with the schema digest
+    and the read_only value of each tool. The list is empty before a validate lists the tools. If the
+    caller cannot read the connection, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -125,16 +123,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ConnectionTools | ErrorResponse | None:
-    """List a connection's tools
+    """List the tools of a connection
 
-     The tools the connection offered when it was last validated, each with the schema digest an agent
-    config's grant pins and whether it only reads. Empty until a validate listed them. Who may read them
-    is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the tools of the connection from the last validate that listed them, with the schema digest
+    and the read_only value of each tool. The list is empty before a validate lists the tools. If the
+    caller cannot read the connection, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,16 +151,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ConnectionTools | ErrorResponse]:
-    """List a connection's tools
+    """List the tools of a connection
 
-     The tools the connection offered when it was last validated, each with the schema digest an agent
-    config's grant pins and whether it only reads. Empty until a validate listed them. Who may read them
-    is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the tools of the connection from the last validate that listed them, with the schema digest
+    and the read_only value of each tool. The list is empty before a validate lists the tools. If the
+    caller cannot read the connection, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -188,16 +182,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ConnectionTools | ErrorResponse | None:
-    """List a connection's tools
+    """List the tools of a connection
 
-     The tools the connection offered when it was last validated, each with the schema digest an agent
-    config's grant pins and whether it only reads. Empty until a validate listed them. Who may read them
-    is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the tools of the connection from the last validate that listed them, with the schema digest
+    and the read_only value of each tool. The list is empty before a validate lists the tools. If the
+    caller cannot read the connection, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

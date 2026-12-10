@@ -107,11 +107,12 @@ func (s *ForwardedSessionSuite) TestDeletingASessionFromAnotherNodeEndsItWhereIt
 }
 
 func (s *ForwardedSessionSuite) TestASessionNoNodeIsRunningIsAnsweredHere() {
+	unknown := s.utils.uuid()
 	status, message := s.serverClient.failure(
-		http.MethodGet, "/v1/agents/sessions/"+s.utils.uuid(), nil)
+		http.MethodGet, "/v1/agents/sessions/"+unknown, nil)
 
 	s.Equal(http.StatusNotFound, status)
-	s.Equal(errUnknownSession.Message, message)
+	s.Equal(`the session with ID "`+unknown+`" does not exist`, message)
 }
 
 // Who may touch a session is decided by the node running it, so this is the test that the

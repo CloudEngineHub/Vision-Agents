@@ -64,8 +64,8 @@ func (s *MemoryUnavailableSuite) TestADeleteTheMemoryStoreRefusesKeepsTheSession
 	answer := answered(s.T(), body)
 	s.Equal("memory_unavailable", answer.Code)
 	s.Equal(ErrorTypeUnavailable, answer.Type)
-	s.Equal("The session was not deleted: what it remembered could not be removed right now. "+
-		"Try again later.", answer.Message)
+	s.Equal("the router could not delete the memories of the session now, so it did not delete the session: "+
+		"try again later", answer.Message)
 	s.NotContains(strings.ToLower(string(body)), "mem0")
 	s.NotContains(string(body), "quota")
 	s.assertReaches(s.client, opened.Id)
@@ -135,7 +135,7 @@ func (s *MemoryUnavailableSuite) TestTruncatingWhileTheMemoryStoreRefusesIsUnava
 	s.Require().Equal(http.StatusServiceUnavailable, status)
 	answer := answered(s.T(), body)
 	s.Equal("memory_unavailable", answer.Code)
-	s.Equal("What was remembered could not be removed right now. Try again later.", answer.Message)
+	s.Equal("the router could not delete the memories now: try again later", answer.Message)
 	line := s.servedLine(http.MethodDelete, "/v1/agents/users/{user_id}/memories")
 	s.Contains(line, "quota exhausted")
 	s.NotContains(line, user, "the access line names no end user")
@@ -149,7 +149,7 @@ func (s *MemoryUnavailableSuite) TestListingWhileTheMemoryStoreRefusesIsUnavaila
 	s.Require().Equal(http.StatusServiceUnavailable, status)
 	answer := answered(s.T(), body)
 	s.Equal("memory_unavailable", answer.Code)
-	s.Equal("What was remembered could not be read right now. Try again later.", answer.Message)
+	s.Equal("the router could not read the memories now: try again later", answer.Message)
 	s.NotContains(string(body), "quota")
 }
 
@@ -174,7 +174,7 @@ func (s *MemoryUnavailableSuite) TestForgettingASessionWhileTheMemoryStoreRefuse
 	s.Require().Equal(http.StatusServiceUnavailable, status)
 	answer := answered(s.T(), body)
 	s.Equal("memory_unavailable", answer.Code)
-	s.Equal("What was remembered could not be removed right now. Try again later.", answer.Message)
+	s.Equal("the router could not delete the memories now: try again later", answer.Message)
 	s.NotContains(string(body), "quota")
 	s.True(s.mem0.holds(s.customerID(), opened.Id))
 }

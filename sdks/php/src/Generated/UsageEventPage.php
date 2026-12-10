@@ -9,7 +9,8 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One page of the organization's usage events, newest first: by occurred_at, then by usage_id.
+ * A page of the usage events of the organization, newest first by occurred_at, then by
+ * usage_id.
  */
 final readonly class UsageEventPage
 {
@@ -17,7 +18,7 @@ final readonly class UsageEventPage
         public bool $hasMore,
         /** @var list<UsageEvent> */
         public array $items,
-        // Where the next page starts, for cursor; absent on the last page.
+        // The cursor of the next page. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

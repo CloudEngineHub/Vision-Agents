@@ -19,15 +19,17 @@ T = TypeVar("T", bound="PriceChangeInput")
 class PriceChangeInput:
     """
     Attributes:
-        name (str): 1 to 48 characters of a-z, 0-9 and _. The change is named with the UTC time it was made before it.
-        reason (str): What changed, from what to what. At least one sentence; trimmed, and refused when blank.
-        source (str): The vendor's page and the date it was read, or the operator's own decision. Trimmed, and refused
-            when blank.
-        confirm (bool | Unset): Required when the preview answers confirmation_required.
-        effective_at (datetime.datetime | Unset): When the change takes effect. Absent is now; it may be up to two years
-            ahead, but never more than 5 minutes in the past, and a time up to 5 minutes past is taken as now.
-        entries (list[PriceEntryInput] | None | Unset): Each replaces its item's entry under its when whole: its cost,
-            its price and every tier of both.
+        name (str): The name of the price change. The router adds the UTC time of the change before it.
+        reason (str): What the change is, with the old and the new values. The router removes the spaces at the start
+            and the end. It must not be blank.
+        source (str): The page of the vendor and the date when you read it, or the decision of the operator. The router
+            removes the spaces at the start and the end. It must not be blank.
+        confirm (bool | Unset): Set it to true if the preview returns confirmation_required.
+        effective_at (datetime.datetime | Unset): The time when the price change takes effect. It must be 2 years from
+            now or earlier, and 5 minutes ago or later. The router uses now for a time in the last 5 minutes. Defaults to
+            now.
+        entries (list[PriceEntryInput] | None | Unset): The entries. Each entry replaces the full entry of its item
+            under its when: its cost, its price and all tiers of both. The list must not be empty.
     """
 
     name: str

@@ -19,25 +19,25 @@ T = TypeVar("T", bound="UserPolicy")
 
 @_attrs_define
 class UserPolicy:
-    """One end user of the calling app: their own quota, if any, the quota they are held to, and what they spent today.
+    """An end user of the calling app: the user's own quota, the quota that applies, and the use today.
 
     Attributes:
-        effective (EffectiveQuota): The quota a user is held to: each number is the first set of the user's own, the
-            app's, the organization's and the router's default. Both are 0 on a router that counts nothing.
-        messages (int): Responses counted today toward a quota the customer set, the app's backend acting for the user
-            included. A day held only to the router's default counts the user's devices alone, which this leaves out.
-        resets_at (datetime.datetime): When the day ends and the count starts again: the next UTC midnight.
-        tokens (int): Tokens counted today toward a quota the customer set, counted as messages is.
+        effective (EffectiveQuota): The quota that applies to a user. For each value, the first level that sets it
+            applies: the user, the app, the organization, then the default of the router. Both values are 0 on a router that
+            counts nothing.
+        messages (int): The number of responses today that count toward a quota from a policy, including the requests of
+            the app backend for the user. It does not include the requests that the router counts for its default quota.
+        resets_at (datetime.datetime): The time when the count starts again: the next UTC midnight.
+        tokens (int): The number of tokens today that count toward a quota from a policy, counted as for messages.
         user_id (str):
-        quota (Quota | Unset): What one end user may spend in a UTC day. Each number is the first set of the user's own
-            (/v1/policies/users/{user_id}), the app's, the organization's and the router's default. A quota set here counts
-            everything recorded with the user: what their devices ask for and what the app's backend asks for in their name.
-            (An app's quota counted devices only before; the router's default still does.) A quota set here is counted per
-            user only, never by the address a device calls from, which many users can share; the router's default counts a
-            device by its address as well, an IPv6 address by its /64. A turn is counted on the day of the user who sent it.
-            A request over the limit is a 429 rate_limited with Retry-After, whose message names the quota (user <id>, every
-            user of app <id>, every user of organization <id>), and a counted request carries X-Quota-Limit, X-Quota-
-            Remaining and X-Quota-Reset.
+        quota (Quota | Unset): The maximum use of one end user in a UTC day. For each value, the first level with a
+            value applies: the user policy (/v1/policies/users/{user_id}), the app policy, the organization policy, then the
+            default of the router. A quota in a policy counts only by user, and counts all use of the user: from their
+            devices and from the app backend for the user. The default of the router counts only the requests of devices. It
+            also counts by device IP address, and an IPv6 address by its /64. In a session that the app backend opened, a
+            turn counts toward the quota of its sender, on the UTC day of the turn. A request over the quota gets a 429
+            rate_limited with Retry-After, and its message gives the quota. A counted request has the headers X-Quota-Limit,
+            X-Quota-Remaining and X-Quota-Reset.
     """
 
     effective: EffectiveQuota

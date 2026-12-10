@@ -104,16 +104,16 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ReviewPage]:
-    """List a use case's review history
+    """List the review history of a use case
 
-     Every move the use case made and who made it, oldest first.
-
-    Server-side only.
+     Lists the status changes of a use case, oldest first, with the actor of each change. A client device
+    cannot call it.
 
     Args:
         id (str):
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of status changes in a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,16 +143,16 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | ReviewPage | None:
-    """List a use case's review history
+    """List the review history of a use case
 
-     Every move the use case made and who made it, oldest first.
-
-    Server-side only.
+     Lists the status changes of a use case, oldest first, with the actor of each change. A client device
+    cannot call it.
 
     Args:
         id (str):
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of status changes in a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,16 +177,16 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ReviewPage]:
-    """List a use case's review history
+    """List the review history of a use case
 
-     Every move the use case made and who made it, oldest first.
-
-    Server-side only.
+     Lists the status changes of a use case, oldest first, with the actor of each change. A client device
+    cannot call it.
 
     Args:
         id (str):
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of status changes in a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -214,16 +214,16 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | ReviewPage | None:
-    """List a use case's review history
+    """List the review history of a use case
 
-     Every move the use case made and who made it, oldest first.
-
-    Server-side only.
+     Lists the status changes of a use case, oldest first, with the actor of each change. A client device
+    cannot call it.
 
     Args:
         id (str):
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of status changes in a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

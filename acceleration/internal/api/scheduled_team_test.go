@@ -27,7 +27,9 @@ func (s *ScheduledTasksSuite) TestATaskOfATeamTheUserLeftIsAnsweredAsATaskThatDo
 
 	for _, operation := range s.checkedTaskOperations() {
 		status, refused := s.taskFailure(anya, operation.method, "/v1/agents/scheduled-tasks/"+task.ID+operation.path, operation.body)
-		unknownStatus, unknown := s.taskFailure(anya, operation.method, "/v1/agents/scheduled-tasks/"+s.utils.uuid()+operation.path, operation.body)
+		unknownID := s.utils.uuid()
+		unknownStatus, unknown := s.taskFailure(anya, operation.method, "/v1/agents/scheduled-tasks/"+unknownID+operation.path, operation.body)
+		unknown.Error.Message = strings.ReplaceAll(unknown.Error.Message, unknownID, task.ID)
 
 		s.Equal(http.StatusNotFound, status, "%s %s", operation.method, operation.path)
 		s.Equal(unknownStatus, status, "%s %s", operation.method, operation.path)

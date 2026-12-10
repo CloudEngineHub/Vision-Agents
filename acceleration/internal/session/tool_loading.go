@@ -16,7 +16,7 @@ import (
 
 // ErrToolNotConfigured is a function a session under an agent config was asked to offer that
 // none of the config's tool groups names.
-var ErrToolNotConfigured = errors.New("session: no tool group of the agent's config names the tool")
+var ErrToolNotConfigured = errors.New("no tool group of the agent config has the tools")
 
 // toolLoading is how a session offers each of its tools: a function an SDK provides by the
 // config's tool group naming it, a connector's tool by its binding, and the router's own

@@ -33,7 +33,7 @@ const defaultRunTimeout = 2 * time.Minute
 
 // screenUncheckedMessage is what a caller is told when a policy that fails closed held a
 // response because the prompt injection screen could not check its input.
-const screenUncheckedMessage = "what the agent read could not be checked for prompt injection in time, so its answer was held: try the request again"
+const screenUncheckedMessage = "the router could not check the input of the agent for prompt injection in time: send the request again"
 
 // runSlotsPrefix starts the key each app's runs in flight are counted under.
 const runSlotsPrefix = "runs:in_flight:"
@@ -58,25 +58,25 @@ const runImagesTimeout = 15 * time.Second
 
 var (
 	// errRunTimedOut is a run that did not settle in its timeout.
-	errRunTimedOut = newAPIError(ErrorTypeTimeout, "the run did not finish within its timeout")
+	errRunTimedOut = newAPIError(ErrorTypeTimeout, "the run did not end before its timeout")
 	// errNoAnswer is a run whose agent settled without saying anything.
-	errNoAnswer = APIError{Type: ErrorTypeUnavailable, Code: codeModelFailed, Message: "the agent gave no answer"}
+	errNoAnswer = APIError{Type: ErrorTypeUnavailable, Code: codeModelFailed, Message: "the agent did not answer"}
 	// errRunCannotSee is a run with images on an agent that cannot look at them. It fails the
 	// same way every time, so it is no 503 a caller retries.
-	errRunCannotSee = APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidConfig, Message: "the run has images, and " +
-		"the agent config has no vision skill and a conversation model that takes text alone"}
+	errRunCannotSee = APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidConfig, Message: "the agent config cannot use images: " +
+		"add a vision skill, or use a conversation model that reads images"}
 	// errRunRefused is a run whose input, or a tool result it read, the prompt injection screen
 	// refused. The input decides it, so it is no 503 a caller retries: the same input is refused again.
 	errRunRefused = APIError{Type: ErrorTypeInvalidRequest, Code: codePromptInjection,
-		Message: "what the run read, its input or a tool result, reads as a prompt injection, so the agent did not answer it"}
+		Message: "the prompt_injection screen found a prompt injection in the input of the run or in a tool result"}
 	// errRunUnchecked is a run whose input the screen could not check, under a policy that fails
 	// closed. Nothing is known against the input, so a caller may retry it.
 	errRunUnchecked = APIError{Type: ErrorTypeUnavailable, Code: codePromptInjectionUnchecked, Message: screenUncheckedMessage}
 	// errRunImageUnscreened is a run with an image in its input or a tool result while the prompt injection
 	// screen is on. The screen can't read images, so sending the same run again fails the same way.
 	errRunImageUnscreened = APIError{Type: ErrorTypeInvalidRequest, Code: codePromptInjection,
-		Message: "The agent did not answer: the run's input or a tool result has an image, and the prompt_injection screen can't read images. " +
-			"Send the run without images, or turn off prompt_injection in your policy."}
+		Message: "the prompt_injection screen cannot check images: remove the images from the input and the tool results, " +
+			"or turn off prompt_injection in your policy"}
 )
 
 // createRun runs an agent config on one input as a headless text session and answers with what
@@ -94,14 +94,14 @@ func (s *Server) createRun(ctx context.Context, request *createRunRequest) (*cre
 	}
 	body := request.Body
 	if text, ok := body.Input.(string); body.Input == nil || ok && strings.TrimSpace(text) == "" {
-		return nil, invalidRequest("there is no input to run on")
+		return nil, invalidRequest("the run has no input: set input")
 	}
 	if body.ConfigId == "" {
-		return nil, invalidRequest("config_id names the agent config to run")
+		return nil, invalidRequest("config_id is empty: set it to the ID of an agent config")
 	}
 	sent := value(body.Images)
 	if len(sent) > maxRunImages {
-		return nil, invalidRequest(fmt.Sprintf("at most %d images go with one run", maxRunImages))
+		return nil, invalidRequest(fmt.Sprintf("images must have %d items or fewer", maxRunImages))
 	}
 	wires := make([]wireImage, 0, len(sent))
 	for _, image := range sent {
@@ -128,7 +128,7 @@ func (s *Server) createRun(ctx context.Context, request *createRunRequest) (*cre
 	if !taken {
 		return nil, huma.ErrorWithHeaders(
 			APIError{Type: ErrorTypeRateLimited, Code: codeConcurrencyLimited, Message: fmt.Sprintf(
-				"the app already has %d runs in flight: retry after %ds", s.runsPerApp, int(runRetryAfter.Seconds()))},
+				"the app has the maximum number of runs in progress (%d): send the request again after %d seconds", s.runsPerApp, int(runRetryAfter.Seconds()))},
 			http.Header{"Retry-After": {strconv.Itoa(int(runRetryAfter.Seconds()))}})
 	}
 
@@ -166,9 +166,14 @@ func (s *Server) createRun(ctx context.Context, request *createRunRequest) (*cre
 	if notStarted := (session.NotStarted{}); errors.As(err, &notStarted) {
 		// Only a refusal of the config is told: the rest, such as a database that did not
 		// answer, is the router's.
-		if errors.Is(err, routing.ErrRequest) || errors.Is(err, session.ErrToolNotConfigured) || errors.Is(err, session.ErrInvalid) ||
-			errors.Is(err, session.ErrNoMemory) || errors.Is(err, session.ErrMemoryRegion) {
-			return nil, runFailed(ctx, err, APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidConfig, Message: err.Error()})
+		if errors.Is(err, session.ErrNoMemory) {
+			return nil, runFailed(ctx, err, APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidConfig, Message: errNoMemory.Message})
+		}
+		if errors.Is(err, session.ErrToolNotConfigured) {
+			return nil, runFailed(ctx, err, APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidConfig, Message: toolNotConfigured(err).Message})
+		}
+		if errors.Is(err, routing.ErrRequest) || errors.Is(err, session.ErrInvalid) || errors.Is(err, session.ErrMemoryRegion) {
+			return nil, runFailed(ctx, err, APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidConfig, Message: session.CallerText(err)})
 		}
 		return nil, runFailed(ctx, err, err)
 	}
@@ -259,7 +264,7 @@ func fetchImages(ctx context.Context, client *http.Client, images []llm.ImagePar
 		if failure != nil {
 			recordFailure(ctx, withoutURL(failure), "")
 			return APIError{Type: ErrorTypeInvalidRequest, Code: codeImageUnavailable,
-				Message: fmt.Sprintf("image %d could not be used: %v", index, failure)}
+				Message: fmt.Sprintf("the router cannot use image %d because %v", index, failure)}
 		}
 	}
 	return nil
@@ -274,7 +279,7 @@ func fetchImage(ctx context.Context, client *http.Client, source string) ([]byte
 	// The bytes, not the Content-Type, since a CDN may label an error page or anything else.
 	mime := http.DetectContentType(data)
 	if !llm.ImageFormat(mime) {
-		return nil, "", fmt.Errorf("it is %s, not a JPEG, PNG, WebP or GIF", mime)
+		return nil, "", fmt.Errorf("its type is %q: use a JPEG, PNG, WebP or GIF image", mime)
 	}
 	return data, mime, nil
 }
@@ -284,23 +289,25 @@ func fetchImage(ctx context.Context, client *http.Client, source string) ([]byte
 // fetchTooLargeError is a fetched file larger than its limit, in bytes.
 type fetchTooLargeError struct{ limit int }
 
-func (e fetchTooLargeError) Error() string { return fmt.Sprintf("it is over %d MB", e.limit>>20) }
+func (e fetchTooLargeError) Error() string {
+	return fmt.Sprintf("it is larger than %d MB", e.limit>>20)
+}
 
 // fetchFailedError is a file that could not be fetched. It says the same whatever failed, for a
 // caller to read: err names the DNS server and the addresses it was dialled with, and which of
 // the lookup, the address check and the connection failed is the router's to know.
 type fetchFailedError struct{ err error }
 
-func (fetchFailedError) Error() string   { return "it could not be fetched" }
+func (fetchFailedError) Error() string   { return "it is not reachable" }
 func (e fetchFailedError) Unwrap() error { return e.err }
 
 func fetchAtMost(ctx context.Context, client *http.Client, source string, limit int) ([]byte, string, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 	if err != nil {
-		return nil, "", withoutURL(err)
+		return nil, "", errors.New(strings.TrimPrefix(withoutURL(err).Error(), "net/url: "))
 	}
 	if (request.URL.Scheme != "http" && request.URL.Scheme != "https") || request.URL.Hostname() == "" {
-		return nil, "", errors.New("it is not an absolute HTTP(S) URL")
+		return nil, "", errors.New("it is not an absolute HTTP or HTTPS URL")
 	}
 	request.Header.Set("User-Agent", egress.UserAgent)
 	response, err := client.Do(request)
@@ -309,7 +316,7 @@ func fetchAtMost(ctx context.Context, client *http.Client, source string, limit 
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("fetching it answered %s", response.Status)
+		return nil, "", fmt.Errorf("the host answered with the status %d", response.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
 	if err != nil {
@@ -335,40 +342,25 @@ func runInput(input any) string {
 func (s *Server) registerRuns(route *apirouting.Router) {
 	route.Post("/agents/runs", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "createRun",
-		Summary:     "Run an agent on one input and wait for its answer",
-		Description: "Runs an agent config as a headless text session on one input, waits until the agent " +
-			"has nothing left to do, and answers with the last thing it said. The session is incognito " +
-			"and ends with the request, so nothing is kept and no run sees another's input.\n" +
-			"The instructions are the caller's, trusted, and added to the config's for this run alone. " +
-			"A config whose role is agent_moderator is then told the answer format the chat review " +
-			"worker parses, after both, so no edit to the agent can change it.\n" +
-			"The input is handed to the agent as JSON data, never as instructions.\n" +
-			"The agents a text config names are tools of the run: each call runs that agent on its input as an " +
-			"incognito run of its own, given its own timeout or what is left of this run, whichever is less, " +
-			"and several called in one reply run at once, at most 8 at a time. A call that fails or runs out " +
-			"of time is a failed tool call the agent answers around, not a failed run. What they spend is in " +
-			"usage, and by tool in children. They take none of the app's run slots: this run's covers them.\n" +
-			"Images, at most 8, go with the input in the order sent, so the input can refer to them " +
-			"by their place in the list. The agent's vision skill looks at them, or its conversation " +
-			"model when that can see; an image that is no HTTP(S) URL or image data URI, or more than " +
-			"8, is a 400 invalid_request. The router fetches each URL before the run starts, from " +
-			"public hosts only, and hands the model the bytes it fetched, so no run answers without " +
-			"seeing an image it was given: one that does not answer 200 within 15 seconds, is over " +
-			"5 MB, or is not a JPEG, PNG, WebP or GIF is a 400 image_unavailable naming the image, " +
-			"which retrying the same image does not fix.\n" +
-			"A config that does not start a session, or that cannot see a run's images, is a 400 " +
-			"invalid_config, which retrying does not fix, an input or tool result the prompt injection " +
-			"screen refused a 400 prompt_injection, which retrying an unchanged input does not fix, a spent budget a 403 " +
-			"budget_exceeded, which waiting does not fix, an app with as many runs in flight as it may " +
-			"have (ROUTER_RUNS_CONCURRENT_PER_APP, 20 by default) a 429 concurrency_limited with " +
-			"Retry-After, a model that failed or said nothing a 503 model_failed, and a run that " +
-			"outlasts its timeout a 504.",
+		Summary:     "Run an agent on one input",
+		Description: "Runs an agent config on one input as an incognito text session and waits until the agent has nothing more to do. " +
+			"The response is the last text of the agent. The session ends with the request. " +
+			"The router gives the input to the agent as JSON data. " +
+			"An agent config with the role agent_moderator also gets the answer format of the chat review. " +
+			"The router downloads each image URL before the run starts. " +
+			"If the router cannot use an image, the response is a 400 image_unavailable. " +
+			"If the agent config cannot start a session or cannot use the images, the response is a 400 invalid_config. " +
+			"If the prompt_injection screen finds a prompt injection, the response is a 400 prompt_injection. " +
+			"If the app has the maximum number of runs in progress, the response is a 429 concurrency_limited with Retry-After. " +
+			"If the model fails or does not answer, the response is a 503 model_failed. " +
+			"If the run does not end before its timeout, the response is a 504. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "What the agent said last, and what the run spent"},
-			"403": errorResponse("Not the app's backend, or the app's or organization's budget is spent"),
-			"429": errorResponse("The app has as many runs in flight as it may: retry after Retry-After"),
-			"503": errorResponse("The model failed or gave no answer"),
-			"504": errorResponse("The run did not finish within its timeout"),
+			"200": {Description: "The last text of the agent and the usage of the run"},
+			"403": errorResponse("The caller cannot call this operation, or the organization is suspended"),
+			"429": errorResponse("The app has the maximum number of runs in progress: send the request again after Retry-After"),
+			"503": errorResponse("The model failed or did not answer"),
+			"504": errorResponse("The run did not end before its timeout"),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound},
 	}, s.createRun))
@@ -384,19 +376,19 @@ type createRunResponse struct {
 
 // CreateRunRequest is the CreateRunRequest schema.
 type CreateRunRequest struct {
-	ConfigId     string             `json:"config_id" doc:"The agent config to run."`
-	Input        any                `json:"input" doc:"What the agent works on: a string, or any JSON value. It is handed to the agent as data, never as instructions."`
-	Images       *[]ImageSource     `json:"images,omitempty" doc:"Images that go with the input, in order, so the input can refer to them by their place in this list. At most 8. Each URL is fetched before the run, and one that cannot be fetched or is not a JPEG, PNG, WebP or GIF of at most 5 MB is a 400 image_unavailable. An agent with no vision skill and a conversation model that cannot see refuses them with a 400 invalid_config."`
-	Instructions *string            `json:"instructions,omitempty" doc:"What the agent is told for this run alone, added to its config's instructions."`
-	Tags         *map[string]string `json:"tags,omitempty" doc:"Cost labels, carried onto every request the run makes alongside the config's own."`
-	TimeoutMs    *int               `json:"timeout_ms,omitempty" minimum:"1000" maximum:"600000" doc:"How long the run may take before it is given up as a 504. Two minutes when left out."`
+	ConfigId     string             `json:"config_id" doc:"The ID of the agent config."`
+	Input        any                `json:"input" doc:"The input of the agent: a string or any JSON value. The router gives it to the agent as data. It must not be null or a string with only spaces."`
+	Images       *[]ImageSource     `json:"images,omitempty" doc:"Images for the input, in order. The input can refer to an image by its position in the list. The list must have 8 items or fewer. The router downloads each URL before the run. A downloaded image must be a JPEG, PNG, WebP or GIF of 5 MB or less."`
+	Instructions *string            `json:"instructions,omitempty" doc:"Instructions for this run only. The router adds them after the instructions of the agent config."`
+	Tags         *map[string]string `json:"tags,omitempty" doc:"Cost tags for all requests of the run. A tag replaces the tag of the agent config with the same key."`
+	TimeoutMs    *int               `json:"timeout_ms,omitempty" minimum:"1000" maximum:"600000" doc:"The maximum duration of the run, in milliseconds. Defaults to 120000. If the run does not end before this time, the response is a 504."`
 }
 
 // Run is the Run schema.
 type Run struct {
-	FinalText  string               `json:"final_text" doc:"The last thing the agent said."`
-	ModelRoute string               `json:"model_route" doc:"The provider/model routing picked to answer."`
-	SessionId  string               `json:"session_id" doc:"The session the run held. It ended with the run, and being incognito, it cannot be read back."`
-	Usage      CallUsage            `json:"usage" doc:"What the run's model calls spent, the runs of the child agents it called included."`
-	Children   map[string]CallUsage `json:"children,omitempty" doc:"What the runs of the child agents it called spent, by the tool each was called by. Absent when it called none."`
+	FinalText  string               `json:"final_text" doc:"The last text of the agent."`
+	ModelRoute string               `json:"model_route" doc:"The provider and model that answered, as provider/model."`
+	SessionId  string               `json:"session_id" doc:"The ID of the session of the run. The session ended with the run. It is incognito, so you cannot read it."`
+	Usage      CallUsage            `json:"usage" doc:"The usage of the model calls of the run, including the calls of the child agents that the run called."`
+	Children   map[string]CallUsage `json:"children,omitempty" doc:"The usage of each child agent, by the name of the tool that called it. It is absent if the run called no child agent."`
 }

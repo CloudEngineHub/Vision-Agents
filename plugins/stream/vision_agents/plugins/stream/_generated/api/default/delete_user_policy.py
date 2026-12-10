@@ -83,15 +83,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Remove one end user's own quota
+    """Delete the quota of a user
 
-     The user falls back to the app's quota, the organization's, or the router's default. A user with
-    none of their own answers 204 too.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes an end user's own quota. Then the app quota, the organization quota or the default of the
+    router applies. If the user has no quota of their own, the response is a 204. A client device cannot
+    call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
+        user_id (str): The ID of the end user, from the tokens of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -117,15 +116,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Remove one end user's own quota
+    """Delete the quota of a user
 
-     The user falls back to the app's quota, the organization's, or the router's default. A user with
-    none of their own answers 204 too.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes an end user's own quota. Then the app quota, the organization quota or the default of the
+    router applies. If the user has no quota of their own, the response is a 204. A client device cannot
+    call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
+        user_id (str): The ID of the end user, from the tokens of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -146,15 +144,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Remove one end user's own quota
+    """Delete the quota of a user
 
-     The user falls back to the app's quota, the organization's, or the router's default. A user with
-    none of their own answers 204 too.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes an end user's own quota. Then the app quota, the organization quota or the default of the
+    router applies. If the user has no quota of their own, the response is a 204. A client device cannot
+    call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
+        user_id (str): The ID of the end user, from the tokens of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -178,15 +175,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Remove one end user's own quota
+    """Delete the quota of a user
 
-     The user falls back to the app's quota, the organization's, or the router's default. A user with
-    none of their own answers 204 too.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes an end user's own quota. Then the app quota, the organization quota or the default of the
+    router applies. If the user has no quota of their own, the response is a 204. A client device cannot
+    call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
+        user_id (str): The ID of the end user, from the tokens of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

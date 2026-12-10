@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class AudioSource
 {
     public function __construct(
-        // Public HTTP(S) URL or base64 audio data URI, such as data:audio/mp4;base64,.... At most 8 MiB, whether fetc...
+        // The voice note, as a public HTTP or HTTPS URL or a base64 data URI, for example data:audio/mp4;base64,.......
         public string $url,
     ) {
     }

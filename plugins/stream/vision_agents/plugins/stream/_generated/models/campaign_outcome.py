@@ -17,10 +17,11 @@ T = TypeVar("T", bound="CampaignOutcome")
 class CampaignOutcome:
     """
     Attributes:
-        description (str): What the call has to have been for this outcome, which the model reading the transcript goes
-            by.
-        id (str): Lowercase letters, digits and underscores, starting with a letter.
-        name (str):
+        description (str): The meaning of the outcome. A model reads the transcript and uses this description to select
+            the outcome. It must not be empty when you launch the campaign.
+        id (str): The ID of the outcome. It must start with a lowercase letter and have only lowercase letters, digits
+            and underscores. It must have 64 characters or fewer. The IDs must be unique.
+        name (str): The name of the outcome. It must not be empty when you launch the campaign.
         next_ (CampaignNext):
     """
 

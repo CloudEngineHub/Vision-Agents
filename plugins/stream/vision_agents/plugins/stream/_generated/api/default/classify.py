@@ -95,19 +95,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ClassifyRequest,
 ) -> Response[ClassifyResult | ErrorResponse]:
-    """Ask a classifier typed questions about a piece of text
+    """Classify text
 
-     The decision_model modality, reachable on its own rather than only inside a guardrail. Every
-    question is put to the decision model at once and each comes back as a typed answer with the
-    distribution behind it: the probability a noul is true, which option of a choice fits, where a score
-    lands. There is no generated text, so there is nothing to stream: routed, failed over and billed
-    like search, one request one stat row.
-    Questions are answered independently and share the state's tokens between them, so ask everything
-    that might matter in one request. A question that comes back unanswered fails the request rather
-    than reading as a zero.
-    A target nobody routes is a 404. A provider that is rate limiting is a 429 and one that is
-    overloaded or cannot be reached is a 503; both are worth asking again after a wait, and nothing else
-    is.
+     Sends questions about state to a classifier model and returns a typed answer for each question, with
+    its probabilities. The model gets all questions in one request, and the questions use the tokens of
+    state together. If target is not a known model or shortcut, the response is a 404. If the provider
+    gets too many requests, the response is a 429. If the provider is overloaded or cannot be reached,
+    the response is a 503. After a 429 or a 503, try again later. A client device cannot call it.
 
     Args:
         body (ClassifyRequest):
@@ -136,19 +130,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ClassifyRequest,
 ) -> ClassifyResult | ErrorResponse | None:
-    """Ask a classifier typed questions about a piece of text
+    """Classify text
 
-     The decision_model modality, reachable on its own rather than only inside a guardrail. Every
-    question is put to the decision model at once and each comes back as a typed answer with the
-    distribution behind it: the probability a noul is true, which option of a choice fits, where a score
-    lands. There is no generated text, so there is nothing to stream: routed, failed over and billed
-    like search, one request one stat row.
-    Questions are answered independently and share the state's tokens between them, so ask everything
-    that might matter in one request. A question that comes back unanswered fails the request rather
-    than reading as a zero.
-    A target nobody routes is a 404. A provider that is rate limiting is a 429 and one that is
-    overloaded or cannot be reached is a 503; both are worth asking again after a wait, and nothing else
-    is.
+     Sends questions about state to a classifier model and returns a typed answer for each question, with
+    its probabilities. The model gets all questions in one request, and the questions use the tokens of
+    state together. If target is not a known model or shortcut, the response is a 404. If the provider
+    gets too many requests, the response is a 429. If the provider is overloaded or cannot be reached,
+    the response is a 503. After a 429 or a 503, try again later. A client device cannot call it.
 
     Args:
         body (ClassifyRequest):
@@ -172,19 +160,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ClassifyRequest,
 ) -> Response[ClassifyResult | ErrorResponse]:
-    """Ask a classifier typed questions about a piece of text
+    """Classify text
 
-     The decision_model modality, reachable on its own rather than only inside a guardrail. Every
-    question is put to the decision model at once and each comes back as a typed answer with the
-    distribution behind it: the probability a noul is true, which option of a choice fits, where a score
-    lands. There is no generated text, so there is nothing to stream: routed, failed over and billed
-    like search, one request one stat row.
-    Questions are answered independently and share the state's tokens between them, so ask everything
-    that might matter in one request. A question that comes back unanswered fails the request rather
-    than reading as a zero.
-    A target nobody routes is a 404. A provider that is rate limiting is a 429 and one that is
-    overloaded or cannot be reached is a 503; both are worth asking again after a wait, and nothing else
-    is.
+     Sends questions about state to a classifier model and returns a typed answer for each question, with
+    its probabilities. The model gets all questions in one request, and the questions use the tokens of
+    state together. If target is not a known model or shortcut, the response is a 404. If the provider
+    gets too many requests, the response is a 429. If the provider is overloaded or cannot be reached,
+    the response is a 503. After a 429 or a 503, try again later. A client device cannot call it.
 
     Args:
         body (ClassifyRequest):
@@ -211,19 +193,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ClassifyRequest,
 ) -> ClassifyResult | ErrorResponse | None:
-    """Ask a classifier typed questions about a piece of text
+    """Classify text
 
-     The decision_model modality, reachable on its own rather than only inside a guardrail. Every
-    question is put to the decision model at once and each comes back as a typed answer with the
-    distribution behind it: the probability a noul is true, which option of a choice fits, where a score
-    lands. There is no generated text, so there is nothing to stream: routed, failed over and billed
-    like search, one request one stat row.
-    Questions are answered independently and share the state's tokens between them, so ask everything
-    that might matter in one request. A question that comes back unanswered fails the request rather
-    than reading as a zero.
-    A target nobody routes is a 404. A provider that is rate limiting is a 429 and one that is
-    overloaded or cannot be reached is a 503; both are worth asking again after a wait, and nothing else
-    is.
+     Sends questions about state to a classifier model and returns a typed answer for each question, with
+    its probabilities. The model gets all questions in one request, and the questions use the tokens of
+    state together. If target is not a known model or shortcut, the response is a 404. If the provider
+    gets too many requests, the response is a 429. If the provider is overloaded or cannot be reached,
+    the response is a 503. After a 429 or a 503, try again later. A client device cannot call it.
 
     Args:
         body (ClassifyRequest):

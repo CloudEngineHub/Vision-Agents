@@ -143,5 +143,5 @@ func (s *BalanceSuite) TestAnAppHasNoThresholdOfItsOwn() {
 		Policy{BalanceWarningMicros: pointerTo(int64(20_000_000))})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(message, "organization's policy")
+	s.Contains(message, "set it in the organization policy")
 }

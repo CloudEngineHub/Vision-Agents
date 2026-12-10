@@ -130,7 +130,7 @@ type predictResponse struct {
 func (p *Provider) Detect(ctx context.Context, request detection.Request) (detection.Result, error) {
 	if request.Embeddings || len(request.Overwrite) > 0 {
 		return detection.Result{}, detection.Fail(detection.UnsupportedOption,
-			errors.New("ultralytics: YOLO returns boxes and nothing else"))
+			errors.New("options.embeddings and options.overwrites must not be set"))
 	}
 
 	var body bytes.Buffer

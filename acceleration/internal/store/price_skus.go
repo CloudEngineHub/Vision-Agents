@@ -19,10 +19,10 @@ var (
 	// ErrSKUInUse is a SKU given to an item while another item has it in force when the change
 	// takes effect, and is not withdrawn by the same change, or while a change scheduled later
 	// gives it to another item.
-	ErrSKUInUse = errors.New("store: the SKU names another item")
+	ErrSKUInUse = errors.New("the SKU is in use by another entry")
 	// ErrSKUChanged is a SKU other than its own given to an item in force: an item keeps its
 	// SKU across every change of its price.
-	ErrSKUChanged = errors.New("store: an item in force keeps its SKU")
+	ErrSKUChanged = errors.New("the SKU of an entry in force cannot change")
 )
 
 // skuRefusal is an ErrSKUInUse or an ErrSKUChanged with the item of the refused write.
@@ -115,16 +115,16 @@ func AssignSKUs(history []PriceSKU, at time.Time, writes []PriceEntryWrite) ([]P
 	claimed := map[string]string{}
 	free := func(sku, item string) error {
 		if holder, ok := holders[sku]; ok && holder != item && !withdrawn[holder] {
-			return fmt.Errorf("%w: %s is the SKU of %s, in force when the change takes effect: withdraw %s in the same change, "+
-				"or give %s another SKU", ErrSKUInUse, sku, holder, holder, item)
+			return marked{fmt.Errorf("the SKU %q is active on the entry %q when the change takes effect: withdraw %q in the same change, "+
+				"or set another sku for %q", sku, holder, holder, item), ErrSKUInUse}
 		}
 		for _, other := range upcoming[sku] {
 			if other != item {
-				return fmt.Errorf("%w: a change scheduled later gives %s to %s", ErrSKUInUse, sku, other)
+				return marked{fmt.Errorf("the SKU %q is in use on the entry %q in a change scheduled later", sku, other), ErrSKUInUse}
 			}
 		}
 		if other, ok := claimed[sku]; ok && other != item {
-			return fmt.Errorf("%w: the change gives %s to %s as well", ErrSKUInUse, sku, other)
+			return marked{fmt.Errorf("the change sets the SKU %q on the entry %q and on another entry", sku, other), ErrSKUInUse}
 		}
 		return nil
 	}
@@ -136,7 +136,7 @@ func AssignSKUs(history []PriceSKU, at time.Time, writes []PriceEntryWrite) ([]P
 		}
 		item := prices.Name(write.Entry)
 		if own, ok := inForce(item); ok && own != write.SKU {
-			return nil, skuRefusal{fmt.Errorf("%w: %s has the SKU %s, not %s", ErrSKUChanged, item, own, write.SKU), item}
+			return nil, skuRefusal{marked{fmt.Errorf("the SKU of the entry %q is %q and cannot change to %q", item, own, write.SKU), ErrSKUChanged}, item}
 		} else if !ok {
 			if err := free(write.SKU, item); err != nil {
 				return nil, skuRefusal{err, item}

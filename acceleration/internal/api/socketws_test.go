@@ -19,6 +19,7 @@ import (
 	sessionpayload "github.com/GetStream/Vision-Agents/acceleration/internal/api/sessions/payload"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 )
 
@@ -181,7 +182,7 @@ func (s *SocketSessionSuite) TestAStartFrameThatIsNotAStartIsRefusedWithInvalidR
 
 	s.Equal("invalid_request", refused["code"])
 	s.Equal("invalid_request", refused["error_type"])
-	s.Equal("https://getstream.io/agents/docs/api/errors/#invalid_request", refused["doc_url"])
+	s.Equal("", refused["doc_url"])
 }
 
 // A refusal is a close the caller is given time to answer, so a proxy does not drop the
@@ -306,7 +307,7 @@ func (s *SocketSessionSuite) TestAStartFrameForAConversationHeldOpenIsAConflict(
 	refused := s.readFrame(connection)
 
 	s.Equal("error", refused["type"], "the socket answered %v", refused)
-	s.Equal("conversation is already open", refused["error"])
+	s.Equal("the conversation is already open in a different session", refused["error"])
 	s.True(s.manager.Running(s.customerID(), opened.Id))
 }
 
@@ -326,7 +327,7 @@ func (s *SocketSessionSuite) TestAStartFrameForAnotherUsersConversationIsAnUnkno
 	refused := s.readFrame(connection)
 
 	s.Equal("error", refused["type"], "the socket answered %v", refused)
-	s.Equal("no such session", refused["error"])
+	s.Equal("the session does not exist", refused["error"])
 	s.True(s.manager.Running(s.customerID(), opened.Id))
 }
 
@@ -341,7 +342,7 @@ func (s *SocketSessionSuite) TestAStartFrameForAConversationNobodyHoldsIsAnUnkno
 	refused := s.readFrame(connection)
 
 	s.Equal("error", refused["type"], "the socket answered %v", refused)
-	s.Equal("no such session", refused["error"])
+	s.Equal("the session does not exist", refused["error"])
 }
 
 // The router's credentials act as whoever a session names the agent, so neither createSession
@@ -628,8 +629,8 @@ func (s *SocketSessionSuite) TestARefusedCallWaitsForTheCallerToAnswerItsClose()
 	s.heldUntilAnswered(held)
 }
 
-// A refusal that names what the caller sent is not cut, as the requests table cuts a text, but it
-// never carries a key: a name or an id with one in it is refused with the key taken out.
+// A refusal that names what the caller sent never carries a key: a name or an id with one in it
+// is refused with the key taken out.
 func (s *SocketSessionSuite) TestARefusalNamingWhatTheCallerSentNeverCarriesAKey() {
 	key := rand.Text()
 	long := strings.Repeat("x", 9000)
@@ -644,7 +645,7 @@ func (s *SocketSessionSuite) TestARefusalNamingWhatTheCallerSentNeverCarriesAKey
 			refused := s.readFrame(connection)
 
 			s.Equal("error", refused["type"], "the socket answered %v", refused)
-			s.Contains(refused["error"], long)
+			s.Contains(refused["error"], long[:quote.Limit])
 			s.NotContains(refused["error"], key)
 		})
 	}

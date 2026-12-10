@@ -11,10 +11,10 @@ use GetStream\VisionAgents\Json;
 final readonly class RefusedContact
 {
     public function __construct(
-        // Its place in contacts, from 0.
+        // The index of the contact in the contacts of the request. The first index is 0.
         public int $index,
         public RefusedReason|string $reason,
-        // As it was sent.
+        // The number from the request. The router does not change its format.
         public string $toNumber,
     ) {
     }

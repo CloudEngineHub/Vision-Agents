@@ -17,12 +17,12 @@ T = TypeVar("T", bound="UsageEventPage")
 
 @_attrs_define
 class UsageEventPage:
-    """One page of the organization's usage events, newest first: by occurred_at, then by usage_id.
+    """A page of the usage events of the organization, newest first by occurred_at, then by usage_id.
 
     Attributes:
         has_more (bool):
         items (list[UsageEvent]):
-        next_cursor (str | Unset): Where the next page starts, for cursor; absent on the last page.
+        next_cursor (str | Unset): The cursor of the next page. It is absent on the last page.
     """
 
     has_more: bool

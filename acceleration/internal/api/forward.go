@@ -18,6 +18,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -34,7 +35,7 @@ const shardHeader = "X-Shard"
 
 // unreachableNode is what a caller is told when the session exists but the node running
 // it does not answer, which is a different thing from a session that is not there.
-const unreachableNode = "the node running this session could not be reached"
+const unreachableNode = "the server that must answer this request is not available"
 
 // onOwningNode carries a request about a session to the node running it, and an answer to a
 // call held for a person's approval in a conversation (answerToolApproval) to the node running
@@ -230,11 +231,11 @@ const (
 
 // errDirectorySlow refuses a request when the directory does not say in time which node answers it.
 // Answering it here instead would tell the caller that a session another node runs does not exist.
-var errDirectorySlow = unavailable("the node that answers this request could not be found in time: try again shortly")
+var errDirectorySlow = unavailable("the router did not find the server for this request in time: try again later")
 
 // errDirectoryUnread refuses a request when the directory could not be read at all, so the request is not answered
 // here as one about a session that does not exist.
-var errDirectoryUnread = unavailable("the node that answers this request could not be found: try again shortly")
+var errDirectoryUnread = unavailable("the router cannot find the server for this request now: try again later")
 
 // directoryRefusal is what a request is refused with when the directory read that would find its node failed.
 func directoryRefusal(err error) error {
@@ -273,21 +274,21 @@ func (s *Server) nodeInShard(ctx context.Context, shard string) (string, error) 
 // errHomeShardDown is a session whose shard has no node answering. Its rows are there alone,
 // so no other shard can read it, carry it on or answer in it.
 var errHomeShardDown = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
-	Message: "the region this session lives in could not be reached"}
+	Message: "the region of the session is not available now"}
 
 // errConversationShardDown refuses an approval in a conversation that a node of another shard runs.
 // A router cannot reach a node there.
 var errConversationShardDown = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
-	Message: "this conversation runs in another region"}
+	Message: "the conversation runs in a different region"}
 
 // errSessionInAnotherShard refuses a request about a session that a node of another shard runs.
 // A router cannot reach a node there.
 var errSessionInAnotherShard = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
-	Message: "this session runs in another region"}
+	Message: "the session runs in a different region"}
 
 // errCallShardDown is a call whose shard has no node answering: its rows are there alone.
 var errCallShardDown = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
-	Message: "the region this call lives in could not be reached"}
+	Message: "the region of the call is not available now"}
 
 // homeNode is a node of the shard a session nothing runs lives in, when that is another shard:
 // it is read and carried on there, where its rows are.
@@ -318,12 +319,15 @@ func (s *Server) answeringShard() string {
 	return s.store.ShardName()
 }
 
-// errUnknownRegion is a read of one shard's rows asking for a region no shard is named.
-var errUnknownRegion = invalidRequest("region names no region of this deployment")
+// unknownRegion is the error for a read of the rows of one shard when the request sets a region
+// that no shard has.
+func unknownRegion(region string) APIError {
+	return invalidRequest(fmt.Sprintf("the region %q does not exist in this deployment", quote.Value(region)))
+}
 
 // errRegionDown is a read of one shard's rows asking for a region no node of which answers.
 var errRegionDown = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
-	Message: "the region asked for could not be reached"}
+	Message: "the region is not available now"}
 
 // regionNode is a node of the shard a read of one shard's rows is for, when that is another
 // shard: the home of the session the logs are filtered to, or else the region asked for.
@@ -337,7 +341,7 @@ func (s *Server) regionNode(r *http.Request, customer string) (string, bool, err
 		return "", false, nil
 	}
 	if !slices.Contains(s.shardNames, region) {
-		return "", false, errUnknownRegion
+		return "", false, unknownRegion(region)
 	}
 	address, err := s.nodeInShard(r.Context(), region)
 	if err != nil {

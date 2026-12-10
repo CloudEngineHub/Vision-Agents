@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -33,7 +34,7 @@ func (s *Server) logFilter(w http.ResponseWriter, r *http.Request) (string, stor
 		return "", store.AgentLogFilter{}, false
 	}
 	if s.store == nil {
-		writeError(w, unavailable("logging storage unavailable"))
+		writeError(w, unavailable("this deployment cannot store logs"))
 		return "", store.AgentLogFilter{}, false
 	}
 	q := r.URL.Query()
@@ -41,17 +42,17 @@ func (s *Server) logFilter(w http.ResponseWriter, r *http.Request) (string, stor
 	// The least serious level to show, not the only one: `warn` is how a reader
 	// asks for the problems without the running commentary.
 	if f.Severity != "" && f.Severity != "error" && f.Severity != "warn" && f.Severity != "info" {
-		writeError(w, invalidRequest("invalid severity"))
+		writeError(w, invalidRequest(`severity must be "error", "warn" or "info"`))
 		return customer, f, false
 	}
 	if len(f.Search) > 256 {
-		writeError(w, invalidRequest("search too long"))
+		writeError(w, invalidRequest("q must have 256 bytes or fewer"))
 		return customer, f, false
 	}
 	if q.Get("source") != "" {
 		for _, v := range strings.Split(q.Get("source"), ",") {
 			if v != "user" && v != "agent" && v != "tool" && v != "system" {
-				writeError(w, invalidRequest("invalid source"))
+				writeError(w, invalidRequest(`each source must be "user", "agent", "tool" or "system"`))
 				return customer, f, false
 			}
 			f.Sources = append(f.Sources, v)
@@ -61,20 +62,20 @@ func (s *Server) logFilter(w http.ResponseWriter, r *http.Request) (string, stor
 		if q.Get(key) != "" {
 			v, err := time.Parse(time.RFC3339Nano, q.Get(key))
 			if err != nil {
-				writeError(w, invalidRequest("invalid time"))
+				writeError(w, invalidRequest(key+" must be an RFC 3339 time"))
 				return customer, f, false
 			}
 			*target = v
 		}
 	}
 	if !f.To.IsZero() && !f.From.IsZero() && !f.To.After(f.From) {
-		writeError(w, invalidRequest("invalid time range"))
+		writeError(w, invalidRequest("to must be after from"))
 		return customer, f, false
 	}
 	if q.Get("limit") != "" {
 		v, err := strconv.Atoi(q.Get("limit"))
 		if err != nil || v < 1 || v > 250 {
-			writeError(w, invalidRequest("limit must be 1 to 250"))
+			writeError(w, invalidRequest("limit must be between 1 and 250"))
 			return customer, f, false
 		}
 		f.Limit = v
@@ -96,7 +97,7 @@ func (s *Server) listAgentLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	before, err := store.ParseAgentLogCursor(r.URL.Query().Get("cursor"))
 	if err != nil {
-		writeError(w, invalidRequest("invalid cursor"))
+		writeError(w, invalidRequest("cursor must be the next_cursor of a page of this list"))
 		return
 	}
 	high, err := s.store.AgentLogs.HighWater(r.Context(), customer)
@@ -125,8 +126,13 @@ func (s *Server) listAgentLogs(w http.ResponseWriter, r *http.Request) {
 	if more {
 		next = rows[len(rows)-1].Cursor
 	}
-	logJSON(w, map[string]any{"items": rows, "has_more": more, "next_cursor": next, "resume_cursor": high.Cursor(), "dropped_logs": s.store.LogDrops.Load(), "coverage": "Structured logs are recorded from logging enablement. Earlier session history may contain additional events."})
+	logJSON(w, map[string]any{"items": rows, "has_more": more, "next_cursor": next, "resume_cursor": high.Cursor(), "dropped_logs": s.store.LogDrops.Load(), "coverage": "The router records logs only from the release that added them. The history of an earlier session can have more events."})
 }
+
+func agentLogNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the log with ID %q does not exist", quote.Value(id)))
+}
+
 func (s *Server) getAgentLog(w http.ResponseWriter, r *http.Request) {
 	customer, _, ok := s.logFilter(w, r)
 	if !ok {
@@ -134,12 +140,12 @@ func (s *Server) getAgentLog(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id < 1 {
-		writeError(w, invalidRequest("invalid log id"))
+		writeError(w, invalidRequest("id must be an integer, 1 or higher"))
 		return
 	}
 	entry, err := s.store.AgentLogs.Get(r.Context(), customer, id)
 	if errors.Is(err, store.ErrNoAgentLog) {
-		writeError(w, notFound("log not found"))
+		writeError(w, agentLogNotFound(r.PathValue("id")))
 		return
 	}
 	if err != nil {
@@ -151,7 +157,7 @@ func (s *Server) getAgentLog(w http.ResponseWriter, r *http.Request) {
 
 // checksFailed is what a failed request of the decision model says in place of the
 // provider's own error, which names the provider and can name the model.
-const checksFailed = "The guardrail and turn-taking checks could not be made. Give Stream support the request_id to find out why."
+const checksFailed = "the guardrail and turn-taking checks failed: to know why, give the request_id to Stream support"
 
 // publicLog is a log row as its app reads it. A request of the decision model is named by
 // checksLabel instead of its provider and model, which the router picks for its own checks,
@@ -181,7 +187,7 @@ func (s *Server) streamAgentLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	after, err := store.ParseAgentLogCursor(cursor)
 	if err != nil || cursor == "" {
-		writeError(w, invalidRequest("resume cursor required"))
+		writeError(w, invalidRequest("the request must have a resume_cursor in the Last-Event-ID header or in the cursor query parameter"))
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -208,7 +214,7 @@ func (s *Server) streamAgentLogs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if behind(high, after) {
-			_ = send("reset", high, map[string]string{"message": "Log history changed; reload to resume."})
+			_ = send("reset", high, map[string]string{"message": "The log history changed. Load the logs again."})
 			return
 		}
 		f.After = after

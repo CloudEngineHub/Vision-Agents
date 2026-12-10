@@ -18,18 +18,21 @@ class CallEvent:
     """
     Attributes:
         at (datetime.datetime):
-        kind (DecisionKind): What a conversation decided. Asking puts a settled turn to the flow controller; waiting
-            leaves it because the caller has not finished; ignoring drops speech meant for somebody else; answering replies
-            to it; queueing holds it until the agent has stopped talking; interrupting abandons the reply being spoken and
-            shortening ends it early; a backchannel is a listening noise that never reaches the model; superseding drops a
-            ruling about words that have since changed; compacting replaces old history with a summary; delegating hands
-            work to the subagent and settling is that work coming back, answered or not.
-        reason (str): Why the conversation chose it, in words.
-        latency_ms (float | Unset): What the flow controller took to rule, or what the subagent took to answer. Zero
-            where nothing was asked.
-        participant (str | Unset): Who it concerned.
-        said (str | Unset): What was heard, what the agent decided to say, or what the subagent came back with.
-        turn_id (str | Unset): The exchange it was about, which lines it up against that turn's timings.
+        kind (DecisionKind): A decision of the conversation. With ask, the router sends a complete turn to the flow
+            controller. With wait, the router does not answer the turn yet, because the caller did not finish. With ignore,
+            the router drops speech that is not for the agent. With answer, the agent replies to the turn. With queue, the
+            router holds the turn until the agent stops talking. With interrupt, the agent stops the reply that it says now.
+            With shorten, the agent ends the reply early. With backchannel, the agent makes a short listening sound. With
+            supersede, the router drops a decision about words that changed. With compact, the router replaces old history
+            with a summary. With delegate, the agent gives work to the subagent. With settle, the work of the subagent comes
+            back, with or without an answer. With fail, the router cannot make the decision.
+        reason (str): The reason for the decision, as text.
+        latency_ms (float | Unset): The time in milliseconds that the flow controller took to decide, or that the
+            subagent took to answer. It is absent if the router sent no request to a model.
+        participant (str | Unset): The ID of the participant that the decision is about.
+        said (str | Unset): The text of the decision: the words of the caller, the reply of the agent, the task for the
+            subagent, or the answer or question of the subagent.
+        turn_id (str | Unset): The ID of the turn that the decision is about.
     """
 
     at: datetime.datetime

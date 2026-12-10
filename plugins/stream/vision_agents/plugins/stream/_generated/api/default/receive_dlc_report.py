@@ -26,13 +26,13 @@ def _parse_response(
         response_204 = cast(Any, None)
         return response_204
 
+    if response.status_code == 400:
+        response_400 = cast(Any, None)
+        return response_400
+
     if response.status_code == 401:
         response_401 = cast(Any, None)
         return response_401
-
-    if response.status_code == 410:
-        response_410 = cast(Any, None)
-        return response_410
 
     if response.status_code == 413:
         response_413 = cast(Any, None)
@@ -66,10 +66,11 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a 10DLC registration report
 
-     Where Telnyx reports on the brands and campaigns this router registered. Unauthenticated because the
-    vendor is not a customer: each report is checked against the vendor's Ed25519 signature, and then
-    only names the campaign to ask the vendor about, so a report cannot say a campaign was approved that
-    was not.
+     Receives a report from Telnyx about a 10DLC brand or campaign that this router registered. The
+    operation has no authentication. The router checks the Ed25519 signature of Telnyx on each report.
+    The signed timestamp must be within 5 minutes of the current time. The router reads only the
+    campaign ID or the brand ID from the report. It gets the current state of the campaign from Telnyx.
+    Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -94,10 +95,11 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Receive a 10DLC registration report
 
-     Where Telnyx reports on the brands and campaigns this router registered. Unauthenticated because the
-    vendor is not a customer: each report is checked against the vendor's Ed25519 signature, and then
-    only names the campaign to ask the vendor about, so a report cannot say a campaign was approved that
-    was not.
+     Receives a report from Telnyx about a 10DLC brand or campaign that this router registered. The
+    operation has no authentication. The router checks the Ed25519 signature of Telnyx on each report.
+    The signed timestamp must be within 5 minutes of the current time. The router reads only the
+    campaign ID or the brand ID from the report. It gets the current state of the campaign from Telnyx.
+    Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -118,10 +120,11 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a 10DLC registration report
 
-     Where Telnyx reports on the brands and campaigns this router registered. Unauthenticated because the
-    vendor is not a customer: each report is checked against the vendor's Ed25519 signature, and then
-    only names the campaign to ask the vendor about, so a report cannot say a campaign was approved that
-    was not.
+     Receives a report from Telnyx about a 10DLC brand or campaign that this router registered. The
+    operation has no authentication. The router checks the Ed25519 signature of Telnyx on each report.
+    The signed timestamp must be within 5 minutes of the current time. The router reads only the
+    campaign ID or the brand ID from the report. It gets the current state of the campaign from Telnyx.
+    Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -144,10 +147,11 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Receive a 10DLC registration report
 
-     Where Telnyx reports on the brands and campaigns this router registered. Unauthenticated because the
-    vendor is not a customer: each report is checked against the vendor's Ed25519 signature, and then
-    only names the campaign to ask the vendor about, so a report cannot say a campaign was approved that
-    was not.
+     Receives a report from Telnyx about a 10DLC brand or campaign that this router registered. The
+    operation has no authentication. The router checks the Ed25519 signature of Telnyx on each report.
+    The signed timestamp must be within 5 minutes of the current time. The router reads only the
+    campaign ID or the brand ID from the report. It gets the current state of the campaign from Telnyx.
+    Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

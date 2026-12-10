@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class SuspendTelephonyRequest
 {
     public function __construct(
-        // Why the app is suspended. The app is never shown it.
+        // The reason for the suspension. The app never sees it. It must not be blank.
         public string $reason,
-        // Who is suspending it.
+        // The person who suspends the app. It must not be blank.
         public string $suspendedBy,
     ) {
     }

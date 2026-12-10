@@ -122,7 +122,7 @@ func (s *PoliciesSuite) TestARequestForAModelThePolicyDoesNotAllowIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/search", SearchRequest{Query: "what is the time"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "does not allow")
+	s.Contains(failure, "do not allow the model")
 }
 
 func (s *PoliciesSuite) TestUsageIsRecordedUnderThePolicysTagsOverTheRequests() {

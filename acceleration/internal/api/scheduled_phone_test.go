@@ -765,13 +765,13 @@ func (s *ScheduledTasksSuite) TestACallOrATransferWithoutANumberToDialFromIsRefu
 		From: "", To: s.lineNumber(),
 	})
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("phone: a call needs one of your numbers to call from", failure)
+	s.Equal("from must not be empty", failure)
 
 	status, failure = s.serverClient.failure(http.MethodPost, "/v1/phone/calls/transfer", TransferCallRequest{
 		From: "", To: s.lineNumber(), SessionId: s.data.storedSession(),
 	})
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("phone: a transfer needs one of your numbers to dial from", failure)
+	s.Equal("from must not be empty", failure)
 }
 
 func (s *ScheduledTasksSuite) TestACallThatAsksToDetectVoicemailGivesTheVendorWhereToReport() {

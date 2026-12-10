@@ -11,7 +11,7 @@ T = TypeVar("T", bound="BuyNumberRequestTags")
 
 @_attrs_define
 class BuyNumberRequestTags:
-    """Cost labels carried onto the purchase's request row."""
+    """Your cost labels for the purchase."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

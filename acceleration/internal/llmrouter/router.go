@@ -229,7 +229,7 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 			stream, err := child.create(ctx, params)
 			if err != nil {
 				session.releaseChild(child)
-				failures = append(failures, err)
+				failures = append(failures, fmt.Errorf("for the model %q, %w", candidate.Config.Name(), err))
 				failed = append(failed, candidate.Config)
 				continue
 			}
@@ -242,9 +242,12 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 				}
 			}), nil
 		}
-		// The last line is no candidate's error, so it stays out of the join that decides
+		// This error is no candidate's error, so it stays out of the join that decides
 		// whether the candidates refused the request or failed it.
-		return nil, stack.Wrap(errors.Join(routing.Join(failures...), errors.New("llmrouter: no fallback provider available")))
+		if len(failures) == 0 {
+			return nil, stack.Wrap(errors.New("no other model is available"))
+		}
+		return nil, stack.Wrap(routing.Join(failures...))
 	}
 	return session, nil
 }

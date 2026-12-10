@@ -14,24 +14,23 @@ T = TypeVar("T", bound="ConnectorAuditCredential")
 
 @_attrs_define
 class ConnectorAuditCredential:
-    """The tokens a grant event left, or on grant_revoked the tokens that ended, each named by its fingerprint: the first 4
-    bytes of the token's SHA-256, as 8 lowercase hex characters. Two equal fingerprints are the same token, so a refresh
-    shows whether the provider rotated the refresh token. No token, and no character of one, is shown.
+    """The token fingerprints of a grant event. A fingerprint is the first 4 bytes of the SHA-256 of the token, as 8
+    lowercase hex characters. Two equal fingerprints are the same token.
 
         Attributes:
-            rotated (bool): The refresh token the connection already had was replaced, as a provider that rotates refresh
-                tokens does on every refresh.
-            access_expires_at (datetime.datetime | Unset): When the access token expires. Absent when the provider did not
-                say.
-            access_fingerprint (str | Unset): The access token the grant left, by fingerprint. On grant_revoked, the one
-                that ended.
-            previous_access_fingerprint (str | Unset): The access token before it, by fingerprint. Absent for a first grant.
-            previous_refresh_fingerprint (str | Unset): The refresh token before it, by fingerprint. Absent for a first
-                grant, or when there was none.
-            refresh_expires_at (datetime.datetime | Unset): When the refresh token expires, by the connector's refresh_ttl.
-                Absent when it does not say.
-            refresh_fingerprint (str | Unset): The refresh token the grant left, by fingerprint. On grant_revoked, the one
-                that ended. Absent when there is none.
+            rotated (bool): If true, the event replaced the refresh token that the connection had.
+            access_expires_at (datetime.datetime | Unset): The expiry time of the access token. It is absent if the provider
+                gave no expiry time.
+            access_fingerprint (str | Unset): The fingerprint of the access token after the grant event. For grant_revoked,
+                of the access token that ended.
+            previous_access_fingerprint (str | Unset): The fingerprint of the access token before the event. It is absent
+                for a first grant.
+            previous_refresh_fingerprint (str | Unset): The fingerprint of the refresh token before the event. It is absent
+                for a first grant, and if there was no refresh token.
+            refresh_expires_at (datetime.datetime | Unset): The expiry time of the refresh token, from refresh_ttl of the
+                connector. It is absent if the connector has no refresh_ttl.
+            refresh_fingerprint (str | Unset): The fingerprint of the refresh token after the grant event. For
+                grant_revoked, of the refresh token that ended. It is absent if there is no refresh token.
     """
 
     rotated: bool

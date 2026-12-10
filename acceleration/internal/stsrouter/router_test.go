@@ -261,7 +261,7 @@ func (s *STSRouterSuite) TestABackendModelWithNoPriceIsRefusedBeforeTheVendorIsC
 		}},
 	})
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.ErrorContains(err, "backend model gpt-9-unpriced has no price")
+	s.ErrorContains(err, `the backend model "gpt-9-unpriced" is not available`)
 }
 
 // TestATranscriberWithNoPriceIsRefusedBeforeTheVendorIsCalled: OpenAI bills writing down the
@@ -279,7 +279,7 @@ func (s *STSRouterSuite) TestATranscriberWithNoPriceIsRefusedBeforeTheVendorIsCa
 		}},
 	})
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.ErrorContains(err, "transcription model gpt-9-transcribe has no price")
+	s.ErrorContains(err, `the transcription model "gpt-9-transcribe" is not available`)
 }
 
 // TestEveryModelASessionBillsBesideItsOwnIsPriced: the default backend, the default
@@ -437,7 +437,7 @@ func (s *STSRouterSuite) TestSemanticTurnsOnAModelWithoutThemAreRefusedNamingThe
 		Options:    options.STS{TurnDetection: options.TurnSemantic},
 	})
 
-	s.ErrorContains(err, "routing: gemini/gemini-3.8-live does not take semantic_turns")
+	s.ErrorContains(err, `the model "gemini/gemini-3.8-live" does not accept "semantic_turns"`)
 	s.Empty(built)
 }
 
@@ -474,7 +474,7 @@ func (s *STSRouterSuite) TestFramesRouteOnlyToAModelThatSees() {
 		Target:     "xai/grok-voice-think-fast-2.0",
 		Options:    options.STS{Images: &sees},
 	})
-	s.ErrorContains(err, "no provider accepts image input")
+	s.ErrorContains(err, "no model for the request accepts image input")
 
 	session, err := router.Start(s.ctx, Request{
 		CustomerID: "acme",
@@ -536,7 +536,7 @@ func (s *STSRouterSuite) TestACustomVoiceIsRefusedUpFront() {
 		Target:     "sts-fast",
 		Options:    options.STS{Voice: options.OwnVoicePrefix + "receptionist"},
 	})
-	s.ErrorContains(err, "no voices of its own",
+	s.ErrorContains(err, "this deployment cannot use the custom voice",
 		"none of these models takes a cloned voice, so the honest answer is a refusal, not a lookup at every candidate")
 	s.Empty(built, "nothing should have been built for a request that could never be served")
 }

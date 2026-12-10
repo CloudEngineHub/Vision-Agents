@@ -95,18 +95,14 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ImageGenerationRequest,
 ) -> Response[ErrorResponse | ImageGeneration]:
-    """Draw pictures from a prompt, and return them
+    """Generate images
 
-     Routed like search: a target or a priority list picks the model, failover and billing work as they
-    do everywhere else, and one request is one stat row counting its pictures. The pictures come back in
-    the response as bytes, never as a link, and nothing is stored, so the id cannot be fetched again.
-    The request is answered when the pictures are drawn, within 240 seconds; a caller that hangs up
-    cancels the job at the provider. A generation that got as far as a provider answers 200 whether it
-    drew or not: a failed one carries status failed, an error_code and the error, and costs nothing. A
-    request that could not be routed at all, or that asks for something no model could draw, is a 400.
-    A failed generation is asked of the next candidate only when the provider never accepted the job,
-    and never after a safety filter refused it, since asking the next vendor is shopping for a laxer
-    filter.
+     Generates images from a prompt and returns them in the response. The router selects the model from
+    options.target or options.providers. If a provider fails before it accepts the job, the router tries
+    the next model. After a safety filter blocks the prompt or the image, the router does not try
+    another model. A generation has a limit of 240 seconds. If the caller stops the request, the router
+    stops the job at the provider. If the generation fails, the response is a 200 with the status
+    failed. The router does not store the images. A client device cannot call it.
 
     Args:
         body (ImageGenerationRequest):
@@ -135,18 +131,14 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ImageGenerationRequest,
 ) -> ErrorResponse | ImageGeneration | None:
-    """Draw pictures from a prompt, and return them
+    """Generate images
 
-     Routed like search: a target or a priority list picks the model, failover and billing work as they
-    do everywhere else, and one request is one stat row counting its pictures. The pictures come back in
-    the response as bytes, never as a link, and nothing is stored, so the id cannot be fetched again.
-    The request is answered when the pictures are drawn, within 240 seconds; a caller that hangs up
-    cancels the job at the provider. A generation that got as far as a provider answers 200 whether it
-    drew or not: a failed one carries status failed, an error_code and the error, and costs nothing. A
-    request that could not be routed at all, or that asks for something no model could draw, is a 400.
-    A failed generation is asked of the next candidate only when the provider never accepted the job,
-    and never after a safety filter refused it, since asking the next vendor is shopping for a laxer
-    filter.
+     Generates images from a prompt and returns them in the response. The router selects the model from
+    options.target or options.providers. If a provider fails before it accepts the job, the router tries
+    the next model. After a safety filter blocks the prompt or the image, the router does not try
+    another model. A generation has a limit of 240 seconds. If the caller stops the request, the router
+    stops the job at the provider. If the generation fails, the response is a 200 with the status
+    failed. The router does not store the images. A client device cannot call it.
 
     Args:
         body (ImageGenerationRequest):
@@ -170,18 +162,14 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ImageGenerationRequest,
 ) -> Response[ErrorResponse | ImageGeneration]:
-    """Draw pictures from a prompt, and return them
+    """Generate images
 
-     Routed like search: a target or a priority list picks the model, failover and billing work as they
-    do everywhere else, and one request is one stat row counting its pictures. The pictures come back in
-    the response as bytes, never as a link, and nothing is stored, so the id cannot be fetched again.
-    The request is answered when the pictures are drawn, within 240 seconds; a caller that hangs up
-    cancels the job at the provider. A generation that got as far as a provider answers 200 whether it
-    drew or not: a failed one carries status failed, an error_code and the error, and costs nothing. A
-    request that could not be routed at all, or that asks for something no model could draw, is a 400.
-    A failed generation is asked of the next candidate only when the provider never accepted the job,
-    and never after a safety filter refused it, since asking the next vendor is shopping for a laxer
-    filter.
+     Generates images from a prompt and returns them in the response. The router selects the model from
+    options.target or options.providers. If a provider fails before it accepts the job, the router tries
+    the next model. After a safety filter blocks the prompt or the image, the router does not try
+    another model. A generation has a limit of 240 seconds. If the caller stops the request, the router
+    stops the job at the provider. If the generation fails, the response is a 200 with the status
+    failed. The router does not store the images. A client device cannot call it.
 
     Args:
         body (ImageGenerationRequest):
@@ -208,18 +196,14 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ImageGenerationRequest,
 ) -> ErrorResponse | ImageGeneration | None:
-    """Draw pictures from a prompt, and return them
+    """Generate images
 
-     Routed like search: a target or a priority list picks the model, failover and billing work as they
-    do everywhere else, and one request is one stat row counting its pictures. The pictures come back in
-    the response as bytes, never as a link, and nothing is stored, so the id cannot be fetched again.
-    The request is answered when the pictures are drawn, within 240 seconds; a caller that hangs up
-    cancels the job at the provider. A generation that got as far as a provider answers 200 whether it
-    drew or not: a failed one carries status failed, an error_code and the error, and costs nothing. A
-    request that could not be routed at all, or that asks for something no model could draw, is a 400.
-    A failed generation is asked of the next candidate only when the provider never accepted the job,
-    and never after a safety filter refused it, since asking the next vendor is shopping for a laxer
-    filter.
+     Generates images from a prompt and returns them in the response. The router selects the model from
+    options.target or options.providers. If a provider fails before it accepts the job, the router tries
+    the next model. After a safety filter blocks the prompt or the image, the router does not try
+    another model. A generation has a limit of 240 seconds. If the caller stops the request, the router
+    stops the job at the provider. If the generation fails, the response is a 200 with the status
+    failed. The router does not store the images. A client device cannot call it.
 
     Args:
         body (ImageGenerationRequest):

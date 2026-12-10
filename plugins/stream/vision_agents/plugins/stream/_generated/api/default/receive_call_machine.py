@@ -48,6 +48,11 @@ def _parse_response(
 
         return response_500
 
+    if response.status_code == 503:
+        response_503 = ErrorResponse.from_dict(response.json())
+
+        return response_503
+
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
     else:
@@ -70,11 +75,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Receive who picked up a placed call
+    """Receive the answering machine result of a placed call
 
-     Where the vendor that placed a call posts whether a person or an answering machine picked up.
-    Unauthenticated because the vendor is not a customer: the token made when the call was placed is the
-    only proof, and it names that one call.
+     Receives from the vendor that placed a call whether a person or an answering machine answered. The
+    vendor gets this URL only if the call request set detect_voicemail to true. The operation has no
+    authentication. The token in the path is the only proof. The router makes the token when it places
+    the call, and the token is valid only for that call. Only the vendor of the call calls it.
 
     Args:
         token (str):
@@ -103,11 +109,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Receive who picked up a placed call
+    """Receive the answering machine result of a placed call
 
-     Where the vendor that placed a call posts whether a person or an answering machine picked up.
-    Unauthenticated because the vendor is not a customer: the token made when the call was placed is the
-    only proof, and it names that one call.
+     Receives from the vendor that placed a call whether a person or an answering machine answered. The
+    vendor gets this URL only if the call request set detect_voicemail to true. The operation has no
+    authentication. The token in the path is the only proof. The router makes the token when it places
+    the call, and the token is valid only for that call. Only the vendor of the call calls it.
 
     Args:
         token (str):
@@ -131,11 +138,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Receive who picked up a placed call
+    """Receive the answering machine result of a placed call
 
-     Where the vendor that placed a call posts whether a person or an answering machine picked up.
-    Unauthenticated because the vendor is not a customer: the token made when the call was placed is the
-    only proof, and it names that one call.
+     Receives from the vendor that placed a call whether a person or an answering machine answered. The
+    vendor gets this URL only if the call request set detect_voicemail to true. The operation has no
+    authentication. The token in the path is the only proof. The router makes the token when it places
+    the call, and the token is valid only for that call. Only the vendor of the call calls it.
 
     Args:
         token (str):
@@ -162,11 +170,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Receive who picked up a placed call
+    """Receive the answering machine result of a placed call
 
-     Where the vendor that placed a call posts whether a person or an answering machine picked up.
-    Unauthenticated because the vendor is not a customer: the token made when the call was placed is the
-    only proof, and it names that one call.
+     Receives from the vendor that placed a call whether a person or an answering machine answered. The
+    vendor gets this URL only if the call request set detect_voicemail to true. The operation has no
+    authentication. The token in the path is the only proof. The router makes the token when it places
+    the call, and the token is valid only for that call. Only the vendor of the call calls it.
 
     Args:
         token (str):

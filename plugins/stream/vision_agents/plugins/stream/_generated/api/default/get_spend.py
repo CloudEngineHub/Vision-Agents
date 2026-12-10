@@ -156,45 +156,43 @@ def sync_detailed(
     team: str | Unset = UNSET,
     category: list[str] | Unset = UNSET,
 ) -> Response[ErrorResponse | list[SpendBucket]]:
-    """What the calling customer spent, grouped
+    """Get the spend
 
-     Spend across every modality at once, which is what a bill is. group_by decides what the series are:
-    "modality" for where the money went, who asked for it ("who:app", "who:origin", "who:user",
-    "who:team" or "who:category"), or a cost label for what it was spent on. "who:origin" groups by the
-    key the work was started with, or the origin of work no key started, such as hook:chat. A label key
-    holds no ':', so a label named app is still grouped by as group_by=app. "who:team" groups by the
-    team the user's token named, work with none under the empty value; "who:category" by the other usage
-    categories, and a request carrying several counts once in each, so those rows add up to more than
-    the total.
-    scope=organization counts every app of the caller's organization rather than the caller's app alone;
-    grouped by "who:user" the value is then <app_id>/<user_id>, since a user id is only unique within
-    its app.
-    Only the biggest values keep a series of their own, because a label such as customer_id has as many
-    values as the customer has customers. The rest are summed into a row marked other, whose value is
-    "other", and spend carrying no such label at all into the empty value, so the rows still add up to
-    the total.
-    Reads the request rows rather than the rollups, so today's spend is there without a rollup having
-    run.
+     Returns the spend of the calling app across all modalities, grouped by group_by. With "modality",
+    each modality has a series. With "who:app", "who:origin", "who:user", "who:team" or "who:category",
+    each app, origin, user, team or usage category has a series. With a cost label key, each value of
+    the label has a series. The origin is the API key that started the work, or the source of work that
+    no key started, for example hook:chat. Work with no team has the empty value under "who:team". Under
+    "who:category", a request with several usage categories counts once in each, so the rows add up to
+    more than the total.
+    With scope=organization, the spend includes all apps of the organization. Then each value under
+    "who:user" is <app_id>/<user_id>.
+    Only the largest values have their own series. The other values are summed into one row with other
+    set to true and the value "other". Spend with no value of the label is in the row with the empty
+    value. Because of this, the rows add up to the total.
+    The response includes the spend of today before a rollup runs. A client device cannot call it.
 
     Args:
         group_by (str | Unset):  Default: 'modality'.
         limit (int | Unset):  Default: 6.
-        scope (SpendScope | Unset): Whose spend is counted, or whose usage events are listed: the
-            calling app's, or every app's of its organization. organization is server-side only.
+        scope (SpendScope | Unset): The apps that the result covers. With app, the result covers
+            only the calling app. With organization, it covers all apps of the organization of the
+            calling app.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
-        tag (list[str] | Unset): Only count requests carrying every one of these cost labels, each
-            written "key:value". Repeat for several.
-        origin (str | Unset): Only count usage started with this public API key, or by this origin
-            of work no key started, such as hook:chat.
-        user_id (str | Unset): Only count usage for this end user of the app.
-        team (str | Unset): Only count usage for this team: its users' tokens name it in their
-            team claim.
-        category (list[str] | Unset): Only count usage carrying every one of these usage
-            categories, as the tokens name them. Repeat for several.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
+        origin (str | Unset): An origin: a public API key, or the source of work that no key
+            started, for example hook:chat. Only usage of this origin counts.
+        user_id (str | Unset): The ID of an end user of the app. Only usage of this user counts.
+        team (str | Unset): The team. The team claim of the user tokens sets it. Only usage of
+            this team counts.
+        category (list[str] | Unset): The usage categories that the tokens set. Only usage with
+            all these categories counts. Repeat the parameter for each category.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -240,45 +238,43 @@ def sync(
     team: str | Unset = UNSET,
     category: list[str] | Unset = UNSET,
 ) -> ErrorResponse | list[SpendBucket] | None:
-    """What the calling customer spent, grouped
+    """Get the spend
 
-     Spend across every modality at once, which is what a bill is. group_by decides what the series are:
-    "modality" for where the money went, who asked for it ("who:app", "who:origin", "who:user",
-    "who:team" or "who:category"), or a cost label for what it was spent on. "who:origin" groups by the
-    key the work was started with, or the origin of work no key started, such as hook:chat. A label key
-    holds no ':', so a label named app is still grouped by as group_by=app. "who:team" groups by the
-    team the user's token named, work with none under the empty value; "who:category" by the other usage
-    categories, and a request carrying several counts once in each, so those rows add up to more than
-    the total.
-    scope=organization counts every app of the caller's organization rather than the caller's app alone;
-    grouped by "who:user" the value is then <app_id>/<user_id>, since a user id is only unique within
-    its app.
-    Only the biggest values keep a series of their own, because a label such as customer_id has as many
-    values as the customer has customers. The rest are summed into a row marked other, whose value is
-    "other", and spend carrying no such label at all into the empty value, so the rows still add up to
-    the total.
-    Reads the request rows rather than the rollups, so today's spend is there without a rollup having
-    run.
+     Returns the spend of the calling app across all modalities, grouped by group_by. With "modality",
+    each modality has a series. With "who:app", "who:origin", "who:user", "who:team" or "who:category",
+    each app, origin, user, team or usage category has a series. With a cost label key, each value of
+    the label has a series. The origin is the API key that started the work, or the source of work that
+    no key started, for example hook:chat. Work with no team has the empty value under "who:team". Under
+    "who:category", a request with several usage categories counts once in each, so the rows add up to
+    more than the total.
+    With scope=organization, the spend includes all apps of the organization. Then each value under
+    "who:user" is <app_id>/<user_id>.
+    Only the largest values have their own series. The other values are summed into one row with other
+    set to true and the value "other". Spend with no value of the label is in the row with the empty
+    value. Because of this, the rows add up to the total.
+    The response includes the spend of today before a rollup runs. A client device cannot call it.
 
     Args:
         group_by (str | Unset):  Default: 'modality'.
         limit (int | Unset):  Default: 6.
-        scope (SpendScope | Unset): Whose spend is counted, or whose usage events are listed: the
-            calling app's, or every app's of its organization. organization is server-side only.
+        scope (SpendScope | Unset): The apps that the result covers. With app, the result covers
+            only the calling app. With organization, it covers all apps of the organization of the
+            calling app.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
-        tag (list[str] | Unset): Only count requests carrying every one of these cost labels, each
-            written "key:value". Repeat for several.
-        origin (str | Unset): Only count usage started with this public API key, or by this origin
-            of work no key started, such as hook:chat.
-        user_id (str | Unset): Only count usage for this end user of the app.
-        team (str | Unset): Only count usage for this team: its users' tokens name it in their
-            team claim.
-        category (list[str] | Unset): Only count usage carrying every one of these usage
-            categories, as the tokens name them. Repeat for several.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
+        origin (str | Unset): An origin: a public API key, or the source of work that no key
+            started, for example hook:chat. Only usage of this origin counts.
+        user_id (str | Unset): The ID of an end user of the app. Only usage of this user counts.
+        team (str | Unset): The team. The team claim of the user tokens sets it. Only usage of
+            this team counts.
+        category (list[str] | Unset): The usage categories that the tokens set. Only usage with
+            all these categories counts. Repeat the parameter for each category.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -319,45 +315,43 @@ async def asyncio_detailed(
     team: str | Unset = UNSET,
     category: list[str] | Unset = UNSET,
 ) -> Response[ErrorResponse | list[SpendBucket]]:
-    """What the calling customer spent, grouped
+    """Get the spend
 
-     Spend across every modality at once, which is what a bill is. group_by decides what the series are:
-    "modality" for where the money went, who asked for it ("who:app", "who:origin", "who:user",
-    "who:team" or "who:category"), or a cost label for what it was spent on. "who:origin" groups by the
-    key the work was started with, or the origin of work no key started, such as hook:chat. A label key
-    holds no ':', so a label named app is still grouped by as group_by=app. "who:team" groups by the
-    team the user's token named, work with none under the empty value; "who:category" by the other usage
-    categories, and a request carrying several counts once in each, so those rows add up to more than
-    the total.
-    scope=organization counts every app of the caller's organization rather than the caller's app alone;
-    grouped by "who:user" the value is then <app_id>/<user_id>, since a user id is only unique within
-    its app.
-    Only the biggest values keep a series of their own, because a label such as customer_id has as many
-    values as the customer has customers. The rest are summed into a row marked other, whose value is
-    "other", and spend carrying no such label at all into the empty value, so the rows still add up to
-    the total.
-    Reads the request rows rather than the rollups, so today's spend is there without a rollup having
-    run.
+     Returns the spend of the calling app across all modalities, grouped by group_by. With "modality",
+    each modality has a series. With "who:app", "who:origin", "who:user", "who:team" or "who:category",
+    each app, origin, user, team or usage category has a series. With a cost label key, each value of
+    the label has a series. The origin is the API key that started the work, or the source of work that
+    no key started, for example hook:chat. Work with no team has the empty value under "who:team". Under
+    "who:category", a request with several usage categories counts once in each, so the rows add up to
+    more than the total.
+    With scope=organization, the spend includes all apps of the organization. Then each value under
+    "who:user" is <app_id>/<user_id>.
+    Only the largest values have their own series. The other values are summed into one row with other
+    set to true and the value "other". Spend with no value of the label is in the row with the empty
+    value. Because of this, the rows add up to the total.
+    The response includes the spend of today before a rollup runs. A client device cannot call it.
 
     Args:
         group_by (str | Unset):  Default: 'modality'.
         limit (int | Unset):  Default: 6.
-        scope (SpendScope | Unset): Whose spend is counted, or whose usage events are listed: the
-            calling app's, or every app's of its organization. organization is server-side only.
+        scope (SpendScope | Unset): The apps that the result covers. With app, the result covers
+            only the calling app. With organization, it covers all apps of the organization of the
+            calling app.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
-        tag (list[str] | Unset): Only count requests carrying every one of these cost labels, each
-            written "key:value". Repeat for several.
-        origin (str | Unset): Only count usage started with this public API key, or by this origin
-            of work no key started, such as hook:chat.
-        user_id (str | Unset): Only count usage for this end user of the app.
-        team (str | Unset): Only count usage for this team: its users' tokens name it in their
-            team claim.
-        category (list[str] | Unset): Only count usage carrying every one of these usage
-            categories, as the tokens name them. Repeat for several.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
+        origin (str | Unset): An origin: a public API key, or the source of work that no key
+            started, for example hook:chat. Only usage of this origin counts.
+        user_id (str | Unset): The ID of an end user of the app. Only usage of this user counts.
+        team (str | Unset): The team. The team claim of the user tokens sets it. Only usage of
+            this team counts.
+        category (list[str] | Unset): The usage categories that the tokens set. Only usage with
+            all these categories counts. Repeat the parameter for each category.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -401,45 +395,43 @@ async def asyncio(
     team: str | Unset = UNSET,
     category: list[str] | Unset = UNSET,
 ) -> ErrorResponse | list[SpendBucket] | None:
-    """What the calling customer spent, grouped
+    """Get the spend
 
-     Spend across every modality at once, which is what a bill is. group_by decides what the series are:
-    "modality" for where the money went, who asked for it ("who:app", "who:origin", "who:user",
-    "who:team" or "who:category"), or a cost label for what it was spent on. "who:origin" groups by the
-    key the work was started with, or the origin of work no key started, such as hook:chat. A label key
-    holds no ':', so a label named app is still grouped by as group_by=app. "who:team" groups by the
-    team the user's token named, work with none under the empty value; "who:category" by the other usage
-    categories, and a request carrying several counts once in each, so those rows add up to more than
-    the total.
-    scope=organization counts every app of the caller's organization rather than the caller's app alone;
-    grouped by "who:user" the value is then <app_id>/<user_id>, since a user id is only unique within
-    its app.
-    Only the biggest values keep a series of their own, because a label such as customer_id has as many
-    values as the customer has customers. The rest are summed into a row marked other, whose value is
-    "other", and spend carrying no such label at all into the empty value, so the rows still add up to
-    the total.
-    Reads the request rows rather than the rollups, so today's spend is there without a rollup having
-    run.
+     Returns the spend of the calling app across all modalities, grouped by group_by. With "modality",
+    each modality has a series. With "who:app", "who:origin", "who:user", "who:team" or "who:category",
+    each app, origin, user, team or usage category has a series. With a cost label key, each value of
+    the label has a series. The origin is the API key that started the work, or the source of work that
+    no key started, for example hook:chat. Work with no team has the empty value under "who:team". Under
+    "who:category", a request with several usage categories counts once in each, so the rows add up to
+    more than the total.
+    With scope=organization, the spend includes all apps of the organization. Then each value under
+    "who:user" is <app_id>/<user_id>.
+    Only the largest values have their own series. The other values are summed into one row with other
+    set to true and the value "other". Spend with no value of the label is in the row with the empty
+    value. Because of this, the rows add up to the total.
+    The response includes the spend of today before a rollup runs. A client device cannot call it.
 
     Args:
         group_by (str | Unset):  Default: 'modality'.
         limit (int | Unset):  Default: 6.
-        scope (SpendScope | Unset): Whose spend is counted, or whose usage events are listed: the
-            calling app's, or every app's of its organization. organization is server-side only.
+        scope (SpendScope | Unset): The apps that the result covers. With app, the result covers
+            only the calling app. With organization, it covers all apps of the organization of the
+            calling app.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
-        tag (list[str] | Unset): Only count requests carrying every one of these cost labels, each
-            written "key:value". Repeat for several.
-        origin (str | Unset): Only count usage started with this public API key, or by this origin
-            of work no key started, such as hook:chat.
-        user_id (str | Unset): Only count usage for this end user of the app.
-        team (str | Unset): Only count usage for this team: its users' tokens name it in their
-            team claim.
-        category (list[str] | Unset): Only count usage carrying every one of these usage
-            categories, as the tokens name them. Repeat for several.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
+        origin (str | Unset): An origin: a public API key, or the source of work that no key
+            started, for example hook:chat. Only usage of this origin counts.
+        user_id (str | Unset): The ID of an end user of the app. Only usage of this user counts.
+        team (str | Unset): The team. The team claim of the user tokens sets it. Only usage of
+            this team counts.
+        category (list[str] | Unset): The usage categories that the tokens set. Only usage with
+            all these categories counts. Repeat the parameter for each category.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

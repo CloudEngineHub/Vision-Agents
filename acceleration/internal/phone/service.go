@@ -23,6 +23,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/outcome"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/sipbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -379,13 +380,14 @@ func (s *Service) SearchAll(ctx context.Context, search Search) (Offers, error) 
 	for index, name := range usable {
 		provider, err := s.registry.Open(name)
 		if err != nil {
-			answers[index] = answer{skip: &Skip{Vendor: name, Reason: err.Error()}}
+			s.logger.Error("could not open a phone vendor for a search", "vendor", name, "error", err)
+			answers[index] = answer{skip: &Skip{Vendor: name, Reason: "the router cannot use the vendor now"}}
 			continue
 		}
 		if missing := search.Unsupported(provider); len(missing) > 0 {
 			answers[index] = answer{skip: &Skip{
 				Vendor: name,
-				Reason: "cannot search by " + join(missing),
+				Reason: "the vendor cannot search by " + join(missing),
 			}}
 			continue
 		}
@@ -1001,7 +1003,7 @@ func (s *Service) Attach(ctx context.Context, attachment Attachment) (Attached, 
 		return Attached{}, stack.Wrap(err)
 	}
 	if held.Vendor == SIPTrunkVendor {
-		return Attached{}, stack.Wrap(Invalid(errors.New("phone: inbound calls to a number on the customer's own sip trunk are not supported")))
+		return Attached{}, stack.Wrap(Invalid(errors.New("a phone number on your own SIP trunk cannot be attached")))
 	}
 	stream, pin, err := s.streamFor(ctx, attachment.CustomerID)
 	if errors.Is(err, ErrNoStream) {
@@ -1279,7 +1281,7 @@ type CallRequest struct {
 
 // errCustomKept is a call into a session whose call is already there with other custom data:
 // the call keeps the custom it was created with, so the agent in it would not read this one.
-var errCustomKept = Invalid(errors.New("phone: the session's call already carries other custom data; leave custom out or use a new session"))
+var errCustomKept = Invalid(errors.New("the call of the session already has other custom data: remove custom or use a new session"))
 
 // Placed is a call that is on its way, and where to meet it.
 type Placed struct {
@@ -1384,10 +1386,10 @@ func (s *Service) call(ctx context.Context, request CallRequest, sent *bool) (Pl
 		return Placed{}, stack.Wrap(errors.New("phone: placing a call needs a database to know who holds the number"))
 	}
 	if request.To == "" {
-		return Placed{}, stack.Wrap(Invalid(errors.New("phone: a call needs someone to call")))
+		return Placed{}, stack.Wrap(Invalid(errors.New("to must not be empty")))
 	}
 	if request.From == "" {
-		return Placed{}, stack.Wrap(Invalid(errors.New("phone: a call needs one of your numbers to call from")))
+		return Placed{}, stack.Wrap(Invalid(errors.New("from must not be empty")))
 	}
 
 	held, err := s.store.PhoneNumbers.GetByE164(ctx, request.Owner.CustomerID, request.From)
@@ -1410,7 +1412,7 @@ func (s *Service) call(ctx context.Context, request CallRequest, sent *bool) (Pl
 	// A term the vendor cannot express is refused rather than dropped: a call placed
 	// without the ring timeout that was asked for is not the call that was asked for.
 	if missing := outbound.Unsupported(provider); len(missing) > 0 {
-		return Placed{}, stack.Wrap(Invalid(fmt.Errorf("phone: %s cannot place a call with %s",
+		return Placed{}, stack.Wrap(Invalid(fmt.Errorf("the vendor %q cannot place a call with %s",
 			held.Vendor, joinFeatures(missing))))
 	}
 
@@ -1430,7 +1432,7 @@ func (s *Service) call(ctx context.Context, request CallRequest, sent *bool) (Pl
 	} else if held, ok := conversation.SessionID(sessionID); ok {
 		sessionID = held
 	} else {
-		return Placed{}, stack.Wrap(Invalid(fmt.Errorf("phone: the session id %q is not one a session can have", sessionID)))
+		return Placed{}, stack.Wrap(Invalid(fmt.Errorf("the session ID %q has an incorrect format", quote.Value(sessionID))))
 	}
 	callID, callType := sessionID, defaultCallType
 
@@ -2417,11 +2419,19 @@ func (s *Service) provider(vendor string) (Provider, error) {
 	return s.sipTrunks, nil
 }
 
-// joinFeatures renders call features for an error message.
+// featureFields are the fields of a call request that set each call feature.
+var featureFields = map[CallFeature]string{
+	FeatureRingTimeout:   "ring_timeout_seconds",
+	FeatureInitialDigits: "initial_digits",
+	FeatureCustomHeaders: "headers",
+}
+
+// joinFeatures writes call features for an error message. It uses the names of the fields
+// that set them.
 func joinFeatures(features []CallFeature) string {
 	rendered := make([]string, 0, len(features))
 	for _, feature := range features {
-		rendered = append(rendered, string(feature))
+		rendered = append(rendered, featureFields[feature])
 	}
 	return strings.Join(rendered, " or ")
 }
@@ -2483,13 +2493,13 @@ func (s *Service) Transfer(ctx context.Context, request TransferRequest) (Dialed
 		return Dialed{}, stack.Wrap(errors.New("phone: transferring a call needs a database to know who holds the number"))
 	}
 	if request.CallID == "" {
-		return Dialed{}, stack.Wrap(Invalid(errors.New("phone: a transfer needs the call to transfer into")))
+		return Dialed{}, stack.Wrap(Invalid(errors.New("session_id must not be empty")))
 	}
 	if request.To == "" {
-		return Dialed{}, stack.Wrap(Invalid(errors.New("phone: a transfer needs someone to transfer to")))
+		return Dialed{}, stack.Wrap(Invalid(errors.New("to must not be empty")))
 	}
 	if request.From == "" {
-		return Dialed{}, stack.Wrap(Invalid(errors.New("phone: a transfer needs one of your numbers to dial from")))
+		return Dialed{}, stack.Wrap(Invalid(errors.New("from must not be empty")))
 	}
 
 	held, err := s.store.PhoneNumbers.GetByE164(ctx, request.Owner.CustomerID, request.From)
@@ -2629,7 +2639,7 @@ func (s *Service) Transfer(ctx context.Context, request TransferRequest) (Dialed
 // customerID did not place is ErrCallNotFound, as one nobody placed is.
 func (s *Service) SendDigits(ctx context.Context, customerID, vendor, vendorCallID, digits string) error {
 	if vendorCallID == "" {
-		return stack.Wrap(Invalid(errors.New("phone: pressing digits needs the call to press them on")))
+		return stack.Wrap(Invalid(errors.New("vendor_call_id must not be empty")))
 	}
 	if err := ValidateDigits(digits); err != nil {
 		return err

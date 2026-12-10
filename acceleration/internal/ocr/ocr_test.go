@@ -38,13 +38,13 @@ func (s *OCRSuite) TestAPageSaysWhatKindOfPictureItIsFromThePictureItself() {
 func (s *OCRSuite) TestBytesThatAreNotAPictureAreRefused() {
 	page := Request{Image: []byte("%PDF-1.7 this is a document, not a page drawn from one")}
 
-	s.ErrorContains(page.Validate(), "not a JPEG or PNG")
+	s.EqualError(page.Validate(), "image must be a JPEG or a PNG")
 }
 
 func (s *OCRSuite) TestAPageOverTheSizeCapIsRefusedBeforeItIsDecoded() {
 	page := Request{Image: append(bytes.Clone(s.page), make([]byte, MaxBytes)...)}
 
-	s.ErrorContains(page.Validate(), fmt.Sprint(MaxBytes))
+	s.EqualError(page.Validate(), fmt.Sprintf("image must be %d MiB or smaller", MaxBytes>>20))
 }
 
 func (s *OCRSuite) TestAPageIsBilledAsOnePageAndTheTokensItTook() {

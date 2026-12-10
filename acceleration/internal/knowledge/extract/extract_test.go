@@ -1486,7 +1486,7 @@ func (s *ExtractSuite) TestASheetWhoseRowsCannotBeReadIsRefusedAsCorrupt() {
 		// says is what the error says, when the rows are what cannot be read.
 		says string
 	}{
-		"a row past the last row a sheet has": {data: s.sheet(row("1", "A1") + row("1048577", "A1048577")), reason: Corrupt, says: `sheet "Sheet1" cannot be read`},
+		"a row past the last row a sheet has": {data: s.sheet(row("1", "A1") + row("1048577", "A1048577")), reason: Corrupt, says: `the router cannot read the sheet "Sheet1"`},
 		"a sheet whose part is missing":       {data: s.withoutPart(s.workbook(1, 1), "xl/worksheets/sheet1.xml"), reason: Corrupt},
 		"a cell named by no column":           {data: s.sheet(row("1", "A1") + row("2", "ZZZZ2")), reason: Corrupt},
 	} {
@@ -2108,7 +2108,7 @@ func (s *ExtractSuite) TestAWorkbookMayHoldAsManyElementsAsTheLimitAndNoMore() {
 	s.Require().NoError(count.workbook(data))
 	s.Equal(s.elementsIn(data), count.counts.elements)
 
-	s.checksLimit(tally{elements: maxWorkbookElements}, tally{elements: maxWorkbookElements + 1}, "XML elements allowed.")
+	s.checksLimit(tally{elements: maxWorkbookElements}, tally{elements: maxWorkbookElements + 1}, fmt.Sprintf("the workbook has more than the %d XML elements allowed", maxWorkbookElements))
 }
 
 // checksLimit checks that counts at a limit are within it, and counts past it are refused with the
@@ -2332,7 +2332,7 @@ func (s *ExtractSuite) requireRefusedWithinABudget(format Format, data []byte) {
 	var failed *Error
 	s.Require().ErrorAs(err, &failed)
 	s.Equal(format, failed.Format)
-	s.Contains(err.Error(), "the document's tables are longer than")
+	s.Contains(err.Error(), "the tables of the document have more than")
 	// Writing the table up to the budget and refusing it there allocates about six times the
 	// budget. Refused before any of it is written, the read allocates only for the rows the file
 	// holds, a small part of the budget.

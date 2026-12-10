@@ -7,10 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * The furthest an organization got: none, dashboard_reads, agent_setup, workers,
- * conversations, voice_video, phone_sms, then steady_use, which is conversations or model
- * calls answered on three UTC days or more. A step counts only answered requests: an area
- * whose every request was refused was tried, not reached.
+ * The furthest step of an organization from since on. The steps in order: none,
+ * dashboard_reads, agent_setup, workers, conversations, voice_video, phone_sms, steady_use.
+ * With steady_use, the router answered conversations or model calls of the organization on 3
+ * UTC days or more. A step counts only answered requests.
  */
 enum ActivityStep: string
 {

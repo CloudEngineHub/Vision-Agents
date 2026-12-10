@@ -90,12 +90,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Campaign | ErrorResponse]:
-    """One campaign, with its contacts counted by stage
+    """Get a campaign
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the campaign, with the number of its contacts at each stage. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -121,12 +121,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Campaign | ErrorResponse | None:
-    """One campaign, with its contacts counted by stage
+    """Get a campaign
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the campaign, with the number of its contacts at each stage. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,12 +147,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Campaign | ErrorResponse]:
-    """One campaign, with its contacts counted by stage
+    """Get a campaign
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the campaign, with the number of its contacts at each stage. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -176,12 +176,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Campaign | ErrorResponse | None:
-    """One campaign, with its contacts counted by stage
+    """Get a campaign
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the campaign, with the number of its contacts at each stage. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

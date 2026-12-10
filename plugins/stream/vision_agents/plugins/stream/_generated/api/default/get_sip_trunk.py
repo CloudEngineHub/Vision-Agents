@@ -95,7 +95,9 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | SipTrunk]:
-    """One of the customer's own SIP trunks
+    """Get a SIP trunk
+
+     Returns one of your own SIP trunks, without its password. A client device cannot call it.
 
     Args:
         id (str):
@@ -124,7 +126,9 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | SipTrunk | None:
-    """One of the customer's own SIP trunks
+    """Get a SIP trunk
+
+     Returns one of your own SIP trunks, without its password. A client device cannot call it.
 
     Args:
         id (str):
@@ -148,7 +152,9 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | SipTrunk]:
-    """One of the customer's own SIP trunks
+    """Get a SIP trunk
+
+     Returns one of your own SIP trunks, without its password. A client device cannot call it.
 
     Args:
         id (str):
@@ -175,7 +181,9 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | SipTrunk | None:
-    """One of the customer's own SIP trunks
+    """Get a SIP trunk
+
+     Returns one of your own SIP trunks, without its password. A client device cannot call it.
 
     Args:
         id (str):

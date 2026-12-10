@@ -9,33 +9,31 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One change somebody made to the app's configuration: what changed, who changed it, which
- * client they used, and the before and after of every field that moved. Only configuration is
- * recorded -- agents, skills, knowledge, routers, plugins and policies -- never what an agent
- * did while it ran.
+ * A change to the configuration of the app: what changed, who changed it, from which client,
+ * and the values before and after the change.
  */
 final readonly class AuditEntry
 {
     public function __construct(
         public AuditAction|string $action,
-        // Every field that moved. A write that moved nothing is not recorded at all, so this is empty only on a synce...
+        // The fields that changed. A synced entry can have no changes.
         /** @var list<AuditChange> */
         public array $changes,
         public \DateTimeImmutable $createdAt,
         public string $id,
-        // The resource, which may since have been deleted.
+        // The ID of the resource. The resource can be deleted after the change.
         public string $resourceId,
         public AuditResourceType|string $resourceType,
         public AuditSource|string $source,
-        // Who made it, as their client named them. Absent for a change nobody signed, such as a process syncing on st...
+        // The ID of the person who made the change, from the X-Stream-Actor-Id header of a server-side request. For a...
         public ?string $actorId = null,
-        // Their name, as their client named them. Never an email address: the only one the router keeps is the one a...
+        // The name of the person who made the change, from the X-Stream-Actor-Name header of a server-side request. F...
         public ?string $actorName = null,
-        // The agent the change was to or under. Absent for a resource that belongs to no agent, such as a router.
+        // The ID of the agent config that the change applies to, or that the resource belongs to. It is absent for a...
         public ?string $agentId = null,
-        // The X-Request-Id of the request that made it.
+        // The X-Request-Id of the request that made the change.
         public ?string $requestId = null,
-        // What it was called when it changed, for a resource that has a name.
+        // The name of the resource at the time of the change, for a resource that has a name.
         public ?string $resourceName = null,
     ) {
     }

@@ -100,18 +100,17 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: LimitChange,
 ) -> Response[ErrorResponse | Limit]:
-    """Change a spend limit's amount or note
+    """Update a spend limit
 
-     Only the amount and the note change. A higher amount is held to the parents' as a new limit is (400
-    limit_above_parent). The router that wrote it holds to it at once, every other within 5 s.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Changes the amount or the note of a spend limit. The new amount must not be higher than the limits
+    of the parents, as for a new limit (400 limit_above_parent). The change applies at once on this
+    router and within 10 seconds by default on the other routers. A server-side credential of any app of
+    the organization can read and change all limits of the organization. A client device cannot call it.
 
     Args:
         limit_id (int):
-        body (LimitChange): What changes about a spend limit: its amount and its note. A field
-            left out keeps what is stored.
+        body (LimitChange): The changes to a spend limit: the amount and the note. If you do not
+            set a field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -139,18 +138,17 @@ def sync(
     client: AuthenticatedClient | Client,
     body: LimitChange,
 ) -> ErrorResponse | Limit | None:
-    """Change a spend limit's amount or note
+    """Update a spend limit
 
-     Only the amount and the note change. A higher amount is held to the parents' as a new limit is (400
-    limit_above_parent). The router that wrote it holds to it at once, every other within 5 s.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Changes the amount or the note of a spend limit. The new amount must not be higher than the limits
+    of the parents, as for a new limit (400 limit_above_parent). The change applies at once on this
+    router and within 10 seconds by default on the other routers. A server-side credential of any app of
+    the organization can read and change all limits of the organization. A client device cannot call it.
 
     Args:
         limit_id (int):
-        body (LimitChange): What changes about a spend limit: its amount and its note. A field
-            left out keeps what is stored.
+        body (LimitChange): The changes to a spend limit: the amount and the note. If you do not
+            set a field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -173,18 +171,17 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: LimitChange,
 ) -> Response[ErrorResponse | Limit]:
-    """Change a spend limit's amount or note
+    """Update a spend limit
 
-     Only the amount and the note change. A higher amount is held to the parents' as a new limit is (400
-    limit_above_parent). The router that wrote it holds to it at once, every other within 5 s.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Changes the amount or the note of a spend limit. The new amount must not be higher than the limits
+    of the parents, as for a new limit (400 limit_above_parent). The change applies at once on this
+    router and within 10 seconds by default on the other routers. A server-side credential of any app of
+    the organization can read and change all limits of the organization. A client device cannot call it.
 
     Args:
         limit_id (int):
-        body (LimitChange): What changes about a spend limit: its amount and its note. A field
-            left out keeps what is stored.
+        body (LimitChange): The changes to a spend limit: the amount and the note. If you do not
+            set a field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -210,18 +207,17 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: LimitChange,
 ) -> ErrorResponse | Limit | None:
-    """Change a spend limit's amount or note
+    """Update a spend limit
 
-     Only the amount and the note change. A higher amount is held to the parents' as a new limit is (400
-    limit_above_parent). The router that wrote it holds to it at once, every other within 5 s.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Changes the amount or the note of a spend limit. The new amount must not be higher than the limits
+    of the parents, as for a new limit (400 limit_above_parent). The change applies at once on this
+    router and within 10 seconds by default on the other routers. A server-side credential of any app of
+    the organization can read and change all limits of the organization. A client device cannot call it.
 
     Args:
         limit_id (int):
-        body (LimitChange): What changes about a spend limit: its amount and its note. A field
-            left out keeps what is stored.
+        body (LimitChange): The changes to a spend limit: the amount and the note. If you do not
+            set a field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

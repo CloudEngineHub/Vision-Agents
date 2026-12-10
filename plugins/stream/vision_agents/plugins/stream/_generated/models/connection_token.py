@@ -14,17 +14,17 @@ T = TypeVar("T", bound="ConnectionToken")
 
 @_attrs_define
 class ConnectionToken:
-    """A connection's access credential, for the app's backend to call the provider with directly. It holds no refresh
-    token.
+    """The access credential of a connection, for direct calls from your backend to the provider. It does not contain a
+    refresh token.
 
         Attributes:
             connection_id (str):
-            header (str): The HTTP field to send it in: Authorization for an OAuth access token, the connection's own header
-                for an API key.
-            value (str): The whole field value: Bearer and the access token for an OAuth access token (RFC 6750 section
-                2.1), the key for an API key.
-            expires_at (datetime.datetime | Unset): When it stops working. Absent when the provider gave no expiry. Export
-                again for a fresh one.
+            header (str): The HTTP header for the credential. For an OAuth access token, it is Authorization. For an API
+                key, it is the header of the connection.
+            value (str): The value of the header. For an OAuth access token, it is Bearer and the token (RFC 6750, section
+                2.1). For an API key, it is the key.
+            expires_at (datetime.datetime | Unset): The expiry time of the credential. It is absent if the provider gave no
+                expiry time. After this time, export the token again.
     """
 
     connection_id: str

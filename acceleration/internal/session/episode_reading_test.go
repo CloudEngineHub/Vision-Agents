@@ -629,7 +629,7 @@ func (s *EpisodeReadingSuite) TestACallOnAnotherChannelTypesConversationMakesNoC
 	})
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "invalid conversation channel")
+	s.Contains(err.Error(), "the conversation channel is not valid")
 	rows := s.contactRows("+15550100100")
 	s.Never(func() bool { return rows() > 0 }, 200*time.Millisecond, 20*time.Millisecond)
 }

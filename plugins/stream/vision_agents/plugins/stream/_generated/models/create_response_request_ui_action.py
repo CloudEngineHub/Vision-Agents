@@ -11,10 +11,10 @@ T = TypeVar("T", bound="CreateResponseRequestUiAction")
 
 @_attrs_define
 class CreateResponseRequestUiAction:
-    """What the person did in the generated UI of an earlier reply, such as tapping a place or submitting a form, which the
-    text says in their words: an object naming the reply (message_id), the UI's format and the action (name), with what
-    it carries (payload), of at most 8 KB as JSON. Their message carries it as custom.ai_ui_action, and the model is
-    told it after the text.
+    """The action of the person in the generated UI of an earlier reply, for example a tap or a form submit. It is an
+    object with the reply (message_id), the format of the UI (format), the action (name) and its data (payload). It must
+    be 8 KB or smaller as JSON. The message of the person has it in custom.ai_ui_action. The model gets it after the
+    text.
 
     """
 

@@ -11,7 +11,7 @@ T = TypeVar("T", bound="SessionToolParameters")
 
 @_attrs_define
 class SessionToolParameters:
-    """A JSON Schema object describing the arguments."""
+    """The arguments, as a JSON Schema object."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

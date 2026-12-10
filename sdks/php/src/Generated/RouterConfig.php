@@ -20,7 +20,7 @@ final readonly class RouterConfig
         public ?StsOptions $sts = null,
         public ?SttOptions $stt = null,
         public ?TtsOptions $tts = null,
-        // The fingerprint of the file the CLI last synced onto this config. Absent if it was never synced, or was wri...
+        // The hash of the file that the last sync wrote to this config. It is absent if no sync wrote the config, or...
         public ?string $syncHash = null,
     ) {
     }

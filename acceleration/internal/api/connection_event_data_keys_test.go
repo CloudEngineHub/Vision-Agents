@@ -169,7 +169,7 @@ func (s *ConnectionEventDataKeysSuite) TestAKeyFaultAtTheCallbackIsA503InFixedWo
 	} {
 		reply := s.verify(router, sealed, secret)
 		s.Equal(http.StatusServiceUnavailable, reply.Status, name)
-		s.Equal(map[string]string{"error": "the subscription's secret cannot be read right now, so send the delivery again later"},
+		s.Equal(map[string]string{"error": "the router cannot read the secret of the subscription now: send the delivery again later"},
 			reply.Body, name)
 	}
 	s.kms.Fail(nil)
@@ -283,7 +283,7 @@ func (s *ConnectionEventDataKeysSuite) TestAFailedReadOfTheDataKeyAtTheCallbackI
 	reply := s.verify(s.service(s.keysTimingOut(), s.sealer), sealed, secret)
 
 	s.Equal(http.StatusServiceUnavailable, reply.Status)
-	s.Equal(map[string]string{"error": "the subscription's secret cannot be read right now, so send the delivery again later"},
+	s.Equal(map[string]string{"error": "the router cannot read the secret of the subscription now: send the delivery again later"},
 		reply.Body)
 	s.Equal(sealOf(sealed), sealOf(s.subscription(sealed.Token)))
 }
@@ -347,7 +347,7 @@ func (s *ConnectionEventDataKeysSuite) TestWithoutDataKeysASubscriptionIsSealedA
 	s.Require().NoError(err)
 	refused := s.verify(router, sub, other)
 	s.Equal(http.StatusUnauthorized, refused.Status)
-	s.Equal(map[string]string{"error": "the delivery is not signed with the subscription's secret"}, refused.Body)
+	s.Equal(map[string]string{"error": "the delivery has no valid signature for the secret of the subscription"}, refused.Body)
 	s.Equal(sealOf(sub), sealOf(s.subscription(sub.Token)))
 	s.Equal(opens+2, appkeystest.KEKOpens(s.T(), subscriptionKind), "each open under the router's key counts")
 }

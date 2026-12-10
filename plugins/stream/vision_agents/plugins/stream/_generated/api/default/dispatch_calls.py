@@ -86,26 +86,27 @@ def sync_detailed(
     active: int | Unset = UNSET,
     handles: str | Unset = UNSET,
 ) -> Response[Any | ErrorResponse]:
-    """Wait for inbound calls to answer, as a worker
+    """Connect a dispatch worker
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. The worker connects here and waits,
-    rather than being called, because the agent runs in the customer's own process and this service
-    cannot reach into it.
-    The socket opens with a `ready` frame naming the worker, and a `call` or `message` frame arrives for
-    each piece of work handed to it, each carrying the `work_id` that names it. The worker answers
-    `done` with that `work_id`, and an `error` when it could not be done, which is what frees its room
-    for the next piece. It also sends `load` so an operator can see what each worker is under, and
-    `ping` to time the round trip itself.
-    Work goes to whichever of a customer's workers is holding the least of what it said it can hold, so
-    a worker that never reports `done` is one the router cannot tell is busy.
-    A `message` written to a running session whose agent sets `dispatch.text` carries that `session_id`,
-    and a `request_id` when it was sent as a durable command. The model has not answered it: the worker
-    does, by creating a response on that session with a server-side credential and the same `request_id`
-    and text.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
-    This is the clearest case of why: a worker is offered other people's callers, so anything that can
-    open this socket can answer for the whole app. The auth type's query parameter never names a
-    backend, so it cannot make a browser's socket one.
+     Opens a WebSocket for a worker that answers the calls and messages of the app. OpenAPI cannot
+    describe the socket after the upgrade. The worker connects to the router, because the agent runs in
+    the process of the customer.
+    The first frame from the router is `ready`, with the `worker_id`. For each piece of work, the router
+    sends a `call` or a `message` frame with a `work_id`. When the work ends, the worker sends `done`
+    with that `work_id`. If the work failed, `done` also has `error`. If the worker sets active, even to
+    0, it must send `done` for each piece of work. The router then limits the work of the worker to its
+    capacity. It frees capacity for the next piece of work after each `done`.
+    The router gives each piece of work to the worker that uses the smallest part of its capacity. The
+    worker can send `load` with `active_agents`, `cpu_percent`, `memory_percent` and `latency_ms`. If
+    the last load report of a worker is from the last 45 seconds and shows a CPU or memory use of 90
+    percent or higher, the worker gets work only if no other worker can take it. The worker can send
+    `ping` with `at`, and the router answers `pong` with the same `at`.
+    When a client device writes to a running session whose agent sets `dispatch.text`, the `message`
+    frame has the `session_id`, and the `request_id` if the message is a durable command. The model does
+    not answer this message. The worker answers it: it creates a response on that session with a server-
+    side credential, the same `request_id` and the same text.
+    Only a server-side caller can open the socket, because a worker gets the callers of the whole app. A
+    client device cannot call it.
 
     Args:
         capacity (int | Unset):  Default: 4.
@@ -140,26 +141,27 @@ def sync(
     active: int | Unset = UNSET,
     handles: str | Unset = UNSET,
 ) -> Any | ErrorResponse | None:
-    """Wait for inbound calls to answer, as a worker
+    """Connect a dispatch worker
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. The worker connects here and waits,
-    rather than being called, because the agent runs in the customer's own process and this service
-    cannot reach into it.
-    The socket opens with a `ready` frame naming the worker, and a `call` or `message` frame arrives for
-    each piece of work handed to it, each carrying the `work_id` that names it. The worker answers
-    `done` with that `work_id`, and an `error` when it could not be done, which is what frees its room
-    for the next piece. It also sends `load` so an operator can see what each worker is under, and
-    `ping` to time the round trip itself.
-    Work goes to whichever of a customer's workers is holding the least of what it said it can hold, so
-    a worker that never reports `done` is one the router cannot tell is busy.
-    A `message` written to a running session whose agent sets `dispatch.text` carries that `session_id`,
-    and a `request_id` when it was sent as a durable command. The model has not answered it: the worker
-    does, by creating a response on that session with a server-side credential and the same `request_id`
-    and text.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
-    This is the clearest case of why: a worker is offered other people's callers, so anything that can
-    open this socket can answer for the whole app. The auth type's query parameter never names a
-    backend, so it cannot make a browser's socket one.
+     Opens a WebSocket for a worker that answers the calls and messages of the app. OpenAPI cannot
+    describe the socket after the upgrade. The worker connects to the router, because the agent runs in
+    the process of the customer.
+    The first frame from the router is `ready`, with the `worker_id`. For each piece of work, the router
+    sends a `call` or a `message` frame with a `work_id`. When the work ends, the worker sends `done`
+    with that `work_id`. If the work failed, `done` also has `error`. If the worker sets active, even to
+    0, it must send `done` for each piece of work. The router then limits the work of the worker to its
+    capacity. It frees capacity for the next piece of work after each `done`.
+    The router gives each piece of work to the worker that uses the smallest part of its capacity. The
+    worker can send `load` with `active_agents`, `cpu_percent`, `memory_percent` and `latency_ms`. If
+    the last load report of a worker is from the last 45 seconds and shows a CPU or memory use of 90
+    percent or higher, the worker gets work only if no other worker can take it. The worker can send
+    `ping` with `at`, and the router answers `pong` with the same `at`.
+    When a client device writes to a running session whose agent sets `dispatch.text`, the `message`
+    frame has the `session_id`, and the `request_id` if the message is a durable command. The model does
+    not answer this message. The worker answers it: it creates a response on that session with a server-
+    side credential, the same `request_id` and the same text.
+    Only a server-side caller can open the socket, because a worker gets the callers of the whole app. A
+    client device cannot call it.
 
     Args:
         capacity (int | Unset):  Default: 4.
@@ -189,26 +191,27 @@ async def asyncio_detailed(
     active: int | Unset = UNSET,
     handles: str | Unset = UNSET,
 ) -> Response[Any | ErrorResponse]:
-    """Wait for inbound calls to answer, as a worker
+    """Connect a dispatch worker
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. The worker connects here and waits,
-    rather than being called, because the agent runs in the customer's own process and this service
-    cannot reach into it.
-    The socket opens with a `ready` frame naming the worker, and a `call` or `message` frame arrives for
-    each piece of work handed to it, each carrying the `work_id` that names it. The worker answers
-    `done` with that `work_id`, and an `error` when it could not be done, which is what frees its room
-    for the next piece. It also sends `load` so an operator can see what each worker is under, and
-    `ping` to time the round trip itself.
-    Work goes to whichever of a customer's workers is holding the least of what it said it can hold, so
-    a worker that never reports `done` is one the router cannot tell is busy.
-    A `message` written to a running session whose agent sets `dispatch.text` carries that `session_id`,
-    and a `request_id` when it was sent as a durable command. The model has not answered it: the worker
-    does, by creating a response on that session with a server-side credential and the same `request_id`
-    and text.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
-    This is the clearest case of why: a worker is offered other people's callers, so anything that can
-    open this socket can answer for the whole app. The auth type's query parameter never names a
-    backend, so it cannot make a browser's socket one.
+     Opens a WebSocket for a worker that answers the calls and messages of the app. OpenAPI cannot
+    describe the socket after the upgrade. The worker connects to the router, because the agent runs in
+    the process of the customer.
+    The first frame from the router is `ready`, with the `worker_id`. For each piece of work, the router
+    sends a `call` or a `message` frame with a `work_id`. When the work ends, the worker sends `done`
+    with that `work_id`. If the work failed, `done` also has `error`. If the worker sets active, even to
+    0, it must send `done` for each piece of work. The router then limits the work of the worker to its
+    capacity. It frees capacity for the next piece of work after each `done`.
+    The router gives each piece of work to the worker that uses the smallest part of its capacity. The
+    worker can send `load` with `active_agents`, `cpu_percent`, `memory_percent` and `latency_ms`. If
+    the last load report of a worker is from the last 45 seconds and shows a CPU or memory use of 90
+    percent or higher, the worker gets work only if no other worker can take it. The worker can send
+    `ping` with `at`, and the router answers `pong` with the same `at`.
+    When a client device writes to a running session whose agent sets `dispatch.text`, the `message`
+    frame has the `session_id`, and the `request_id` if the message is a durable command. The model does
+    not answer this message. The worker answers it: it creates a response on that session with a server-
+    side credential, the same `request_id` and the same text.
+    Only a server-side caller can open the socket, because a worker gets the callers of the whole app. A
+    client device cannot call it.
 
     Args:
         capacity (int | Unset):  Default: 4.
@@ -241,26 +244,27 @@ async def asyncio(
     active: int | Unset = UNSET,
     handles: str | Unset = UNSET,
 ) -> Any | ErrorResponse | None:
-    """Wait for inbound calls to answer, as a worker
+    """Connect a dispatch worker
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. The worker connects here and waits,
-    rather than being called, because the agent runs in the customer's own process and this service
-    cannot reach into it.
-    The socket opens with a `ready` frame naming the worker, and a `call` or `message` frame arrives for
-    each piece of work handed to it, each carrying the `work_id` that names it. The worker answers
-    `done` with that `work_id`, and an `error` when it could not be done, which is what frees its room
-    for the next piece. It also sends `load` so an operator can see what each worker is under, and
-    `ping` to time the round trip itself.
-    Work goes to whichever of a customer's workers is holding the least of what it said it can hold, so
-    a worker that never reports `done` is one the router cannot tell is busy.
-    A `message` written to a running session whose agent sets `dispatch.text` carries that `session_id`,
-    and a `request_id` when it was sent as a durable command. The model has not answered it: the worker
-    does, by creating a response on that session with a server-side credential and the same `request_id`
-    and text.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
-    This is the clearest case of why: a worker is offered other people's callers, so anything that can
-    open this socket can answer for the whole app. The auth type's query parameter never names a
-    backend, so it cannot make a browser's socket one.
+     Opens a WebSocket for a worker that answers the calls and messages of the app. OpenAPI cannot
+    describe the socket after the upgrade. The worker connects to the router, because the agent runs in
+    the process of the customer.
+    The first frame from the router is `ready`, with the `worker_id`. For each piece of work, the router
+    sends a `call` or a `message` frame with a `work_id`. When the work ends, the worker sends `done`
+    with that `work_id`. If the work failed, `done` also has `error`. If the worker sets active, even to
+    0, it must send `done` for each piece of work. The router then limits the work of the worker to its
+    capacity. It frees capacity for the next piece of work after each `done`.
+    The router gives each piece of work to the worker that uses the smallest part of its capacity. The
+    worker can send `load` with `active_agents`, `cpu_percent`, `memory_percent` and `latency_ms`. If
+    the last load report of a worker is from the last 45 seconds and shows a CPU or memory use of 90
+    percent or higher, the worker gets work only if no other worker can take it. The worker can send
+    `ping` with `at`, and the router answers `pong` with the same `at`.
+    When a client device writes to a running session whose agent sets `dispatch.text`, the `message`
+    frame has the `session_id`, and the `request_id` if the message is a durable command. The model does
+    not answer this message. The worker answers it: it creates a response on that session with a server-
+    side credential, the same `request_id` and the same text.
+    Only a server-side caller can open the socket, because a worker gets the callers of the whole app. A
+    client device cannot call it.
 
     Args:
         capacity (int | Unset):  Default: 4.

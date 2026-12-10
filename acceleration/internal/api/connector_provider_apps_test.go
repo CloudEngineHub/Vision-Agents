@@ -106,7 +106,7 @@ func (s *ConnectorProviderAppsSuite) TestAPublicURLThatIsNotHTTPSIsRefusedInFixe
 	status, failure := s.serverClient.failure(http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("this deployment is not set up to create provider apps", failure,
+	s.Equal("this deployment cannot create provider apps", failure,
 		"nothing of the public URL, which only the operator sets")
 }
 
@@ -357,7 +357,7 @@ func (s *ConnectorProviderAppsSuite) TestDeletingTheAppDeletesItAtSlackAndRemove
 	s.ErrorIs(err, store.ErrNoConnectorConfigToken)
 	status, failure := s.serverClient.failure(http.MethodDelete, providerAppPath("slack_bot"), nil)
 	s.Equal(http.StatusNotFound, status)
-	s.Equal(noManagedApp, failure)
+	s.Equal(`the connector with ID "slack_bot" has no provider app that the router created`, failure)
 }
 
 func (s *ConnectorProviderAppsSuite) TestAnAppAlreadyDeletedInSlackIsRemovedHereToo() {
@@ -376,7 +376,7 @@ func (s *ConnectorProviderAppsSuite) TestTheSlackToolConnectorRefusesAnAppTheRou
 	status, failure := s.serverClient.failure(http.MethodPut, providerAppPath("slack"), s.withToken("Acme"))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("slack takes no app the router creates: its client.registration is [operator customer], which does not list managed", failure)
+	s.Equal(`the client.registration of the connector with ID "slack" does not contain "managed"`, failure)
 	s.Equal(before, len(s.slack.SlackApps()), "nothing created at Slack")
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "slack")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
@@ -389,7 +389,7 @@ func (s *ConnectorProviderAppsSuite) TestAConnectorWhoseEventsTheAppsOwnRouteCan
 	status, failure := s.serverClient.failure(http.MethodPut, providerAppPath(id), s.withToken("Acme"))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(id+" verifies its events with the operator secret, not the app's own (provider_app), so an app the router creates could not deliver them", failure)
+	s.Equal(`the channel.verifier.secret of the connector with ID "`+id+`" is "operator": it must be "provider_app"`, failure)
 	s.Equal(before, len(s.slack.SlackApps()), "nothing created at Slack")
 }
 
@@ -416,14 +416,14 @@ func (s *ConnectorProviderAppsSuite) TestAConnectorThatDoesNotAuthorizeAtSlackGe
 	status, failure := s.serverClient.failure(http.MethodPut, providerAppPath("github"), s.withToken("Acme"))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("github does not authorize at Slack, so the router creates no app for it", failure)
+	s.Equal(`the connector with ID "github" does not authorize at Slack`, failure)
 }
 
 func (s *ConnectorProviderAppsSuite) TestTheFirstPutNeedsAConfigToken() {
 	status, failure := s.serverClient.failure(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "send config_refresh_token")
+	s.Contains(failure, "set config_refresh_token")
 }
 
 func (s *ConnectorProviderAppsSuite) TestARefreshTokenSlackRefusesCreatesNothing() {

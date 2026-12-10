@@ -9,32 +9,25 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What to change about the models for one session, over whatever its agent config decided. It
- * is one object rather than a dozen fields at the top level because it is one idea: everything
- * here overrides the config, and a caller reading a session back wants to see what they
- * changed in one place rather than diffed against a config they would have to fetch. Only the
- * safe knobs are here. Instructions and tools are not, because a caller able to rewrite those
- * could make a session impersonate a different agent. A backend sets one session's
- * instructions with the instructions of CreateSessionRequest instead, which a device may not
- * send.
+ * Model settings of one session. They replace the settings of the agent config.
  */
 final readonly class ModelOverwrites
 {
     public function __construct(
-        // A provider/model or a capability shortcut, in place of the config's.
+        // The LLM, as provider/model or a capability shortcut. It replaces the llm of the agent config.
         public ?string $llm = null,
-        // Caps the reply, reasoning included. Omitted leaves the provider's default.
+        // The maximum number of tokens in a reply, reasoning included. By default, the provider sets the limit.
         public ?int $maxOutputTokens = null,
         public ?string $search = null,
-        // A speech-to-speech target. Naming one here makes the session native even if the config did not, which means...
+        // The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the a...
         public ?string $sts = null,
         public ?string $stt = null,
-        // How random the answer is. Omitted leaves the provider's own default, which is not the same as zero: zero is...
+        // The randomness of the answer. Lower values give more predictable answers. By default, the provider sets the...
         public ?float $temperature = null,
-        // How hard to reason before answering. It becomes the reasoning effort on the request, which is the vocabular...
+        // The reasoning effort of the model before it answers. A model that does not reason ignores it.
         public ?string $thinking = null,
         public ?string $tts = null,
-        // How much detail to give. Dropped for models that do not take it.
+        // The amount of detail in the answer. A model with no verbosity setting ignores it.
         public ?string $verbosity = null,
     ) {
     }

@@ -93,15 +93,16 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Contact | ErrorResponse]:
-    """Ring a contact no more
+    """Stop a contact of a campaign
 
-     One waiting for their next attempt is stopped now. One on a call is not cut off: they are stopped
-    when the call ends. One the sequence is done with is left as it is.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stops the calls to the contact. A contact that waits for the next attempt gets the stage stopped
+    now. If a call to the contact is in progress, the call continues. After the call, the contact gets
+    the stage stopped, unless the call ended the sequence for the contact. A contact with a finished
+    sequence does not change. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,15 +130,16 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Contact | ErrorResponse | None:
-    """Ring a contact no more
+    """Stop a contact of a campaign
 
-     One waiting for their next attempt is stopped now. One on a call is not cut off: they are stopped
-    when the call ends. One the sequence is done with is left as it is.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stops the calls to the contact. A contact that waits for the next attempt gets the stage stopped
+    now. If a call to the contact is in progress, the call continues. After the call, the contact gets
+    the stage stopped, unless the call ended the sequence for the contact. A contact with a finished
+    sequence does not change. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -160,15 +162,16 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Contact | ErrorResponse]:
-    """Ring a contact no more
+    """Stop a contact of a campaign
 
-     One waiting for their next attempt is stopped now. One on a call is not cut off: they are stopped
-    when the call ends. One the sequence is done with is left as it is.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stops the calls to the contact. A contact that waits for the next attempt gets the stage stopped
+    now. If a call to the contact is in progress, the call continues. After the call, the contact gets
+    the stage stopped, unless the call ended the sequence for the contact. A contact with a finished
+    sequence does not change. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -194,15 +197,16 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Contact | ErrorResponse | None:
-    """Ring a contact no more
+    """Stop a contact of a campaign
 
-     One waiting for their next attempt is stopped now. One on a call is not cut off: they are stopped
-    when the call ends. One the sequence is done with is left as it is.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stops the calls to the contact. A contact that waits for the next attempt gets the stage stopped
+    now. If a call to the contact is in progress, the call continues. After the call, the contact gets
+    the stage stopped, unless the call ended the sequence for the contact. A contact with a finished
+    sequence does not change. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

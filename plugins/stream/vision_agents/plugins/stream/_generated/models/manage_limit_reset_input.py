@@ -14,22 +14,29 @@ T = TypeVar("T", bound="ManageLimitResetInput")
 
 @_attrs_define
 class ManageLimitResetInput:
-    """A reset staff make of one subject's spend for its limits, for support.
+    """A reset that Stream staff make of the spend of one subject for its limits.
 
     Attributes:
         organization_id (str):
         reason (str):
-        subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an end user of an app, a
-            usage category across the organization or within one app, or a team across the organization or within one app. A
-            team is the user's team, as its token names it.
-        api_key (str | Unset): The key: 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
-        app_id (str | Unset): The app. Required at app, api_key and user level, and for an app's category or team.
-        category (str | Unset): The usage category, for subject category or app_category: 1 to 64 characters of A-Z,
-            a-z, 0-9, _ . : and -. A team is subject team, never a category starting team:.
-        intervals (list[LimitInterval] | None | Unset): The windows to reset. Left out, every one.
-        team (str | Unset): The team, for subject team or app_team: 1 to 59 characters of A-Z, a-z, 0-9, _ . and -.
-        user_id (str | Unset): The end user, as the app's tokens name them, with Stream Chat's rule for user ids: 1 to
-            255 characters of A-Z, a-z, 0-9, @, _, ., - and space.
+        subject (LimitSubject): The subject of a limit: the spend that the limit counts. With organization, it is the
+            spend of the organization. With app, it is the spend of one app. With api_key, it is the spend of a key. With
+            user, it is the spend of an end user of an app. With category, it is the spend of a usage category in the
+            organization. With app_category, it is the spend of a usage category in one app. With team, it is the spend of a
+            team in the organization. With app_team, it is the spend of a team in one app. The token of a user contains the
+            team.
+        api_key (str | Unset): The key. It must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
+        app_id (str | Unset): The ID of the app. It is required at the level app, api_key or user, and for subject
+            app_category or app_team.
+        category (str | Unset): The usage category, for subject category or app_category. It must have 1 to 64
+            characters of A-Z, a-z, 0-9, "_", ".", ":" and "-". It must not start with "team:". For a team, use subject team
+            or app_team.
+        intervals (list[LimitInterval] | None | Unset): The intervals of the windows to reset. By default, the router
+            resets all intervals.
+        team (str | Unset): The team, for subject team or app_team. It must have 1 to 59 characters of A-Z, a-z, 0-9,
+            "_", "." and "-".
+        user_id (str | Unset): The ID of the end user, from the tokens of the app. It must have 1 to 255 characters of
+            A-Z, a-z, 0-9, @, _, ., - and space, as a Stream Chat user ID.
     """
 
     organization_id: str

@@ -317,7 +317,7 @@ func TestMorePhotosThanAMessageShowsAreNotTaken(t *testing.T) {
 
 	_, err = c.PublishPhotos(t.Context(), images)
 
-	require.ErrorContains(t, err, "at most 8 photos")
+	require.ErrorContains(t, err, "images must have 8 items or fewer")
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	require.Empty(t, db.uploads)

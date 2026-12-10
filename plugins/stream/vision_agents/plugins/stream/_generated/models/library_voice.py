@@ -13,20 +13,19 @@ T = TypeVar("T", bound="LibraryVoice")
 
 @_attrs_define
 class LibraryVoice:
-    """One voice a provider offers. Everything past the name is what that vendor chose to say about it, in its own words,
-    so a field being absent means the vendor did not label it rather than that the voice lacks it.
+    """A voice from the voice library of a provider.
 
-        Attributes:
-            id (str): What to put in the voice field, in the provider's own terms.
-            name (str):
-            provider (str):
-            accent (str | Unset):
-            description (str | Unset):
-            gender (str | Unset):
-            language (str | Unset):
-            own (bool | Unset): A voice this account made, rather than one from the public library.
-            preview (bool | Unset): Whether the voice can be heard.
-            tags (list[str] | Unset):
+    Attributes:
+        id (str): The ID that the provider uses for the voice. Use it as the value of the voice field.
+        name (str):
+        provider (str):
+        accent (str | Unset):
+        description (str | Unset):
+        gender (str | Unset):
+        language (str | Unset):
+        own (bool | Unset): If true, the voice is one of your own voices.
+        preview (bool | Unset): If true, the voice has a sample that you can hear.
+        tags (list[str] | Unset):
     """
 
     id: str

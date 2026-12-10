@@ -88,19 +88,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[CommandReceipt | ErrorResponse]:
-    """Stop one named command, and nothing else
+    """Interrupt a command
 
-     Abandons the reply that command is generating. Unlike interrupting the session, a stop that arrives
-    after its command finished replays that command's terminal receipt and leaves the command running
-    now alone, so a delayed stop for one question can never take the answer to the next one.
-    A command accepted but not yet generating is prevented from starting. A command already completed,
-    failed, cancelled or interrupted returns what it ended as. An unknown command is a 404, the same
-    answer as a conversation the caller does not own.
-    Interrupting model work claims nothing about a tool whose external side effect already happened.
+     Stops the reply of the command. Other commands do not change. A command that waits to start does not
+    start. If you stop a command after it ended, the response is the final receipt. The stop does not
+    undo a tool call that already ran. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        request_id (str): The request id the question was sent with.
+        id (str): The ID of the session.
+        request_id (str): The request_id of the command.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,19 +124,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> CommandReceipt | ErrorResponse | None:
-    """Stop one named command, and nothing else
+    """Interrupt a command
 
-     Abandons the reply that command is generating. Unlike interrupting the session, a stop that arrives
-    after its command finished replays that command's terminal receipt and leaves the command running
-    now alone, so a delayed stop for one question can never take the answer to the next one.
-    A command accepted but not yet generating is prevented from starting. A command already completed,
-    failed, cancelled or interrupted returns what it ended as. An unknown command is a 404, the same
-    answer as a conversation the caller does not own.
-    Interrupting model work claims nothing about a tool whose external side effect already happened.
+     Stops the reply of the command. Other commands do not change. A command that waits to start does not
+    start. If you stop a command after it ended, the response is the final receipt. The stop does not
+    undo a tool call that already ran. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        request_id (str): The request id the question was sent with.
+        id (str): The ID of the session.
+        request_id (str): The request_id of the command.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -163,19 +155,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[CommandReceipt | ErrorResponse]:
-    """Stop one named command, and nothing else
+    """Interrupt a command
 
-     Abandons the reply that command is generating. Unlike interrupting the session, a stop that arrives
-    after its command finished replays that command's terminal receipt and leaves the command running
-    now alone, so a delayed stop for one question can never take the answer to the next one.
-    A command accepted but not yet generating is prevented from starting. A command already completed,
-    failed, cancelled or interrupted returns what it ended as. An unknown command is a 404, the same
-    answer as a conversation the caller does not own.
-    Interrupting model work claims nothing about a tool whose external side effect already happened.
+     Stops the reply of the command. Other commands do not change. A command that waits to start does not
+    start. If you stop a command after it ended, the response is the final receipt. The stop does not
+    undo a tool call that already ran. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        request_id (str): The request id the question was sent with.
+        id (str): The ID of the session.
+        request_id (str): The request_id of the command.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -201,19 +189,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> CommandReceipt | ErrorResponse | None:
-    """Stop one named command, and nothing else
+    """Interrupt a command
 
-     Abandons the reply that command is generating. Unlike interrupting the session, a stop that arrives
-    after its command finished replays that command's terminal receipt and leaves the command running
-    now alone, so a delayed stop for one question can never take the answer to the next one.
-    A command accepted but not yet generating is prevented from starting. A command already completed,
-    failed, cancelled or interrupted returns what it ended as. An unknown command is a 404, the same
-    answer as a conversation the caller does not own.
-    Interrupting model work claims nothing about a tool whose external side effect already happened.
+     Stops the reply of the command. Other commands do not change. A command that waits to start does not
+    start. If you stop a command after it ended, the response is the final receipt. The stop does not
+    undo a tool call that already ran. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        request_id (str): The request id the question was sent with.
+        id (str): The ID of the session.
+        request_id (str): The request_id of the command.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

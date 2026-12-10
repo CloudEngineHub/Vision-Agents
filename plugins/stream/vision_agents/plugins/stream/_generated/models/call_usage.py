@@ -11,16 +11,14 @@ T = TypeVar("T", bound="CallUsage")
 
 @_attrs_define
 class CallUsage:
-    """What the call spent, summed over every request it made. Counted once the call is over, so it is absent while one is
-    still running. Requests that failed are included: a model that read the prompt and then fell over is still billed
-    for it.
+    """The usage of all requests of a call, failed requests included. It is absent while the call runs.
 
-        Attributes:
-            cached_input_tokens (int): The part of those prompts a provider served from its own cache.
-            cost_micros (int): Millionths of a dollar, priced from the providers' configured rates.
-            input_tokens (int): Every prompt the models read, the cached part included.
-            output_tokens (int): Everything the models generated, reasoning included.
-            requests (int): How many calls to a model it took, transcription and speech included.
+    Attributes:
+        cached_input_tokens (int): The part of the input tokens that a provider served from its cache.
+        cost_micros (int): The cost in millionths of a dollar, at the configured rates of the providers.
+        input_tokens (int): All prompt tokens that the models receive, cached tokens included.
+        output_tokens (int): All tokens that the models generated, reasoning included.
+        requests (int): The number of model requests, transcription and speech included.
     """
 
     cached_input_tokens: int

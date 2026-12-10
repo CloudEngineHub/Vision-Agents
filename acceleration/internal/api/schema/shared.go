@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 )
 
@@ -20,9 +21,9 @@ const (
 )
 
 func (GreetingMode) Schema(registry huma.Registry) *huma.Schema {
-	ref := NamedEnum(registry, "GreetingMode", "exact says the text word for word. variation has the model say "+
-		"its own variation of it on every call, so callers do not hear the same opening each time. A "+
-		"speech-to-speech model cannot say exact words, so it always says its own rendering of the text.",
+	ref := NamedEnum(registry, "GreetingMode", "How the agent says the greeting. With exact, the agent says the text "+
+		"word for word. With variation, the model says a variation of the text on each call. "+
+		"A speech-to-speech model always says a variation.",
 		string(GreetingModeExact), string(GreetingModeVariation))
 	registry.Map()["GreetingMode"].Default = string(GreetingModeExact)
 	return ref
@@ -31,11 +32,11 @@ func (GreetingMode) Schema(registry huma.Registry) *huma.Schema {
 // Greeting is the Greeting schema.
 type Greeting struct {
 	Mode *GreetingMode `json:"mode,omitempty"`
-	Text string        `json:"text" doc:"What the agent says on joining. Empty means the agent waits to be spoken to."`
+	Text string        `json:"text" doc:"The first words of the agent when it joins. If it is empty, the agent waits for a person to speak."`
 }
 
 func (*Greeting) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What the agent says as it joins, before anyone speaks."
+	schema.Description = "The first words of the agent when it joins, before a person speaks."
 	return schema
 }
 
@@ -48,8 +49,8 @@ func (*Greeting) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Sch
 // conversation.MaxAuthorName, MaxHistoryRunes and MaxHistoryMessages, which a tag cannot
 // name; session.Spec.Normalize refuses past the constants whatever the tags say.
 type HistoryMessage struct {
-	CreatedAt *time.Time  `json:"created_at,omitempty" doc:"When it was said. The model is shown it beside a person's message, so it can tell an hour ago from just now."`
-	Name      *string     `json:"name,omitempty" doc:"Who said it, when several people share the thread. The model is shown it as a label, never as who is asking now." maxLength:"256"`
+	CreatedAt *time.Time  `json:"created_at,omitempty" doc:"The time of the message. The model gets it next to the message of a person."`
+	Name      *string     `json:"name,omitempty" doc:"The name of the author, if several people share the thread. The model gets it as a label." maxLength:"256"`
 	Role      HistoryRole `json:"role"`
 	Text      string      `json:"text" minLength:"1" maxLength:"60000"`
 }
@@ -64,7 +65,8 @@ const (
 )
 
 func (HistoryRole) Schema(registry huma.Registry) *huma.Schema {
-	ref := NamedEnum(registry, "HistoryRole", "user is what a person said, assistant what the agent answered. These are the only turns a resumed conversation hands the model; instructions say anything a system message would.", "user", "assistant")
+	ref := NamedEnum(registry, "HistoryRole", "The author of the message. With user, a person wrote it. With assistant, "+
+		"the agent wrote it. To give a system message, set instructions.", "user", "assistant")
 	// AgentLogSource has user too, and oapi-codegen prefixes every constant of two enums
 	// sharing a value, which would rename the Go SDK's User, Agent, System and Tool. Naming
 	// these keeps them, as ConnectionOwnerType does.
@@ -77,20 +79,20 @@ func (HistoryRole) Schema(registry huma.Registry) *huma.Schema {
 // ModelOverwrites What to change about the models for one session, over whatever its agent config decided.
 // It is one object rather than a dozen fields at the top level because it is one idea: everything here overrides the config, and a caller reading a session back wants to see what they changed in one place rather than diffed against a config they would have to fetch. Only the safe knobs are here. Instructions and tools are not, because a caller able to rewrite those could make a session impersonate a different agent. A backend sets one session's instructions with the instructions of CreateSessionRequest instead, which a device may not send.
 type ModelOverwrites struct {
-	Llm             *string                   `json:"llm,omitempty" doc:"A provider/model or a capability shortcut, in place of the config's."`
-	MaxOutputTokens *int                      `json:"max_output_tokens,omitempty" doc:"Caps the reply, reasoning included. Omitted leaves the provider's default."`
+	Llm             *string                   `json:"llm,omitempty" doc:"The LLM, as provider/model or a capability shortcut. It replaces the llm of the agent config."`
+	MaxOutputTokens *int                      `json:"max_output_tokens,omitempty" doc:"The maximum number of tokens in a reply, reasoning included. By default, the provider sets the limit."`
 	Search          *string                   `json:"search,omitempty"`
-	Sts             *string                   `json:"sts,omitempty" doc:"A speech-to-speech target. Naming one here makes the session native even if the config did not, which means no transcriber, model or voice is opened."`
+	Sts             *string                   `json:"sts,omitempty" doc:"The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them."`
 	Stt             *string                   `json:"stt,omitempty"`
-	Temperature     *float64                  `json:"temperature,omitempty" doc:"How random the answer is. Omitted leaves the provider's own default, which is not the same as zero: zero is a real request for a deterministic model."`
-	Thinking        *ModelOverwritesThinking  `json:"thinking,omitempty" doc:"How hard to reason before answering. It becomes the reasoning effort on the request, which is the vocabulary the providers that support one already speak, and means nothing to a model that does not reason." enum:"none,minimal,low,medium,high"`
+	Temperature     *float64                  `json:"temperature,omitempty" doc:"The randomness of the answer. Lower values give more predictable answers. By default, the provider sets the temperature."`
+	Thinking        *ModelOverwritesThinking  `json:"thinking,omitempty" doc:"The reasoning effort of the model before it answers. A model that does not reason ignores it." enum:"none,minimal,low,medium,high"`
 	Tts             *string                   `json:"tts,omitempty"`
-	Verbosity       *ModelOverwritesVerbosity `json:"verbosity,omitempty" doc:"How much detail to give. Dropped for models that do not take it." enum:"low,medium,high"`
+	Verbosity       *ModelOverwritesVerbosity `json:"verbosity,omitempty" doc:"The amount of detail in the answer. A model with no verbosity setting ignores it." enum:"low,medium,high"`
 }
 
 func (*ModelOverwrites) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Properties["max_output_tokens"].Format = ""
-	schema.Description = "What to change about the models for one session, over whatever its agent config decided.\nIt is one object rather than a dozen fields at the top level because it is one idea: everything here overrides the config, and a caller reading a session back wants to see what they changed in one place rather than diffed against a config they would have to fetch. Only the safe knobs are here. Instructions and tools are not, because a caller able to rewrite those could make a session impersonate a different agent. A backend sets one session's instructions with the instructions of CreateSessionRequest instead, which a device may not send."
+	schema.Description = "Model settings of one session. They replace the settings of the agent config."
 	return schema
 }
 
@@ -156,8 +158,8 @@ const (
 // FloorControl is the model that controls an agent's floor, and how long a caller may wait
 // once they stop.
 type FloorControl struct {
-	Model     *string `json:"model,omitempty" pattern:"^(stream/chorus-asr|flow-controller)$" example:"stream/chorus-asr" doc:"The model that controls the floor, hearing the caller's audio: when they have finished, and what to do about speech over the agent. stream/chorus-asr is the one model there is; flow-controller keeps the flow controller, which rules the floor where no model does, whatever the router defaults an agent that chose none to. Required, unless floor_control is empty. stream/chorus-asr on a router without a chorus-asr server is refused (400 not_configured)."`
-	MaxWaitMs *int    `json:"max_wait_ms,omitempty" minimum:"1" example:"800" doc:"The most a caller who has finished may wait for the answer, in milliseconds. It chooses the point of the model's measured trade-off with the fewest cut-ins whose measured p90 wait is within it, and is refused (400) when it is shorter than every point's. Left out, the server's default point. It is stream/chorus-asr's: with flow-controller it is refused (400)."`
+	Model     *string `json:"model,omitempty" pattern:"^(stream/chorus-asr|flow-controller)$" example:"stream/chorus-asr" doc:"The model that decides when the agent speaks (the floor). It hears the caller, finds the end of each turn and handles speech over the agent. With flow-controller, the flow controller does this, even if the router default is a model. If you set max_wait_ms, you must set model. If this deployment has no server for stream/chorus-asr, the router refuses that model with a 400 not_configured."`
+	MaxWaitMs *int    `json:"max_wait_ms,omitempty" minimum:"1" example:"800" doc:"The longest time in milliseconds that a caller waits for the answer after they stop speaking. The router selects the setting with the fewest interruptions of the caller whose measured p90 wait is within this value. It must be at least the lowest p90 wait of the settings. You cannot set it with flow-controller. By default, the model uses its default setting."`
 }
 
 // Validate checks the pure input rules of FloorControl that need no deployment state: a wait
@@ -170,23 +172,23 @@ func (f *FloorControl) Validate() error {
 	model := Value(f.Model)
 	switch {
 	case model == "" && f.MaxWaitMs != nil:
-		return errors.New("floor_control.model is required: name stream/chorus-asr, or flow-controller, or send {} for the router's default")
+		return errors.New("floor_control.model is required when floor_control.max_wait_ms is set")
 	case model != "" && model != FloorControlChorusASR && model != FloorControlFlowController:
-		return fmt.Errorf("floor_control.model is %q: stream/chorus-asr is the one model there is, and flow-controller keeps the flow controller", model)
+		return fmt.Errorf("floor_control.model %q does not exist: use %q or %q",
+			quote.Value(model), FloorControlChorusASR, FloorControlFlowController)
 	case model == FloorControlFlowController && f.MaxWaitMs != nil:
-		return errors.New("floor_control.max_wait_ms is stream/chorus-asr's: the flow controller has no wait to choose")
+		return fmt.Errorf("floor_control.max_wait_ms must not be set when floor_control.model is %q", FloorControlFlowController)
 	case f.MaxWaitMs != nil && *f.MaxWaitMs < 1:
-		return errors.New("floor_control.max_wait_ms is a number of milliseconds above 0")
+		return errors.New("floor_control.max_wait_ms must be 1 or higher")
 	}
 	return nil
 }
 
 func (*FloorControl) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The model that controls an agent's floor, and how long a caller may wait once they stop. " +
-		"Left out or null, the stored choice stays; an empty object is no choice again, which the router's default rules: " +
-		"the flow controller, or stream/chorus-asr at the server's default point where the router defaults every agent to it; " +
-		"{model: flow-controller} keeps the flow controller whatever the router's default; " +
-		"anything else replaces the stored choice whole."
+	schema.Description = "The model that controls the floor of an agent, and the maximum wait after the caller stops. " +
+		"With an empty object, the router uses its default rules. " +
+		"In an update, if you do not set it or set it to null, the stored value does not change. " +
+		"Any other value replaces the whole stored value."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -194,34 +196,34 @@ func (*FloorControl) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma
 // ResumeHistory is how a conversation is handed back to the model when a session carries
 // it on.
 type ResumeHistory struct {
-	IncludeTools  *bool `json:"include_tools,omitempty" doc:"Hand each reply back with the tool calls it made and what they returned, as they were recorded, so a resumed agent knows what it already looked up and does not run its tools again. Over max_characters the oldest results are replaced with [result trimmed] before any turn is left out, and the conversation's first message is kept. A reply whose calls were not recorded, have been removed with their session or redacted under a retention setting is handed back as text. Results are replayed as recorded: credentials redacted and any result over 8 KB cut to its first 2048 characters. False turns off what a broader level turned on. If no level sets it, it is true for a session that offers tools on a thread channel, such as an SMS, WhatsApp, iMessage or Slack thread, and false for any other session."`
-	MaxMessages   *int  `json:"max_messages,omitempty" minimum:"1" maximum:"100" doc:"How many turns are handed back, newest first. Tool calls and their results are not turns. Omitted is 100."`
-	MaxCharacters *int  `json:"max_characters,omitempty" minimum:"1000" maximum:"400000" doc:"How many characters are handed back, tool calls and results included: about four to a token. The whole of it is sent, and billed, with the first reply after the conversation is resumed, and is cached from then on by models that cache, so keep it well inside the model's context window. Omitted is 60000."`
+	IncludeTools  *bool `json:"include_tools,omitempty" doc:"If true, the model gets each reply with its recorded tool calls and results, so the agent does not run its tools again. A reply with no recorded calls comes back as text. Results come back as recorded: credentials are redacted, and a result above 8 KB is cut to its first 2048 characters. Above max_characters, the router replaces the oldest results with [result trimmed] before it removes turns. It does not remove the first message. By default, it is true for a session with tools on a thread channel, for example SMS, WhatsApp, iMessage or Slack, and false for other sessions. A false value overrides true from a broader level."`
+	MaxMessages   *int  `json:"max_messages,omitempty" minimum:"1" maximum:"100" doc:"The maximum number of turns that the model gets, newest first. Tool calls and results are not turns. Defaults to 100."`
+	MaxCharacters *int  `json:"max_characters,omitempty" minimum:"1000" maximum:"400000" doc:"The maximum number of characters that the model gets, tool calls and results included, at about four characters for each token. The router sends and bills all of them with the first reply after the resume. A model with a cache caches them after that. Set it well below the context window of the model. Defaults to 60000."`
 }
 
 func (*ResumeHistory) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "How a conversation is handed back to the model when a session carries it on."
+	schema.Description = "How the router gives a conversation back to the model when a session continues it."
 	return schema
 }
 
 // CallUsage What the call spent, summed over every request it made. Counted once the call is over, so it is absent while one is still running. Requests that failed are included: a model that read the prompt and then fell over is still billed for it.
 type CallUsage struct {
-	CachedInputTokens int64 `json:"cached_input_tokens" doc:"The part of those prompts a provider served from its own cache."`
-	CostMicros        int64 `json:"cost_micros" doc:"Millionths of a dollar, priced from the providers' configured rates."`
-	InputTokens       int64 `json:"input_tokens" doc:"Every prompt the models read, the cached part included."`
-	OutputTokens      int64 `json:"output_tokens" doc:"Everything the models generated, reasoning included."`
-	Requests          int64 `json:"requests" doc:"How many calls to a model it took, transcription and speech included."`
+	CachedInputTokens int64 `json:"cached_input_tokens" doc:"The part of the input tokens that a provider served from its cache."`
+	CostMicros        int64 `json:"cost_micros" doc:"The cost in millionths of a dollar, at the configured rates of the providers."`
+	InputTokens       int64 `json:"input_tokens" doc:"All prompt tokens that the models receive, cached tokens included."`
+	OutputTokens      int64 `json:"output_tokens" doc:"All tokens that the models generated, reasoning included."`
+	Requests          int64 `json:"requests" doc:"The number of model requests, transcription and speech included."`
 }
 
 func (*CallUsage) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What the call spent, summed over every request it made. Counted once the call is over, so it is absent while one is still running. Requests that failed are included: a model that read the prompt and then fell over is still billed for it."
+	schema.Description = "The usage of all requests of a call, failed requests included. It is absent while the call runs."
 	return schema
 }
 
 // SessionVideo is the SessionVideo schema.
 type SessionVideo struct {
-	MaxFrames *int    `json:"max_frames,omitempty" doc:"Number of recent frames captured for a visual task. Default one." minimum:"1" maximum:"8"`
-	Source    *string `json:"source,omitempty" doc:"Track or processor source. Omitted requires one unambiguous available source."`
+	MaxFrames *int    `json:"max_frames,omitempty" doc:"The number of recent frames for a visual task. Defaults to 1." minimum:"1" maximum:"8"`
+	Source    *string `json:"source,omitempty" doc:"The track or processor that gives the video. By default, the session uses the only available source. If there are several sources, you must set it."`
 }
 
 func (*SessionVideo) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -254,7 +256,9 @@ func (e SessionMode) Valid() bool {
 }
 
 func (SessionMode) Schema(registry huma.Registry) *huma.Schema {
-	return NamedEnum(registry, "SessionMode", "How the session hears and speaks: a transcriber, a conversation model and a voice; one speech-to-speech model; or in writing.", "cascade", "native", "text")
+	return NamedEnum(registry, "SessionMode", "How the session hears and speaks. With cascade, it uses a transcriber, "+
+		"an LLM and a voice. With native, it uses one speech-to-speech model. With text, the conversation is in text.",
+		"cascade", "native", "text")
 }
 
 // CallOutcome is how a placed call ended.
@@ -270,13 +274,13 @@ const (
 )
 
 func (CallOutcome) Schema(registry huma.Registry) *huma.Schema {
-	return NamedEnum(registry, "CallOutcome", "How a placed call ended.\n"+
-		"completed: the person answered and the call ended.\n"+
-		"busy: the line was busy or the person declined.\n"+
-		"no_answer: it rang and nobody answered.\n"+
-		"failed: the vendor could not place it, for a bad number or a carrier fault.\n"+
-		"canceled: the vendor says the call was hung up before an answer.\n"+
-		"unknown: the vendor reports nothing about how it ended, and the phone never joined.",
+	return NamedEnum(registry, "CallOutcome", "How a placed call ended. "+
+		"With completed, the person answered and the call ended. "+
+		"With busy, the line was busy or the person declined. "+
+		"With no_answer, the phone rang and nobody answered. "+
+		"With failed, the vendor could not place the call, for example because of an incorrect number or a carrier fault. "+
+		"With canceled, the call ended before an answer. "+
+		"With unknown, the vendor gave no outcome, and the phone did not join.",
 		"completed", "busy", "no_answer", "failed", "canceled", "unknown")
 }
 
@@ -294,7 +298,7 @@ func (SessionEndReason) Schema(registry huma.Registry) *huma.Schema {
 		meanings = append(meanings, string(info.Reason)+", "+info.Meaning+
 			" (fault "+string(info.Fault)+", stage "+string(info.Stage)+")")
 	}
-	return NamedEnum(registry, "SessionEndReason", "Why the session ended, with whose fault it was and the stage it came at: "+
+	return NamedEnum(registry, "SessionEndReason", "The reason why the session ended. Each reason has a fault and a stage: "+
 		strings.Join(meanings, "; ")+".", values...)
 }
 
@@ -302,7 +306,11 @@ func (SessionEndReason) Schema(registry huma.Registry) *huma.Schema {
 type SessionEndFault string
 
 func (SessionEndFault) Schema(registry huma.Registry) *huma.Schema {
-	return NamedEnum(registry, "SessionEndFault", "Whose doing a session's end was: none, the agent or the app ended it; caller, the person on the call; router, the router itself; vendor, a model vendor; carrier, the phone carrier; customer_config, the app's configuration or its own key; customer_credit, the organization's credit or spend limits.",
+	return NamedEnum(registry, "SessionEndFault", "The party that caused the end of a session. With none, the agent or the app "+
+		"ended it. With caller, the person on the call caused the end. With router, the router caused the end. "+
+		"With vendor, a model vendor caused the end. With carrier, the phone carrier caused the end. "+
+		"With customer_config, the configuration or the key of the app caused the end. "+
+		"With customer_credit, the credit or the spend limits of the organization caused the end.",
 		string(session.FaultNone), string(session.FaultCaller), string(session.FaultRouter), string(session.FaultVendor),
 		string(session.FaultCarrier), string(session.FaultCustomerConfig), string(session.FaultCustomerCredit))
 }
@@ -311,6 +319,7 @@ func (SessionEndFault) Schema(registry huma.Registry) *huma.Schema {
 type SessionEndStage string
 
 func (SessionEndStage) Schema(registry huma.Registry) *huma.Schema {
-	return NamedEnum(registry, "SessionEndStage", "How far a session had got when it ended: ringing, before a person was on the line of a phone call; conversation, once the session was open.",
+	return NamedEnum(registry, "SessionEndStage", "The stage of a session when it ended. With ringing, no person was on "+
+		"the line of the phone call yet. With conversation, the session was open.",
 		string(session.StageRinging), string(session.StageConversation))
 }

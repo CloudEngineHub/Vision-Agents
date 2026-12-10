@@ -198,7 +198,7 @@ func rtfHeadingStyles(data []byte) (map[int]int, error) {
 		return nil
 	})
 	if depth < 0 {
-		return nil, fail(Corrupt, RTF, errors.New("a group is closed that was never opened"))
+		return nil, fail(Corrupt, RTF, errors.New("the file closes a group that it did not open"))
 	}
 	return headings, err
 }
@@ -218,7 +218,7 @@ func (r *rtfReader) read(ctx context.Context, data []byte) error {
 			return nil
 		case t.close:
 			if len(r.stack) == 0 {
-				return errors.New("a group is closed that was never opened")
+				return errors.New("the file closes a group that it did not open")
 			}
 			r.state = r.stack[len(r.stack)-1]
 			r.stack = r.stack[:len(r.stack)-1]

@@ -56,7 +56,7 @@ func (s *SkillsSuite) TestASkillDeclaredTwiceIsRefused() {
 			"  - name: think\n    description: a\n    instructions: b\n" +
 			"  - name: think\n    description: c\n    instructions: d\n"))
 
-	s.ErrorContains(err, "declared twice")
+	s.ErrorContains(err, `two skills have the name "think"`)
 }
 
 func (s *SkillsSuite) TestTheModelIsToldWhatEachSkillIsForAndHowToAsk() {
@@ -147,8 +147,8 @@ func (s *SkillsSuite) TestOnlyAFileThatIsNotADocumentIsAScript() {
 }
 
 func (s *SkillsSuite) TestASkillWithScriptsNeedsASandbox() {
-	err := NeedsSandbox("pdf", []string{"reference/forms.md", "scripts/fill.py"}, false)
-	s.ErrorContains(err, `skill "pdf" runs scripts (scripts/fill.py), so the agent needs a sandbox`)
+	err := NeedsSandbox("pdf", []string{"reference/forms.md", "scripts/fill.py", "run.sh"}, false)
+	s.EqualError(err, `the skill "pdf" runs the scripts "run.sh", "scripts/fill.py": set sandbox to "daytona" in the agent config`)
 
 	s.NoError(NeedsSandbox("pdf", []string{"scripts/fill.py"}, true))
 	s.NoError(NeedsSandbox("pdf", []string{"reference/forms.md"}, false), "a reference is read, not run")

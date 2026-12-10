@@ -159,7 +159,7 @@ func (s *RecordingsSuite) TestAPriorityListNamingALiveShortcutIsStillRefused() {
 		Options:    options.STT{Providers: []string{"en-low-latency"}},
 	})
 
-	s.ErrorContains(err, "nothing in the priority list en-low-latency can serve this request")
+	s.ErrorContains(err, `no model in the priority list "en-low-latency" can serve the request`)
 }
 
 func (s *RecordingsSuite) TestALiveSessionOnTheEnglishShortcutStillStreamsAtFlux() {

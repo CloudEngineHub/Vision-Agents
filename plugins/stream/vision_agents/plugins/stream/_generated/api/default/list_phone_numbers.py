@@ -95,7 +95,9 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     include_released: bool | Unset = False,
 ) -> Response[ErrorResponse | list[PhoneNumber]]:
-    """The numbers the calling customer holds
+    """List the phone numbers
+
+     Lists your phone numbers. The newest number is first. A client device cannot call it.
 
     Args:
         include_released (bool | Unset):  Default: False.
@@ -124,7 +126,9 @@ def sync(
     client: AuthenticatedClient | Client,
     include_released: bool | Unset = False,
 ) -> ErrorResponse | list[PhoneNumber] | None:
-    """The numbers the calling customer holds
+    """List the phone numbers
+
+     Lists your phone numbers. The newest number is first. A client device cannot call it.
 
     Args:
         include_released (bool | Unset):  Default: False.
@@ -148,7 +152,9 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     include_released: bool | Unset = False,
 ) -> Response[ErrorResponse | list[PhoneNumber]]:
-    """The numbers the calling customer holds
+    """List the phone numbers
+
+     Lists your phone numbers. The newest number is first. A client device cannot call it.
 
     Args:
         include_released (bool | Unset):  Default: False.
@@ -175,7 +181,9 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     include_released: bool | Unset = False,
 ) -> ErrorResponse | list[PhoneNumber] | None:
-    """The numbers the calling customer holds
+    """List the phone numbers
+
+     Lists your phone numbers. The newest number is first. A client device cannot call it.
 
     Args:
         include_released (bool | Unset):  Default: False.

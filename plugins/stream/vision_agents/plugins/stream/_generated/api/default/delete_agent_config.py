@@ -95,12 +95,11 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete an agent config
 
-     Calls that already ran under it keep naming it, so the config stops being usable rather than stops
-    having existed. A config that a phone number answers with is refused with a 409 naming the numbers.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the agent config. If a phone number or another agent config uses the config, the request
+    fails with a 409. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,12 +127,11 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete an agent config
 
-     Calls that already ran under it keep naming it, so the config stops being usable rather than stops
-    having existed. A config that a phone number answers with is refused with a 409 naming the numbers.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the agent config. If a phone number or another agent config uses the config, the request
+    fails with a 409. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,12 +154,11 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete an agent config
 
-     Calls that already ran under it keep naming it, so the config stops being usable rather than stops
-    having existed. A config that a phone number answers with is refused with a 409 naming the numbers.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the agent config. If a phone number or another agent config uses the config, the request
+    fails with a 409. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -187,12 +184,11 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete an agent config
 
-     Calls that already ran under it keep naming it, so the config stops being usable rather than stops
-    having existed. A config that a phone number answers with is refused with a 409 naming the numbers.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the agent config. If a phone number or another agent config uses the config, the request
+    fails with a 409. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

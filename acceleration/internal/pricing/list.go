@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 // key is the item an entry prices, without the attributes that choose between its entries.
@@ -79,12 +81,12 @@ func NewList(version string, entries []Entry, logger *slog.Logger) (*List, error
 		item := keyOfEntry(entry)
 		for _, other := range list.entries[item] {
 			if ambiguous(entry.When, other.When) {
-				return nil, fmt.Errorf("pricing: %s has two entries an item with %v would match equally", name(entry), entry.When)
+				return nil, fmt.Errorf("the entries %q and %q can match the same work with the same number of conditions", nameWithWhen(other), nameWithWhen(entry))
 			}
 		}
 		if entry.SKU != "" {
 			if other, ok := skus[entry.SKU]; ok {
-				return nil, fmt.Errorf("pricing: %s and %s both have the SKU %s", other, nameWithWhen(entry), entry.SKU)
+				return nil, fmt.Errorf("the entries %q and %q have the same SKU %q", other, nameWithWhen(entry), entry.SKU)
 			}
 			skus[entry.SKU] = nameWithWhen(entry)
 		}
@@ -126,11 +128,11 @@ func compareBYOK(a, b bool) int {
 // Errors Validate returns for an entry whose price is not in the shape of its vendor cost.
 var (
 	// ErrPriceMeters is a price whose meters are not the vendor rates' meters.
-	ErrPriceMeters = errors.New("pricing: the prices do not have the meters the rates have")
+	ErrPriceMeters = errors.New("the prices of an entry must have the same meters as its rates")
 	// ErrPriceTiers is a price whose tiers are not the vendor rates' tiers.
-	ErrPriceTiers = errors.New("pricing: the price tiers are not the tiers the rates have")
+	ErrPriceTiers = errors.New("the price tiers of an entry must be the same as its rate tiers")
 	// ErrRegion is an entry that names no region, or one that is not a region.
-	ErrRegion = errors.New("pricing: every entry names its region, such as us")
+	ErrRegion = errors.New("each entry must have a valid region")
 )
 
 // Validate checks one entry: an item in a region, an SKU of the right form, rates and prices
@@ -138,18 +140,18 @@ var (
 // their tiers, at the same threshold and with the same meters. A free entry carries no price.
 func Validate(entry Entry) error {
 	if entry.Modality == "" || entry.Provider == "" || entry.Model == "" {
-		return errors.New("pricing: every entry needs a modality, a provider and a model")
+		return errors.New("each entry must have a modality, a provider and a model")
 	}
 	switch {
 	case entry.Region == "":
-		return fmt.Errorf("%w: %s names none", ErrRegion, name(entry))
+		return fmt.Errorf("%w: the entry %q has no region", ErrRegion, name(entry))
 	case !ValidRegion(entry.Region):
-		return fmt.Errorf("%w: %s names %q, and a region is a letter and up to 31 of a-z, 0-9 and hyphens",
-			ErrRegion, name(entry), entry.Region)
+		return fmt.Errorf("%w: the region %q of the entry %q must start with a-z and have 1 to 32 characters of a-z, 0-9 and -",
+			ErrRegion, quote.Value(entry.Region), name(entry))
 	}
 	if entry.SKU != "" && !ValidSKU(entry.SKU) {
-		return fmt.Errorf("pricing: %s has the SKU %q: a SKU is 1 to %d characters of a-z and 0-9 in runs joined by single hyphens",
-			name(entry), entry.SKU, MaxSKULength)
+		return fmt.Errorf("the SKU %q of the entry %q must have 1 to %d characters, in groups of a-z and 0-9 with one - between two groups",
+			quote.Value(entry.SKU), name(entry), MaxSKULength)
 	}
 	for _, rates := range [][]Tier{{{Rates: entry.Rates}}, entry.Tiers, {{Rates: entry.Prices}}, entry.PriceTiers} {
 		for _, tier := range rates {
@@ -166,25 +168,27 @@ func Validate(entry Entry) error {
 	}
 	if entry.Free {
 		if len(entry.Prices) > 0 || len(entry.PriceTiers) > 0 {
-			return fmt.Errorf("pricing: %s is free and has a price: a free entry carries none", name(entry))
+			return fmt.Errorf("the free entry %q must not have prices or price_tiers", name(entry))
 		}
 		return nil
 	}
 	if !sameMeters(entry.Rates, entry.Prices) {
-		return fmt.Errorf("%w: %s rates %s and prices %s", ErrPriceMeters, name(entry), meterNames(entry.Rates), meterNames(entry.Prices))
+		return fmt.Errorf("%w: the entry %q has rates for %s and prices for %s", ErrPriceMeters, name(entry),
+			meterNames(entry.Rates), meterNames(entry.Prices))
 	}
 	if len(entry.Tiers) != len(entry.PriceTiers) {
-		return fmt.Errorf("%w: %s has %d tiers of rates and %d of prices", ErrPriceTiers, name(entry), len(entry.Tiers), len(entry.PriceTiers))
+		return fmt.Errorf("%w: the entry %q has %d rate tiers and %d price tiers", ErrPriceTiers, name(entry),
+			len(entry.Tiers), len(entry.PriceTiers))
 	}
 	for i, tier := range entry.Tiers {
 		price := entry.PriceTiers[i]
 		if price.AboveInputTokens != tier.AboveInputTokens {
-			return fmt.Errorf("%w: %s has a tier of rates above %d input tokens and its price tier is above %d",
+			return fmt.Errorf("%w: the entry %q has a rate tier above %d input tokens, and the price tier is above %d input tokens",
 				ErrPriceTiers, name(entry), tier.AboveInputTokens, price.AboveInputTokens)
 		}
 		if !sameMeters(tier.Rates, price.Rates) {
-			return fmt.Errorf("%w: %s above %d input tokens rates %s and prices %s",
-				ErrPriceTiers, name(entry), tier.AboveInputTokens, meterNames(tier.Rates), meterNames(price.Rates))
+			return fmt.Errorf("%w: above %d input tokens, the entry %q has rates for %s and prices for %s",
+				ErrPriceTiers, tier.AboveInputTokens, name(entry), meterNames(tier.Rates), meterNames(price.Rates))
 		}
 	}
 	return nil
@@ -196,13 +200,13 @@ func validateTiers(entry Entry, rates map[Meter]Rate, tiers []Tier) error {
 	var above int64
 	for _, tier := range tiers {
 		if tier.AboveInputTokens <= above {
-			return fmt.Errorf("pricing: %s has a tier above %d input tokens, which is not above the one before it",
-				name(entry), tier.AboveInputTokens)
+			return fmt.Errorf("the tier above %d input tokens of the entry %q must be above 0 and above the tier before it",
+				tier.AboveInputTokens, name(entry))
 		}
 		above = tier.AboveInputTokens
 		for meter := range rates {
 			if _, ok := tier.Rates[meter]; !ok {
-				return fmt.Errorf("pricing: %s has a tier above %d input tokens with no %s rate", name(entry), tier.AboveInputTokens, meter)
+				return fmt.Errorf("the tier above %d input tokens of the entry %q has no %s rate or price", tier.AboveInputTokens, name(entry), meter)
 			}
 		}
 	}
@@ -237,13 +241,13 @@ func validateRates(entry Entry, rates map[Meter]Rate) error {
 		rate := rates[meter]
 		switch {
 		case !slices.Contains(meters, meter):
-			return fmt.Errorf("pricing: %s rates %q, which is not a meter", name(entry), meter)
+			return fmt.Errorf("the entry %q has a rate or price for the unknown meter %q", name(entry), quote.Value(string(meter)))
 		case rate.Per <= 0:
-			return fmt.Errorf("pricing: %s rates %s per %d units; a rate needs a unit", name(entry), meter, rate.Per)
+			return fmt.Errorf("the field per of the %s rate or price of the entry %q must be 1 or higher", meter, name(entry))
 		case rate.USD < 0 || rate.Increment < 0 || rate.Minimum < 0:
-			return fmt.Errorf("pricing: %s rates %s below zero", name(entry), meter)
+			return fmt.Errorf("the fields usd, increment and minimum of the %s rate or price of the entry %q must be 0 or higher", meter, name(entry))
 		case math.IsNaN(rate.USD) || math.IsInf(rate.USD, 0) || rate.USD/float64(rate.Per) > MaxUSDPerUnit:
-			return fmt.Errorf("pricing: %s rates %s at more than $%d a unit", name(entry), meter, MaxUSDPerUnit)
+			return fmt.Errorf("the %s rate or price of the entry %q must be $%d a unit or lower", meter, name(entry), MaxUSDPerUnit)
 		}
 	}
 	return nil

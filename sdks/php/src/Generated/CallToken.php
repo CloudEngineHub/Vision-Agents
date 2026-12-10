@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class CallToken
 {
     public function __construct(
-        // The Stream app the call is in, which the browser SDK joins against.
+        // The API key of the Stream app that has the call. The browser SDK uses it to join the call.
         public string $apiKey,
-        // The Stream call to join, which is not the id this call is held by here.
+        // The ID of the Stream call to join. It is different from the id of the call record.
         public string $callId,
         public string $callType,
         public \DateTimeImmutable $expiresAt,

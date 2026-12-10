@@ -153,14 +153,14 @@ func (s *VonageSuite) TestAPrefixAndASubstringCannotBothBeAsked() {
 		Contains: "555",
 	})
 
-	s.ErrorContains(err, "not both")
+	s.ErrorContains(err, "cannot search by prefix and contains together")
 	s.Empty(s.seen.path)
 }
 
 func (s *VonageSuite) TestBuyingNeedsTheCountryTheNumberIsSoldIn() {
 	_, err := s.provider.BuyNumber(s.ctx, phone.Order{E164: "+17195551234"})
 
-	s.ErrorContains(err, "needs the country")
+	s.ErrorContains(err, "needs country to buy a number")
 	s.ErrorIs(err, phone.ErrInvalid)
 	s.Empty(s.seen.path)
 }
@@ -257,7 +257,7 @@ func (s *VonageSuite) TestRingingOutsideWhatVonageAllowsIsRefusedBeforeItIsAsked
 		RingTimeout: 5 * time.Minute,
 	})
 
-	s.ErrorContains(err, "1-120s")
+	s.ErrorContains(err, "must be 1 or higher and 120 or lower")
 	s.ErrorIs(err, phone.ErrInvalid)
 	s.Empty(s.seen.path, "a call vonage would reject is not sent")
 }

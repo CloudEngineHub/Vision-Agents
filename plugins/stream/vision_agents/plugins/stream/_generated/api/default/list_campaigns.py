@@ -103,17 +103,19 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[CampaignPage | ErrorResponse]:
-    """The campaigns the calling customer has
+    """List the campaigns
 
-     Newest first.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists your campaigns. The newest campaign is first. A client device cannot call it.
 
     Args:
-        state (CampaignState | Unset): Where a campaign is: draft until it is launched, scheduled
-            until its start_at, running while it rings people, paused while it rings nobody new,
-            stopped for good, completed once it has nobody left to ring.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same state.
+        state (CampaignState | Unset): The state of a campaign. With draft, the campaign is not
+            launched. With scheduled, the campaign waits for start_at. With running, the campaign
+            calls contacts. With paused, the campaign starts no new calls. With stopped, the campaign
+            was stopped and cannot start again. With completed, the campaign has no more contacts to
+            call.
+        limit (int | Unset): The maximum number of campaigns on the page. Defaults to 50.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same state as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,17 +145,19 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> CampaignPage | ErrorResponse | None:
-    """The campaigns the calling customer has
+    """List the campaigns
 
-     Newest first.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists your campaigns. The newest campaign is first. A client device cannot call it.
 
     Args:
-        state (CampaignState | Unset): Where a campaign is: draft until it is launched, scheduled
-            until its start_at, running while it rings people, paused while it rings nobody new,
-            stopped for good, completed once it has nobody left to ring.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same state.
+        state (CampaignState | Unset): The state of a campaign. With draft, the campaign is not
+            launched. With scheduled, the campaign waits for start_at. With running, the campaign
+            calls contacts. With paused, the campaign starts no new calls. With stopped, the campaign
+            was stopped and cannot start again. With completed, the campaign has no more contacts to
+            call.
+        limit (int | Unset): The maximum number of campaigns on the page. Defaults to 50.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same state as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -178,17 +182,19 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[CampaignPage | ErrorResponse]:
-    """The campaigns the calling customer has
+    """List the campaigns
 
-     Newest first.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists your campaigns. The newest campaign is first. A client device cannot call it.
 
     Args:
-        state (CampaignState | Unset): Where a campaign is: draft until it is launched, scheduled
-            until its start_at, running while it rings people, paused while it rings nobody new,
-            stopped for good, completed once it has nobody left to ring.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same state.
+        state (CampaignState | Unset): The state of a campaign. With draft, the campaign is not
+            launched. With scheduled, the campaign waits for start_at. With running, the campaign
+            calls contacts. With paused, the campaign starts no new calls. With stopped, the campaign
+            was stopped and cannot start again. With completed, the campaign has no more contacts to
+            call.
+        limit (int | Unset): The maximum number of campaigns on the page. Defaults to 50.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same state as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -216,17 +222,19 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> CampaignPage | ErrorResponse | None:
-    """The campaigns the calling customer has
+    """List the campaigns
 
-     Newest first.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists your campaigns. The newest campaign is first. A client device cannot call it.
 
     Args:
-        state (CampaignState | Unset): Where a campaign is: draft until it is launched, scheduled
-            until its start_at, running while it rings people, paused while it rings nobody new,
-            stopped for good, completed once it has nobody left to ring.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same state.
+        state (CampaignState | Unset): The state of a campaign. With draft, the campaign is not
+            launched. With scheduled, the campaign waits for start_at. With running, the campaign
+            calls contacts. With paused, the campaign starts no new calls. With stopped, the campaign
+            was stopped and cannot start again. With completed, the campaign has no more contacts to
+            call.
+        limit (int | Unset): The maximum number of campaigns on the page. Defaults to 50.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same state as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

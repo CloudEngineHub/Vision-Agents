@@ -16,12 +16,14 @@ T = TypeVar("T", bound="AgentChatChannel")
 class AgentChatChannel:
     """
     Attributes:
-        type_ (str): The channel type's name, as it comes before the colon in a channel's cid. Example: callouts.
-        answer (ChatChannelAnswer | Unset): Which messages in a channel of the type are answered. always answers every
-            message. mentioned answers only a message that mentions the agent: its mentioned_users holds the Stream user
-            whose id is the config's id, or its text has @ and that user's id or the config's name, as Stream's clients
-            write a mention. A message that does not mention the agent gets no reply and starts no model; it stays in the
-            channel, and the next answered message reads it as what was said before. Omitted is always.
+        type_ (str): The name of the channel type: the part of the channel cid before the colon. The agent does not
+            answer in a type whose grants let a user, a channel member, a guest or an anonymous user create, change, delete
+            or join a channel. The same is true for grants that let a user, a guest or an anonymous user read a channel that
+            they are not a member of. Example: callouts.
+        answer (ChatChannelAnswer | Unset): The messages that the agent answers in a channel of the type. With always,
+            the agent answers all messages. With mentioned, the agent answers only a message that mentions it:
+            mentioned_users contains the config ID, or the text contains @ followed by the config ID or the config name. The
+            agent does not answer other messages. It uses them as context for the next answer. Defaults to always.
     """
 
     type_: str

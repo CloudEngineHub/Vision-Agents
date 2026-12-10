@@ -13,8 +13,8 @@ T = TypeVar("T", bound="PressDigitsRequest")
 class PressDigitsRequest:
     """
     Attributes:
-        digits (str): What to press. Only 0-9, * and # can be pressed, and w waits half a second between two of them.
-        vendor (str): Who is carrying the call, e.g. "telnyx".
+        digits (str): The digits to press. Available keys: 0-9, A-D, *, #. w is a short pause and W is a long pause.
+        vendor (str): The vendor of the call, for example "telnyx".
     """
 
     digits: str

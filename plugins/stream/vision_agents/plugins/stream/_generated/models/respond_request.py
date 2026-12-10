@@ -20,18 +20,16 @@ T = TypeVar("T", bound="RespondRequest")
 class RespondRequest:
     """
     Attributes:
-        text (str): What to answer, as though it had been said. May be empty when photos or audio carry the question.
+        text (str): The text to answer, as a message from the user. If you set images or audio, it can be empty.
         audio (AudioSource | Unset):
-        client_id (str | Unset): The install the command came from. It is written on the person's message as client_id,
-            and a client tool called while answering is addressed to it.
-        request_id (str | Unset): Generated and sent by the SDKs, one per question, so a retry is answered once.
-            Required for personal persistent text conversations, and ignored by a session not kept in Stream Chat. With one,
-            photos and a voice note are uploaded and shown on the person's message. A retry with the same id, text, photos
-            and voice note does not restart inference.
-        images (list[ImageSource] | Unset): Photos to answer about, as on createResponse. With a request_id, or with no
-            text in a session kept in Stream Chat, they are data URIs, at most 8, uploaded to the conversation's channel and
-            shown on the person's message. The model sees them with this question alone. Refused before any turn starts when
-            the agent has neither a vision skill nor a conversation model that accepts images.
+        client_id (str | Unset): The install that sent the command. The router writes it as client_id on the message of
+            the person. The router sends the client tool calls of this answer to this install.
+        request_id (str | Unset): A unique ID for each question. The SDKs make it. A retry with the same ID and content
+            starts no new turn. You must set it in a text conversation that is personal and persistent. A session with no
+            Stream Chat conversation ignores it.
+        images (list[ImageSource] | Unset): Photos for the question, as on createResponse. The model sees them only with
+            this question. In a Stream Chat session, with a request_id or with no text, the router shows them on the message
+            of the person.
     """
 
     text: str

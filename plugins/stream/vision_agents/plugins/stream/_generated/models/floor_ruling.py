@@ -15,10 +15,10 @@ T = TypeVar("T", bound="FloorRuling")
 class FloorRuling:
     """
     Attributes:
-        disposition (str): respond, wait, clarify or ignore.
-        floor (str): stop, shorten or continue over the agent; at a pause, who has the floor once the turn has ended.
-        cannot (bool | Unset): The caller wants something none of the agent's tools can do.
-        tool (str | Unset): The tool the caller wants.
+        disposition (str): What the agent does with the turn. Available values: "respond", "wait", "clarify", "ignore".
+        floor (str): Over the agent: "stop", "shorten" or "continue". At a pause: who has the floor after the turn ends.
+        cannot (bool | Unset): If true, the caller wants something that no tool of the agent can do.
+        tool (str | Unset): The tool that the caller wants.
     """
 
     disposition: str

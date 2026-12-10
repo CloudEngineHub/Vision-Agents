@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whose Stream app the router acts in. deployment is one app, the router's own, for every app
- * it serves; app is each app's own.
+ * The owner of the Stream app that the router uses. With deployment, the router uses its own
+ * Stream app for all apps. With app, the router uses each app's own Stream app.
  */
 enum StreamTenancy: string
 {

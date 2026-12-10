@@ -90,10 +90,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Call | ErrorResponse]:
-    """One call, with whatever was made of it afterwards
+    """Get a call
+
+     Returns the call with the models that it used. A call that ended also has its usage. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -119,10 +122,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Call | ErrorResponse | None:
-    """One call, with whatever was made of it afterwards
+    """Get a call
+
+     Returns the call with the models that it used. A call that ended also has its usage. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,10 +149,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Call | ErrorResponse]:
-    """One call, with whatever was made of it afterwards
+    """Get a call
+
+     Returns the call with the models that it used. A call that ended also has its usage. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -170,10 +179,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Call | ErrorResponse | None:
-    """One call, with whatever was made of it afterwards
+    """Get a call
+
+     Returns the call with the models that it used. A call that ended also has its usage. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

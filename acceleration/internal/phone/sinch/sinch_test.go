@@ -186,7 +186,7 @@ func (s *SinchSuite) TestAPrefixAndASubstringCannotBothBeAsked() {
 		Contains: "555",
 	})
 
-	s.ErrorContains(err, "not both")
+	s.ErrorContains(err, "cannot search by prefix and contains together")
 	s.Empty(s.seen.path)
 }
 

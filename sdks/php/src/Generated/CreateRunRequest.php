@@ -11,19 +11,19 @@ use GetStream\VisionAgents\Json;
 final readonly class CreateRunRequest
 {
     public function __construct(
-        // The agent config to run.
+        // The ID of the agent config.
         public string $configId,
-        // What the agent works on: a string, or any JSON value. It is handed to the agent as data, never as instructi...
+        // The input of the agent: a string or any JSON value. The router gives it to the agent as data. It must not b...
         public mixed $input,
-        // Images that go with the input, in order, so the input can refer to them by their place in this list. At mos...
+        // Images for the input, in order. The input can refer to an image by its position in the list. The list must...
         /** @var list<ImageSource>|null */
         public ?array $images = null,
-        // What the agent is told for this run alone, added to its config's instructions.
+        // Instructions for this run only. The router adds them after the instructions of the agent config.
         public ?string $instructions = null,
-        // Cost labels, carried onto every request the run makes alongside the config's own.
+        // Cost tags for all requests of the run. A tag replaces the tag of the agent config with the same key.
         /** @var array<string, string>|null */
         public ?array $tags = null,
-        // How long the run may take before it is given up as a 504. Two minutes when left out.
+        // The maximum duration of the run, in milliseconds. Defaults to 120000. If the run does not end before this t...
         public ?int $timeoutMs = null,
     ) {
     }

@@ -7,12 +7,13 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * grant_created: a consent or a credentials write gave the connection a grant.
- * grant_refreshed: the router renewed its credential. grant_revoked: the grant ended, because
- * the provider refused or revoked it or the connection was deleted. token_export: the app's
- * backend exported its access credential. proxy_call: a direct call went to the provider
- * through the connection. tool_reapproved: the app's backend approved tools at the schema the
- * provider lists now (POST .../tools/approve); tools names them.
+ * The action of a connector audit event. With grant_created, a consent or a save of
+ * credentials gave the connection a grant. With grant_refreshed, the router renewed the
+ * credential. With grant_revoked, the grant ended: the provider refused or revoked it, or the
+ * connection was deleted. With token_export, your backend exported the access credential. With
+ * proxy_call, a direct call went to the provider through the connection. With tool_reapproved,
+ * your backend approved tools with their current schemas (approveConnectionTools). The tools
+ * field has these tools.
  */
 enum ConnectorAuditAction: string
 {

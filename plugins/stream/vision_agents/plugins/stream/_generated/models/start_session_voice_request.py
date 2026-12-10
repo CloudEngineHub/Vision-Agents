@@ -19,7 +19,7 @@ T = TypeVar("T", bound="StartSessionVoiceRequest")
 class StartSessionVoiceRequest:
     """
     Attributes:
-        call (SessionCall | Unset): An existing Stream call for the agent to join, by its type and id.
+        call (SessionCall | Unset): An existing Stream call, by its type and ID.
     """
 
     call: SessionCall | Unset = UNSET

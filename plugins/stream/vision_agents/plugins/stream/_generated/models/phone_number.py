@@ -27,13 +27,14 @@ class PhoneNumber:
         monthly_cost_micros (int):
         purchased_at (datetime.datetime):
         vendor (str):
-        agent_config_id (str | Unset): The agent config that answers the number's calls. Absent, its calls are
-            dispatched to a worker.
+        agent_config_id (str | Unset): The ID of the agent config that answers the calls to the number. It is absent if
+            the router dispatches the calls to a worker.
         released_at (datetime.datetime | None | Unset):
-        sip_trunk_id (str | Unset): The customer's own SIP trunk calls from this number are dialled through. Present
-            only for vendor sip_trunk.
-        stream_trunk_id (str | Unset): The SIP trunk calls to this number arrive on. Absent until attached.
-        tags (PhoneNumberTags | Unset): The customer's own cost labels.
+        sip_trunk_id (str | Unset): The ID of your own SIP trunk that outbound calls from the number go through. It is
+            absent if the vendor is not sip_trunk.
+        stream_trunk_id (str | Unset): The ID of the Stream SIP trunk that calls to the number arrive on. It is absent
+            if the number is not attached.
+        tags (PhoneNumberTags | Unset): Your cost labels for the number.
     """
 
     capabilities: list[PhoneCapability]

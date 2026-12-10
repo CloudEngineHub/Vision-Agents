@@ -11,7 +11,10 @@ T = TypeVar("T", bound="ClassifyAnswerProbabilities")
 
 @_attrs_define
 class ClassifyAnswerProbabilities:
-    """The distribution the answer came from: options for a choice, level indices for a score. They sum to one."""
+    """The probabilities of the possible answers. For a choice question, the keys are the options. For a score question,
+    the keys are the level indexes. The sum is 1.
+
+    """
 
     additional_properties: dict[str, float] = _attrs_field(init=False, factory=dict)
 

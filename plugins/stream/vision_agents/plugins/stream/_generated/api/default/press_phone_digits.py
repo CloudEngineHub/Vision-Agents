@@ -98,11 +98,11 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: PressDigitsRequest,
 ) -> Response[Any | ErrorResponse]:
-    """Press digits on a call placed from here
+    """Press digits on a phone call
 
-     For getting past a menu on an outbound call. The call is named by the id its vendor gave when it was
-    dialled, so only calls placed from this service can be pressed at. Not every vendor can do this
-    without ending the call it is on, and one that cannot says so.
+     Presses digits on an outbound call that the router placed, for example to get through a menu. Use
+    the vendor_call_id that the router returned when it placed the call. If the router cannot press
+    digits on calls of the vendor, the response is a 400. A client device cannot call it.
 
     Args:
         vendor_call_id (str):
@@ -134,11 +134,11 @@ def sync(
     client: AuthenticatedClient | Client,
     body: PressDigitsRequest,
 ) -> Any | ErrorResponse | None:
-    """Press digits on a call placed from here
+    """Press digits on a phone call
 
-     For getting past a menu on an outbound call. The call is named by the id its vendor gave when it was
-    dialled, so only calls placed from this service can be pressed at. Not every vendor can do this
-    without ending the call it is on, and one that cannot says so.
+     Presses digits on an outbound call that the router placed, for example to get through a menu. Use
+    the vendor_call_id that the router returned when it placed the call. If the router cannot press
+    digits on calls of the vendor, the response is a 400. A client device cannot call it.
 
     Args:
         vendor_call_id (str):
@@ -165,11 +165,11 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: PressDigitsRequest,
 ) -> Response[Any | ErrorResponse]:
-    """Press digits on a call placed from here
+    """Press digits on a phone call
 
-     For getting past a menu on an outbound call. The call is named by the id its vendor gave when it was
-    dialled, so only calls placed from this service can be pressed at. Not every vendor can do this
-    without ending the call it is on, and one that cannot says so.
+     Presses digits on an outbound call that the router placed, for example to get through a menu. Use
+    the vendor_call_id that the router returned when it placed the call. If the router cannot press
+    digits on calls of the vendor, the response is a 400. A client device cannot call it.
 
     Args:
         vendor_call_id (str):
@@ -199,11 +199,11 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: PressDigitsRequest,
 ) -> Any | ErrorResponse | None:
-    """Press digits on a call placed from here
+    """Press digits on a phone call
 
-     For getting past a menu on an outbound call. The call is named by the id its vendor gave when it was
-    dialled, so only calls placed from this service can be pressed at. Not every vendor can do this
-    without ending the call it is on, and one that cannot says so.
+     Presses digits on an outbound call that the router placed, for example to get through a menu. Use
+    the vendor_call_id that the router returned when it placed the call. If the router cannot press
+    digits on calls of the vendor, the response is a 400. A client device cannot call it.
 
     Args:
         vendor_call_id (str):

@@ -13,14 +13,12 @@ T = TypeVar("T", bound="AgentReview")
 
 @_attrs_define
 class AgentReview:
-    """How a finished call under an agent is reviewed.
+    """How the router reviews a finished call of an agent.
 
     Attributes:
-        instructions (str | Unset): What the model reviewing a finished call judges it by, in place of Stream's default
-            guide: what to summarise and how to score the call from 1 to 5. A score outside 1 to 5 is not kept. The reviewer
-            is always told to answer with JSON holding a summary, a score and notes, so leave the answer's format out. Empty
-            is the default guide. On an update or a patch, left out keeps the stored instructions and an empty string
-            removes them.
+        instructions (str | Unset): The instructions for the model that reviews a finished call: what to summarize and
+            how to score the call from 1 to 5. Do not describe the answer format: the router sets it. If you set it to an
+            empty string, the router uses the default guide of Stream.
     """
 
     instructions: str | Unset = UNSET

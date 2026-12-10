@@ -231,7 +231,7 @@ func (s *CampaignContactsSuite) TestAContactChangedToTheNumberOfAnotherIsRefused
 
 	s.Equal(http.StatusConflict, status)
 	s.Equal(codeContactDuplicate, failure.Code)
-	s.Equal(map[string]string{"to_number": failure.Message}, failure.ExceptionFields)
+	s.Equal(map[string]string{"to_number": "another contact of the campaign has this number"}, failure.ExceptionFields)
 }
 
 func (s *CampaignContactsSuite) TestATimeZoneNobodyHasIsRefused() {

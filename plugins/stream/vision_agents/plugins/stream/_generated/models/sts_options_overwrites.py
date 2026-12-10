@@ -11,9 +11,9 @@ T = TypeVar("T", bound="StsOptionsOverwrites")
 
 @_attrs_define
 class StsOptionsOverwrites:
-    """Settings for one provider that this vocabulary has no word for, keyed by provider name, for example {"openai":
-    {"eagerness": "high"}}. The provider named parses its own block and refuses a field it does not have, so an
-    overwrite is either sent or reported rather than accepted and dropped.
+    """Settings for one provider that have no field here, keyed by the name of the provider, for example {"openai":
+    {"eagerness": "high"}}. In a router config, each key must be a speech-to-speech provider of this deployment. If a
+    model refuses its settings, the router tries only the other models of the same provider.
 
         Example:
             {'openai': {'eagerness': 'high'}}

@@ -20,7 +20,7 @@ class TagStatsBucket:
         bucket (datetime.datetime):
         cached_input_tokens_total (int):
         characters_total (int):
-        cost_micros_total (int): Millionths of a dollar, priced from the configured rates.
+        cost_micros_total (int): The cost, in millionths of a US dollar.
         error_count (int):
         images_total (int):
         input_tokens_total (int):

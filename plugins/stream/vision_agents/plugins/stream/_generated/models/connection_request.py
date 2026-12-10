@@ -17,19 +17,19 @@ T = TypeVar("T", bound="ConnectionRequest")
 
 @_attrs_define
 class ConnectionRequest:
-    """A connection to create, pending until an account is connected. An unknown field is refused rather than ignored.
+    """A connection to create.
 
     Attributes:
-        connector_id (str): A built-in, such as slack, or one of the app's own.
-        owner (ConnectionOwner): Whose a connection is: the app's, which any of its agents may be bound to, or one
-            user's.
-        auth_scheme (str | Unset): One of the connector's schemes. Omitted is its only one, or else its only one that is
-            not a static token or key (bearer, api_key), such as oauth2_code for github; a connector with several others
-            needs it named.
-        inputs (ConnectionRequestInputs | Unset): Values for the connector's inputs, such as a region. An input without
-            a default is required, unless the connector marks it optional. Each value must match the input's enum or
-            pattern.
-        label (str | Unset): A name to tell connections apart by.
+        connector_id (str): The ID of the connector: a built-in connector, for example slack, or a custom connector of
+            the app.
+        owner (ConnectionOwner): The owner of a connection: the app or one user of the app.
+        auth_scheme (str | Unset): The auth scheme. It must be a scheme of the connector. If the connector has one
+            scheme, it is the default. If the connector has several schemes, the default is the only scheme that is not
+            bearer, api_key or none, for example oauth2_code for github. If there is no default, you must set it.
+        inputs (ConnectionRequestInputs | Unset): Values for the inputs of the connector, for example a region. You must
+            set each input that has no default value, unless the connector marks it as optional. Each name must be an input
+            of the connector. Each value must match the enum or the pattern of the input.
+        label (str | Unset): A name for the connection, for your own use.
     """
 
     connector_id: str

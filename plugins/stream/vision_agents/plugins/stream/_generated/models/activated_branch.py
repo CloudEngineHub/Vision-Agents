@@ -19,9 +19,9 @@ T = TypeVar("T", bound="ActivatedBranch")
 class ActivatedBranch:
     """
     Attributes:
-        already_active (bool): The branch was already the conversation, and nothing changed.
-        leaf_response_id (str): The newest response of the branch, which the next question is answered after.
-        resent (int): How many messages were sent again.
+        already_active (bool): If true, the branch was already the conversation and nothing changed.
+        leaf_response_id (str): The ID of the newest response of the branch. The next answer follows this response.
+        resent (int): The number of messages that the router sent again.
         rewound_to (RewoundTo | Unset):
     """
 

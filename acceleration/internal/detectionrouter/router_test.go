@@ -198,7 +198,7 @@ func (s *DetectionRouterSuite) TestARoboflowWorkflowOfTheCallersOwnIsRefusedWith
 		Overwrites: map[string]json.RawMessage{"roboflow": json.RawMessage(`{"specification": {"version": "1.0"}}`)},
 	})
 
-	s.ErrorContains(err, "roboflow/workflow is retired; ask for roboflow/faces instead")
+	s.ErrorContains(err, `the target "roboflow/workflow" is retired: use "roboflow/faces"`)
 	s.Empty(asked)
 }
 

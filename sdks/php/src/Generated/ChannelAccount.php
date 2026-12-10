@@ -9,23 +9,23 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One line the app answers on: the number people write to and where its provider delivers. The
- * credentials are write-only, so they are never shown here.
+ * A phone line of the app: its number and the URL where its provider sends messages. It does
+ * not include the credentials.
  */
 final readonly class ChannelAccount
 {
     public function __construct(
         public \DateTimeImmutable $createdAt,
-        // True when the provider was pointed at the webhook URL for you, so there is nothing left to paste.
+        // If true, the router set the webhook URL at the provider. Only the response of connectChannel can have the v...
         public bool $delivering,
         public string $id,
         public ChannelKind|string $kind,
-        // The number people write to, in E.164.
+        // The phone number of the line, in E.164 format.
         public string $number,
         public \DateTimeImmutable $updatedAt,
-        // Where the provider should deliver. Paste it into Meta's or Linq's webhook setup; a Telnyx number is pointed...
+        // The URL where the provider must send the messages of the line. For whatsapp and imessage, set it in the web...
         public string $webhookUrl,
-        // The provider's own id for the line, such as WhatsApp's phone number id.
+        // The ID of the line at the provider, for example the phone number ID of WhatsApp.
         public ?string $accountId = null,
     ) {
     }

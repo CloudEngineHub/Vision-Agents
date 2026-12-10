@@ -9,8 +9,9 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Somebody who asked not to be reached. Nothing is texted or dialled to them on the channel,
- * or on any for all, until the opt-out is revoked or they text START.
+ * A recipient who asked to get no messages or calls. The router sends no message and makes no
+ * call to the recipient on the channel until you revoke the opt-out or the recipient sends
+ * START.
  */
 final readonly class OptOut
 {
@@ -18,9 +19,9 @@ final readonly class OptOut
         public OptOutChannel|string $channel,
         public \DateTimeImmutable $createdAt,
         public string $id,
-        // The number in E.164, or an iMessage handle's email address.
+        // The phone number in E.164 format, or the email address of an iMessage handle.
         public string $recipient,
-        // keyword when they texted STOP, campaign when they asked a campaign call not to call again, otherwise api or...
+        // The source of the opt-out. With keyword, the recipient sent STOP. With campaign, the recipient asked during...
         public string $source,
     ) {
     }

@@ -13,12 +13,13 @@ T = TypeVar("T", bound="ConnectionOwner")
 
 @_attrs_define
 class ConnectionOwner:
-    """Whose a connection is: the app's, which any of its agents may be bound to, or one user's.
+    """The owner of a connection: the app or one user of the app.
 
     Attributes:
-        type_ (ConnectionOwnerType): app is the app's own account, user one user's.
-        user_id (str | Unset): The user, for a user-owned connection only. It must match the user_id claim in the
-            backend's JWT.
+        type_ (ConnectionOwnerType): The owner type of a connection. With app, the app owns the connection. With user,
+            one user of the app owns the connection.
+        user_id (str | Unset): The ID of the user that owns the connection. If type is user, it must be the user in the
+            user_id claim of the token. If type is app, it must be empty.
     """
 
     type_: ConnectionOwnerType

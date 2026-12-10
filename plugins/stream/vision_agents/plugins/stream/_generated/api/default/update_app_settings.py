@@ -95,14 +95,12 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: UpdateAppSettings,
 ) -> Response[AppSettings | ErrorResponse]:
-    """Change the calling app's settings
+    """Update the app settings
 
-     Writes only the fields sent, and answers with the app's settings as they now are. Work already
-    placed stays where it is. After a switch to us_only, eu_only or canada_only, a dispatch worker
-    already connected outside the geography is not reached by the app's sessions until it reconnects,
-    when it is placed in the geography.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes only the fields that you set, and returns the updated settings. Work that the router placed
+    before does not move. After a change to us_only, eu_only or canada_only, the sessions of the app
+    cannot reach a dispatch worker that is connected outside the geography. When the worker connects
+    again, the router places it in the geography. A client device cannot call it.
 
     Args:
         body (UpdateAppSettings):
@@ -131,14 +129,12 @@ def sync(
     client: AuthenticatedClient | Client,
     body: UpdateAppSettings,
 ) -> AppSettings | ErrorResponse | None:
-    """Change the calling app's settings
+    """Update the app settings
 
-     Writes only the fields sent, and answers with the app's settings as they now are. Work already
-    placed stays where it is. After a switch to us_only, eu_only or canada_only, a dispatch worker
-    already connected outside the geography is not reached by the app's sessions until it reconnects,
-    when it is placed in the geography.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes only the fields that you set, and returns the updated settings. Work that the router placed
+    before does not move. After a change to us_only, eu_only or canada_only, the sessions of the app
+    cannot reach a dispatch worker that is connected outside the geography. When the worker connects
+    again, the router places it in the geography. A client device cannot call it.
 
     Args:
         body (UpdateAppSettings):
@@ -162,14 +158,12 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: UpdateAppSettings,
 ) -> Response[AppSettings | ErrorResponse]:
-    """Change the calling app's settings
+    """Update the app settings
 
-     Writes only the fields sent, and answers with the app's settings as they now are. Work already
-    placed stays where it is. After a switch to us_only, eu_only or canada_only, a dispatch worker
-    already connected outside the geography is not reached by the app's sessions until it reconnects,
-    when it is placed in the geography.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes only the fields that you set, and returns the updated settings. Work that the router placed
+    before does not move. After a change to us_only, eu_only or canada_only, the sessions of the app
+    cannot reach a dispatch worker that is connected outside the geography. When the worker connects
+    again, the router places it in the geography. A client device cannot call it.
 
     Args:
         body (UpdateAppSettings):
@@ -196,14 +190,12 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: UpdateAppSettings,
 ) -> AppSettings | ErrorResponse | None:
-    """Change the calling app's settings
+    """Update the app settings
 
-     Writes only the fields sent, and answers with the app's settings as they now are. Work already
-    placed stays where it is. After a switch to us_only, eu_only or canada_only, a dispatch worker
-    already connected outside the geography is not reached by the app's sessions until it reconnects,
-    when it is placed in the geography.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes only the fields that you set, and returns the updated settings. Work that the router placed
+    before does not move. After a change to us_only, eu_only or canada_only, the sessions of the app
+    cannot reach a dispatch worker that is connected outside the geography. When the worker connects
+    again, the router places it in the geography. A client device cannot call it.
 
     Args:
         body (UpdateAppSettings):

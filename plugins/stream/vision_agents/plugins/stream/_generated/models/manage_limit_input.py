@@ -15,29 +15,39 @@ T = TypeVar("T", bound="ManageLimitInput")
 
 @_attrs_define
 class ManageLimitInput:
-    """A spend limit staff create for an organization, for support. It is the customer's like any other.
+    """A spend limit that Stream staff create for an organization. The organization changes it with the same operations as
+    for its own limits.
 
-    Attributes:
-        interval (LimitInterval): The window a limit counts spend over, in UTC: the day, the week from Monday, 14 days
-            counted from Monday 2024-01-01, or the calendar month.
-        limit_micros (int): What the subject may spend in each window, in millionths of a dollar. 0 refuses every
-            billable request.
-        organization_id (str): The organization the limit is for.
-        subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an end user of an app, a
-            usage category across the organization or within one app, or a team across the organization or within one app. A
-            team is the user's team, as its token names it.
-        api_key (str | Unset): The key: 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
-        app_id (str | Unset): The app. Required at app, api_key and user level, and for an app's category or team.
-        category (str | Unset): The usage category, for subject category or app_category: 1 to 64 characters of A-Z,
-            a-z, 0-9, _ . : and -. A team is subject team, never a category starting team:.
-        level (LimitLevel | Unset): Whose ids a limit names. A key's or a user's limit at organization or app level is a
-            default for every key or user there, each counted on its own; at api_key or user level it names one. The most
-            specific level wins. Every other subject has one level: the organization, a category and a team are organization
-            level; an app, and a category or team within one, app level.
-        note (str | Unset):
-        team (str | Unset): The team, for subject team or app_team: 1 to 59 characters of A-Z, a-z, 0-9, _ . and -.
-        user_id (str | Unset): The end user, as the app's tokens name them, with Stream Chat's rule for user ids: 1 to
-            255 characters of A-Z, a-z, 0-9, @, _, ., - and space.
+        Attributes:
+            interval (LimitInterval): The window of a limit, in UTC. With daily, it is the day. With weekly, it is the week
+                from Monday. With biweekly, it is 14 days, counted from Monday 2024-01-01. With monthly, it is the calendar
+                month.
+            limit_micros (int): The maximum spend of the subject in each window, in millionths of a dollar. With 0, the
+                router refuses all billable requests of the subject.
+            organization_id (str): The ID of the organization of the limit.
+            subject (LimitSubject): The subject of a limit: the spend that the limit counts. With organization, it is the
+                spend of the organization. With app, it is the spend of one app. With api_key, it is the spend of a key. With
+                user, it is the spend of an end user of an app. With category, it is the spend of a usage category in the
+                organization. With app_category, it is the spend of a usage category in one app. With team, it is the spend of a
+                team in the organization. With app_team, it is the spend of a team in one app. The token of a user contains the
+                team.
+            api_key (str | Unset): The key. It must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
+            app_id (str | Unset): The ID of the app. It is required at the level app, api_key or user, and for subject
+                app_category or app_team.
+            category (str | Unset): The usage category, for subject category or app_category. It must have 1 to 64
+                characters of A-Z, a-z, 0-9, "_", ".", ":" and "-". It must not start with "team:". For a team, use subject team
+                or app_team.
+            level (LimitLevel | Unset): The level of the IDs of a limit. With organization, a limit on api_key or user is a
+                default for each key or user of the organization. With app, a limit on api_key or user is a default for each key
+                or user of the app. For a default, the router counts the spend of each key or user separately. With api_key, the
+                limit is for one key. With user, the limit is for one user. The most specific level applies. The subjects
+                organization, category and team have only the level organization. The subjects app, app_category and app_team
+                have only the level app.
+            note (str | Unset):
+            team (str | Unset): The team, for subject team or app_team. It must have 1 to 59 characters of A-Z, a-z, 0-9,
+                "_", "." and "-".
+            user_id (str | Unset): The ID of the end user, from the tokens of the app. It must have 1 to 255 characters of
+                A-Z, a-z, 0-9, @, _, ., - and space, as a Stream Chat user ID.
     """
 
     interval: LimitInterval

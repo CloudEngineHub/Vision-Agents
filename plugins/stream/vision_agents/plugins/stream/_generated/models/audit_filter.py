@@ -15,26 +15,23 @@ T = TypeVar("T", bound="AuditFilter")
 
 @_attrs_define
 class AuditFilter:
-    """Which changes to list. A field not listed here is refused rather than ignored.
+    """The changes to list. An entry must match all fields that you set. The filter must not have other fields.
 
     Attributes:
-        action (AuditAction | Unset): created, updated or deleted for a change somebody made one at a time. synced is a
-            whole agent directory written at once by POST /v1/agents/sync, and is what a later sync measures the edits made
-            since against.
-        agent_id (str | Unset): One agent's history: changes to the agent itself and to the skills and knowledge under
-            it.
-        resource_id (str | Unset): One resource's own history.
-        resource_type (AuditResourceType | Unset): What the change was made to. All of them are configuration: what an
-            agent does while it runs is traffic, and is read from the sessions and the logs instead. price_list and
-            organization belong to the deployment, changed through the management API, and are never listed for an app.
-            end_user is one of the app's end users whose id was forgotten in the usage records, named by the id that
-            replaced it. limit is one of the organization's spend limits, named by its id, a reset of one, named reset:<id>,
-            or a grant, named grant:<id>; a change staff made through the management API is kept under the organization's
-            id. provider_key is a key the app keeps for its own account at a vendor, named <provider>/<region>; its changes
-            show the key's last four characters at most, never the key.
-        source (AuditSource | Unset): Which client made it, from the X-Stream-Client header. api is a caller that named
-            no client: it reached the API directly, which is all that can be said about it. manage is the management API,
-            called with the manage key, which no header can claim.
+        action (AuditAction | Unset): What happened to the resource. With created, updated or deleted, one request
+            changed the resource. With synced, POST /v1/agents/sync wrote an agent directory. A later sync with
+            check_changes compares the changes after this entry with the directory.
+        agent_id (str | Unset): Only the changes of the agent config with this ID, of its skills and of its knowledge.
+        resource_id (str | Unset): Only the changes of the resource with this ID.
+        resource_type (AuditResourceType | Unset): The kind of resource that changed. With price_list or organization,
+            the price list or an organization of the deployment changed. An app never gets entries of these kinds. With
+            end_user, the router removed the ID of an end user from the usage records. The resource ID is the new ID. With
+            limit, a spend limit of the organization changed. The resource ID is the ID of the limit, reset:<id> for a reset
+            or grant:<id> for a grant. With provider_key, a key of the app for its own account at a vendor changed. The
+            resource ID is <provider>/<region>. The changes show only the last four characters of the key.
+        source (AuditSource | Unset): The client that made the change, from the X-Stream-Client header of a server-side
+            request. With api, the request set api, or did not set a known client. With manage, the change came from the
+            management API. A header cannot set manage.
     """
 
     action: AuditAction | Unset = UNSET

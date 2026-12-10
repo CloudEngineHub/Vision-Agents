@@ -7,9 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * off: the agent talks to a machine as to a person. The default. hang_up: end the call at
- * once, saying nothing. leave_message: say message once the greeting has ended or once the
- * call counts as a machine, then hang up.
+ * The action of the agent when an answering machine answers the call. With off, the agent
+ * continues the call as with a person. With hang_up, the agent ends the call and says nothing.
+ * With leave_message, the agent says the text of message, then ends the call.
  */
 enum CampaignVoicemailAction: string
 {

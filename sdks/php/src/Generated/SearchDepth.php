@@ -7,9 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * How much work a search is worth. instant answers from the index in a few hundred
- * milliseconds; deep crawls and reasons over what it finds and can take tens of seconds.
- * Providers offer different ladders, so each one maps these four onto its own.
+ * The depth of a search. If you do not set target, the router uses depth to select the
+ * capability shortcut. With instant or fast, the shortcut is search-fast. With standard or
+ * deep, the shortcut is multilingual-high-accuracy.
  */
 enum SearchDepth: string
 {

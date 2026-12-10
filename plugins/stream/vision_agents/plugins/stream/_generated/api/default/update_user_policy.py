@@ -95,19 +95,18 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: UserPolicyInput,
 ) -> Response[ErrorResponse | UserPolicy]:
-    """Replace one end user's own quota
+    """Replace the quota of a user
 
-     The user's own quota wins over the app's, the organization's and the router's default, each number
-    on its own, and counts the app's backend acting for the user as well as the user's devices. A quota
-    left out, null, or setting neither number, removes the user's own. A user's policy holds a quota
-    only, so any other field is a 400. The router that wrote it holds to it at once, every other within
-    5 s.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces an end user's own quota. It overrides the app quota, the organization quota and the default
+    of the router, for each value separately. For this quota, the router counts the requests of the app
+    backend for the user and the requests of the devices of the user. If you do not set quota, set it to
+    null, or set neither value in it, the router removes the user's own quota. A user policy can have
+    only a quota. The change applies at once on this router and within some seconds on the other
+    routers. A client device cannot call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
-        body (UserPolicyInput): One end user's own policy, which holds a quota only.
+        user_id (str): The ID of the end user, from the tokens of the app.
+        body (UserPolicyInput): An end user's own policy. It has only a quota.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -135,19 +134,18 @@ def sync(
     client: AuthenticatedClient | Client,
     body: UserPolicyInput,
 ) -> ErrorResponse | UserPolicy | None:
-    """Replace one end user's own quota
+    """Replace the quota of a user
 
-     The user's own quota wins over the app's, the organization's and the router's default, each number
-    on its own, and counts the app's backend acting for the user as well as the user's devices. A quota
-    left out, null, or setting neither number, removes the user's own. A user's policy holds a quota
-    only, so any other field is a 400. The router that wrote it holds to it at once, every other within
-    5 s.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces an end user's own quota. It overrides the app quota, the organization quota and the default
+    of the router, for each value separately. For this quota, the router counts the requests of the app
+    backend for the user and the requests of the devices of the user. If you do not set quota, set it to
+    null, or set neither value in it, the router removes the user's own quota. A user policy can have
+    only a quota. The change applies at once on this router and within some seconds on the other
+    routers. A client device cannot call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
-        body (UserPolicyInput): One end user's own policy, which holds a quota only.
+        user_id (str): The ID of the end user, from the tokens of the app.
+        body (UserPolicyInput): An end user's own policy. It has only a quota.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -170,19 +168,18 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: UserPolicyInput,
 ) -> Response[ErrorResponse | UserPolicy]:
-    """Replace one end user's own quota
+    """Replace the quota of a user
 
-     The user's own quota wins over the app's, the organization's and the router's default, each number
-    on its own, and counts the app's backend acting for the user as well as the user's devices. A quota
-    left out, null, or setting neither number, removes the user's own. A user's policy holds a quota
-    only, so any other field is a 400. The router that wrote it holds to it at once, every other within
-    5 s.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces an end user's own quota. It overrides the app quota, the organization quota and the default
+    of the router, for each value separately. For this quota, the router counts the requests of the app
+    backend for the user and the requests of the devices of the user. If you do not set quota, set it to
+    null, or set neither value in it, the router removes the user's own quota. A user policy can have
+    only a quota. The change applies at once on this router and within some seconds on the other
+    routers. A client device cannot call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
-        body (UserPolicyInput): One end user's own policy, which holds a quota only.
+        user_id (str): The ID of the end user, from the tokens of the app.
+        body (UserPolicyInput): An end user's own policy. It has only a quota.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -208,19 +205,18 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: UserPolicyInput,
 ) -> ErrorResponse | UserPolicy | None:
-    """Replace one end user's own quota
+    """Replace the quota of a user
 
-     The user's own quota wins over the app's, the organization's and the router's default, each number
-    on its own, and counts the app's backend acting for the user as well as the user's devices. A quota
-    left out, null, or setting neither number, removes the user's own. A user's policy holds a quota
-    only, so any other field is a 400. The router that wrote it holds to it at once, every other within
-    5 s.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces an end user's own quota. It overrides the app quota, the organization quota and the default
+    of the router, for each value separately. For this quota, the router counts the requests of the app
+    backend for the user and the requests of the devices of the user. If you do not set quota, set it to
+    null, or set neither value in it, the router removes the user's own quota. A user policy can have
+    only a quota. The change applies at once on this router and within some seconds on the other
+    routers. A client device cannot call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
-        body (UserPolicyInput): One end user's own policy, which holds a quota only.
+        user_id (str): The ID of the end user, from the tokens of the app.
+        body (UserPolicyInput): An end user's own policy. It has only a quota.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

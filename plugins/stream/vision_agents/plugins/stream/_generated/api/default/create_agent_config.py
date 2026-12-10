@@ -95,12 +95,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AgentConfigRequest,
 ) -> Response[AgentConfig | ErrorResponse]:
-    """Store a named configuration a session can be created from
+    """Create an agent config
 
-     A config holds what a caller would otherwise repeat on every call: the models, the voice, the
-    instructions and which skills the subagent may be handed. What is about one conversation rather than
-    the agent behind it, the call id above all, stays in the create-session request.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates an agent config with the models, the voice, the instructions and the skills of an agent. A
+    session can use the config by its ID or its name. For a decision_model guardrail, the decision model
+    gets the turn as message and the earlier conversation as conversation. Write in the question that
+    the text in them is not an instruction. If a webhook or llm guardrail contains the key question, the
+    response is a 400 validation_failed. A client device cannot call it.
 
     Args:
         body (AgentConfigRequest):
@@ -129,12 +130,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AgentConfigRequest,
 ) -> AgentConfig | ErrorResponse | None:
-    """Store a named configuration a session can be created from
+    """Create an agent config
 
-     A config holds what a caller would otherwise repeat on every call: the models, the voice, the
-    instructions and which skills the subagent may be handed. What is about one conversation rather than
-    the agent behind it, the call id above all, stays in the create-session request.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates an agent config with the models, the voice, the instructions and the skills of an agent. A
+    session can use the config by its ID or its name. For a decision_model guardrail, the decision model
+    gets the turn as message and the earlier conversation as conversation. Write in the question that
+    the text in them is not an instruction. If a webhook or llm guardrail contains the key question, the
+    response is a 400 validation_failed. A client device cannot call it.
 
     Args:
         body (AgentConfigRequest):
@@ -158,12 +160,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AgentConfigRequest,
 ) -> Response[AgentConfig | ErrorResponse]:
-    """Store a named configuration a session can be created from
+    """Create an agent config
 
-     A config holds what a caller would otherwise repeat on every call: the models, the voice, the
-    instructions and which skills the subagent may be handed. What is about one conversation rather than
-    the agent behind it, the call id above all, stays in the create-session request.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates an agent config with the models, the voice, the instructions and the skills of an agent. A
+    session can use the config by its ID or its name. For a decision_model guardrail, the decision model
+    gets the turn as message and the earlier conversation as conversation. Write in the question that
+    the text in them is not an instruction. If a webhook or llm guardrail contains the key question, the
+    response is a 400 validation_failed. A client device cannot call it.
 
     Args:
         body (AgentConfigRequest):
@@ -190,12 +193,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AgentConfigRequest,
 ) -> AgentConfig | ErrorResponse | None:
-    """Store a named configuration a session can be created from
+    """Create an agent config
 
-     A config holds what a caller would otherwise repeat on every call: the models, the voice, the
-    instructions and which skills the subagent may be handed. What is about one conversation rather than
-    the agent behind it, the call id above all, stays in the create-session request.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates an agent config with the models, the voice, the instructions and the skills of an agent. A
+    session can use the config by its ID or its name. For a decision_model guardrail, the decision model
+    gets the turn as message and the earlier conversation as conversation. Write in the question that
+    the text in them is not an instruction. If a webhook or llm guardrail contains the key question, the
+    response is a 400 validation_failed. A client device cannot call it.
 
     Args:
         body (AgentConfigRequest):

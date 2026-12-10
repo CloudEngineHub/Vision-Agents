@@ -90,16 +90,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | KnowledgeUrl]:
-    """Read a page again
+    """Read a web page again
 
-     Nothing re-reads a page on its own, so this is what a caller with its own schedule calls. The read
-    is queued, the same as adding the page; last_indexed_at moves once it has happened. Passages past
-    the end of the new version are removed, so a page that got shorter does not leave its old tail
-    behind.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Reads the page again in the background. The read has the same steps as the read after you add the
+    page. After a successful read, last_indexed_at changes. The router deletes the old passages that the
+    new version of the page does not have. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -125,16 +123,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | KnowledgeUrl | None:
-    """Read a page again
+    """Read a web page again
 
-     Nothing re-reads a page on its own, so this is what a caller with its own schedule calls. The read
-    is queued, the same as adding the page; last_indexed_at moves once it has happened. Passages past
-    the end of the new version are removed, so a page that got shorter does not leave its old tail
-    behind.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Reads the page again in the background. The read has the same steps as the read after you add the
+    page. After a successful read, last_indexed_at changes. The router deletes the old passages that the
+    new version of the page does not have. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,16 +151,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | KnowledgeUrl]:
-    """Read a page again
+    """Read a web page again
 
-     Nothing re-reads a page on its own, so this is what a caller with its own schedule calls. The read
-    is queued, the same as adding the page; last_indexed_at moves once it has happened. Passages past
-    the end of the new version are removed, so a page that got shorter does not leave its old tail
-    behind.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Reads the page again in the background. The read has the same steps as the read after you add the
+    page. After a successful read, last_indexed_at changes. The router deletes the old passages that the
+    new version of the page does not have. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -188,16 +182,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | KnowledgeUrl | None:
-    """Read a page again
+    """Read a web page again
 
-     Nothing re-reads a page on its own, so this is what a caller with its own schedule calls. The read
-    is queued, the same as adding the page; last_indexed_at moves once it has happened. Passages past
-    the end of the new version are removed, so a page that got shorter does not leave its old tail
-    behind.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Reads the page again in the background. The read has the same steps as the read after you add the
+    page. After a successful read, last_indexed_at changes. The router deletes the old passages that the
+    new version of the page does not have. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -21,17 +21,18 @@ T = TypeVar("T", bound="LimitWindow")
 class LimitWindow:
     """
     Attributes:
-        baseline_micros (int): What the subject had spent in the window when it was last reset; its limit counts spend
-            past this.
-        interval (LimitInterval): The window a limit counts spend over, in UTC: the day, the week from Monday, 14 days
-            counted from Monday 2024-01-01, or the calendar month.
-        on_grant (bool): The limit is spent and the subject's work is admitted on one of its grants.
-        spent_micros (int): What the subject spent in the window, as the usage records count it.
+        baseline_micros (int): The spend of the subject in the window at the last reset. The limit counts only the spend
+            above this value.
+        interval (LimitInterval): The window of a limit, in UTC. With daily, it is the day. With weekly, it is the week
+            from Monday. With biweekly, it is 14 days, counted from Monday 2024-01-01. With monthly, it is the calendar
+            month.
+        on_grant (bool): If true, the limit is spent and the router admits the work of the subject on one of its grants.
+        spent_micros (int): The spend of the subject in the window, from the usage records.
         window_end (datetime.datetime):
         window_start (datetime.datetime):
         limit (LimitInForce | Unset):
-        room_micros (int | Unset): What the subject may still spend under its own limit in the window: the limit less
-            what it spent since its baseline. Absent with no limit.
+        room_micros (int | Unset): The remaining amount that the subject can spend under its own limit in the window:
+            the limit, less the spend above the baseline. It is absent if there is no limit.
     """
 
     baseline_micros: int

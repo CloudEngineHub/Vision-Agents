@@ -229,7 +229,7 @@ func (s *OAuth2CodeSuite) TestARefusedRegistrationSaysTheProvidersError() {
 
 	_, err := scheme.Begin(s.ctx, core.BeginInput{Ref: s.ref, Manifest: s.registering(srv), RedirectURI: fakeprovider.RedirectURI})
 	s.Require().ErrorIs(err, oauth2code.ErrRegistration)
-	s.Equal("oauth2code: register: HTTP 400: invalid_client_metadata: scope is required", err.Error())
+	s.Equal("the provider did not register an OAuth client: invalid_client_metadata: scope is required", err.Error())
 }
 
 // TestARefusedRegistrationQuotesAtMost256BytesOfItsDescription: core.DescriptionBytes, so a
@@ -240,18 +240,18 @@ func (s *OAuth2CodeSuite) TestARefusedRegistrationQuotesAtMost256BytesOfItsDescr
 
 	_, err := scheme.Begin(s.ctx, core.BeginInput{Ref: s.ref, Manifest: s.registering(srv), RedirectURI: fakeprovider.RedirectURI})
 	s.Require().Error(err)
-	s.Equal("oauth2code: register: HTTP 400: invalid_client_metadata: "+strings.Repeat("x", 256), err.Error())
+	s.Equal("the provider did not register an OAuth client: invalid_client_metadata: "+strings.Repeat("x", 256), err.Error())
 }
 
-// TestARefusedRegistrationWithoutAnErrorBodySaysItsStatus is the answer before AI-1363 (probed
-// on d34abd15): a body that is not RFC 7591's error response is not quoted.
-func (s *OAuth2CodeSuite) TestARefusedRegistrationWithoutAnErrorBodySaysItsStatus() {
+// TestARefusedRegistrationWithoutAnErrorBodyQuotesNothing: a body that is not RFC 7591's error
+// response is not quoted.
+func (s *OAuth2CodeSuite) TestARefusedRegistrationWithoutAnErrorBodyQuotesNothing() {
 	srv, _ := s.registrar(http.StatusBadRequest, `<html>registration is closed</html>`)
 	scheme := s.scheme(srv.Client(), oauth2code.Config{})
 
 	_, err := scheme.Begin(s.ctx, core.BeginInput{Ref: s.ref, Manifest: s.registering(srv), RedirectURI: fakeprovider.RedirectURI})
 	s.Require().ErrorIs(err, oauth2code.ErrRegistration)
-	s.Equal("oauth2code: register: HTTP 400", err.Error())
+	s.Equal("the provider did not register an OAuth client: the provider answered with the HTTP status 400", err.Error())
 }
 
 // TestARefusedRegistrationQuotesAtMost256BytesOfItsError: the error member is the provider's
@@ -262,18 +262,18 @@ func (s *OAuth2CodeSuite) TestARefusedRegistrationQuotesAtMost256BytesOfItsError
 
 	_, err := scheme.Begin(s.ctx, core.BeginInput{Ref: s.ref, Manifest: s.registering(srv), RedirectURI: fakeprovider.RedirectURI})
 	s.Require().ErrorIs(err, oauth2code.ErrRegistration)
-	s.Equal("oauth2code: register: HTTP 400: "+strings.Repeat("e", 256), err.Error())
+	s.Equal("the provider did not register an OAuth client: "+strings.Repeat("e", 256), err.Error())
 }
 
-// TestARefusedRegistrationWithJSONButNoErrorSaysItsStatus: JSON that is not RFC 7591's error
+// TestARefusedRegistrationWithJSONButNoErrorQuotesNothing: JSON that is not RFC 7591's error
 // response is the server's to fill, so none of it is quoted.
-func (s *OAuth2CodeSuite) TestARefusedRegistrationWithJSONButNoErrorSaysItsStatus() {
+func (s *OAuth2CodeSuite) TestARefusedRegistrationWithJSONButNoErrorQuotesNothing() {
 	srv, _ := s.registrar(http.StatusBadRequest, `{"message":"x"}`)
 	scheme := s.scheme(srv.Client(), oauth2code.Config{})
 
 	_, err := scheme.Begin(s.ctx, core.BeginInput{Ref: s.ref, Manifest: s.registering(srv), RedirectURI: fakeprovider.RedirectURI})
 	s.Require().ErrorIs(err, oauth2code.ErrRegistration)
-	s.Equal("oauth2code: register: HTTP 400", err.Error())
+	s.Equal("the provider did not register an OAuth client: the provider answered with the HTTP status 400", err.Error())
 }
 
 // TestARefusedRegistrationQuotesOnlyTheHostOfAURLInItsDescription: a server may echo what it
@@ -284,7 +284,7 @@ func (s *OAuth2CodeSuite) TestARefusedRegistrationQuotesOnlyTheHostOfAURLInItsDe
 
 	_, err := scheme.Begin(s.ctx, core.BeginInput{Ref: s.ref, Manifest: s.registering(srv), RedirectURI: fakeprovider.RedirectURI})
 	s.Require().ErrorIs(err, oauth2code.ErrRegistration)
-	s.Equal("oauth2code: register: HTTP 400: invalid_redirect_uri: https://idp.example", err.Error())
+	s.Equal("the provider did not register an OAuth client: invalid_redirect_uri: https://idp.example", err.Error())
 }
 
 // TestARegistrationServerThatDropsTheRequestIsARegistrationError: the API answers a
@@ -555,7 +555,7 @@ func (s *OAuth2CodeSuite) TestByDefaultEndpointsAreHeldToTheEgressPolicy() {
 	s.Require().NoError(err)
 
 	_, err = scheme.Begin(s.ctx, core.BeginInput{Ref: s.ref, Manifest: resolved, RedirectURI: fakeprovider.RedirectURI})
-	s.Require().ErrorContains(err, "is not an https URL of a public host that resolves", "the fake listens on loopback, which egress refuses")
+	s.Require().ErrorContains(err, "must be an https URL of a public host that has a DNS record", "the fake listens on loopback, which egress refuses")
 }
 
 func (s *OAuth2CodeSuite) TestAMismatchedPathDocumentFallsBackToTheRootDocument() {

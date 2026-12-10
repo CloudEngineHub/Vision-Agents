@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Why a page was not read, absent when it was. provider_failed is every candidate failing;
- * timeout the 150 seconds running out; cancelled the caller hanging up.
+ * The reason why a reading failed. With provider_failed, all models failed or did not end in
+ * time. Each model has a limit of 45 seconds. With timeout, the reading did not end in time. A
+ * reading has a limit of 150 seconds. With cancelled, the caller stopped the request.
  */
 enum OcrErrorCode: string
 {

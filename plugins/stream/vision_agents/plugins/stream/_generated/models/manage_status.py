@@ -13,13 +13,13 @@ T = TypeVar("T", bound="ManageStatus")
 
 @_attrs_define
 class ManageStatus:
-    """Who a management call is recorded as made by, as verified from its management JWT.
+    """The actor of a management call, from its management JWT. The audit log records the same actor.
 
     Attributes:
-        kid (str): The signing key id (kid) that verified the management JWT.
-        scope (str): The scope claim carried by the management JWT.
-        actor (str | Unset): The actor_id claim the management JWT named.
-        name (str | Unset): The actor_name claim the management JWT named.
+        kid (str): The ID (kid) of the key that signed the management JWT.
+        scope (str): The scope claim of the management JWT.
+        actor (str | Unset): The actor_id claim of the management JWT.
+        name (str | Unset): The actor_name claim of the management JWT. It is absent if the token has no actor_name.
     """
 
     kid: str

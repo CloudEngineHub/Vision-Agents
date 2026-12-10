@@ -20,15 +20,12 @@ class GuestUserRequest:
     """
     Attributes:
         custom (GuestUserRequestCustom | Unset):
-        id (str | Unset): A guest coming back, to be given a fresh token as the same guest. Only honoured for a caller
-            that proves it is that guest: the app's backend, the guest's own still-valid token, or the refresh_secret they
-            were last handed. Any other caller is minted a new guest, as if no id had been sent, because a guest id is no
-            secret: it is the author of their messages. Omitted mints a new guest.
-        name (str | Unset): What to call a new guest, for a transcript a person reads later. A guest coming back keeps
-            their name unless the app's backend renames them.
-        refresh_secret (str | Unset): The refresh_secret this guest was last handed, sent with their id once their token
-            has expired. Spent by being used. One that is wrong, already spent or handed out more than 30 days ago mints a
-            new guest instead.
+        id (str | Unset): The ID of a returning guest, to get a new token for the same guest. The router uses it only
+            for a caller that proves that it is the guest. By default, the router creates a new guest.
+        name (str | Unset): The name of a new guest, for a transcript that a person reads later. The name of a returning
+            guest does not change, unless the app backend sets a new name. Defaults to Guest.
+        refresh_secret (str | Unset): The last refresh_secret of the guest. Set it with id after the token expires. The
+            router accepts it only once. If it is wrong, already used or older than 30 days, the router creates a new guest.
     """
 
     custom: GuestUserRequestCustom | Unset = UNSET

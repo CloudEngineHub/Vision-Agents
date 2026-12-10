@@ -11,7 +11,7 @@ T = TypeVar("T", bound="CreateScheduledTaskRequestCustom")
 
 @_attrs_define
 class CreateScheduledTaskRequestCustom:
-    """The caller's own labels, handed back untouched."""
+    """Your own data for the task. The router returns it with no change."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

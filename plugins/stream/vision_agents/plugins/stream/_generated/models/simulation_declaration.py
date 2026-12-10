@@ -18,21 +18,24 @@ T = TypeVar("T", bound="SimulationDeclaration")
 
 @_attrs_define
 class SimulationDeclaration:
-    """A simulation an agent directory declares in simulations/*.yaml. It runs against the agent being synced.
+    """A simulation from simulations/*.yaml of an agent directory. It tests the agent of the sync.
 
     Attributes:
-        assertion (str): What has to be true at the end for a run to have passed.
-        name (str): Unique among the agent's simulations, and what a sync finds it again by.
-        scenario (str): What the caller wants, in your own words and over as many turns as it takes.
+        assertion (str): What must be true at the end of the conversation for the run to pass.
+        name (str): The name of the simulation. It must be unique among the simulations of the agent. A sync uses it to
+            find the stored simulation.
+        scenario (str): The goal of the simulated caller, in your own words.
         caller_stt (str | Unset):
         caller_target (str | Unset):
         caller_tts (str | Unset):
         caller_voice (str | Unset):
         judge_target (str | Unset):
-        max_turns (int | Unset): How many times the caller may speak. Twelve when left out.
-        mode (SimulationDeclarationMode | Unset): Text when left out.
+        max_turns (int | Unset): The maximum number of times that the caller speaks. Defaults to 12.
+        mode (SimulationDeclarationMode | Unset): How the simulated caller talks to the agent. With text, the caller
+            sends text. With audio, the caller speaks, and the agent uses its full audio pipeline. Defaults to text.
         tags (SimulationDeclarationTags | Unset):
-        variations (int | Unset): How many ways of asking the same thing one run tries.
+        variations (int | Unset): The number of different wordings of the scenario in one run. The first wording is
+            always the scenario as written. Defaults to 1.
     """
 
     assertion: str

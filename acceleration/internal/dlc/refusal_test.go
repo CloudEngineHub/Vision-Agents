@@ -67,7 +67,7 @@ func (s *GateSuite) TestARefusalStillIsErrRefused() {
 	err := s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+442079460000")
 
 	s.ErrorIs(err, dlc.ErrRefused)
-	s.ErrorContains(err, "the default tier is not allowed to reach GB by sms")
+	s.ErrorContains(err, `the channel limits of the organization do not allow "sms" to "GB"`)
 }
 
 func (s *GateSuite) TestAnErrorThatIsNoRefusalHasNoCode() {

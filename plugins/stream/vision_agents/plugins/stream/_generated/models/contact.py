@@ -22,25 +22,27 @@ T = TypeVar("T", bound="Contact")
 class Contact:
     """
     Attributes:
-        attempts_made (int): Attempts that placed at least one call.
-        attempts_total (int): The attempts the sequence makes at most.
-        converted (bool): They ended successfully.
+        attempts_made (int): The number of attempts that placed one call or more.
+        attempts_total (int): The maximum number of attempts in the sequence.
+        converted (bool): If true, the contact has a successful end.
         created_at (datetime.datetime):
         id (str):
-        stage (ContactStage): Where a contact is: enrolled while waiting to be rung, in_progress while a call to them
-            happens or is being read, completed once the sequence is done with them, rejected when their number was refused
-            before any call, stopped when they were left unrung, failed when a call could not be made.
-        to_number (str): E.164.
-        variables (ContactVariables): Filled into the agent's {{placeholders}} on their calls.
-        zone (str): The IANA zone the calling hours are read in for them: the campaign's fixed zone, else their
-            time_zone, else their number's, else the campaign's fallback.
-        attempts (list[ContactAttempt] | None | Unset): Every dial made to them, oldest first. Only on a contact read
-            alone.
-        call_id (str | Unset): The last call placed to them, which is what the call paths take.
-        next_attempt_at (datetime.datetime | Unset): When they are next rung, while they are waiting to be.
-        outcome (str | Unset): The id of the outcome they ended with, once they have.
-        reason (str | Unset): Why they were rejected, failed or stopped.
-        time_zone (str | Unset): The IANA zone they were added with.
+        stage (ContactStage): The stage of a contact. With enrolled, the contact waits for a call. With in_progress, a
+            call to the contact is in progress, or the router selects the outcome of the call. With completed, the sequence
+            ended for the contact. With rejected, the router refused the contact before any call. With stopped, the calls to
+            the contact were stopped. With failed, the router could not make a call.
+        to_number (str): The phone number of the contact, in E.164 format.
+        variables (ContactVariables): The values for the {{variable}} placeholders on the calls to the contact.
+        zone (str): The IANA time zone of the calling hours for the contact. With the mode fixed, it is the fixed time
+            zone of the campaign. With the mode contact, the router selects the first time zone that is set, in this order:
+            time_zone, the time zone of the phone number, the fallback time zone of the campaign.
+        attempts (list[ContactAttempt] | None | Unset): All dials to the contact. The oldest dial is first. Only the
+            operations that return one contact include it.
+        call_id (str | Unset): The ID of the last call to the contact. Use it with the call operations.
+        next_attempt_at (datetime.datetime | Unset): The time of the next attempt, for a contact at the stage enrolled.
+        outcome (str | Unset): The ID of the outcome of the contact, after the sequence ends for the contact.
+        reason (str | Unset): The reason for the stage rejected, failed or stopped.
+        time_zone (str | Unset): The IANA time zone that was set for the contact.
     """
 
     attempts_made: int

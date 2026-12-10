@@ -16,9 +16,11 @@ T = TypeVar("T", bound="AnalyzeReviewsRequest")
 class AnalyzeReviewsRequest:
     """
     Attributes:
-        from_ (datetime.datetime): Only calls that started at or after this, inclusive.
-        to (datetime.datetime): Only calls that started before this, exclusive.
-        target (str | Unset): The model that analyses, a "provider/model" name or a shortcut. Left out, multilingual-
+        from_ (datetime.datetime): The start of the period. The analysis includes the calls that started at this time or
+            later.
+        to (datetime.datetime): The end of the period. The analysis includes only the calls that started before this
+            time. It must be after from.
+        target (str | Unset): The model of the analysis, as a provider/model or a shortcut. Defaults to multilingual-
             high-accuracy.
     """
 

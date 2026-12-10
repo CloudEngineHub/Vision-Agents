@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class ProviderKeyRequest
 {
     public function __construct(
-        // The key, as the vendor issued it. Stored sealed and never returned.
+        // The key from the provider. The router stores it encrypted and never returns it.
         public string $apiKey,
-        // The vendor the key is for, as the router names it: a language model vendor whose models take a key of their...
+        // The provider of the key, for example anthropic. Available providers are the language model providers that t...
         public string $provider,
-        // The region whose work the key is used for: only the instances running there are tried on it. Omitted is us.
+        // The region of the work for this key. The router tries only the instances in this region with the key. Defau...
         public ?string $region = null,
     ) {
     }

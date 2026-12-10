@@ -16,8 +16,8 @@ T = TypeVar("T", bound="ActivityEnding")
 class ActivityEnding:
     """
     Attributes:
-        sessions (int): How many ended so.
-        end_reason (SessionEndReason | Unset): Why the session ended, with whose fault it was and the stage it came at:
+        sessions (int): The number of sessions that ended with this reason.
+        end_reason (SessionEndReason | Unset): The reason why the session ended. Each reason has a fault and a stage:
             agent_hangup, the agent hung up (fault none, stage conversation); transferred, the agent handed the caller to a
             person (fault none, stage conversation); hangup, the caller left (fault caller, stage conversation); start,
             nobody joined the phone call in time (fault carrier, stage ringing); unanswered, the call placed was never

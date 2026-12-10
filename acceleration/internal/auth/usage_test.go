@@ -320,7 +320,7 @@ func TestTwoTeamsAreRefused(t *testing.T) {
 	_, err := proxyAuthForUsage(t).Authenticate(context.Background(), proxiedRequest(t, []string{"team:finance", "Team:sales"}))
 
 	require.ErrorIs(t, err, ErrInvalidUsageCategories)
-	require.ErrorContains(t, err, "more than one team")
+	require.ErrorContains(t, err, "must have only one team")
 }
 
 func TestATeamOverFiftyNineCharactersIsRefused(t *testing.T) {
@@ -330,7 +330,7 @@ func TestATeamOverFiftyNineCharactersIsRefused(t *testing.T) {
 	}))
 
 	require.ErrorIs(t, err, ErrInvalidUsageCategories)
-	require.ErrorContains(t, err, "a team is at most 59 characters")
+	require.ErrorContains(t, err, "the team must have 59 characters or fewer")
 }
 
 func TestATeamOfFiftyNineCharactersIsRead(t *testing.T) {

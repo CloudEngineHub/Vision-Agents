@@ -9,66 +9,65 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A connector: an account elsewhere an agent may reach, built in or the app's own. Only what a
- * caller chooses between is shown. Endpoints, how an account is recognised, refresh and rate
- * limits stay with the router.
+ * A provider that agents can reach through a connection. It is a built-in connector or one of
+ * your custom connectors.
  */
 final readonly class Connector
 {
     public function __construct(
-        // The connector is an inbound channel: its manifest reads messages a provider delivers to the router, which a...
+        // If true, the connector is an inbound channel. The provider sends messages to the router, and agents answer...
         public bool $channel,
         public ConnectorClient $client,
-        // When this revision was stored.
+        // The time when the router stored this revision.
         public \DateTimeImmutable $createdAt,
-        // The app's own definition rather than a built-in.
+        // If true, the connector is one of your custom connectors.
         public bool $custom,
-        // Unique among the built-ins and the app's own. A custom definition's starts with custom_, and a built-in's n...
+        // The ID of the connector. The ID of a custom connector starts with custom_. The ID of a built-in connector d...
         public string $id,
-        // What a connection is created with, such as a region or a shop.
+        // The inputs that you set when you create a connection, for example a region or a shop.
         /** @var list<ConnectorInput> */
         public array $inputs,
         public string $name,
-        // The manifest's revision. A connection is created from the newest one and keeps reading it until it is recon...
+        // The revision of the connector. A new connection uses the latest revision.
         public int $revision,
-        // How a connection may authenticate, such as oauth2_code.
+        // The auth schemes that a connection can use, for example oauth2_code.
         /** @var list<string> */
         public array $schemes,
-        // The scopes a consent asks for.
+        // The scopes that a consent requests.
         /** @var list<string> */
         public array $scopes,
-        // Deprecated: use tool_sources, which has the same value. This old name will be removed.
+        // Deprecated: use tool_sources.
         /** @var list<ConnectorSource> */
         public array $sources,
-        // How the connector's tools are reached, one entry per source, by kind only: never a URL, a path or a credent...
+        // The sources of the tools of the connector. Each item shows only the kind of the source. A custom connector...
         /** @var list<ConnectorSource>|null */
         public ?array $toolSources = null,
         public ?string $category = null,
         public ?string $description = null,
-        // The customer's own provider app, which signs this channel's events. Put its id and signing secret on the co...
+        // The provider app of the customer that signs the events of this channel. Set its ID and secret as provider_a...
         public ?ConnectorProviderAppFields $providerApp = null,
-        // The redirect URI an OAuth client registered for this connector has to list: where every consent of this dep...
+        // The redirect URI to register in the OAuth client at the provider. After a consent, the provider sends the b...
         public ?string $redirectUri = null,
-        // How code in an agent's sandbox calls the provider's API with a connection's credential without holding it....
+        // Access to the API of the provider from the sandbox of an agent. The code in the sandbox does not get the cr...
         public ?ConnectorSandbox $sandbox = null,
-        // What a person does at the provider before the first consent, such as registering an OAuth client. Absent wh...
+        // The setup at the provider before the first consent, for example the registration of an OAuth client.
         public ?ConnectorSetup $setup = null,
-        // The fingerprint of the file the CLI last synced onto this connector. Absent on a built-in, and on a connect...
+        // The fingerprint of the file of the last CLI sync of the connector. It is absent for a built-in connector, a...
         public ?string $syncHash = null,
-        // The claims of the id_token that make the account id, in order. Shown only on a custom connector.
+        // The claims of the id_token that make the account ID, in order. It is present only for a custom connector.
         /** @var list<string>|null */
         public ?array $identity = null,
-        // If true, a user's first consent must sign in with the email you gave for that user. Shown only on a custom...
+        // If true, the first consent of a user must sign in with the email that you gave for that user. It is present...
         public ?bool $ownerEmail = null,
-        // The calls that pause after the provider answers 429. app pauses every connection of the app, tenant every c...
+        // The connections that pause together after the provider answers 429. It is present only for a custom connector.
         public ConnectorRateLimitScope|string|null $rateLimitPer = null,
-        // How long a refresh token lives, in seconds. Shown only on a custom connector.
+        // The lifetime of a refresh token, in seconds. It is present only for a custom connector.
         public ?int $refreshTtlSeconds = null,
-        // If true, deleting a connection revokes its grant at the provider. Shown only on a custom connector.
+        // If true, the router revokes the grant at the provider when it deletes a connection. It is present only for...
         public ?bool $revokeOnDelete = null,
-        // If true, the connector's tools read private data. Shown only on a custom connector.
+        // If true, the tools of the connector read private data. It is present only for a custom connector.
         public ?bool $sensitive = null,
-        // The bindings of the app's agent configs that name this connector, by config name and then alias, at most 10...
+        // The bindings of the agent configs of the app that name this connector, sorted by config name and then alias...
         /** @var list<ConnectorBindingUse>|null */
         public ?array $boundBy = null,
     ) {

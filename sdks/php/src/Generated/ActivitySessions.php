@@ -11,15 +11,15 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivitySessions
 {
     public function __construct(
-        // How many of them ended for each reason, by reason, the ones with no reason kept first.
+        // The number of ended sessions for each end reason. The sessions with no recorded reason are first.
         /** @var list<ActivityEnding> */
         public array $ended,
-        // The 20 opened last, newest first.
+        // The 20 last opened sessions, newest first.
         /** @var list<ActivitySession> */
         public array $latest,
-        // How many sessions were opened, running ones included.
+        // The number of opened sessions, including running sessions.
         public int $opened,
-        // How many of them have not ended.
+        // The number of these sessions that did not end.
         public int $running,
     ) {
     }

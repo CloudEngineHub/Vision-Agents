@@ -7,8 +7,7 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What a number can carry. The names are Telnyx's feature names, because they are the widest
- * vocabulary any of these vendors offers.
+ * A capability of a phone number.
  */
 enum PhoneCapability: string
 {

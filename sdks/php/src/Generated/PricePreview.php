@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class PricePreview
 {
     public function __construct(
-        // createPriceChange answers 409 confirmation_required without confirm: true.
+        // If true, createPriceChange returns a 409 confirmation_required until you set confirm to true.
         public bool $confirmationRequired,
-        // When the change would take effect.
+        // The time when the change takes effect if you create it.
         public \DateTimeImmutable $effectiveAt,
         /** @var list<PricePreviewItem> */
         public array $items,
-        // The items that make it so.
+        // The items that need confirmation.
         /** @var list<PriceItem>|null */
         public ?array $needsConfirmation = null,
     ) {

@@ -11,7 +11,7 @@ T = TypeVar("T", bound="ClassifyAnswerLegend")
 
 @_attrs_define
 class ClassifyAnswerLegend:
-    """A score's levels by index, as decimal strings."""
+    """The levels of a score question, keyed by their index as a decimal string."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

@@ -196,7 +196,7 @@ func (s *SessionSuite) TestASpeechToSpeechSessionCannotBeGivenAMessageToLeave() 
 	_, err := s.manager.Create(s.ctx, spec)
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "cannot say a fixed voicemail message")
+	s.Contains(err.Error(), `a speech-to-speech agent cannot leave a voicemail message: set action to "hang_up"`)
 }
 
 func (s *SessionSuite) TestAMachineReportForASessionHeldElsewhereIsNotHere() {

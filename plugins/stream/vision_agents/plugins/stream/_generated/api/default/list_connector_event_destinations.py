@@ -99,16 +99,16 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ConnectorEventDestinationPage | ErrorResponse]:
-    """List a connector's event destinations
+    """List the event destinations of a connector
 
-     The connector's event destinations, newest first, without their secrets.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the event destinations of the connector, newest first, without their secrets. A client device
+    cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the connector, for example slack_bot.
+        limit (int | Unset): The maximum number of event destinations on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. The response is the first page
+            by default.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -138,16 +138,16 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ConnectorEventDestinationPage | ErrorResponse | None:
-    """List a connector's event destinations
+    """List the event destinations of a connector
 
-     The connector's event destinations, newest first, without their secrets.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the event destinations of the connector, newest first, without their secrets. A client device
+    cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the connector, for example slack_bot.
+        limit (int | Unset): The maximum number of event destinations on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. The response is the first page
+            by default.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -172,16 +172,16 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ConnectorEventDestinationPage | ErrorResponse]:
-    """List a connector's event destinations
+    """List the event destinations of a connector
 
-     The connector's event destinations, newest first, without their secrets.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the event destinations of the connector, newest first, without their secrets. A client device
+    cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the connector, for example slack_bot.
+        limit (int | Unset): The maximum number of event destinations on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. The response is the first page
+            by default.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -209,16 +209,16 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ConnectorEventDestinationPage | ErrorResponse | None:
-    """List a connector's event destinations
+    """List the event destinations of a connector
 
-     The connector's event destinations, newest first, without their secrets.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the event destinations of the connector, newest first, without their secrets. A client device
+    cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the connector, for example slack_bot.
+        limit (int | Unset): The maximum number of event destinations on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. The response is the first page
+            by default.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * consent for a connection no account was connected to yet, reconnect for one that has been
- * connected before, which must come back with the same provider account.
+ * The kind of consent. With consent, the connection is pending. With reconnect, the connection
+ * was connected before. If it has a provider account, the consent must return the same
+ * account.
  */
 enum AuthorizationKind: string
 {

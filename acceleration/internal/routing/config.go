@@ -15,6 +15,8 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	// quotes is internal/quote, which cuts values. The name quote is the function of this package that prices a request.
+	quotes "github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -215,15 +217,16 @@ type Tags map[string]string
 // Validate reports the first label the rollups could not carry.
 func (t Tags) Validate() error {
 	if len(t) > TagLimit {
-		return stack.Wrap(fmt.Errorf("routing: at most %d tags are allowed, got %d", TagLimit, len(t)))
+		return stack.Wrap(fmt.Errorf("the number of tags must be %d or fewer", TagLimit))
 	}
 	// Sorted so a request with two bad labels always reports the same one.
 	for _, key := range slices.Sorted(maps.Keys(t)) {
 		if !tagKeyPattern.MatchString(key) {
-			return stack.Wrap(fmt.Errorf("routing: tag key %q must match %s", key, tagKeyPattern))
+			return stack.Wrap(fmt.Errorf(`the tag key %q must have 1 to 64 characters from A-Z, a-z, 0-9, "_", "." and "-"`,
+				quotes.Value(key)))
 		}
 		if len(t[key]) > tagValueLimit {
-			return stack.Wrap(fmt.Errorf("routing: tag %q is longer than %d characters", key, tagValueLimit))
+			return stack.Wrap(fmt.Errorf("the value of the tag %q must have %d bytes or fewer", quotes.Value(key), tagValueLimit))
 		}
 	}
 	return nil
@@ -546,7 +549,7 @@ func Spoken(languages []string) bool {
 func (c ModalityConfig) Recorded(target string, hints []string) (string, error) {
 	if provider, ok := c.Provider(target); ok {
 		if provider.Realtime {
-			return "", stack.Wrap(fmt.Errorf("routing: %s is a model for live calls; %s", target, c.recordedAdvice()))
+			return "", stack.Wrap(fmt.Errorf("the model %q is for live calls: %s", target, c.recordedAdvice()))
 		}
 		return target, nil
 	}
@@ -567,7 +570,7 @@ func (c ModalityConfig) Recorded(target string, hints []string) (string, error) 
 			return name, nil
 		}
 	}
-	return "", stack.Wrap(fmt.Errorf("routing: %s is a shortcut for live calls; %s", target, c.recordedAdvice()))
+	return "", stack.Wrap(fmt.Errorf("the shortcut %q is for live calls: %s", target, c.recordedAdvice()))
 }
 
 // recordedAdvice tells a caller whose recording was refused where one goes.
@@ -575,13 +578,13 @@ func (c ModalityConfig) recordedAdvice() string {
 	var recorded []string
 	for _, name := range slices.Sorted(maps.Keys(c.Aliases)) {
 		if c.Aliases[name].RequireRecorded {
-			recorded = append(recorded, name)
+			recorded = append(recorded, fmt.Sprintf("%q", name))
 		}
 	}
 	if len(recorded) == 0 {
-		return "name a batch model for a recording"
+		return "for a recording, use a batch model"
 	}
-	return "send a recording to " + strings.Join(recorded, " or ") + ", or name a batch model"
+	return "for a recording, use " + strings.Join(recorded, " or ") + " or a batch model"
 }
 
 // Live refuses a live session pinned to a batch-only model, or to a shortcut every
@@ -593,14 +596,14 @@ func (c ModalityConfig) Live(target string) error {
 		if !c.batchOnly(alias) {
 			return nil
 		}
-		return Refused(stack.Wrap(fmt.Errorf("routing: %s is a shortcut for recordings, not live calls; for a live call %s",
+		return Refused(stack.Wrap(fmt.Errorf("the shortcut %q is for recordings: for a live call, %s",
 			target, c.liveAdvice(""))))
 	}
 	provider, ok := c.Provider(target)
 	if !ok || provider.Realtime {
 		return nil
 	}
-	return Refused(stack.Wrap(fmt.Errorf("routing: %s is a batch model for recordings, not live calls; for a live call %s",
+	return Refused(stack.Wrap(fmt.Errorf("the model %q is a batch model for recordings: for a live call, %s",
 		target, c.liveAdvice(provider.Provider))))
 }
 
@@ -619,20 +622,20 @@ func (c ModalityConfig) liveAdvice(vendor string) string {
 	var live []string
 	for _, candidate := range c.Providers {
 		if candidate.Provider == vendor && candidate.Realtime {
-			if name := candidate.Name(); !slices.Contains(live, name) {
+			if name := fmt.Sprintf("%q", candidate.Name()); !slices.Contains(live, name) {
 				live = append(live, name)
 			}
 		}
 	}
 	for _, name := range c.Offered() {
 		if c.Aliases[name].RequireRealtime {
-			live = append(live, name)
+			live = append(live, fmt.Sprintf("%q", name))
 		}
 	}
 	if len(live) == 0 {
-		return "name a live model"
+		return "use a live model"
 	}
-	return "name " + strings.Join(live, " or ")
+	return "use " + strings.Join(live, " or ")
 }
 
 // Meets reports whether any model here could serve a request asking for that data policy,

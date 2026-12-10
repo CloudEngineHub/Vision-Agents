@@ -45,12 +45,12 @@ func (s *APIErrSuite) TestANotConfiguredSetsItsFeature() {
 	s.Equal(ErrorTypeInvalidRequest, failure.Type)
 }
 
-// The session package's prefix would read as noise to the person who named the function.
-func (s *APIErrSuite) TestAToolThatIsNotConfiguredIsNamedWithoutThePackagePrefix() {
-	failure := ToolNotConfigured(errors.New(`session: no tool group names "book"`))
+// ToolNotConfigured tells the caller where to add the tool.
+func (s *APIErrSuite) TestAToolThatIsNotConfiguredIsToldWhereToAddIt() {
+	failure := ToolNotConfigured(errors.New(`no tool group of the agent config has the tools "book"`))
 
 	s.Equal(APIError{Type: "invalid_request", Code: "tool_not_configured",
-		Message: `no tool group names "book": name it in a tool group under tools in agent.yaml or the agent config`}, failure)
+		Message: `no tool group of the agent config has the tools "book": add them to a tool group under tools in the agent config`}, failure)
 }
 
 // A database failure answered as a missing resource would tell the caller that its resource is gone.

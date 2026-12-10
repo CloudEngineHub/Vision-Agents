@@ -16,13 +16,14 @@ T = TypeVar("T", bound="AgentUser")
 class AgentUser:
     """
     Attributes:
-        phone (None | str): The number linked to the user, in E.164; null when none is. Example: +15551234567.
-        user_id (str): The Stream user id, as the app's own token signs it.
-        include_phone_history (bool | Unset): true when the user reads all of what the number ever said. Left out
-            otherwise.
-        phone_history_since (datetime.datetime | Unset): From when on the user reads what the number said: the link's
-            time, the time of a request with include_phone_history false, or the phone_history_since sent. Left out with
-            include_phone_history true, or with no number.
+        phone (None | str): The number of the user, in E.164. It is null if the user has no number. Example:
+            +15551234567.
+        user_id (str): The Stream user ID, from the token of the app.
+        include_phone_history (bool | Unset): If true, the user reads all of the past of the number. It is absent if
+            phone_history_since is set or the user has no number.
+        phone_history_since (datetime.datetime | Unset): The time from which the user reads the past of the number: the
+            time of the link, the time of a request with include_phone_history false, or the phone_history_since that you
+            set. It is absent if include_phone_history is true or the user has no number.
     """
 
     phone: None | str

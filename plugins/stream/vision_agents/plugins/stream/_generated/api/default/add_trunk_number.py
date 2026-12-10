@@ -105,14 +105,14 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AddTrunkNumberRequest,
 ) -> Response[ErrorResponse | PhoneNumber]:
-    """Add a number that is on this SIP trunk
+    """Add a phone number to a SIP trunk
 
-     Nothing is bought. The number is recorded with vendor sip_trunk, and calls from it are dialled
-    through this trunk. Whether the number is really the customer's is for the trunk's carrier to decide
-    when it is called from. Release it with DELETE /v1/phone/numbers/{e164}. A number another app holds,
-    bought or on a trunk of its own, in the Stream app this app's lines are made in is refused with 409
-    `phone_number_held_elsewhere`, as is a call or transfer from it once another app there has bought
-    it.
+     Adds a phone number that is on your own SIP trunk. The router buys nothing. The number gets the
+    vendor sip_trunk, and outbound calls from the number go through the trunk. The carrier of the trunk
+    decides if the number is yours when the number places a call. To remove the number, use
+    releasePhoneNumber. If another app has the number in the same Stream app, the response is a 409 with
+    the code phone_number_held_elsewhere. A call or a transfer from the number gets the same 409 if
+    another app in the same Stream app buys the number later. A client device cannot call it.
 
     Args:
         id (str):
@@ -144,14 +144,14 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AddTrunkNumberRequest,
 ) -> ErrorResponse | PhoneNumber | None:
-    """Add a number that is on this SIP trunk
+    """Add a phone number to a SIP trunk
 
-     Nothing is bought. The number is recorded with vendor sip_trunk, and calls from it are dialled
-    through this trunk. Whether the number is really the customer's is for the trunk's carrier to decide
-    when it is called from. Release it with DELETE /v1/phone/numbers/{e164}. A number another app holds,
-    bought or on a trunk of its own, in the Stream app this app's lines are made in is refused with 409
-    `phone_number_held_elsewhere`, as is a call or transfer from it once another app there has bought
-    it.
+     Adds a phone number that is on your own SIP trunk. The router buys nothing. The number gets the
+    vendor sip_trunk, and outbound calls from the number go through the trunk. The carrier of the trunk
+    decides if the number is yours when the number places a call. To remove the number, use
+    releasePhoneNumber. If another app has the number in the same Stream app, the response is a 409 with
+    the code phone_number_held_elsewhere. A call or a transfer from the number gets the same 409 if
+    another app in the same Stream app buys the number later. A client device cannot call it.
 
     Args:
         id (str):
@@ -178,14 +178,14 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AddTrunkNumberRequest,
 ) -> Response[ErrorResponse | PhoneNumber]:
-    """Add a number that is on this SIP trunk
+    """Add a phone number to a SIP trunk
 
-     Nothing is bought. The number is recorded with vendor sip_trunk, and calls from it are dialled
-    through this trunk. Whether the number is really the customer's is for the trunk's carrier to decide
-    when it is called from. Release it with DELETE /v1/phone/numbers/{e164}. A number another app holds,
-    bought or on a trunk of its own, in the Stream app this app's lines are made in is refused with 409
-    `phone_number_held_elsewhere`, as is a call or transfer from it once another app there has bought
-    it.
+     Adds a phone number that is on your own SIP trunk. The router buys nothing. The number gets the
+    vendor sip_trunk, and outbound calls from the number go through the trunk. The carrier of the trunk
+    decides if the number is yours when the number places a call. To remove the number, use
+    releasePhoneNumber. If another app has the number in the same Stream app, the response is a 409 with
+    the code phone_number_held_elsewhere. A call or a transfer from the number gets the same 409 if
+    another app in the same Stream app buys the number later. A client device cannot call it.
 
     Args:
         id (str):
@@ -215,14 +215,14 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AddTrunkNumberRequest,
 ) -> ErrorResponse | PhoneNumber | None:
-    """Add a number that is on this SIP trunk
+    """Add a phone number to a SIP trunk
 
-     Nothing is bought. The number is recorded with vendor sip_trunk, and calls from it are dialled
-    through this trunk. Whether the number is really the customer's is for the trunk's carrier to decide
-    when it is called from. Release it with DELETE /v1/phone/numbers/{e164}. A number another app holds,
-    bought or on a trunk of its own, in the Stream app this app's lines are made in is refused with 409
-    `phone_number_held_elsewhere`, as is a call or transfer from it once another app there has bought
-    it.
+     Adds a phone number that is on your own SIP trunk. The router buys nothing. The number gets the
+    vendor sip_trunk, and outbound calls from the number go through the trunk. The carrier of the trunk
+    decides if the number is yours when the number places a call. To remove the number, use
+    releasePhoneNumber. If another app has the number in the same Stream app, the response is a 409 with
+    the code phone_number_held_elsewhere. A call or a transfer from the number gets the same 409 if
+    another app in the same Stream app buys the number later. A client device cannot call it.
 
     Args:
         id (str):

@@ -15,8 +15,9 @@ T = TypeVar("T", bound="PriceEntryInputPrices")
 
 @_attrs_define
 class PriceEntryInputPrices:
-    """What customers are charged, in the shape of rates: the same meters, or 400 price_meters_mismatch. Required with
-    rates; set outright, never worked out from them, a BYOK entry's fee included. Bounded as a rate is.
+    """The charges to customers, in the same form as rates. It must have the same meters as rates. Otherwise, the response
+    is a 400 price_meters_mismatch. It is required with rates. The router does not calculate it from rates, including
+    for a BYOK entry in the change. Each price has the same limits as a rate.
 
     """
 

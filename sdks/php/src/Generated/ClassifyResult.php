@@ -13,7 +13,7 @@ final readonly class ClassifyResult
     public function __construct(
         /** @var array<string, mixed> */
         public array $answers,
-        // The version that answered, which is worth recording when the target was an alias.
+        // The version of the model that answered.
         public string $model,
         public string $provider,
         public ClassifyUsage $usage,

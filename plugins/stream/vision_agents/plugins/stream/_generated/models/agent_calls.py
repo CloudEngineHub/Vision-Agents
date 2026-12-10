@@ -19,12 +19,13 @@ T = TypeVar("T", bound="AgentCalls")
 
 @_attrs_define
 class AgentCalls:
-    """The tools an agent on a phone call is offered: end the call, press keys, transfer.
+    """The tools of an agent on a phone call: end the call, press keys and transfer. A tool that you set replaces all
+    stored settings of that tool.
 
-    Attributes:
-        end_call (EndCallSettings | Unset):
-        press (PressSettings | Unset):
-        transfer (TransferSettings | Unset):
+        Attributes:
+            end_call (EndCallSettings | Unset):
+            press (PressSettings | Unset):
+            transfer (TransferSettings | Unset):
     """
 
     end_call: EndCallSettings | Unset = UNSET

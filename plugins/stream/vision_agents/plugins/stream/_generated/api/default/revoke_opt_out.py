@@ -90,9 +90,7 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Revoke an opt-out
 
-     Lifts an opt-out. The record of it is kept.
-
-    Server-side only.
+     Revokes an opt-out. The router stores the revoked opt-out. A client device cannot call it.
 
     Args:
         id (str):
@@ -123,9 +121,7 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Revoke an opt-out
 
-     Lifts an opt-out. The record of it is kept.
-
-    Server-side only.
+     Revokes an opt-out. The router stores the revoked opt-out. A client device cannot call it.
 
     Args:
         id (str):
@@ -151,9 +147,7 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Revoke an opt-out
 
-     Lifts an opt-out. The record of it is kept.
-
-    Server-side only.
+     Revokes an opt-out. The router stores the revoked opt-out. A client device cannot call it.
 
     Args:
         id (str):
@@ -182,9 +176,7 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Revoke an opt-out
 
-     Lifts an opt-out. The record of it is kept.
-
-    Server-side only.
+     Revokes an opt-out. The router stores the revoked opt-out. A client device cannot call it.
 
     Args:
         id (str):

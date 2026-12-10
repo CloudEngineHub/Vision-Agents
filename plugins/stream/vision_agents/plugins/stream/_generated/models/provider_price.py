@@ -13,12 +13,11 @@ T = TypeVar("T", bound="ProviderPrice")
 
 @_attrs_define
 class ProviderPrice:
-    """What this deployment is billed for the model, in US dollars. A rate is absent when the model is not billed by that
-    unit.
+    """The token prices of the model, in US dollars for each million tokens. It is absent if the model has no token prices.
 
-        Attributes:
-            per_million_input_tokens (float | Unset):  Example: 0.75.
-            per_million_output_tokens (float | Unset):  Example: 3.75.
+    Attributes:
+        per_million_input_tokens (float | Unset):  Example: 0.75.
+        per_million_output_tokens (float | Unset):  Example: 3.75.
     """
 
     per_million_input_tokens: float | Unset = UNSET

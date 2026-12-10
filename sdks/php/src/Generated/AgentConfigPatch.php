@@ -9,24 +9,23 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What changes about an agent config. A field left out keeps what is stored, and an unknown
- * one is refused rather than ignored.
+ * The changes to an agent config. If you do not set a field, its stored value does not change.
  */
 final readonly class AgentConfigPatch
 {
     public function __construct(
         public ?AgentCalls $calls = null,
         public ?AgentChannels $channels = null,
-        // The connectors whose tools the agent may call, each under an alias unique within the config. Sent, they rep...
+        // The connectors whose tools the agent can use, each with an alias that is unique in the config. They replace...
         /** @var list<AgentConnectorBinding>|null */
         public ?array $connectors = null,
         public ?AgentDispatch $dispatch = null,
         public EpisodeCardsMode|string|null $episodeCards = null,
-        // Replaces the choice whole. Left out or null, the stored choice stays; an empty object is no choice again, w...
+        // The floor control settings: the model that decides when the agent speaks (the floor), and the maximum wait....
         public ?FloorControl $floorControl = null,
-        // Replaces the greeting whole. An empty text removes it.
+        // The greeting. It replaces the stored greeting. With an empty text, the router removes it.
         public ?Greeting $greeting = null,
-        // A guardrail.md: frontmatter saying how a turn is screened, then the policy in prose. A decision_model guard...
+        // A guardrail.md file: frontmatter with the screening method (decision_model, webhook or llm), then the polic...
         public ?string $guardrail = null,
         public Harness|string|null $harness = null,
         public ?string $instructions = null,
@@ -34,19 +33,19 @@ final readonly class AgentConfigPatch
         public ?array $keyterms = null,
         public ?string $knowledgeNamespace = null,
         public ?string $llm = null,
-        // No longer read: a server named by URL is now a custom connector, so create one for its URL and name it unde...
+        // Deprecated: use a custom connector in connectors. The list must be empty.
         /** @var list<array<string, mixed>>|null */
         public ?array $mcpServers = null,
         public AgentMode|string|null $mode = null,
-        // What the config is called, which is unique among the customer's own.
+        // The name of the agent config. It must be unique among your agent configs.
         public ?string $name = null,
-        // No longer read: plugins were replaced by connectors, so name the provider under connectors. A non-empty lis...
+        // Deprecated: use connectors. The list must be empty.
         /** @var list<array<string, mixed>>|null */
         public ?array $pluginEvents = null,
-        // No longer read: plugins were replaced by connectors, so name the provider under connectors. A non-empty lis...
+        // Deprecated: use connectors. The list must be empty.
         /** @var list<mixed>|null */
         public ?array $plugins = null,
-        // Where the agent's work is done: us or eu for now. A change naming a model with no instance there, a knowled...
+        // The region where the router runs the agent. Available regions: "us", "eu". The models, the knowledge base a...
         public ?string $region = null,
         public ?ResumeHistory $resumeHistory = null,
         public ?AgentReview $review = null,
@@ -59,38 +58,38 @@ final readonly class AgentConfigPatch
         public ?array $skills = null,
         public ?string $sts = null,
         public ?string $stt = null,
-        // Only a voice agent names one. Switching an agent to text drops it.
+        // The slower model that runs the skills of a voice agent. A text agent must not have a subagent. If you chang...
         public ?string $subagent = null,
         /** @var array<string, string>|null */
         public ?array $tags = null,
-        // Replaces the tool groups whole; an empty list removes them all.
+        // The SDK functions that the agent can use, in named groups. They replace the stored groups. With an empty li...
         /** @var list<ToolGroup>|null */
         public ?array $tools = null,
         public ?string $tts = null,
         public ?SessionVideo $video = null,
-        // Tools whose steps end users see on a persistent conversation's replies, as tool names or path.Match pattern...
+        // The tools whose steps end users see in the replies of a persistent conversation, as names or glob patterns...
         /** @var list<string>|null */
         public ?array $visibleTools = null,
-        // The voice the agent speaks in, as TtsOptions.voice takes it: a provider's own voice id, or one of your voic...
+        // The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. With the p...
         public ?string $voice = null,
-        // Replaces the list whole. An empty list removes it.
+        // Fallback models, tried in order if the llm model fails. It replaces the stored list. With an empty list, th...
         /** @var list<string>|null */
         public ?array $llmFallbacks = null,
-        // Replaces the list whole. An empty list removes it.
+        // The Stream Chat channel types where the agent answers. It replaces the stored list. With an empty list, the...
         /** @var list<AgentChatChannel>|null */
         public ?array $chatChannels = null,
-        // Replaces the list whole. An empty list removes it.
+        // The text agents of the app that this agent can give work to. Only a text agent can have agents. It replaces...
         /** @var list<ChildAgent>|null */
         public ?array $agents = null,
-        // An empty string removes it, and the agent stops being offered generate_image.
+        // The model that the agent uses to make images. With an empty string, the router removes it. Then the agent c...
         public ?string $image = null,
-        // What teaches the agent's model to answer with UI. An empty string removes them.
+        // The instructions that teach the model to answer with UI. With an empty string, the router removes them.
         public ?string $uiInstructions = null,
-        // The updated_at of the config this change was made from. Sent, the change is refused with a 409 conflict whe...
+        // The updated_at of the agent config that you base the change on. If the agent config changed after this time...
         public ?\DateTimeImmutable $updatedAt = null,
-        // The regions the agent's work may be placed in. An agent may narrow its app's policy but cannot loosen a str...
+        // The regions where the router can place the work of the agent. It overrides the routing_policy of the app. I...
         public RoutingPolicy|string|null $routingPolicy = null,
-        // Replaces the identity whole. An empty object removes it.
+        // The Stream Chat identity of the agent. It replaces the stored identity. With an empty object, the router re...
         public ?AgentIdentity $identity = null,
         public PromptCacheTtl|string|null $promptCacheTtl = null,
     ) {

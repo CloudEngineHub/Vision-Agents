@@ -12,14 +12,14 @@ final readonly class TranscriptionRequest
 {
     public function __construct(
         public RecordingSource $source,
-        // A URL the finished job is POSTed to, so a caller does not have to poll. The body is the same Transcription...
+        // The URL for the result. When the job ends, the router sends the Transcription object to it in a POST reques...
         public ?string $callback = null,
-        // A stored router config to take the options from. Anything named here as well overrides that one field of it.
+        // The ID of a stored router config to take the options from. An option that you set in options replaces the o...
         public ?string $configId = null,
-        // Complete this short request synchronously without storing a recording job or audio. The 202 response contai...
+        // If true, the router transcribes the audio during the request and returns the result in the response. The ro...
         public ?bool $inline = null,
         public ?SttOptions $options = null,
-        // Cost labels for this job.
+        // Cost labels of the job.
         /** @var array<string, string>|null */
         public ?array $tags = null,
     ) {

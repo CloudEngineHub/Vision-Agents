@@ -49,5 +49,5 @@ func TestATeamThatIsNoTeamOrOneTooManyIsRefused(t *testing.T) {
 		full[i] = fmt.Sprintf("c%d", i)
 	}
 	_, err = WithTeam(full, "support")
-	require.ErrorContains(t, err, "at most 10")
+	require.ErrorContains(t, err, "must have 10 items or fewer")
 }

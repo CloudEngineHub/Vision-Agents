@@ -14,16 +14,15 @@ T = TypeVar("T", bound="ActivityBucket")
 class ActivityBucket:
     """
     Attributes:
-        active_users (int): Distinct end users who opened a session or asked something of an agent in the bucket. A
-            guest who later turned out to be a known user counts as that user.
-            A caller that named nobody is not counted, and neither is an anonymous one: an anonymous name is a claim nothing
-            verified, so counting it would make guessing a name enough to inflate this.
+        active_users (int): The number of distinct end users who opened a session or asked an agent something in the
+            bucket. A guest who later became a known user counts as that user. A caller with no user ID and an anonymous
+            user do not count.
         bucket (datetime.datetime):
         calls (int):
-        messages (int): Responses the agents produced, which is one per thing asked of them.
-        phone_minutes (float): The part of voice_minutes that arrived over a phone number.
+        messages (int): The number of responses of the agents.
+        phone_minutes (float): The part of voice_minutes from calls with a phone number.
         sessions (int):
-        voice_minutes (float): How long those calls lasted. One still running counts up to now.
+        voice_minutes (float): The total length of the calls, in minutes. A call that still runs counts until now.
     """
 
     active_users: int

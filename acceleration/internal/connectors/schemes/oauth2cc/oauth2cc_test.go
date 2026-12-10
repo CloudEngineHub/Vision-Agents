@@ -364,7 +364,7 @@ func (s *OAuth2CCSuite) TestAClientRFC6749CannotSendIsRefusedWithoutQuotingIt() 
 		{oauth2cc.SuppliedClientID: "idé", oauth2cc.SuppliedClientSecret: srv.ClientSecret},
 	} {
 		_, _, err := s.scheme(srv.Client()).Complete(s.ctx, core.CompleteInput{Manifest: manifest(srv), Supplied: client})
-		s.ErrorContains(err, "oauth2cc: client_")
+		s.ErrorContains(err, "values.client_")
 		s.NotContains(err.Error(), srv.ClientSecret)
 	}
 	s.Zero(srv.Hits(fakeprovider.PathToken))
@@ -375,7 +375,7 @@ func (s *OAuth2CCSuite) TestASuppliedValueItDoesNotTakeIsRefused() {
 	in := supplied(srv)
 	in["api_key"] = srv.ClientSecret
 	_, _, err := s.scheme(srv.Client()).Complete(s.ctx, core.CompleteInput{Manifest: manifest(srv), Supplied: in})
-	s.ErrorContains(err, `"api_key" is not a value oauth2_client_credentials takes`)
+	s.EqualError(err, `values must not contain the key "api_key": use "client_id" and "client_secret"`)
 	s.NotContains(err.Error(), srv.ClientSecret)
 }
 
@@ -548,8 +548,8 @@ func (s *OAuth2CCSuite) TestATokenEndpointThatIsNotPublicIsRefusedAsOneThatDoesN
 		m := manifest(srv)
 		m.Endpoints["token"] = endpoint
 		_, _, err = scheme.Complete(s.ctx, core.CompleteInput{Manifest: m, Supplied: supplied(srv)})
-		before := `transient: oauth2cc: token: oauth2code: the request was not sent: oauth2code: endpoint "`
-		after := `" is not an https URL of a public host that resolves`
+		before := `transient: oauth2cc: token: oauth2code: the request was not sent: the endpoint "`
+		after := `" must be an https URL of a public host that has a DNS record`
 		s.EqualError(err, before+endpoint+after)
 		host := strings.Join(strings.SplitN(endpoint, "/", 4)[:3], "/")
 		s.Equal(before+host+after+": "+cause, core.LoggedError(err), "the log says why, and names the host alone")

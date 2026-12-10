@@ -9,14 +9,13 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * An event destination and the secret its forwards are signed with, which no other response
- * carries.
+ * An event destination and its signing secret.
  */
 final readonly class ConnectorEventDestinationSecret
 {
     public function __construct(
         public ConnectorEventDestination $destination,
-        // The Standard Webhooks signing secret, whsec_ and 32 random bytes in base64. Shown this once: keep it, no la...
+        // The Standard Webhooks signing secret: whsec_ and 32 random bytes in base64. Store it: no other response con...
         public string $secret,
     ) {
     }

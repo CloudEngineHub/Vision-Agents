@@ -11,13 +11,14 @@ T = TypeVar("T", bound="DetectionBox")
 
 @_attrs_define
 class DetectionBox:
-    """A rectangle as fractions of the image: 0,0 is the top left corner and 1,1 the bottom right.
+    """A rectangle, in fractions of the image size. The point 0,0 is the top-left corner of the image. The point 1,1 is the
+    bottom-right corner.
 
-    Attributes:
-        x_max (float):
-        x_min (float):
-        y_max (float):
-        y_min (float):
+        Attributes:
+            x_max (float):
+            x_min (float):
+            y_max (float):
+            y_min (float):
     """
 
     x_max: float

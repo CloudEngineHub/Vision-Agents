@@ -11,10 +11,7 @@ T = TypeVar("T", bound="PolicyBudget")
 
 @_attrs_define
 class PolicyBudget:
-    """Removed: spend limits are /v1/spend/limits, at every level. A policy that sends budget is refused with 400
-    budget_moved, and none is read back.
-
-    """
+    """Deprecated: use /v1/spend/limits. If you set it, the response is a 400 budget_moved."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

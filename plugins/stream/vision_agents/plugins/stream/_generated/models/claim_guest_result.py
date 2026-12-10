@@ -14,7 +14,8 @@ class ClaimGuestResult:
     """
     Attributes:
         guest_id (str):
-        sessions_moved (int): How many conversations moved onto the account.
+        sessions_moved (int): The number of conversations that moved to the account. With more than one shard, it counts
+            only the sessions of this shard.
         user_id (str):
     """
 

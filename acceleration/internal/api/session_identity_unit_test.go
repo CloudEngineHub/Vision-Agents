@@ -184,8 +184,8 @@ func TestABackendThatTurnsMemoryOnWithoutAUserIdIsRefused(t *testing.T) {
 			failure := refusedAlike(t, ctx, body)
 
 			require.Equal(t, errcode.ValidationFailed, failure.Code, "%s %s", name, body)
-			require.Equal(t, "validation failed: is required when enabled is true: send the ID of the user whose memories "+
-				"the session keeps (body.memory.user_id)", failure.Message, "%s %s", name, body)
+			require.Equal(t, "validation failed: must not be empty when enabled is true (body.memory.user_id)",
+				failure.Message, "%s %s", name, body)
 		}
 	}
 }

@@ -68,7 +68,7 @@ func (s *OCRSuite) TestAReadingEveryModelFailedIsAnAnswerSayingWhyInNoneOfTheVen
 
 	s.Equal(OcrStatusFailed, read.Status)
 	s.Equal(OcrErrorCode(ocr.ProviderFailed), *read.ErrorCode)
-	s.Equal("the provider failed to read the page", *read.Error)
+	s.Equal("all models failed to read the page", *read.Error)
 	s.NotContains(*read.Error, "vendor down")
 	s.Empty(read.Markdown)
 	s.Zero(read.CostMicros)

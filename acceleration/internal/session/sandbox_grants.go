@@ -228,13 +228,12 @@ func (m *Manager) broker(spec Spec, d *dispatcher) (sandbox.CredentialBroker, er
 // open network or CIDR ranges would reach nothing but the grants.
 func behindProxy(config sandbox.Config) error {
 	if config.Network && len(config.AllowedDomains) == 0 && len(config.NetworkAllowList) == 0 {
-		return stack.Wrap(invalid(errors.New("session: the agent config's sandbox_options.network is true with no " +
-			"sandbox_options.allowed_domains, which this router does not take: list the domains code needs in " +
-			"sandbox_options.allowed_domains instead")))
+		return stack.Wrap(invalid(errors.New("this deployment does not accept sandbox_options.network true without sandbox_options.allowed_domains: " +
+			"set the domains that the sandbox code uses in sandbox_options.allowed_domains")))
 	}
 	if len(config.NetworkAllowList) > 0 {
-		return stack.Wrap(invalid(errors.New("session: the agent config's sandbox_options.network_allow_list is set, which " +
-			"this router does not take: list the domains code needs in sandbox_options.allowed_domains instead")))
+		return stack.Wrap(invalid(errors.New("this deployment does not accept sandbox_options.network_allow_list: " +
+			"set the domains that the sandbox code uses in sandbox_options.allowed_domains")))
 	}
 	return nil
 }

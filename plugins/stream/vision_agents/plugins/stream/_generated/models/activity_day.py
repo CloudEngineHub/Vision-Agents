@@ -14,18 +14,18 @@ T = TypeVar("T", bound="ActivityDay")
 class ActivityDay:
     """
     Attributes:
-        app_id (str): The app.
-        area (str): The area of the API, such as agent_setup or conversations.
-        client (str): Who sent the requests: dashboard, cli, sdk or api, the client each request named itself as, or
-            router for work the router did for the app on its own, such as a scheduled task's run, a campaign's call, a
-            simulation run or a forward to the app's endpoint.
-        day (datetime.date): The UTC day, YYYY-MM-DD.
-        first_at (datetime.datetime): When the first request arrived.
-        last_at (datetime.datetime): When the last request arrived.
-        last_refusal_code (str): The error code of the latest refusal, empty when there was none.
-        organization_id (str): The organization the app was in when the row was last written.
-        refused (int): How many were answered with a status of 400 or more.
-        requests (int): How many requests arrived, refused ones included.
+        app_id (str): The ID of the app.
+        area (str): The area of the API, for example agent_setup or conversations.
+        client (str): The client of the requests. With dashboard, cli, sdk or api, the requests came from this client.
+            With router, the router did the work for the app, for example the run of a scheduled task, a call of a campaign,
+            a simulation run or a forward to the endpoint of the app.
+        day (datetime.date): The UTC day, as YYYY-MM-DD.
+        first_at (datetime.datetime): The time of the first request.
+        last_at (datetime.datetime): The time of the last request.
+        last_refusal_code (str): The error code of the last refused request. It is empty if no request was refused.
+        organization_id (str): The ID of the organization of the app when the router last wrote the row.
+        refused (int): The number of requests with a response status of 400 or higher.
+        requests (int): The number of requests, including refused requests.
     """
 
     app_id: str

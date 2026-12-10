@@ -18,38 +18,36 @@ type ConnectionInvocation struct {
 	ID           string               `json:"id"`
 	ConnectionID string               `json:"connection_id"`
 	ConnectorID  string               `json:"connector_id"`
-	ConfigID     string               `json:"config_id" doc:"The agent config whose binding the call went through."`
-	Binding      string               `json:"binding" doc:"The alias the config binds the connector under."`
-	Tool         string               `json:"tool" doc:"The tool's name at the provider, without the alias."`
-	SessionID    string               `json:"session_id,omitempty" doc:"The session that called it. Absent for an incognito session, whose calls are tied to no conversation."`
+	ConfigID     string               `json:"config_id" doc:"The ID of the agent config whose binding the call used."`
+	Binding      string               `json:"binding" doc:"The alias of the binding in the agent config."`
+	Tool         string               `json:"tool" doc:"The name of the tool at the provider, without the alias."`
+	SessionID    string               `json:"session_id,omitempty" doc:"The ID of the session that called the tool. It is absent for an incognito session."`
 	StartedAt    time.Time            `json:"started_at"`
-	LatencyMs    int64                `json:"latency_ms" doc:"From the call reaching the router to its answer, the router's own checks included."`
-	ErrorType    *InvocationErrorType `json:"error_type,omitempty" doc:"How the call failed. Absent for a call that answered."`
+	LatencyMs    int64                `json:"latency_ms" doc:"The time in milliseconds from when the router got the call until the answer, including the checks of the router. For a call that needs approval, the time starts when the person allows the call."`
+	ErrorType    *InvocationErrorType `json:"error_type,omitempty" doc:"The type of the failure. It is absent if the call succeeded."`
 	// The row's provider_status and error_message.
-	ProviderStatus *int                 `json:"provider_status,omitempty" doc:"The HTTP status the provider answered the call's last request with. Absent for a call that answered, and for one no request of which was answered: the router refused or held it, or the provider could not be reached."`
-	ErrorMessage   string               `json:"error_message,omitempty" doc:"Why the call failed. A call the router held itself says why in the router's words, such as declined by the person, or rate limited by the router: retry after <seconds>s. Any other failure says the call failed: and its error_type; what the provider answered is in the router's log under the call's id. Absent for a call that answered, and for a call recorded before the router kept it."`
-	Arguments      []InvocationArgument `json:"arguments,omitempty" doc:"The shape of what the call was asked, sorted by name. Absent for a call asked with no arguments, for an incognito session's call, for arguments that were not a JSON object, and for a call recorded before the router kept it."`
+	ProviderStatus *int                 `json:"provider_status,omitempty" doc:"The HTTP status of the last response of the provider to the call. It is absent if the call succeeded, and if the provider did not answer: the router refused or held the call, or could not reach the provider."`
+	ErrorMessage   string               `json:"error_message,omitempty" doc:"The reason for the failure. For a call that the router held, it is a text of the router, for example \"the person declined the call\" or \"the provider limits the rate of calls: try again after 5 seconds\". For other failures, it has the form: the call failed with the error_type \"<value>\". It is absent if the call succeeded, and for old calls."`
+	Arguments      []InvocationArgument `json:"arguments,omitempty" doc:"The shape of the arguments of the call, sorted by name, without the values. It is absent if the call had no arguments, for an incognito session, if the arguments were not a JSON object, and for old calls."`
 }
 
 func (*ConnectionInvocation) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One connector tool call a session ran through the connection: the " +
-		"binding, the tool, the shape of its arguments, how long it took and how it failed. No " +
-		"value the call was asked, and nothing it answered, is kept."
+	schema.Description = "A connector tool call that a session made through a connection. " +
+		"It does not contain the argument values or the result of the call."
 	return schema
 }
 
 // InvocationArgument is one top-level argument of a connector tool call without its value
 // (store.ArgumentShape, AI-990 F40).
 type InvocationArgument struct {
-	Name string `json:"name" doc:"The argument's name, when the tool's input schema declares it under properties. The arguments it does not declare, whose names a model may choose, are one entry named (undeclared): type object, length their count."`
+	Name string `json:"name" doc:"The name of the argument, if the input schema of the tool declares it in properties. All arguments that the schema does not declare are one item with the name \"(undeclared)\", the type object and their count as length."`
 	// RFC 8259 section 3's six types of a JSON value.
-	Type   string `json:"type" enum:"object,array,string,number,boolean,null" doc:"The argument's JSON type."`
-	Length *int   `json:"length,omitempty" doc:"A string's characters (Unicode code points) or an array's elements, or for (undeclared) the number of undeclared arguments. Absent for any other type."`
+	Type   string `json:"type" enum:"object,array,string,number,boolean,null" doc:"The JSON type of the argument."`
+	Length *int   `json:"length,omitempty" doc:"For a string, the number of characters (Unicode code points). For an array, the number of items. For \"(undeclared)\", the number of undeclared arguments. It is absent for other types."`
 }
 
 func (*InvocationArgument) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One argument a connector tool call was asked with: its name, its JSON type " +
-		"and, for a string or an array, its length, so an empty string shows as length 0. Never its value."
+	schema.Description = "An argument of a connector tool call, without its value."
 	return schema
 }
 
@@ -58,12 +56,15 @@ type InvocationErrorType string
 
 func (InvocationErrorType) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "InvocationErrorType",
-		"customer_auth: the provider refused the connection's credential, or it had none; "+
-			"reconnect it. external_server: the provider answered with a failure or could not "+
-			"be reached. client_timeout: the router stopped waiting before the provider "+
-			"answered, and nothing says it got the call. outcome_unknown: the call was sent and "+
-			"cut off, by the binding's timeout or an interrupted turn, so it may have been done. "+
-			"denied: the router refused it before anything was sent.",
+		"The failure type of a connector tool call. "+
+			"With customer_auth, the provider refused the credential of the connection, or the connection "+
+			"had no credential: connect the account again. "+
+			"With external_server, the provider answered with a failure, or the router could not reach the provider. "+
+			"With client_timeout, the router stopped the call before the provider answered: the HTTP client of the "+
+			"connection timed out, or the turn was interrupted before the router sent the call. "+
+			"With outcome_unknown, the router sent the call, and the timeout of the binding or an interrupted "+
+			"turn stopped it. The provider possibly did the action. "+
+			"With denied, the router refused the call before it sent anything.",
 		store.InvocationCustomerAuth, store.InvocationExternalServer, store.InvocationClientTimeout,
 		store.InvocationOutcomeUnknown, store.InvocationDenied)
 }
@@ -72,52 +73,50 @@ func (InvocationErrorType) Schema(registry huma.Registry) *huma.Schema {
 type ConnectionInvocationPage struct {
 	Items      []ConnectionInvocation `json:"items"`
 	HasMore    bool                   `json:"has_more"`
-	NextCursor *string                `json:"next_cursor,omitempty" doc:"Pass as cursor for the next page. Absent on the last one."`
+	NextCursor *string                `json:"next_cursor,omitempty" doc:"The cursor of the next page. Set it as cursor. It is absent on the last page."`
 }
 
 // ConnectorAuditEvent is one grant a connection got, renewed or lost, one export of its access
 // credential, or one direct call sent through it, as an operator reads it.
 type ConnectorAuditEvent struct {
 	ID           string                    `json:"id"`
-	ConnectionID string                    `json:"connection_id" doc:"The connection, which may since have been deleted."`
+	ConnectionID string                    `json:"connection_id" doc:"The ID of the connection. The connection possibly no longer exists."`
 	ConnectorID  string                    `json:"connector_id"`
 	OwnerType    ConnectionOwnerType       `json:"owner_type"`
 	Action       ConnectorAuditAction      `json:"action"`
-	Reason       string                    `json:"reason,omitempty" doc:"Why: consent or credentials for a created grant; deleted or user_deleted for a delete; for a grant the provider ended, its word for why, such as invalid_grant, scope_required or revoked."`
-	Revision     int                       `json:"revision,omitempty" doc:"The connection's credential revision once the change was made. Absent when the change names none, as a delete."`
-	RequestID    string                    `json:"request_id,omitempty" doc:"The X-Request-Id of the API request that caused it. For a change a session's tool call caused, that is the request that created the session, not the one that asked for the turn. Absent for an incognito session's, and once the connection's user was deleted."`
-	SessionID    string                    `json:"session_id,omitempty" doc:"The session whose tool call caused it. Absent for an incognito session, and once the connection's user was deleted."`
-	AttemptID    string                    `json:"attempt_id,omitempty" doc:"The authorization attempt a consent finished. Absent once the connection's user was deleted."`
-	StatusCode   *int                      `json:"status_code,omitempty" doc:"A proxy_call's status from the provider. Absent when no answer came, and for a grant."`
-	LatencyMs    *int64                    `json:"latency_ms,omitempty" doc:"How long a proxy_call took until the provider's answer, in milliseconds. Absent for a grant."`
-	Target       string                    `json:"target,omitempty" doc:"The host a proxy_call reached. Absent for a grant."`
+	Reason       string                    `json:"reason,omitempty" doc:"The reason for the event. For grant_created, the reason is consent or credentials. For a delete, it is deleted or user_deleted. For a grant that the provider ended, it is the reason from the provider, for example invalid_grant or revoked."`
+	Revision     int                       `json:"revision,omitempty" doc:"The revision of the credentials after the change. It is absent if the change has no revision, for example a delete."`
+	RequestID    string                    `json:"request_id,omitempty" doc:"The X-Request-Id of the API request that caused the event. For an event from a tool call of a session, it is the request that created the session. It is absent for an incognito session, and after a delete of the connections of the user."`
+	SessionID    string                    `json:"session_id,omitempty" doc:"The ID of the session whose tool call caused the event. It is absent for an incognito session, and after a delete of the connections of the user."`
+	AttemptID    string                    `json:"attempt_id,omitempty" doc:"The ID of the authorization attempt of the consent. It is absent after a delete of the connections of the user."`
+	StatusCode   *int                      `json:"status_code,omitempty" doc:"For proxy_call, the HTTP status of the response of the provider. It is absent if the provider did not answer."`
+	LatencyMs    *int64                    `json:"latency_ms,omitempty" doc:"For proxy_call, the time in milliseconds until the response of the provider."`
+	Target       string                    `json:"target,omitempty" doc:"For proxy_call, the host that the call went to."`
 	CreatedAt    time.Time                 `json:"created_at"`
-	Tools        []ApprovedConnectionTool  `json:"tools,omitempty" doc:"A tool_reapproved row's tools, by name, sorted, each with the digest approved and the one it was pinned at before. Absent for every other action."`
-	Credential   *ConnectorAuditCredential `json:"credential,omitempty" doc:"The tokens a grant row left, by fingerprint; on a grant_revoked row the provider caused, the tokens that ended. Absent for a proxy_call, a token_export, a user's erasure, a connector's delete, and a connection whose scheme does not name its tokens. A connection delete's row names the tokens it ended."`
+	Tools        []ApprovedConnectionTool  `json:"tools,omitempty" doc:"For tool_reapproved, the approved tools, sorted by name. Each tool has the approved schema digest and the digest from before the approval."`
+	Credential   *ConnectorAuditCredential `json:"credential,omitempty" doc:"The token fingerprints of a grant event. For grant_revoked, the tokens that ended. It is absent for proxy_call, token_export, a delete of the connections of a user, a delete of a connector, and an auth scheme that has no token fingerprints."`
 }
 
 // ConnectorAuditCredential is a grant row's tokens by fingerprint (store.ConnectorAuditCredential).
 type ConnectorAuditCredential struct {
-	AccessFingerprint          string     `json:"access_fingerprint,omitempty" doc:"The access token the grant left, by fingerprint. On grant_revoked, the one that ended."`
-	PreviousAccessFingerprint  string     `json:"previous_access_fingerprint,omitempty" doc:"The access token before it, by fingerprint. Absent for a first grant."`
-	RefreshFingerprint         string     `json:"refresh_fingerprint,omitempty" doc:"The refresh token the grant left, by fingerprint. On grant_revoked, the one that ended. Absent when there is none."`
-	PreviousRefreshFingerprint string     `json:"previous_refresh_fingerprint,omitempty" doc:"The refresh token before it, by fingerprint. Absent for a first grant, or when there was none."`
-	Rotated                    bool       `json:"rotated" doc:"The refresh token the connection already had was replaced, as a provider that rotates refresh tokens does on every refresh."`
-	AccessExpiresAt            *time.Time `json:"access_expires_at,omitempty" doc:"When the access token expires. Absent when the provider did not say."`
-	RefreshExpiresAt           *time.Time `json:"refresh_expires_at,omitempty" doc:"When the refresh token expires, by the connector's refresh_ttl. Absent when it does not say."`
+	AccessFingerprint          string     `json:"access_fingerprint,omitempty" doc:"The fingerprint of the access token after the grant event. For grant_revoked, of the access token that ended."`
+	PreviousAccessFingerprint  string     `json:"previous_access_fingerprint,omitempty" doc:"The fingerprint of the access token before the event. It is absent for a first grant."`
+	RefreshFingerprint         string     `json:"refresh_fingerprint,omitempty" doc:"The fingerprint of the refresh token after the grant event. For grant_revoked, of the refresh token that ended. It is absent if there is no refresh token."`
+	PreviousRefreshFingerprint string     `json:"previous_refresh_fingerprint,omitempty" doc:"The fingerprint of the refresh token before the event. It is absent for a first grant, and if there was no refresh token."`
+	Rotated                    bool       `json:"rotated" doc:"If true, the event replaced the refresh token that the connection had."`
+	AccessExpiresAt            *time.Time `json:"access_expires_at,omitempty" doc:"The expiry time of the access token. It is absent if the provider gave no expiry time."`
+	RefreshExpiresAt           *time.Time `json:"refresh_expires_at,omitempty" doc:"The expiry time of the refresh token, from refresh_ttl of the connector. It is absent if the connector has no refresh_ttl."`
 }
 
 func (*ConnectorAuditCredential) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The tokens a grant event left, or on grant_revoked the tokens that ended, each named by its fingerprint: the first 4 bytes of the " +
-		"token's SHA-256, as 8 lowercase hex characters. Two equal fingerprints are the same token, so a " +
-		"refresh shows whether the provider rotated the refresh token. No token, and no character of one, is shown."
+	schema.Description = "The token fingerprints of a grant event. A fingerprint is the first 4 bytes of the " +
+		"SHA-256 of the token, as 8 lowercase hex characters. Two equal fingerprints are the same token."
 	return schema
 }
 
 func (*ConnectorAuditEvent) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One grant a connection got, renewed or lost, one export of its access credential, or one direct " +
-		"call sent through it, with the ids that tie it to what caused it. It names no user and no provider account, so it outlives a user's " +
-		"connections being deleted."
+	schema.Description = "An event in the connector audit: a grant of a connection, a token export, a direct " +
+		"call to the provider or a tool approval. It does not contain a user ID or a provider account ID."
 	return schema
 }
 
@@ -126,13 +125,14 @@ type ConnectorAuditAction string
 
 func (ConnectorAuditAction) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ConnectorAuditAction",
-		"grant_created: a consent or a credentials write gave the connection a grant. "+
-			"grant_refreshed: the router renewed its credential. grant_revoked: the grant ended, "+
-			"because the provider refused or revoked it or the connection was deleted. "+
-			"token_export: the app's backend exported its access credential. "+
-			"proxy_call: a direct call went to the provider through the connection. "+
-			"tool_reapproved: the app's backend approved tools at the schema the provider lists now "+
-			"(POST .../tools/approve); tools names them.",
+		"The action of a connector audit event. "+
+			"With grant_created, a consent or a save of credentials gave the connection a grant. "+
+			"With grant_refreshed, the router renewed the credential. "+
+			"With grant_revoked, the grant ended: the provider refused or revoked it, or the connection was deleted. "+
+			"With token_export, your backend exported the access credential. "+
+			"With proxy_call, a direct call went to the provider through the connection. "+
+			"With tool_reapproved, your backend approved tools with their current schemas (approveConnectionTools). "+
+			"The tools field has these tools.",
 		store.AuditGrantCreated, store.AuditGrantRefreshed, store.AuditGrantRevoked, store.AuditTokenExport, store.AuditProxyCall,
 		store.AuditToolReapproved)
 }
@@ -141,27 +141,27 @@ func (ConnectorAuditAction) Schema(registry huma.Registry) *huma.Schema {
 type ConnectorAuditPage struct {
 	Items      []ConnectorAuditEvent `json:"items"`
 	HasMore    bool                  `json:"has_more"`
-	NextCursor *string               `json:"next_cursor,omitempty" doc:"Pass as cursor for the next page, with the same connection_id. Absent on the last one."`
+	NextCursor *string               `json:"next_cursor,omitempty" doc:"The cursor of the next page. Set it as cursor, with the same connection_id. It is absent on the last page."`
 }
 
 type listConnectionInvocationsRequest struct {
-	ID string `path:"id" doc:"The connection, as returned when it was created."`
+	ID string `path:"id" doc:"The ID of the connection."`
 	// 200 and 25 are store.InvocationLimit's.
-	Limit  int                   `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 25."`
-	Cursor string                `query:"cursor" doc:"The next_cursor of the previous page. Omitted is the first page."`
-	Region optionalParam[string] `query:"region" doc:"The region whose calls to list, as X-Shard or a session's region names it. Each region keeps the calls it ran. Omitted is the region answering."`
+	Limit  int                   `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of calls on a page. Defaults to 25."`
+	Cursor string                `query:"cursor" doc:"The next_cursor of the previous page. By default, the response is the first page."`
+	Region optionalParam[string] `query:"region" doc:"The region of the calls. Each region stores the calls of the sessions that ran in it. Use the value of the X-Shard header or the region of a session. By default, the router uses its own region."`
 }
 
 type listConnectionInvocationsResponse struct {
-	Shard string `header:"X-Shard" doc:"The region that answered. Absent on a deployment of one region."`
+	Shard string `header:"X-Shard" doc:"The region of the router that answered. It is absent on a deployment with one region."`
 	Body  ConnectionInvocationPage
 }
 
 type listConnectorAuditRequest struct {
-	ConnectionID string `query:"connection_id" doc:"Keeps one connection's rows, deleted or not."`
+	ConnectionID string `query:"connection_id" doc:"The ID of a connection. If you set it, the response has only the events of this connection, even if it is deleted."`
 	// 200 and 25 are store.AuditLimit's.
-	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 25."`
-	Cursor string `query:"cursor" doc:"The next_cursor of the previous page. Omitted is the first page."`
+	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of events on a page. Defaults to 25."`
+	Cursor string `query:"cursor" doc:"The next_cursor of the previous page. Use the same connection_id as in the previous request. By default, the response is the first page."`
 }
 
 type listConnectorAuditResponse struct {
@@ -169,7 +169,7 @@ type listConnectorAuditResponse struct {
 }
 
 type deleteUserConnectionsRequest struct {
-	UserID string `path:"user_id" minLength:"1" doc:"The user whose connections to delete, as owner.user_id named them."`
+	UserID string `path:"user_id" minLength:"1" doc:"The ID of the user, as in owner.user_id of the connections."`
 }
 
 // registerConnectionRecords declares what the router keeps about connections' use: the
@@ -179,47 +179,34 @@ type deleteUserConnectionsRequest struct {
 func (s *Server) registerConnectionRecords(route *apirouting.Router) {
 	route.Get("/agents/connections/{id}/invocations", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listConnectionInvocations",
-		Summary:     "List a connection's tool calls",
-		Description: "Every tool call sessions ran through the connection, newest first: the " +
-			"binding, the tool, the latency and how it failed. What a call was asked and " +
-			"answered is never kept, except the start of the provider's error for a call that " +
-			"failed, and an incognito session's calls name no session. Who may " +
-			"read them is who may read the connection.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Summary:     "List the tool calls of a connection",
+		Description: "Lists the tool calls that sessions made through the connection, newest first, with the " +
+			"binding, the tool, the latency and the failure. The response does not contain the argument values " +
+			"or the results of the calls. A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "A page of tool calls"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
 	}, s.listConnectionInvocations))
 	route.Get("/agents/connector-audit", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listConnectorAudit",
 		Summary:     "List the connector audit",
-		Description: "Every grant the app's connections got, renewed or lost, newest first, " +
-			"with the request, session and authorization attempt that caused each. A deleted " +
-			"connection's rows stay, and its deletion is one of them.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Description: "Lists the connector audit events of the app, newest first: grants, token exports, direct " +
+			"calls to providers and tool approvals. The router does not delete the events of a deleted connection from the audit. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "A page of audit rows"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listConnectorAudit))
 	route.Delete("/agents/users/{user_id}/connections", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "deleteUserConnections",
-		Summary:       "Delete every connection of one user",
+		Summary:       "Delete all connections of a user",
 		DefaultStatus: http.StatusNoContent,
-		Description: "For offboarding and erasure requests: deletes every connection the user " +
-			"owns, live or deleted before, for good, with its credentials, its pending consents " +
-			"and its tool call log, so the user's id and their provider accounts' ids are gone. " +
-			"The next session for the user attaches none of them. Where the connector's manifest " +
-			"says revoke_on_delete, the provider is asked to revoke each grant once the " +
-			"connections are gone, and a refusal is logged; for every other connector it is not " +
-			"asked. The audit keeps one grant_revoked row for each connection " +
-			"that still held a grant, naming neither the user nor the account, and the audit " +
-			"rows of those connections lose their request, session and attempt ids. A user with " +
-			"no connections is not an error.\n\n" +
-			"It deletes connections, not sessions: the tool calls and audit rows of the app's own " +
-			"connections keep the ids of the user's sessions that caused them. Delete those " +
-			"sessions too, and each id names a session that no longer exists.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Description: "Deletes all connections of a user permanently, for example for an erasure request. " +
+			"The delete includes connections that were deleted before, their credentials, their pending consents " +
+			"and their tool call records. If the connector sets revoke_on_delete, the router also asks the " +
+			"provider to revoke the grant. For each connection with a grant, the router adds a grant_revoked " +
+			"event to the audit. The audit events of these connections lose their request, session and attempt IDs. " +
+			"The operation does not delete sessions. The tool calls and audit events of the connections of the app " +
+			"still contain the IDs of the sessions of the user. If the user has no connections, the response is a 204. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"204": {Description: "The user's connections are deleted"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.deleteUserConnections))

@@ -13,13 +13,13 @@ T = TypeVar("T", bound="ClassifyUsage")
 
 @_attrs_define
 class ClassifyUsage:
-    """What the request read and wrote. The state's tokens are counted once however many questions shared them.
+    """The token usage and the cost of a classification. The tokens of state count once for all questions.
 
     Attributes:
         input_tokens (int):
         output_tokens (int):
-        cost_micros (int | Unset): What the request cost, in millionths of a dollar, as X-Stream-Cost-Micros says:
-            absent when it recorded nothing. Only a server-side caller is told.
+        cost_micros (int | Unset): The cost of the request, in millionths of a US dollar. It has the same value as the
+            X-Stream-Cost-Micros header. It is absent if the router recorded no cost. Only a server-side caller gets it.
     """
 
     input_tokens: int

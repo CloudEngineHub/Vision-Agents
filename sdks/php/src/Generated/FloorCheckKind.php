@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What a chorus-asr floor-control check asked: pause, with the floor free, whether the caller
- * has finished; over_agent, while the agent was talking, whether the caller stops or shortens
- * it, at a pause or while they talked on.
+ * The decision that a chorus-asr floor-control check must make. With pause, the floor is free,
+ * and the check finds whether the caller finished. With over_agent, the agent talks, and the
+ * check finds whether the caller makes the agent stop or shorten its reply, at a pause or
+ * while the caller talks.
  */
 enum FloorCheckKind: string
 {

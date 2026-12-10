@@ -17,8 +17,9 @@ T = TypeVar("T", bound="DuplicateCampaignRequest")
 class DuplicateCampaignRequest:
     """
     Attributes:
-        contacts (DuplicateCampaignRequestContacts): none, all, or the contacts never rung, which a stopped or completed
-            campaign alone knows.
+        contacts (DuplicateCampaignRequestContacts): The contacts that the new campaign gets. With none, it gets no
+            contacts. With all, it gets all contacts. With not_contacted, it gets the contacts that got no call. You can set
+            not_contacted only for a stopped or completed campaign.
     """
 
     contacts: DuplicateCampaignRequestContacts

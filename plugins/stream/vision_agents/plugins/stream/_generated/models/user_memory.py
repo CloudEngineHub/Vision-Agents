@@ -16,16 +16,15 @@ T = TypeVar("T", bound="UserMemory")
 class UserMemory:
     """
     Attributes:
-        created_at (datetime.datetime): When it was learned.
-        id (str): The memory store's id for it.
-        text (str): The fact as the memory store keeps it, usually a rewrite of what was said rather than the words
-            themselves.
-        updated_at (datetime.datetime): When the memory store last rewrote it, as it does when a later conversation
-            corrects it.
-        user_id (str): Who it is about: the memory user id of the session that learned it.
-        agent_id (str | Unset): The agent config that learned it, or the agent id of a session that named no config.
-        session_id (str | Unset): The session it was learned in. Absent for one the memory store keeps under no session,
-            such as a guest's memory moved to the account that claimed it.
+        created_at (datetime.datetime): The time when the memory was learned.
+        id (str): The ID of the memory in the memory store.
+        text (str): The text of the fact in the memory store. The memory store usually writes the fact in its own words.
+        updated_at (datetime.datetime): The time of the last change to the memory in the memory store. For example, the
+            memory store changes a memory when a later conversation corrects the fact.
+        user_id (str): The memory user ID that the memory is about.
+        agent_id (str | Unset): The ID of the agent config of the session where the memory was learned.
+        session_id (str | Unset): The ID of the session where the memory was learned. It is absent if the memory has no
+            session in the memory store.
     """
 
     created_at: datetime.datetime

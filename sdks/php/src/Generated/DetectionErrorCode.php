@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Why a detection found nothing, absent when it completed. unsupported_option is a class,
- * setting or overwrite no candidate could honour; provider_failed anything else a provider did
- * wrong; timeout the 30 seconds running out; cancelled the caller hanging up.
+ * The reason why a detection failed. With unsupported_option, no model can use the options of
+ * the request. With provider_failed, the provider failed. With timeout, the detection did not
+ * end in time. A detection has a limit of 30 seconds. With cancelled, the caller stopped the
+ * request.
  */
 enum DetectionErrorCode: string
 {

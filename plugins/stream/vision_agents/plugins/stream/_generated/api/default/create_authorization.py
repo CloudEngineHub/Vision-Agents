@@ -103,25 +103,30 @@ def sync_detailed(
 ) -> Response[Authorization | ErrorResponse]:
     """Start a consent
 
-     Starts the provider's consent for a connection: a consent for a pending one, a reconnect for one
-    connected before. Open launch_url in a popup from a page of return_url's origin, or of the
-    dashboard's when there is no return_url, and post it handoff_token when it says it is ready; the
-    browser then goes to the provider and comes back to the router, which stores the grant and sends the
-    browser to return_url, or else to the dashboard, with connection_id and status (connected, denied,
-    failed or account_mismatch) added to its query. A native app whose return_url is its own scheme
-    opens launch_url#handoff_token=<handoff_token> in its web authentication sheet instead, and the
-    callback hands the sheet back to the app. The body is optional. A reconnect that comes back with
-    another provider account keeps the old grant. A connector that checks its owner's email ends a user-
-    owned connection's first consent as account_mismatch, storing nothing, unless the provider account's
-    email matches the `email` sent in the authorization request (or recorded for that user). The consent
-    runs on the connector's latest revision, and the connection reads that revision once the consent
-    connects it. Who may start it is who may read the connection. Needs ROUTER_PUBLIC_URL, where the
-    provider sends the browser back to.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Starts the consent of the provider for a connection. Open launch_url in a popup from a page with the
+    origin of return_url, or of the dashboard if you do not set return_url. When the launch page is
+    ready, send handoff_token to it with postMessage. The page accepts handoff_token only from that
+    origin. The browser goes to the provider and then back to the router. The router stores the grant
+    and sends the browser to return_url or to the dashboard, with connection_id and status in the query.
+    Available statuses: "connected", "denied", "failed", "account_mismatch". The router replaces a
+    connection_id or status that the query of return_url has. It also encodes the query again with
+    sorted keys: ?a=1&a=2&b becomes ?a=1&a=2&b=&connection_id=...&status=.... For a return_url with the
+    scheme of a native app, the app opens launch_url#handoff_token=<handoff_token> in its web
+    authentication sheet. The return_url must have 2048 bytes or fewer. An http return_url is allowed
+    only for localhost, 127.0.0.0/8 or [::1]. Its host must be ASCII, with punycode (xn--) for other
+    characters. The host must not be an IPv4-mapped IPv6 address. The return_url must not have a user
+    name, a password or a fragment. Its query must be key=value pairs. If return_url breaks one of these
+    rules, the response is a 400. If a reconnect returns a different provider account, the old grant
+    does not change. Some connectors check the email of the owner. For them, the first consent of a
+    user-owned connection ends with account_mismatch. It ends with connected only if the email of the
+    provider account is the email of the request and the provider did not mark that email as unverified.
+    If the request has no email, the router uses the last email that the backend set for the user. The
+    consent uses the latest revision of the connector. After the consent connects the connection, the
+    connection uses that revision. If the caller cannot read the connection, the response is a 404. A
+    client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
         body (AuthorizationRequest | Unset):
 
     Raises:
@@ -152,25 +157,30 @@ def sync(
 ) -> Authorization | ErrorResponse | None:
     """Start a consent
 
-     Starts the provider's consent for a connection: a consent for a pending one, a reconnect for one
-    connected before. Open launch_url in a popup from a page of return_url's origin, or of the
-    dashboard's when there is no return_url, and post it handoff_token when it says it is ready; the
-    browser then goes to the provider and comes back to the router, which stores the grant and sends the
-    browser to return_url, or else to the dashboard, with connection_id and status (connected, denied,
-    failed or account_mismatch) added to its query. A native app whose return_url is its own scheme
-    opens launch_url#handoff_token=<handoff_token> in its web authentication sheet instead, and the
-    callback hands the sheet back to the app. The body is optional. A reconnect that comes back with
-    another provider account keeps the old grant. A connector that checks its owner's email ends a user-
-    owned connection's first consent as account_mismatch, storing nothing, unless the provider account's
-    email matches the `email` sent in the authorization request (or recorded for that user). The consent
-    runs on the connector's latest revision, and the connection reads that revision once the consent
-    connects it. Who may start it is who may read the connection. Needs ROUTER_PUBLIC_URL, where the
-    provider sends the browser back to.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Starts the consent of the provider for a connection. Open launch_url in a popup from a page with the
+    origin of return_url, or of the dashboard if you do not set return_url. When the launch page is
+    ready, send handoff_token to it with postMessage. The page accepts handoff_token only from that
+    origin. The browser goes to the provider and then back to the router. The router stores the grant
+    and sends the browser to return_url or to the dashboard, with connection_id and status in the query.
+    Available statuses: "connected", "denied", "failed", "account_mismatch". The router replaces a
+    connection_id or status that the query of return_url has. It also encodes the query again with
+    sorted keys: ?a=1&a=2&b becomes ?a=1&a=2&b=&connection_id=...&status=.... For a return_url with the
+    scheme of a native app, the app opens launch_url#handoff_token=<handoff_token> in its web
+    authentication sheet. The return_url must have 2048 bytes or fewer. An http return_url is allowed
+    only for localhost, 127.0.0.0/8 or [::1]. Its host must be ASCII, with punycode (xn--) for other
+    characters. The host must not be an IPv4-mapped IPv6 address. The return_url must not have a user
+    name, a password or a fragment. Its query must be key=value pairs. If return_url breaks one of these
+    rules, the response is a 400. If a reconnect returns a different provider account, the old grant
+    does not change. Some connectors check the email of the owner. For them, the first consent of a
+    user-owned connection ends with account_mismatch. It ends with connected only if the email of the
+    provider account is the email of the request and the provider did not mark that email as unverified.
+    If the request has no email, the router uses the last email that the backend set for the user. The
+    consent uses the latest revision of the connector. After the consent connects the connection, the
+    connection uses that revision. If the caller cannot read the connection, the response is a 404. A
+    client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
         body (AuthorizationRequest | Unset):
 
     Raises:
@@ -196,25 +206,30 @@ async def asyncio_detailed(
 ) -> Response[Authorization | ErrorResponse]:
     """Start a consent
 
-     Starts the provider's consent for a connection: a consent for a pending one, a reconnect for one
-    connected before. Open launch_url in a popup from a page of return_url's origin, or of the
-    dashboard's when there is no return_url, and post it handoff_token when it says it is ready; the
-    browser then goes to the provider and comes back to the router, which stores the grant and sends the
-    browser to return_url, or else to the dashboard, with connection_id and status (connected, denied,
-    failed or account_mismatch) added to its query. A native app whose return_url is its own scheme
-    opens launch_url#handoff_token=<handoff_token> in its web authentication sheet instead, and the
-    callback hands the sheet back to the app. The body is optional. A reconnect that comes back with
-    another provider account keeps the old grant. A connector that checks its owner's email ends a user-
-    owned connection's first consent as account_mismatch, storing nothing, unless the provider account's
-    email matches the `email` sent in the authorization request (or recorded for that user). The consent
-    runs on the connector's latest revision, and the connection reads that revision once the consent
-    connects it. Who may start it is who may read the connection. Needs ROUTER_PUBLIC_URL, where the
-    provider sends the browser back to.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Starts the consent of the provider for a connection. Open launch_url in a popup from a page with the
+    origin of return_url, or of the dashboard if you do not set return_url. When the launch page is
+    ready, send handoff_token to it with postMessage. The page accepts handoff_token only from that
+    origin. The browser goes to the provider and then back to the router. The router stores the grant
+    and sends the browser to return_url or to the dashboard, with connection_id and status in the query.
+    Available statuses: "connected", "denied", "failed", "account_mismatch". The router replaces a
+    connection_id or status that the query of return_url has. It also encodes the query again with
+    sorted keys: ?a=1&a=2&b becomes ?a=1&a=2&b=&connection_id=...&status=.... For a return_url with the
+    scheme of a native app, the app opens launch_url#handoff_token=<handoff_token> in its web
+    authentication sheet. The return_url must have 2048 bytes or fewer. An http return_url is allowed
+    only for localhost, 127.0.0.0/8 or [::1]. Its host must be ASCII, with punycode (xn--) for other
+    characters. The host must not be an IPv4-mapped IPv6 address. The return_url must not have a user
+    name, a password or a fragment. Its query must be key=value pairs. If return_url breaks one of these
+    rules, the response is a 400. If a reconnect returns a different provider account, the old grant
+    does not change. Some connectors check the email of the owner. For them, the first consent of a
+    user-owned connection ends with account_mismatch. It ends with connected only if the email of the
+    provider account is the email of the request and the provider did not mark that email as unverified.
+    If the request has no email, the router uses the last email that the backend set for the user. The
+    consent uses the latest revision of the connector. After the consent connects the connection, the
+    connection uses that revision. If the caller cannot read the connection, the response is a 404. A
+    client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
         body (AuthorizationRequest | Unset):
 
     Raises:
@@ -243,25 +258,30 @@ async def asyncio(
 ) -> Authorization | ErrorResponse | None:
     """Start a consent
 
-     Starts the provider's consent for a connection: a consent for a pending one, a reconnect for one
-    connected before. Open launch_url in a popup from a page of return_url's origin, or of the
-    dashboard's when there is no return_url, and post it handoff_token when it says it is ready; the
-    browser then goes to the provider and comes back to the router, which stores the grant and sends the
-    browser to return_url, or else to the dashboard, with connection_id and status (connected, denied,
-    failed or account_mismatch) added to its query. A native app whose return_url is its own scheme
-    opens launch_url#handoff_token=<handoff_token> in its web authentication sheet instead, and the
-    callback hands the sheet back to the app. The body is optional. A reconnect that comes back with
-    another provider account keeps the old grant. A connector that checks its owner's email ends a user-
-    owned connection's first consent as account_mismatch, storing nothing, unless the provider account's
-    email matches the `email` sent in the authorization request (or recorded for that user). The consent
-    runs on the connector's latest revision, and the connection reads that revision once the consent
-    connects it. Who may start it is who may read the connection. Needs ROUTER_PUBLIC_URL, where the
-    provider sends the browser back to.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Starts the consent of the provider for a connection. Open launch_url in a popup from a page with the
+    origin of return_url, or of the dashboard if you do not set return_url. When the launch page is
+    ready, send handoff_token to it with postMessage. The page accepts handoff_token only from that
+    origin. The browser goes to the provider and then back to the router. The router stores the grant
+    and sends the browser to return_url or to the dashboard, with connection_id and status in the query.
+    Available statuses: "connected", "denied", "failed", "account_mismatch". The router replaces a
+    connection_id or status that the query of return_url has. It also encodes the query again with
+    sorted keys: ?a=1&a=2&b becomes ?a=1&a=2&b=&connection_id=...&status=.... For a return_url with the
+    scheme of a native app, the app opens launch_url#handoff_token=<handoff_token> in its web
+    authentication sheet. The return_url must have 2048 bytes or fewer. An http return_url is allowed
+    only for localhost, 127.0.0.0/8 or [::1]. Its host must be ASCII, with punycode (xn--) for other
+    characters. The host must not be an IPv4-mapped IPv6 address. The return_url must not have a user
+    name, a password or a fragment. Its query must be key=value pairs. If return_url breaks one of these
+    rules, the response is a 400. If a reconnect returns a different provider account, the old grant
+    does not change. Some connectors check the email of the owner. For them, the first consent of a
+    user-owned connection ends with account_mismatch. It ends with connected only if the email of the
+    provider account is the email of the request and the provider did not mark that email as unverified.
+    If the request has no email, the router uses the last email that the backend set for the user. The
+    consent uses the latest revision of the connector. After the consent connects the connection, the
+    connection uses that revision. If the caller cannot read the connection, the response is a 404. A
+    client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
         body (AuthorizationRequest | Unset):
 
     Raises:

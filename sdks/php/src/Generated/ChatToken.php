@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class ChatToken
 {
     public function __construct(
-        // The Stream app the channel is in, which the browser SDK connects to.
+        // The API key of the Stream app that has the channel. The browser SDK uses it to connect.
         public string $apiKey,
-        // The channel holding the conversation, which is the agent id.
+        // The ID of the channel of the conversation. It is the same as agent_id.
         public string $channelId,
-        // Always agent, which is the type a conversation is written to.
+        // The type of the channel. It is always "agent".
         public string $channelType,
         public \DateTimeImmutable $expiresAt,
         public string $token,

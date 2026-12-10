@@ -87,7 +87,7 @@ func (s *SessionVoiceSuite) TestACallNamedForASessionHeldInWritingIsRefused() {
 
 		s.Equal(http.StatusBadRequest, status)
 		s.Equal(codeValidationFailed, code)
-		s.Equal("validation failed: needs start_voice set to true (body.call)", message)
+		s.Equal("validation failed: must not be set unless start_voice is true (body.call)", message)
 	}
 }
 
@@ -100,7 +100,7 @@ func (s *SessionVoiceSuite) TestACallNamedForAPhoneSessionIsRefused() {
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(codeValidationFailed, code)
-	s.Equal("validation failed: cannot be sent with phone: leave call out of a phone session (body.call)", message)
+	s.Equal("validation failed: must not be set when phone is set (body.call)", message)
 }
 
 func (s *SessionVoiceSuite) TestVoiceOnAPhoneSessionTakesNoCall() {

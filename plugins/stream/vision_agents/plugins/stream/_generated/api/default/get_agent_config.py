@@ -90,10 +90,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AgentConfig | ErrorResponse]:
-    """One agent config
+    """Get an agent config
+
+     Returns the agent config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -119,10 +121,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> AgentConfig | ErrorResponse | None:
-    """One agent config
+    """Get an agent config
+
+     Returns the agent config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,10 +147,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AgentConfig | ErrorResponse]:
-    """One agent config
+    """Get an agent config
+
+     Returns the agent config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -170,10 +176,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> AgentConfig | ErrorResponse | None:
-    """One agent config
+    """Get an agent config
+
+     Returns the agent config. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

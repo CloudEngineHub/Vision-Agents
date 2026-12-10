@@ -15,11 +15,11 @@ T = TypeVar("T", bound="AddSessionToolsRequest")
 
 @_attrs_define
 class AddSessionToolsRequest:
-    """Tools to give a running session's caller.
+    """Tools to add to the caller of a running session.
 
     Attributes:
-        tools (list[SessionTool] | None): The tools, each declared as it is when a session is created, and each named as
-            no tool the caller already has.
+        tools (list[SessionTool] | None): The tools, in the same format as in createSession. The caller must not already
+            have a tool with the same name.
     """
 
     tools: list[SessionTool] | None

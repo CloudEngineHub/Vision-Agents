@@ -68,10 +68,14 @@ var (
 	// one (RFC 9207 section 2.4).
 	ErrIssuerMissing = errors.New("oauth2code: callback has no iss, and the authorization server sends one")
 	// ErrNoClient means no client the manifest's client.registration allows is available.
-	ErrNoClient = errors.New("oauth2code: no OAuth client available for this connector")
+	ErrNoClient = errors.New("the connector has no OAuth client")
+	// ErrNoAuthorizationServer is the caller's text for a DiscoveryError, whose own text has each
+	// URL tried and why, for the log.
+	ErrNoAuthorizationServer = errors.New("the router cannot find the authorization server of the connector")
 	// ErrRegistration is a dynamic client registration (RFC 7591) that gave no client: the
 	// endpoint was unreachable, refused it, or answered without a client this scheme can use.
-	ErrRegistration = errors.New("oauth2code: register")
+	// Its text reaches the backend that started the consent, so it has no package prefix.
+	ErrRegistration = errors.New("the provider did not register an OAuth client")
 )
 
 // ManifestError is a consent the connector's own configuration cannot start: endpoints it
@@ -82,7 +86,7 @@ type ManifestError struct {
 	Reason string
 }
 
-func (e *ManifestError) Error() string { return "oauth2code: " + e.Reason }
+func (e *ManifestError) Error() string { return e.Reason }
 
 // DiscoveryError is a consent that found no usable metadata at URL: the protected resource
 // metadata of an MCP endpoint (RFC 9728) or the authorization server metadata of an issuer

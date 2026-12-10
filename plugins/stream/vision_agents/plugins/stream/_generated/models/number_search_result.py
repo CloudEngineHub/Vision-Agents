@@ -18,9 +18,8 @@ T = TypeVar("T", bound="NumberSearchResult")
 class NumberSearchResult:
     """
     Attributes:
-        numbers (list[AvailableNumber]): What the vendors are offering, cheapest first.
-        skipped (list[SkippedVendor]): Vendors that were not part of the answer. A search that reached two of eight
-            vendors found what two vendors had, and deciding whether to buy needs to know which.
+        numbers (list[AvailableNumber]): The numbers for sale. In a search of all vendors, the cheapest number is first.
+        skipped (list[SkippedVendor]): The vendors that the search does not include, each with the reason.
     """
 
     numbers: list[AvailableNumber]

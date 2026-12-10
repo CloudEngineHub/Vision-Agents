@@ -130,22 +130,23 @@ def sync_detailed(
     to: datetime.datetime | Unset = UNSET,
     max_review_score: int | Unset = UNSET,
 ) -> Response[ErrorResponse | list[Call]]:
-    """The calls the calling customer has run
+    """List the calls
 
-     A session lives in memory and is gone when the process is, so a call is recorded as it starts and
-    again as it ends. This is what answers what happened yesterday, and what is happening now after a
-    restart.
+     Lists your calls. The newest call is first. The router records a call when it starts and again when
+    it ends, so the list also has the calls that run now. An incognito session has no calls. A client
+    device cannot call it.
 
     Args:
         running (bool | Unset):  Default: False.
         limit (int | Unset):  Default: 50.
-        agent_id (str | Unset): Narrow to one agent.
-        session_id (str | Unset): Narrow to the calls of one session, which starts a new one each
-            time voice is started or stopped on it.
-        campaign_id (str | Unset): Narrow to the calls one campaign placed.
-        from_ (datetime.datetime | Unset): Only calls that started at or after this, inclusive.
-        to (datetime.datetime | Unset): Only calls that started before this, exclusive.
-        max_review_score (int | Unset): Only reviewed calls scored at or below this, from 1 to 5.
+        agent_id (str | Unset): Only the calls of this agent.
+        session_id (str | Unset): Only the calls of this session. A session starts a new call each
+            time voice starts or stops.
+        campaign_id (str | Unset): Only the calls of this campaign.
+        from_ (datetime.datetime | Unset): Only the calls that started at this time or later.
+        to (datetime.datetime | Unset): Only the calls that started before this time.
+        max_review_score (int | Unset): Only the reviewed calls with a review_score of this value
+            or lower. It must be 1 or higher and 5 or lower.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -185,22 +186,23 @@ def sync(
     to: datetime.datetime | Unset = UNSET,
     max_review_score: int | Unset = UNSET,
 ) -> ErrorResponse | list[Call] | None:
-    """The calls the calling customer has run
+    """List the calls
 
-     A session lives in memory and is gone when the process is, so a call is recorded as it starts and
-    again as it ends. This is what answers what happened yesterday, and what is happening now after a
-    restart.
+     Lists your calls. The newest call is first. The router records a call when it starts and again when
+    it ends, so the list also has the calls that run now. An incognito session has no calls. A client
+    device cannot call it.
 
     Args:
         running (bool | Unset):  Default: False.
         limit (int | Unset):  Default: 50.
-        agent_id (str | Unset): Narrow to one agent.
-        session_id (str | Unset): Narrow to the calls of one session, which starts a new one each
-            time voice is started or stopped on it.
-        campaign_id (str | Unset): Narrow to the calls one campaign placed.
-        from_ (datetime.datetime | Unset): Only calls that started at or after this, inclusive.
-        to (datetime.datetime | Unset): Only calls that started before this, exclusive.
-        max_review_score (int | Unset): Only reviewed calls scored at or below this, from 1 to 5.
+        agent_id (str | Unset): Only the calls of this agent.
+        session_id (str | Unset): Only the calls of this session. A session starts a new call each
+            time voice starts or stops.
+        campaign_id (str | Unset): Only the calls of this campaign.
+        from_ (datetime.datetime | Unset): Only the calls that started at this time or later.
+        to (datetime.datetime | Unset): Only the calls that started before this time.
+        max_review_score (int | Unset): Only the reviewed calls with a review_score of this value
+            or lower. It must be 1 or higher and 5 or lower.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -235,22 +237,23 @@ async def asyncio_detailed(
     to: datetime.datetime | Unset = UNSET,
     max_review_score: int | Unset = UNSET,
 ) -> Response[ErrorResponse | list[Call]]:
-    """The calls the calling customer has run
+    """List the calls
 
-     A session lives in memory and is gone when the process is, so a call is recorded as it starts and
-    again as it ends. This is what answers what happened yesterday, and what is happening now after a
-    restart.
+     Lists your calls. The newest call is first. The router records a call when it starts and again when
+    it ends, so the list also has the calls that run now. An incognito session has no calls. A client
+    device cannot call it.
 
     Args:
         running (bool | Unset):  Default: False.
         limit (int | Unset):  Default: 50.
-        agent_id (str | Unset): Narrow to one agent.
-        session_id (str | Unset): Narrow to the calls of one session, which starts a new one each
-            time voice is started or stopped on it.
-        campaign_id (str | Unset): Narrow to the calls one campaign placed.
-        from_ (datetime.datetime | Unset): Only calls that started at or after this, inclusive.
-        to (datetime.datetime | Unset): Only calls that started before this, exclusive.
-        max_review_score (int | Unset): Only reviewed calls scored at or below this, from 1 to 5.
+        agent_id (str | Unset): Only the calls of this agent.
+        session_id (str | Unset): Only the calls of this session. A session starts a new call each
+            time voice starts or stops.
+        campaign_id (str | Unset): Only the calls of this campaign.
+        from_ (datetime.datetime | Unset): Only the calls that started at this time or later.
+        to (datetime.datetime | Unset): Only the calls that started before this time.
+        max_review_score (int | Unset): Only the reviewed calls with a review_score of this value
+            or lower. It must be 1 or higher and 5 or lower.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -288,22 +291,23 @@ async def asyncio(
     to: datetime.datetime | Unset = UNSET,
     max_review_score: int | Unset = UNSET,
 ) -> ErrorResponse | list[Call] | None:
-    """The calls the calling customer has run
+    """List the calls
 
-     A session lives in memory and is gone when the process is, so a call is recorded as it starts and
-    again as it ends. This is what answers what happened yesterday, and what is happening now after a
-    restart.
+     Lists your calls. The newest call is first. The router records a call when it starts and again when
+    it ends, so the list also has the calls that run now. An incognito session has no calls. A client
+    device cannot call it.
 
     Args:
         running (bool | Unset):  Default: False.
         limit (int | Unset):  Default: 50.
-        agent_id (str | Unset): Narrow to one agent.
-        session_id (str | Unset): Narrow to the calls of one session, which starts a new one each
-            time voice is started or stopped on it.
-        campaign_id (str | Unset): Narrow to the calls one campaign placed.
-        from_ (datetime.datetime | Unset): Only calls that started at or after this, inclusive.
-        to (datetime.datetime | Unset): Only calls that started before this, exclusive.
-        max_review_score (int | Unset): Only reviewed calls scored at or below this, from 1 to 5.
+        agent_id (str | Unset): Only the calls of this agent.
+        session_id (str | Unset): Only the calls of this session. A session starts a new call each
+            time voice starts or stops.
+        campaign_id (str | Unset): Only the calls of this campaign.
+        from_ (datetime.datetime | Unset): Only the calls that started at this time or later.
+        to (datetime.datetime | Unset): Only the calls that started before this time.
+        max_review_score (int | Unset): Only the reviewed calls with a review_score of this value
+            or lower. It must be 1 or higher and 5 or lower.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

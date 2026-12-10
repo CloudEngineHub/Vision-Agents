@@ -20,10 +20,11 @@ class AvailableNumber:
         capabilities (list[PhoneCapability]):
         country (str):
         e164 (str):  Example: +15125551234.
-        vendor (str): Who is offering it, which is also who to buy it from. Example: telnyx.
+        vendor (str): The vendor that sells the number. Buy the number from this vendor. Example: telnyx.
         locality (str | Unset):
-        monthly_cost_micros (int | Unset): Millionths of a dollar per month, zero when the vendor does not quote one.
-        number_type (PhoneNumberType | Unset): What kind of number it is, which decides who pays for the call.
+        monthly_cost_micros (int | Unset): The monthly cost in millionths of a dollar. It is absent if the vendor gives
+            no price.
+        number_type (PhoneNumberType | Unset): The type of a phone number.
         region (str | Unset):
     """
 

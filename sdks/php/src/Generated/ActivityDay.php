@@ -11,25 +11,25 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivityDay
 {
     public function __construct(
-        // The app.
+        // The ID of the app.
         public string $appId,
-        // The area of the API, such as agent_setup or conversations.
+        // The area of the API, for example agent_setup or conversations.
         public string $area,
-        // Who sent the requests: dashboard, cli, sdk or api, the client each request named itself as, or router for w...
+        // The client of the requests. With dashboard, cli, sdk or api, the requests came from this client. With route...
         public string $client,
-        // The UTC day, YYYY-MM-DD.
+        // The UTC day, as YYYY-MM-DD.
         public string $day,
-        // When the first request arrived.
+        // The time of the first request.
         public \DateTimeImmutable $firstAt,
-        // When the last request arrived.
+        // The time of the last request.
         public \DateTimeImmutable $lastAt,
-        // The error code of the latest refusal, empty when there was none.
+        // The error code of the last refused request. It is empty if no request was refused.
         public string $lastRefusalCode,
-        // The organization the app was in when the row was last written.
+        // The ID of the organization of the app when the router last wrote the row.
         public string $organizationId,
-        // How many were answered with a status of 400 or more.
+        // The number of requests with a response status of 400 or higher.
         public int $refused,
-        // How many requests arrived, refused ones included.
+        // The number of requests, including refused requests.
         public int $requests,
     ) {
     }

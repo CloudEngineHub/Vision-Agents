@@ -178,7 +178,7 @@ func topLevelModelProblem(prefix *huma.PathBuffer, model any) *huma.ErrorDetail 
 	if model == nil {
 		return nil
 	}
-	return invalid(prefix, "model", "a request takes no top-level model: name it in options.target", nil)
+	return invalid(prefix, "model", "must not be set: set the model in options.target", nil)
 }
 
 // tagsProblem refuses cost labels a request's tags may not hold.

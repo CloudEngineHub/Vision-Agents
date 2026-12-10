@@ -15,20 +15,20 @@ T = TypeVar("T", bound="ChannelAccount")
 
 @_attrs_define
 class ChannelAccount:
-    """One line the app answers on: the number people write to and where its provider delivers. The credentials are write-
-    only, so they are never shown here.
+    """A phone line of the app: its number and the URL where its provider sends messages. It does not include the
+    credentials.
 
         Attributes:
             created_at (datetime.datetime):
-            delivering (bool): True when the provider was pointed at the webhook URL for you, so there is nothing left to
-                paste.
+            delivering (bool): If true, the router set the webhook URL at the provider. Only the response of connectChannel
+                can have the value true.
             id (str):
-            kind (ChannelKind): A channel a conversation can be carried over.
-            number (str): The number people write to, in E.164.
+            kind (ChannelKind): The kind of a phone line.
+            number (str): The phone number of the line, in E.164 format.
             updated_at (datetime.datetime):
-            webhook_url (str): Where the provider should deliver. Paste it into Meta's or Linq's webhook setup; a Telnyx
-                number is pointed at it for you.
-            account_id (str | Unset): The provider's own id for the line, such as WhatsApp's phone number id.
+            webhook_url (str): The URL where the provider must send the messages of the line. For whatsapp and imessage, set
+                it in the webhook setup of the provider. For sms, the router sets it at Telnyx.
+            account_id (str | Unset): The ID of the line at the provider, for example the phone number ID of WhatsApp.
     """
 
     created_at: datetime.datetime

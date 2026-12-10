@@ -98,8 +98,8 @@ func (s *FloorControlSuite) TestASyncStoresTheFloorControlAndTheConfigServesIt()
 func (s *FloorControlSuite) TestASyncIsToldOfAPointThatFailsTheDictationGuard() {
 	synced := s.syncFloor("eager", "v1", map[string]any{"floor_control": map[string]any{"model": "stream/chorus-asr", "max_wait_ms": 800}})
 	s.Equal(chorusASRFloor(800), synced.Config.FloorControl)
-	s.Equal([]string{"floor_control.max_wait_ms chooses the 500 ms point, which fails the dictation guard: it ended 9 of 9 slow counts before their last number, " +
-		"and 16.0% of real pauses inside a dictated number, ID or spelled name; an agent whose callers read those out wants a point that passes"}, synced.Warnings)
+	s.Equal([]string{"the 500 ms point of floor_control.max_wait_ms fails the dictation guard because it ends the turn in 9 of 9 slow counts " +
+		"before the last number and in 16.0% of the real pauses in dictated numbers, IDs and spelled names"}, synced.Warnings)
 }
 
 // Left out, an agent has chosen nothing, on a router with a chorus-asr server: none is stored
@@ -196,7 +196,7 @@ func (s *FloorControlSuite) TestAFloorControlNamingNothingKnownIsRefused() {
 	}
 	_, message := s.serverClient.failure(http.MethodPost, "/v1/agents/sync", map[string]any{"name": "refused", "hash": "v1",
 		"floor_control": map[string]any{"model": "stream/chorus-asr", "max_wait_ms": 799}})
-	s.Equal("floor_control.max_wait_ms is 799, under every wait the model was measured at: the quickest has a caller wait 800 ms at p90", message)
+	s.Equal(`floor_control.max_wait_ms "799" is too low: set 800 or higher`, message)
 	configs, err := s.store.AgentConfigs.Select(context.Background(), s.customerID())
 	s.Require().NoError(err)
 	s.Empty(configs, "nothing is written for a refused sync")
@@ -357,8 +357,8 @@ func (s *FloorControlWithoutChorusASRSuite) TestAFloorControlThatOptsInIsRefused
 		status, code, message := s.refusedWith(s.serverClient, write.method, write.path, write.body)
 		s.Equal(http.StatusBadRequest, status, "%s %s", write.method, write.path)
 		s.Equal(codeNotConfigured, code, "%s %s", write.method, write.path)
-		s.Equal("floor_control: this router does not take stream/chorus-asr: leave floor_control out, send {}, "+
-			"or name flow-controller", message, "what to change, and nothing of what the deployment has")
+		s.Equal(`this deployment cannot use the floor_control model "stream/chorus-asr": use "flow-controller"`,
+			message, "what to change, and nothing of what the deployment has")
 	}
 	configs, err := s.store.AgentConfigs.Select(context.Background(), s.customerID())
 	s.Require().NoError(err)
@@ -399,7 +399,7 @@ func (s *SocketSessionSuite) TestASocketSessionIsRefusedTheFloorControlTheSchema
 	}{
 		{map[string]any{"floor_control": map[string]any{"max_wait_ms": 1100}}, "floor_control.model is required"},
 		{map[string]any{"end_of_turn": map[string]any{"max_wait_ms": 1100}}, apierr.ErrEndOfTurn.Message},
-		{map[string]any{"floor_control": "stream/chorus-asr"}, "the first frame must be a start frame naming the session"},
+		{map[string]any{"floor_control": "stream/chorus-asr"}, "the first frame must be a start frame that sets session"},
 	} {
 		connection := s.serverClient.opens("/v1/agents/socket")
 		s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "sample_rate": 24_000, "session": c.session}))

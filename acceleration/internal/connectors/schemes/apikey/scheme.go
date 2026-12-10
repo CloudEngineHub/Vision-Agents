@@ -21,6 +21,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 // Name is the registry name manifests list under schemes. It is the prototype's AuthAPIKey
@@ -102,7 +103,7 @@ func (*Scheme) Begin(context.Context, core.BeginInput) (core.BeginOutput, error)
 func (*Scheme) Complete(_ context.Context, in core.CompleteInput) (core.StoredCredentials, core.AccountInfo, error) {
 	for name := range in.Supplied {
 		if name != SuppliedKey && name != SuppliedHeader {
-			return core.StoredCredentials{}, core.AccountInfo{}, fmt.Errorf("apikey: %q is not a value api_key takes; it takes %s and %s", name, SuppliedKey, SuppliedHeader)
+			return core.StoredCredentials{}, core.AccountInfo{}, fmt.Errorf("values must not contain the key %q: use %q and %q", quote.Value(name), SuppliedKey, SuppliedHeader)
 		}
 	}
 	p := payload{Header: http.CanonicalHeaderKey(in.Supplied[SuppliedHeader]), Key: in.Supplied[SuppliedKey]}
@@ -190,19 +191,19 @@ func open(stored core.StoredCredentials) (payload, error) {
 func (p payload) check() error {
 	switch {
 	case p.Header == "":
-		return errors.New("apikey: the header is required")
+		return errors.New("values.header must not be empty")
 	// RFC 9110 section 5.1: field-name = token.
 	case !httpguts.ValidHeaderFieldName(p.Header):
-		return errors.New("apikey: the header is not a valid HTTP field name")
+		return errors.New("values.header must be an HTTP header name")
 	case forbidden(p.Header):
-		return errors.New("apikey: the header is one the router sets itself or must not send to a provider")
+		return errors.New("values.header must not be a header that the router reserves")
 	case p.Key == "":
-		return errors.New("apikey: the key is required")
+		return errors.New("values.api_key must not be empty")
 	// RFC 9110 section 5.5: CR, LF and NUL in a field value «are invalid and dangerous», and
 	// «a field value does not include leading or trailing whitespace», so a key with either
 	// would not arrive as it was supplied.
 	case !httpguts.ValidHeaderFieldValue(p.Key) || strings.TrimSpace(p.Key) != p.Key:
-		return errors.New("apikey: the key is not a valid HTTP field value: it has a control character or leading or trailing whitespace")
+		return errors.New("values.api_key must not have a control character, or a space at the start or end")
 	}
 	return nil
 }

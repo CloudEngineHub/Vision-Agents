@@ -31,148 +31,102 @@ T = TypeVar("T", bound="CreateSessionRequest")
 class CreateSessionRequest:
     """
     Attributes:
-        agent (str | Unset): The name of an agent config to start from, as an alternative to config_id. It is what a
-            caller actually knows the agent as: "docs" rather than an id they never chose. A name matching nothing is
-            refused rather than silently starting an unconfigured agent, and naming both this and config_id is refused too,
-            since there is no sensible answer when they disagree.
-        agent_id (str | Unset): Keys transcripts and statistics. Empty means the call id. Server-side only: a device
-            sending it is refused with a 403.
-        backchannel (bool | Unset): Murmur while a participant is still talking, the way a person does. Default: False.
-        call (SessionCall | Unset): An existing Stream call for the agent to join, by its type and id.
-        config_id (str | Unset): An agent config to start from. Everything else in this request overrides what the
-            config says, so a caller can reuse a configuration and still change one thing about this call.
-        connector_bindings (list[SessionConnectorBinding] | Unset): The connection to use for each of the agent config's
-            connector bindings chosen per session (connection.type session), by its alias. Each must be the verified
-            caller's own connection to the binding's connector: an end user's, or the one a backend names in its JWT user_id
-            claim, never an anonymous caller's or a guest's. A binding with a fixed connection cannot be given one here, and
-            an alias the config does not declare is refused. A session binding given none here uses the caller's own
-            connection to its connector when exactly one of theirs is connected. Otherwise, with none connected or more than
-            one, a required binding fails the session; an optional one is left out and reported with a connector_unavailable
-            event (no_selection). A fork chooses the same connections again, against the config as it is then and the caller
-            asking for the fork.
-        context_truncated (bool | Unset): Older history was omitted from the model context.
-        custom (CreateSessionRequestCustom | Unset): Anything the caller wants to remember about the session, handed
-            back untouched and never read by the router. Sessions can be queried by these, which is what makes them worth
-            writing.
-        description (str | Unset): A longer note about the conversation, searched alongside the title.
-        floor_control (FloorControl | Unset): The model that controls an agent's floor, and how long a caller may wait
-            once they stop. Left out or null, the stored choice stays; an empty object is no choice again, which the
-            router's default rules: the flow controller, or stream/chorus-asr at the server's default point where the router
-            defaults every agent to it; {model: flow-controller} keeps the flow controller whatever the router's default;
-            anything else replaces the stored choice whole.
-        greeting (Greeting | Unset): What the agent says as it joins, before anyone speaks.
-        history (list[HistoryMessage] | Unset): The conversation so far, for a backend that keeps its own: a thread in
-            its own Slack app, say, that outlives any one session. Send it when a session closed and the thread goes on:
-            open a new session with the thread's messages here, oldest first, then send the message to answer to the
-            responses endpoint. The model is handed them before the first response, as a resumed conversation's history is.
-            They are recorded nowhere, as turns, transcript or Chat messages, so add incognito to keep nothing at all. Up to
-            100 messages and 60000 characters of text, the most a session reads back of a conversation the router kept; more
-            is refused rather than cut. Server-side only: a device sending it is refused with a 403, because an assistant
-            message puts words in the agent's mouth.
-        id (str | Unset): The id to hold the session by, so a caller can know it before the session exists. It may be
-            any string of up to 64 letters, digits, - and _, such as your own record's id, that nobody has used for a
-            session before. A UUID is held lowercase. Omitted, the router generates a UUIDv7.
-        incognito (bool | Unset): Hold the conversation and record nothing about it: no session row, no turns, no
-            transcript, and no Stream Chat channel. The session still works exactly as any other while it is running; it
-            simply cannot be found afterwards, which is the point. Forking one is refused, because there is nothing to fork
-            from. Default: False.
-        instructions (str | Unset): What the agent is told to be for this session alone, in place of its config's
-            instructions: a role given at call time, such as the brief of a customer somebody practises on, without a stored
-            config per brief. Empty or left out, the config's instructions stand. There is no limit but the request body's,
-            as a config's instructions have none. They are held only by the running session: a session carried on in writing
-            after it ended in another process, a fork of a session no longer running and a fork naming a config run on the
-            config's instructions again. Server-side only: a device sending them is refused with a 403, because what the
-            agent is told decides who it is, and a device could make it impersonate a different agent.
-        keyterms (list[str] | Unset): Business-specific words the transcriber would otherwise get wrong. Up to 100
-            terms, and providers that cannot be told about vocabulary ignore them.
-        languages (list[str] | Unset): Language hints, which narrow the candidates in every modality.
-        llm (str | Unset): A provider/model or a capability shortcut. Omit it and the config decides, or llm-fast when
-            there is no config. These carry no schema default on purpose: a generated client that filled one in would send
-            it, and a caller naming a config would silently lose the model it configured. Server-side only: a device sending
-            it is refused with a 403.
-        max_tokens (int | Unset): Server-side only: a device sending it is refused with a 403.
-        max_tool_rounds (int | Unset): The reply to a tool result, counted since the user last spoke, that is offered no
-            more tools and made to answer from what it has. Zero is the default of 8; a negative number never withdraws
-            them, for a written conversation that chains many lookups. Server-side only: a device sending it is refused with
-            a 403.
-        memory (SessionMemory | Unset): The memory of a session: whether it is on, and whose memories the session keeps.
-            If you do not send it, the session has no memory.
-        min_confidence (float | Unset): How sure the transcriber must be before the agent answers rather than checks
-            what was meant.
-        model_overwrites (ModelOverwrites | Unset): What to change about the models for one session, over whatever its
-            agent config decided.
-            It is one object rather than a dozen fields at the top level because it is one idea: everything here overrides
-            the config, and a caller reading a session back wants to see what they changed in one place rather than diffed
-            against a config they would have to fetch. Only the safe knobs are here. Instructions and tools are not, because
-            a caller able to rewrite those could make a session impersonate a different agent. A backend sets one session's
-            instructions with the instructions of CreateSessionRequest instead, which a device may not send.
-        navigating (bool | Unset): The agent placed this call, so let recordings finish and answer their menus. Default:
-            False.
-        phone (SessionPhone | Unset): The number the session acts from, which is what turns transferring on.
-        project_id (str | Unset): What the conversation belongs to. Sent server-side it is also recorded as the
-            "project" cost tag, so spend breaks down by project without the caller labelling it twice; a tag spelled out in
-            tags, or the agent config's, wins. A device's groups the session and is no cost tag.
-        resume_history (ResumeHistory | Unset): How a conversation is handed back to the model when a session carries it
-            on.
-        return_url (str | Unset): The app's own page a login or step-up the chat asks for goes back to, as
-            createAuthorization's return_url: the launch page takes the handoff only from a page of its origin, and the
-            browser comes back to it with connection_id and status added to its query. The same rules as
-            createAuthorization's return_url apply, and a URL they refuse is answered with a 400 invalid_request naming the
-            rule (an error frame on the session socket). Absent or empty, those consents go back to the dashboard. It is
-            kept with the session, so a chat carried on after it ended and a fork go back to it too. An end user's device
-            may send it: a consent the chat asks for is only ever for the caller's own connection, shown to the caller
-            alone, and bound to the first browser that hands it off, so the URL only decides where the caller's own consent
-            lands.
-        search (str | Unset): The model that the session searches the web with, or none for no search tool. If you do
-            not send it, the session uses the value of the config, or search-fast without a config. Server-side only: a
-            device sending it is refused with a 403.
-        start_voice (bool | Unset): Start voice as the session opens, as startSessionVoice does: the agent joins the
-            call named in call, else agent:<session id>, which joining creates, and returns once it is there. Left out, the
-            conversation is held in writing until voice is started. Default: False.
-        sts (str | Unset): A speech-to-speech target. Naming one makes the session native once voice is started: the
-            model hears and speaks for itself, so no transcriber, conversation model or voice is opened. Omit it and the
-            config decides. Server-side only: a device sending it is refused with a 403.
-        stt (str | Unset): Omit it and the config decides, or en-low-latency when there is no config. Server-side only:
-            a device sending it is refused with a 403.
-        tags (CreateSessionRequestTags | Unset): Cost labels, carried onto every request the session makes. Merged with
-            the agent config's tags; where both name a key, this one wins. Server-side only: a device sending it is refused
-            with a 403.
-        timezone (str | Unset): The end user's IANA timezone, such as Europe/Amsterdam, which a device knows and the
-            router does not. It sets the zone the agent reads dates in for this session and, for a user the caller may name,
-            is remembered as theirs for the scheduled tasks and sessions that follow. An unknown zone is refused with a 400
-            invalid_timezone.
-        title (str | Unset): What to call the conversation, for a list a person reads, until the router names a
-            persistent one for what was said. Never shown to the model: what a conversation is called is a label on it
-            rather than part of it.
-        tool_timeout_ms (int | Unset): How long the model waits for the result of a tool the caller or a worker runs, in
-            milliseconds. Zero or omitted is 30 seconds. A tool's own timeout_ms replaces it for that tool, which is how one
-            slow tool, such as one that draws a picture, gets longer without every tool waiting as long.
+        agent (str | Unset): The name of the agent config to start from. It must be the name of one of your agent
+            configs. You cannot set both agent and config_id.
+        agent_id (str | Unset): The ID that groups the transcripts and statistics of the agent. Only a server-side
+            caller can set it. By default, the router uses the agent_id of the agent config. Without one, a voice session of
+            a server-side caller uses the call ID. Other sessions get a new ID.
+        backchannel (bool | Unset): If true, the agent makes short sounds of agreement while a participant speaks.
+            Default: False.
+        call (SessionCall | Unset): An existing Stream call, by its type and ID.
+        config_id (str | Unset): The ID of the agent config to start from. The other fields of this request replace the
+            values of the config. You cannot set both config_id and agent.
+        connector_bindings (list[SessionConnectorBinding] | Unset): The connections for the session connector bindings
+            of the agent config. Each connection must be a connection of the verified caller to the connector of the
+            binding. By default, a binding uses the only connection of the caller to its connector.
+        context_truncated (bool | Unset): If true, the model context does not contain the older history.
+        custom (CreateSessionRequestCustom | Unset): Your own data about the session. The router stores it and does not
+            read it. You can query sessions by it.
+        description (str | Unset): A long note about the conversation. A session search looks in it and in the title.
+        floor_control (FloorControl | Unset): The model that controls the floor of an agent, and the maximum wait after
+            the caller stops. With an empty object, the router uses its default rules. In an update, if you do not set it or
+            set it to null, the stored value does not change. Any other value replaces the whole stored value.
+        greeting (Greeting | Unset): The first words of the agent when it joins, before a person speaks.
+        history (list[HistoryMessage] | Unset): The previous messages of a conversation that your backend stores, oldest
+            first. The model gets them before the first response. The router does not record them. The messages must have
+            60000 characters of text or fewer in total. Only a server-side caller can set it.
+        id (str | Unset): The ID of the session. It must have only the letters A-Z and a-z, digits, "-" and "_", and 64
+            characters or fewer. It must not be the ID of an earlier session. The router stores a UUID in lowercase. By
+            default, the router makes a UUIDv7.
+        incognito (bool | Unset): If true, the router records nothing about the session: no session record, turns,
+            transcript or Stream Chat channel. You cannot fork the session. You cannot get it after it ends. Default: False.
+        instructions (str | Unset): Instructions for the agent in this session only. They replace the instructions of
+            the agent config. By default, the agent uses the instructions of the config. Only a server-side caller can set
+            them.
+        keyterms (list[str] | Unset): Words of your business that the transcriber can get wrong. The list must have 100
+            items or fewer. A provider with no vocabulary support ignores them.
+        languages (list[str] | Unset): Language hints for all modalities.
+        llm (str | Unset): The LLM, as provider/model or a capability shortcut. Only a server-side caller can set it. By
+            default, the session uses the llm of the agent config, or llm-fast if there is no config.
+        max_tokens (int | Unset): The maximum number of tokens in one response of the model. Only a server-side caller
+            can set it.
+        max_tool_rounds (int | Unset): The maximum number of tool rounds after the last user message. After them, the
+            model gets no tools and must answer. With a negative number, the router never removes the tools. Only a server-
+            side caller can set it. Defaults to 8. The value 0 means 8.
+        memory (SessionMemory | Unset): The memory settings of a session.
+        min_confidence (float | Unset): The minimum confidence of the transcript for the agent to answer. Below it, the
+            agent asks what the user meant.
+        model_overwrites (ModelOverwrites | Unset): Model settings of one session. They replace the settings of the
+            agent config.
+        navigating (bool | Unset): If true, the agent placed the call. The agent waits until a recording ends and
+            answers phone menus. Default: False.
+        phone (SessionPhone | Unset): The phone number of a session. With it, the agent can transfer the call.
+        project_id (str | Unset): The project of the conversation. From a server-side caller, the router also adds it as
+            the cost tag "project", unless tags or the agent config set that tag.
+        resume_history (ResumeHistory | Unset): How the router gives a conversation back to the model when a session
+            continues it.
+        return_url (str | Unset): The page of your app that the browser returns to after a login or a consent that the
+            chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the
+            dashboard. The URL must follow the rules of return_url of createAuthorization.
+        search (str | Unset): The model for web search, or none for no search tool. Only a server-side caller can set
+            it. By default, the session uses the search of the agent config, or search-fast if there is no config.
+        start_voice (bool | Unset): If true, voice starts when the session opens, as with startSessionVoice. The
+            operation returns when the agent is on the call. If you set call, start_voice must be true. Default: False.
+        sts (str | Unset): The speech-to-speech model. When voice starts, this model hears and speaks, and the session
+            uses no stt, llm or tts. Only a server-side caller can set it. By default, the session uses the sts of the agent
+            config.
+        stt (str | Unset): The speech-to-text model. Only a server-side caller can set it. By default, the session uses
+            the stt of the agent config, or en-low-latency if there is no config.
+        tags (CreateSessionRequestTags | Unset): Cost labels that the router adds to each request of the session. The
+            router merges them with the tags of the agent config. For a key in both, the router uses the value of the
+            session. Only a server-side caller can set it.
+        timezone (str | Unset): The IANA time zone of the end user, for example Europe/Amsterdam. The agent uses it for
+            dates in this session. If the user is not anonymous and the session is not incognito, the router also stores it
+            as the time zone of the user. It must be a valid IANA time zone.
+        title (str | Unset): The title of the conversation. A person reads it in a list. The router can replace it with
+            a title from the conversation of a persistent session. The model does not get it.
+        tool_timeout_ms (int | Unset): The maximum wait of the model for the result of a tool that the caller or a
+            worker runs, in milliseconds. The timeout_ms of a tool replaces it for that tool. Defaults to 30000. The value 0
+            means 30000.
         tools (list[SessionTool] | Unset):
-        tts (str | Unset): Omit it and the config decides, or en-low-latency when there is no config. Server-side only:
-            a device sending it is refused with a 403.
-        user_id (str | Unset): The user ID the agent joins the call as. It does not own the session: the caller does,
-            from its auth. A backend opens a session for one of its end users with the query parameter user_id. Server-side
-            only: a device that sends it gets a 403. If you leave it out, the agent config's user ID is used, or vision-
-            agent when the config has none.
-        user_name (str | Unset): The name the agent joins the call with and writes Chat messages under. Server-side
-            only: a device that sends it gets a 403. If you leave it out, the agent config's user name is used, or Vision
-            Agent when the config has none.
+        tts (str | Unset): The text-to-speech model. Only a server-side caller can set it. By default, the session uses
+            the tts of the agent config, or en-low-latency if there is no config.
+        user_id (str | Unset): The user ID that the agent uses to join the call. This user does not own the session.
+            Only a server-side caller can set it. By default, the router uses the user ID of the agent config, or vision-
+            agent.
+        user_name (str | Unset): The name of the agent on the call and in Chat messages. Only a server-side caller can
+            set it. By default, the router uses the user name of the agent config, or Vision Agent.
         video (SessionVideo | Unset):
-        voice (str | Unset): The voice to speak in: a provider's own voice id, or one of your voices by id or by the
-            name you gave it. Prefix it with custom: to mean only the latter: without the prefix a name that is not one of
-            yours is passed through to the provider's library, and with it a name that is not one of yours is refused. A
-            native session (sts) takes the vendor's own voice name instead, such as marin at OpenAI. Server-side only: a
-            device sending it is refused with a 403.
-        team (str | Unset): The team the session's work is counted under, its team spend limits included, as team:<name>
-            is among a token's usage categories: 1 to 59 letters, digits, _ . and -. Left out, the session is counted under
-            the team the caller's token names, else the agent config's team tag. A token naming another team is refused with
-            a 400: the team a token was signed for is not moved. Server-side only: a device sending it is refused with a
-            403, since its team is the one its token was signed for.
-        ui (bool | Unset): Whether the model is told its config's ui_instructions in this session. Left out or true, it
-            is told them after the instructions; false leaves them out, for a client that shows no UI. It is no filter:
-            instructions that teach UI themselves still do, and a UI block the model writes is still split off the reply.
-            Reopening or forking the session keeps it. A device may send it, since it only chooses whether to use what the
-            agent's owner wrote.
+        voice (str | Unset): The voice of the agent: the voice ID of a provider, or the ID or name of one of your own
+            voices. Add the prefix "custom:" to use only your own voices. A speech-to-speech session uses the voice name of
+            the vendor, for example marin at OpenAI. Only a server-side caller can set it.
+        team (str | Unset): The team that the router counts the usage of the session under. The spend limits of the team
+            apply. It must have only letters, digits, _, . and -. If the token has a team, the value must be that team. Only
+            a server-side caller can set it. By default, the session uses the team of the token, or the team tag of the
+            agent config.
+        ui (bool | Unset): If true, the model gets the ui_instructions of the agent config after the instructions. The
+            value false does not remove UI blocks that the model writes. A continued session and a fork use the same value.
+            Defaults to true.
     """
 
     agent: str | Unset = UNSET

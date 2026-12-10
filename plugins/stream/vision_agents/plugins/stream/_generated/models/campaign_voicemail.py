@@ -16,11 +16,12 @@ T = TypeVar("T", bound="CampaignVoicemail")
 class CampaignVoicemail:
     """
     Attributes:
-        action (CampaignVoicemailAction): off: the agent talks to a machine as to a person. The default.
-            hang_up: end the call at once, saying nothing.
-            leave_message: say message once the greeting has ended or once the call counts as a machine, then hang up.
-        message (str | Unset): {{variable}} placeholders are filled from the contact, then it is said word for word once
-            the greeting has ended, and the call ends. Required to launch for leave_message, and not only spaces.
+        action (CampaignVoicemailAction): The action of the agent when an answering machine answers the call. With off,
+            the agent continues the call as with a person. With hang_up, the agent ends the call and says nothing. With
+            leave_message, the agent says the text of message, then ends the call.
+        message (str | Unset): The message that the agent says word for word after the greeting of the answering
+            machine. Then the call ends. The router replaces each {{variable}} placeholder with the value of the contact.
+            With leave_message, it must not be empty or only spaces when you launch the campaign.
     """
 
     action: CampaignVoicemailAction

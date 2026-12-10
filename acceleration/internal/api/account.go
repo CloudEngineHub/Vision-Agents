@@ -29,38 +29,36 @@ const (
 const defaultCredits = 50
 
 var (
-	errBillingNotEnabled    = notConfigured("billing", "billing is not enabled here: this deployment has no usage service, or the app is in no organization it bills")
-	errUsageUnavailable     = unavailable("the usage service did not answer; try again shortly")
-	errPageCursor           = invalidRequest("cursor is not one this list answered")
-	errOtherApp             = invalidRequest("app_id names another app: with scope=app the app is the caller's; read another app of the organization with scope=organization")
-	errUserWithoutApp       = invalidRequest("user_id needs app_id with scope=organization: a user id is only unique within its app")
-	errTeamAndCategory      = invalidRequest("team is the category team:<name>: give team or category, not both")
-	errOriginRenamed        = invalidRequest("api_key_id is now named origin: send the key or origin as origin")
-	errGroupByOriginRenamed = invalidRequest("group_by who:api_key is now named who:origin")
+	errBillingNotEnabled    = notConfigured("billing", "this deployment has no billing for this app")
+	errUsageUnavailable     = unavailable("the usage service is not available now: try again later")
+	errPageCursor           = invalidRequest("cursor must be the next_cursor of the previous page")
+	errOtherApp             = invalidRequest("with scope=app, app_id must be the ID of the calling app: set scope=organization to read another app")
+	errUserWithoutApp       = invalidRequest("with scope=organization and user_id, you must also set app_id")
+	errTeamAndCategory      = invalidRequest("you cannot set both team and category")
+	errOriginRenamed        = invalidRequest("api_key_id is not accepted: use origin")
+	errGroupByOriginRenamed = invalidRequest("the group_by value \"who:api_key\" is not accepted: use \"who:origin\"")
 )
 
 // Account is the calling organization's money, as its dashboard shows it.
 type Account struct {
 	OrganizationId       string               `json:"organization_id"`
-	Status               string               `json:"status" enum:"active,suspended" doc:"suspended: Stream refuses every request of the organization, free work included, until it restores it."`
-	Tier                 string               `json:"tier" doc:"The tier the organization is billed on."`
-	BalanceMicros        int64                `json:"balance_micros" doc:"What the organization has to spend now, in millionths of a dollar: its credit less what it spent and what work in flight holds, the figure every answer's X-Stream-Balance-Micros says."`
-	GrantedMicros        int64                `json:"granted_micros" doc:"Every credit entry summed: top-ups, grants, trial credit, refunds and adjustments."`
-	TrialMicros          int64                `json:"trial_micros" doc:"What of granted_micros is the trial credit Stream gave the organization to try it with."`
-	Funded               bool                 `json:"funded" doc:"The organization has credit that is not trial credit: a top-up, net of its refunds and disputes, or credit from Stream's staff. Until it has, buying numbers and registering for 10DLC are refused with top_up_required."`
-	SpentMicros          int64                `json:"spent_micros" doc:"Every billable unit of work recorded, summed."`
-	BalanceWarningMicros int64                `json:"balance_warning_micros" doc:"The balance at or below which the organization is warned: X-Stream-Balance-Warning says low, and its stream event destinations get account.balance_low. 0 when nothing sets one."`
-	BalanceWarningSource string               `json:"balance_warning_source" enum:"tier,account,organization_policy" doc:"Whose threshold it is: the tier's, the one Stream set for this organization, or the organization policy's balance_warning_micros, which wins over both."`
-	BalanceState         string               `json:"balance_state" enum:"ok,low,exhausted" doc:"Where balance_micros stands: exhausted at or below 0, low at or below the threshold."`
-	Limits               usage.Limits         `json:"limits" doc:"What Stream allows the organization: its tier's settings, with those Stream set for this organization laid over them."`
-	OwnLimits            []string             `json:"own_limits,omitempty" doc:"The settings in limits Stream set for this organization rather than leaving its tier's, as dotted paths such as channels.voice.concurrent."`
-	SpendHardLimit       *SpendHardLimitUsage `json:"spend_hard_limit,omitempty" doc:"The most the organization may spend in the UTC day and the calendar month, whatever its credit and its own limits, with what it spent and what is left. Absent when Stream sets none."`
+	Status               string               `json:"status" enum:"active,suspended" doc:"The status of the account. With suspended, the router refuses all work of the organization, including free work, until Stream restores the account."`
+	Tier                 string               `json:"tier" doc:"The billing tier of the organization."`
+	BalanceMicros        int64                `json:"balance_micros" doc:"The amount that the organization can spend now, in millionths of a dollar. It is the credit, less the spend and the amount reserved for work in progress. The X-Stream-Balance-Micros response header shows the same balance."`
+	GrantedMicros        int64                `json:"granted_micros" doc:"The sum of all credit entries, in millionths of a dollar."`
+	TrialMicros          int64                `json:"trial_micros" doc:"The part of granted_micros that is trial credit from Stream, in millionths of a dollar."`
+	Funded               bool                 `json:"funded" doc:"If true, the organization has credit that is not trial credit: a top-up, less its refunds and disputes, or credit from Stream staff. If the organization has only trial credit, a purchase of a phone number or a 10DLC registration fails with top_up_required."`
+	SpentMicros          int64                `json:"spent_micros" doc:"The sum of all recorded billable work, in millionths of a dollar."`
+	BalanceWarningMicros int64                `json:"balance_warning_micros" doc:"The warning threshold of the balance, in millionths of a dollar. At or below it, the X-Stream-Balance-Warning header is low, and the stream event destinations of the organization get account.balance_low. It is 0 if no threshold is set."`
+	BalanceWarningSource string               `json:"balance_warning_source" enum:"tier,account,organization_policy" doc:"The source of balance_warning_micros. With tier, it is the threshold of the tier. With account, Stream set it for this organization. With organization_policy, it is the balance_warning_micros of the organization policy. The organization policy overrides the other two sources."`
+	BalanceState         string               `json:"balance_state" enum:"ok,low,exhausted" doc:"The state of balance_micros. With exhausted, it is 0 or lower. With low, it is at or below balance_warning_micros. With ok, it is above both."`
+	Limits               usage.Limits         `json:"limits" doc:"The limits of the organization: the settings of its tier, with the overrides that Stream set for this organization."`
+	OwnLimits            []string             `json:"own_limits,omitempty" doc:"The settings in limits that Stream set for this organization. Each one replaces the tier value. Each setting is a dotted path such as channels.voice.concurrent."`
+	SpendHardLimit       *SpendHardLimitUsage `json:"spend_hard_limit,omitempty" doc:"The maximum spend of the organization in the UTC day and in the calendar month, with the current spend and the remaining amount. It applies in addition to the credit and the limits of the organization. It is absent if Stream sets no spend hard limit."`
 }
 
 func (*Account) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The calling organization's account: its balance, its credit and spend, its " +
-		"status and tier, the threshold it is warned at, and what Stream allows it. Why an " +
-		"organization is suspended is Stream's, and is not here."
+	schema.Description = "The account of an organization: balance, credit, spend, status, tier, warning threshold and limits."
 	return schema
 }
 
@@ -68,8 +66,8 @@ func (*Account) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Sche
 type CreditEntry struct {
 	Id           int64     `json:"id"`
 	Kind         string    `json:"kind" enum:"top_up,grant,trial,refund,dispute,dispute_reversal,adjustment"`
-	AmountMicros int64     `json:"amount_micros" doc:"Signed: what the entry added to the credit, in millionths of a dollar."`
-	Reference    string    `json:"reference,omitempty" doc:"The payment's own reference, such as a top-up's payment id. Absent on entries Stream's staff wrote."`
+	AmountMicros int64     `json:"amount_micros" doc:"The change to the credit, in millionths of a dollar. A negative value decreases the credit."`
+	Reference    string    `json:"reference,omitempty" doc:"The reference of the payment, for example the payment ID of a top-up. It is absent on entries from Stream staff."`
 	CreatedAt    time.Time `json:"created_at"`
 }
 
@@ -82,34 +80,33 @@ type CreditPage struct {
 
 // UsageEvent is one unit of work recorded for the organization, as its dashboard lists it.
 type UsageEvent struct {
-	UsageId         string            `json:"usage_id" format:"uuid" doc:"The event's id: the unit of work is recorded once under it."`
-	OccurredAt      time.Time         `json:"occurred_at" doc:"When the work happened."`
-	AppId           string            `json:"app_id" doc:"The app the work was for."`
-	Origin          string            `json:"origin" doc:"Who started the work: the public API key it was started with, or the origin of work no key started, such as hook:chat, phone:inbound or job:<name>."`
-	UserId          string            `json:"user_id,omitempty" doc:"The end user the work was for, by the id the app's tokens name them with; only unique within the app. Absent when there was none, or the caller was anonymous."`
-	Team            string            `json:"team,omitempty" doc:"The team the user's token named, the name of the team:<name> category among usage_categories. Absent with none."`
-	UsageCategories []string          `json:"usage_categories" nullable:"false" doc:"The usage categories the token named, its team among them as team:<name>."`
-	AgentId         string            `json:"agent_id,omitempty" doc:"The agent the work was done for."`
-	CallId          string            `json:"call_id,omitempty" doc:"The call the work was done in."`
-	SessionId       string            `json:"session_id,omitempty" doc:"The session the work was done in."`
-	Meter           string            `json:"meter" doc:"The kind of work: a modality such as llm, stt, tts, sts, search, image, detection, decision_model, memory, knowledge or phone, or runtime or sandbox. More may be added."`
-	Provider        string            `json:"provider,omitempty" doc:"Who did the work, such as openai."`
-	Model           string            `json:"model,omitempty" doc:"The model that did it."`
-	Label           string            `json:"label,omitempty" doc:"The name to show in place of provider and model, for a model that the router selects for its own checks: guardrails, the prompt injection screen and turn-taking. Absent for a model that the agent uses."`
-	Purpose         string            `json:"purpose,omitempty" doc:"What within the request the work was for, such as subagent."`
-	Quantities      map[string]int64  `json:"quantities" doc:"How much work was done, by what it is priced by: input_tokens, output_tokens, audio_ms, seconds, bytes and the like."`
-	Attributes      map[string]string `json:"attributes,omitempty" doc:"What chose the price or explains the work, such as country or direction."`
-	Sku             string            `json:"sku,omitempty" doc:"The SKU of the item the work was priced as, as getPrices lists it: the same across its price changes. Absent for work no entry priced, and for work recorded before SKUs were."`
-	CostMicros      int64             `json:"cost_micros" doc:"What the organization is charged for the work, in millionths of a dollar."`
-	Billable        bool              `json:"billable" doc:"Whether cost_micros counts against the organization's credit and limits."`
-	Success         bool              `json:"success" doc:"Whether the work succeeded."`
-	ErrorCode       string            `json:"error_code,omitempty" doc:"Why it failed, when it did. key_refused is the vendor refusing the key the app keeps for it (BYOK)."`
-	Tags            map[string]string `json:"tags,omitempty" doc:"The cost labels the request carried."`
+	UsageId         string            `json:"usage_id" format:"uuid" doc:"The ID of the usage event. The router records each unit of work once, with this ID."`
+	OccurredAt      time.Time         `json:"occurred_at" doc:"The time of the work."`
+	AppId           string            `json:"app_id" doc:"The ID of the app of the work."`
+	Origin          string            `json:"origin" doc:"The origin of the work: the public API key that started it, or an origin such as hook:chat, phone:inbound or job:<name> for work that no key started."`
+	UserId          string            `json:"user_id,omitempty" doc:"The ID of the end user of the work, from the token of the app. It is unique only in the app. It is absent if there was no user or the caller was anonymous."`
+	Team            string            `json:"team,omitempty" doc:"The team in the token of the user: the name in the team:<name> category of usage_categories. It is absent if the token has no team."`
+	UsageCategories []string          `json:"usage_categories" nullable:"false" doc:"The usage categories in the token. The team is one of them, as team:<name>."`
+	AgentId         string            `json:"agent_id,omitempty" doc:"The ID of the agent of the work."`
+	CallId          string            `json:"call_id,omitempty" doc:"The ID of the call of the work."`
+	SessionId       string            `json:"session_id,omitempty" doc:"The ID of the session of the work."`
+	Meter           string            `json:"meter" doc:"The type of work: a modality such as llm, stt, tts, sts, search, image, detection, decision_model, memory, knowledge or phone, or runtime or sandbox. More values can be added."`
+	Provider        string            `json:"provider,omitempty" doc:"The provider of the work, for example openai."`
+	Model           string            `json:"model,omitempty" doc:"The model of the work."`
+	Label           string            `json:"label,omitempty" doc:"The name to show in place of provider and model. Only the model that the router selects for its own checks has it: guardrails, the prompt injection screen and turn-taking."`
+	Purpose         string            `json:"purpose,omitempty" doc:"The purpose of the work in the request, for example subagent."`
+	Quantities      map[string]int64  `json:"quantities" doc:"The quantities of the work, by price unit, for example input_tokens, output_tokens, audio_ms, seconds or bytes."`
+	Attributes      map[string]string `json:"attributes,omitempty" doc:"The attributes that select the price or describe the work, for example country or direction."`
+	Sku             string            `json:"sku,omitempty" doc:"The SKU of the price item of the work, as in getPrices. It does not change when the price changes. It is absent for work with no price item and for old work."`
+	CostMicros      int64             `json:"cost_micros" doc:"The charge to the organization for the work, in millionths of a dollar."`
+	Billable        bool              `json:"billable" doc:"If true, cost_micros counts against the credit and the limits of the organization."`
+	Success         bool              `json:"success" doc:"If true, the work succeeded."`
+	ErrorCode       string            `json:"error_code,omitempty" doc:"The error code if the work failed. With key_refused, the vendor refused the API key that the app stores for it (BYOK)."`
+	Tags            map[string]string `json:"tags,omitempty" doc:"The cost labels of the request."`
 }
 
 func (*UsageEvent) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One unit of work recorded for the organization: who it was for, what it was, how much of " +
-		"it there was and what it cost. What Stream pays for it is Stream's, and is not here."
+	schema.Description = "A unit of work that the router recorded for the organization."
 	return schema
 }
 
@@ -117,11 +114,11 @@ func (*UsageEvent) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.S
 type UsageEventPage struct {
 	Items      []UsageEvent `json:"items" nullable:"false"`
 	HasMore    bool         `json:"has_more"`
-	NextCursor *string      `json:"next_cursor,omitempty" doc:"Where the next page starts, for cursor; absent on the last page."`
+	NextCursor *string      `json:"next_cursor,omitempty" doc:"The cursor of the next page. It is absent on the last page."`
 }
 
 func (*UsageEventPage) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One page of the organization's usage events, newest first: by occurred_at, then by usage_id."
+	schema.Description = "A page of the usage events of the organization, newest first by occurred_at, then by usage_id."
 	return schema
 }
 
@@ -137,38 +134,38 @@ type WindowSpend struct {
 // carried. It has no members: each user's token names its team.
 type Team struct {
 	Name   string        `json:"name"`
-	Apps   []string      `json:"apps" nullable:"false" doc:"The apps whose work carried the team this calendar month (UTC), by id."`
-	Spent  []WindowSpend `json:"spent" nullable:"false" doc:"What the team spent in the current daily, weekly, biweekly and monthly windows."`
-	Limits []Limit       `json:"limits" nullable:"false" doc:"The team's spend limits, across the organization and within each app, by id."`
+	Apps   []string      `json:"apps" nullable:"false" doc:"The IDs of the apps with work of the team in this calendar month (UTC)."`
+	Spent  []WindowSpend `json:"spent" nullable:"false" doc:"The spend of the team in the current daily, weekly, biweekly and monthly windows."`
+	Limits []Limit       `json:"limits" nullable:"false" doc:"The spend limits of the team, in the organization and in each app."`
 }
 
 func (*Team) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One of the organization's teams: one a spend limit names, or one this month's " +
-		"work carried. A team has no members: each user's token names its team."
+	schema.Description = "A team of the organization: a team that has a spend limit, or a team with work in " +
+		"this month. A team has no members: the token of each user contains the team."
 	return schema
 }
 
 type accountResponse struct{ Body Account }
 
 type listCreditsRequest struct {
-	Limit  int    `query:"limit" minimum:"1" maximum:"100" doc:"Up to 100. Omitted is 50."`
+	Limit  int    `query:"limit" minimum:"1" maximum:"100" doc:"The maximum number of entries on a page. Defaults to 50."`
 	Cursor string `query:"cursor" doc:"The next_cursor of the previous page."`
 }
 
 type creditPageResponse struct{ Body CreditPage }
 
 type listUsageEventsRequest struct {
-	Scope    optionalParam[SpendScope] `query:"scope" doc:"Whose events: app, the default, or organization."`
-	AppId    string                    `query:"app_id" maxLength:"255" doc:"With scope=organization, only this app's events. With scope=app the app is the caller's, and another is refused."`
-	From     optionalParam[time.Time]  `query:"from" doc:"Only events that happened at or after this, inclusive."`
-	To       optionalParam[time.Time]  `query:"to" doc:"Only events that happened before this, exclusive."`
-	Meter    string                    `query:"meter" maxLength:"255" doc:"Only this kind of work, such as llm or runtime."`
-	Origin   string                    `query:"origin" maxLength:"255" doc:"Only work started with this public API key, or by this origin of work no key started, such as hook:chat."`
-	UserId   string                    `query:"user_id" maxLength:"255" doc:"Only work for this end user of the app. With scope=organization it needs app_id, since a user id is only unique within its app."`
-	Team     string                    `query:"team" pattern:"^[A-Za-z0-9_.-]{1,59}$" doc:"Only work for this team: its users' tokens name it in their team claim. Not with category."`
-	Category string                    `query:"category" doc:"Only work carrying this usage category, as the tokens name it. Not with team."`
-	Limit    int                       `query:"limit" minimum:"1" maximum:"200" default:"50" doc:"The most events one page holds."`
-	Cursor   string                    `query:"cursor" doc:"The next_cursor of the previous page, sent with the same filters."`
+	Scope    optionalParam[SpendScope] `query:"scope" doc:"The scope of the events. With app, the list has the events of the calling app. With organization, it has the events of all apps of the organization. Defaults to app."`
+	AppId    string                    `query:"app_id" maxLength:"255" doc:"The ID of an app. With scope=organization, the list has only the events of this app. With scope=app, it must be the ID of the calling app."`
+	From     optionalParam[time.Time]  `query:"from" doc:"The start of the time range, inclusive."`
+	To       optionalParam[time.Time]  `query:"to" doc:"The end of the time range, exclusive. It must be after from."`
+	Meter    string                    `query:"meter" maxLength:"255" doc:"Only the events of this type of work, for example llm or runtime."`
+	Origin   string                    `query:"origin" maxLength:"255" doc:"Only the events of this origin: a public API key, or an origin such as hook:chat for work that no key started."`
+	UserId   string                    `query:"user_id" maxLength:"255" doc:"Only the events of this end user of the app. With scope=organization, you must also set app_id."`
+	Team     string                    `query:"team" pattern:"^[A-Za-z0-9_.-]{1,59}$" doc:"Only the events of this team, from the team claim of the user tokens. You cannot set both team and category."`
+	Category string                    `query:"category" doc:"Only the events with this usage category, from the user tokens. You cannot set both team and category."`
+	Limit    int                       `query:"limit" minimum:"1" maximum:"200" default:"50" doc:"The maximum number of events on a page."`
+	Cursor   string                    `query:"cursor" doc:"The next_cursor of the previous page. Set the same filters as for the previous page."`
 
 	// ApiKeyId is origin's old name, refused rather than ignored: a caller still sending it
 	// would otherwise read every key's events as if they were one key's.
@@ -179,7 +176,7 @@ type usageEventPageResponse struct{ Body UsageEventPage }
 
 // ListTeamsParams narrow a list of teams to one app.
 type ListTeamsParams struct {
-	AppId string `query:"app_id" doc:"Only what happened within this app: each team's spend and limits there, and only the teams it saw."`
+	AppId string `query:"app_id" doc:"The ID of an app. If you set it, the list has only the teams with work or limits in this app, with their spend and limits in this app."`
 }
 
 type manageListTeamsRequest struct {
@@ -192,47 +189,40 @@ type teamsResponse struct {
 }
 
 func (s *Server) registerAccount(app, manage *apirouting.Router) {
-	serverSide := "\n\nServer-side only: a request that is not server-side answers 403 server_side_only."
-	notEnabled := "\n\nIf the deployment has no usage service, the router answers 400 not_configured. " +
-		"It gives the same answer for an app in no organization. A suspended organization can also use " +
-		"this operation."
+	serverSide := " A client device cannot call it."
+	notEnabled := " If the deployment has no usage service, or the app is in no organization, the response is a 400. " +
+		"A suspended organization can also call it."
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable}
 	app.Get("/account", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getAccount",
-		Summary:     "Read the organization's account",
-		Description: "The balance, credit, spend, status and tier of the organization of the caller. It also gives " +
-			"the warning threshold and the source of that threshold. It gives the limits that Stream sets for the " +
-			"organization. It gives the spend hard limit of Stream on the organization, with the spend of this " +
-			"window. The balance is the value that admission counts, less the work in progress. The balance " +
-			"agrees with X-Stream-Balance-Micros." + notEnabled + serverSide,
+		Summary:     "Get the account of the organization",
+		Description: "Gets the account of the organization of the calling app: the balance, credit, spend, status, " +
+			"tier, balance warning threshold and limits. The balance is the credit, less the spend and the amount " +
+			"reserved for work in progress." + notEnabled + serverSide,
 		Errors: errs,
 	}, s.getAccount))
 	app.Get("/account/credits", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listCredits",
-		Summary:     "List the organization's credit entries",
-		Description: "The credit entries, newest first: top-ups, grants, refunds, disputes and adjustments." + notEnabled + serverSide,
+		Summary:     "List the credit entries",
+		Description: "Lists the credit entries of the organization, newest first: top-ups, grants, trial credit, refunds, disputes and adjustments." + notEnabled + serverSide,
 		Errors:      errs,
 	}, s.listCredits))
 	app.Get("/usage/events", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listUsageEvents",
 		Summary:     "List the usage events",
-		Description: "Each unit of work that the router recorded for the calling app, newest first. With " +
-			"scope=organization, the list has the work of each app of the organization. Use app_id to narrow " +
-			"the list to one app. The order is by the time of the work, then by usage_id. Each event gives the " +
-			"user, the work, the quantity and the charge to the organization.\n\n" +
-			"Narrow the list by from and to, meter, origin, user_id, and team or category. For the next page, " +
-			"send the filters again with cursor. Work gets to the list after the router sends it to the usage " +
-			"service. The newest work can appear after a short delay." + notEnabled + serverSide,
+		Description: "Lists the usage events of the calling app, newest first by the time of the work, then by " +
+			"usage_id. With scope=organization, the list has the events of all apps of the organization. For the " +
+			"next page, set cursor and the same filters again. The newest events can appear after a short delay." +
+			notEnabled + serverSide,
 		Errors: errs,
 	}, s.listUsageEvents))
 	list := huma.Operation{
 		OperationID: "listTeams",
-		Summary:     "List the organization's teams",
-		Description: "Every team a spend limit names or this month's work carried, by name, with the apps that " +
-			"carried it this month, what it spent in each current window and its limits, each with what it can " +
-			"spend once its parents are counted. A team has no members: a user's token names its team. With " +
-			"app_id, only what happened within that app. Spend is the usage service's, or with none the request " +
-			"rows summed." + serverSide,
+		Summary:     "List the teams of the organization",
+		Description: "Lists the teams of the organization by name: each team that has a spend limit or " +
+			"work in this month. For each team, the list gives the apps with its work in this month, its spend in " +
+			"each current window and its spend limits. A team has no members: the token of a user contains the team." +
+			serverSide,
 		Errors: errs,
 	}
 	app.Get("/teams", apirouting.LegacyHumaController(list, func(ctx context.Context, request *ListTeamsParams) (*teamsResponse, error) {
@@ -243,8 +233,8 @@ func (s *Server) registerAccount(app, manage *apirouting.Router) {
 		return s.listTeams(ctx, organization, s.billedOrganization(ctx), request.AppId)
 	}))
 	list.OperationID = "manageListTeams"
-	list.Description = strings.TrimSuffix(list.Description, serverSide) + " The organization is the one named." +
-		"\n\nStream staff only, for support: requires a management JWT with scope `manage`."
+	list.Description = strings.TrimSuffix(list.Description, serverSide) + " The organization has the ID in organization_id." +
+		" Only Stream staff can call it, with a management JWT that has the scope `manage`."
 	list.Tags, list.Security = []string{staffTag}, manageSecurity
 	manage.Get("/teams", apirouting.LegacyHumaController(list, func(ctx context.Context, request *manageListTeamsRequest) (*teamsResponse, error) {
 		if s.store == nil {
@@ -371,8 +361,7 @@ func (s *Server) listUsageEvents(ctx context.Context, request *listUsageEventsRe
 	}
 	if query.Category != "" {
 		if err := usage.CheckCategories([]string{query.Category}); err != nil {
-			return nil, APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidUsageCategories,
-				Message: strings.TrimPrefix(err.Error(), "usage: ")}
+			return nil, APIError{Type: ErrorTypeInvalidRequest, Code: codeInvalidUsageCategories, Message: err.Error()}
 		}
 	}
 	read, ok, err := s.policies.Usage(ctx, organization, query)

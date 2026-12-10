@@ -144,7 +144,7 @@ func (s *DialogueSuite) TestASpeedIsRefusedRatherThanDropped() {
 	// would speak at its own pace and nobody would hear why.
 	_, err := NewDialogue(Options{APIKey: "k", Speed: 0.9})
 	s.ErrorIs(err, ErrRefused, "the caller's mistake, not the provider's fault")
-	s.ErrorContains(err, "takes no speed")
+	s.EqualError(err, "speed is not available for this model")
 }
 
 func (s *DialogueSuite) TestNewDefaultsToTheConversationalModel() {
@@ -217,7 +217,7 @@ func (s *DialogueSuite) TestASimilarityIsRefusedRatherThanDropped() {
 
 	_, err := NewDialogue(Options{APIKey: "k", Similarity: &similarity})
 	s.ErrorIs(err, ErrRefused, "the caller's mistake, not the provider's fault")
-	s.ErrorContains(err, "takes no similarity")
+	s.EqualError(err, "similarity is not available for this model")
 }
 
 func (s *DialogueSuite) TestAStyleIsRefusedRatherThanDropped() {
@@ -231,7 +231,7 @@ func (s *DialogueSuite) TestAStyleIsRefusedRatherThanDropped() {
 	for _, model := range []string{"eleven_v3_conversational", "eleven_v4", "eleven_v4_turbo"} {
 		_, err := NewDialogue(Options{APIKey: "k", Model: model, Style: &style})
 		s.ErrorIs(err, ErrStyle, model)
-		s.ErrorContains(err, "style is not taken by "+model)
+		s.EqualError(err, "overwrites.elevenlabs.voice_settings.style is not available for this model", model)
 	}
 }
 

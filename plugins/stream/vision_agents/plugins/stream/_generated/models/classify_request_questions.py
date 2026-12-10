@@ -15,8 +15,8 @@ T = TypeVar("T", bound="ClassifyRequestQuestions")
 
 @_attrs_define
 class ClassifyRequestQuestions:
-    """Keyed by ids of the caller's own choosing, which is how the answers come back. An id is not part of what is asked,
-    so a question carries its whole meaning in its instructions.
+    """The questions, keyed by IDs that you set. The answers have the same keys. The model does not get the IDs, so put the
+    full meaning of each question in its instructions.
 
     """
 

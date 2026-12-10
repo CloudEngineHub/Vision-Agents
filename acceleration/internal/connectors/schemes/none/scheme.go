@@ -40,7 +40,7 @@ const payloadVersion = 1
 var empty = []byte(`{}`)
 
 // errNothingTaken is Complete given a supplied value.
-var errNothingTaken = errors.New("none: the none scheme takes no supplied values")
+var errNothingTaken = errors.New(`values must be empty for the auth scheme "none"`)
 
 // Scheme is the none scheme. It holds no state and is safe for concurrent use.
 type Scheme struct{}

@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class PriceRate
 {
     public function __construct(
-        // The units the rate is for: 1000000 for a rate per million tokens, 1 for one per image.
+        // The number of units of the rate: 1000000 for a rate per million tokens, 1 for a rate per image.
         public int $per,
-        // US dollars for every per units.
+        // The price in US dollars for the number of units in per.
         public float $usd,
-        // The quantity is rounded up to a multiple of this before it is priced, such as 60 for a call billed by the s...
+        // The rounding step of the quantity. The router rounds the quantity up to a multiple of this value before it...
         public ?int $increment = null,
-        // The least quantity billed once anything is used.
+        // The minimum billed quantity when there is use.
         public ?int $minimum = null,
     ) {
     }

@@ -16,7 +16,8 @@ T = TypeVar("T", bound="ImageSource")
 class ImageSource:
     """
     Attributes:
-        url (str): Absolute HTTP(S) URL or base64 image data URI.
+        url (str): The image, as an absolute HTTP or HTTPS URL or a base64 data URI. The URL must not contain a user
+            name or a password. A data URI must contain a JPEG, PNG, WebP or GIF image.
         detail (ImageSourceDetail | Unset):
     """
 

@@ -268,6 +268,6 @@ func (s *MicrosoftPrerecordedSuite) TestARefusalOfAzureIsAFailureOfTheVendor() {
 
 func (s *MicrosoftPrerecordedSuite) TestInvalidRecordingIsRefusedBeforeDialing() {
 	_, err := s.newPrerecorded(PrerecordedOptions{}).Transcribe(s.T().Context(), stt.Recording{})
-	s.ErrorContains(err, "needs a url or the audio")
+	s.ErrorContains(err, "source must have url or audio")
 	s.Nil(s.last)
 }

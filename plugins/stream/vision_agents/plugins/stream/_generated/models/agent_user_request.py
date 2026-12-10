@@ -14,26 +14,19 @@ T = TypeVar("T", bound="AgentUserRequest")
 
 @_attrs_define
 class AgentUserRequest:
-    """Who one of the app's users is, as the app's backend knows it. phone is required: a number, or null for none.
+    """An end user of the app, identified by the app backend. phone is required: a number, or null for no number.
 
     Attributes:
-        phone (None | str): The user's phone number in E.164, with its plus. From then on, their SMS, WhatsApp messages
-            and iMessages from it share one omni-channel with their app chat, under each agent of the app: the agent's
-            episode cards of one are read by the other. A call from the number reads only the number's own episode cards,
-            and the app chat reads none of its calls. What the number said before the link is not the user's, unless
-            include_phone_history or phone_history_since says otherwise: the user reads none of its earlier cards, whether
-            the agent had episode_cards on at the link or turns them on later, and a session on the number's SMS, WhatsApp
-            or iMessage thread is handed none of the thread's earlier messages. null unlinks the number the user had, and
-            that number then reads none of the user's cards. A new number takes the place of the old one, which reads none
-            of the user's cards from then on. A number linked to another user of the app is refused (409 phone_taken).
-            Example: +15551234567.
-        include_phone_history (bool | Unset): How much of what the number said before this request the user reads. true:
-            all of it, ever. false: none of it, from this request on. Left out with phone_history_since left out too: from
-            the link on for a number new to the user, and what was stored for the number the user has. true with
-            phone_history_since is refused (400); false with it, phone_history_since applies.
-        phone_history_since (datetime.datetime | Unset): The user reads what the number said from this time on, in RFC
-            3339, such as 2026-11-02T00:00:00Z: a conversation that started before it is left out whole. A time in the
-            future is refused (400).
+        phone (None | str): The phone number of the user in E.164, with the plus. After the link, the SMS, WhatsApp
+            messages and iMessages from this number share one omni-channel with the app chat of the user, for each agent of
+            the app. Set null to unlink the number of the user. A new number replaces the old number. Example: +15551234567.
+        include_phone_history (bool | Unset): The part of the past of the number before this request that the user
+            reads. With true, the user reads all of it. With false, the user reads none of it, from this request on. By
+            default, the user reads the past of a new number from the link on. For the current number of the user, the
+            stored value applies.
+        phone_history_since (datetime.datetime | Unset): The time from which the user reads the past of the number, in
+            RFC 3339, for example 2026-11-02T00:00:00Z. The user reads no conversation that started before it. It must not
+            be in the future.
     """
 
     phone: None | str

@@ -17,7 +17,7 @@ T = TypeVar("T", bound="UploadKnowledgeFileBody")
 class UploadKnowledgeFileBody:
     """
     Attributes:
-        file (File): The file, at most 50 MB.
+        file (File): The file. It must be 50 MiB or smaller.
     """
 
     file: File

@@ -32,7 +32,7 @@ import (
 
 // rejectedStaticError is what a validate says of a bearer or api_key connection the provider
 // refused (resolver.rejectedStatic).
-const rejectedStaticError = "The provider rejected the stored token or key; replace it with PUT /v1/agents/connections/{id}/credentials"
+const rejectedStaticError = "the provider rejected the stored token or key: replace it with PUT /v1/agents/connections/{id}/credentials"
 
 // TestA4xxOnAStaticTokenMovesItToNeedsReauthorization is AI-1052 (E2E F60): GitHub's MCP server
 // answers a well-formed but wrong token with 400, not 401, and the connection stayed connected.
@@ -258,7 +258,7 @@ func (s *ConnectionToolsSuite) TestAPendingConnectionsValidateIsRecordedWithoutA
 	s.Equal(validation.Error, got.Error)
 	s.Empty(got.Code)
 	// Probe on e70351d4: nothing is sent, and the answer is this sentence.
-	s.Equal("no credentials yet: start a consent or set its credentials", validation.Error)
+	s.Equal("the connection has no credentials: start a consent or set the credentials", validation.Error)
 }
 
 // TestANewTokenHidesTheLastValidationOfTheOldOne (R1.1 of PR #874): what a validate found of
@@ -676,7 +676,7 @@ func (s *ConnectionToolsSuite) TestAJSONRPCErrorKeepsTheProvidersWords() {
 	validation := s.validate(id)
 
 	s.Equal(validationFailed, string(validation.Status))
-	said := "mcp: connect to " + connector + `: calling "initialize": the workspace is archived`
+	said := `calling "initialize": the workspace is archived`
 	s.Equal(said, validation.Error)
 	s.Equal(said, s.get(id).LastValidation.Error)
 }

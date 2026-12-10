@@ -92,19 +92,13 @@ def sync_detailed(
 ) -> Response[ChannelAccount | ErrorResponse]:
     """Connect a channel line
 
-     Stores an app's credentials for a WhatsApp, text or iMessage line and answers with the URL its
-    provider should deliver to. An agent is then reachable there by naming the number under `channels`
-    in its `agent.yaml`.
-
-    Sending a line that is already connected replaces its credentials and keeps its webhook URL, so
-    rotating a token does not mean setting the webhook up again.
-
-    Server-side only: it carries provider credentials.
+     Stores the credentials of a WhatsApp, SMS or iMessage line of the app, and returns the URL where the
+    provider must send messages. To make an agent answer on the line, set the number under channels in
+    its agent config. If the line is already connected, the request replaces its credentials. The
+    webhook URL does not change. A client device cannot call it.
 
     Args:
-        body (ConnectChannelRequest): Credentials for one line, connected once for the app and
-            named by any number of agents under channels in agent.yaml. Sending a line already
-            connected replaces its credentials and keeps its webhook URL.
+        body (ConnectChannelRequest): The credentials of a phone line of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -132,19 +126,13 @@ def sync(
 ) -> ChannelAccount | ErrorResponse | None:
     """Connect a channel line
 
-     Stores an app's credentials for a WhatsApp, text or iMessage line and answers with the URL its
-    provider should deliver to. An agent is then reachable there by naming the number under `channels`
-    in its `agent.yaml`.
-
-    Sending a line that is already connected replaces its credentials and keeps its webhook URL, so
-    rotating a token does not mean setting the webhook up again.
-
-    Server-side only: it carries provider credentials.
+     Stores the credentials of a WhatsApp, SMS or iMessage line of the app, and returns the URL where the
+    provider must send messages. To make an agent answer on the line, set the number under channels in
+    its agent config. If the line is already connected, the request replaces its credentials. The
+    webhook URL does not change. A client device cannot call it.
 
     Args:
-        body (ConnectChannelRequest): Credentials for one line, connected once for the app and
-            named by any number of agents under channels in agent.yaml. Sending a line already
-            connected replaces its credentials and keeps its webhook URL.
+        body (ConnectChannelRequest): The credentials of a phone line of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -167,19 +155,13 @@ async def asyncio_detailed(
 ) -> Response[ChannelAccount | ErrorResponse]:
     """Connect a channel line
 
-     Stores an app's credentials for a WhatsApp, text or iMessage line and answers with the URL its
-    provider should deliver to. An agent is then reachable there by naming the number under `channels`
-    in its `agent.yaml`.
-
-    Sending a line that is already connected replaces its credentials and keeps its webhook URL, so
-    rotating a token does not mean setting the webhook up again.
-
-    Server-side only: it carries provider credentials.
+     Stores the credentials of a WhatsApp, SMS or iMessage line of the app, and returns the URL where the
+    provider must send messages. To make an agent answer on the line, set the number under channels in
+    its agent config. If the line is already connected, the request replaces its credentials. The
+    webhook URL does not change. A client device cannot call it.
 
     Args:
-        body (ConnectChannelRequest): Credentials for one line, connected once for the app and
-            named by any number of agents under channels in agent.yaml. Sending a line already
-            connected replaces its credentials and keeps its webhook URL.
+        body (ConnectChannelRequest): The credentials of a phone line of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -205,19 +187,13 @@ async def asyncio(
 ) -> ChannelAccount | ErrorResponse | None:
     """Connect a channel line
 
-     Stores an app's credentials for a WhatsApp, text or iMessage line and answers with the URL its
-    provider should deliver to. An agent is then reachable there by naming the number under `channels`
-    in its `agent.yaml`.
-
-    Sending a line that is already connected replaces its credentials and keeps its webhook URL, so
-    rotating a token does not mean setting the webhook up again.
-
-    Server-side only: it carries provider credentials.
+     Stores the credentials of a WhatsApp, SMS or iMessage line of the app, and returns the URL where the
+    provider must send messages. To make an agent answer on the line, set the number under channels in
+    its agent config. If the line is already connected, the request replaces its credentials. The
+    webhook URL does not change. A client device cannot call it.
 
     Args:
-        body (ConnectChannelRequest): Credentials for one line, connected once for the app and
-            named by any number of agents under channels in agent.yaml. Sending a line already
-            connected replaces its credentials and keeps its webhook URL.
+        body (ConnectChannelRequest): The credentials of a phone line of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

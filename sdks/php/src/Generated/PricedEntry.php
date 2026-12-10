@@ -15,17 +15,17 @@ final readonly class PricedEntry
         public ?bool $local = null,
         /** @var list<PriceTier>|null */
         public ?array $priceTiers = null,
-        // What customers are charged.
+        // The charges to customers.
         /** @var array<string, mixed>|null */
         public ?array $prices = null,
-        // The vendor's cost, for reference.
+        // The cost of the vendor, for reference.
         /** @var array<string, mixed>|null */
         public ?array $rates = null,
-        // The SKU it is priced under.
+        // The SKU of the price.
         public ?string $sku = null,
         /** @var list<PriceTier>|null */
         public ?array $tiers = null,
-        // The change that wrote it. Absent for the change previewed.
+        // The price change that wrote the entry. It is absent for the previewed price change.
         public ?string $version = null,
     ) {
     }

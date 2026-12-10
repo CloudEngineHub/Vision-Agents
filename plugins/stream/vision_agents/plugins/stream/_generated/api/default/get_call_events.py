@@ -105,16 +105,14 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     limit: int | Unset = 1000,
 ) -> Response[ErrorResponse | list[CallEvent]]:
-    """What the conversation decided, and why
+    """List the decisions of a call
 
-     A timeline says what a call cost the caller in waiting. This says why the call went the way it did:
-    why the agent waited rather than answering, why it read something as not meant for it, why it
-    stopped mid-sentence. Read in order they are the reasoning behind the conversation, which is the
-    only thing that explains a call that surprised somebody. They are kept for an hour. A call still
-    running reports the same decisions live on the session socket.
+     Lists the decisions of the conversation on the call, with their reasons. For example, a decision has
+    the reason why the agent waited, ignored speech or stopped a reply. The router stores the decisions
+    for one hour. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
         limit (int | Unset):  Default: 1000.
 
     Raises:
@@ -143,16 +141,14 @@ def sync(
     client: AuthenticatedClient | Client,
     limit: int | Unset = 1000,
 ) -> ErrorResponse | list[CallEvent] | None:
-    """What the conversation decided, and why
+    """List the decisions of a call
 
-     A timeline says what a call cost the caller in waiting. This says why the call went the way it did:
-    why the agent waited rather than answering, why it read something as not meant for it, why it
-    stopped mid-sentence. Read in order they are the reasoning behind the conversation, which is the
-    only thing that explains a call that surprised somebody. They are kept for an hour. A call still
-    running reports the same decisions live on the session socket.
+     Lists the decisions of the conversation on the call, with their reasons. For example, a decision has
+    the reason why the agent waited, ignored speech or stopped a reply. The router stores the decisions
+    for one hour. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
         limit (int | Unset):  Default: 1000.
 
     Raises:
@@ -176,16 +172,14 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     limit: int | Unset = 1000,
 ) -> Response[ErrorResponse | list[CallEvent]]:
-    """What the conversation decided, and why
+    """List the decisions of a call
 
-     A timeline says what a call cost the caller in waiting. This says why the call went the way it did:
-    why the agent waited rather than answering, why it read something as not meant for it, why it
-    stopped mid-sentence. Read in order they are the reasoning behind the conversation, which is the
-    only thing that explains a call that surprised somebody. They are kept for an hour. A call still
-    running reports the same decisions live on the session socket.
+     Lists the decisions of the conversation on the call, with their reasons. For example, a decision has
+    the reason why the agent waited, ignored speech or stopped a reply. The router stores the decisions
+    for one hour. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
         limit (int | Unset):  Default: 1000.
 
     Raises:
@@ -212,16 +206,14 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     limit: int | Unset = 1000,
 ) -> ErrorResponse | list[CallEvent] | None:
-    """What the conversation decided, and why
+    """List the decisions of a call
 
-     A timeline says what a call cost the caller in waiting. This says why the call went the way it did:
-    why the agent waited rather than answering, why it read something as not meant for it, why it
-    stopped mid-sentence. Read in order they are the reasoning behind the conversation, which is the
-    only thing that explains a call that surprised somebody. They are kept for an hour. A call still
-    running reports the same decisions live on the session socket.
+     Lists the decisions of the conversation on the call, with their reasons. For example, a decision has
+    the reason why the agent waited, ignored speech or stopped a reply. The router stores the decisions
+    for one hour. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
         limit (int | Unset):  Default: 1000.
 
     Raises:

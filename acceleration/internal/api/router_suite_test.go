@@ -2447,7 +2447,7 @@ func (s *RouterSuite) limitApp(interval usage.Interval, micros int64) store.Limi
 // limited subject spent (the tier fails closed): it is no word on whether a limit is spent, and
 // once the read lands the same work may be admitted.
 func unreadLimits(failure ErrorDetail) bool {
-	return strings.Contains(failure.Message, "spend limits could not be read")
+	return strings.Contains(failure.Message, "cannot read the spend limits")
 }
 
 func (s *RouterSuite) policies(logger *slog.Logger) *policy.Enforcer {

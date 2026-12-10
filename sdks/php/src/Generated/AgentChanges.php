@@ -9,18 +9,17 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What was changed about an agent since its directory was last synced: the edits a sync of
- * that directory would write over.
+ * The changes to an agent after the last sync of its directory.
  */
 final readonly class AgentChanges
 {
     public function __construct(
-        // The changes made since the last sync, newest first, at most 200. Empty when the agent has not been touched...
+        // The changes to the agent config, its skills and its knowledge after the last sync, newest first. The list h...
         /** @var list<AuditEntry> */
         public array $items,
-        // The newest change's id. Send it as base_change on a sync to say these have been seen, and that sync will no...
+        // The ID of the newest change. If you set it as base_change in a sync, the sync does not fail with unsynced_c...
         public ?string $lastChange = null,
-        // When the directory was last synced onto this agent. Absent for an agent no directory has ever been synced o...
+        // The time of the last sync of the agent. It is absent if no sync wrote the agent.
         public ?\DateTimeImmutable $syncedAt = null,
     ) {
     }

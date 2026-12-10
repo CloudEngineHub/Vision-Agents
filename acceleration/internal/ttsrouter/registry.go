@@ -2,7 +2,6 @@ package ttsrouter
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -71,7 +70,7 @@ func DefaultRegistry() *Registry {
 			provider, err = elevenlabs.New(options)
 		}
 		if err != nil {
-			return nil, elevenlabsRefusal(spec.Model, err)
+			return nil, elevenlabsRefusal(err)
 		}
 		return provider, nil
 	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
@@ -80,7 +79,7 @@ func DefaultRegistry() *Registry {
 		// sonic-preview declares format for its recordings, and a live voice streams raw
 		// audio into the call, so a format here would be dropped in silence.
 		if spec.TTS.Format != "" {
-			return nil, routing.Refused(stack.Wrap(errors.New("a format is taken only when recording, not by a live voice")))
+			return nil, routing.Refused(stack.Wrap(errors.New("format is available only for a recording")))
 		}
 		provider, err := cartesia.New(cartesia.Options{
 			Model:    spec.Model,
@@ -125,7 +124,7 @@ func DefaultRegistry() *Registry {
 		// Its models declare format for their recordings, and a live voice streams raw
 		// audio into the call, so a format here would be dropped in silence.
 		if spec.TTS.Format != "" {
-			return nil, routing.Refused(stack.Wrap(errors.New("a format is taken only when recording, not by a live voice")))
+			return nil, routing.Refused(stack.Wrap(errors.New("format is available only for a recording")))
 		}
 		settings := inworldSettings{}
 		if err := spec.Settings(&settings); err != nil {
@@ -175,9 +174,9 @@ type elevenlabsVoiceSettings struct {
 // the router neither counts against the model nor routes around. A refused style is the
 // overwrite block's, so it is refused as one: the router then tries only ElevenLabs' other
 // models, where a vendor that never reads the block would drop the style in silence.
-func elevenlabsRefusal(model string, err error) error {
+func elevenlabsRefusal(err error) error {
 	if errors.Is(err, elevenlabs.ErrStyle) {
-		return routing.Refused(stack.Wrap(fmt.Errorf("%w for %s: %w", routing.ErrOverwrite, model, err)))
+		return routing.RefusedOverwrite(err)
 	}
 	if errors.Is(err, elevenlabs.ErrRefused) {
 		return routing.Refused(err)

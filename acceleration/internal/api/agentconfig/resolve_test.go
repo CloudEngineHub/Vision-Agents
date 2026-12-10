@@ -26,7 +26,7 @@ func (s *ResolveSuite) TestBothConfigIDAndAgentIsRefused() {
 
 	found, err := Resolve(s.T().Context(), new(store.Store), nil, "app", &id, &name)
 
-	s.Equal(apierr.InvalidRequest("name an agent by config_id or by agent, not both"), err)
+	s.Equal(apierr.InvalidRequest("config_id and agent are both set: set only one of them"), err)
 	s.Nil(found)
 }
 

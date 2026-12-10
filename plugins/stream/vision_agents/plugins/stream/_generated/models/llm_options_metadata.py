@@ -11,7 +11,7 @@ T = TypeVar("T", bound="LlmOptionsMetadata")
 
 @_attrs_define
 class LlmOptionsMetadata:
-    """Passed to the provider untouched, for the providers that store it."""
+    """Key-value pairs for the provider. Only some providers get them."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

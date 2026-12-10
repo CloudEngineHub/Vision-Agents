@@ -17,9 +17,10 @@ T = TypeVar("T", bound="ReviewAnalysis")
 class ReviewAnalysis:
     """
     Attributes:
-        calls_read (int): How many badly reviewed calls were read. Zero means there were none, and nothing was asked.
+        calls_read (int): The number of calls that the analysis read. If it is 0, no call had a bad review, and the
+            router did not call a model.
         causes (list[ReviewCause]):
-        summary (str): The whole, in two sentences.
+        summary (str): A short summary of the causes.
     """
 
     calls_read: int

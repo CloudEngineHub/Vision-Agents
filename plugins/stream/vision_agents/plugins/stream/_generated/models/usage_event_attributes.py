@@ -11,7 +11,7 @@ T = TypeVar("T", bound="UsageEventAttributes")
 
 @_attrs_define
 class UsageEventAttributes:
-    """What chose the price or explains the work, such as country or direction."""
+    """The attributes that select the price or describe the work, for example country or direction."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

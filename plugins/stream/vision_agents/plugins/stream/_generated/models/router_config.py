@@ -28,23 +28,16 @@ class RouterConfig:
         id (str):
         name (str):
         updated_at (datetime.datetime):
-        llm (LlmOptions | Unset): How this config answers. The names are the response parameters the router already
-            speaks rather than a second vocabulary for the same things. The system prompt is not among them: what the model
-            answers under belongs to the agent asking, not to the config that decides where the asking goes.
-        search (SearchOptions | Unset): How this config finds out today's answers.
-        sts (StsOptions | Unset): How this config holds a conversation with one native audio model, in place of a
-            transcriber, a text model and a voice. What every such model takes is a field here; what only some take is a
-            term, and a request naming a term is routed to a model that declared it or refused, never served by one that
-            ignores it.
-        stt (SttOptions | Unset): How this config transcribes, live or from a recording. A field that only means
-            something on one of the two forms says so: a recording has no endpointing to do, and a socket has no file to
-            write subtitles from. A provider that cannot express a term refuses the request rather than dropping it
-            silently.
-        tts (TtsOptions | Unset): How this config speaks. A provider that cannot express a term refuses the request
-            rather than dropping it silently, since a voice asked to sound urgent and speaking flatly is worse than one that
-            says it cannot.
-        sync_hash (str | Unset): The fingerprint of the file the CLI last synced onto this config. Absent if it was
-            never synced, or was written since by anything that is not a sync.
+        llm (LlmOptions | Unset): Options for the responses of an LLM.
+        search (SearchOptions | Unset): The options of a web search.
+        sts (StsOptions | Unset): Options for a speech-to-speech model. If you set an option that only some models
+            support, the router selects only a model that supports it.
+        stt (SttOptions | Unset): Options for a speech-to-text model, for a live transcription or a recording. If you
+            set an option that only some models support, the router selects only a model that supports it.
+        tts (TtsOptions | Unset): Options for a text-to-speech voice. If you set an option that only some models
+            support, the router selects only a model that supports it.
+        sync_hash (str | Unset): The hash of the file that the last sync wrote to this config. It is absent if no sync
+            wrote the config, or if the config changed after the last sync.
     """
 
     created_at: datetime.datetime

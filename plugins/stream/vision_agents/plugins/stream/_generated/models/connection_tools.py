@@ -19,13 +19,14 @@ T = TypeVar("T", bound="ConnectionTools")
 
 @_attrs_define
 class ConnectionTools:
-    """The tools a connection offered when it was last validated, in one piece: the provider's own list, not a page of one.
+    """The tools of a connection, from the last validate that listed them.
 
     Attributes:
         connection_id (str):
         tools (list[ConnectionTool] | None):
-        checked_at (datetime.datetime | Unset): When the list was read. Absent until a validate listed it.
-        digest (str | Unset): The digest of the whole list. Absent until a validate listed it.
+        checked_at (datetime.datetime | Unset): The time when a validate last listed the tools. It is absent before a
+            validate lists the tools.
+        digest (str | Unset): The digest of the tool list. It is absent before a validate lists the tools.
         instructions (ConnectionInstructions | Unset):
     """
 

@@ -68,6 +68,13 @@ var ErrLocked = errors.New("dlc: the use case cannot do that in its status")
 // ErrRefused is a text or call the gate would not let through.
 var ErrRefused = errors.New("dlc: refused")
 
+// marked is an error that also counts as kind (ErrInvalid or ErrLocked) and has the message of
+// err, so the caller reads the text without a prefix for the kind.
+type marked struct{ err, kind error }
+
+func (e marked) Error() string   { return e.err.Error() }
+func (e marked) Unwrap() []error { return []error{e.err, e.kind} }
+
 // ErrNotCarriedOut is a request the vendor did not carry out: it answered refusing it, or the
 // request never reached it. A registration so failed registered nothing, and may be asked for
 // again.
@@ -166,7 +173,7 @@ func ValidateProfile(profile store.BusinessProfile) error {
 		fields["tax_id"] = enterAValue
 	}
 	if profile.LegalEntityType == "sole_proprietor" && (profile.ContactFirstName == "" || profile.ContactLastName == "") {
-		missing = append(missing, "authorized_contact_first_name and last_name")
+		missing = append(missing, "authorized_contact_first_name and authorized_contact_last_name")
 		if profile.ContactFirstName == "" {
 			fields["authorized_contact_first_name"] = enterAValue
 		}
@@ -178,7 +185,7 @@ func ValidateProfile(profile store.BusinessProfile) error {
 		missing = append(missing, "stock_symbol")
 		fields["stock_symbol"] = enterAValue
 	}
-	return missingFields("business profile", "business_profile", missing, fields)
+	return missingFields("the business profile", "business_profile", missing, fields)
 }
 
 // ValidateUseCase reports what a use case is missing before it may be submitted.
@@ -190,18 +197,18 @@ func ValidateUseCase(useCase store.UseCase) error {
 		fields["use_case_type"] = enterAValue
 	}
 	if len(strings.TrimSpace(useCase.Description)) < 40 {
-		missing = append(missing, "description of at least 40 characters")
+		missing = append(missing, "description with 40 or more characters")
 		fields["description"] = "Use 40 characters or more."
 	}
 	if len(strings.TrimSpace(useCase.MessageFlow)) < 40 {
-		missing = append(missing, "message_flow of at least 40 characters")
+		missing = append(missing, "message_flow with 40 or more characters")
 		fields["message_flow"] = "Use 40 characters or more."
 	}
 	if len(useCase.MessageSamples) < 2 || slices.ContainsFunc(useCase.MessageSamples, func(sample string) bool {
 		return len(strings.TrimSpace(sample)) < 20
 	}) {
-		missing = append(missing, "two or more message_samples of at least 20 characters")
-		fields["message_samples"] = "Add two or more samples. Each sample must have 20 characters or more."
+		missing = append(missing, "2 or more message_samples with 20 or more characters each")
+		fields["message_samples"] = "Add 2 or more samples, each with 20 characters or more."
 	}
 	if useCase.HelpMessage == "" {
 		missing = append(missing, "help_message")
@@ -211,7 +218,7 @@ func ValidateUseCase(useCase store.UseCase) error {
 		missing = append(missing, "opt_out_message")
 		fields["opt_out_message"] = enterAValue
 	}
-	return missingFields("use case", "use_case", missing, fields)
+	return missingFields(fmt.Sprintf("the use case with ID %q", useCase.ID), "use_case", missing, fields)
 }
 
 // enterAValue is the text for a field that is empty.
@@ -236,7 +243,7 @@ func missingFields(what, object string, missing []string, fields map[string]stri
 	for name, sentence := range fields {
 		keyed[object+"."+name] = sentence
 	}
-	return stack.Wrap(invalidFields{fmt.Errorf("%w: the %s needs %s", ErrInvalid, what, strings.Join(missing, ", ")), keyed})
+	return stack.Wrap(invalidFields{marked{fmt.Errorf("%s is not complete: set %s", what, strings.Join(missing, ", ")), ErrInvalid}, keyed})
 }
 
 // InvalidFields returns a sentence for a person for each field that has a problem. It reads the

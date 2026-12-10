@@ -16,6 +16,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/node"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -53,7 +54,7 @@ func (s *Server) dispatchCalls(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.dispatch == nil {
-		writeError(w, notConfigured("dispatch", "this deployment does not dispatch calls"))
+		writeError(w, notConfigured("dispatch", "this deployment cannot dispatch work to workers"))
 		return
 	}
 
@@ -194,17 +195,17 @@ func parseDispatchRegistration(r *http.Request) (dispatch.Registration, string) 
 	if capacity := asked.Get("capacity"); capacity != "" {
 		parsed, err := strconv.Atoi(capacity)
 		if err != nil || parsed < 1 {
-			return registration, "capacity has to be a positive number of calls"
+			return registration, "capacity must be an integer, 1 or higher"
 		}
 		if parsed > maxCapacity {
-			return registration, "capacity can be at most " + strconv.Itoa(maxCapacity) + " calls"
+			return registration, "capacity must be " + strconv.Itoa(maxCapacity) + " or lower"
 		}
 		registration.Capacity = parsed
 	}
 	if asked.Has("active") {
 		parsed, err := strconv.Atoi(asked.Get("active"))
 		if err != nil || parsed < 0 {
-			return registration, "active has to be the amount of work this worker is already holding"
+			return registration, "active must be an integer, 0 or higher"
 		}
 		registration.Active = parsed
 		registration.Tracking = true
@@ -220,7 +221,7 @@ func parseDispatchRegistration(r *http.Request) (dispatch.Registration, string) 
 			case dispatch.Calls, dispatch.Messages:
 				registration.Handles = append(registration.Handles, dispatch.Kind(kind))
 			default:
-				return registration, "handles takes " + string(dispatch.Calls) + ", " + string(dispatch.Messages) + ", or both"
+				return registration, `the items of handles must be "` + string(dispatch.Calls) + `" or "` + string(dispatch.Messages) + `"`
 			}
 		}
 	}
@@ -638,18 +639,18 @@ func (s *Server) hostTools(ctx context.Context, worker *dispatch.Worker, agentID
 	// An agent id left out by mistake would otherwise offer the tools to every agent.
 	switch {
 	case everyAgent && agentID != "":
-		return refuse("host tools for one agent_id or for every_agent, not both")
+		return refuse("you cannot set both agent_id and every_agent")
 	case !everyAgent && agentID == "":
-		return refuse("hosted tools need the agent_id they are for, or every_agent")
+		return refuse("agent_id or every_agent must be set")
 	}
 	tools := make([]dispatch.Tool, 0, len(declared))
 	names := make([]string, 0, len(declared))
 	for _, tool := range declared {
 		if tool.Name == "" || tool.Description == "" {
-			return refuse("every hosted tool needs a name and a description")
+			return refuse("each hosted tool must have a name and a description")
 		}
 		if tool.TimeoutMs < 0 {
-			return refuse(tool.Name + "'s timeout_ms cannot be negative")
+			return refuse(fmt.Sprintf("the timeout_ms of the tool %q must be 0 or higher", quote.Value(tool.Name)))
 		}
 		hosted := dispatch.Tool{
 			Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters,
@@ -658,7 +659,7 @@ func (s *Server) hostTools(ctx context.Context, worker *dispatch.Worker, agentID
 		}
 		if tool.Approval != nil {
 			if hosted.Approval = strings.TrimSpace(tool.Approval.Title); hosted.Approval == "" {
-				return refuse(tool.Name + "'s approval needs a title")
+				return refuse(fmt.Sprintf("the approval of the tool %q must have a title", quote.Value(tool.Name)))
 			}
 		}
 		tools = append(tools, hosted)
@@ -695,7 +696,7 @@ func (s *Server) unknownHostedAgent(ctx context.Context, customerID, agentID str
 		s.logger.Warn("could not check the agent a worker hosts tools for", "agent", agentID, "error", err)
 		return ""
 	}
-	return "there is no agent called " + agentID + "; check the name, or sync the agent before starting the worker"
+	return fmt.Sprintf("the agent config %q does not exist: sync the agent config before you start the worker", quote.Value(agentID))
 }
 
 // hostedAgentLookup bounds reading the config a worker's tools are offered for.

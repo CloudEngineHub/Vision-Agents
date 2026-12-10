@@ -9,21 +9,21 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One end user of the calling app: their own quota, if any, the quota they are held to, and
- * what they spent today.
+ * An end user of the calling app: the user's own quota, the quota that applies, and the use
+ * today.
  */
 final readonly class UserPolicy
 {
     public function __construct(
         public EffectiveQuota $effective,
-        // Responses counted today toward a quota the customer set, the app's backend acting for the user included. A...
+        // The number of responses today that count toward a quota from a policy, including the requests of the app ba...
         public int $messages,
-        // When the day ends and the count starts again: the next UTC midnight.
+        // The time when the count starts again: the next UTC midnight.
         public \DateTimeImmutable $resetsAt,
-        // Tokens counted today toward a quota the customer set, counted as messages is.
+        // The number of tokens today that count toward a quota from a policy, counted as for messages.
         public int $tokens,
         public string $userId,
-        // The user's own quota. Left out, the user has none of their own and is held to the defaults.
+        // The user's own quota. It is absent if the user has no quota of their own. Then the defaults apply.
         public ?Quota $quota = null,
     ) {
     }

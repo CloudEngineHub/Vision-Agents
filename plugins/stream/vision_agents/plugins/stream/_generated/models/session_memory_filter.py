@@ -11,9 +11,9 @@ T = TypeVar("T", bound="SessionMemoryFilter")
 
 @_attrs_define
 class SessionMemoryFilter:
-    """Your own labels, which narrow recall further. A filter never widens recall, because it is applied together with the
-    user id. A device may set it or leave it out, so it does not keep a user's memories apart. To keep memories apart by
-    group, such as workspaces, name a different user id for each group from your backend.
+    """Your own labels that limit recall. The router applies the filter together with the user ID. A device can set it, so
+    a filter does not separate the memories of users. To separate memories by group, use a different user_id for each
+    group from your backend. The filter must not have a label that the router writes.
 
     """
 

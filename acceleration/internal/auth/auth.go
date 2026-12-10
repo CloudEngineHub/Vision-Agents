@@ -20,6 +20,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 )
 
@@ -94,7 +95,7 @@ var ErrLevelRefused = errors.New("auth: this app does not admit this kind of use
 
 // ErrInvalidUsageCategories is usage categories that break the rule every usage entry is held
 // to (usage.CheckCategories). The request is refused rather than recorded under fewer.
-var ErrInvalidUsageCategories = errors.New("auth: invalid usage categories")
+var ErrInvalidUsageCategories = errors.New("the usage_categories or team claim of the token is not valid")
 
 // ErrManageDisabled says management authentication has no keys configured.
 var ErrManageDisabled = errors.New("auth: management API is not configured")
@@ -622,16 +623,16 @@ func claimCategories(claims jwt.MapClaims, allowTeamInCategories bool) ([]string
 	if raw, named := claims["usage_categories"]; named && raw != nil {
 		listed, ok := raw.([]any)
 		if !ok {
-			return nil, fmt.Errorf("%w: the usage_categories claim is not an array of strings", ErrInvalidUsageCategories)
+			return nil, fmt.Errorf("%w: the usage_categories claim must be an array of strings", ErrInvalidUsageCategories)
 		}
 		for _, entry := range listed {
 			category, ok := entry.(string)
 			if !ok {
-				return nil, fmt.Errorf("%w: the usage_categories claim is not an array of strings", ErrInvalidUsageCategories)
+				return nil, fmt.Errorf("%w: the usage_categories claim must be an array of strings", ErrInvalidUsageCategories)
 			}
 			if !allowTeamInCategories {
 				if _, team := usage.TeamOf(category); team {
-					return nil, fmt.Errorf("%w: %s is reserved, use the team claim", ErrInvalidUsageCategories, usage.TeamPrefix)
+					return nil, fmt.Errorf("%w: the category %q in the usage_categories claim starts with %q in any letter case: use the team claim", ErrInvalidUsageCategories, quote.Value(category), usage.TeamPrefix)
 				}
 			}
 			categories = append(categories, category)
@@ -640,7 +641,7 @@ func claimCategories(claims jwt.MapClaims, allowTeamInCategories bool) ([]string
 	if raw, named := claims["team"]; named && raw != nil {
 		team, ok := raw.(string)
 		if !ok || team == "" || strings.Contains(team, ":") {
-			return nil, fmt.Errorf("%w: the team claim is one name of 1 to %d letters, digits, _ . and -", ErrInvalidUsageCategories, usage.MaxTeamLength)
+			return nil, fmt.Errorf("%w: the team claim must be a string of 1 to %d characters of A-Z, a-z, 0-9, \"_\", \".\" and \"-\"", ErrInvalidUsageCategories, usage.MaxTeamLength)
 		}
 		categories = append(categories, usage.TeamPrefix+team)
 	}
@@ -655,7 +656,7 @@ func checkedCategories(categories []string) ([]string, error) {
 	slices.Sort(categories)
 	categories = slices.Compact(categories)
 	if err := usage.CheckCategories(categories); err != nil {
-		return nil, fmt.Errorf("%w: %s", ErrInvalidUsageCategories, strings.TrimPrefix(err.Error(), "usage: "))
+		return nil, fmt.Errorf("%w: %s", ErrInvalidUsageCategories, err)
 	}
 	return categories, nil
 }

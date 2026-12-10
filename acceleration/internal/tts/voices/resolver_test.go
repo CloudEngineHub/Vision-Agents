@@ -37,7 +37,7 @@ func (s *ResolverSuite) TestAVoiceTheProviderDoesNotHaveIsRefusedAsTheCallersMis
 	_, err := s.resolver.ResolveVoice(s.ctx, "acme", "elevenlabs", "Sara")
 
 	s.Require().ErrorIs(err, routing.ErrRequest, "the router moves on rather than marking the provider down")
-	s.Contains(err.Error(), `"Sarah - Mature, Reassuring, Confident" (EXAVITQu4vr4xnSDxMaL)`)
+	s.Contains(err.Error(), `use the voice "Sarah - Mature, Reassuring, Confident" with ID "EXAVITQu4vr4xnSDxMaL"`)
 }
 
 func (s *ResolverSuite) TestAVoiceTheProviderHasIsPassedThroughAsAsked() {
@@ -51,7 +51,7 @@ func (s *ResolverSuite) TestAVoiceAskedForAsTheirOwnIsNeverLookedUpInALibrary() 
 	_, err := s.resolver.ResolveVoice(s.ctx, "acme", "elevenlabs", options.OwnVoicePrefix+"Rachel")
 
 	// What the resolver said before it had a library.
-	s.EqualError(err, `voices: "Rachel" is not one of this customer's voices`)
+	s.EqualError(err, `the voice "Rachel" does not exist`)
 	s.Equal(0, s.library.lookups)
 }
 

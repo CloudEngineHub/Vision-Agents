@@ -18,17 +18,22 @@ T = TypeVar("T", bound="ClassifyQuestion")
 
 @_attrs_define
 class ClassifyQuestion:
-    """
+    """A question about state, with its type and the criteria of its answers.
+
     Attributes:
-        instructions (str):  Example: Is the customer asking for a refund?.
-        type_ (ClassifyQuestionType): noul is yes or no, answered as the probability of yes. choice picks one of named
-            options. score places the state along ordered levels.
-        levels (list[str] | Unset): A score's levels, in order, each describing a concrete situation.
-        no (str | Unset): What no means for a noul, where the instructions do not say it.
-        options (ClassifyQuestionOptions | Unset): A choice's options, each with a description of what it covers or an
-            empty string where the name says it. Include one for "none of these" whenever the options may not cover an
-            input.
-        yes (str | Unset): What yes means for a noul, where the instructions do not say it.
+        instructions (str): The question that the model gets. Example: Is the customer asking for a refund?.
+        type_ (ClassifyQuestionType): The type of a question. With noul, the question is a yes or no question, and the
+            answer is the probability of yes. With choice, the answer is one of the options. With score, the answer is a
+            position on the levels. The position can be between two levels.
+        levels (list[str] | Unset): The levels of a score question, in order. Describe a concrete situation in each
+            level. A score question must have 2 or more levels.
+        no (str | Unset): The meaning of no, for a question of type noul. Set it if the instructions do not state the
+            meaning.
+        options (ClassifyQuestionOptions | Unset): The options of a choice question, keyed by name. Each value is a
+            description of the option, or an empty string if the name is clear. A choice question must have 2 or more
+            options. If the options do not cover all inputs, add an option for "none of these".
+        yes (str | Unset): The meaning of yes, for a question of type noul. Set it if the instructions do not state the
+            meaning.
     """
 
     instructions: str

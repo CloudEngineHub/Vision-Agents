@@ -95,9 +95,8 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a 10DLC use case
 
-     Refused once the vendor holds it.
-
-    Server-side only.
+     Deletes a use case. If the status is vendor_pending or approved, the response is a 409. A client
+    device cannot call it.
 
     Args:
         id (str):
@@ -128,9 +127,8 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a 10DLC use case
 
-     Refused once the vendor holds it.
-
-    Server-side only.
+     Deletes a use case. If the status is vendor_pending or approved, the response is a 409. A client
+    device cannot call it.
 
     Args:
         id (str):
@@ -156,9 +154,8 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a 10DLC use case
 
-     Refused once the vendor holds it.
-
-    Server-side only.
+     Deletes a use case. If the status is vendor_pending or approved, the response is a 409. A client
+    device cannot call it.
 
     Args:
         id (str):
@@ -187,9 +184,8 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a 10DLC use case
 
-     Refused once the vendor holds it.
-
-    Server-side only.
+     Deletes a use case. If the status is vendor_pending or approved, the response is a 409. A client
+    device cannot call it.
 
     Args:
         id (str):

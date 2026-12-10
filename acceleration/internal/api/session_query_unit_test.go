@@ -115,52 +115,52 @@ func TestAFilterIsRefusedForWhatItMayNotHold(t *testing.T) {
 		filter string
 		says   string
 	}{
-		{`{"agent_id": "a"}`, `"agent_id" cannot be filtered on`},
-		{`{"modality": "text"}`, `"modality" cannot be filtered on`},
-		{`{"team": "finance"}`, `"team" cannot be filtered on`},
-		{`{"call_id": "abc"}`, `"call_id" cannot be filtered on`},
-		{`{"$nor": [{"project_id": "a"}]}`, `"$nor" cannot be filtered on`},
-		{`{"$or": [{"project_id": "a"}, {"$not": {"agent": "b"}}]}`, `"$not" cannot be filtered on`},
-		{`{"project_id": {"$gt": "a"}}`, `project_id does not take "$gt": its operators are $eq, $in`},
-		{`{"project_id": {"$eq": "a", "$in": ["b"]}}`, `project_id takes one of $eq or $in, not both`},
-		{`{"project_id": {"$in": []}}`, `project_id $in takes a list of 1 to 50 strings`},
-		{`{"project_id": {"$in": ` + many(51, `"p"`) + `}}`, `project_id $in takes a list of 1 to 50 strings`},
-		{`{"project_id": {"$in": "a"}}`, `project_id $in takes a list of 1 to 50 strings`},
-		{`{"project_id": 7}`, `project_id takes a value or an object of $eq, $in`},
-		{`{"project_id": ""}`, `project_id cannot be empty`},
-		{`{"agent": {"$in": ["a"]}}`, `agent does not take "$in": its operators are $eq`},
-		{`{"user_id": {"$in": ["a"]}}`, `user_id does not take "$in"`},
-		{`{"review_score": {"$ne": 3}}`, `review_score does not take "$ne"`},
-		{`{"review_score": {"$in": [1, 2]}}`, `review_score does not take "$in"`},
-		{`{"review_score": 0}`, `review_score is a whole number from 1 to 5`},
-		{`{"review_score": 6}`, `review_score is a whole number from 1 to 5`},
-		{`{"review_score": 2.5}`, `review_score is a whole number from 1 to 5`},
-		{`{"review_score": "3"}`, `review_score is a whole number from 1 to 5`},
-		{`{"review_score": {"$gte": 9}}`, `review_score $gte takes a whole number from 1 to 5`},
-		{`{"review_score": {}}`, `review_score takes a value or an object of`},
-		{`{"text": "refund"}`, `text takes {"$q": "words"}`},
-		{`{"text": {"$q": ""}}`, `text takes {"$q": "words"}`},
-		{`{"text": {"$eq": "refund"}}`, `text does not take "$eq"`},
-		{`{"$or": [{"text": {"$q": "refund"}}, {"project_id": "a"}]}`, `text cannot be used inside $or`},
-		{`{"$and": [{"$or": [{"$and": [{"text": {"$q": "refund"}}]}]}]}`, `text cannot be used inside $or`},
-		{`{"$and": [{"$and": [{"text": {"$q": "refund"}}]}]}`, `text may only be at the top level of the filter or in a top-level $and`},
-		{`{"text": {"$q": "a"}, "$and": [{"text": {"$q": "b"}}]}`, `text may appear only once`},
-		{`{"$or": [{"user_id": "a"}, {"user_id": "b"}]}`, `user_id may only be at the top level`},
-		{`{"$and": [{"$and": [{"user_id": "a"}]}]}`, `user_id may only be at the top level`},
-		{nested(4), `$and and $or nest at most 3 deep`},
-		{`{"$or": []}`, `$or takes a list of 1 to 10 filters`},
-		{`{"$and": {"project_id": "a"}}`, `$and takes a list of 1 to 10 filters`},
-		{`{"$or": ` + many(11, `{"project_id": "a"}`) + `}`, `$or takes at most 10 filters, and was sent 11`},
-		{`{"$or": ["a"]}`, `a filter is an object`},
-		{conditions(30), `a filter holds at most 30 field conditions`},
-		{`"project_id"`, `a filter is an object`},
-		{`[]`, `a filter is an object`},
+		{`{"agent_id": "a"}`, `the field "agent_id" is not a filter field`},
+		{`{"modality": "text"}`, `the field "modality" is not a filter field`},
+		{`{"team": "finance"}`, `the field "team" is not a filter field`},
+		{`{"call_id": "abc"}`, `the field "call_id" is not a filter field`},
+		{`{"$nor": [{"project_id": "a"}]}`, `the field "$nor" is not a filter field`},
+		{`{"$or": [{"project_id": "a"}, {"$not": {"agent": "b"}}]}`, `the field "$not" is not a filter field`},
+		{`{"project_id": {"$gt": "a"}}`, `project_id must not have the operator "$gt": use $eq, $in`},
+		{`{"project_id": {"$eq": "a", "$in": ["b"]}}`, `project_id must not have both $eq and $in`},
+		{`{"project_id": {"$in": []}}`, `project_id $in must be a list of 1 to 50 strings`},
+		{`{"project_id": {"$in": ` + many(51, `"p"`) + `}}`, `project_id $in must be a list of 1 to 50 strings`},
+		{`{"project_id": {"$in": "a"}}`, `project_id $in must be a list of 1 to 50 strings`},
+		{`{"project_id": 7}`, `project_id must be a value or an object of $eq, $in`},
+		{`{"project_id": ""}`, `project_id must not be empty`},
+		{`{"agent": {"$in": ["a"]}}`, `agent must not have the operator "$in": use $eq`},
+		{`{"user_id": {"$in": ["a"]}}`, `user_id must not have the operator "$in"`},
+		{`{"review_score": {"$ne": 3}}`, `review_score must not have the operator "$ne"`},
+		{`{"review_score": {"$in": [1, 2]}}`, `review_score must not have the operator "$in"`},
+		{`{"review_score": 0}`, `review_score must be a whole number from 1 to 5`},
+		{`{"review_score": 6}`, `review_score must be a whole number from 1 to 5`},
+		{`{"review_score": 2.5}`, `review_score must be a whole number from 1 to 5`},
+		{`{"review_score": "3"}`, `review_score must be a whole number from 1 to 5`},
+		{`{"review_score": {"$gte": 9}}`, `review_score $gte must be a whole number from 1 to 5`},
+		{`{"review_score": {}}`, `review_score must be a value or an object of`},
+		{`{"text": "refund"}`, `text must be {"$q": "words"}`},
+		{`{"text": {"$q": ""}}`, `text must be {"$q": "words"}`},
+		{`{"text": {"$eq": "refund"}}`, `text must not have the operator "$eq"`},
+		{`{"$or": [{"text": {"$q": "refund"}}, {"project_id": "a"}]}`, `text must not be in $or`},
+		{`{"$and": [{"$or": [{"$and": [{"text": {"$q": "refund"}}]}]}]}`, `text must not be in $or`},
+		{`{"$and": [{"$and": [{"text": {"$q": "refund"}}]}]}`, `text must be at the top level of the filter or in a top-level $and`},
+		{`{"text": {"$q": "a"}, "$and": [{"text": {"$q": "b"}}]}`, `text must be in the filter only one time`},
+		{`{"$or": [{"user_id": "a"}, {"user_id": "b"}]}`, `user_id must be at the top level`},
+		{`{"$and": [{"$and": [{"user_id": "a"}]}]}`, `user_id must be at the top level`},
+		{nested(4), `$and and $or must nest 3 levels or fewer`},
+		{`{"$or": []}`, `$or must be a list of 1 to 10 filters`},
+		{`{"$and": {"project_id": "a"}}`, `$and must be a list of 1 to 10 filters`},
+		{`{"$or": ` + many(11, `{"project_id": "a"}`) + `}`, `$or must have 10 filters or fewer`},
+		{`{"$or": ["a"]}`, `a filter must be an object`},
+		{conditions(30), `a filter must have 30 field conditions or fewer`},
+		{`"project_id"`, `a filter must be an object`},
+		{`[]`, `a filter must be an object`},
 	}
 	for _, refusal := range refusals {
 		_, err := buildSessionQuery(aBackend(), queryAsking(t, `{"filter": `+refusal.filter+`}`))
 		require.ErrorContains(t, err, refusal.says, refusal.filter)
-		if strings.Contains(refusal.says, "cannot be filtered on") {
-			require.ErrorContains(t, err, "the fields that can be filtered are project_id, review_score, text, agent, "+
+		if strings.Contains(refusal.says, "is not a filter field") {
+			require.ErrorContains(t, err, "use project_id, review_score, text, agent, "+
 				"user_id, config_id, state, created_at and custom")
 		}
 	}
@@ -220,23 +220,23 @@ func TestAConfigStateStartOrLabelInAShapeItDoesNotTakeIsRefused(t *testing.T) {
 		return err
 	}
 
-	require.ErrorContains(t, refused(`{"config_id": {"$in": ["a", "b"]}}`), `config_id does not take "$in"`)
-	require.ErrorContains(t, refused(`{"config_id": ""}`), `config_id cannot be empty`)
+	require.ErrorContains(t, refused(`{"config_id": {"$in": ["a", "b"]}}`), `config_id must not have the operator "$in"`)
+	require.ErrorContains(t, refused(`{"config_id": ""}`), `config_id must not be empty`)
 
-	require.ErrorContains(t, refused(`{"state": "running"}`), `state is live or ended`)
-	require.ErrorContains(t, refused(`{"state": {"$eq": "closed"}}`), `state is live or ended`)
-	require.ErrorContains(t, refused(`{"state": {"$in": ["live"]}}`), `state does not take "$in"`)
+	require.ErrorContains(t, refused(`{"state": "running"}`), `state must be "live" or "ended"`)
+	require.ErrorContains(t, refused(`{"state": {"$eq": "closed"}}`), `state must be "live" or "ended"`)
+	require.ErrorContains(t, refused(`{"state": {"$in": ["live"]}}`), `state must not have the operator "$in"`)
 
-	require.ErrorContains(t, refused(`{"created_at": "2026-10-05T00:00:00Z"}`), `created_at takes an object of $gte, $lt`)
-	require.ErrorContains(t, refused(`{"created_at": {}}`), `created_at takes an object of $gte, $lt`)
-	require.ErrorContains(t, refused(`{"created_at": {"$gt": "2026-10-05T00:00:00Z"}}`), `created_at does not take "$gt"`)
-	require.ErrorContains(t, refused(`{"created_at": {"$gte": "yesterday"}}`), `created_at $gte takes an RFC 3339 time`)
+	require.ErrorContains(t, refused(`{"created_at": "2026-10-05T00:00:00Z"}`), `created_at must be an object of $gte, $lt`)
+	require.ErrorContains(t, refused(`{"created_at": {}}`), `created_at must be an object of $gte, $lt`)
+	require.ErrorContains(t, refused(`{"created_at": {"$gt": "2026-10-05T00:00:00Z"}}`), `created_at must not have the operator "$gt"`)
+	require.ErrorContains(t, refused(`{"created_at": {"$gte": "yesterday"}}`), `created_at $gte must be an RFC 3339 time`)
 	require.ErrorContains(t, refused(`{"created_at": {"$gte": "2026-10-05T00:00:00Z", "$lt": "2026-10-05T00:00:00Z"}}`),
 		`created_at $gte must be before $lt`)
 
-	require.ErrorContains(t, refused(`{"custom": {}}`), `custom takes an object of at least one label, each a string`)
-	require.ErrorContains(t, refused(`{"custom": "test"}`), `custom takes an object of at least one label, each a string`)
-	require.ErrorContains(t, refused(`{"custom": {"attempt": 2}}`), `custom takes an object of at least one label, each a string`)
+	require.ErrorContains(t, refused(`{"custom": {}}`), `custom must be an object of one or more string labels`)
+	require.ErrorContains(t, refused(`{"custom": "test"}`), `custom must be an object of one or more string labels`)
+	require.ErrorContains(t, refused(`{"custom": {"attempt": 2}}`), `custom must be an object of one or more string labels`)
 }
 
 func TestOnlyABackendFiltersOrSortsOnWhatOnlyABackendReads(t *testing.T) {
@@ -246,7 +246,7 @@ func TestOnlyABackendFiltersOrSortsOnWhatOnlyABackendReads(t *testing.T) {
 		`{"filter": {"$or": [{"project_id": "a"}, {"review_score": 5}]}}`,
 	} {
 		_, err := buildSessionQuery(aDevice(), queryAsking(t, body))
-		require.ErrorContains(t, err, "only a server-side caller may filter on review_score", body)
+		require.ErrorContains(t, err, "only a server-side caller can filter on review_score", body)
 		_, err = buildSessionQuery(aBackend(), queryAsking(t, body))
 		require.NoError(t, err, body)
 	}
@@ -256,7 +256,7 @@ func TestOnlyABackendFiltersOrSortsOnWhatOnlyABackendReads(t *testing.T) {
 		`{"filter": {"$and": [{"user_id": "randy"}, {"project_id": "a"}]}}`,
 	} {
 		_, err := buildSessionQuery(aDevice(), queryAsking(t, body))
-		require.ErrorContains(t, err, "only a server-side caller may list another user's sessions", body)
+		require.ErrorContains(t, err, "only a server-side caller can filter on user_id", body)
 		_, err = buildSessionQuery(aBackend(), queryAsking(t, body))
 		require.NoError(t, err, body)
 	}
@@ -265,7 +265,7 @@ func TestOnlyABackendFiltersOrSortsOnWhatOnlyABackendReads(t *testing.T) {
 	require.Error(t, err)
 
 	_, err = buildSessionQuery(aDevice(), queryAsking(t, `{"sort": [{"field": "review_score"}]}`))
-	require.ErrorContains(t, err, "only a server-side caller may sort by review_score")
+	require.ErrorContains(t, err, "only a server-side caller can sort by review_score")
 }
 
 func TestASortIsOneOfTheOrdersTheListPagesIn(t *testing.T) {
@@ -296,32 +296,36 @@ func TestASortIsOneOfTheOrdersTheListPagesIn(t *testing.T) {
 		require.Equal(t, one.want, query.filter.Order, one.body)
 	}
 
+	// A text search sorts only by relevance, so its refusal does not list the other sorts.
+	searchSort := `a text search must sort by relevance, descending: remove sort or use [{"field":"relevance"}]`
 	refusals := []struct {
 		body string
 		says string
 	}{
-		{`{"sort": [{"field": "updated_at"}]}`, "updated_at is no longer a sort field"},
-		{`{"sort": [{"field": "updated_at", "direction": 1}]}`, "updated_at is no longer a sort field"},
-		{`{"sort": [{"field": "created_at"}]}`, `"created_at" is not a field sessions sort on`},
-		{`{"sort": [{"field": "relevance"}]}`, "only a text search is sorted by relevance"},
-		{`{"sort": [{"field": "pinned", "direction": 1}]}`, "pinned only sorts descending"},
-		{`{"sort": [{"field": "pinned", "direction": 1}, {"field": "last_message_at"}]}`, "pinned only sorts descending"},
-		{`{"sort": [{"field": "last_message_at"}, {"field": "pinned"}]}`, "that combination of sort fields is not offered"},
-		{`{"sort": [{"field": "pinned"}, {"field": "review_score"}]}`, "that combination of sort fields is not offered"},
-		{`{"sort": [{"field": "pinned"}, {"field": "pinned"}]}`, "that combination of sort fields is not offered"},
-		{`{"sort": [{"field": "review_score"}, {"field": "last_message_at"}]}`, "that combination of sort fields is not offered"},
+		{`{"sort": [{"field": "updated_at"}]}`, "updated_at is not a sort field"},
+		{`{"sort": [{"field": "updated_at", "direction": 1}]}`, "updated_at is not a sort field"},
+		{`{"sort": [{"field": "created_at"}]}`, `"created_at" is not a sort field`},
+		{`{"sort": [{"field": "relevance"}]}`, "only a text search can sort by relevance"},
+		{`{"sort": [{"field": "pinned", "direction": 1}]}`, "pinned must sort descending"},
+		{`{"sort": [{"field": "pinned", "direction": 1}, {"field": "last_message_at"}]}`, "pinned must sort descending"},
+		{`{"sort": [{"field": "last_message_at"}, {"field": "pinned"}]}`, "this combination of sort fields is not available"},
+		{`{"sort": [{"field": "pinned"}, {"field": "review_score"}]}`, "this combination of sort fields is not available"},
+		{`{"sort": [{"field": "pinned"}, {"field": "pinned"}]}`, "this combination of sort fields is not available"},
+		{`{"sort": [{"field": "review_score"}, {"field": "last_message_at"}]}`, "this combination of sort fields is not available"},
 		{`{"sort": [{"field": "pinned"}, {"field": "last_message_at"}, {"field": "review_score"}]}`,
-			"that combination of sort fields is not offered"},
-		{`{"sort": [{"field": "last_message_at", "direction": 2}]}`, "a sort direction is 1 or -1, not 2"},
-		{`{"filter": {"text": {"$q": "refund"}}, "sort": [{"field": "last_message_at"}]}`, "a text search is sorted by relevance"},
-		{`{"filter": {"text": {"$q": "refund"}}, "sort": [{"field": "pinned"}]}`, "a text search is sorted by relevance"},
-		{`{"filter": {"text": {"$q": "refund"}}, "sort": [{"field": "relevance", "direction": 1}]}`,
-			"a text search is sorted by relevance"},
+			"this combination of sort fields is not available"},
+		{`{"sort": [{"field": "last_message_at", "direction": 2}]}`, "the sort direction must be 1 or -1"},
+		{`{"filter": {"text": {"$q": "refund"}}, "sort": [{"field": "last_message_at"}]}`, searchSort},
+		{`{"filter": {"text": {"$q": "refund"}}, "sort": [{"field": "pinned"}]}`, searchSort},
+		{`{"filter": {"text": {"$q": "refund"}}, "sort": [{"field": "relevance", "direction": 1}]}`, searchSort},
 	}
 	for _, refusal := range refusals {
 		_, err := buildSessionQuery(aBackend(), queryAsking(t, refusal.body))
 		require.ErrorContains(t, err, refusal.says, refusal.body)
-		require.ErrorContains(t, err, `sort is one of [{"field":"last_message_at"}]`, "a refusal says what is allowed")
+		if refusal.says != searchSort {
+			require.ErrorContains(t, err, `use [{"field":"last_message_at"}]`, "a refusal says what is allowed")
+			require.ErrorContains(t, err, "with direction 1 only on last_message_at or review_score", refusal.body)
+		}
 	}
 }
 

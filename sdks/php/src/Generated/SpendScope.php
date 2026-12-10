@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whose spend is counted, or whose usage events are listed: the calling app's, or every app's
- * of its organization. organization is server-side only.
+ * The apps that the result covers. With app, the result covers only the calling app. With
+ * organization, it covers all apps of the organization of the calling app.
  */
 enum SpendScope: string
 {

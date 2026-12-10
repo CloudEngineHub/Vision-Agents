@@ -52,7 +52,7 @@ func (s *OAuth2CodeSuite) TestAnImportNamingAnEndpointIsRefusedWithoutQuotingIt(
 		"token_endpoint":               "https://attacker.example/token",
 	}})
 
-	s.ErrorContains(err, `"token_endpoint" is not a value an imported grant takes`)
+	s.EqualError(err, `values must not contain the key "token_endpoint": use "access_token", "refresh_token", "expires_at" and "scope"`)
 	s.NotContains(err.Error(), "attacker.example")
 	s.NotContains(err.Error(), "imported-access")
 }
@@ -68,7 +68,7 @@ func (s *OAuth2CodeSuite) TestAnImportedScopeTheConnectorNeverAsksForIsRefused()
 		oauth2code.SuppliedScope:       "admin",
 	}})
 
-	s.ErrorContains(err, `scope "admin" is not one this connector asks for`)
+	s.EqualError(err, `the scope "admin" is not a scope of the connector`)
 }
 
 // TestAnImportWithNoPreregisteredClientIsRefused: the manifest would let a consent register a

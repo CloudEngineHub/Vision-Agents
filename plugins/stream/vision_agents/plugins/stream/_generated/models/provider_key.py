@@ -14,12 +14,12 @@ T = TypeVar("T", bound="ProviderKey")
 class ProviderKey:
     """
     Attributes:
-        created_at (datetime.datetime): When a key for the provider in the region was first put.
-        key_hint (str): The key's last four characters, so one key can be told from another; empty for a key under 16
-            characters. The key itself is never returned. Example: x9Qa.
+        created_at (datetime.datetime): The time when the customer first stored a key for the provider in the region.
+        key_hint (str): The last four characters of the key, to tell keys apart. It is empty for a key with fewer than
+            16 characters. Example: x9Qa.
         provider (str):  Example: anthropic.
         region (str):  Example: us.
-        updated_at (datetime.datetime): When the key now kept was put.
+        updated_at (datetime.datetime): The time when the customer stored the current key.
     """
 
     created_at: datetime.datetime

@@ -23,21 +23,24 @@ class SimulationCase:
     """
     Attributes:
         id (str):
-        scenario (str): The wording this conversation used.
+        scenario (str): The wording of the scenario in this conversation.
         started_at (datetime.datetime):
         state (SimulationCaseState):
-        turns (int): How many times the caller spoke.
-        variation (int): Which way of asking this was, and the order they are listed in.
-        call_id (str | Unset): The session that held it, which is what the call and transcript paths take. It is written
-            as soon as it exists, so a conversation still going can be watched.
-        ended (SimulationCaseEnded | Unset): Why the conversation stopped.
-        error (str | Unset):
+        turns (int): The number of times that the simulated caller spoke.
+        variation (int): The index of the wording of the scenario. The first index is 0. The conversations of a run are
+            sorted by this index.
+        call_id (str | Unset): The ID of the session of the conversation. The router sets it when the session starts, so
+            you can watch a conversation in progress.
+        ended (SimulationCaseEnded | Unset): Why the conversation stopped. With complete, the simulated caller asked all
+            that it had to ask. With turns, the caller used all its turns. With timeout, the time of the conversation or of
+            the run ended, or the run was cancelled. With failed, an error stopped the conversation: the agent did not
+            answer, or the simulated caller failed.
+        error (str | Unset): The error that stopped the conversation or the ruling.
         finished_at (datetime.datetime | Unset):
-        passed (bool | Unset): The judge's ruling. Absent when it never got as far as ruling, which is not the same as
-            having ruled against.
-        score (int | Unset): How sure the judge was, from 1 to 5.
+        passed (bool | Unset): The ruling of the judge. It is absent if the judge gave no ruling.
+        score (int | Unset): The confidence of the judge in the ruling, from 1 to 5.
         transcript (list[SimulationLine] | Unset):
-        verdict (str | Unset): What in the conversation decided it.
+        verdict (str | Unset): The reason of the judge for the ruling.
         error_code (str | Unset): The code of the error. A caller can use it to select an action. It is a code of the
             error envelope, for example model_failed, not_configured or insufficient_credits. The field is absent when error
             is absent. An older conversation can have error and no error_code.

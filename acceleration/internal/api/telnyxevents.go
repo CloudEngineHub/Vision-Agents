@@ -51,25 +51,25 @@ func (e telnyxEvent) fields() telnyxEventFields {
 func (s *Server) receiveTelnyxEvent(w http.ResponseWriter, r *http.Request) {
 	if s.telnyxPublicKey == nil {
 		// Without the key anyone could raise the counter a monitor pages on.
-		writeError(w, notConfigured("telnyx", "telnyx events are not configured"))
+		writeError(w, notConfigured("telnyx", "this deployment cannot receive Telnyx events"))
 		return
 	}
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, telnyxCallLimit))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeError(w, payloadTooLarge("that event is too large"))
+		writeError(w, payloadTooLarge("the event is too large"))
 		return
 	}
 	if err != nil {
-		writeError(w, invalidRequest("could not read that event"))
+		writeError(w, invalidRequest("the router cannot read the event"))
 		return
 	}
 	err = telnyxsig.Verify(s.telnyxPublicKey,
 		r.Header.Get(telnyxsig.TimestampHeader), r.Header.Get(telnyxsig.SignatureHeader), body, time.Now())
 	if err != nil {
 		s.logger.Warn("refused a telnyx account event", "reason", err.Error())
-		writeError(w, unauthenticated("that is not an event from Telnyx"))
+		writeError(w, unauthenticated("the event has no valid Telnyx signature"))
 		return
 	}
 
@@ -79,7 +79,7 @@ func (s *Server) receiveTelnyxEvent(w http.ResponseWriter, r *http.Request) {
 	if err != nil || fields.EventType == "" {
 		// The body is not logged: it may hold numbers.
 		s.logger.Warn("refused a signed telnyx account event that is no event")
-		writeError(w, invalidRequest("that is not a Telnyx event"))
+		writeError(w, invalidRequest("the body is not a Telnyx event"))
 		return
 	}
 	status, _ := fields.Payload.Status.(string)

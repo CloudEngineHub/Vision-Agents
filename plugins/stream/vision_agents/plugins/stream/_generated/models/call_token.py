@@ -14,8 +14,8 @@ T = TypeVar("T", bound="CallToken")
 class CallToken:
     """
     Attributes:
-        api_key (str): The Stream app the call is in, which the browser SDK joins against.
-        call_id (str): The Stream call to join, which is not the id this call is held by here.
+        api_key (str): The API key of the Stream app that has the call. The browser SDK uses it to join the call.
+        call_id (str): The ID of the Stream call to join. It is different from the id of the call record.
         call_type (str):
         expires_at (datetime.datetime):
         token (str):

@@ -241,7 +241,7 @@ func (s *GateSuite) TestAVendorWithNoRoutedModelIsNamedInTheRefusal() {
 	s.Require().NoError(s.prepare("fish"), "with no policy it clones")
 	s.save(store.PolicyDocument{AllowedModels: &[]string{"elevenlabs/eleven_v4"}})
 
-	s.ErrorContains(s.prepare("fish"), "it allows none of fish/voice_clone")
+	s.ErrorContains(s.prepare("fish"), `the policies of the organization or the app do not allow the model "fish/voice_clone"`)
 }
 
 func (s *GateSuite) TestACloneThatCostsMoneyNeedsCredit() {

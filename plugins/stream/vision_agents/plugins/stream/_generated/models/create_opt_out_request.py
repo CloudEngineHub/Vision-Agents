@@ -17,9 +17,10 @@ T = TypeVar("T", bound="CreateOptOutRequest")
 class CreateOptOutRequest:
     """
     Attributes:
-        channel (OptOutChannel): The channel a recipient opted out of, or all of them.
-        recipient (str): The number in E.164, or an iMessage handle's email address, for channel imessage or all.
-        source (CreateOptOutRequestSource | Unset): Omitted is api.
+        channel (OptOutChannel): The channel of an opt-out. With all, the opt-out applies to all channels.
+        recipient (str): The phone number in E.164 format. If channel is "imessage" or "all", it can also be the email
+            address of an iMessage handle.
+        source (CreateOptOutRequestSource | Unset): The source of the opt-out. Defaults to api.
     """
 
     channel: OptOutChannel

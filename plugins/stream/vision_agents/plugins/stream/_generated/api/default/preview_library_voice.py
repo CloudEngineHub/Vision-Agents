@@ -93,14 +93,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | VoicePreview]:
-    """Hear a voice from a provider's library
+    """Preview a library voice
 
-     The sample the vendor already published, fetched through the router because two of them want the
-    deployment's key to hand it over. Nothing is synthesised, so browsing a library spends no credits.
+     Returns a short sample of the voice from the provider. It uses no credits. A client device cannot
+    call it.
 
     Args:
-        provider (str):
-        voice (str): The voice id, as the provider names it.
+        provider (str): The provider of the voice.
+        voice (str): The ID that the provider uses for the voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,14 +128,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | VoicePreview | None:
-    """Hear a voice from a provider's library
+    """Preview a library voice
 
-     The sample the vendor already published, fetched through the router because two of them want the
-    deployment's key to hand it over. Nothing is synthesised, so browsing a library spends no credits.
+     Returns a short sample of the voice from the provider. It uses no credits. A client device cannot
+    call it.
 
     Args:
-        provider (str):
-        voice (str): The voice id, as the provider names it.
+        provider (str): The provider of the voice.
+        voice (str): The ID that the provider uses for the voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -158,14 +158,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | VoicePreview]:
-    """Hear a voice from a provider's library
+    """Preview a library voice
 
-     The sample the vendor already published, fetched through the router because two of them want the
-    deployment's key to hand it over. Nothing is synthesised, so browsing a library spends no credits.
+     Returns a short sample of the voice from the provider. It uses no credits. A client device cannot
+    call it.
 
     Args:
-        provider (str):
-        voice (str): The voice id, as the provider names it.
+        provider (str): The provider of the voice.
+        voice (str): The ID that the provider uses for the voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -191,14 +191,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | VoicePreview | None:
-    """Hear a voice from a provider's library
+    """Preview a library voice
 
-     The sample the vendor already published, fetched through the router because two of them want the
-    deployment's key to hand it over. Nothing is synthesised, so browsing a library spends no credits.
+     Returns a short sample of the voice from the provider. It uses no credits. A client device cannot
+    call it.
 
     Args:
-        provider (str):
-        voice (str): The voice id, as the provider names it.
+        provider (str): The provider of the voice.
+        voice (str): The ID that the provider uses for the voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -18,54 +18,54 @@ T = TypeVar("T", bound="CustomConnectorRequest")
 
 @_attrs_define
 class CustomConnectorRequest:
-    """A custom MCP server or HTTP API for the app's agents to connect to. An unknown field is refused rather than ignored.
+    """A custom connector: an MCP server or an HTTP API for your agents.
 
     Attributes:
-        id (str): Starts with custom_, which no built-in does, so a custom definition never stands in for one. Creating
-            an id that exists stores the next revision, unless the newest already says the same.
+        id (str): The ID of the connector. If a connector with this ID exists, the router stores a new revision of it,
+            unless the latest revision has the same definition.
         name (str):
-        schemes (list[str] | None): How a connection may authenticate. Each must be a scheme this deployment has, except
-            oauth2_client_credentials, which a custom connector cannot use: it needs a token endpoint a custom connector
-            cannot set.
-        endpoint (str | Unset): The MCP server, over Streamable HTTP: a public https URL without userinfo, query or
-            fragment. An address on a private network, loopback or link-local is refused. Set this or http, not both.
+        schemes (list[str] | None): The auth schemes that a connection can use. Each scheme must be available on this
+            deployment. The schemes must be unique. A custom connector cannot use oauth2_client_credentials. An http custom
+            connector cannot use oauth2_code. If you set oauth2_code, client.registration must not be empty.
+        endpoint (str | Unset): The URL of the MCP server, over Streamable HTTP. It must be a public https URL with no
+            userinfo, query or fragment. You cannot set both endpoint and http.
         category (str | Unset):
-        client (ConnectorClient | Unset): How the OAuth client a connection uses is registered, and how the client
+        client (ConnectorClient | Unset): How the OAuth client of a connection is registered, and how the client
             authenticates at the token endpoint.
         description (str | Unset):
-        scopes (list[str] | None | Unset): The scopes a consent asks for, each an RFC 6749 scope token.
-        http (CustomHTTPAPI | Unset): An HTTP API a custom connector calls, and the tools it offers an agent.
-        sync_hash (str | Unset): The fingerprint of the file this definition was synced from, which the connector then
-            carries. Absent for a write that is no sync: the connector then carries none. Sending a definition the newest
-            revision already says with another hash stores no new revision and records the hash on that one.
-        check_changes (bool | Unset): Refuse the create, with unsynced_changes (409), when the newest revision of the id
-            carries no sync_hash, because no sync wrote it, and says something else than this definition: a sync would write
-            over an edit made outside it, in the dashboard, say. The same definition is not refused. Omitted, the create
-            stores the next revision, as a sync that means to write over the edit wants.
-        identity (list[str] | None | Unset): The claims of the id_token that make the account id, in order, such as sub.
-            A reconnect that signs in to another account is refused. Needs oauth2_code in schemes and openid in scopes.
-        owner_email (bool | Unset): If true, a user's first consent must sign in with the email your backend gave for
-            that user. Any other account is refused and nothing is stored. The check trusts the provider to verify emails:
-            an id_token without email_verified is accepted. Needs oauth2_code in schemes and openid in scopes.
-        rate_limit_per (ConnectorRateLimitScope | Unset): Which connections pause together after the provider answers
-            429. app is every connection of the app, tenant every connection with the same first identity claim, and user
-            every connection to the same account. Without identity, tenant and user pause only the connection that got the
-            429.
-        read_only (bool | Unset): If true, every tool of the MCP server only reads. Set it for a sensitive connector
-            whose tools never write, so an agent config can grant them. The router trusts every tool the server lists, now
-            and later, so set it only for a server you control. Only with endpoint. If you do not send it, the connector's
-            tools may write.
-        read_only_tools (list[str] | None | Unset): The tools of the MCP server that only read, by name, for a server
-            that also has tools that write. Only with endpoint, and not with read_only.
-        refresh_ttl_seconds (int | Unset): How long a refresh token lives, in seconds, counted from each time the
-            provider issues one. Needs oauth2_code in schemes. If you do not send it, a connection does not know when its
-            refresh token expires.
-        revoke_on_delete (bool | Unset): If true, deleting a connection, its user, the app's OAuth client or the
-            connector revokes the grant at the provider's revocation_endpoint (RFC 8414). Needs oauth2_code in schemes.
-        sensitive (bool | Unset): If true, the connector's tools read private data. An agent config that binds it cannot
-            also grant a tool that may send data out, unless a person approves each call of that tool. A config saved before
-            you turn it on is kept, but opens no session while it breaks this rule. If you do not send it, the connector is
-            not sensitive.
+        scopes (list[str] | None | Unset): The scopes that a consent requests.
+        http (CustomHTTPAPI | Unset): An HTTP API that a custom connector calls, and its tools for agents.
+        sync_hash (str | Unset): The fingerprint of the file that the CLI syncs the connector from. The router stores it
+            on the revision. By default, the revision has no sync hash.
+        check_changes (bool | Unset): If true, the router refuses a changed definition if the latest revision has no
+            sync_hash. A revision has no sync_hash if a write that is not a sync stored it, for example in the dashboard. By
+            default, the router stores the next revision.
+        identity (list[str] | None | Unset): The claims of the id_token that make the account ID, in order, for example
+            sub. The router refuses a reconnect that signs in to another account. It needs oauth2_code in schemes and openid
+            in scopes.
+        owner_email (bool | Unset): If true, the first consent of a user must sign in with the email that your backend
+            gave for that user. The router refuses any other account and stores nothing. The router trusts the provider to
+            verify emails, so it accepts an id_token without email_verified. It needs oauth2_code in schemes and openid in
+            scopes.
+        rate_limit_per (ConnectorRateLimitScope | Unset): The connections that pause together after the provider answers
+            429. With app, all connections of the app pause. With tenant, all connections with the same first identity claim
+            pause. With user, all connections to the same account pause. Without identity, tenant and user pause only the
+            connection that got the 429.
+        read_only (bool | Unset): If true, each tool of the MCP server only reads. Set it for a sensitive connector
+            whose tools never write, so that an agent config can grant them. The router trusts each tool that the server
+            lists, now and later. Set it only for a server that you control. You can set it only with endpoint. By default,
+            the tools of the connector can write.
+        read_only_tools (list[str] | None | Unset): The names of the tools of the MCP server that only read, for a
+            server that also has tools that write. You can set it only with endpoint, and not with read_only.
+        refresh_ttl_seconds (int | Unset): The lifetime of a refresh token, in seconds, from each time the provider
+            issues one. It needs oauth2_code in schemes. By default, a connection does not know when its refresh token
+            expires.
+        revoke_on_delete (bool | Unset): If true, the router revokes the grant at the revocation_endpoint of the
+            provider (RFC 8414) when it deletes a connection. It does the same when it deletes the user of the connection,
+            the OAuth client of the app or the connector. It needs oauth2_code in schemes.
+        sensitive (bool | Unset): If true, the tools of the connector read private data. An agent config that binds the
+            connector cannot also grant a tool that can send data out, unless a person approves each call of that tool. By
+            default, the connector is not sensitive.
     """
 
     id: str

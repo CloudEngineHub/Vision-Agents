@@ -11,17 +11,20 @@ T = TypeVar("T", bound="PhoneSandbox")
 
 @_attrs_define
 class PhoneSandbox:
-    """What an app may text and call before a 10DLC use case of its is approved.
+    """The sandbox of an app: the limits on messages and calls before a 10DLC use case of the app is approved, and the
+    usage since 00:00 UTC.
 
-    Attributes:
-        audio_minutes_per_day (int):
-        audio_seconds_today (int): Seconds of outbound calls since midnight UTC.
-        enabled (bool): Whether this deployment sandboxes apps with no approved use case. Off on a self-hosted router.
-        max_recipients (int):
-        messages_per_day (int):
-        messages_today (int): Messages sent since midnight UTC.
-        recipients (list[str]): The only numbers a sandboxed app may text and call.
-        sandboxed (bool): Whether this app is held to the limits below: true until one of its use cases is approved.
+        Attributes:
+            audio_minutes_per_day (int):
+            audio_seconds_today (int): The duration of the outbound calls of the app in the sandbox since 00:00 UTC, in
+                seconds.
+            enabled (bool): If true, the sandbox limits apply to an app with no approved use case.
+            max_recipients (int):
+            messages_per_day (int):
+            messages_today (int): The number of messages that the app sent in the sandbox since 00:00 UTC.
+            recipients (list[str]): The only phone numbers that a sandboxed app can send messages to and call.
+            sandboxed (bool): If true, the sandbox limits apply to this app. They apply until a use case of the app is
+                approved.
     """
 
     audio_minutes_per_day: int

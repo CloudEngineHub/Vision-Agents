@@ -149,14 +149,17 @@ func (r *Router) Start(ctx context.Context, request Request) (*Session, error) {
 				if !routing.ReservationRefused(err) {
 					moves.Failed(ctx, selected, err)
 				}
-				failures = append(failures, fmt.Errorf("%s: %w", selected.Name(), err))
+				failures = append(failures, fmt.Errorf("for the model %q, %w", selected.Name(), err))
 				continue
 			}
 			return next, found, nil
 		}
-		// The last line is no candidate's error, so it stays out of the join that decides
+		// This error is no candidate's error, so it stays out of the join that decides
 		// whether the candidates refused the request or failed it.
-		return nil, search.Result{}, stack.Wrap(errors.Join(routing.Join(failures...), errors.New("searchrouter: no fallback provider available")))
+		if len(failures) == 0 {
+			return nil, search.Result{}, stack.Wrap(errors.New("no other model is available"))
+		}
+		return nil, search.Result{}, stack.Wrap(routing.Join(failures...))
 	}
 	return session, nil
 }

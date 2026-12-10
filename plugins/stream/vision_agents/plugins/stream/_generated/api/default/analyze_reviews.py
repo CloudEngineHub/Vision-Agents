@@ -90,11 +90,11 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AnalyzeReviewsRequest,
 ) -> Response[ErrorResponse | ReviewAnalysis]:
-    """What caused the calls the agents handled badly
+    """Analyze the calls with bad reviews
 
-     Reads the latest 100 calls in the window whose review scored them 3 or lower, and asks a model to
-    group them by cause, each with the fix to make and the calls it explains.
-    Costs one language model call, billed as any other, and keeps nothing: ask again for a fresh answer.
+     Reads the newest 100 calls in the range between from and to with a review score of 3 or lower. A
+    model groups the calls by cause and gives a fix for each cause. The analysis costs one language
+    model call. The router does not store the result. A client device cannot call it.
 
     Args:
         body (AnalyzeReviewsRequest):
@@ -123,11 +123,11 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AnalyzeReviewsRequest,
 ) -> ErrorResponse | ReviewAnalysis | None:
-    """What caused the calls the agents handled badly
+    """Analyze the calls with bad reviews
 
-     Reads the latest 100 calls in the window whose review scored them 3 or lower, and asks a model to
-    group them by cause, each with the fix to make and the calls it explains.
-    Costs one language model call, billed as any other, and keeps nothing: ask again for a fresh answer.
+     Reads the newest 100 calls in the range between from and to with a review score of 3 or lower. A
+    model groups the calls by cause and gives a fix for each cause. The analysis costs one language
+    model call. The router does not store the result. A client device cannot call it.
 
     Args:
         body (AnalyzeReviewsRequest):
@@ -151,11 +151,11 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AnalyzeReviewsRequest,
 ) -> Response[ErrorResponse | ReviewAnalysis]:
-    """What caused the calls the agents handled badly
+    """Analyze the calls with bad reviews
 
-     Reads the latest 100 calls in the window whose review scored them 3 or lower, and asks a model to
-    group them by cause, each with the fix to make and the calls it explains.
-    Costs one language model call, billed as any other, and keeps nothing: ask again for a fresh answer.
+     Reads the newest 100 calls in the range between from and to with a review score of 3 or lower. A
+    model groups the calls by cause and gives a fix for each cause. The analysis costs one language
+    model call. The router does not store the result. A client device cannot call it.
 
     Args:
         body (AnalyzeReviewsRequest):
@@ -182,11 +182,11 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AnalyzeReviewsRequest,
 ) -> ErrorResponse | ReviewAnalysis | None:
-    """What caused the calls the agents handled badly
+    """Analyze the calls with bad reviews
 
-     Reads the latest 100 calls in the window whose review scored them 3 or lower, and asks a model to
-    group them by cause, each with the fix to make and the calls it explains.
-    Costs one language model call, billed as any other, and keeps nothing: ask again for a fresh answer.
+     Reads the newest 100 calls in the range between from and to with a review score of 3 or lower. A
+    model groups the calls by cause and gives a fix for each cause. The analysis costs one language
+    model call. The router does not store the result. A client device cannot call it.
 
     Args:
         body (AnalyzeReviewsRequest):

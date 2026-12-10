@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class SetSandboxRecipientsRequest
 {
     public function __construct(
-        // Numbers in E.164, at most max_recipients of them.
+        // Phone numbers in E.164 format. If max_recipients is higher than 0, the list must have max_recipients items...
         /** @var list<string> */
         public array $recipients,
     ) {

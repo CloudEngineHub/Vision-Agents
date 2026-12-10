@@ -9,27 +9,27 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The OAuth client and provider app the router keeps for the app and one connector. It says
- * whether each secret is stored, and never carries one.
+ * The OAuth client and the provider app that the router stores for a connector of your app. It
+ * does not contain the secrets.
  */
 final readonly class StoredConnectorOAuthClient
 {
     public function __construct(
-        // Empty for a provider app without an OAuth client, such as a Linq account.
+        // The client ID at the provider. It is empty for a provider app with no OAuth client, for example a Linq acco...
         public string $clientId,
         public string $connectorId,
         public \DateTimeImmutable $createdAt,
-        // A client secret is stored, sealed. False for a public client.
+        // If true, the router stores a client secret for the client.
         public bool $hasClientSecret,
-        // A signing secret for the provider app's events is stored, sealed.
+        // If true, the router stores a signing secret for the events of the provider app.
         public bool $hasSigningSecret,
-        // customer: the app's own, put through PUT /v1/agents/connectors/{id}/oauth-client. managed: the one the rout...
+        // The source of the client. With customer, you set it with PUT /v1/agents/connectors/{id}/oauth-client. With...
         public ConnectorClientRegistrationMethod|string $registration,
-        // When the client, its secrets or its method last changed.
+        // When the client was last set.
         public \DateTimeImmutable $updatedAt,
-        // Absent when the record leaves it to the connector.
+        // The auth method of the client. It is absent if the record has no auth method. Then the client uses the clie...
         public ConnectorOAuthClientAuthMethod|string|null $authMethod = null,
-        // The provider's id for the app the client belongs to. Absent when there is none.
+        // The ID of the app at the provider.
         public ?string $providerAppId = null,
     ) {
     }

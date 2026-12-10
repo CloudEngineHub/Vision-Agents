@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class CampaignDialDay
 {
     public function __construct(
-        // Calls a person picked up and spoke on.
+        // The number of calls that a person answered and spoke in.
         public int $answered,
-        // YYYY-MM-DD, in UTC.
+        // The day, in UTC, in the format YYYY-MM-DD.
         public string $date,
-        // Calls placed, answering machines included.
+        // The number of placed calls, including calls that an answering machine took.
         public int $dials,
-        // Calls an answering machine took.
+        // The number of calls that an answering machine took.
         public int $voicemail,
     ) {
     }

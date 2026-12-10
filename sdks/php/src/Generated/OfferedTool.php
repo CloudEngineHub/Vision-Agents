@@ -9,23 +9,23 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One tool as the model sees it.
+ * A tool that the model gets.
  */
 final readonly class OfferedTool
 {
     public function __construct(
-        // What the model is told the tool does.
+        // The description of the tool for the model.
         public string $description,
-        // How the model asks for it.
+        // The name that the model uses to call the tool.
         public string $name,
-        // Roughly what offering it costs on every request, in tokens: its name, description and schema at four charac...
+        // The approximate number of tokens that the tool adds to each request.
         public int $tokens,
-        // The JSON Schema of its arguments.
+        // The JSON Schema of the arguments.
         /** @var array<string, mixed>|null */
         public ?array $parameters = null,
-        // Where the tool came from: session, declared by whoever opened the session; worker, hosted by a worker conne...
+        // The source of the tool. With session, the caller that opened the session declared it. With worker, a worker...
         public ?string $source = null,
-        // How the tool is offered, as its tool group or connector binding says: full for the router's own. A deferred...
+        // How the model gets the tool. The tool group or the connector binding sets it. A built-in tool has the value...
         public ToolLoading|string|null $loading = null,
     ) {
     }

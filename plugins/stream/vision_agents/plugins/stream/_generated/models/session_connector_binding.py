@@ -10,12 +10,12 @@ T = TypeVar("T", bound="SessionConnectorBinding")
 
 @_attrs_define
 class SessionConnectorBinding:
-    """The connection a session uses for one of its agent config's connector bindings chosen per session. Only a reference:
-    the credential stays sealed on the connection.
+    """The connection that a session uses for a session connector binding of its agent config.
 
-        Attributes:
-            connection_id (str): The caller's own connection to the binding's connector.
-            name (str): The binding's alias in the agent config.
+    Attributes:
+        connection_id (str): The ID of a connection of the caller to the connector of the binding.
+        name (str): The alias of the binding in the agent config. It must be the alias of a session binding of the
+            config.
     """
 
     connection_id: str

@@ -507,7 +507,7 @@ func TestAnErrorFrameForATurnTheScreenRefusedNamesTheRefusal(t *testing.T) {
 		require.JSONEq(t, `"prompt_injection"`, string(mustField(t, raw, "code")), name)
 		require.JSONEq(t, `"invalid_request"`, string(mustField(t, raw, "error_type")), name)
 		require.JSONEq(t, `"llm"`, string(mustField(t, raw, "context")), name)
-		require.JSONEq(t, `"policy: the input reads as a prompt injection"`, string(mustField(t, raw, "error")), name)
+		require.JSONEq(t, `"the prompt_injection screen found a prompt injection in the input"`, string(mustField(t, raw, "error")), name)
 	}
 }
 
@@ -521,8 +521,8 @@ func TestAnErrorFrameForAnImageTheScreenCannotReadSaysSo(t *testing.T) {
 		raw := marshalled(t, sent, ok)
 		require.JSONEq(t, `"prompt_injection"`, string(mustField(t, raw, "code")), name)
 		require.JSONEq(t, `"invalid_request"`, string(mustField(t, raw, "error_type")), name)
-		require.JSONEq(t, `"policy: the prompt injection screen can't read images, so input with an image is refused. `+
-			`Send the input without images, or turn off prompt_injection in your policy"`, string(mustField(t, raw, "error")), name)
+		require.JSONEq(t, `"the prompt_injection screen cannot check images: `+
+			`remove the images from the input or turn off prompt_injection in your policy"`, string(mustField(t, raw, "error")), name)
 	}
 }
 
@@ -545,7 +545,7 @@ func TestAnErrorFrameForATurnTheScreenCouldNotCheckNamesNoInjection(t *testing.T
 }
 
 func TestAnErrorFrameForAFailureTheCallerCannotCorrectSaysOnlySomethingWentWrong(t *testing.T) {
-	const internal = `{"code":"internal_error","context":"llm","doc_url":"https://getstream.io/agents/docs/api/errors/#internal_error",` +
+	const internal = `{"code":"internal_error","context":"llm","doc_url":"",` +
 		`"error":"something went wrong","error_type":"internal","type":"error"}`
 	for _, err := range []error{
 		errors.New(`gemini: http 503: {"error":"backend unavailable"}`),
@@ -560,7 +560,7 @@ func TestAnErrorFrameForAFailureTheCallerCannotCorrectSaysOnlySomethingWentWrong
 func TestAnErrorFrameForARefusalTheCallerCanCorrectSaysIt(t *testing.T) {
 	sent, ok := toSessionFrame(agent.Error{Err: routing.Refused(errors.New("routing: down/news does not take category")), Context: "llm"})
 
-	require.Equal(t, `{"code":"invalid_request","context":"llm","doc_url":"https://getstream.io/agents/docs/api/errors/#invalid_request",`+
+	require.Equal(t, `{"code":"invalid_request","context":"llm","doc_url":"",`+
 		`"error":"routing: down/news does not take category","error_type":"invalid_request","type":"error"}`, string(marshalled(t, sent, ok)))
 }
 
@@ -568,7 +568,7 @@ func TestAnErrorFrameForAModelThatFailedIsModelFailed(t *testing.T) {
 	failed := &llm.ProviderFailure{Err: errors.New(`gemini: http 503: {"error":"backend unavailable"}`), Transient: true}
 	sent, ok := toSessionFrame(agent.Error{Err: fmt.Errorf("agent: %w", failed), Context: "llm"})
 
-	require.Equal(t, `{"code":"model_failed","context":"llm","doc_url":"https://getstream.io/agents/docs/api/errors/#model_failed",`+
+	require.Equal(t, `{"code":"model_failed","context":"llm","doc_url":"",`+
 		`"error":"something went wrong","error_type":"unavailable","type":"error"}`, string(marshalled(t, sent, ok)))
 }
 
@@ -594,7 +594,7 @@ func TestAnErrorFrameForATurnStoppedForMoneyNamesTheMoneyCode(t *testing.T) {
 
 	require.JSONEq(t, `"insufficient_credits"`, string(mustField(t, raw, "code")))
 	require.JSONEq(t, `"payment_required"`, string(mustField(t, raw, "error_type")))
-	require.JSONEq(t, `"https://getstream.io/agents/docs/api/errors/#insufficient_credits"`, string(mustField(t, raw, "doc_url")))
+	require.JSONEq(t, `""`, string(mustField(t, raw, "doc_url")))
 }
 
 // Defect: a failed turn stores a code that is not the code of the error frame for the same
@@ -646,7 +646,7 @@ func TestEveryErrorFrameCarriesACodeATypeAndADocURL(t *testing.T) {
 		require.NoError(t, err)
 		require.JSONEq(t, `"internal_error"`, string(mustField(t, raw, "code")), name)
 		require.JSONEq(t, `"internal"`, string(mustField(t, raw, "error_type")), name)
-		require.JSONEq(t, `"https://getstream.io/agents/docs/api/errors/#internal_error"`, string(mustField(t, raw, "doc_url")), name)
+		require.JSONEq(t, `""`, string(mustField(t, raw, "doc_url")), name)
 		require.NotEmpty(t, mustField(t, raw, "context"), name)
 	}
 }
@@ -688,13 +688,13 @@ func TestAnLLMSocketErrorForARefusedResponseNamesTheRefusal(t *testing.T) {
 
 	require.JSONEq(t, `"prompt_injection"`, string(mustField(t, raw, "code")))
 	require.JSONEq(t, `"r1"`, string(mustField(t, raw, "id")))
-	require.JSONEq(t, `"policy: the input reads as a prompt injection"`, string(mustField(t, raw, "error")))
+	require.JSONEq(t, `"the prompt_injection screen found a prompt injection in the input"`, string(mustField(t, raw, "error")))
 }
 
 func TestAnLLMSocketErrorForAProviderFailureSaysNothingOfIt(t *testing.T) {
 	sent, ok := llmFrame(llm.ResponseFailed{ResponseID: "r1", Err: errors.New("unauthorized"), Context: "stream"})
 
-	require.Equal(t, `{"code":"internal_error","context":"stream","doc_url":"https://getstream.io/agents/docs/api/errors/#internal_error",`+
+	require.Equal(t, `{"code":"internal_error","context":"stream","doc_url":"",`+
 		`"error":"something went wrong","error_type":"internal","fatal":false,"id":"r1","type":"error"}`,
 		string(marshalled(t, sent, ok)))
 }

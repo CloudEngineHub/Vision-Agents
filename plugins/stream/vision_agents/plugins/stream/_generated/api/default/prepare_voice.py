@@ -100,15 +100,14 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: PrepareVoiceRequest,
 ) -> Response[ErrorResponse | Voice]:
-    """Teach the text-to-speech providers this voice
+    """Prepare a voice
 
-     Each provider is sent the recordings and hands back an id of its own, which is remembered so a
-    session can ask for this voice by name. Providers are prepared independently: one refusing the
-    recordings leaves the others usable, and the binding says why it refused.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Sends the recordings to each text-to-speech provider, so a session can use the voice by its name.
+    Cartesia uses only the first recording. If the preparation with a provider fails, the binding of
+    that provider shows the error. The other providers are not affected. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (PrepareVoiceRequest):
 
     Raises:
@@ -137,15 +136,14 @@ def sync(
     client: AuthenticatedClient | Client,
     body: PrepareVoiceRequest,
 ) -> ErrorResponse | Voice | None:
-    """Teach the text-to-speech providers this voice
+    """Prepare a voice
 
-     Each provider is sent the recordings and hands back an id of its own, which is remembered so a
-    session can ask for this voice by name. Providers are prepared independently: one refusing the
-    recordings leaves the others usable, and the binding says why it refused.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Sends the recordings to each text-to-speech provider, so a session can use the voice by its name.
+    Cartesia uses only the first recording. If the preparation with a provider fails, the binding of
+    that provider shows the error. The other providers are not affected. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (PrepareVoiceRequest):
 
     Raises:
@@ -169,15 +167,14 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: PrepareVoiceRequest,
 ) -> Response[ErrorResponse | Voice]:
-    """Teach the text-to-speech providers this voice
+    """Prepare a voice
 
-     Each provider is sent the recordings and hands back an id of its own, which is remembered so a
-    session can ask for this voice by name. Providers are prepared independently: one refusing the
-    recordings leaves the others usable, and the binding says why it refused.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Sends the recordings to each text-to-speech provider, so a session can use the voice by its name.
+    Cartesia uses only the first recording. If the preparation with a provider fails, the binding of
+    that provider shows the error. The other providers are not affected. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (PrepareVoiceRequest):
 
     Raises:
@@ -204,15 +201,14 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: PrepareVoiceRequest,
 ) -> ErrorResponse | Voice | None:
-    """Teach the text-to-speech providers this voice
+    """Prepare a voice
 
-     Each provider is sent the recordings and hands back an id of its own, which is remembered so a
-    session can ask for this voice by name. Providers are prepared independently: one refusing the
-    recordings leaves the others usable, and the binding says why it refused.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Sends the recordings to each text-to-speech provider, so a session can use the voice by its name.
+    Cartesia uses only the first recording. If the preparation with a provider fails, the binding of
+    that provider shows the error. The other providers are not affected. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (PrepareVoiceRequest):
 
     Raises:

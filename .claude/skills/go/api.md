@@ -100,15 +100,53 @@ func Register(route *routing.Router, d deps.Container) {
 
 The `doc:` tag of a field, the description of a type (`TransformSchema`), the values of an enum (`namedEnum`) and the summary and description of an operation go into `openapi.yaml`, into each SDK and into the API reference.
 
-- Write one or two sentences in ASD-STE100. Try to use 200 characters or less.
-- For a field, give the data that applies: what the value is, its unit or format, and what the router does if the caller does not send the field. `The maximum duration of the call, in seconds. If you do not send it, the call has no limit.` For a required ID, the first part is sufficient: `The ID of the voice.`
-- For an optional field, the last sentence tells what occurs if the caller does not send it.
-- Do not tell what the router does not do yet.
-- Start the description of a field with a noun phrase. For a boolean, start with `If true, ...`.
-- Do not repeat the data of a tag: required, `default`, `minimum`, `maximum`, `enum`, `pattern`, `readOnly`.
+### The main rule
+
+A developer reads the description once, often in an IDE tooltip. Write what common API docs (Stripe, Google, GitHub) write for the same idea, when that wording is also correct ASD-STE100. Read each sentence as a developer who sees the field for the first time. If the sentence needs decoding, write it again with the pattern for its kind of relation (the table below). Signs of a sentence that needs decoding:
+
+- a condition and a prohibition in one sentence (`If you set phone, you must not set call.`)
+- a double negative (`a field that you do not set does not change`)
+- a thing as the actor (`An empty list allows no tool.`)
+- a comma tail with its own verb (`The bindings, as you set them.`)
+- two cases joined with "and" (`Defaults to 8, and 0 also means 8.`)
+- a relative clause about the router where a noun phrase is enough (`The models that the router uses, in order, when llm fails.`)
+
+### Patterns by kind of relation
+
+| Relation | Pattern |
+| --- | --- |
+| What the field is | A noun phrase with the domain word of the field name: `Fallback models, tried in order if the llm model fails.` A boolean: `If true, ...`, and nothing about false. |
+| Fixed default | `Defaults to 25.` |
+| Behavior when the field is not set | `The call has no limit by default.` |
+| Meaning of an enum value | One sentence for each value, in one form for all enums: `With cascade, the session uses a transcriber, an LLM and a voice.` |
+| A field that replaces a value of another object | `It replaces the llm of the agent config.`, with the default: `By default, the session uses the llm of the agent config.` |
+| An extra rule about a value or a list | A separate sentence, not a comma tail and not joined with "and": `Defaults to 30000. The value 0 means 30000.`, `They must be data URIs. The list must have 8 items or fewer.` |
+| A refusal with a status, in an operation description | `If the session does not run, the response is a 404.` |
+| Allowed values | A separate sentence, each value in quotes: `Available regions: "us", "eu".` |
+| A rule that the router checks | A "must" sentence that names what the router compares: `The tool names must be unique.` |
+| A limit on a value / on a count | `must be 1 or higher` / `must have 64 items or fewer` |
+| Two fields that exclude each other | `You cannot set both phone and call.`, in both fields |
+| One field needs another value | `If you set call, start_voice must be true.` |
+| Who can set or get it | `Only a server-side caller can set it.` / `Only a server-side caller gets it.` |
+| `PUT` update that stores the old value | `If you do not set it in an update, the stored value does not change.` |
+| Object that an update changes field by field | `An update changes only the fields of this object that you set.` |
+| `PATCH` type | Once, on the type: `If you do not set a field, its stored value does not change.` |
+| Absence that has a meaning | `It is absent if the agent uses the default of the provider.` |
+
+When a relation has no pattern here, find how common API docs say it, check that the wording is STE, and add a row.
+
+### What to tell
+
+- Write one or two sentences. Try to use 200 characters or less. More sentences are correct only when each one is a rule that a caller needs.
+- For a field: what the value is, its unit or format, and what occurs if the caller does not set it. For a required ID, the first part is enough: `The ID of the voice.`
+- For what the caller gives in a request, use the verb "set". Do not use "send", "provide" or "pass".
+- `PUT` updates: a field that the update resets to its default needs no update sentence. The handler of the update operation tells which fields store the old value. The description of a `PUT` operation with such fields has, before the sentence about a client device: `A field that you do not set gets its default value, unless its description says otherwise.`
+- Keep each rule that the router checks and that a tag cannot express. Before you remove or rewrite such a text, find the check in the code.
+- Every claim must be true in the code: a default, a limit, a status, who can set the field, when something occurs, what an update does. Find the code that does what the text says. Do not copy a claim from an old text without this check: old texts are often wrong. A claim that is true only in some cases names the case: `For a conversation in Stream Chat, ...`.
+- Do not repeat what the schema already tells: required or optional, `default`, `minimum`, `maximum`, `enum`, `pattern`, `readOnly`. Do not tell that an optional response field can be absent, unless the absence has a meaning.
 - Write the names of other fields as they are in the JSON.
-- Do not give history or reasons. If the router does not read a field, give it the `deprecated` tag and one sentence: `Deprecated: use connectors.`
+- Do not tell what the router does not do yet. Do not give history or reasons. If the router does not read a field, give it the `deprecated` tag and one sentence: `Deprecated: use connectors.`
 - Do not give internal details: no Go package, table, Redis key, or how the router calculates the value.
-- A type: one sentence about what the object is. An enum value: one short phrase.
+- A type: one sentence about what the object is. An enum: what it selects, then one sentence for each value (see the table).
 - An operation: the summary is a verb and an object (`Create a voice`). The description tells, in one to three sentences, what the operation does, whether a client device can call it, and what it changes.
 - One exception: the description of the `code` field of `APIError` keeps its list of codes until a docs page holds that list. Until then, it is the only list that a client has. When you add a code, add it to this list.

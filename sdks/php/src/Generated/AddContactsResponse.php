@@ -12,7 +12,7 @@ final readonly class AddContactsResponse
 {
     public function __construct(
         public int $added,
-        // In the order sent.
+        // The contacts that the router did not add, in the order of the request.
         /** @var list<RefusedContact> */
         public array $refused,
     ) {

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -56,10 +57,19 @@ func Canonical(provider, id string) (string, error) {
 		canonical = strings.ToLower(id)
 	}
 	if !shape.MatchString(canonical) {
-		return "", stack.Wrap(fmt.Errorf("%w of %s: %q", ErrInvalid, provider, id))
+		return "", stack.Wrap(invalid{provider: provider, id: id})
 	}
 	return canonical, nil
 }
+
+// invalid is an id that is not a voice id of provider, see ErrInvalid.
+type invalid struct{ provider, id string }
+
+func (e invalid) Error() string {
+	return fmt.Sprintf("voice_id %q is not a voice ID of the provider %q", quote.Value(e.id), e.provider)
+}
+
+func (e invalid) Unwrap() error { return ErrInvalid }
 
 // Check refuses an id that is not a voice id of the provider.
 func Check(provider, id string) error {

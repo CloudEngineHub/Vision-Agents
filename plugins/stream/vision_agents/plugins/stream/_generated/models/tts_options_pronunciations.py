@@ -11,7 +11,10 @@ T = TypeVar("T", bound="TtsOptionsPronunciations")
 
 @_attrs_define
 class TtsOptionsPronunciations:
-    """How to say words the voice gets wrong, keyed by the word."""
+    """Pronunciations of words, keyed by the word. If you set it, the router selects only a model that supports
+    pronunciations.
+
+    """
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

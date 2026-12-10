@@ -283,7 +283,7 @@ func (r *SimulationRuns) Abandon(ctx context.Context, now time.Time) error {
 
 		_, err = tx.NewUpdate().Model((*SimulationRun)(nil)).
 			Set("state = ?", SimulationErrored).
-			Set("error = ?", "the router having this run stopped while it was still going").
+			Set("error = ?", "the router stopped during the run: run the simulation again").
 			Set("error_code = ?", errcode.Unavailable).
 			Set("finished_at = ?", now).
 			Where("state = ?", SimulationRunning).

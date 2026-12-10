@@ -13,50 +13,50 @@ import (
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 // errToolPinMoved is the answer to an approve that lost a race (store.ErrConnectorToolPinMoved).
 // 409, as errStaleRevision: the caller reads again and retries (RFC 9110 section 15.5.10).
-var errToolPinMoved = conflict("a tool's pin or the connection's grant changed while the tools were approved, " +
-	"so nothing was approved: read GET .../tools again and retry")
+var errToolPinMoved = conflict("a pin or the grant of the connection changed during the approval: " +
+	"read the tools with GET .../tools and try again")
 
 // ConnectionToolApproval is one tool an approve names, at the digest its caller read.
 type ConnectionToolApproval struct {
-	Name         string `json:"name" minLength:"1" doc:"The tool's name at the provider, as GET .../tools lists it, or (instructions) for a custom connector's server instructions."`
-	SchemaDigest string `json:"schema_digest" minLength:"1" doc:"The schema_digest GET .../tools shows for this tool now. Sending it approves the tool at that schema. For (instructions), send the instructions.digest from GET .../tools."`
+	Name         string `json:"name" minLength:"1" doc:"The name of the tool in the list of GET .../tools. For the server instructions of a custom connector, use (instructions)."`
+	SchemaDigest string `json:"schema_digest" minLength:"1" doc:"The schema_digest of the tool. It must be the schema_digest that GET .../tools shows now. For (instructions), set instructions.digest from GET .../tools."`
 }
 
 // ConnectionToolsApproval is the body of an approve.
 type ConnectionToolsApproval struct {
 	// 128 is the maxItems of a binding's tools (AgentConnectorBinding.Tools), so the tools one
 	// binding offers fit in one call.
-	Tools []ConnectionToolApproval `json:"tools" minItems:"1" maxItems:"128" doc:"The tools to approve, each named once. Up to 128."`
+	Tools []ConnectionToolApproval `json:"tools" minItems:"1" maxItems:"128" doc:"The tools to approve. The tool names must be unique."`
 }
 
 func (*ConnectionToolsApproval) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The tools of a connection to approve at the schema the provider lists now. An " +
-		"unknown field is refused rather than ignored."
+	schema.Description = "The tools of a connection to approve at their current schema."
 	schema.AdditionalProperties = false
 	return schema
 }
 
 type approveConnectionToolsRequest struct {
-	ID   string `path:"id" doc:"The connection, as returned when it was created."`
+	ID   string `path:"id" doc:"The ID of the connection."`
 	Body ConnectionToolsApproval
 }
 
 // ApprovedConnectionTool is one tool an approve pinned (store.ApprovedTool).
 type ApprovedConnectionTool struct {
 	Name                 string `json:"name"`
-	SchemaDigest         string `json:"schema_digest" doc:"The digest the tool is pinned at now."`
-	PreviousSchemaDigest string `json:"previous_schema_digest,omitempty" doc:"The digest it was pinned at before. Absent when it was not pinned for the connection's grant."`
+	SchemaDigest         string `json:"schema_digest" doc:"The digest at which the tool is pinned now."`
+	PreviousSchemaDigest string `json:"previous_schema_digest,omitempty" doc:"The digest at which the tool was pinned before. It is absent if the tool had no pin for the current grant of the connection."`
 }
 
 // ApprovedConnectionTools is what an approve pinned.
 type ApprovedConnectionTools struct {
 	ConnectionID string                   `json:"connection_id"`
-	Tools        []ApprovedConnectionTool `json:"tools" doc:"The tools approved, by name, sorted."`
+	Tools        []ApprovedConnectionTool `json:"tools" doc:"The approved tools, sorted by name."`
 }
 
 type approvedConnectionToolsResponse struct {
@@ -68,27 +68,21 @@ type approvedConnectionToolsResponse struct {
 func (s *Server) registerToolApprovals(route *apirouting.Router) {
 	route.Post("/agents/connections/{id}/tools/approve", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "approveConnectionTools",
-		Summary:     "Approve a connection's tools again",
-		Description: "Pins tools of the connection at the schema the provider lists now, for the " +
-			"connection's current grant. A session pins a tool granted by name or by pattern the " +
-			"first time it offers it, and leaves it out while the provider lists it at another " +
-			"schema, which validate reports as needs_reapproval with the changed_tools. This is " +
-			"how a bearer or api_key connection gets them back; an OAuth one may reconnect " +
-			"instead, which begins a new grant.\n\n" +
-			"Each tool named must be one GET .../tools lists, which a validate refreshes, at the " +
-			"schema_digest sent: a tool it does not list is a 400, and one it lists at another " +
-			"digest a 409. The pins move together, and only while each is still what it was when " +
-			"read and the grant has not changed since; otherwise a 409. A refused approve writes " +
-			"nothing. The next session offers the tools, and the next validate answers connected " +
-			"when no other tool changed; last_validation keeps what the last validate found until " +
-			"then. One audit row, tool_reapproved, names the tools and their digests. A " +
-			"schema_digest an agent config grants is not a pin: change the config instead.\n\n" +
-			"A custom connector's server instructions are pinned the same way, under the name " +
-			"(instructions): approve them with that name and the instructions.digest GET .../tools " +
-			"shows, after reading the new text there. Who " +
-			"may approve them is who may read the connection.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Summary:     "Approve the tools of a connection again",
+		Description: "Pins tools of the connection at their current schema, for the current grant of the connection. " +
+			"A session pins a tool when it first offers the tool to the model. If the provider later lists the tool with a different schema, " +
+			"sessions do not use the tool, and a validate gives needs_reapproval. This operation gives the tools back " +
+			"to sessions. An OAuth connection can also connect again, which starts a new grant.\n\n" +
+			"Each tool must be in the list of GET .../tools, with the schema_digest of that list. " +
+			"If a tool is not in the list, the response is a 400. If a schema_digest is different, the response is a 409. " +
+			"If a pin or the grant changes during the approval, the response is a 409. " +
+			"If the router refuses the approval, it approves no tools. " +
+			"The next session uses the approved tools. last_validation does not change until the next validate. " +
+			"The router records one tool_reapproved audit row with the tools and their digests. " +
+			"To change a schema_digest that an agent config grants, update the agent config.\n\n" +
+			"To approve the server instructions of a custom connector, use the name (instructions) and the " +
+			"instructions.digest from GET .../tools. " +
+			"If the caller cannot read the connection, the response is a 404. A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The tools approved"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound, http.StatusConflict},
@@ -117,13 +111,13 @@ func (s *Server) approveConnectionTools(ctx context.Context, request *approveCon
 	var moved []string
 	for _, tool := range request.Body.Tools {
 		if named[tool.Name] {
-			return nil, invalidRequest(fmt.Sprintf("tool %q is named twice", tool.Name))
+			return nil, invalidRequest(fmt.Sprintf("the tool %q is in tools more than once", quote.Value(tool.Name)))
 		}
 		named[tool.Name] = true
 		digest, found := listed[tool.Name]
 		if !found {
-			return nil, invalidRequest(fmt.Sprintf("the connection lists no tool named %q: validate it to "+
-				"read the tools the provider lists now", tool.Name))
+			return nil, invalidRequest(fmt.Sprintf("the connection has no tool with the name %q: validate the "+
+				"connection to get its current tools", quote.Value(tool.Name)))
 		}
 		if digest != tool.SchemaDigest {
 			moved = append(moved, tool.Name)
@@ -131,12 +125,12 @@ func (s *Server) approveConnectionTools(ctx context.Context, request *approveCon
 		approved = append(approved, store.ApprovedTool{Name: tool.Name, SchemaDigest: digest, PreviousSchemaDigest: pins[tool.Name]})
 	}
 	if len(moved) > 0 {
-		return nil, conflict(fmt.Sprintf("the connection lists %s at another schema_digest than the one sent, "+
-			"so nothing was approved: read GET .../tools again", strings.Join(moved, ", ")))
+		return nil, conflict(`the schema_digest is not current for the tools "` + strings.Join(moved, `", "`) +
+			`": read the tools again with GET .../tools`)
 	}
 	err = s.store.ConnectorToolPins.Reapprove(ctx, connection, core.CorrelationOf(ctx).RequestID, approved)
 	if errors.Is(err, store.ErrNoConnectorConnection) {
-		return nil, errNoSuchConnection
+		return nil, connectionNotFound(connection.ID)
 	}
 	if errors.Is(err, store.ErrConnectorToolPinMoved) {
 		return nil, errToolPinMoved

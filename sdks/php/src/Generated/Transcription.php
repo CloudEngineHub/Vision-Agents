@@ -15,26 +15,26 @@ final readonly class Transcription
         public string $id,
         public RecordingStatus|string $status,
         public \DateTimeImmutable $updatedAt,
-        // How long the recording was, which is what it was billed on.
+        // The duration of the recording, in milliseconds. The router bills by this duration.
         public ?int $audioDurationMs = null,
         public ?\DateTimeImmutable $completedAt = null,
         /** @var list<TranscriptEntity>|null */
         public ?array $entities = null,
-        // Why the job failed, if it did.
+        // Why the job failed.
         public ?string $error = null,
-        // What was spoken, whether it was asked for or detected.
+        // The language of the speech, from the request or detected by the provider.
         public ?string $language = null,
         public ?string $model = null,
         public ?string $provider = null,
-        // The speakers diarization found, in the order they first spoke.
+        // The speakers that diarization found, in the order of their first speech.
         /** @var list<string>|null */
         public ?array $speakers = null,
-        // The transcript as an SRT or VTT file, when one of those was asked for.
+        // The transcript as an SRT or VTT file, if options.output is srt or vtt.
         public ?string $subtitles = null,
         public ?string $summary = null,
-        // The whole transcript as prose.
+        // The full transcript as plain text.
         public ?string $text = null,
-        // Present when word-level timestamps were asked for.
+        // The words with their times, if options.words is true or options.output is srt or vtt.
         /** @var list<TranscriptWord>|null */
         public ?array $words = null,
         // The code of the error. A caller can use it to select an action. It is a code of the error envelope, for exa...

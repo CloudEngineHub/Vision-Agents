@@ -26,33 +26,36 @@ class Campaign:
     """
     Attributes:
         calling_hours (CallingHours):
-        concurrency (int): How many of these calls may be happening at once.
-        config_id (str): The agent config the calls are made with, the same as the sequence's step names.
+        concurrency (int): The maximum number of calls of the campaign at the same time.
+        config_id (str): The ID of the agent config for the calls. It is the same as the config_id of the step in
+            sequence.
         contacts (ContactCounts):
         created_at (datetime.datetime):
-        default_country (str): The region, as ISO 3166-1 alpha-2, a contact's number without a country code is read in.
-        from_number (str): One of the app's own numbers, which is what the person sees.
+        default_country (str): The ISO 3166-1 alpha-2 code of the country for contact numbers without a country code. If
+            it is empty, the router uses "US".
+        from_number (str): The phone number of the app that the campaign calls from. The contacts see this number.
         id (str):
         name (str):
         sequence (CampaignSequence):
-        state (CampaignState): Where a campaign is: draft until it is launched, scheduled until its start_at, running
-            while it rings people, paused while it rings nobody new, stopped for good, completed once it has nobody left to
-            ring.
+        state (CampaignState): The state of a campaign. With draft, the campaign is not launched. With scheduled, the
+            campaign waits for start_at. With running, the campaign calls contacts. With paused, the campaign starts no new
+            calls. With stopped, the campaign was stopped and cannot start again. With completed, the campaign has no more
+            contacts to call.
         tags (CampaignTags):
-        type_ (CampaignType): What a campaign rings. standard rings the contacts it was given before launch, and
-            completes once it is done with them. auto_enroll also takes contacts while scheduled, running or paused, starts
-            each on the first step within calling hours, and runs until it is stopped. Fixed once the campaign is created.
-        completed_at (datetime.datetime | Unset): When it had nobody left to ring.
+        type_ (CampaignType): The type of a campaign. It cannot change after the campaign is created. With standard, the
+            campaign calls the contacts that it got before launch, and completes after the last contact. With auto_enroll,
+            the campaign also accepts contacts when it is scheduled, running or paused, and runs until you stop it.
+        completed_at (datetime.datetime | Unset): The time when the campaign had no more contacts to call.
         launched_at (datetime.datetime | Unset):
-        paused_reason (str | Unset): Why the router paused the campaign itself: the code of what refused its next call,
-            for example telephony_suspended, account_suspended, insufficient_credits, system_limit_reached,
-            spend_limit_reached, user_limit_reached or spend_check_unavailable, stream_app_disconnected or stream_app_moved
-            when the app's Stream app was disconnected or moved, config_missing when its agent config was deleted,
-            session_refused when its agent config makes a session that cannot open, or voicemail_needs_exact_words when its
-            step leaves a voicemail message and its agent config became speech-to-speech. The contact that call was for is
-            rung once the campaign is resumed. Absent for a campaign somebody paused, and cleared by resuming it.
-        start_at (datetime.datetime | Unset): When it was launched to start ringing.
-        started_at (datetime.datetime | Unset): When it first rang anybody.
+        paused_reason (str | Unset): The code of the refusal that made the router pause the campaign. Examples:
+            "telephony_suspended", "account_suspended", "insufficient_credits", "system_limit_reached",
+            "spend_limit_reached", "user_limit_reached", "spend_check_unavailable". With stream_app_disconnected or
+            stream_app_moved, the Stream app was disconnected or moved. With config_missing, the agent config was deleted.
+            With session_refused, the agent config makes sessions that cannot start. With voicemail_needs_exact_words, the
+            step leaves a voicemail message, and the agent config changed to speech-to-speech. It is absent if the campaign
+            is not paused or if you paused it.
+        start_at (datetime.datetime | Unset): The time when the campaign starts to call, as set at launch.
+        started_at (datetime.datetime | Unset): The time when the campaign first went to the state running.
         stopped_at (datetime.datetime | Unset):
     """
 

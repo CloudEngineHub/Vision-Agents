@@ -93,18 +93,16 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ConnectorEventDestinationSecret | ErrorResponse]:
-    """Rotate an event destination's signing secret
+    """Rotate the signing secret of an event destination
 
-     Makes a new signing secret for the destination and returns it, once. For the next 24 hours every
-    forward is signed with both the new and the old secret, space-separated in webhook-signature, so the
-    receiver can move to the new one without a forward failing its check. A rotation during another
-    drops the oldest secret.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Makes a new signing secret for the event destination and returns it. No other response contains it.
+    For the next 24 hours, the router signs each forward with the new and the old secret. The webhook-
+    signature header contains the two signatures, with a space between them. If you rotate again in
+    these 24 hours, the router deletes the oldest secret. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        destination_id (str): The destination, as returned when it was created.
+        id (str): The ID of the connector, for example slack_bot.
+        destination_id (str): The ID of the event destination.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -132,18 +130,16 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ConnectorEventDestinationSecret | ErrorResponse | None:
-    """Rotate an event destination's signing secret
+    """Rotate the signing secret of an event destination
 
-     Makes a new signing secret for the destination and returns it, once. For the next 24 hours every
-    forward is signed with both the new and the old secret, space-separated in webhook-signature, so the
-    receiver can move to the new one without a forward failing its check. A rotation during another
-    drops the oldest secret.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Makes a new signing secret for the event destination and returns it. No other response contains it.
+    For the next 24 hours, the router signs each forward with the new and the old secret. The webhook-
+    signature header contains the two signatures, with a space between them. If you rotate again in
+    these 24 hours, the router deletes the oldest secret. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        destination_id (str): The destination, as returned when it was created.
+        id (str): The ID of the connector, for example slack_bot.
+        destination_id (str): The ID of the event destination.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -166,18 +162,16 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ConnectorEventDestinationSecret | ErrorResponse]:
-    """Rotate an event destination's signing secret
+    """Rotate the signing secret of an event destination
 
-     Makes a new signing secret for the destination and returns it, once. For the next 24 hours every
-    forward is signed with both the new and the old secret, space-separated in webhook-signature, so the
-    receiver can move to the new one without a forward failing its check. A rotation during another
-    drops the oldest secret.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Makes a new signing secret for the event destination and returns it. No other response contains it.
+    For the next 24 hours, the router signs each forward with the new and the old secret. The webhook-
+    signature header contains the two signatures, with a space between them. If you rotate again in
+    these 24 hours, the router deletes the oldest secret. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        destination_id (str): The destination, as returned when it was created.
+        id (str): The ID of the connector, for example slack_bot.
+        destination_id (str): The ID of the event destination.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -203,18 +197,16 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ConnectorEventDestinationSecret | ErrorResponse | None:
-    """Rotate an event destination's signing secret
+    """Rotate the signing secret of an event destination
 
-     Makes a new signing secret for the destination and returns it, once. For the next 24 hours every
-    forward is signed with both the new and the old secret, space-separated in webhook-signature, so the
-    receiver can move to the new one without a forward failing its check. A rotation during another
-    drops the oldest secret.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Makes a new signing secret for the event destination and returns it. No other response contains it.
+    For the next 24 hours, the router signs each forward with the new and the old secret. The webhook-
+    signature header contains the two signatures, with a space between them. If you rotate again in
+    these 24 hours, the router deletes the oldest secret. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack_bot.
-        destination_id (str): The destination, as returned when it was created.
+        id (str): The ID of the connector, for example slack_bot.
+        destination_id (str): The ID of the event destination.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

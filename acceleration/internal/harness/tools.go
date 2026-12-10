@@ -261,14 +261,13 @@ func (t Tools) Validate() error {
 	seen := map[string]struct{}{}
 	for _, tool := range slices.Concat(t.Tools, t.Deferred) {
 		if tool.Name == "" {
-			return stack.Wrap(errors.New("harness: every tool needs a name"))
+			return stack.Wrap(errors.New("each tool must have a name"))
 		}
 		if tool.Description == "" {
-			return stack.Wrap(fmt.Errorf("harness: tool %s has no description, so the model would "+
-				"never know when to use it", quote.Value(tool.Name)))
+			return stack.Wrap(fmt.Errorf("the tool %q has no description", quote.Value(tool.Name)))
 		}
 		if _, duplicate := seen[tool.Name]; duplicate {
-			return stack.Wrap(fmt.Errorf("harness: tool %s is declared twice", quote.Value(tool.Name)))
+			return stack.Wrap(fmt.Errorf("two tools have the name %q", quote.Value(tool.Name)))
 		}
 		seen[tool.Name] = struct{}{}
 	}

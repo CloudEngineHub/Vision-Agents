@@ -940,20 +940,20 @@ func (s *Server) handDeliveryToPeer(ctx context.Context, delivery scheduledDeliv
 // one, is answered as no such task and nothing is delivered.
 func (s *Server) deliverScheduledForPeer(w http.ResponseWriter, r *http.Request) {
 	if !node.Forwarded(r.Context()) {
-		writeError(w, notFound("no such route"))
+		writeError(w, notFound("the route does not exist"))
 		return
 	}
 	var handOff scheduledHandOff
 	if err := json.NewDecoder(r.Body).Decode(&handOff); err != nil {
-		writeError(w, invalidRequest("the delivery could not be read"))
+		writeError(w, invalidRequest("the body of the request is not a valid delivery"))
 		return
 	}
 	if s.sessions == nil || handOff.SessionID == "" {
-		writeError(w, notFound("no such session"))
+		writeError(w, sessionNotFound(handOff.SessionID))
 		return
 	}
 	if s.store == nil || handOff.CustomerID == "" || handOff.TaskID == "" || handOff.RunID == "" {
-		writeError(w, errUnknownScheduledTask)
+		writeError(w, scheduledTaskNotFound(handOff.TaskID))
 		return
 	}
 	claimed, err := s.handedOccurrence(r.Context(), handOff)
@@ -961,7 +961,7 @@ func (s *Server) deliverScheduledForPeer(w http.ResponseWriter, r *http.Request)
 	case errors.Is(err, store.ErrNoScheduledTask), errors.Is(err, store.ErrNoScheduledTaskRun), errors.Is(err, errNotHandedOff):
 		s.logger.Warn("refused a peer's scheduled task that its stored task does not match",
 			"task", handOff.TaskID, "session", handOff.SessionID)
-		writeError(w, errUnknownScheduledTask)
+		writeError(w, scheduledTaskNotFound(handOff.TaskID))
 		return
 	case err != nil:
 		s.logger.Error("could not read a peer's scheduled task", "task", handOff.TaskID, "error", err)
@@ -977,7 +977,7 @@ func (s *Server) deliverScheduledForPeer(w http.ResponseWriter, r *http.Request)
 	deliveredTo, sessionID, err := s.deliverChainHere(ctx, delivery)
 	switch {
 	case errors.Is(err, errScheduledNotHere):
-		writeError(w, notFound("no such session"))
+		writeError(w, sessionNotFound(handOff.SessionID))
 	case err != nil:
 		// The peer took the occurrence and it failed here: the answer is its
 		// outcome, under the reason the run records, not the words.

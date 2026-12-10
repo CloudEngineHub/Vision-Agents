@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class LinkChannelRequest
 {
     public function __construct(
-        // The agent whose channels the number is being claimed on.
+        // The ID of the agent config.
         public string $configId,
-        // The end user the number will belong to.
+        // The ID of the end user who gets the phone number.
         public string $userId,
     ) {
     }

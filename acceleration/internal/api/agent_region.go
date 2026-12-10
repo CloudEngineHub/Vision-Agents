@@ -139,16 +139,16 @@ func (s *Server) regionComplaint(ctx context.Context, config store.AgentConfig, 
 		return APIError{}, true, nil
 	}
 	parts := strings.Join(unmet, "; ")
-	return invalidRequest(fmt.Sprintf("the agent's work cannot all be done in %s: %s", region, parts)).
+	return invalidRequest(fmt.Sprintf("this deployment cannot do part of the work of the agent in the region %q: %s", region, parts)).
 		WithExceptionFields(map[string]string{"region": parts}), false, nil
 }
 
 // chooseAnotherPolicy is the advice of a refusal that the caller fixes by picking a different routing_policy.
 // The agent saves and the app settings share it, so both give the caller the same words.
-const chooseAnotherPolicy = "choose another routing_policy"
+const chooseAnotherPolicy = "set a different routing_policy"
 
 // changeAppPolicy is the advice of a refusal that no routing_policy of the agent can fix.
-const changeAppPolicy = "change the app's routing_policy first"
+const changeAppPolicy = "change the routing_policy of the app first"
 
 // routingPolicyField names the routing_policy request field in a refusal.
 const routingPolicyField = "routing_policy"
@@ -167,24 +167,23 @@ func (s *Server) routingPolicyRefusal(ctx context.Context, config store.AgentCon
 	}
 	refuse := func(message string) APIError { return bodyFieldRefusal(routingPolicyField, message, sent) }
 	if sent != nil && effective != shardmap.Policy(config.RoutingPolicy) {
-		advice := fmt.Sprintf("set routing_policy to %s, or to empty to follow the app", app)
+		advice := fmt.Sprintf("set routing_policy to %q or to an empty value", app)
 		// Every save of an agent in a canada_only app is refused below, so no policy of the agent helps.
 		if app == shardmap.PolicyCanadaOnly {
 			advice = changeAppPolicy
 		}
-		return refuse(fmt.Sprintf("this app's routing_policy is %s, and its agents cannot use a different one: %s",
-			app, advice)), true, nil
+		return refuse(fmt.Sprintf("the app has the routing_policy %q: %s", app, advice)), true, nil
 	}
 
-	named, fix := "routing_policy "+string(effective), chooseAnotherPolicy
+	named, fix := fmt.Sprintf("the routing_policy %q", effective), chooseAnotherPolicy
 	if sent == nil {
-		named = "this app's " + named
+		named += " of the app"
 	}
 	if app.Strict() {
 		fix = changeAppPolicy
 	}
 	if effective == shardmap.PolicyCanadaOnly {
-		return refuse(fmt.Sprintf("%s keeps work in %s, and no model runs there yet: %s", named, geographyName(shardmap.GeographyCanada), fix)), true, nil
+		return refuse(fmt.Sprintf("no model is available in %s, where %s keeps the work: %s", geographyName(shardmap.GeographyCanada), named, fix)), true, nil
 	}
 	if !effective.Strict() {
 		return APIError{}, false, nil
@@ -192,12 +191,12 @@ func (s *Server) routingPolicyRefusal(ctx context.Context, config store.AgentCon
 	geography := effective.Residency()
 	if allowed := s.shards.Allowed(effective); allowed != nil && s.directory != nil && s.directory.Shard() != "" &&
 		!slices.Contains(allowed, s.directory.Shard()) {
-		return refuse(fmt.Sprintf("%s keeps this agent's work in %s, and this app is served from a region outside it: %s",
-			named, geographyName(geography), fix)), true, nil
+		return refuse(fmt.Sprintf("the region of the app is outside %s, where %s keeps the work: %s",
+			geographyName(geography), named, fix)), true, nil
 	}
 	// The region and the geography are both us or eu, so they compare directly.
 	if region := cmp.Or(config.Region, pricing.DefaultRegion); region != geography {
-		fix := "set region to " + geography
+		fix := fmt.Sprintf("set region to %q", geography)
 		// A knowledge base is never moved, so an agent whose base is kept elsewhere cannot change region.
 		if namespace := strings.TrimSpace(config.KnowledgeNamespace); s.knowledge != nil && namespace != "" {
 			place, kept, err := s.knowledge.Place(ctx, config.CustomerID, namespace)
@@ -205,12 +204,12 @@ func (s *Server) routingPolicyRefusal(ctx context.Context, config store.AgentCon
 				return APIError{}, false, err
 			}
 			if kept && place.Region != geography {
-				fix = fmt.Sprintf("its knowledge base is kept in %s and never moves, so create a new agent with region %s",
-					place.Region, geography)
+				fix = fmt.Sprintf("create a new agent config with region %q, because the knowledge base stays in the region %q",
+					geography, place.Region)
 			}
 		}
-		return bodyFieldRefusal("region", fmt.Sprintf("%s keeps this agent's work in %s, so its models must run there too: %s",
-			named, geographyName(geography), fix), region), true, nil
+		return bodyFieldRefusal("region", fmt.Sprintf("the region %q is outside %s, where %s keeps the work: %s",
+			region, geographyName(geography), named, fix), region), true, nil
 	}
 	// A child runs its models in its own region, inside this agent's conversation.
 	for i, child := range config.Agents {
@@ -222,9 +221,9 @@ func (s *Server) routingPolicyRefusal(ctx context.Context, config store.AgentCon
 			return APIError{}, false, err
 		}
 		if cmp.Or(found.Region, pricing.DefaultRegion) != geography {
-			return bodyFieldRefusal(fmt.Sprintf("agents[%d].config", i), fmt.Sprintf("%s keeps this agent's work in %s, "+
-				"and the agent %q it hands work to runs its models outside it: set that agent's region to %s",
-				named, geographyName(geography), found.Name, geography), child.Config), true, nil
+			return bodyFieldRefusal(fmt.Sprintf("agents[%d].config", i), fmt.Sprintf("the region of the agent config %q is outside %s, "+
+				"where %s keeps the work: set its region to %q",
+				found.Name, geographyName(geography), named, geography), child.Config), true, nil
 		}
 	}
 	return APIError{}, false, nil

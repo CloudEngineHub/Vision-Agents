@@ -96,11 +96,12 @@ func (s *GuestsSuite) TestAClaimOnARouterWithNoDatabaseIsNotConfigured() {
 func (s *GuestsSuite) TestAnIdThatIsNotAGuestOfThisAppIsRefusedToTheBackend() {
 	// The backend naming an id could otherwise be handed a token for a real user, and
 	// whether a name belongs to one is not something this can tell apart.
+	id := s.utils.uuid()
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/guests",
-		GuestUserRequest{Id: pointerTo(s.utils.uuid())})
+		GuestUserRequest{Id: pointerTo(id)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not a guest of this app")
+	s.Contains(failure, fmt.Sprintf("the guest with ID %q does not exist in this app", id))
 }
 
 func (s *GuestsSuite) TestAnAnonymousCallerNamingAnIdThatIsNotAGuestIsMintedANewGuest() {
@@ -122,7 +123,7 @@ func (s *GuestsSuite) TestAGuestOnlySeenInTheAppsOwnTokenIsNotMintedAgainForTheB
 		GuestUserRequest{Id: pointerTo(seen)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not a guest of this app")
+	s.Contains(failure, fmt.Sprintf("the guest with ID %q does not exist in this app", seen))
 }
 
 func (s *GuestsSuite) TestAnAnonymousCallerNamingAGuestOnlySeenInTheAppsOwnTokenIsMintedANewGuest() {
@@ -141,7 +142,7 @@ func (s *GuestsSuite) TestAGuestWhoHasSignedUpIsNotMintedAgainForTheBackend() {
 		GuestUserRequest{Id: pointerTo(guest)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "has been claimed")
+	s.Contains(failure, fmt.Sprintf("the guest with ID %q is claimed", guest))
 }
 
 func (s *GuestsSuite) TestAGuestWhoHasSignedUpIsNotMintedAgainForTheirOwnToken() {
@@ -152,7 +153,7 @@ func (s *GuestsSuite) TestAGuestWhoHasSignedUpIsNotMintedAgainForTheirOwnToken()
 		GuestUserRequest{Id: pointerTo(guest)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "has been claimed")
+	s.Contains(failure, fmt.Sprintf("the guest with ID %q is claimed", guest))
 }
 
 func (s *GuestsSuite) TestAnAnonymousCallerNamingAGuestWhoHasSignedUpIsMintedANewGuest() {
@@ -260,7 +261,7 @@ func (s *GuestsSuite) TestAnAccountNamingItsOwnIdIsNotMadeAGuest() {
 		GuestUserRequest{Id: pointerTo(account.userID)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not a guest of this app")
+	s.Contains(failure, fmt.Sprintf("the guest with ID %q does not exist in this app", account.userID))
 	s.Equal(writes, s.profileWrites(), "Stream is not told the account is a guest")
 }
 
@@ -462,7 +463,7 @@ func (s *GuestsSuite) TestAClaimedGuestWhoseTokenSaysTheRoleIsNotMintedAgain() {
 	status, failure := s.asGuest(guest).failure(http.MethodPost, "/v1/agents/guests", GuestUserRequest{Id: &guest})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "has been claimed")
+	s.Contains(failure, fmt.Sprintf("the guest with ID %q is claimed", guest))
 }
 
 func (s *GuestsSuite) TestARefreshSecretBringsTheSameGuestBackWithANewSecret() {
@@ -840,15 +841,16 @@ func (s *GuestsSuite) TestAGuestIsNotClaimedByAReservedUserID() {
 		ClaimGuestRequest{GuestId: guest, UserId: "!anon"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "user_id may not start with !")
+	s.Contains(failure, `user_id must not start with "!"`)
 }
 
 func (s *GuestsSuite) TestAGuestNobodyMintedCannotBeClaimed() {
+	guest := s.utils.uuid()
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/guests/claim",
-		ClaimGuestRequest{GuestId: s.utils.uuid(), UserId: s.utils.uuid()})
+		ClaimGuestRequest{GuestId: guest, UserId: s.utils.uuid()})
 
 	s.Equal(http.StatusNotFound, status)
-	s.Contains(failure, "no such guest")
+	s.Equal(guestNotFound(guest).Message, failure)
 }
 
 // TestClaimsRacingForOneGuestLoseWithAConflict: claims sent at once all read the guest
@@ -904,7 +906,7 @@ func (s *GuestsSuite) TestAGuestCannotClaimItself() {
 		ClaimGuestRequest{GuestId: guest, UserId: guest})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "claimed by itself")
+	s.Contains(failure, "guest_id and user_id must be different")
 }
 
 func (s *GuestsSuite) TestAClaimHasToSayWhoIsClaimingWhom() {
@@ -912,7 +914,7 @@ func (s *GuestsSuite) TestAClaimHasToSayWhoIsClaimingWhom() {
 		ClaimGuestRequest{GuestId: s.recordGuest()})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "user id")
+	s.Contains(failure, "user_id must not be empty")
 }
 
 func (s *GuestsSuite) TestAnotherAppsGuestIsNotTheirsToClaim() {
@@ -1090,7 +1092,7 @@ func (s *GuestsSuite) TestAnAddressIsRefusedItsSixtyFirstNewGuestOfAnAppInAnHour
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(payload, &answered))
 	s.Equal(ErrorTypeRateLimited, answered.Error.Type)
-	s.Contains(answered.Error.Message, "60 guests of this app this hour")
+	s.Contains(answered.Error.Message, "60 guests of this app in this hour")
 	s.Equal(written, s.profileWrites(), "a refused guest is never written to Stream")
 }
 
@@ -1486,7 +1488,7 @@ func (s *GuestsSuite) TestAMintedGuestAnImportBroughtIsRefreshedToTheRoleOutside
 	s.Equal(first.Id, bySecret.Id)
 	s.Equal("guest", s.claimsOf(bySecret)["role"])
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not a guest of this app")
+	s.Contains(failure, fmt.Sprintf("the guest with ID %q does not exist in this app", first.Id))
 }
 
 func (s *GuestsSuite) carriesOn(guest GuestUser, resume CreateSessionRequest) {

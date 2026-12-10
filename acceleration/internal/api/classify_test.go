@@ -166,7 +166,7 @@ func (s *ClassifySuite) TestAClassifierAskedTooOftenSaysToComeBack() {
 	status, failure := s.refused(s.allThree("rate limited"))
 
 	s.Equal(http.StatusTooManyRequests, status)
-	s.Contains(failure, "try again shortly")
+	s.Equal("the provider of the classifier gets too many requests now: try again later", failure)
 	s.NotContains(failure, "typesafe", "what the provider said is for the log")
 	s.NotContains(failure, "429")
 }
@@ -175,7 +175,7 @@ func (s *ClassifySuite) TestAClassifierThatIsDownIsAServiceUnavailable() {
 	status, failure := s.refused(s.allThree("unavailable"))
 
 	s.Equal(http.StatusServiceUnavailable, status)
-	s.Contains(failure, "try again shortly")
+	s.Equal("the provider of the classifier is not available now: try again later", failure)
 	s.NotContains(failure, "typesafe", "what the provider said is for the log")
 	s.NotContains(failure, "529")
 }
@@ -189,7 +189,7 @@ func (s *ClassifySuite) TestATargetNobodyRoutesIsNotFound() {
 	})
 
 	s.Equal(http.StatusNotFound, status)
-	s.Contains(failure, "unknown target")
+	s.Equal(`the target "nobody/nothing" does not exist`, failure)
 	_, ruled := classifiers.quick.ruledOn(complaint)
 	s.False(ruled)
 }

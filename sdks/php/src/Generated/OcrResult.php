@@ -11,18 +11,18 @@ use GetStream\VisionAgents\Json;
 final readonly class OcrResult
 {
     public function __construct(
-        // Millionths of a dollar, priced per page or per token from what the model billed. Zero when it failed.
+        // The cost of the reading, in millionths of a US dollar. It is 0 if the reading failed.
         public int $costMicros,
-        // This response's own id, for logs. Nothing is stored under it.
+        // The ID of the response, for your logs. The router does not store the response.
         public string $id,
-        // The page's text as Markdown, headings, lists and tables kept. Empty for a page with no text on it, or when...
+        // The text of the page as Markdown, with its headings, lists and tables. It is empty if the page has no text...
         public string $markdown,
         public OcrStatus|string $status,
-        // What went wrong, in words. Absent when the page was read.
+        // Why the reading failed.
         public ?string $error = null,
         public OcrErrorCode|string|null $errorCode = null,
         public ?string $model = null,
-        // Who read it, or who failed to. Absent when nothing got as far as a provider.
+        // The provider of the model that read the page or that failed. It is absent if all models failed.
         public ?string $provider = null,
     ) {
     }

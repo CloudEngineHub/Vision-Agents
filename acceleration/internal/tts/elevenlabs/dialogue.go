@@ -186,10 +186,10 @@ func NewDialogue(options Options) (*Dialogue, error) {
 	// The dialogue socket takes stability and nothing else, so a speed or a similarity
 	// would be dropped. A style is refused by normalize, which knows these models have none.
 	if options.Speed != 0 {
-		return nil, stack.Wrap(fmt.Errorf("%w: %s takes no speed", ErrRefused, options.Model))
+		return nil, stack.Wrap(refuse(ErrRefused, "speed is not available for this model"))
 	}
 	if options.Similarity != nil {
-		return nil, stack.Wrap(fmt.Errorf("%w: %s takes no similarity", ErrRefused, options.Model))
+		return nil, stack.Wrap(refuse(ErrRefused, "similarity is not available for this model"))
 	}
 
 	return &Dialogue{

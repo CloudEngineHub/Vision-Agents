@@ -86,9 +86,8 @@ def sync_detailed(
 ) -> Response[BusinessProfile | ErrorResponse]:
     """Get the business profile
 
-     Who the app said it is, and the brand a vendor registered it as.
-
-    Server-side only.
+     Returns the business profile of the app, with the brand at the vendor. If the app has no business
+    profile, the response is a 404. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -113,9 +112,8 @@ def sync(
 ) -> BusinessProfile | ErrorResponse | None:
     """Get the business profile
 
-     Who the app said it is, and the brand a vendor registered it as.
-
-    Server-side only.
+     Returns the business profile of the app, with the brand at the vendor. If the app has no business
+    profile, the response is a 404. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -136,9 +134,8 @@ async def asyncio_detailed(
 ) -> Response[BusinessProfile | ErrorResponse]:
     """Get the business profile
 
-     Who the app said it is, and the brand a vendor registered it as.
-
-    Server-side only.
+     Returns the business profile of the app, with the brand at the vendor. If the app has no business
+    profile, the response is a 404. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -161,9 +158,8 @@ async def asyncio(
 ) -> BusinessProfile | ErrorResponse | None:
     """Get the business profile
 
-     Who the app said it is, and the brand a vendor registered it as.
-
-    Server-side only.
+     Returns the business profile of the app, with the brand at the vendor. If the app has no business
+    profile, the response is a 404. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

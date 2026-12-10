@@ -142,7 +142,7 @@ func (s *Scheme) checkEndpoint(ctx context.Context, endpoint string) error {
 	bare := *u
 	bare.RawQuery, bare.ForceQuery = "", false
 	if err := s.cfg.PublicEndpoint(ctx, bare.String()); err != nil {
-		return fmt.Errorf("oauth2code: %w", &core.EndpointError{Endpoint: endpoint, Err: err})
+		return &core.EndpointError{Endpoint: endpoint, Err: err}
 	}
 	return nil
 }
@@ -365,13 +365,23 @@ func (s *Scheme) getJSON(ctx context.Context, target string, into any) (found bo
 func read(body io.Reader) ([]byte, error) {
 	raw, err := io.ReadAll(io.LimitReader(body, maxResponseBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("oauth2code: read response: %w", err)
+		return nil, &readError{cause: err}
 	}
 	if len(raw) > maxResponseBytes {
-		return nil, errors.New("oauth2code: response is larger than 1 MiB")
+		return nil, errors.New("the answer of the provider is larger than 1 MiB")
 	}
 	return bytes.TrimSpace(raw), nil
 }
+
+// readError is a response body that the router could not read. Its text has no cause, because
+// the cause can contain hosts and addresses. The log line has the cause (core.LoggedError).
+type readError struct{ cause error }
+
+func (e *readError) Error() string { return "the router cannot read the answer of the provider" }
+
+func (e *readError) LoggedText() string { return e.Error() + ": " + e.cause.Error() }
+
+func (e *readError) Unwrap() error { return e.cause }
 
 // firstSet is the first of its arguments that is set.
 func firstSet(values ...string) string {

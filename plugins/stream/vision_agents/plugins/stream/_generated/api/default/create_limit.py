@@ -102,19 +102,18 @@ def sync_detailed(
 ) -> Response[ErrorResponse | Limit]:
     """Create a spend limit
 
-     A limit on one subject, at one level, over one interval; a subject has one per level and interval,
-    so a second answers 409 limit_exists naming the first. A limit above the limit, in the same
-    interval, of a subject that contains it (the organization contains its apps and categories; an app
-    its keys, users and categories; an organization's category the same category in each app) answers
-    400 limit_above_parent naming that parent. Lowering a parent below a child is allowed, and the
-    child's effective_limit_micros shows it. A category starting team: answers 400 use_team.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Creates a spend limit on one subject, at one level, for one interval. A subject can have one limit
+    for each level and interval. If the limit exists, the response is a 409 limit_exists with the ID of
+    that limit. If limit_micros is higher than the limit in the same interval of a subject that contains
+    this subject, the response is a 400 limit_above_parent with that limit. The organization contains
+    its apps and categories. An app contains its keys, users and categories. A category of the
+    organization contains the same category in each app. A parent limit can be lower than a child limit,
+    and the effective_limit_micros of the child shows it. If category starts with team:, the response is
+    a 400 use_team. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        body (LimitInput): A spend limit to create. Every limit is the customer's; an unknown
-            field is refused.
+        body (LimitInput): A spend limit to create. The request must not have unknown fields.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -142,19 +141,18 @@ def sync(
 ) -> ErrorResponse | Limit | None:
     """Create a spend limit
 
-     A limit on one subject, at one level, over one interval; a subject has one per level and interval,
-    so a second answers 409 limit_exists naming the first. A limit above the limit, in the same
-    interval, of a subject that contains it (the organization contains its apps and categories; an app
-    its keys, users and categories; an organization's category the same category in each app) answers
-    400 limit_above_parent naming that parent. Lowering a parent below a child is allowed, and the
-    child's effective_limit_micros shows it. A category starting team: answers 400 use_team.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Creates a spend limit on one subject, at one level, for one interval. A subject can have one limit
+    for each level and interval. If the limit exists, the response is a 409 limit_exists with the ID of
+    that limit. If limit_micros is higher than the limit in the same interval of a subject that contains
+    this subject, the response is a 400 limit_above_parent with that limit. The organization contains
+    its apps and categories. An app contains its keys, users and categories. A category of the
+    organization contains the same category in each app. A parent limit can be lower than a child limit,
+    and the effective_limit_micros of the child shows it. If category starts with team:, the response is
+    a 400 use_team. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        body (LimitInput): A spend limit to create. Every limit is the customer's; an unknown
-            field is refused.
+        body (LimitInput): A spend limit to create. The request must not have unknown fields.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,19 +175,18 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | Limit]:
     """Create a spend limit
 
-     A limit on one subject, at one level, over one interval; a subject has one per level and interval,
-    so a second answers 409 limit_exists naming the first. A limit above the limit, in the same
-    interval, of a subject that contains it (the organization contains its apps and categories; an app
-    its keys, users and categories; an organization's category the same category in each app) answers
-    400 limit_above_parent naming that parent. Lowering a parent below a child is allowed, and the
-    child's effective_limit_micros shows it. A category starting team: answers 400 use_team.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Creates a spend limit on one subject, at one level, for one interval. A subject can have one limit
+    for each level and interval. If the limit exists, the response is a 409 limit_exists with the ID of
+    that limit. If limit_micros is higher than the limit in the same interval of a subject that contains
+    this subject, the response is a 400 limit_above_parent with that limit. The organization contains
+    its apps and categories. An app contains its keys, users and categories. A category of the
+    organization contains the same category in each app. A parent limit can be lower than a child limit,
+    and the effective_limit_micros of the child shows it. If category starts with team:, the response is
+    a 400 use_team. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        body (LimitInput): A spend limit to create. Every limit is the customer's; an unknown
-            field is refused.
+        body (LimitInput): A spend limit to create. The request must not have unknown fields.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -215,19 +212,18 @@ async def asyncio(
 ) -> ErrorResponse | Limit | None:
     """Create a spend limit
 
-     A limit on one subject, at one level, over one interval; a subject has one per level and interval,
-    so a second answers 409 limit_exists naming the first. A limit above the limit, in the same
-    interval, of a subject that contains it (the organization contains its apps and categories; an app
-    its keys, users and categories; an organization's category the same category in each app) answers
-    400 limit_above_parent naming that parent. Lowering a parent below a child is allowed, and the
-    child's effective_limit_micros shows it. A category starting team: answers 400 use_team.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Creates a spend limit on one subject, at one level, for one interval. A subject can have one limit
+    for each level and interval. If the limit exists, the response is a 409 limit_exists with the ID of
+    that limit. If limit_micros is higher than the limit in the same interval of a subject that contains
+    this subject, the response is a 400 limit_above_parent with that limit. The organization contains
+    its apps and categories. An app contains its keys, users and categories. A category of the
+    organization contains the same category in each app. A parent limit can be lower than a child limit,
+    and the effective_limit_micros of the child shows it. If category starts with team:, the response is
+    a 400 use_team. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        body (LimitInput): A spend limit to create. Every limit is the customer's; an unknown
-            field is refused.
+        body (LimitInput): A spend limit to create. The request must not have unknown fields.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

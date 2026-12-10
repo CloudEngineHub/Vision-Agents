@@ -108,20 +108,20 @@ def sync_detailed(
     namespace: str,
     source: str | Unset = UNSET,
 ) -> Response[ErrorResponse | IndexedKnowledgeDocument]:
-    """Upload a file to a knowledge base, to be read in the background
+    """Upload a knowledge file
 
-     A PDF, a Word document (DOCX or DOC), an Excel workbook (XLSX), an RTF or OpenDocument text file, or
-    Markdown or plain text, of at most 50 MB, sent as multipart/form-data in a part named file. It is
-    read by its bytes, whatever it is called. A file whose first bytes are none of these, such as a
-    photo, is refused at once.
-    The answer is 202 once the file is kept: the document is pending, and is read in the background into
-    Markdown that keeps its headings, lists and tables, each passage saying the page it is from. A page
-    that is only a scan is read from its picture through the router's ocr-default, billed per page. Poll
-    `getKnowledgeDocument` until its state is indexed, or failed with an error saying why: a password, a
-    damaged file, or no text at all.
-    The passages are keyed by `source`, the file's name unless it is given, so uploading the same source
-    again replaces the document; its old passages are still looked up until the new file has been read.
-    The file itself is deleted once read. Server-side only.
+     Uploads a file to a knowledge base. Send the file as multipart/form-data, in a part named file.
+    Available formats: PDF, DOCX, DOC, XLSX, RTF, ODT, Markdown and plain text. The router finds the
+    format from the first bytes of the file. If these bytes show another format, for example an image,
+    the response is a 400. If the account cannot pay for the reading, the router refuses the upload
+    before it receives the file.
+    The response is a 202 with the document in the pending state. The router reads the file in the
+    background, and reads scanned pages, figures and pictures with an OCR model. The router bills this
+    work. Get the document with getKnowledgeDocument until its state is indexed or failed. A failed
+    document has an error with the reason.
+    The source identifies the document. An upload with the same source replaces the document. Until the
+    router reads the new file, the old passages are still available. The router deletes the file after
+    it reads it. A client device cannot call it.
 
     Args:
         namespace (str):
@@ -156,20 +156,20 @@ def sync(
     namespace: str,
     source: str | Unset = UNSET,
 ) -> ErrorResponse | IndexedKnowledgeDocument | None:
-    """Upload a file to a knowledge base, to be read in the background
+    """Upload a knowledge file
 
-     A PDF, a Word document (DOCX or DOC), an Excel workbook (XLSX), an RTF or OpenDocument text file, or
-    Markdown or plain text, of at most 50 MB, sent as multipart/form-data in a part named file. It is
-    read by its bytes, whatever it is called. A file whose first bytes are none of these, such as a
-    photo, is refused at once.
-    The answer is 202 once the file is kept: the document is pending, and is read in the background into
-    Markdown that keeps its headings, lists and tables, each passage saying the page it is from. A page
-    that is only a scan is read from its picture through the router's ocr-default, billed per page. Poll
-    `getKnowledgeDocument` until its state is indexed, or failed with an error saying why: a password, a
-    damaged file, or no text at all.
-    The passages are keyed by `source`, the file's name unless it is given, so uploading the same source
-    again replaces the document; its old passages are still looked up until the new file has been read.
-    The file itself is deleted once read. Server-side only.
+     Uploads a file to a knowledge base. Send the file as multipart/form-data, in a part named file.
+    Available formats: PDF, DOCX, DOC, XLSX, RTF, ODT, Markdown and plain text. The router finds the
+    format from the first bytes of the file. If these bytes show another format, for example an image,
+    the response is a 400. If the account cannot pay for the reading, the router refuses the upload
+    before it receives the file.
+    The response is a 202 with the document in the pending state. The router reads the file in the
+    background, and reads scanned pages, figures and pictures with an OCR model. The router bills this
+    work. Get the document with getKnowledgeDocument until its state is indexed or failed. A failed
+    document has an error with the reason.
+    The source identifies the document. An upload with the same source replaces the document. Until the
+    router reads the new file, the old passages are still available. The router deletes the file after
+    it reads it. A client device cannot call it.
 
     Args:
         namespace (str):
@@ -199,20 +199,20 @@ async def asyncio_detailed(
     namespace: str,
     source: str | Unset = UNSET,
 ) -> Response[ErrorResponse | IndexedKnowledgeDocument]:
-    """Upload a file to a knowledge base, to be read in the background
+    """Upload a knowledge file
 
-     A PDF, a Word document (DOCX or DOC), an Excel workbook (XLSX), an RTF or OpenDocument text file, or
-    Markdown or plain text, of at most 50 MB, sent as multipart/form-data in a part named file. It is
-    read by its bytes, whatever it is called. A file whose first bytes are none of these, such as a
-    photo, is refused at once.
-    The answer is 202 once the file is kept: the document is pending, and is read in the background into
-    Markdown that keeps its headings, lists and tables, each passage saying the page it is from. A page
-    that is only a scan is read from its picture through the router's ocr-default, billed per page. Poll
-    `getKnowledgeDocument` until its state is indexed, or failed with an error saying why: a password, a
-    damaged file, or no text at all.
-    The passages are keyed by `source`, the file's name unless it is given, so uploading the same source
-    again replaces the document; its old passages are still looked up until the new file has been read.
-    The file itself is deleted once read. Server-side only.
+     Uploads a file to a knowledge base. Send the file as multipart/form-data, in a part named file.
+    Available formats: PDF, DOCX, DOC, XLSX, RTF, ODT, Markdown and plain text. The router finds the
+    format from the first bytes of the file. If these bytes show another format, for example an image,
+    the response is a 400. If the account cannot pay for the reading, the router refuses the upload
+    before it receives the file.
+    The response is a 202 with the document in the pending state. The router reads the file in the
+    background, and reads scanned pages, figures and pictures with an OCR model. The router bills this
+    work. Get the document with getKnowledgeDocument until its state is indexed or failed. A failed
+    document has an error with the reason.
+    The source identifies the document. An upload with the same source replaces the document. Until the
+    router reads the new file, the old passages are still available. The router deletes the file after
+    it reads it. A client device cannot call it.
 
     Args:
         namespace (str):
@@ -245,20 +245,20 @@ async def asyncio(
     namespace: str,
     source: str | Unset = UNSET,
 ) -> ErrorResponse | IndexedKnowledgeDocument | None:
-    """Upload a file to a knowledge base, to be read in the background
+    """Upload a knowledge file
 
-     A PDF, a Word document (DOCX or DOC), an Excel workbook (XLSX), an RTF or OpenDocument text file, or
-    Markdown or plain text, of at most 50 MB, sent as multipart/form-data in a part named file. It is
-    read by its bytes, whatever it is called. A file whose first bytes are none of these, such as a
-    photo, is refused at once.
-    The answer is 202 once the file is kept: the document is pending, and is read in the background into
-    Markdown that keeps its headings, lists and tables, each passage saying the page it is from. A page
-    that is only a scan is read from its picture through the router's ocr-default, billed per page. Poll
-    `getKnowledgeDocument` until its state is indexed, or failed with an error saying why: a password, a
-    damaged file, or no text at all.
-    The passages are keyed by `source`, the file's name unless it is given, so uploading the same source
-    again replaces the document; its old passages are still looked up until the new file has been read.
-    The file itself is deleted once read. Server-side only.
+     Uploads a file to a knowledge base. Send the file as multipart/form-data, in a part named file.
+    Available formats: PDF, DOCX, DOC, XLSX, RTF, ODT, Markdown and plain text. The router finds the
+    format from the first bytes of the file. If these bytes show another format, for example an image,
+    the response is a 400. If the account cannot pay for the reading, the router refuses the upload
+    before it receives the file.
+    The response is a 202 with the document in the pending state. The router reads the file in the
+    background, and reads scanned pages, figures and pictures with an OCR model. The router bills this
+    work. Get the document with getKnowledgeDocument until its state is indexed or failed. A failed
+    document has an error with the reason.
+    The source identifies the document. An upload with the same source replaces the document. Until the
+    router reads the new file, the old passages are still available. The router deletes the file after
+    it reads it. A client device cannot call it.
 
     Args:
         namespace (str):

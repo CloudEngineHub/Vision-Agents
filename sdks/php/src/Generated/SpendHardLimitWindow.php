@@ -12,9 +12,9 @@ final readonly class SpendHardLimitWindow
 {
     public function __construct(
         public int $limitMicros,
-        // What it may still spend in the window: the limit less what it spent and what work in flight holds.
+        // The remaining amount that the organization can spend in the window: the limit, less the spend and the amoun...
         public int $roomMicros,
-        // What the organization spent in the window, as the usage records count it.
+        // The spend of the organization in the window, from the usage records.
         public int $spentMicros,
         public \DateTimeImmutable $windowEnd,
     ) {

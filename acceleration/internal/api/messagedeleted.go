@@ -45,7 +45,7 @@ func (e deletedMessage) resentFrom() string {
 func (s *Server) receiveDeletedMessage(ctx context.Context, w http.ResponseWriter, origin hookOrigin, body []byte) {
 	var event deletedMessage
 	if err := json.Unmarshal(body, &event); err != nil {
-		writeError(w, invalidRequest("could not read that message.deleted event"))
+		writeError(w, invalidRequest("the router cannot read the message.deleted event"))
 		return
 	}
 	if event.DeletedForMe || event.Message.ID == "" || event.ChannelType == "" || event.ChannelID == "" || s.store == nil {
@@ -69,7 +69,7 @@ func (s *Server) receiveDeletedMessage(ctx context.Context, w http.ResponseWrite
 	if err != nil {
 		s.logger.ErrorContext(ctx, "could not delete the branch copies of a deleted message", "channel", event.ChannelID,
 			"message", event.Message.ID, "stream_app", origin.app, "error", err)
-		writeError(w, unavailable("could not delete the copies of that message"))
+		writeError(w, unavailable("the router cannot delete the copies of the message now: try again later"))
 		return
 	}
 	if deleted > 0 {

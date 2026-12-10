@@ -1,6 +1,7 @@
 package guardrail
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func (s *PolicySuite) TestEnabledIsTrueOrFalse() {
 	// what it says.
 	_, err := Parse("---\nenabled: yes\n---\nOnly Stream questions.")
 
-	s.ErrorContains(err, "not true or false")
+	s.EqualError(err, `the value "yes" of the guardrail key "enabled" must be "true" or "false"`)
 }
 
 func (s *PolicySuite) TestADecisionGuardrailChecksWithADecisionModel() {
@@ -126,10 +127,10 @@ func (s *PolicySuite) TestAMisspeltSettingIsRefusedRatherThanIgnored() {
 
 func (s *PolicySuite) TestAThresholdThatIsNotAProbabilityIsRefused() {
 	_, err := Parse("---\nthreshold: 60\n---\nOnly Stream questions.")
-	s.ErrorContains(err, "probability")
+	s.EqualError(err, `the guardrail threshold "60" must be higher than 0 and 1 or lower`)
 
 	_, err = Parse("---\nthreshold: high\n---\nOnly Stream questions.")
-	s.ErrorContains(err, "not a threshold")
+	s.EqualError(err, `the value "high" of the guardrail key "threshold" must be a number`)
 }
 
 func (s *PolicySuite) TestAWebhookNeedsSomewhereToAsk() {
@@ -143,7 +144,7 @@ func (s *PolicySuite) TestAUrlOnAPolicyThatCallsNothingIsRefused() {
 	// file says a server decides, and no server is ever asked.
 	_, err := Parse("---\ntype: decision_model\nurl: https://example.test/check\n---\nOnly Stream questions.")
 
-	s.ErrorContains(err, "ignored")
+	s.EqualError(err, `a guardrail with the type "decision_model" must not contain the key "url"`)
 }
 
 func (s *PolicySuite) TestAWebhookUrlMustBeHTTPS() {
@@ -151,7 +152,7 @@ func (s *PolicySuite) TestAWebhookUrlMustBeHTTPS() {
 	for _, url := range []string{"http://example.test/check", "ftp://example.test/check", "example.test/check", "HTTP://example.test/check"} {
 		_, err := Parse("---\ntype: webhook\nurl: " + url + "\n---\n")
 
-		s.ErrorContains(err, "not an https url", url)
+		s.EqualError(err, fmt.Sprintf(`the guardrail url %q must start with "https://"`, url), url)
 	}
 }
 
@@ -174,7 +175,7 @@ func (s *PolicySuite) TestAPolicyWithNothingToSayOnARefusalIsRefused() {
 	// that goes silent on the turns it was configured to decline.
 	_, err := Parse("---\nrefusal: \"\"\n---\nOnly Stream questions.")
 
-	s.ErrorContains(err, "nothing for the agent to say")
+	s.EqualError(err, `the guardrail key "refusal" must have a value`)
 }
 
 func (s *PolicySuite) TestADecisionModelPolicyMayRewordWhatIsAsked() {
@@ -187,10 +188,10 @@ func (s *PolicySuite) TestADecisionModelPolicyMayRewordWhatIsAsked() {
 func (s *PolicySuite) TestAQuestionOnAPolicyThatAsksNoDecisionModelIsRefused() {
 	// Present and doing nothing: the file says what is asked, and nothing is ever asked it.
 	_, err := Parse("---\ntype: llm\nquestion: Is `message` off topic?\n---\nOnly Stream questions.")
-	s.ErrorContains(err, "question would be ignored")
+	s.EqualError(err, `a guardrail with the type "llm" must not contain the key "question"`)
 
 	_, err = Parse("---\ntype: webhook\nurl: https://example.test/check\nquestion: Is `message` off topic?\n---\n")
-	s.ErrorContains(err, "question would be ignored")
+	s.EqualError(err, `a guardrail with the type "webhook" must not contain the key "question"`)
 }
 
 func (s *PolicySuite) TestAConversationIsItsLastLinesAsWhoSaidThem() {

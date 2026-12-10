@@ -254,10 +254,10 @@ func (s *LogAppSuite) TestARequestNamingUsageCategoriesThatBreakTheRuleHasAnAcce
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
 	s.Equal(ErrorDetail{
-		Message: `invalid usage categories: usage category "not a category!" is not 1 to 64 characters of A-Z, a-z, 0-9, _ . : -`,
+		Message: `the usage category "not a category!" must have 1 to 64 characters of A-Z, a-z, 0-9, "_", ".", ":" and "-"`,
 		Type:    "invalid_request",
 		Code:    "invalid_usage_categories",
-		DocURL:  "https://getstream.io/agents/docs/api/errors/#invalid_usage_categories",
+		DocURL:  "",
 	}, answered.Error)
 }
 

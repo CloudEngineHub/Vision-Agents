@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class AddTrunkNumberRequest
 {
     public function __construct(
-        // Required. ISO 3166-1 alpha-2 country code.
+        // The ISO 3166-1 alpha-2 code of the country of the number. You must set it.
         public ?string $country = null,
-        // Required. The number in +15551234567 form.
+        // The phone number in E.164 format, for example +15551234567. You must set it.
         public ?string $e164 = null,
-        // The customer's own cost labels.
+        // Your cost labels for the number.
         /** @var array<string, string>|null */
         public ?array $tags = null,
     ) {

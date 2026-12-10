@@ -105,12 +105,12 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SkillRequest,
 ) -> Response[ErrorResponse | Skill]:
-    """Replace a skill
+    """Update a skill
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the skill with the body. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the skill.
         body (SkillRequest):
 
     Raises:
@@ -139,12 +139,12 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SkillRequest,
 ) -> ErrorResponse | Skill | None:
-    """Replace a skill
+    """Update a skill
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the skill with the body. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the skill.
         body (SkillRequest):
 
     Raises:
@@ -168,12 +168,12 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SkillRequest,
 ) -> Response[ErrorResponse | Skill]:
-    """Replace a skill
+    """Update a skill
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the skill with the body. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the skill.
         body (SkillRequest):
 
     Raises:
@@ -200,12 +200,12 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SkillRequest,
 ) -> ErrorResponse | Skill | None:
-    """Replace a skill
+    """Update a skill
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the skill with the body. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the skill.
         body (SkillRequest):
 
     Raises:

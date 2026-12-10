@@ -105,14 +105,15 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SetNumberAgentRequest,
 ) -> Response[ErrorResponse | PhoneNumber]:
-    """Have an agent answer a number's calls
+    """Set the agent config of a phone number
 
-     Each caller gets a session of their own with the agent config, and no call is dispatched to a
-    worker. Replaces the agent the number had. The number must be attached; detaching or releasing it
-    removes its agent.
+     Makes an agent config answer the calls to the number. Each caller gets a new session with the agent
+    config, and the router does not dispatch the calls to a worker. The agent config replaces the agent
+    config that the number had. If the number is not attached, the response is a 409. If you detach or
+    release the number, the router removes its agent config. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
         body (SetNumberAgentRequest):
 
     Raises:
@@ -141,14 +142,15 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SetNumberAgentRequest,
 ) -> ErrorResponse | PhoneNumber | None:
-    """Have an agent answer a number's calls
+    """Set the agent config of a phone number
 
-     Each caller gets a session of their own with the agent config, and no call is dispatched to a
-    worker. Replaces the agent the number had. The number must be attached; detaching or releasing it
-    removes its agent.
+     Makes an agent config answer the calls to the number. Each caller gets a new session with the agent
+    config, and the router does not dispatch the calls to a worker. The agent config replaces the agent
+    config that the number had. If the number is not attached, the response is a 409. If you detach or
+    release the number, the router removes its agent config. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
         body (SetNumberAgentRequest):
 
     Raises:
@@ -172,14 +174,15 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SetNumberAgentRequest,
 ) -> Response[ErrorResponse | PhoneNumber]:
-    """Have an agent answer a number's calls
+    """Set the agent config of a phone number
 
-     Each caller gets a session of their own with the agent config, and no call is dispatched to a
-    worker. Replaces the agent the number had. The number must be attached; detaching or releasing it
-    removes its agent.
+     Makes an agent config answer the calls to the number. Each caller gets a new session with the agent
+    config, and the router does not dispatch the calls to a worker. The agent config replaces the agent
+    config that the number had. If the number is not attached, the response is a 409. If you detach or
+    release the number, the router removes its agent config. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
         body (SetNumberAgentRequest):
 
     Raises:
@@ -206,14 +209,15 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SetNumberAgentRequest,
 ) -> ErrorResponse | PhoneNumber | None:
-    """Have an agent answer a number's calls
+    """Set the agent config of a phone number
 
-     Each caller gets a session of their own with the agent config, and no call is dispatched to a
-    worker. Replaces the agent the number had. The number must be attached; detaching or releasing it
-    removes its agent.
+     Makes an agent config answer the calls to the number. Each caller gets a new session with the agent
+    config, and the router does not dispatch the calls to a worker. The agent config replaces the agent
+    config that the number had. If the number is not attached, the response is a 409. If you detach or
+    release the number, the router removes its agent config. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
         body (SetNumberAgentRequest):
 
     Raises:

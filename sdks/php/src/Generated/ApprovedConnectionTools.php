@@ -12,7 +12,7 @@ final readonly class ApprovedConnectionTools
 {
     public function __construct(
         public string $connectionId,
-        // The tools approved, by name, sorted.
+        // The approved tools, sorted by name.
         /** @var list<ApprovedConnectionTool> */
         public array $tools,
     ) {

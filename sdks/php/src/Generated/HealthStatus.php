@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class HealthStatus
 {
     public function __construct(
-        // Dependency name to "ok" or a failure description.
+        // The status of each dependency, by name: "ok", "not configured", "unavailable" or a description of the failure.
         /** @var array<string, string> */
         public array $dependencies,
         public string $status,

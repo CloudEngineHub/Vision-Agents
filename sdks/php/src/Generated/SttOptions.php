@@ -9,63 +9,61 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How this config transcribes, live or from a recording. A field that only means something on
- * one of the two forms says so: a recording has no endpointing to do, and a socket has no file
- * to write subtitles from. A provider that cannot express a term refuses the request rather
- * than dropping it silently.
+ * Options for a speech-to-text model, for a live transcription or a recording. If you set an
+ * option that only some models support, the router selects only a model that supports it.
  */
 final readonly class SttOptions
 {
     public function __construct(
-        // Transcribe a multichannel recording per channel rather than mixed down.
+        // The number of audio channels in a recording. With 2 or more, the provider transcribes each channel separately.
         public ?int $channels = null,
         public ?DataPolicy $dataPolicy = null,
-        // Let the provider identify the language instead of being told it.
+        // If true, the provider detects the language of the speech.
         public ?bool $detectLanguage = null,
-        // Label each stretch of speech with who said it.
+        // If true, the transcript shows which speaker said each part. You cannot set it to true if mode is smart.
         public ?bool $diarize = null,
-        // Send a transcript as soon as the model guesses the turn may be over, before it is sure, so a reply can star...
+        // If true, the model sends a transcript when it detects the probable end of the turn, before the end is certa...
         public ?bool $eagerEndOfTurn = null,
         public Endpointing|string|null $endpointing = null,
-        // Extract named entities from the recording. Recording only.
+        // If true, the provider finds named entities in the recording. It applies only to a recording.
         public ?bool $entities = null,
-        // Tag non-speech audio events such as laughter or music.
+        // Tags for sounds that are not speech, for example laughter or music. If true, the router selects only a mode...
         public ?bool $events = null,
-        // Punctuation, capitalisation and smart formatting of numbers and dates.
+        // If true, the provider adds punctuation and capital letters, and formats numbers and dates.
         public ?bool $format = null,
-        // Emit partial transcripts as they firm up, not only final ones. Live only.
+        // If true, the transcriber sends partial transcripts before each final transcript. The router selects only a...
         public ?bool $interim = null,
-        // Business-specific words the transcriber would otherwise get wrong. Up to 100 terms, and providers that cann...
+        // Words that the transcriber can get wrong, for example product or company names. The list must have 100 item...
         /** @var list<string>|null */
         public ?array $keyterms = null,
-        // ISO codes candidates must cover. Empty with detect_language lets the provider decide.
+        // The languages of the speech, as ISO codes. The router selects only a model that supports all of these langu...
         /** @var list<string>|null */
         public ?array $languages = null,
-        // A hard cap on the speakers diarization may find, not a hint. Providers differ in what they allow, so one as...
+        // The maximum number of speakers for diarization. If you set it, the router selects only a model that support...
         public ?int $maxSpeakers = null,
         public TranscriptionMode|string|null $mode = null,
         public TranscriptFormat|string|null $output = null,
-        // Settings for one provider that this vocabulary has no word for, keyed by provider name, for example {"deepg...
+        // Settings for one provider that have no field here, keyed by the name of the provider, for example {"deepgra...
         /** @var array<string, mixed>|null */
         public ?array $overwrites = null,
-        // Mask offensive words rather than writing them down. Only some providers can be told to, so a request for it...
+        // If true, the provider masks offensive words in the transcript.
         public ?bool $profanityFilter = null,
-        // A priority list of where to try, in the order given, which wins over target when it holds anything. Each en...
+        // Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is...
         /** @var list<string>|null */
         public ?array $providers = null,
-        // Remove personally identifying information from the transcript.
+        // If true, the provider removes personal information from the transcript.
         public ?bool $redact = null,
-        // Rate of the PCM sent on the socket. Zero means 16 kHz. Live only.
+        // The sample rate in Hz of the PCM audio on the socket. Defaults to 16000. The value 0 means 16000. It applie...
         public ?int $sampleRate = null,
-        // How long a pause ends a turn, for silence endpointing. Live only.
+        // The duration in milliseconds of a pause that ends a turn. It applies only to a live transcription.
         public ?int $silenceMs = null,
-        // Summarise the recording, where the provider offers audio intelligence. Recording only.
+        // If true, the provider summarizes the recording. It applies only to a recording.
         public ?bool $summary = null,
-        // A provider/model or a capability shortcut such as en-low-latency for the live path or en-recorded for a rec...
+        // A provider/model or a capability shortcut, for example en-low-latency for a live transcription or en-record...
         public ?string $target = null,
-        // How long after the last word an utterance is declared over. Live only.
+        // A time in milliseconds after the last word. If you set it, the router selects only a model that supports en...
         public ?int $utteranceEndMs = null,
-        // Word-level timestamps. Recording only.
+        // If true, the transcript has a timestamp for each word. It applies only to a recording. You cannot set it to...
         public ?bool $words = null,
     ) {
     }

@@ -7,10 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * How faithfully the transcript follows what was said. verbatim keeps the ums, the repetitions
- * and the false starts; smart removes them, tidies the grammar and formats the result, which
- * is why it cannot also diarize or time the words - they may no longer be the words that were
- * spoken. Almost no provider offers both, so this narrows where a request can go.
+ * How exactly the transcript follows the speech. With verbatim, the transcript has the filler
+ * words, repetitions and false starts. With smart, the provider removes them, corrects the
+ * grammar and formats the text. With smart, diarize and words must not be true, and you cannot
+ * set max_speakers. Few providers support both modes.
  */
 enum TranscriptionMode: string
 {

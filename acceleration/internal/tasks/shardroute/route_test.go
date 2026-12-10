@@ -181,52 +181,52 @@ func (s *ShardRouteSuite) takes(body string) {
 }
 
 func (s *ShardRouteSuite) TestATaskThatIsNotJSONIsRefused() {
-	s.Equal("the task is not valid JSON; send a JSON object with at least task_type", s.refusal(`{not json`))
+	s.Equal("the task must be a JSON object with task_type", s.refusal(`{not json`))
 }
 
 func (s *ShardRouteSuite) TestATaskWithNoTypeIsRefused() {
-	s.Equal("task_type is required", s.refusal(`{"queue":"events","payload":{}}`))
+	s.Equal("task_type must not be empty", s.refusal(`{"queue":"events","payload":{}}`))
 }
 
 func (s *ShardRouteSuite) TestATaskOnAnUnknownQueueIsRefused() {
-	s.Equal(`unknown queue "no_such_queue"`, s.refusal(`{"task_type":"test:peer_event","queue":"no_such_queue","payload":{"id":"1"}}`))
+	s.Equal(`the queue "no_such_queue" does not exist`, s.refusal(`{"task_type":"test:peer_event","queue":"no_such_queue","payload":{"id":"1"}}`))
 }
 
 func (s *ShardRouteSuite) TestATaskWithAnUnknownScopeIsRefused() {
-	s.Equal(`unknown scope "mars"; use "shard" or "global"`, s.refusal(`{"task_type":"test:peer_event","scope":"mars","payload":{"id":"1"}}`))
+	s.Equal(`the scope "mars" does not exist: use "shard" or "global"`, s.refusal(`{"task_type":"test:peer_event","scope":"mars","payload":{"id":"1"}}`))
 }
 
 func (s *ShardRouteSuite) TestATaskWhoseQueueDoesNotTakeItsScopeIsRefused() {
-	s.Equal(`queue "events" does not support scope "global"`, s.refusal(`{"task_type":"test:peer_event","queue":"events","scope":"global","payload":{"id":"1"}}`))
+	s.Equal(`the scope "global" is not available for the queue "events"`, s.refusal(`{"task_type":"test:peer_event","queue":"events","scope":"global","payload":{"id":"1"}}`))
 }
 
 func (s *ShardRouteSuite) TestATaskOfAnUnknownTypeIsRefused() {
-	s.Equal(`unknown task type "no:such_task"`, s.refusal(`{"task_type":"no:such_task","payload":{}}`))
+	s.Equal(`the task type "no:such_task" does not exist`, s.refusal(`{"task_type":"no:such_task","payload":{}}`))
 }
 
 func (s *ShardRouteSuite) TestMaxRetryMustBeBetween0And20() {
-	const want = "max_retry must be between 0 and 20"
+	const want = "max_retry must be 0 or higher and 20 or lower"
 	s.Equal(want, s.refusal(`{"task_type":"test:peer_event","max_retry":-1,"payload":{"id":"1"}}`))
 	s.Equal(want, s.refusal(`{"task_type":"test:peer_event","max_retry":21,"payload":{"id":"1"}}`))
 	s.takes(`{"task_type":"test:peer_event","max_retry":20,"payload":{"id":"1"}}`)
 }
 
 func (s *ShardRouteSuite) TestTimeoutMustBeAtMostHalfAnHour() {
-	const want = "timeout_ms must be between 0 and 1800000"
+	const want = "timeout_ms must be 0 or higher and 1800000 or lower"
 	s.Equal(want, s.refusal(`{"task_type":"test:peer_event","timeout_ms":-1,"payload":{"id":"1"}}`))
 	s.Equal(want, s.refusal(`{"task_type":"test:peer_event","timeout_ms":1800001,"payload":{"id":"1"}}`))
 	s.takes(`{"task_type":"test:peer_event","timeout_ms":1800000,"payload":{"id":"1"}}`)
 }
 
 func (s *ShardRouteSuite) TestProcessInMustBeAtMostADay() {
-	const want = "process_in_ms must be between 0 and 86400000"
+	const want = "process_in_ms must be 0 or higher and 86400000 or lower"
 	s.Equal(want, s.refusal(`{"task_type":"test:peer_event","process_in_ms":-1,"payload":{"id":"1"}}`))
 	s.Equal(want, s.refusal(`{"task_type":"test:peer_event","process_in_ms":86400001,"payload":{"id":"1"}}`))
 	s.takes(`{"task_type":"test:peer_event","process_in_ms":86400000,"payload":{"id":"1"}}`)
 }
 
 func (s *ShardRouteSuite) TestUniqueMustBeAtMostADay() {
-	const want = "unique_ms must be between 0 and 86400000"
+	const want = "unique_ms must be 0 or higher and 86400000 or lower"
 	s.Equal(want, s.refusal(`{"task_type":"test:peer_event","unique_ms":-1,"payload":{"id":"1"}}`))
 	s.Equal(want, s.refusal(`{"task_type":"test:peer_event","unique_ms":86400001,"payload":{"id":"1"}}`))
 	s.takes(`{"task_type":"test:peer_event","unique_ms":86400000,"payload":{"id":"1"}}`)
@@ -237,7 +237,7 @@ func (s *ShardRouteSuite) TestATaskLargerThanTheLimitIsRefusedBeforeItIsQueued()
 	suffix := `","payload":{"id":"1"}}`
 	body := prefix + strings.Repeat("a", bodyLimit+1-len(prefix)-len(suffix)) + suffix
 
-	s.Equal("the task is larger than 2097152 bytes", s.refusal(body))
+	s.Equal("the task must have 2097152 bytes or fewer", s.refusal(body))
 }
 
 func (s *ShardRouteSuite) TestATaskTheBrokerCannotTakeIsAFailureNotARefusal() {
@@ -400,7 +400,7 @@ func (s *ShardRouteSuite) TestATaskAnotherShardRefusesFallsBackHereWithTheReason
 	s.Require().NoError(err)
 	s.Equal([]string{"eu/test:peer_new"}, *fellBack)
 	s.Require().Error(s.fallbackErr)
-	s.Contains(s.fallbackErr.Error(), `unknown task type \"test:peer_new\"`)
+	s.Contains(s.fallbackErr.Error(), `the task type \"test:peer_new\" does not exist`)
 	s.Equal(1, s.local.PendingCount())
 }
 

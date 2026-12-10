@@ -9,13 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The tools of a connection to approve at the schema the provider lists now. An unknown field
- * is refused rather than ignored.
+ * The tools of a connection to approve at their current schema.
  */
 final readonly class ConnectionToolsApproval
 {
     public function __construct(
-        // The tools to approve, each named once. Up to 128.
+        // The tools to approve. The tool names must be unique.
         /** @var list<ConnectionToolApproval> */
         public array $tools,
     ) {

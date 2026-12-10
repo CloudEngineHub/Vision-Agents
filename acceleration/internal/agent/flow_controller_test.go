@@ -91,7 +91,7 @@ func (s *AgentSuite) TestAVoiceAgentIsRefusedAFlowControllerItCannotOpen() {
 
 	err = agent.Join(s.ctx)
 	s.Require().Error(err)
-	s.ErrorContains(err, "agent: start flow controller")
+	s.ErrorContains(err, "the floor_control model of the session cannot start")
 	s.ErrorContains(err, "HOSTED_API_KEY is required")
 }
 

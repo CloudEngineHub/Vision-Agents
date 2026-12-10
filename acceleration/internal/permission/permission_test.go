@@ -135,14 +135,14 @@ func (s *PermissionSuite) TestMissingNamesOnlyWhatIsMissing() {
 
 func (s *PermissionSuite) TestDeniedErrorNamesEachPermissionAndWhatToDo() {
 	err := &DeniedError{Kind: auth.KindGuest, Missing: []Name{SessionVoice, SearchRun}}
-	s.Equal(`a guest cannot use "session.voice", "search.run": sign the user in, or send the request from your server`,
+	s.Equal(`the permissions of a guest do not include "session.voice", "search.run": sign the user in, or send the request from your server`,
 		err.Error())
 }
 
 func (s *PermissionSuite) TestDeniedErrorNamesAnAnonymousUserAndAnUnknownKind() {
-	s.Equal(`an anonymous user cannot use "search.run": sign the user in, or send the request from your server`,
+	s.Equal(`the permissions of an anonymous user do not include "search.run": sign the user in, or send the request from your server`,
 		(&DeniedError{Kind: auth.KindAnonymous, Missing: []Name{SearchRun}}).Error())
-	s.Equal(`this user cannot use "search.run": sign the user in, or send the request from your server`,
+	s.Equal(`the permissions of this user do not include "search.run": sign the user in, or send the request from your server`,
 		(&DeniedError{Missing: []Name{SearchRun}}).Error())
 }
 

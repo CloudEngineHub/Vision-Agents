@@ -117,7 +117,7 @@ func TestAWaitChoosesTheFewestCutInsWithinIt(t *testing.T) {
 		require.Equal(t, c.checksInARow, got.ChecksInARow, "%d ms", c.wait)
 	}
 	_, err := p.Resolve(EndOfTurn{MaxWaitMs: 799})
-	require.EqualError(t, err, "floor_control.max_wait_ms is 799, under every wait the model was measured at: the quickest has a caller wait 800 ms at p90")
+	require.EqualError(t, err, `floor_control.max_wait_ms "799" is too low: set 800 or higher`)
 }
 
 // Between points with as few cut-ins, the shorter wait wins, then fewer dictation pauses cut.

@@ -21,42 +21,43 @@ T = TypeVar("T", bound="ConnectorAuditEvent")
 
 @_attrs_define
 class ConnectorAuditEvent:
-    """One grant a connection got, renewed or lost, one export of its access credential, or one direct call sent through
-    it, with the ids that tie it to what caused it. It names no user and no provider account, so it outlives a user's
-    connections being deleted.
+    """An event in the connector audit: a grant of a connection, a token export, a direct call to the provider or a tool
+    approval. It does not contain a user ID or a provider account ID.
 
         Attributes:
-            action (ConnectorAuditAction): grant_created: a consent or a credentials write gave the connection a grant.
-                grant_refreshed: the router renewed its credential. grant_revoked: the grant ended, because the provider refused
-                or revoked it or the connection was deleted. token_export: the app's backend exported its access credential.
-                proxy_call: a direct call went to the provider through the connection. tool_reapproved: the app's backend
-                approved tools at the schema the provider lists now (POST .../tools/approve); tools names them.
-            connection_id (str): The connection, which may since have been deleted.
+            action (ConnectorAuditAction): The action of a connector audit event. With grant_created, a consent or a save of
+                credentials gave the connection a grant. With grant_refreshed, the router renewed the credential. With
+                grant_revoked, the grant ended: the provider refused or revoked it, or the connection was deleted. With
+                token_export, your backend exported the access credential. With proxy_call, a direct call went to the provider
+                through the connection. With tool_reapproved, your backend approved tools with their current schemas
+                (approveConnectionTools). The tools field has these tools.
+            connection_id (str): The ID of the connection. The connection possibly no longer exists.
             connector_id (str):
             created_at (datetime.datetime):
             id (str):
-            owner_type (ConnectionOwnerType): app is the app's own account, user one user's.
-            attempt_id (str | Unset): The authorization attempt a consent finished. Absent once the connection's user was
-                deleted.
-            credential (ConnectorAuditCredential | Unset): The tokens a grant event left, or on grant_revoked the tokens
-                that ended, each named by its fingerprint: the first 4 bytes of the token's SHA-256, as 8 lowercase hex
-                characters. Two equal fingerprints are the same token, so a refresh shows whether the provider rotated the
-                refresh token. No token, and no character of one, is shown.
-            latency_ms (int | Unset): How long a proxy_call took until the provider's answer, in milliseconds. Absent for a
-                grant.
-            reason (str | Unset): Why: consent or credentials for a created grant; deleted or user_deleted for a delete; for
-                a grant the provider ended, its word for why, such as invalid_grant, scope_required or revoked.
-            request_id (str | Unset): The X-Request-Id of the API request that caused it. For a change a session's tool call
-                caused, that is the request that created the session, not the one that asked for the turn. Absent for an
-                incognito session's, and once the connection's user was deleted.
-            revision (int | Unset): The connection's credential revision once the change was made. Absent when the change
-                names none, as a delete.
-            session_id (str | Unset): The session whose tool call caused it. Absent for an incognito session, and once the
-                connection's user was deleted.
-            status_code (int | Unset): A proxy_call's status from the provider. Absent when no answer came, and for a grant.
-            target (str | Unset): The host a proxy_call reached. Absent for a grant.
-            tools (list[ApprovedConnectionTool] | None | Unset): A tool_reapproved row's tools, by name, sorted, each with
-                the digest approved and the one it was pinned at before. Absent for every other action.
+            owner_type (ConnectionOwnerType): The owner type of a connection. With app, the app owns the connection. With
+                user, one user of the app owns the connection.
+            attempt_id (str | Unset): The ID of the authorization attempt of the consent. It is absent after a delete of the
+                connections of the user.
+            credential (ConnectorAuditCredential | Unset): The token fingerprints of a grant event. A fingerprint is the
+                first 4 bytes of the SHA-256 of the token, as 8 lowercase hex characters. Two equal fingerprints are the same
+                token.
+            latency_ms (int | Unset): For proxy_call, the time in milliseconds until the response of the provider.
+            reason (str | Unset): The reason for the event. For grant_created, the reason is consent or credentials. For a
+                delete, it is deleted or user_deleted. For a grant that the provider ended, it is the reason from the provider,
+                for example invalid_grant or revoked.
+            request_id (str | Unset): The X-Request-Id of the API request that caused the event. For an event from a tool
+                call of a session, it is the request that created the session. It is absent for an incognito session, and after
+                a delete of the connections of the user.
+            revision (int | Unset): The revision of the credentials after the change. It is absent if the change has no
+                revision, for example a delete.
+            session_id (str | Unset): The ID of the session whose tool call caused the event. It is absent for an incognito
+                session, and after a delete of the connections of the user.
+            status_code (int | Unset): For proxy_call, the HTTP status of the response of the provider. It is absent if the
+                provider did not answer.
+            target (str | Unset): For proxy_call, the host that the call went to.
+            tools (list[ApprovedConnectionTool] | None | Unset): For tool_reapproved, the approved tools, sorted by name.
+                Each tool has the approved schema digest and the digest from before the approval.
     """
 
     action: ConnectorAuditAction

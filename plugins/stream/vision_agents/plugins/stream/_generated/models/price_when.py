@@ -11,7 +11,10 @@ T = TypeVar("T", bound="PriceWhen")
 
 @_attrs_define
 class PriceWhen:
-    """The item attributes the entry applies to, such as {"service_tier": "flex"}. Absent is the item's default entry."""
+    """The item attributes of the entry, for example {"service_tier": "flex"}. If it is absent, the entry is the default
+    entry of the item.
+
+    """
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

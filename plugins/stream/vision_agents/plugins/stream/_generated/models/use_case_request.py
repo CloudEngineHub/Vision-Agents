@@ -17,28 +17,31 @@ T = TypeVar("T", bound="UseCaseRequest")
 
 @_attrs_define
 class UseCaseRequest:
-    """What an app sends texts and makes calls for. Saved as a draft and submitted for review once it and the business
-    profile are complete.
+    """A 10DLC use case. It states the purpose of the texts and calls of an app.
 
-        Attributes:
-            name (str):
-            age_gated (bool | Unset):
-            channels (UseCaseChannels | Unset):
-            description (str | Unset): What the messages are for, in at least 40 characters.
-            direct_lending (bool | Unset):
-            embedded_links (bool | Unset):
-            embedded_phone (bool | Unset):
-            help_message (str | Unset): The answer to HELP: who you are and how to reach support.
-            is_default (bool | Unset): Send as this use case from every number assigned to no other one. An app's first use
-                case is its default.
-            message_flow (str | Unset): How a recipient opts in, and where a reviewer can see it, in at least 40 characters.
-            message_samples (list[str] | None | Unset): Two to five messages as they will be sent.
-            numbers (list[str] | None | Unset): The app's numbers that send as this use case, in E.164. Omitted on an update
-                leaves them as they are; empty unassigns them all.
-            opt_in_message (str | Unset): The answer to START, and the first message after opting in.
-            opt_out_message (str | Unset): The answer to STOP.
-            use_case_type (str | Unset): The campaign registry's use case, such as CUSTOMER_CARE, ACCOUNT_NOTIFICATION, 2FA,
-                MARKETING or MIXED.
+    Attributes:
+        name (str):
+        age_gated (bool | Unset):
+        channels (UseCaseChannels | Unset):
+        description (str | Unset): The purpose of the messages. To submit the use case, it must have 40 or more
+            characters.
+        direct_lending (bool | Unset):
+        embedded_links (bool | Unset):
+        embedded_phone (bool | Unset):
+        help_message (str | Unset): The reply to HELP: who you are and how to get support.
+        is_default (bool | Unset): If true, the router uses this use case for each number that has no other use case.
+            The first use case of an app becomes its default.
+        message_flow (str | Unset): How a recipient opts in, and where a reviewer can see it. To submit the use case, it
+            must have 40 or more characters.
+        message_samples (list[str] | None | Unset): Samples of the messages that the app sends. To submit the use case,
+            the list must have 2 or more items, each with 20 or more characters.
+        numbers (list[str] | None | Unset): The phone numbers of the app that are assigned to this use case, in E.164
+            format. With an empty list, the use case has no assigned numbers. If you do not set it in an update, the stored
+            value does not change.
+        opt_in_message (str | Unset): The reply to START. If it is empty, the router sends a default reply.
+        opt_out_message (str | Unset): The reply to STOP.
+        use_case_type (str | Unset): The use case type in the campaign registry, for example CUSTOMER_CARE,
+            ACCOUNT_NOTIFICATION, 2FA, MARKETING or MIXED.
     """
 
     name: str

@@ -259,7 +259,7 @@ func (s *UsageIdentitySuite) TestSpendRefusesTheOldNameAPIKeyID() {
 		"api_key=" + key + "&api_key_id=hook%3Achat"} {
 		status, message := s.serverClient.failure(http.MethodGet, s.spendPath(query), nil)
 		s.Equal(http.StatusBadRequest, status, "%s: %s", query, message)
-		s.Contains(message, "api_key_id is now named origin", query)
+		s.Contains(message, "api_key_id is not accepted: use origin", query)
 	}
 	s.Equal(int64(2), s.spentCount("api_key_id="), "an empty api_key_id names nothing")
 }
@@ -331,7 +331,7 @@ func (s *UsageIdentitySuite) TestATeamASessionCannotBeCountedUnderIsRefused() {
 	signed := s.signedInClaims(auth.TokenClaims{Kind: auth.KindServer, Team: "sales"}, server)
 	status, message = signed.failure(http.MethodPost, "/v1/agents/sessions", request)
 	s.Equal(http.StatusBadRequest, status, message)
-	s.Contains(message, `the team "sales" the token was signed for`)
+	s.Contains(message, `must be the team "sales" of the token`)
 
 	request.Team = pointerTo("fin:ance")
 	status, message = s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", request)
@@ -344,7 +344,7 @@ func (s *UsageIdentitySuite) TestAConfigWhoseTeamTagIsNoTeamIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status, message)
-	s.Contains(message, `tags.team "customer support" is not a team`)
+	s.Contains(message, `tags.team "customer support" is not a correct team name`)
 }
 
 // taggedConfig is the id of an agent config of the suite's app with tags.

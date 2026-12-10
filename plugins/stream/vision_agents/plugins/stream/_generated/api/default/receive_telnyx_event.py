@@ -66,13 +66,10 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a Telnyx account event
 
-     The notification channel of the Telnyx account sends account events to this path, for example a
-    port-out or a number order. The operation has no authentication because Telnyx is not a customer.
-    The router checks the Ed25519 signature of the account on each event.
-
-    The router logs the event. It counts the event in vendor_account_events_total by its type and level.
-    On a deployment without a Telnyx key, the router answers 400. A request without a valid signature
-    cannot increase the count.
+     Receives the events of the Telnyx account from its notification channel, for example a port-out or a
+    number order. The operation has no authentication. The router checks the Ed25519 signature of Telnyx
+    on each event. The signed timestamp must be within 5 minutes of the current time. The router logs
+    and counts each event. Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -97,13 +94,10 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Receive a Telnyx account event
 
-     The notification channel of the Telnyx account sends account events to this path, for example a
-    port-out or a number order. The operation has no authentication because Telnyx is not a customer.
-    The router checks the Ed25519 signature of the account on each event.
-
-    The router logs the event. It counts the event in vendor_account_events_total by its type and level.
-    On a deployment without a Telnyx key, the router answers 400. A request without a valid signature
-    cannot increase the count.
+     Receives the events of the Telnyx account from its notification channel, for example a port-out or a
+    number order. The operation has no authentication. The router checks the Ed25519 signature of Telnyx
+    on each event. The signed timestamp must be within 5 minutes of the current time. The router logs
+    and counts each event. Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -124,13 +118,10 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a Telnyx account event
 
-     The notification channel of the Telnyx account sends account events to this path, for example a
-    port-out or a number order. The operation has no authentication because Telnyx is not a customer.
-    The router checks the Ed25519 signature of the account on each event.
-
-    The router logs the event. It counts the event in vendor_account_events_total by its type and level.
-    On a deployment without a Telnyx key, the router answers 400. A request without a valid signature
-    cannot increase the count.
+     Receives the events of the Telnyx account from its notification channel, for example a port-out or a
+    number order. The operation has no authentication. The router checks the Ed25519 signature of Telnyx
+    on each event. The signed timestamp must be within 5 minutes of the current time. The router logs
+    and counts each event. Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,13 +144,10 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Receive a Telnyx account event
 
-     The notification channel of the Telnyx account sends account events to this path, for example a
-    port-out or a number order. The operation has no authentication because Telnyx is not a customer.
-    The router checks the Ed25519 signature of the account on each event.
-
-    The router logs the event. It counts the event in vendor_account_events_total by its type and level.
-    On a deployment without a Telnyx key, the router answers 400. A request without a valid signature
-    cannot increase the count.
+     Receives the events of the Telnyx account from its notification channel, for example a port-out or a
+    number order. The operation has no authentication. The router checks the Ed25519 signature of Telnyx
+    on each event. The signed timestamp must be within 5 minutes of the current time. The router logs
+    and counts each event. Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

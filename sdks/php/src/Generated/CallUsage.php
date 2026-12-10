@@ -9,22 +9,21 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What the call spent, summed over every request it made. Counted once the call is over, so it
- * is absent while one is still running. Requests that failed are included: a model that read
- * the prompt and then fell over is still billed for it.
+ * The usage of all requests of a call, failed requests included. It is absent while the call
+ * runs.
  */
 final readonly class CallUsage
 {
     public function __construct(
-        // The part of those prompts a provider served from its own cache.
+        // The part of the input tokens that a provider served from its cache.
         public int $cachedInputTokens,
-        // Millionths of a dollar, priced from the providers' configured rates.
+        // The cost in millionths of a dollar, at the configured rates of the providers.
         public int $costMicros,
-        // Every prompt the models read, the cached part included.
+        // All prompt tokens that the models receive, cached tokens included.
         public int $inputTokens,
-        // Everything the models generated, reasoning included.
+        // All tokens that the models generated, reasoning included.
         public int $outputTokens,
-        // How many calls to a model it took, transcription and speech included.
+        // The number of model requests, transcription and speech included.
         public int $requests,
     ) {
     }

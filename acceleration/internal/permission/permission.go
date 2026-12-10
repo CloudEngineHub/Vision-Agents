@@ -141,7 +141,7 @@ func (e *DeniedError) Error() string {
 	for i, name := range e.Missing {
 		quoted[i] = strconv.Quote(string(name))
 	}
-	return deniedCaller(e.Kind) + " cannot use " + strings.Join(quoted, ", ") +
+	return "the permissions of " + deniedCaller(e.Kind) + " do not include " + strings.Join(quoted, ", ") +
 		": sign the user in, or send the request from your server"
 }
 

@@ -95,32 +95,27 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SyncAgentRequest,
 ) -> Response[ErrorResponse | SyncAgentResult]:
-    """Store an agent directory's instructions, skills, knowledge, simulations and settings
+    """Sync an agent directory
 
-     Reads as "this is what the agent is", from a directory of agent.yaml, instructions.md, skills/,
-    knowledge/ and simulations/. The hash is a fingerprint of that directory: a second call with the
-    same hash does nothing, so a process that syncs on startup is cheap when nothing has changed.
-
-    agent.yaml decides the models, the voice and the rest of a config, so an agent kept in a repository
-    needs nothing written by hand. A setting it leaves out is left alone rather than blanked.
-
-    knowledge/ is the whole of the knowledge base named after the agent, and simulations/ the whole of
-    its simulations: a file taken out of the directory is taken out of the backend on the next sync.
-
-    A directory is not the only thing that writes an agent: somebody may have changed one of the same
-    settings in the dashboard since the last sync. Send `check_changes` and such a sync is refused with
-    `unsynced_changes` instead of writing over them -- only when it really would write over them, so a
-    directory that already holds what the dashboard says syncs without complaint. Read the changes from
-    `GET /v1/agents/configs/{id}/changes`, let the person decide, and sync again with `base_change` to
-    go ahead.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores an agent directory in the agent config with the same name, or in a new agent config. If the
+    hash is the same as the hash of the last sync, the sync writes nothing. A change to the agent config
+    after the last sync clears the stored hash, so the next sync writes. With check_changes or
+    base_change, the sync also writes if the agent changed after the last sync. The files of knowledge/
+    replace the files of the knowledge base with the name of the agent. If you set knowledge_files,
+    knowledge and knowledge_files are all of the knowledge base. The sync then removes each file of the
+    knowledge base that is in neither list, also a file from the knowledge file API. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. If you set
+    simulations, they replace the simulations of the agent. If you set check_changes and the sync
+    replaces a change made after the last sync, the response is a 409 unsynced_changes. A client device
+    cannot call it.
 
     Args:
-        body (SyncAgentRequest): An agent directory as it is on disk. Everything after the
-            simulations is what the directory's declaration decides rather than what it holds, and a
-            setting left out leaves whatever is stored, so a model chosen in the dashboard survives a
-            sync that says nothing about it.
+        body (SyncAgentRequest): An agent directory: agent.yaml, instructions.md, guardrail.md,
+            skills/, knowledge/ and simulations/. If you do not set instructions, guardrail,
+            ui_instructions, skills or knowledge, the sync removes the stored value. If you do not set
+            any other field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -146,32 +141,27 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SyncAgentRequest,
 ) -> ErrorResponse | SyncAgentResult | None:
-    """Store an agent directory's instructions, skills, knowledge, simulations and settings
+    """Sync an agent directory
 
-     Reads as "this is what the agent is", from a directory of agent.yaml, instructions.md, skills/,
-    knowledge/ and simulations/. The hash is a fingerprint of that directory: a second call with the
-    same hash does nothing, so a process that syncs on startup is cheap when nothing has changed.
-
-    agent.yaml decides the models, the voice and the rest of a config, so an agent kept in a repository
-    needs nothing written by hand. A setting it leaves out is left alone rather than blanked.
-
-    knowledge/ is the whole of the knowledge base named after the agent, and simulations/ the whole of
-    its simulations: a file taken out of the directory is taken out of the backend on the next sync.
-
-    A directory is not the only thing that writes an agent: somebody may have changed one of the same
-    settings in the dashboard since the last sync. Send `check_changes` and such a sync is refused with
-    `unsynced_changes` instead of writing over them -- only when it really would write over them, so a
-    directory that already holds what the dashboard says syncs without complaint. Read the changes from
-    `GET /v1/agents/configs/{id}/changes`, let the person decide, and sync again with `base_change` to
-    go ahead.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores an agent directory in the agent config with the same name, or in a new agent config. If the
+    hash is the same as the hash of the last sync, the sync writes nothing. A change to the agent config
+    after the last sync clears the stored hash, so the next sync writes. With check_changes or
+    base_change, the sync also writes if the agent changed after the last sync. The files of knowledge/
+    replace the files of the knowledge base with the name of the agent. If you set knowledge_files,
+    knowledge and knowledge_files are all of the knowledge base. The sync then removes each file of the
+    knowledge base that is in neither list, also a file from the knowledge file API. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. If you set
+    simulations, they replace the simulations of the agent. If you set check_changes and the sync
+    replaces a change made after the last sync, the response is a 409 unsynced_changes. A client device
+    cannot call it.
 
     Args:
-        body (SyncAgentRequest): An agent directory as it is on disk. Everything after the
-            simulations is what the directory's declaration decides rather than what it holds, and a
-            setting left out leaves whatever is stored, so a model chosen in the dashboard survives a
-            sync that says nothing about it.
+        body (SyncAgentRequest): An agent directory: agent.yaml, instructions.md, guardrail.md,
+            skills/, knowledge/ and simulations/. If you do not set instructions, guardrail,
+            ui_instructions, skills or knowledge, the sync removes the stored value. If you do not set
+            any other field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -192,32 +182,27 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SyncAgentRequest,
 ) -> Response[ErrorResponse | SyncAgentResult]:
-    """Store an agent directory's instructions, skills, knowledge, simulations and settings
+    """Sync an agent directory
 
-     Reads as "this is what the agent is", from a directory of agent.yaml, instructions.md, skills/,
-    knowledge/ and simulations/. The hash is a fingerprint of that directory: a second call with the
-    same hash does nothing, so a process that syncs on startup is cheap when nothing has changed.
-
-    agent.yaml decides the models, the voice and the rest of a config, so an agent kept in a repository
-    needs nothing written by hand. A setting it leaves out is left alone rather than blanked.
-
-    knowledge/ is the whole of the knowledge base named after the agent, and simulations/ the whole of
-    its simulations: a file taken out of the directory is taken out of the backend on the next sync.
-
-    A directory is not the only thing that writes an agent: somebody may have changed one of the same
-    settings in the dashboard since the last sync. Send `check_changes` and such a sync is refused with
-    `unsynced_changes` instead of writing over them -- only when it really would write over them, so a
-    directory that already holds what the dashboard says syncs without complaint. Read the changes from
-    `GET /v1/agents/configs/{id}/changes`, let the person decide, and sync again with `base_change` to
-    go ahead.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores an agent directory in the agent config with the same name, or in a new agent config. If the
+    hash is the same as the hash of the last sync, the sync writes nothing. A change to the agent config
+    after the last sync clears the stored hash, so the next sync writes. With check_changes or
+    base_change, the sync also writes if the agent changed after the last sync. The files of knowledge/
+    replace the files of the knowledge base with the name of the agent. If you set knowledge_files,
+    knowledge and knowledge_files are all of the knowledge base. The sync then removes each file of the
+    knowledge base that is in neither list, also a file from the knowledge file API. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. If you set
+    simulations, they replace the simulations of the agent. If you set check_changes and the sync
+    replaces a change made after the last sync, the response is a 409 unsynced_changes. A client device
+    cannot call it.
 
     Args:
-        body (SyncAgentRequest): An agent directory as it is on disk. Everything after the
-            simulations is what the directory's declaration decides rather than what it holds, and a
-            setting left out leaves whatever is stored, so a model chosen in the dashboard survives a
-            sync that says nothing about it.
+        body (SyncAgentRequest): An agent directory: agent.yaml, instructions.md, guardrail.md,
+            skills/, knowledge/ and simulations/. If you do not set instructions, guardrail,
+            ui_instructions, skills or knowledge, the sync removes the stored value. If you do not set
+            any other field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -241,32 +226,27 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SyncAgentRequest,
 ) -> ErrorResponse | SyncAgentResult | None:
-    """Store an agent directory's instructions, skills, knowledge, simulations and settings
+    """Sync an agent directory
 
-     Reads as "this is what the agent is", from a directory of agent.yaml, instructions.md, skills/,
-    knowledge/ and simulations/. The hash is a fingerprint of that directory: a second call with the
-    same hash does nothing, so a process that syncs on startup is cheap when nothing has changed.
-
-    agent.yaml decides the models, the voice and the rest of a config, so an agent kept in a repository
-    needs nothing written by hand. A setting it leaves out is left alone rather than blanked.
-
-    knowledge/ is the whole of the knowledge base named after the agent, and simulations/ the whole of
-    its simulations: a file taken out of the directory is taken out of the backend on the next sync.
-
-    A directory is not the only thing that writes an agent: somebody may have changed one of the same
-    settings in the dashboard since the last sync. Send `check_changes` and such a sync is refused with
-    `unsynced_changes` instead of writing over them -- only when it really would write over them, so a
-    directory that already holds what the dashboard says syncs without complaint. Read the changes from
-    `GET /v1/agents/configs/{id}/changes`, let the person decide, and sync again with `base_change` to
-    go ahead.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores an agent directory in the agent config with the same name, or in a new agent config. If the
+    hash is the same as the hash of the last sync, the sync writes nothing. A change to the agent config
+    after the last sync clears the stored hash, so the next sync writes. With check_changes or
+    base_change, the sync also writes if the agent changed after the last sync. The files of knowledge/
+    replace the files of the knowledge base with the name of the agent. If you set knowledge_files,
+    knowledge and knowledge_files are all of the knowledge base. The sync then removes each file of the
+    knowledge base that is in neither list, also a file from the knowledge file API. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. If you set
+    simulations, they replace the simulations of the agent. If you set check_changes and the sync
+    replaces a change made after the last sync, the response is a 409 unsynced_changes. A client device
+    cannot call it.
 
     Args:
-        body (SyncAgentRequest): An agent directory as it is on disk. Everything after the
-            simulations is what the directory's declaration decides rather than what it holds, and a
-            setting left out leaves whatever is stored, so a model chosen in the dashboard survives a
-            sync that says nothing about it.
+        body (SyncAgentRequest): An agent directory: agent.yaml, instructions.md, guardrail.md,
+            skills/, knowledge/ and simulations/. If you do not set instructions, guardrail,
+            ui_instructions, skills or knowledge, the sync removes the stored value. If you do not set
+            any other field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -9,8 +9,8 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What this deployment is billed for the model, in US dollars. A rate is absent when the model
- * is not billed by that unit.
+ * The token prices of the model, in US dollars for each million tokens. It is absent if the
+ * model has no token prices.
  */
 final readonly class ProviderPrice
 {

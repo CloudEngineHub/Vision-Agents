@@ -7,12 +7,11 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What the agent does with episode cards, the same for every channel: its phone calls, the app
- * chat, and the SMS, WhatsApp, iMessage and Slack threads of its channel connections. off
- * writes none and reads none. record writes each conversation's card and its summary into the
- * person's omni-channel, and no session reads them. on writes them as record does, and a
- * session starts with the person's other cards. Turning record into on reads what record
- * wrote.
+ * What the agent does with episode cards in phone calls, the app chat and the threads of its
+ * channel connections. With off, the agent writes and reads no cards. With record, the agent
+ * writes the card and the summary of each conversation into the omni-channel of the person,
+ * and no session reads them. With on, the agent writes cards as with record, and a session
+ * starts with the other cards of the person.
  */
 enum EpisodeCardsMode: string
 {

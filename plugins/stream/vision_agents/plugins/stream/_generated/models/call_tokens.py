@@ -17,21 +17,21 @@ T = TypeVar("T", bound="CallTokens")
 
 @_attrs_define
 class CallTokens:
-    """What a call's models read and wrote, summed over every request, with what their prompts were made of.
+    """The tokens that the models of a call or a session used, with the parts of their prompts.
 
     Attributes:
-        cached_input_tokens (int): The part of the prompts a provider served from its own cache.
-        cost_micros (int): Millionths of a dollar, priced from the providers' configured rates.
-        cost_sources (list[CostSource]): Where the cost came from, the costliest first. Sources that cost nothing are
-            left out.
-        input_parts (InputParts): What prompts were made of, in tokens. Estimated from each request and scaled to what
-            the provider counted, so the parts sum to the input tokens and only the split between them is a guess. Requests
-            recorded before the split was kept read zero throughout.
-        input_tokens (int): Every prompt the models read, the cached part included.
-        models (list[ModelTokens]): Each model the call used, the busiest first. One billed by audio or characters reads
-            zero tokens.
-        output_tokens (int): Everything the models generated, reasoning included.
-        requests (int): How many calls to those models it took.
+        cached_input_tokens (int): The input tokens that the providers read from their cache.
+        cost_micros (int): The cost in millionths of a dollar, from the configured prices of the providers.
+        cost_sources (list[CostSource]): The sources of the cost. The most expensive source is first. A source with no
+            cost is not in the list.
+        input_parts (InputParts): The parts of the prompts, in tokens. The router estimates the parts of each request
+            and scales them to the input tokens that the provider counted. The parts are an estimate, but their sum is equal
+            to the input tokens. A request with no recorded parts has 0 for each part.
+        input_tokens (int): All input tokens of the models, with the cached input tokens.
+        models (list[ModelTokens]): The models that the call used. The model with the most tokens is first. A model that
+            the provider bills by audio or by characters has 0 tokens.
+        output_tokens (int): All output tokens of the models, with the reasoning tokens.
+        requests (int): The number of requests to the models.
     """
 
     cached_input_tokens: int

@@ -106,21 +106,17 @@ def sync_detailed(
     to: datetime.datetime,
     agent: str | Unset = UNSET,
 ) -> Response[AgentStats | ErrorResponse]:
-    """How the calling customer's agents ran, across all of them
+    """Get the agent statistics
 
-     The most agents that were running at once, and which tools they called: how often, in how many
-    sessions and after how many turns, how much each call put in front of the model, what the tool's
-    definition costs every turn that carries it and how long a call took.
-    With agent, the sessions, turns and tools are that agent config's alone; the peak is still every
-    agent's.
-    One figure for the whole window rather than a row per bucket, because neither a peak nor a
-    percentile can be summed out of smaller ones.
+     Returns the statistics of the agents of the calling app for the whole window: the maximum number of
+    sessions at the same time, and the calls of each tool. With agent, the sessions, turns and tools are
+    only those of that agent config. The peak is the peak of all agents. A client device cannot call it.
 
     Args:
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
-        agent (str | Unset): The id of an agent config: only its sessions are counted. Omitted is
-            every agent.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
+        agent (str | Unset): The ID of an agent config. Only its sessions count. By default, the
+            sessions of all agents count.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -150,21 +146,17 @@ def sync(
     to: datetime.datetime,
     agent: str | Unset = UNSET,
 ) -> AgentStats | ErrorResponse | None:
-    """How the calling customer's agents ran, across all of them
+    """Get the agent statistics
 
-     The most agents that were running at once, and which tools they called: how often, in how many
-    sessions and after how many turns, how much each call put in front of the model, what the tool's
-    definition costs every turn that carries it and how long a call took.
-    With agent, the sessions, turns and tools are that agent config's alone; the peak is still every
-    agent's.
-    One figure for the whole window rather than a row per bucket, because neither a peak nor a
-    percentile can be summed out of smaller ones.
+     Returns the statistics of the agents of the calling app for the whole window: the maximum number of
+    sessions at the same time, and the calls of each tool. With agent, the sessions, turns and tools are
+    only those of that agent config. The peak is the peak of all agents. A client device cannot call it.
 
     Args:
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
-        agent (str | Unset): The id of an agent config: only its sessions are counted. Omitted is
-            every agent.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
+        agent (str | Unset): The ID of an agent config. Only its sessions count. By default, the
+            sessions of all agents count.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -189,21 +181,17 @@ async def asyncio_detailed(
     to: datetime.datetime,
     agent: str | Unset = UNSET,
 ) -> Response[AgentStats | ErrorResponse]:
-    """How the calling customer's agents ran, across all of them
+    """Get the agent statistics
 
-     The most agents that were running at once, and which tools they called: how often, in how many
-    sessions and after how many turns, how much each call put in front of the model, what the tool's
-    definition costs every turn that carries it and how long a call took.
-    With agent, the sessions, turns and tools are that agent config's alone; the peak is still every
-    agent's.
-    One figure for the whole window rather than a row per bucket, because neither a peak nor a
-    percentile can be summed out of smaller ones.
+     Returns the statistics of the agents of the calling app for the whole window: the maximum number of
+    sessions at the same time, and the calls of each tool. With agent, the sessions, turns and tools are
+    only those of that agent config. The peak is the peak of all agents. A client device cannot call it.
 
     Args:
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
-        agent (str | Unset): The id of an agent config: only its sessions are counted. Omitted is
-            every agent.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
+        agent (str | Unset): The ID of an agent config. Only its sessions count. By default, the
+            sessions of all agents count.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -231,21 +219,17 @@ async def asyncio(
     to: datetime.datetime,
     agent: str | Unset = UNSET,
 ) -> AgentStats | ErrorResponse | None:
-    """How the calling customer's agents ran, across all of them
+    """Get the agent statistics
 
-     The most agents that were running at once, and which tools they called: how often, in how many
-    sessions and after how many turns, how much each call put in front of the model, what the tool's
-    definition costs every turn that carries it and how long a call took.
-    With agent, the sessions, turns and tools are that agent config's alone; the peak is still every
-    agent's.
-    One figure for the whole window rather than a row per bucket, because neither a peak nor a
-    percentile can be summed out of smaller ones.
+     Returns the statistics of the agents of the calling app for the whole window: the maximum number of
+    sessions at the same time, and the calls of each tool. With agent, the sessions, turns and tools are
+    only those of that agent config. The peak is the peak of all agents. A client device cannot call it.
 
     Args:
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
-        agent (str | Unset): The id of an agent config: only its sessions are counted. Omitted is
-            every agent.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
+        agent (str | Unset): The ID of an agent config. Only its sessions count. By default, the
+            sessions of all agents count.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

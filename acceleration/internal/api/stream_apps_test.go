@@ -64,7 +64,7 @@ func (s *StreamAppsSuite) TestACallInAnAppTheCustomerLeftMintsNothing() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/calls/"+call.ID+"/token", map[string]any{})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no longer acts in")
+	s.Contains(failure, "the router can no longer use for you")
 }
 
 func (s *StreamAppsSuite) TestATranscriptIsReadFromTheCallsApp() {
@@ -222,7 +222,7 @@ func (s *StreamAppsSuite) TestAGuestWhoTurnsOutToBeAFullUserIsNotMintedAgain() {
 		GuestUserRequest{Id: pointerTo(seen), Name: pointerTo("Mallory")})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not a guest of this app")
+	s.Contains(failure, `the guest with ID "`+seen+`" does not exist in this app`)
 	user, _ := s.own.User(seen)
 	s.Equal("Ada Lovelace", user["name"], "their Stream profile is left alone")
 	s.Equal("user", user["role"])
@@ -332,7 +332,7 @@ func (s *StreamAppsSuite) TestALegacyCallMintsNothingOnceFallbackIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/calls/"+call.ID+"/token", map[string]any{})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no longer mints")
+	s.Contains(failure, "where you can only read data")
 }
 
 func (s *StreamAppsSuite) TestATranscriptOfACallBeforeRegistrationIsReadFromTheDeploymentApp() {

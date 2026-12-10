@@ -14,7 +14,7 @@ final readonly class ConnectionPage
         public bool $hasMore,
         /** @var list<Connection> */
         public array $items,
-        // Pass as cursor for the next page, with the same owner_type and connector_id (an omitted owner_type is app)...
+        // The cursor of the next page. Set it as cursor, with the same owner_type and connector_id, and a token with...
         public ?string $nextCursor = null,
     ) {
     }

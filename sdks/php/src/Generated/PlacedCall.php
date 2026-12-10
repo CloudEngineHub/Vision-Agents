@@ -11,12 +11,12 @@ use GetStream\VisionAgents\Json;
 final readonly class PlacedCall
 {
     public function __construct(
-        // The vendor's own word for where the call is, e.g. "queued".
+        // The status of the call from the vendor, for example "queued".
         public string $status,
         public string $vendorCallId,
-        // The session to open, with start_voice, for the call: the answered leg is routed into agent:<session id>, an...
+        // The ID of the session for the call. The router routes the answered call into the Stream call agent:<session...
         public ?string $sessionId = null,
-        // Who is placing the call.
+        // The vendor that places the call.
         public ?string $vendor = null,
     ) {
     }

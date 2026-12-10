@@ -48,14 +48,14 @@ func (p *telnyxProvider) Kind() Kind { return SMS }
 func (p *telnyxProvider) Verify(account Account, header http.Header, body []byte, now time.Time) error {
 	key, err := base64.StdEncoding.DecodeString(account.Signing)
 	if err != nil || len(key) != ed25519.PublicKeySize {
-		return fmt.Errorf("%w: this line has no usable Telnyx public key", ErrUnsigned)
+		return fmt.Errorf("%w: the line has no valid Telnyx public key", ErrUnsigned)
 	}
 	seconds, err := strconv.ParseInt(header.Get(telnyxTimestampHeader), 10, 64)
 	if err != nil {
-		return fmt.Errorf("%w: the delivery carries no timestamp", ErrUnsigned)
+		return fmt.Errorf("%w: the delivery must have a timestamp", ErrUnsigned)
 	}
 	if !fresh(time.Unix(seconds, 0), now) {
-		return fmt.Errorf("%w: the delivery is too old to act on", ErrUnsigned)
+		return fmt.Errorf("%w: the timestamp of the delivery is not near the current time", ErrUnsigned)
 	}
 	signature, err := base64.StdEncoding.DecodeString(header.Get(telnyxSignatureHeader))
 	if err != nil {
@@ -98,7 +98,7 @@ type telnyxDelivery struct {
 func (p *telnyxProvider) Parse(body []byte) ([]Message, error) {
 	var delivered telnyxDelivery
 	if err := json.Unmarshal(body, &delivered); err != nil {
-		return nil, fmt.Errorf("channels: that is not a Telnyx delivery: %w", err)
+		return nil, fmt.Errorf("the body is not a valid Telnyx delivery")
 	}
 	if delivered.Data.EventType != "message.received" {
 		if delivered.Data.EventType == telnyxSpendLimitReached {

@@ -104,15 +104,16 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | MemoryPage]:
-    """What one session taught the memory store
+    """List the memories of a session
 
-     Lists the memories learned in the session, running or ended, with when each was learned. A device
-    reaches only its own sessions, and lists only the memories about its own user.
+     Lists the memories from the session, running or ended. For a client device, the response has only
+    the memories of its own user. A client device can call it for its own sessions.
 
     Args:
-        id (str): The session whose memories to list.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the session.
+        limit (int | Unset): The maximum number of memories on a page. Defaults to 50. With a
+            cursor, it must be the same as the limit of the previous page.
+        cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -142,15 +143,16 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | MemoryPage | None:
-    """What one session taught the memory store
+    """List the memories of a session
 
-     Lists the memories learned in the session, running or ended, with when each was learned. A device
-    reaches only its own sessions, and lists only the memories about its own user.
+     Lists the memories from the session, running or ended. For a client device, the response has only
+    the memories of its own user. A client device can call it for its own sessions.
 
     Args:
-        id (str): The session whose memories to list.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the session.
+        limit (int | Unset): The maximum number of memories on a page. Defaults to 50. With a
+            cursor, it must be the same as the limit of the previous page.
+        cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -175,15 +177,16 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | MemoryPage]:
-    """What one session taught the memory store
+    """List the memories of a session
 
-     Lists the memories learned in the session, running or ended, with when each was learned. A device
-    reaches only its own sessions, and lists only the memories about its own user.
+     Lists the memories from the session, running or ended. For a client device, the response has only
+    the memories of its own user. A client device can call it for its own sessions.
 
     Args:
-        id (str): The session whose memories to list.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the session.
+        limit (int | Unset): The maximum number of memories on a page. Defaults to 50. With a
+            cursor, it must be the same as the limit of the previous page.
+        cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -211,15 +214,16 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | MemoryPage | None:
-    """What one session taught the memory store
+    """List the memories of a session
 
-     Lists the memories learned in the session, running or ended, with when each was learned. A device
-    reaches only its own sessions, and lists only the memories about its own user.
+     Lists the memories from the session, running or ended. For a client device, the response has only
+    the memories of its own user. A client device can call it for its own sessions.
 
     Args:
-        id (str): The session whose memories to list.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the session.
+        limit (int | Unset): The maximum number of memories on a page. Defaults to 50. With a
+            cursor, it must be the same as the limit of the previous page.
+        cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

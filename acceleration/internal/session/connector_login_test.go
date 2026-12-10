@@ -122,7 +122,7 @@ func (s *ConnectorLoginSuite) TestOnlyAnOptionalBindingOfTheCallersOwnWaitsForAL
 		s.Equal([]ConnectorUnavailable{{Name: "crm", ConnectorID: s.connectorID, Reason: c.reason}}, unavailable, name)
 	}
 	_, _, _, err := s.attachWithConsents(s.persisted(s.spec(s.config(required(s.chosen("crm", "whoami"))), "alice", nil)))
-	s.ErrorContains(err, `required connector "crm" cannot be used: no_selection`, "a required binding still fails the session")
+	s.ErrorContains(err, `required connector binding "crm" cannot be used (reason "no_selection")`, "a required binding still fails the session")
 }
 
 // TestABindingWaitingForALoginKeepsItsPolicy: the two tools a binding offers until its person
@@ -276,7 +276,7 @@ func (s *ConnectorLoginSuite) TestALoginWhoseEndpointIsRefusedLogsWhy() {
 	said, _ := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
 
 	s.NotContains(said, "the test's reason")
-	s.Contains(logged.String(), "that resolves: the test's reason")
+	s.Contains(logged.String(), "that has a DNS record: the test's reason")
 }
 
 // refusedWithReason is an error whose message quotes the provider and whose log text is the
@@ -552,7 +552,7 @@ func (s *ConnectorLoginSuite) TestACallThroughALoginIsHeldForApprovalAsAnyOther(
 	s.Require().NoError(err)
 	s.Contains(said, "crm__whoami runs only once the user allows it")
 	s.Zero(s.provider.calls("primary"))
-	s.Equal("declined: nobody can approve it here", s.invocations(mine, 1)[0].ErrorMessage)
+	s.Equal("no person can approve the call in this session", s.invocations(mine, 1)[0].ErrorMessage)
 }
 
 // TestACallThroughALoginRecordsTheShapeOfTheToolsArguments: the row is the inner tool's

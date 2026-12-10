@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One value the model gives an http tool.
+ * A parameter of an http tool that the model sets.
  */
 final readonly class CustomHTTPParameter
 {
     public function __construct(
         public string $type,
         public ?string $description = null,
-        // The model must give it. A parameter in the path must be required.
+        // If true, the model must set the parameter. A parameter in the path must be required.
         public ?bool $required = null,
     ) {
     }

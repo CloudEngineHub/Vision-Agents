@@ -11,18 +11,18 @@ use GetStream\VisionAgents\Json;
 final readonly class UpdateScheduledTaskRequest
 {
     public function __construct(
-        // Replaces where an occurrence is delivered, in order. An empty list is the conversation alone.
+        // The new channels for each occurrence, in order. With an empty list, the router delivers only to the convers...
         /** @var list<string>|null */
         public ?array $deliverTo = null,
-        // What the agent is told when the task comes due. Server-side only: a device sending it is refused.
+        // The instructions that the agent gets when the task is due. They must not be empty or contain only spaces. O...
         public ?string $instructions = null,
-        // Moves the next occurrence only: a snooze, or a skip when it lands past the following one. A backend lands i...
+        // The new time of the next occurrence. Only the next occurrence moves. On a one-time task, it also changes th...
         public ?ScheduledTaskNext $next = null,
-        // Replaces the part of the day an occurrence is held through. Both boundaries empty clears the hold.
+        // The new quiet hours. To remove the quiet hours, set start and end to empty strings.
         public ?ScheduledTaskQuietHours $quietHours = null,
-        // Replaces the whole schedule, except a timezone left out of it keeps the task's. Its first occurrence follow...
+        // The new schedule. It replaces the whole schedule. By default, the timezone of the task does not change. The...
         public ?ScheduledTaskSchedule $schedule = null,
-        // A short name the user will recognise.
+        // A short name of the task for the user. It must not be empty or contain only spaces.
         public ?string $title = null,
     ) {
     }

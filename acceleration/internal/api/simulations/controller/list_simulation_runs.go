@@ -19,10 +19,10 @@ var _ endpoint.Controller[*payload.ListSimulationRunsInput, *payload.ListSimulat
 func (ListSimulationRuns) Spec() endpoint.Spec {
 	return endpoint.Spec{
 		Name:    "listSimulationRuns",
-		Summary: "What the simulations have come to, newest first",
-		Description: "Without a simulation named this is the log of everything that has been run lately, " +
-			"which is the same question as what one simulation has come to, asked of all of them.",
-		StatusDescription: "The runs, newest first",
+		Summary: "List the simulation runs",
+		Description: "Lists the simulation runs of the customer, the newest first, without their conversations. " +
+			"A client device cannot call it.",
+		StatusDescription: "The runs, the newest first",
 		Errors: map[int]string{
 			http.StatusBadRequest:   "",
 			http.StatusUnauthorized: "",

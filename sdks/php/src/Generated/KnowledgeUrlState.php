@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Where the page has got to. Pending means it has been added and its first read is queued or
- * being retried; failed means every attempt failed.
+ * The state of a knowledge URL. With pending, the router waits for a read of the page or tries
+ * the read again. With indexed, the agent can find the passages of the page. With failed, all
+ * attempts of the last read failed.
  */
 enum KnowledgeUrlState: string
 {

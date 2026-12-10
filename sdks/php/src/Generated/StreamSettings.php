@@ -9,21 +9,21 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Which Stream app the router writes the calling app's conversations, transcripts, calls and
- * phone lines into, and whether that app holds the types they need.
+ * The Stream app where the router writes the conversations, transcripts, calls and phone lines
+ * of the calling app, and the state of the types that they need.
  */
 final readonly class StreamSettings
 {
     public function __construct(
-        // Whether the Stream app holds the agent call type calls are made with. Stream reports no grants for it here,...
+        // The state of the agent call type in the Stream app, for calls. Stream reports no grants for it, so it is pr...
         public StreamTypeState|string $callType,
-        // Whether the Stream app holds the agent channel type conversations are kept in. unsafe is one whose grants l...
+        // The state of the agent channel type in the Stream app. The router stores conversations in channels of this...
         public StreamTypeState|string $channelType,
         public StreamTenancy|string $tenancy,
         public StreamWritesInto|string $writesInto,
-        // When Stream was asked. Absent when it could not be, and the types are then unknown. Answers are reused for...
+        // The time of the last check with Stream. It is absent if the check failed, and then the types are unknown. T...
         public ?\DateTimeImmutable $checkedAt = null,
-        // The calling app's own Stream app id, in app mode, when its work is written there.
+        // The ID of the calling app's own Stream app, in app mode, if the router writes its work there.
         public ?int $streamAppId = null,
     ) {
     }

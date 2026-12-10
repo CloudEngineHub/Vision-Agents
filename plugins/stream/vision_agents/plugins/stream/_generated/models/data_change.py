@@ -20,15 +20,16 @@ T = TypeVar("T", bound="DataChange")
 
 @_attrs_define
 class DataChange:
-    """One thing that happened to one row of the calling app's data.
+    """A change to one row of the data of the calling app.
 
     Attributes:
         at (datetime.datetime):
-        key (DataChangeKey): What identifies the row, which is all a delete has.
+        key (DataChangeKey): The key columns of the row. A delete has only these columns.
         op (DataChangeOp):
-        seq (int): Where this sits in the order changes happened, and the cursor to resume from.
-        table (str): Which table the row is in. Example: agent_configs.
-        row (DataChangeRow | Unset): The row as it now reads, absent for a delete and never carrying a credential.
+        seq (int): The position of the change in the order of all changes. Set it as after to continue after this
+            change.
+        table (str): The table of the row. Example: agent_configs.
+        row (DataChangeRow | Unset): The row after the change, with no secrets. It is absent for a delete.
     """
 
     at: datetime.datetime

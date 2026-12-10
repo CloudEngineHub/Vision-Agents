@@ -11,9 +11,9 @@ T = TypeVar("T", bound="SttOptionsOverwrites")
 
 @_attrs_define
 class SttOptionsOverwrites:
-    """Settings for one provider that this vocabulary has no word for, keyed by provider name, for example {"deepgram":
-    {"eot_threshold": 0.6}}. The provider named parses its own block and refuses a field it does not have, so an
-    overwrite is either sent or reported rather than accepted and dropped.
+    """Settings for one provider that have no field here, keyed by the name of the provider, for example {"deepgram":
+    {"eot_threshold": 0.6}}. In a router config, each key must be a speech-to-text provider of this deployment. If a
+    model refuses its settings, the router tries only the other models of the same provider.
 
         Example:
             {'deepgram': {'eot_threshold': 0.6}}

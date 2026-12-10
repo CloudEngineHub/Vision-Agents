@@ -97,12 +97,12 @@ def sync_detailed(
 ) -> Response[ErrorResponse | UseCase]:
     """Submit a 10DLC use case for review
 
-     Sends a use case to Stream's review, once it and the business profile have everything the registry
-    asks for; a 400 says what is missing. Its `exception_fields` names each field of the stored business
-    profile or use case that is missing, as `business_profile.<field>` or `use_case.<field>`. Stream
-    approving it registers it with the vendor.
-
-    Server-side only.
+     Sends a use case to the review of Stream. The use case and the business profile must have all the
+    fields that the registry needs. Otherwise, the response is a 400 that lists the missing fields. Its
+    exception_fields has each missing field, as business_profile.<field> or use_case.<field>. You can
+    submit a use case only with the status draft, changes_requested or vendor_rejected. Otherwise, the
+    response is a 409. When Stream approves the use case, the router registers it with the vendor. A
+    client device cannot call it.
 
     Args:
         id (str):
@@ -133,12 +133,12 @@ def sync(
 ) -> ErrorResponse | UseCase | None:
     """Submit a 10DLC use case for review
 
-     Sends a use case to Stream's review, once it and the business profile have everything the registry
-    asks for; a 400 says what is missing. Its `exception_fields` names each field of the stored business
-    profile or use case that is missing, as `business_profile.<field>` or `use_case.<field>`. Stream
-    approving it registers it with the vendor.
-
-    Server-side only.
+     Sends a use case to the review of Stream. The use case and the business profile must have all the
+    fields that the registry needs. Otherwise, the response is a 400 that lists the missing fields. Its
+    exception_fields has each missing field, as business_profile.<field> or use_case.<field>. You can
+    submit a use case only with the status draft, changes_requested or vendor_rejected. Otherwise, the
+    response is a 409. When Stream approves the use case, the router registers it with the vendor. A
+    client device cannot call it.
 
     Args:
         id (str):
@@ -164,12 +164,12 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | UseCase]:
     """Submit a 10DLC use case for review
 
-     Sends a use case to Stream's review, once it and the business profile have everything the registry
-    asks for; a 400 says what is missing. Its `exception_fields` names each field of the stored business
-    profile or use case that is missing, as `business_profile.<field>` or `use_case.<field>`. Stream
-    approving it registers it with the vendor.
-
-    Server-side only.
+     Sends a use case to the review of Stream. The use case and the business profile must have all the
+    fields that the registry needs. Otherwise, the response is a 400 that lists the missing fields. Its
+    exception_fields has each missing field, as business_profile.<field> or use_case.<field>. You can
+    submit a use case only with the status draft, changes_requested or vendor_rejected. Otherwise, the
+    response is a 409. When Stream approves the use case, the router registers it with the vendor. A
+    client device cannot call it.
 
     Args:
         id (str):
@@ -198,12 +198,12 @@ async def asyncio(
 ) -> ErrorResponse | UseCase | None:
     """Submit a 10DLC use case for review
 
-     Sends a use case to Stream's review, once it and the business profile have everything the registry
-    asks for; a 400 says what is missing. Its `exception_fields` names each field of the stored business
-    profile or use case that is missing, as `business_profile.<field>` or `use_case.<field>`. Stream
-    approving it registers it with the vendor.
-
-    Server-side only.
+     Sends a use case to the review of Stream. The use case and the business profile must have all the
+    fields that the registry needs. Otherwise, the response is a 400 that lists the missing fields. Its
+    exception_fields has each missing field, as business_profile.<field> or use_case.<field>. You can
+    submit a use case only with the status draft, changes_requested or vendor_rejected. Otherwise, the
+    response is a 409. When Stream approves the use case, the router registers it with the vendor. A
+    client device cannot call it.
 
     Args:
         id (str):

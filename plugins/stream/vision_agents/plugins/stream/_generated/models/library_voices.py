@@ -19,9 +19,9 @@ T = TypeVar("T", bound="LibraryVoices")
 class LibraryVoices:
     """
     Attributes:
-        providers (list[str]): The providers that publish a library, sorted by name.
+        providers (list[str]): The providers that have a voice library. The list is in name order.
         voices (list[LibraryVoice]):
-        unavailable (list[str] | Unset): Providers whose library could not be read just now.
+        unavailable (list[str] | Unset): The providers whose library the router cannot read now.
     """
 
     providers: list[str]

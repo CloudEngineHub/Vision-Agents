@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class CallTokenRequest
 {
     public function __construct(
-        // Who the browser joins as. Somebody watching a call is not the agent, so this defaults to a listener of its...
+        // The user ID of the browser in the call. Defaults to "listener-" and the ID of the call. In a Stream app tha...
         public ?string $userId = null,
-        // The name the other participants see. Defaults to the user id.
+        // The name that the other participants see. Defaults to user_id.
         public ?string $userName = null,
     ) {
     }

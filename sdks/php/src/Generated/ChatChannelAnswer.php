@@ -7,12 +7,11 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Which messages in a channel of the type are answered. always answers every message.
- * mentioned answers only a message that mentions the agent: its mentioned_users holds the
- * Stream user whose id is the config's id, or its text has @ and that user's id or the
- * config's name, as Stream's clients write a mention. A message that does not mention the
- * agent gets no reply and starts no model; it stays in the channel, and the next answered
- * message reads it as what was said before. Omitted is always.
+ * The messages that the agent answers in a channel of the type. With always, the agent answers
+ * all messages. With mentioned, the agent answers only a message that mentions it:
+ * mentioned_users contains the config ID, or the text contains @ followed by the config ID or
+ * the config name. The agent does not answer other messages. It uses them as context for the
+ * next answer. Defaults to always.
  */
 enum ChatChannelAnswer: string
 {

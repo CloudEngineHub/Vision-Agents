@@ -19,36 +19,29 @@ T = TypeVar("T", bound="SessionTool")
 
 @_attrs_define
 class SessionTool:
-    """One of the caller's own functions. The model is offered it by name and description; running it is the caller's
-    business, over the events socket.
+    """A function of the caller that the model can call. The caller runs it and answers over the events socket.
 
-        Attributes:
-            description (str): What the model is told the tool does, which is the whole of how it decides when to reach for
-                one.
-            name (str):
-            approval (SessionToolApproval | Unset): Says a person must allow each call before it runs. In a persistent
-                conversation the call's ai_tool_call attachment opens as awaiting_approval, addressed to the person whose
-                command it answers (and, for a client tool, their install), and carries this question for their client to ask.
-                The caller collects the answer and reports it over the events socket with tool_approval: allowed, the call goes
-                on as it would have (awaiting_client for a client tool, running otherwise); declined, it is cancelled. The
-                caller still answers the call with tool_result either way. Every channel member can read the question. On a
-                voice call the router asks instead: it does not send the call, answers the model at once with the title, each
-                {argument} in it filled in from the call, and offers the model confirm_tool_call. A cascade says the question as
-                written; a speech-to-speech model is told to ask it in those words. Only a yes within 15 seconds of the question
-                finishing sends the call, under its own id and with approved true, and the tool's timeout starts then. A no, or
-                silence, declines it, and the call is never sent.
-            display_title (str | Unset): What a call is doing, in words for the people in the conversation, such as
-                "Checking your location". Shown on the reply's ai_tool_call attachment.
-            executor (SessionToolExecutor | Unset): Who runs it. A client tool runs on a person's device: in a persistent
-                conversation its call is shown as awaiting the device of the person whose command it answers (their user and the
-                command's client_id), with its arguments, which every channel member can read. The caller still answers it over
-                the events socket, once the device has reported. Defaults to server.
-            interruptible (bool | Unset): Whether the caller interrupting the agent cancels a call in flight: the events
-                socket is sent tool_cancel for it, and the model answers the new turn without it. Off, the default, the call
-                goes on and its result is told when it comes.
-            parameters (SessionToolParameters | Unset): A JSON Schema object describing the arguments.
-            timeout_ms (int | Unset): How long one call may take before the model is told it failed and tool_cancel is sent,
-                in place of the session's tool_timeout_ms. Zero or omitted takes the session's.
+    Attributes:
+        description (str): The function of the tool. The model uses it to decide when to call the tool.
+        name (str):
+        approval (SessionToolApproval | Unset): The approval question that a person must answer before each call of the
+            tool runs. In a persistent conversation, the ai_tool_call attachment of the call opens as awaiting_approval for
+            the person whose command it answers. Every channel member can read the question. The caller sends the answer
+            with tool_approval on the events socket. After a decline, the router shows the call as cancelled. The caller
+            must still send tool_result for the call. On a voice call, the agent asks the question, with each {argument}
+            filled in from the call, and the model gets confirm_tool_call. The router sends the call, with approved true,
+            only if the person says yes within 15 seconds after the question ends. The timeout of the tool starts then.
+        display_title (str | Unset): A short text about the call for the people in the conversation, for example
+            "Checking your location". The ai_tool_call attachment of the reply shows it.
+        executor (SessionToolExecutor | Unset): The side that runs the tool. A client tool runs on the device of a
+            person. In a persistent conversation, the router holds the call until the device of the person whose command it
+            answers responds. Every channel member can read the arguments of the call. The caller answers the call over the
+            events socket. Defaults to server.
+        interruptible (bool | Unset): If true, the router cancels a running call when a person interrupts the agent. The
+            events socket gets tool_cancel, and the model answers the new turn without the result.
+        parameters (SessionToolParameters | Unset): The arguments, as a JSON Schema object.
+        timeout_ms (int | Unset): The maximum duration of one call, in milliseconds. After it, the model gets a failure
+            and the events socket gets tool_cancel. By default, or with 0, the tool uses tool_timeout_ms of the session.
     """
 
     description: str

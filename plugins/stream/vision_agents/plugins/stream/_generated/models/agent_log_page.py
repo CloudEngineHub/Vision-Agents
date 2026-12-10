@@ -17,12 +17,14 @@ T = TypeVar("T", bound="AgentLogPage")
 class AgentLogPage:
     """
     Attributes:
-        coverage (str):
-        dropped_logs (int):
-        has_more (bool):
-        items (list[AgentLog]):
-        next_cursor (str):
-        resume_cursor (str):
+        coverage (str): A note about the time range that the logs cover.
+        dropped_logs (int): The number of log entries, of all apps, that this router dropped since it started. If it is
+            more than 0, some logs can be missing.
+        has_more (bool): If true, more logs exist. To get the next page, set cursor to next_cursor.
+        items (list[AgentLog]): The logs, newest first. They have no details: use getAgentLog to get them.
+        next_cursor (str): The cursor of the next page. It is empty if has_more is false.
+        resume_cursor (str): The cursor for streamAgentLogs. The stream sends the logs that the router records after
+            this list.
     """
 
     coverage: str

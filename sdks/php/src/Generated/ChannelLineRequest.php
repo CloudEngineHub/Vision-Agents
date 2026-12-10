@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class ChannelLineRequest
 {
     public function __construct(
-        // The number people write to, in E.164. It must be a line this app connected.
+        // The phone number of the line, in E.164 format. The app must connect the number with POST /v1/agents/channel...
         public string $number,
     ) {
     }

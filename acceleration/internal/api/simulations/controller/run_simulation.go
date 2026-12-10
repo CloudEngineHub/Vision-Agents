@@ -8,6 +8,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/endpoint"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/simulations/payload"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/simulation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -23,14 +24,14 @@ var _ endpoint.Controller[*payload.RunSimulationInput, *payload.RunSimulationOut
 func (RunSimulation) Spec() endpoint.Spec {
 	return endpoint.Spec{
 		Name:    "runSimulation",
-		Summary: "Have the conversations",
-		Description: "Returns once the run is written rather than once it is over: the conversations happen " +
-			"after the answer, and the run says how far along they are. A simulation asking several " +
-			"ways has them all at once.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary: "Run a simulation",
+		Description: "Starts a run of the simulation, with one conversation for each wording of the scenario. " +
+			"The response comes when the router stores the run, before the conversations end: " +
+			"get the run to see its progress. " +
+			"If the router runs the maximum number of simulation runs now, the response is a 429. " +
+			"A client device cannot call it.",
 		Status:            http.StatusAccepted,
-		StatusDescription: "The run is going",
+		StatusDescription: "The run started",
 		Errors: map[int]string{
 			http.StatusBadRequest:         "",
 			http.StatusUnauthorized:       "",
@@ -48,13 +49,14 @@ func (c RunSimulation) Handle(ctx context.Context, in *payload.RunSimulationInpu
 		return nil, err
 	}
 
-	if _, err := c.Deps.Store().Simulations.Get(ctx, identity.AppID, in.Id); err != nil {
-		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, ErrUnknownSimulation)
+	stored, err := c.Deps.Store().Simulations.Get(ctx, identity.AppID, in.Id)
+	if err != nil {
+		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, simulationNotFound(in.Id))
 	}
 	run, err := c.Deps.Runner().Start(ctx, identity.AppID, in.Id)
 	switch {
 	case errors.Is(err, store.ErrNoAgentConfig):
-		return nil, apierr.ErrUnknownConfig
+		return nil, apierr.AgentConfigNotFound(quote.Value(stored.ConfigID))
 	case errors.Is(err, simulation.ErrNoAudio):
 		return nil, ErrNoAudioSimulations
 	case errors.Is(err, simulation.ErrBusy):
@@ -62,7 +64,7 @@ func (c RunSimulation) Handle(ctx context.Context, in *payload.RunSimulationInpu
 	case errors.Is(err, simulation.ErrClosed):
 		return nil, ErrSimulationsClosed
 	case err != nil:
-		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, ErrUnknownSimulation)
+		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, simulationNotFound(in.Id))
 	}
 	return &payload.RunSimulationOutput{Body: payload.SimulationRunFromStore(run, nil)}, nil
 }

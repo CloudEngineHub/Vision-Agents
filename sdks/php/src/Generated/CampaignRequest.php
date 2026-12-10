@@ -11,23 +11,23 @@ use GetStream\VisionAgents\Json;
 final readonly class CampaignRequest
 {
     public function __construct(
-        // Omitted is weekdays 09:00 to 18:00 where the contact is, on create.
+        // The times when the campaign can start calls. By default, the campaign calls on weekdays from 09:00 to 18:00...
         public ?CallingHours $callingHours = null,
-        // How many of these calls may be happening at once. Omitted is 1 on create.
+        // The maximum number of calls of the campaign at the same time. Defaults to 1.
         public ?int $concurrency = null,
-        // The agent config the calls are made with. Setting it sets the sequence's step's too.
+        // The ID of the agent config for the calls. It also sets the config_id of the step in sequence.
         public ?string $configId = null,
-        // The region, as ISO 3166-1 alpha-2, a contact's number without a country code is read in.
+        // The ISO 3166-1 alpha-2 code of the country for contact numbers without a country code. If it is empty, the...
         public ?string $defaultCountry = null,
-        // One of the app's own numbers, which is what the person sees.
+        // The phone number that the campaign calls from. It must be one of the phone numbers of the app. If the campa...
         public ?string $fromNumber = null,
-        // Required on create.
+        // The name of the campaign. It is required when you create a campaign. It must not be only spaces.
         public ?string $name = null,
-        // Omitted is four attempts over twenty days, with double dial, on create. Its step's config_id is the campaig...
+        // What the campaign does with each contact. By default, the sequence has 4 attempts in 20 days and double_dia...
         public ?CampaignSequence $sequence = null,
         /** @var array<string, string>|null */
         public ?array $tags = null,
-        // Omitted is standard on create. It never changes.
+        // The type of the campaign. Defaults to standard. In an update, it must be the same as the current type.
         public CampaignType|string|null $type = null,
     ) {
     }

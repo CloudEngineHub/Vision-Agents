@@ -74,31 +74,30 @@ const importLineWait = time.Minute
 var errExportRunning = conflict("an export of this app is already running: wait for it to finish")
 
 // errExportTooLong is an export whose exportWait passed before its first row was read.
-var errExportTooLong = unavailable("the export ran out of time before its first row: try again")
+var errExportTooLong = unavailable("the export reached its time limit before the first row: try again")
 
 // errExportsBusy refuses an export while maxExports are running on this router.
-var errExportsBusy = unavailable("this router is running as many exports as it takes at once: try again later")
+var errExportsBusy = unavailable("this router runs the maximum number of exports at the same time: try again later")
 
 // errImportRunning refuses a second import of an app while one is running on this router.
 var errImportRunning = APIError{Type: ErrorTypeConflict, Code: codeImportRunning,
 	Message: "an import of this app is already running: wait for it to finish"}
 
 // errImportStalled ends an import whose client took longer than importLineWait to send a line.
-var errImportStalled = newAPIError(ErrorTypeTimeout, "the import's next line did not arrive in time: send the body without pausing")
+var errImportStalled = newAPIError(ErrorTypeTimeout, "the next line of the import did not arrive within the time limit: send the body without pauses")
 
 // errImportsBusy refuses an import while maxImports are running on this router.
-var errImportsBusy = unavailable("this router is running as many imports as it takes at once: try again later")
+var errImportsBusy = unavailable("this router runs the maximum number of imports at the same time: try again later")
 
 // errWritesOpen is a capture start, or the export after it, that gave up on a write from before
 // the start (store.ErrWritesOpen).
-var errWritesOpen = unavailable("a write that started before the changes were recorded is still open: try again")
+var errWritesOpen = unavailable("a write that started before the router started to record changes is still open: try again")
 
 // errShardedSource refuses a move off a router with shards. A shard's tables (calls, call
 // bridges, recordings, sessions, responses, requests and their stats) record no changes
 // (watchDataChanges), so a write to one after the export would be lost by a move that says
 // it lost nothing.
-var errShardedSource = notConfigured("data_move", "moving a customer off a router with shards is not supported yet: "+
-	"changes to the shards' calls, sessions, responses, requests and stats after an export cannot be followed")
+var errShardedSource = notConfigured("data_move", "a data move from a router with shards is not available")
 
 // dataLine is one line of an export.
 //
@@ -151,7 +150,7 @@ func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("could not start recording changes", "app_id", customerID, "error", err)
-		writeError(w, unavailable("changes cannot be recorded, so an export would be a copy nothing could catch up from"))
+		writeError(w, unavailable("the router cannot record the changes of this app: try again"))
 		return
 	}
 	// A write whose trigger looked before the recording started recorded nothing, so the
@@ -219,7 +218,7 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("full"); raw != "" {
 		var err error
 		if full, err = strconv.ParseBool(raw); err != nil {
-			writeError(w, invalidRequest("full is true or false"))
+			writeError(w, invalidRequest("full must be true or false"))
 			return
 		}
 	}
@@ -255,15 +254,15 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if errors.Is(scanner.Err(), bufio.ErrTooLong) {
-		writeError(w, payloadTooLarge(fmt.Sprintf("a line of an import is at most %d MiB", maxImportLine>>20)))
+		writeError(w, payloadTooLarge(fmt.Sprintf("a line of the import must be %d MiB or smaller", maxImportLine>>20)))
 		return
 	}
 	if errors.Is(scanner.Err(), os.ErrDeadlineExceeded) {
 		writeError(w, errImportStalled)
 		return
 	}
-	if err := scanner.Err(); err != nil {
-		writeError(w, invalidRequest("this is not an export: "+err.Error()))
+	if scanner.Err() != nil {
+		writeError(w, invalidRequest("the import body is incomplete or its format is incorrect"))
 		return
 	}
 
@@ -317,8 +316,8 @@ func (s *Server) importLine(ctx context.Context, controller *http.ResponseContro
 		return nil
 	}
 	var line dataLine
-	if err := json.Unmarshal(text, &line); err != nil {
-		return invalidRequest("this is not an export: an import is one JSON object per line: " + err.Error())
+	if json.Unmarshal(text, &line) != nil {
+		return invalidRequest("a line of the import is not a JSON object of an export: write one object on each line")
 	}
 
 	switch {
@@ -327,6 +326,9 @@ func (s *Server) importLine(ctx context.Context, controller *http.ResponseContro
 		if left, ok := errors.AsType[*store.NumbersLeftOutError](err); ok {
 			imported.leftOut += len(left.Numbers)
 			return nil
+		}
+		if _, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && errors.Is(err, store.ErrInvalidImport) {
+			return invalidRequest(fmt.Sprintf("a row of the table %q is not a JSON object, or a value in it has the wrong type", line.Change.Table))
 		}
 		if err != nil {
 			return err
@@ -350,9 +352,8 @@ func (s *Server) importLine(ctx context.Context, controller *http.ResponseContro
 				return err
 			}
 			if table != "" {
-				return conflict("this app already has data here (a row in " + table + "), and an export's rows " +
-					"would be written over what was done to them here since: import the changes since its cursor, " +
-					"or pass full=true to copy everything again over what was done here")
+				return conflict(fmt.Sprintf("this app already has data in the table %q: import the changes after "+
+					"the cursor of the export, or set full=true to replace the data with the export", table))
 			}
 			imported.checked = true
 		}
@@ -360,6 +361,9 @@ func (s *Server) importLine(ctx context.Context, controller *http.ResponseContro
 		if left, ok := errors.AsType[*store.NumbersLeftOutError](err); ok {
 			imported.leftOut += len(left.Numbers)
 			return nil
+		}
+		if _, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && errors.Is(err, store.ErrInvalidImport) {
+			return invalidRequest(fmt.Sprintf("a row of the table %q is not a JSON object, or a value in it has the wrong type", line.Table))
 		}
 		if err != nil {
 			return err
@@ -385,17 +389,24 @@ func writeImportFailure(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, refusal)
 		return
 	}
+	// Each failure starts with "store: ". The caller gets the text with no store prefix.
+	storeless := func(message string) string {
+		return strings.TrimPrefix(message, "store: ")
+	}
 	for _, refused := range []error{store.ErrAnotherCustomersRow, store.ErrNamesNoRow} {
 		if errors.Is(err, refused) {
 			// Who holds the key, or what it names, is the operator's to know, so a caller is told
 			// only which row it is.
-			writeError(w, invalidRequest(strings.Replace(err.Error(), refused.Error(), "this row cannot be written here", 1)))
+			writeError(w, invalidRequest(storeless(strings.Replace(err.Error(), ": "+refused.Error(), "", 1))))
 			return
 		}
 	}
-	var invalid *store.ValidationError
-	if errors.Is(err, store.ErrInvalidImport) || errors.Is(err, store.ErrNotACustomConnector) || errors.As(err, &invalid) {
-		writeError(w, invalidRequest(err.Error()))
+	if invalid, ok := errors.AsType[*store.ValidationError](err); ok {
+		writeError(w, invalidRequest(storeless(strings.Replace(err.Error(), invalid.Error(), invalid.Field+" "+invalid.Reason, 1))))
+		return
+	}
+	if errors.Is(err, store.ErrInvalidImport) || errors.Is(err, store.ErrNotACustomConnector) {
+		writeError(w, invalidRequest(storeless(err.Error())))
 		return
 	}
 	writeFailure(w, r, err)
@@ -414,14 +425,14 @@ func (s *Server) listDataChanges(w http.ResponseWriter, r *http.Request) {
 
 	after, err := strconv.ParseInt(nonEmpty(r.URL.Query().Get("after"), "0"), 10, 64)
 	if err != nil || after < 0 {
-		writeError(w, invalidRequest("after is the cursor the last page ended at"))
+		writeError(w, invalidRequest("after must be a cursor: an integer, 0 or higher"))
 		return
 	}
 	limit := defaultChangeLimit
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		limit, err = strconv.Atoi(raw)
 		if err != nil || limit < 1 || limit > maxChangeLimit {
-			writeError(w, invalidRequest("limit is between 1 and "+strconv.Itoa(maxChangeLimit)))
+			writeError(w, invalidRequest("limit must be between 1 and "+strconv.Itoa(maxChangeLimit)))
 			return
 		}
 	}
@@ -439,7 +450,7 @@ func (s *Server) listDataChanges(w http.ResponseWriter, r *http.Request) {
 
 	changes, cursor, err := s.store.Changes(r.Context(), customerID, after, limit)
 	if errors.Is(err, store.ErrChangesExpired) {
-		writeError(w, gone("the changes since that cursor are no longer kept: export again"))
+		writeError(w, gone("the router no longer stores the changes after this cursor: export the data again"))
 		return
 	}
 	if err != nil {
@@ -475,12 +486,11 @@ func (s *Server) dataMover(w http.ResponseWriter, r *http.Request) (string, bool
 		return "", false
 	}
 	if s.authMode == auth.NoAuth {
-		writeError(w, forbidden("moving data is refused while this router runs without authentication: "+
-			"the customer is whatever the caller says it is, so an export would be anybody's"))
+		writeError(w, forbidden("a data move is not available on a router without authentication"))
 		return "", false
 	}
 	if s.store == nil {
-		writeError(w, unavailable("there is no database here to move"))
+		writeError(w, unavailable("this router has no database to move"))
 		return "", false
 	}
 	return customerID, true
@@ -502,14 +512,14 @@ func writeJSON(w http.ResponseWriter, value any) {
 // DataChange One thing that happened to one row of the calling app's data.
 type DataChange struct {
 	At    time.Time               `json:"at"`
-	Key   map[string]interface{}  `json:"key" doc:"What identifies the row, which is all a delete has." nullable:"false"`
+	Key   map[string]interface{}  `json:"key" doc:"The key columns of the row. A delete has only these columns." nullable:"false"`
 	Op    DataChangeOp            `json:"op" enum:"insert,update,delete"`
-	Row   *map[string]interface{} `json:"row,omitempty" doc:"The row as it now reads, absent for a delete and never carrying a credential."`
-	Seq   int64                   `json:"seq" doc:"Where this sits in the order changes happened, and the cursor to resume from."`
-	Table string                  `json:"table" doc:"Which table the row is in." example:"agent_configs"`
+	Row   *map[string]interface{} `json:"row,omitempty" doc:"The row after the change, with no secrets. It is absent for a delete."`
+	Seq   int64                   `json:"seq" doc:"The position of the change in the order of all changes. Set it as after to continue after this change."`
+	Table string                  `json:"table" doc:"The table of the row." example:"agent_configs"`
 }
 
 func (*DataChange) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One thing that happened to one row of the calling app's data."
+	schema.Description = "A change to one row of the data of the calling app."
 	return schema
 }

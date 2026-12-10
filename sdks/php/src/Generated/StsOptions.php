@@ -9,46 +9,44 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How this config holds a conversation with one native audio model, in place of a transcriber,
- * a text model and a voice. What every such model takes is a field here; what only some take
- * is a term, and a request naming a term is routed to a model that declared it or refused,
- * never served by one that ignores it.
+ * Options for a speech-to-speech model. If you set an option that only some models support,
+ * the router selects only a model that supports it.
  */
 final readonly class StsOptions
 {
     public function __construct(
         public ?DataPolicy $dataPolicy = null,
-        // The session will send the model frames, so it is routed only to a model that sees, the way vlm routes a tex...
+        // If true, the session sends images to the model. The router selects only a model that accepts images.
         public ?bool $images = null,
-        // Ask the model to write down what it heard.
+        // If true, the model sends a transcript of the speech that it hears.
         public ?bool $inputTranscript = null,
-        // The system prompt the model converses under, sent when the session opens. A stored router config naming one...
+        // The system prompt of the model. The router sends it to the model when the session opens. A router config mu...
         public ?string $instructions = null,
-        // Whether the model cuts its own reply off when it hears the caller. Omitting it leaves the vendor's default;...
+        // If true, the model stops its answer when it hears the caller. Only some providers use it. The provider sets...
         public ?bool $interruptResponse = null,
         /** @var list<string>|null */
         public ?array $languages = null,
-        // Ask the model to write down what it said.
+        // If true, the model sends a transcript of its answer.
         public ?bool $outputTranscript = null,
-        // Settings for one provider that this vocabulary has no word for, keyed by provider name, for example {"opena...
+        // Settings for one provider that have no field here, keyed by the name of the provider, for example {"openai"...
         /** @var array<string, mixed>|null */
         public ?array $overwrites = null,
-        // How much audio before the detected speech is kept, for a silence timer.
+        // The duration in milliseconds of audio before the detected speech that the turn includes. If you set it, tur...
         public ?int $prefixPaddingMs = null,
-        // A priority list of where to try, in the order given, which wins over target when it holds anything. Each en...
+        // Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is...
         /** @var list<string>|null */
         public ?array $providers = null,
-        // How long a pause ends the turn, for a silence timer.
+        // The duration in milliseconds of a pause that ends the turn of the caller. If you set it, turn_detection mus...
         public ?int $silenceMs = null,
         // A provider/model or a capability shortcut.
         public ?string $target = null,
-        // The session will inject typed turns.
+        // If true, the session sends text turns to the model.
         public ?bool $text = null,
-        // The session will hand the model functions to call.
+        // If true, the session gives tools to the model. If a start frame has tools, the router sets it to true.
         public ?bool $tools = null,
-        // What decides the caller has finished: a silence timer, a model reading the words, or nothing, which leaves...
+        // How the model finds the end of the turn of the caller. With server_vad, a pause ends the turn. With semanti...
         public ?string $turnDetection = null,
-        // The vendor's own name for a voice, such as marin at OpenAI or Kore at Google. None of these models takes on...
+        // The name of a voice of the provider, for example marin at OpenAI or Kore at Google. The router sends the na...
         public ?string $voice = null,
     ) {
     }

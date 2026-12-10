@@ -328,7 +328,7 @@ func TestAConversationIsResumedWithoutKnowingWhichAgentOpenedIt(t *testing.T) {
 
 	// The customer is still the boundary, with or without an agent id to check.
 	_, _, _, err = cold.Open(context.Background(), "another", "", cid)
-	require.ErrorContains(t, err, "another customer")
+	require.ErrorContains(t, err, "another app or agent")
 }
 
 func TestActivityPersistsAndRestores(t *testing.T) {
@@ -393,7 +393,7 @@ func TestActivityPersistsAndRestores(t *testing.T) {
 	_, _, _, err = s.Open(context.Background(), "customer", "support-agent", c.CID())
 	require.ErrorContains(t, err, "already open")
 	_, _, _, err = s.Open(context.Background(), "another", "support-agent", c.CID())
-	require.ErrorContains(t, err, "another customer")
+	require.ErrorContains(t, err, "another app or agent")
 	_, err = s.History(context.Background(), "customer", "wrong-agent", c.CID(), "")
 	require.Error(t, err)
 	_, err = s.History(context.Background(), "customer", "support-agent", strings.TrimPrefix(c.CID(), "agent:"), "")
@@ -593,7 +593,7 @@ func TestConversationKeepsItsMemoryScopeAcrossResumeAndRestart(t *testing.T) {
 	c.Release()
 	for _, other := range []memory.Scope{{}, {UserID: "organization-dogs"}} {
 		_, _, _, err := service.Open(t.Context(), "customer", "agent", cid, other)
-		require.ErrorContains(t, err, "another memory scope")
+		require.ErrorContains(t, err, "different memory settings")
 	}
 	c, _, _, err = service.Open(t.Context(), "customer", "agent", cid, scope)
 	require.NoError(t, err)
@@ -603,7 +603,7 @@ func TestConversationKeepsItsMemoryScopeAcrossResumeAndRestart(t *testing.T) {
 	service = NewForChat(client)
 	defer service.Close()
 	_, _, _, err = service.Open(t.Context(), "customer", "agent", cid, memory.Scope{UserID: "organization-dogs"})
-	require.ErrorContains(t, err, "another memory scope")
+	require.ErrorContains(t, err, "different memory settings")
 	c, _, _, err = service.Open(t.Context(), "customer", "agent", cid, scope)
 	require.NoError(t, err)
 	c.Release()
@@ -858,7 +858,7 @@ func TestEmptyCallerOwnedChannelInitializesCommandLedgerWithoutRecreatingIt(t *t
 	}
 	db.mu.Unlock()
 	_, _, _, err = service.OpenForCaller(t.Context(), "customer", "agent", cid, "employee")
-	require.ErrorContains(t, err, "not a channel member")
+	require.ErrorContains(t, err, "the caller is not a member of the conversation channel")
 }
 
 func TestUserMessageIsStoredUnderItsCommandID(t *testing.T) {
@@ -1809,7 +1809,7 @@ func TestABackendWithNoUserIsToldASharedConversationNeedsAUser(t *testing.T) {
 
 	for name, err := range map[string]error{"read": readErr, "open": openErr} {
 		require.NotErrorIs(t, err, ErrNotYours, name)
-		require.ErrorContains(t, err, "shared conversations require a verified user", name)
+		require.ErrorContains(t, err, "the conversation is shared: set the user_id claim of the token", name)
 	}
 }
 

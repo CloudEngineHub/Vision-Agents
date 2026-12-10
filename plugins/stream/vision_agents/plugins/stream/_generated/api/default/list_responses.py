@@ -104,17 +104,16 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[AgentResponsePage | ErrorResponse]:
-    """The turns the agent took in a session
+    """List the responses of a session
 
-     Oldest first, which read in order are the conversation. This is the shape of it rather than the
-    text: what was asked, whether the turn finished, and how long it took. The items endpoint is what
-    carries what happened inside each one.
+     Lists the responses of the session, oldest first. Each response has the question, the status and the
+    times of the turn. To get the items of a response, use listResponseItems. A client device can call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        limit (int | Unset): The maximum number of responses on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor value of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -144,17 +143,16 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> AgentResponsePage | ErrorResponse | None:
-    """The turns the agent took in a session
+    """List the responses of a session
 
-     Oldest first, which read in order are the conversation. This is the shape of it rather than the
-    text: what was asked, whether the turn finished, and how long it took. The items endpoint is what
-    carries what happened inside each one.
+     Lists the responses of the session, oldest first. Each response has the question, the status and the
+    times of the turn. To get the items of a response, use listResponseItems. A client device can call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        limit (int | Unset): The maximum number of responses on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor value of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -179,17 +177,16 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[AgentResponsePage | ErrorResponse]:
-    """The turns the agent took in a session
+    """List the responses of a session
 
-     Oldest first, which read in order are the conversation. This is the shape of it rather than the
-    text: what was asked, whether the turn finished, and how long it took. The items endpoint is what
-    carries what happened inside each one.
+     Lists the responses of the session, oldest first. Each response has the question, the status and the
+    times of the turn. To get the items of a response, use listResponseItems. A client device can call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        limit (int | Unset): The maximum number of responses on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor value of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -217,17 +214,16 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> AgentResponsePage | ErrorResponse | None:
-    """The turns the agent took in a session
+    """List the responses of a session
 
-     Oldest first, which read in order are the conversation. This is the shape of it rather than the
-    text: what was asked, whether the turn finished, and how long it took. The items endpoint is what
-    carries what happened inside each one.
+     Lists the responses of the session, oldest first. Each response has the question, the status and the
+    times of the turn. To get the items of a response, use listResponseItems. A client device can call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        limit (int | Unset): The maximum number of responses on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor value of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

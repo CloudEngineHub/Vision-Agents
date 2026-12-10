@@ -349,7 +349,7 @@ func (s *ConsentDataKeysSuite) TestWithoutDataKeysAConsentIsSealedAndAnsweredAsB
 	s.Equal(http.StatusFound, answer.Code)
 	s.Equal("https://dashboard.example/connections?connection_id="+s.connection.ID+"&status=failed", answer.Header().Get("Location"))
 	s.Equal(http.StatusBadRequest, again.Code)
-	s.Contains(again.Body.String(), "this consent is unknown, expired or already finished: start it again")
+	s.Contains(again.Body.String(), errNoAttempt.Message)
 }
 
 func (s *ConsentDataKeysSuite) TestARotatedConfigTokenIsSealedUnderTheAppsDataKey() {

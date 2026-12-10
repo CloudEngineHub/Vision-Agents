@@ -12,25 +12,30 @@ T = TypeVar("T", bound="SandboxOptions")
 
 @_attrs_define
 class SandboxOptions:
-    """How the sandbox is built, what it may reach and how long code may run in it. Only meaningful with a sandbox. Omit it
-    for the provider's own Python sandbox, no network and a 30 second run.
+    """The image, resources, network access and run time of the sandbox. They apply only if sandbox is set.
 
-        Attributes:
-            allowed_domains (list[str] | Unset): Domains code in the sandbox may reach, such as api.example.com. Set,
-                nothing else is reachable, even with network on. Not with network_allow_list.
-            cpu (int | Unset): CPUs for the sandbox. Zero is the provider's default.
-            disk_gb (int | Unset): Disk for the sandbox, in GiB. Zero is the provider's default.
-            image (str | Unset): The container image to build on, which must have Python, such as python:3.13-slim-bookworm.
-                Empty with anything else set is a slim Python 3.13 image.
-            memory_gb (int | Unset): Memory for the sandbox, in GiB. Zero is the provider's default.
-            network (bool | Unset): Whether code in the sandbox may reach the internet. Off by default, and then every
-                outbound connection is blocked unless allowed_domains or network_allow_list names where it may go.
-            network_allow_list (list[str] | Unset): CIDR ranges code in the sandbox may reach, such as 10.0.0.0/8. Set,
-                nothing else is reachable, even with network on. Not with allowed_domains.
-            setup (list[str] | Unset): Shell commands run once on top of the image when it is built, such as installing
-                packages. The provider keeps the built image, so only the first sandbox from a given setup waits for it.
-            timeout_ms (int | Unset): How long one run of code may take, at most 30 minutes. Zero is 30 seconds. A run is
-                still bounded by the deadline of the skill it was written for.
+    Attributes:
+        allowed_domains (list[str] | Unset): The domains that code in the sandbox can connect to, for example
+            api.example.com. If you set it, the sandbox blocks all other domains, even if network is true. It also allows
+            the hosts of a connector binding with sandbox true. You cannot set both allowed_domains and network_allow_list.
+            A domain must not be an IP address or contain a comma, a space or a slash.
+        cpu (int | Unset): The number of CPUs of the sandbox. The value 0 means the default of the provider.
+        disk_gb (int | Unset): The disk size of the sandbox, in GiB. The value 0 means the default of the provider.
+        image (str | Unset): The container image of the sandbox, for example python:3.13-slim-bookworm. It must have
+            Python. If you set setup, cpu, memory_gb or disk_gb and no image, the sandbox uses a slim Python 3.13 image.
+        memory_gb (int | Unset): The memory of the sandbox, in GiB. The value 0 means the default of the provider.
+        network (bool | Unset): If true, code in the sandbox can connect to any host, unless you set allowed_domains or
+            network_allow_list. By default, code can connect only to allowed_domains, network_allow_list and the hosts of
+            connector bindings with sandbox true. If you set network_allow_list, the hosts of connector bindings are not
+            added.
+        network_allow_list (list[str] | Unset): The CIDR ranges that code in the sandbox can connect to, for example
+            10.0.0.0/8. If you set it, the sandbox blocks all other addresses, even if network is true. You cannot set both
+            allowed_domains and network_allow_list. Each item must be a CIDR range.
+        setup (list[str] | Unset): Shell commands that run once on the image when the provider builds it, for example to
+            install packages. The provider stores the built image, so only the first sandbox with the same setup waits for
+            the build. Each command must contain a character that is not white space.
+        timeout_ms (int | Unset): The maximum time of one run of code, in milliseconds. Defaults to 30000. The value 0
+            means 30000. For code that a skill runs, the deadline of the skill also applies.
     """
 
     allowed_domains: list[str] | Unset = UNSET

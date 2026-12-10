@@ -83,25 +83,19 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete every connection of one user
+    """Delete all connections of a user
 
-     For offboarding and erasure requests: deletes every connection the user owns, live or deleted
-    before, for good, with its credentials, its pending consents and its tool call log, so the user's id
-    and their provider accounts' ids are gone. The next session for the user attaches none of them.
-    Where the connector's manifest says revoke_on_delete, the provider is asked to revoke each grant
-    once the connections are gone, and a refusal is logged; for every other connector it is not asked.
-    The audit keeps one grant_revoked row for each connection that still held a grant, naming neither
-    the user nor the account, and the audit rows of those connections lose their request, session and
-    attempt ids. A user with no connections is not an error.
-
-    It deletes connections, not sessions: the tool calls and audit rows of the app's own connections
-    keep the ids of the user's sessions that caused them. Delete those sessions too, and each id names a
-    session that no longer exists.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all connections of a user permanently, for example for an erasure request. The delete
+    includes connections that were deleted before, their credentials, their pending consents and their
+    tool call records. If the connector sets revoke_on_delete, the router also asks the provider to
+    revoke the grant. For each connection with a grant, the router adds a grant_revoked event to the
+    audit. The audit events of these connections lose their request, session and attempt IDs. The
+    operation does not delete sessions. The tool calls and audit events of the connections of the app
+    still contain the IDs of the sessions of the user. If the user has no connections, the response is a
+    204. A client device cannot call it.
 
     Args:
-        user_id (str): The user whose connections to delete, as owner.user_id named them.
+        user_id (str): The ID of the user, as in owner.user_id of the connections.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,25 +121,19 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete every connection of one user
+    """Delete all connections of a user
 
-     For offboarding and erasure requests: deletes every connection the user owns, live or deleted
-    before, for good, with its credentials, its pending consents and its tool call log, so the user's id
-    and their provider accounts' ids are gone. The next session for the user attaches none of them.
-    Where the connector's manifest says revoke_on_delete, the provider is asked to revoke each grant
-    once the connections are gone, and a refusal is logged; for every other connector it is not asked.
-    The audit keeps one grant_revoked row for each connection that still held a grant, naming neither
-    the user nor the account, and the audit rows of those connections lose their request, session and
-    attempt ids. A user with no connections is not an error.
-
-    It deletes connections, not sessions: the tool calls and audit rows of the app's own connections
-    keep the ids of the user's sessions that caused them. Delete those sessions too, and each id names a
-    session that no longer exists.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all connections of a user permanently, for example for an erasure request. The delete
+    includes connections that were deleted before, their credentials, their pending consents and their
+    tool call records. If the connector sets revoke_on_delete, the router also asks the provider to
+    revoke the grant. For each connection with a grant, the router adds a grant_revoked event to the
+    audit. The audit events of these connections lose their request, session and attempt IDs. The
+    operation does not delete sessions. The tool calls and audit events of the connections of the app
+    still contain the IDs of the sessions of the user. If the user has no connections, the response is a
+    204. A client device cannot call it.
 
     Args:
-        user_id (str): The user whose connections to delete, as owner.user_id named them.
+        user_id (str): The ID of the user, as in owner.user_id of the connections.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -166,25 +154,19 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete every connection of one user
+    """Delete all connections of a user
 
-     For offboarding and erasure requests: deletes every connection the user owns, live or deleted
-    before, for good, with its credentials, its pending consents and its tool call log, so the user's id
-    and their provider accounts' ids are gone. The next session for the user attaches none of them.
-    Where the connector's manifest says revoke_on_delete, the provider is asked to revoke each grant
-    once the connections are gone, and a refusal is logged; for every other connector it is not asked.
-    The audit keeps one grant_revoked row for each connection that still held a grant, naming neither
-    the user nor the account, and the audit rows of those connections lose their request, session and
-    attempt ids. A user with no connections is not an error.
-
-    It deletes connections, not sessions: the tool calls and audit rows of the app's own connections
-    keep the ids of the user's sessions that caused them. Delete those sessions too, and each id names a
-    session that no longer exists.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all connections of a user permanently, for example for an erasure request. The delete
+    includes connections that were deleted before, their credentials, their pending consents and their
+    tool call records. If the connector sets revoke_on_delete, the router also asks the provider to
+    revoke the grant. For each connection with a grant, the router adds a grant_revoked event to the
+    audit. The audit events of these connections lose their request, session and attempt IDs. The
+    operation does not delete sessions. The tool calls and audit events of the connections of the app
+    still contain the IDs of the sessions of the user. If the user has no connections, the response is a
+    204. A client device cannot call it.
 
     Args:
-        user_id (str): The user whose connections to delete, as owner.user_id named them.
+        user_id (str): The ID of the user, as in owner.user_id of the connections.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -208,25 +190,19 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete every connection of one user
+    """Delete all connections of a user
 
-     For offboarding and erasure requests: deletes every connection the user owns, live or deleted
-    before, for good, with its credentials, its pending consents and its tool call log, so the user's id
-    and their provider accounts' ids are gone. The next session for the user attaches none of them.
-    Where the connector's manifest says revoke_on_delete, the provider is asked to revoke each grant
-    once the connections are gone, and a refusal is logged; for every other connector it is not asked.
-    The audit keeps one grant_revoked row for each connection that still held a grant, naming neither
-    the user nor the account, and the audit rows of those connections lose their request, session and
-    attempt ids. A user with no connections is not an error.
-
-    It deletes connections, not sessions: the tool calls and audit rows of the app's own connections
-    keep the ids of the user's sessions that caused them. Delete those sessions too, and each id names a
-    session that no longer exists.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all connections of a user permanently, for example for an erasure request. The delete
+    includes connections that were deleted before, their credentials, their pending consents and their
+    tool call records. If the connector sets revoke_on_delete, the router also asks the provider to
+    revoke the grant. For each connection with a grant, the router adds a grant_revoked event to the
+    audit. The audit events of these connections lose their request, session and attempt IDs. The
+    operation does not delete sessions. The tool calls and audit events of the connections of the app
+    still contain the IDs of the sessions of the user. If the user has no connections, the response is a
+    204. A client device cannot call it.
 
     Args:
-        user_id (str): The user whose connections to delete, as owner.user_id named them.
+        user_id (str): The ID of the user, as in owner.user_id of the connections.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

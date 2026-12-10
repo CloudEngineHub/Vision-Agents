@@ -14,16 +14,16 @@ T = TypeVar("T", bound="AgentConnectorSelection")
 
 @_attrs_define
 class AgentConnectorSelection:
-    """Which connection a binding's tools are called through.
+    """The connection that the tools of a binding use.
 
     Attributes:
-        type_ (AgentConnectorSelectionType): fixed is the app's own connection named by connection_id, the same for
-            every session. session is the connection the session's verified end user picks when the session is created,
-            which has to be their own. When they pick none, it is their connection to the connector if exactly one of theirs
-            is connected. For a session the router opens itself, the end user is nobody for an MCP event, which it opens as
-            the app, or for a WhatsApp or SMS message the sender (phone:+E164) or the user the number is linked to. Such a
-            session also uses that user's only connected connection when none is named.
-        connection_id (str | Unset): Required for fixed, and refused for session.
+        type_ (AgentConnectorSelectionType): With fixed, the router uses the connection of the app in connection_id for
+            all sessions. With session, the router uses a connection of the verified end user of the session. The end user
+            selects the connection when the session starts. If the user selects none, the session uses the only connection
+            of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp
+            or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to.
+        connection_id (str | Unset): The ID of the connection. If type is fixed, you must set it. If type is session,
+            you must not set it.
     """
 
     type_: AgentConnectorSelectionType

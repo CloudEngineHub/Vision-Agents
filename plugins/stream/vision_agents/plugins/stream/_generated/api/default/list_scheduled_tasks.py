@@ -116,20 +116,22 @@ def sync_detailed(
     config_id: str | Unset = UNSET,
     session_id: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ScheduledTaskPage]:
-    """The scheduled tasks of the user, or of the customer
+    """List the scheduled tasks
 
-     Newest first, cursor-paged. A device lists its own user's tasks, including the ones its backend made
-    in its name. A backend naming a user in its JWT user_id claim lists that user's; a backend naming
-    nobody lists every task of the customer, instructions included: a customer's whole task list is
-    support-visible, so put nothing in instructions a user must not have read back to them. Devices see
-    instructions too, for the same reason.
+     Lists scheduled tasks with their instructions. The newest task is first. A client device gets the
+    tasks of its user, also the tasks that your backend made for the user. It does not get the tasks of
+    an agent config of a team that the user is not in. A server-side caller with a user_id claim in its
+    token gets the tasks of that user. A server-side caller without a user_id claim gets all tasks of
+    your app. A client device can call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
-        state (ListScheduledTasksState | Unset): Only tasks in this state.
-        config_id (str | Unset): Only tasks on this agent config.
-        session_id (str | Unset): Only tasks following up in this session.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
+        state (ListScheduledTasksState | Unset): A filter: only the tasks in this state.
+        config_id (str | Unset): A filter: only the tasks of the agent config with this ID.
+        session_id (str | Unset): A filter: only the tasks that follow up in the session with this
+            ID.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -163,20 +165,22 @@ def sync(
     config_id: str | Unset = UNSET,
     session_id: str | Unset = UNSET,
 ) -> ErrorResponse | ScheduledTaskPage | None:
-    """The scheduled tasks of the user, or of the customer
+    """List the scheduled tasks
 
-     Newest first, cursor-paged. A device lists its own user's tasks, including the ones its backend made
-    in its name. A backend naming a user in its JWT user_id claim lists that user's; a backend naming
-    nobody lists every task of the customer, instructions included: a customer's whole task list is
-    support-visible, so put nothing in instructions a user must not have read back to them. Devices see
-    instructions too, for the same reason.
+     Lists scheduled tasks with their instructions. The newest task is first. A client device gets the
+    tasks of its user, also the tasks that your backend made for the user. It does not get the tasks of
+    an agent config of a team that the user is not in. A server-side caller with a user_id claim in its
+    token gets the tasks of that user. A server-side caller without a user_id claim gets all tasks of
+    your app. A client device can call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
-        state (ListScheduledTasksState | Unset): Only tasks in this state.
-        config_id (str | Unset): Only tasks on this agent config.
-        session_id (str | Unset): Only tasks following up in this session.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
+        state (ListScheduledTasksState | Unset): A filter: only the tasks in this state.
+        config_id (str | Unset): A filter: only the tasks of the agent config with this ID.
+        session_id (str | Unset): A filter: only the tasks that follow up in the session with this
+            ID.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -205,20 +209,22 @@ async def asyncio_detailed(
     config_id: str | Unset = UNSET,
     session_id: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ScheduledTaskPage]:
-    """The scheduled tasks of the user, or of the customer
+    """List the scheduled tasks
 
-     Newest first, cursor-paged. A device lists its own user's tasks, including the ones its backend made
-    in its name. A backend naming a user in its JWT user_id claim lists that user's; a backend naming
-    nobody lists every task of the customer, instructions included: a customer's whole task list is
-    support-visible, so put nothing in instructions a user must not have read back to them. Devices see
-    instructions too, for the same reason.
+     Lists scheduled tasks with their instructions. The newest task is first. A client device gets the
+    tasks of its user, also the tasks that your backend made for the user. It does not get the tasks of
+    an agent config of a team that the user is not in. A server-side caller with a user_id claim in its
+    token gets the tasks of that user. A server-side caller without a user_id claim gets all tasks of
+    your app. A client device can call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
-        state (ListScheduledTasksState | Unset): Only tasks in this state.
-        config_id (str | Unset): Only tasks on this agent config.
-        session_id (str | Unset): Only tasks following up in this session.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
+        state (ListScheduledTasksState | Unset): A filter: only the tasks in this state.
+        config_id (str | Unset): A filter: only the tasks of the agent config with this ID.
+        session_id (str | Unset): A filter: only the tasks that follow up in the session with this
+            ID.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -250,20 +256,22 @@ async def asyncio(
     config_id: str | Unset = UNSET,
     session_id: str | Unset = UNSET,
 ) -> ErrorResponse | ScheduledTaskPage | None:
-    """The scheduled tasks of the user, or of the customer
+    """List the scheduled tasks
 
-     Newest first, cursor-paged. A device lists its own user's tasks, including the ones its backend made
-    in its name. A backend naming a user in its JWT user_id claim lists that user's; a backend naming
-    nobody lists every task of the customer, instructions included: a customer's whole task list is
-    support-visible, so put nothing in instructions a user must not have read back to them. Devices see
-    instructions too, for the same reason.
+     Lists scheduled tasks with their instructions. The newest task is first. A client device gets the
+    tasks of its user, also the tasks that your backend made for the user. It does not get the tasks of
+    an agent config of a team that the user is not in. A server-side caller with a user_id claim in its
+    token gets the tasks of that user. A server-side caller without a user_id claim gets all tasks of
+    your app. A client device can call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
-        state (ListScheduledTasksState | Unset): Only tasks in this state.
-        config_id (str | Unset): Only tasks on this agent config.
-        session_id (str | Unset): Only tasks following up in this session.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
+        state (ListScheduledTasksState | Unset): A filter: only the tasks in this state.
+        config_id (str | Unset): A filter: only the tasks of the agent config with this ID.
+        session_id (str | Unset): A filter: only the tasks that follow up in the session with this
+            ID.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

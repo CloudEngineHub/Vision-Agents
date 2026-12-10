@@ -95,13 +95,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[TranscriptMessage]]:
-    """What was said on a call
+    """Get the transcript of a call
 
-     Read back from the chat channel the conversation was written to as it happened, rather than copied
-    into a second place that could disagree with it.
+     Returns what was said on the call. The router reads it from the Stream Chat channel of the
+    conversation. For a call in a Stream app that the router can no longer use for you, the list is
+    empty. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,13 +128,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[TranscriptMessage] | None:
-    """What was said on a call
+    """Get the transcript of a call
 
-     Read back from the chat channel the conversation was written to as it happened, rather than copied
-    into a second place that could disagree with it.
+     Returns what was said on the call. The router reads it from the Stream Chat channel of the
+    conversation. For a call in a Stream app that the router can no longer use for you, the list is
+    empty. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -154,13 +156,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[TranscriptMessage]]:
-    """What was said on a call
+    """Get the transcript of a call
 
-     Read back from the chat channel the conversation was written to as it happened, rather than copied
-    into a second place that could disagree with it.
+     Returns what was said on the call. The router reads it from the Stream Chat channel of the
+    conversation. For a call in a Stream app that the router can no longer use for you, the list is
+    empty. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -184,13 +187,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[TranscriptMessage] | None:
-    """What was said on a call
+    """Get the transcript of a call
 
-     Read back from the chat channel the conversation was written to as it happened, rather than copied
-    into a second place that could disagree with it.
+     Returns what was said on the call. The router reads it from the Stream Chat channel of the
+    conversation. For a call in a Stream app that the router can no longer use for you, the list is
+    empty. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

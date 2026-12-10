@@ -10,14 +10,14 @@ T = TypeVar("T", bound="ConnectorSandbox")
 
 @_attrs_define
 class ConnectorSandbox:
-    """How code in an agent's sandbox reaches the provider's API with a connection's credential.
+    """Access to the API of the provider from the sandbox of an agent, with the credential of a connection.
 
     Attributes:
-        env (str): The env var code in the sandbox reads, such as GITHUB_TOKEN. Its value is a placeholder: the
-            sandbox's egress puts the connection's credential in its place, only in a request header and only to one of
-            hosts.
-        hosts (list[str]): The hosts a request may carry the credential to: an exact host, or *. and a domain for the
-            domain and every name under it.
+        env (str): The environment variable for the code in the sandbox, for example GITHUB_TOKEN. Its value is a
+            placeholder. The egress of the sandbox replaces the placeholder with the credential of the connection. It does
+            this only in a request header and only in a request to one of the hosts.
+        hosts (list[str]): The hosts that can get the credential. Each item is a host, or *. followed by a domain. The
+            second form matches the domain and all names under it.
     """
 
     env: str

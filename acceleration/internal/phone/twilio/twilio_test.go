@@ -909,7 +909,7 @@ func (s *TwilioSuite) TestRingingForLongerThanTwilioAllowsIsRefusedBeforeItIsAsk
 		RingTimeout: 20 * time.Minute,
 	})
 
-	s.ErrorContains(err, "600s twilio will ring for")
+	s.ErrorContains(err, `ring_timeout_seconds must be 600 or lower for the vendor "twilio"`)
 	s.ErrorIs(err, phone.ErrInvalid)
 	s.Empty(s.seen.path, "a call twilio would reject is not sent")
 }
@@ -926,7 +926,7 @@ func (s *TwilioSuite) TestPressingDigitsIsRefusedRatherThanEndingTheCall() {
 func (s *TwilioSuite) TestACallWithoutBothEndsIsRejected() {
 	_, err := s.provider.Dial(s.ctx, phone.Outbound{From: "+15125551234"})
 
-	s.ErrorContains(err, "from and a to")
+	s.ErrorContains(err, "from and to must not be empty")
 }
 
 func (s *TwilioSuite) TestAFailureFromTwilioSaysWhatTwilioSaid() {

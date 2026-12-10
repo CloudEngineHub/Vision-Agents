@@ -95,11 +95,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     config_id: str | Unset = UNSET,
 ) -> Response[ErrorResponse | list[Skill]]:
-    """The skills the calling customer has defined
+    """List the skills
+
+     Lists your skills. The newest skill is first. A client device cannot call it.
 
     Args:
-        config_id (str | Unset): Only the skills belonging to this agent config. Omit for every
-            skill the customer has, across all of their agents.
+        config_id (str | Unset): The ID of the agent config whose skills to list. By default, the
+            list has all your skills.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -125,11 +127,13 @@ def sync(
     client: AuthenticatedClient | Client,
     config_id: str | Unset = UNSET,
 ) -> ErrorResponse | list[Skill] | None:
-    """The skills the calling customer has defined
+    """List the skills
+
+     Lists your skills. The newest skill is first. A client device cannot call it.
 
     Args:
-        config_id (str | Unset): Only the skills belonging to this agent config. Omit for every
-            skill the customer has, across all of their agents.
+        config_id (str | Unset): The ID of the agent config whose skills to list. By default, the
+            list has all your skills.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -150,11 +154,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     config_id: str | Unset = UNSET,
 ) -> Response[ErrorResponse | list[Skill]]:
-    """The skills the calling customer has defined
+    """List the skills
+
+     Lists your skills. The newest skill is first. A client device cannot call it.
 
     Args:
-        config_id (str | Unset): Only the skills belonging to this agent config. Omit for every
-            skill the customer has, across all of their agents.
+        config_id (str | Unset): The ID of the agent config whose skills to list. By default, the
+            list has all your skills.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -178,11 +184,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     config_id: str | Unset = UNSET,
 ) -> ErrorResponse | list[Skill] | None:
-    """The skills the calling customer has defined
+    """List the skills
+
+     Lists your skills. The newest skill is first. A client device cannot call it.
 
     Args:
-        config_id (str | Unset): Only the skills belonging to this agent config. Omit for every
-            skill the customer has, across all of their agents.
+        config_id (str | Unset): The ID of the agent config whose skills to list. By default, the
+            list has all your skills.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

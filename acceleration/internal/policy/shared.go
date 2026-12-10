@@ -23,10 +23,10 @@ import (
 // ErrSpendCheckUnavailable is billable work refused because what this router holds could not
 // be shared with the other routers for Settings.FlushMaxLag: admitting more would let an
 // organization spend on every router at once unseen. Work that costs nothing is still admitted.
-var ErrSpendCheckUnavailable = errors.New("policy: could not share spend with the other routers; retry shortly")
+var ErrSpendCheckUnavailable = errors.New("the router cannot check the spend now: try again later")
 
 // errUnshared is the refusal of billable work while holds go unshared.
-var errUnshared = uncheckedWith(ErrSpendCheckUnavailable, "could not share spend with the other routers; retry shortly")
+var errUnshared = uncheckedWith(ErrSpendCheckUnavailable, "the router cannot check the spend now: try again later")
 
 // holdPrefix starts the key of a subject's shared holds, in the same cluster slot as its
 // counters: hold:{<organization>}:<subject>:<ids>.

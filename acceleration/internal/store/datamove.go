@@ -19,6 +19,7 @@ import (
 	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -72,19 +73,19 @@ func refusedRow(table string, err error) error {
 	var reason string
 	switch code := refused.Field('C'); {
 	case code == uniqueViolation:
-		reason = "a row holds a value, such as a name, that another row here already holds"
+		reason = "has a value, such as a name, that another row has"
 	case code == foreignKeyViolation:
-		reason = ErrNamesNoRow.Error()
+		reason = "refers to a row that is not in the export or in this app"
 	case strings.HasPrefix(code, "23"):
-		reason = "a row breaks a rule of its table"
+		reason = "does not obey a rule of the table"
 	case strings.HasPrefix(code, "22"):
-		reason = "a row holds a value its column cannot take"
+		reason = "has a value that its column cannot store"
 	default:
 		return nil
 	}
 	// The Postgres error stays in the chain for errors.As, but not in the text: it names the
 	// constraint and the values that broke it.
-	return stack.Wrap(invalidImport(marked{fmt.Errorf("store: import %s: %s", table, reason), err}))
+	return stack.Wrap(invalidImport(marked{fmt.Errorf("store: a row in the table %q %s", table, reason), err}))
 }
 
 // dataTable is one table a customer's rows live in.
@@ -773,7 +774,7 @@ func (s *Store) importRow(ctx context.Context, db bun.IDB, customerID, table str
 	}
 	spec, found := dataTableByName(table)
 	if !found {
-		return invalidImport(fmt.Errorf("store: %q is not a table an export carries", table))
+		return invalidImport(fmt.Errorf("store: the table %q is not in an export", quote.Value(table)))
 	}
 	row, err := s.importPin(ctx, customerID, table, row)
 	if err != nil {
@@ -936,7 +937,7 @@ func (s *Store) importRow(ctx context.Context, db bun.IDB, customerID, table str
 		if refused := refusedRow(table, err); refused != nil {
 			return refused
 		}
-		return fmt.Errorf("store: import %s: %w", table, err)
+		return fmt.Errorf("store: a row in the table %q cannot be imported: %w", table, err)
 	}
 
 	// A row nobody may update is one whose primary key is all it has, and writing it
@@ -1004,11 +1005,12 @@ func (s *Store) importRow(ctx context.Context, db bun.IDB, customerID, table str
 		if err != nil {
 			if isViolation(err, foreignKeyViolation) {
 				// A foreign key that holds the customer: the row it names is missing, or another's.
-				named, keyErr := rowKey(table, shape.keys, row)
+				key, keyErr := keyOf(table, shape.keys, row)
 				if keyErr != nil {
 					return keyErr
 				}
-				return stack.Wrap(invalidImport(marked{fmt.Errorf("store: import %s: %w", named, ErrNamesNoRow), err}))
+				return stack.Wrap(invalidImport(marked{fmt.Errorf("store: the row with the key %s in the table %q cannot be imported: %w",
+					quote.Value(string(key)), table, ErrNamesNoRow), err}))
 			}
 			if refused := refusedRow(table, err); refused != nil {
 				return refused
@@ -1048,11 +1050,11 @@ func (s *Store) importRow(ctx context.Context, db bun.IDB, customerID, table str
 		return fmt.Errorf("store: import %s: %w", table, err)
 	}
 	if taken {
-		key, err := rowKey(table, shape.keys, row)
+		key, err := keyOf(table, shape.keys, row)
 		if err != nil {
 			return err
 		}
-		return invalidImport(fmt.Errorf("store: import %s: %w", key, ErrAnotherCustomersRow))
+		return invalidImport(fmt.Errorf("store: the row with the key %s in the table %q cannot be imported: %w", quote.Value(string(key)), table, ErrAnotherCustomersRow))
 	}
 	if len(spec.references) == 0 {
 		return nil
@@ -1070,16 +1072,17 @@ func (s *Store) importRow(ctx context.Context, db bun.IDB, customerID, table str
 			return nil
 		}
 	}
-	key, err := rowKey(table, shape.keys, row)
+	key, err := keyOf(table, shape.keys, row)
 	if err != nil {
 		return err
 	}
-	return stack.Wrap(invalidImport(fmt.Errorf("store: import %s: %w", key, ErrNamesNoRow)))
+	return stack.Wrap(invalidImport(fmt.Errorf("store: the row with the key %s in the table %q cannot be imported: %w", quote.Value(string(key)), table, ErrNamesNoRow)))
 }
 
-// ErrNamesNoRow refuses an imported row that names one its customer does not hold here, whether
-// or not another does, as an ErrInvalidImport that names the row as rowKey does.
-var ErrNamesNoRow = errors.New("a row names a row that neither the export nor this app holds")
+// ErrNamesNoRow is the ErrInvalidImport for an imported row that refers to a row this customer
+// does not have here. It does not say whether another customer has that row. The error has the
+// table and the key of the row.
+var ErrNamesNoRow = errors.New("it refers to a row that is not in the export or in this app")
 
 // importCached runs an import's query of a cachedByID table, which returns what each row it wrote
 // was and is, and adds to stale the values both are cached under. It returns how many it wrote.
@@ -1112,8 +1115,8 @@ func importCached(ctx context.Context, db bun.IDB, customerID, table, query stri
 }
 
 // ErrAnotherCustomersRow refuses an imported row whose key a row of another customer holds here,
-// as an ErrInvalidImport that names the row as rowKey does.
-var ErrAnotherCustomersRow = errors.New("a row with this key belongs to another customer here")
+// as an ErrInvalidImport. The error has the table and the key of the row.
+var ErrAnotherCustomersRow = errors.New("another customer has a row with this key here")
 
 // rowKey names an imported row by its table and the values of its primary key, as
 // agent_configs:{"id":"config-1"}.
@@ -1126,8 +1129,9 @@ func rowKey(table string, keys []string, row json.RawMessage) (string, error) {
 }
 
 // keyOf is the JSON object that holds only the key columns of an imported row, as {"id":"config-1"}.
-// rowKey puts it in the error that names a row. The upsert sends it to Postgres in place of the
-// row, to look up the row it replaces, since the row can be as large as an import line.
+// An error for a row contains this object, and rowKey contains it too. The upsert sends this
+// object to Postgres to find the row that it replaces. It does not send the row, because the row
+// can be as large as an import line.
 func keyOf(table string, keys []string, row json.RawMessage) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(row, &fields); err != nil {
@@ -1359,11 +1363,7 @@ func (s *Store) refuseImportedConfigs(ctx context.Context, db bun.IDB, customerI
 			return err
 		}
 		if !ok {
-			key, err := rowKey("agent_configs", []string{"id"}, row)
-			if err != nil {
-				return err
-			}
-			return invalidImport(fmt.Errorf("store: import %s: %s", key, message))
+			return invalidImport(fmt.Errorf("store: the agent config with ID %q cannot be imported: %s", quote.Value(id), message))
 		}
 	}
 	return nil
@@ -1404,11 +1404,7 @@ func (s *Store) refuseImportedDefinitions(ctx context.Context, db bun.IDB, custo
 				return err
 			}
 			if !ok {
-				key, err := rowKey("connector_definitions", []string{"id", "revision"}, row)
-				if err != nil {
-					return err
-				}
-				return invalidImport(fmt.Errorf("store: import %s: the agent %q binds it: %s", key, config.Name, message))
+				return invalidImport(fmt.Errorf("store: the agent with ID %q cannot use the connector definition with ID %q: %s", quote.Value(config.ID), quote.Value(id), message))
 			}
 		}
 	}
@@ -2094,18 +2090,18 @@ func importableDefinition(ctx context.Context, row json.RawMessage) (json.RawMes
 	// refused, as the API answers (an app imports its own export).
 	if core.HTTPSource(manifest.ToolSources) != nil {
 		if err := core.CheckBaseURL(ctx, manifest.Endpoints[core.SourceKindHTTP]); err != nil {
-			return nil, fmt.Errorf("store: imported connector definition %q: %w: %w", id, ErrNotACustomConnector, err)
+			return nil, marked{fmt.Errorf("store: the connector definition with ID %q cannot be imported: %w", quote.Value(id), err), ErrNotACustomConnector}
 		}
 	}
 	custom, err := manifest.AsCustom(id)
 	if err != nil {
-		return nil, fmt.Errorf("store: imported connector definition %q: %w: %w", id, ErrNotACustomConnector, err)
+		return nil, marked{fmt.Errorf("store: the connector definition with ID %q cannot be imported: %w", quote.Value(id), err), ErrNotACustomConnector}
 	}
 	// A row from a release before sync hashes carries none, as importRow's COALESCE reads it.
 	var hash string
 	if raw, ok := fields["sync_hash"]; ok && json.Unmarshal(raw, &hash) != nil || len(hash) > SyncHashMaxLength || !syncHash.MatchString(hash) {
-		return nil, invalidImport(fmt.Errorf("store: imported connector definition %q: sync_hash is not %s of at most %d characters",
-			id, SyncHashDescription, SyncHashMaxLength))
+		return nil, invalidImport(fmt.Errorf("store: the sync_hash of the connector definition with ID %q must be %s, %d characters or fewer",
+			quote.Value(id), SyncHashDescription, SyncHashMaxLength))
 	}
 	// The columns a caller is shown are the manifest's, as the API writes them (saveRevision), so
 	// they are held to its limits too.
@@ -2551,7 +2547,7 @@ func (s *Store) deleteRow(ctx context.Context, db bun.IDB, customerID string, ch
 	}
 	spec, found := dataTableByName(change.Table)
 	if !found {
-		return invalidImport(fmt.Errorf("store: %q is not a table an export carries", change.Table))
+		return invalidImport(fmt.Errorf("store: the table %q is not in an export", quote.Value(change.Table)))
 	}
 	shape, err := s.shapeOf(ctx, change.Table)
 	if err != nil {
@@ -2629,7 +2625,7 @@ func (s *Store) deleteRow(ctx context.Context, db bun.IDB, customerID string, ch
 		result, err := db.ExecContext(ctx, query, args...)
 		if err != nil {
 			if isViolation(err, foreignKeyViolation) {
-				return stack.Wrap(invalidImport(marked{fmt.Errorf("store: delete %s: another row here still names this row", change.Table), err}))
+				return stack.Wrap(invalidImport(marked{fmt.Errorf("store: a row in the table %q cannot be deleted: another row refers to it", change.Table), err}))
 			}
 			if refused := refusedRow(change.Table, err); refused != nil {
 				return refused

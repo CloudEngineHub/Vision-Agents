@@ -112,25 +112,22 @@ def sync_detailed(
     body: File,
     full: bool | Unset = False,
 ) -> Response[DataImport | ErrorResponse]:
-    """Write an export, or a batch of changes, into this deployment
+    """Import data
 
-     Takes what `exportData` produced, one JSON object per line of at most 64 MiB, and the same lines
-    with a `change` in place of a `row` for what `listDataChanges` returned. Every row is written under
-    the calling app whatever the file says, so an export from one app cannot be imported into another's
-    rows, and rows belonging to a customer through a parent are only written where that parent is the
-    caller's. A row that refers to a session, simulation, contact, task or trunk the caller does not
-    hold here is refused with 400.
-    An export's rows are written as the source had them, so an export is refused with 409 `conflict`,
-    before any of its rows is written, for an app that already has a row here in a table of the shared
-    database: it would undo what was done here since. `full=true` writes it over them anyway, and
-    importing the same export twice that way leaves what importing it once would. Changes are applied
-    whatever the app holds. An import that stopped partway is run again with `full=true`, since the app
-    then holds its first rows.
-    A number on the app's own SIP trunk that another app holds here is not written, nor counted in
-    `rows`, and the import carries on: add it to a trunk with `addTrunkNumber` once the move is over.
-    An app runs one import at a time on a router, and a router runs at most four imports at once. An
-    import ends with a 504 `timeout` when a line has taken a minute to arrive.
-    Server-side only, and refused when the router runs with ROUTER_AUTH_MODE=noauth.
+     Writes an export, or the changes from listDataChanges, into this deployment. The body is newline-
+    delimited JSON. Each line must be 64 MiB or smaller. A line of changes has the field change and no
+    field row. The router writes each row under the calling app, for any app in the file. If a row
+    refers to a row that the file and the app do not have here, the response is a 400.
+    If the app already has data in this deployment, the router refuses the rows of an export with a 409
+    conflict, before it writes them. With full=true, the router writes the rows over the stored data.
+    With full=true, an import of the same export two times gives the same result as one import. To
+    continue an import that stopped, run it again with full=true. The router applies changes with any
+    data that the app has.
+    If another app on this deployment already has a number of the SIP trunk of this app, the router does
+    not write the number. The import continues. The number is not in rows. Add it to a trunk with
+    addTrunkNumber after the move.
+    An app can run one import at a time on a router. A router runs four imports or fewer at a time. If
+    the router runs without authentication, the response is a 403. A client device cannot call it.
 
     Args:
         full (bool | Unset):  Default: False.
@@ -162,25 +159,22 @@ def sync(
     body: File,
     full: bool | Unset = False,
 ) -> DataImport | ErrorResponse | None:
-    """Write an export, or a batch of changes, into this deployment
+    """Import data
 
-     Takes what `exportData` produced, one JSON object per line of at most 64 MiB, and the same lines
-    with a `change` in place of a `row` for what `listDataChanges` returned. Every row is written under
-    the calling app whatever the file says, so an export from one app cannot be imported into another's
-    rows, and rows belonging to a customer through a parent are only written where that parent is the
-    caller's. A row that refers to a session, simulation, contact, task or trunk the caller does not
-    hold here is refused with 400.
-    An export's rows are written as the source had them, so an export is refused with 409 `conflict`,
-    before any of its rows is written, for an app that already has a row here in a table of the shared
-    database: it would undo what was done here since. `full=true` writes it over them anyway, and
-    importing the same export twice that way leaves what importing it once would. Changes are applied
-    whatever the app holds. An import that stopped partway is run again with `full=true`, since the app
-    then holds its first rows.
-    A number on the app's own SIP trunk that another app holds here is not written, nor counted in
-    `rows`, and the import carries on: add it to a trunk with `addTrunkNumber` once the move is over.
-    An app runs one import at a time on a router, and a router runs at most four imports at once. An
-    import ends with a 504 `timeout` when a line has taken a minute to arrive.
-    Server-side only, and refused when the router runs with ROUTER_AUTH_MODE=noauth.
+     Writes an export, or the changes from listDataChanges, into this deployment. The body is newline-
+    delimited JSON. Each line must be 64 MiB or smaller. A line of changes has the field change and no
+    field row. The router writes each row under the calling app, for any app in the file. If a row
+    refers to a row that the file and the app do not have here, the response is a 400.
+    If the app already has data in this deployment, the router refuses the rows of an export with a 409
+    conflict, before it writes them. With full=true, the router writes the rows over the stored data.
+    With full=true, an import of the same export two times gives the same result as one import. To
+    continue an import that stopped, run it again with full=true. The router applies changes with any
+    data that the app has.
+    If another app on this deployment already has a number of the SIP trunk of this app, the router does
+    not write the number. The import continues. The number is not in rows. Add it to a trunk with
+    addTrunkNumber after the move.
+    An app can run one import at a time on a router. A router runs four imports or fewer at a time. If
+    the router runs without authentication, the response is a 403. A client device cannot call it.
 
     Args:
         full (bool | Unset):  Default: False.
@@ -207,25 +201,22 @@ async def asyncio_detailed(
     body: File,
     full: bool | Unset = False,
 ) -> Response[DataImport | ErrorResponse]:
-    """Write an export, or a batch of changes, into this deployment
+    """Import data
 
-     Takes what `exportData` produced, one JSON object per line of at most 64 MiB, and the same lines
-    with a `change` in place of a `row` for what `listDataChanges` returned. Every row is written under
-    the calling app whatever the file says, so an export from one app cannot be imported into another's
-    rows, and rows belonging to a customer through a parent are only written where that parent is the
-    caller's. A row that refers to a session, simulation, contact, task or trunk the caller does not
-    hold here is refused with 400.
-    An export's rows are written as the source had them, so an export is refused with 409 `conflict`,
-    before any of its rows is written, for an app that already has a row here in a table of the shared
-    database: it would undo what was done here since. `full=true` writes it over them anyway, and
-    importing the same export twice that way leaves what importing it once would. Changes are applied
-    whatever the app holds. An import that stopped partway is run again with `full=true`, since the app
-    then holds its first rows.
-    A number on the app's own SIP trunk that another app holds here is not written, nor counted in
-    `rows`, and the import carries on: add it to a trunk with `addTrunkNumber` once the move is over.
-    An app runs one import at a time on a router, and a router runs at most four imports at once. An
-    import ends with a 504 `timeout` when a line has taken a minute to arrive.
-    Server-side only, and refused when the router runs with ROUTER_AUTH_MODE=noauth.
+     Writes an export, or the changes from listDataChanges, into this deployment. The body is newline-
+    delimited JSON. Each line must be 64 MiB or smaller. A line of changes has the field change and no
+    field row. The router writes each row under the calling app, for any app in the file. If a row
+    refers to a row that the file and the app do not have here, the response is a 400.
+    If the app already has data in this deployment, the router refuses the rows of an export with a 409
+    conflict, before it writes them. With full=true, the router writes the rows over the stored data.
+    With full=true, an import of the same export two times gives the same result as one import. To
+    continue an import that stopped, run it again with full=true. The router applies changes with any
+    data that the app has.
+    If another app on this deployment already has a number of the SIP trunk of this app, the router does
+    not write the number. The import continues. The number is not in rows. Add it to a trunk with
+    addTrunkNumber after the move.
+    An app can run one import at a time on a router. A router runs four imports or fewer at a time. If
+    the router runs without authentication, the response is a 403. A client device cannot call it.
 
     Args:
         full (bool | Unset):  Default: False.
@@ -255,25 +246,22 @@ async def asyncio(
     body: File,
     full: bool | Unset = False,
 ) -> DataImport | ErrorResponse | None:
-    """Write an export, or a batch of changes, into this deployment
+    """Import data
 
-     Takes what `exportData` produced, one JSON object per line of at most 64 MiB, and the same lines
-    with a `change` in place of a `row` for what `listDataChanges` returned. Every row is written under
-    the calling app whatever the file says, so an export from one app cannot be imported into another's
-    rows, and rows belonging to a customer through a parent are only written where that parent is the
-    caller's. A row that refers to a session, simulation, contact, task or trunk the caller does not
-    hold here is refused with 400.
-    An export's rows are written as the source had them, so an export is refused with 409 `conflict`,
-    before any of its rows is written, for an app that already has a row here in a table of the shared
-    database: it would undo what was done here since. `full=true` writes it over them anyway, and
-    importing the same export twice that way leaves what importing it once would. Changes are applied
-    whatever the app holds. An import that stopped partway is run again with `full=true`, since the app
-    then holds its first rows.
-    A number on the app's own SIP trunk that another app holds here is not written, nor counted in
-    `rows`, and the import carries on: add it to a trunk with `addTrunkNumber` once the move is over.
-    An app runs one import at a time on a router, and a router runs at most four imports at once. An
-    import ends with a 504 `timeout` when a line has taken a minute to arrive.
-    Server-side only, and refused when the router runs with ROUTER_AUTH_MODE=noauth.
+     Writes an export, or the changes from listDataChanges, into this deployment. The body is newline-
+    delimited JSON. Each line must be 64 MiB or smaller. A line of changes has the field change and no
+    field row. The router writes each row under the calling app, for any app in the file. If a row
+    refers to a row that the file and the app do not have here, the response is a 400.
+    If the app already has data in this deployment, the router refuses the rows of an export with a 409
+    conflict, before it writes them. With full=true, the router writes the rows over the stored data.
+    With full=true, an import of the same export two times gives the same result as one import. To
+    continue an import that stopped, run it again with full=true. The router applies changes with any
+    data that the app has.
+    If another app on this deployment already has a number of the SIP trunk of this app, the router does
+    not write the number. The import continues. The number is not in rows. Add it to a trunk with
+    addTrunkNumber after the move.
+    An app can run one import at a time on a router. A router runs four imports or fewer at a time. If
+    the router runs without authentication, the response is a 403. A client device cannot call it.
 
     Args:
         full (bool | Unset):  Default: False.

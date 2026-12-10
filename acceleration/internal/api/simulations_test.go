@@ -245,11 +245,11 @@ func (s *SimulationsSuite) TestANegativeOrTooLargeMaxTurnsIsRefusedNamingTheFiel
 }
 
 func (s *SimulationsSuite) TestATagKeyWithASpaceIsRefusedNamingTheField() {
-	s.refusesTags(map[string]string{"bad key": "x"}, `tag key "bad key" must match`)
+	s.refusesTags(map[string]string{"bad key": "x"}, `the tag key "bad key" must have 1 to 64 characters`)
 }
 
 func (s *SimulationsSuite) TestATagValueThatIsTooLongIsRefusedNamingTheField() {
-	s.refusesTags(map[string]string{"team": strings.Repeat("x", 257)}, `tag "team" is longer than 256 characters`)
+	s.refusesTags(map[string]string{"team": strings.Repeat("x", 257)}, `the value of the tag "team" must have 256 bytes or fewer`)
 }
 
 func (s *SimulationsSuite) TestMoreTagsThanAreAllowedIsRefusedNamingTheField() {
@@ -257,7 +257,7 @@ func (s *SimulationsSuite) TestMoreTagsThanAreAllowedIsRefusedNamingTheField() {
 	for range 17 {
 		tooMany[rand.Text()] = "x"
 	}
-	s.refusesTags(tooMany, "at most 16 tags are allowed, got 17")
+	s.refusesTags(tooMany, "the number of tags must be 16 or fewer")
 }
 
 func (s *SimulationsSuite) TestTagsTheRollupsCanCarryAreStored() {
@@ -302,7 +302,7 @@ func (s *SimulationsSuite) TestAnEditWithTagsTheRollupsCannotCarryIsRefusedAndLe
 	status, failure := s.serverClient.failure(http.MethodPut, "/v1/agents/simulations/"+created.Id, edited)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `tag key "bad key" must match`)
+	s.Contains(failure, `the tag key "bad key" must have 1 to 64 characters`)
 	s.Nil(s.simulation(created.Id).Tags)
 	s.Equal(created.Name, s.simulation(created.Id).Name)
 }
@@ -314,7 +314,7 @@ func (s *SimulationsSuite) TestAnEditToAnAgentThatIsNotThereIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPut, "/v1/agents/simulations/"+created.Id, edited)
 
 	s.Equal(http.StatusNotFound, status)
-	s.Contains(failure, errUnknownConfig.Message)
+	s.Contains(failure, agentConfigNotFound(edited.ConfigId).Message)
 	s.Equal(created.ConfigId, s.simulation(created.Id).ConfigId)
 }
 
@@ -328,9 +328,9 @@ func (s *SimulationsSuite) TestAnotherAppsAgentCannotBeNamedByASimulationOnCreat
 	replaceStatus, replaceFailure := s.serverClient.failure(http.MethodPut, "/v1/agents/simulations/"+own.Id, request)
 
 	s.Equal(http.StatusNotFound, createStatus)
-	s.Contains(createFailure, errUnknownConfig.Message)
+	s.Contains(createFailure, agentConfigNotFound(theirs.Id).Message)
 	s.Equal(http.StatusNotFound, replaceStatus)
-	s.Contains(replaceFailure, errUnknownConfig.Message)
+	s.Contains(replaceFailure, agentConfigNotFound(theirs.Id).Message)
 	s.Equal(own.ConfigId, s.simulation(own.Id).ConfigId, "the refused replace left the simulation as it was")
 }
 
@@ -345,12 +345,13 @@ func (s *SimulationsSuite) TestAnotherAppsSimulationCannotBeReplaced() {
 }
 
 func (s *SimulationsSuite) TestASimulationAgainstAnAgentThatIsNotThereIsRefused() {
+	missing := s.utils.uuid()
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/simulations",
-		simulationpayload.SimulationRequest{Name: "orders", ConfigId: s.utils.uuid(),
+		simulationpayload.SimulationRequest{Name: "orders", ConfigId: missing,
 			Scenario: "order a pizza", Assertion: "was one ordered?"})
 
 	s.Equal(http.StatusNotFound, status)
-	s.Contains(failure, errUnknownConfig.Message)
+	s.Contains(failure, agentConfigNotFound(missing).Message)
 }
 
 func (s *SimulationsSuite) TestRunningASimulationStartsTheConversationsItAsksFor() {
@@ -387,9 +388,9 @@ func (s *SimulationsSuite) TestARunAndItsConversationsAreReadBackWithTheirErrorC
 	cases, err := s.store.SimulationCases.Select(ctx, run.ID)
 	s.Require().NoError(err)
 	kase := cases[0]
-	kase.State, kase.Error, kase.ErrorCode = store.SimulationErrored, "simulation: the agent did not answer", errcode.ModelFailed
+	kase.State, kase.Error, kase.ErrorCode = store.SimulationErrored, "the agent did not answer", errcode.ModelFailed
 	s.Require().NoError(s.store.SimulationCases.Finish(ctx, kase))
-	run.State, run.Error, run.ErrorCode = store.SimulationErrored, "could not queue simulation run", errcode.InternalError
+	run.State, run.Error, run.ErrorCode = store.SimulationErrored, "the router failed to start the run: run the simulation again", errcode.InternalError
 	s.Require().NoError(s.store.SimulationRuns.Finish(ctx, run))
 
 	var read simulationpayload.SimulationRun

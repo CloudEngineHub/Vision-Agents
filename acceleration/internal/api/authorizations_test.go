@@ -160,7 +160,7 @@ func (s *AuthorizationsSuite) TestAConsentWhoseEndpointIsRefusedLogsWhy() {
 
 	s.Equal(http.StatusInternalServerError, status)
 	s.NotContains(string(body), reason)
-	s.Contains(s.logged.String(), "is not an https URL of a public host that resolves: "+reason)
+	s.Contains(s.logged.String(), "must be an https URL of a public host that has a DNS record: "+reason)
 }
 
 func (s *AuthorizationsSuite) TestARevokeWhoseEndpointIsRefusedLogsWhy() {
@@ -170,7 +170,7 @@ func (s *AuthorizationsSuite) TestARevokeWhoseEndpointIsRefusedLogsWhy() {
 
 	s.Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connections/"+id, nil, nil))
 
-	s.Contains(s.logged.line(s.T(), revokeFailed, id), "is not an https URL of a public host that resolves: "+reason)
+	s.Contains(s.logged.line(s.T(), revokeFailed, id), "must be an https URL of a public host that has a DNS record: "+reason)
 }
 
 func (s *AuthorizationsSuite) TestAliceCannotStartAConsentForBobsConnection() {
@@ -180,10 +180,12 @@ func (s *AuthorizationsSuite) TestAliceCannotStartAConsentForBobsConnection() {
 		"/v1/agents/connections", userOwned(s.connector(""), bob), &bobs))
 
 	status, answered := s.serverClient.actingFor(alice).call(http.MethodPost, "/v1/agents/connections/"+bobs.ID+"/authorizations", nil)
-	_, missing := s.serverClient.actingFor(alice).call(http.MethodPost, "/v1/agents/connections/"+s.utils.uuid()+"/authorizations", nil)
+	unknown := s.utils.uuid()
+	_, missing := s.serverClient.actingFor(alice).call(http.MethodPost, "/v1/agents/connections/"+unknown+"/authorizations", nil)
 
 	s.Equal(http.StatusNotFound, status)
-	s.Equal(withoutDuration(missing), withoutDuration(answered), "the same answer as a connection that does not exist")
+	s.Equal(strings.ReplaceAll(withoutDuration(missing), unknown, bobs.ID), withoutDuration(answered),
+		"the same answer as a connection that does not exist")
 	s.Equal(http.StatusCreated, s.serverClient.actingFor(bob).do(http.MethodPost,
 		"/v1/agents/connections/"+bobs.ID+"/authorizations", nil, nil), "Bob's backend still may")
 }
@@ -402,8 +404,8 @@ func (s *AuthorizationsSuite) TestAProviderErrorCodeThatEchoesTheCallbackIsKeptC
 	reason := s.get(id).LastValidation.Error
 
 	s.NotContains(reason, state)
-	s.True(strings.HasPrefix(reason, "The provider refused the consent with bad_[redacted]_xxx"), reason)
-	s.Less(len(reason), len("The provider refused the consent with : no.")+core.DescriptionBytes+8)
+	s.True(strings.HasPrefix(reason, `the provider refused the consent with the error "bad_[redacted]_xxx`), reason)
+	s.Less(len(reason), len(`the provider refused the consent with the error "": no`)+core.DescriptionBytes+8)
 	s.Contains(s.logged.line(s.T(), "a consent did not complete", id), " provider_code=bad_[redacted]_xxx")
 	s.False(strings.Contains(s.logged.String(), state), "the state is not logged")
 }
@@ -447,7 +449,7 @@ func (s *AuthorizationsSuite) TestAConsentTheProviderRefusedLeavesItsReasonAsThe
 	s.Require().NotNil(got.LastValidation)
 	s.Equal(ConnectionValidationStatus(validationFailed), got.LastValidation.Status)
 	s.Equal("connector_consent_refused", got.LastValidation.Code)
-	s.Equal("The provider refused the consent with invalid_scope: scope refused for [redacted] and [redacted] at https://idp.example.",
+	s.Equal(`the provider refused the consent with the error "invalid_scope": scope refused for [redacted] and [redacted] at https://idp.example`,
 		got.LastValidation.Error)
 	s.WithinDuration(time.Now(), got.LastValidation.CheckedAt, time.Minute)
 }
@@ -464,9 +466,9 @@ func (s *AuthorizationsSuite) TestAConsentRefusedAsAnUnauthorizedClientNamesTheA
 
 	got := s.get(id).LastValidation
 	s.Require().NotNil(got)
-	s.Equal("The provider refused the consent with unauthorized_client: This MCP client is not authorized for your company. "+
-		"Please ask your Gong technical admin to authorize it. The provider does not let this client sign in for your organization: "+
-		"an admin at the provider may need to allow it, with the redirect URI https://router.example/v1/agents/connectors/oauth/callback.", got.Error)
+	s.Equal(`the provider refused the consent with the error "unauthorized_client": This MCP client is not authorized for your company. `+
+		`Please ask your Gong technical admin to authorize it: ask an admin at the provider to allow this client `+
+		`with the redirect URI "https://router.example/v1/agents/connectors/oauth/callback"`, got.Error)
 }
 
 // TestARefusedReconnectKeepsTheConnectedGrantsLastValidation: a connected connection keeps its
@@ -1046,7 +1048,7 @@ func (s *AuthorizationsSuite) TestAConnectionOnAGoogleRevisionThatListedTheOpera
 	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(codeNoOAuthClient, answered.Error.Code)
-	s.Contains(answered.Error.Message, "oauth2code: no OAuth client available for this connector (client.registration [customer])")
+	s.Contains(answered.Error.Message, `the connector with ID "`+connector+`" has no OAuth client: set your own OAuth client with PUT`)
 }
 
 // TestAGoogleConsentOnAnAppWithoutItsOwnClientIsNoOAuthClient: BigQuery as it ships, on an app
@@ -1063,8 +1065,7 @@ func (s *AuthorizationsSuite) TestAGoogleConsentOnAnAppWithoutItsOwnClientIsNoOA
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(codeNoOAuthClient, failure.Code)
-	s.Equal("https://getstream.io/agents/docs/api/errors/#no_oauth_client", failure.DocURL)
-	s.Contains(failure.Message, "(client.registration [customer])")
+	s.Contains(failure.Message, "has no OAuth client: set your own OAuth client")
 	s.Contains(failure.Message, "PUT /v1/agents/connectors/"+connector+"/oauth-client")
 	s.Equal(authorizes, s.provider.Hits(fakeprovider.PathAuthorize))
 }
@@ -1266,8 +1267,7 @@ func (s *AuthorizationsSuite) TestACustomConnectorNamingTheOperatorsClientGetsNo
 	status, failure := s.consentFailure(connector)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(invalidRequest("the provider's consent could not be started: "+oauth2code.ErrNoClient.Error()+
-		" (client.registration [operator])").Message, failure.Message)
+	s.Equal(`the connector with ID "`+connector+`" has no OAuth client`, failure.Message)
 	s.Equal(authorizes, s.provider.Hits(fakeprovider.PathAuthorize))
 	s.Equal(tokens, s.provider.Hits(fakeprovider.PathToken))
 }
@@ -1361,24 +1361,20 @@ func (s *AuthorizationsSuite) TestAConsentForAConnectorTakingTheAppsOwnClientUse
 // TestAConsentWithoutAClientNamesEveryWayToGiveSlackBotOne (AI-1357, WWSD platform feedback
 // #4): slack_bot lists the operator's app, the app's own and the one the router creates
 // (providers/slack_bot.yaml), and the suite has no operator's app for it, so its consent cannot
-// start. The answer names both PUTs the app can make, what each takes, and a code of its own
-// whose doc_url explains it.
+// start. The answer names both PUTs the app can make, what each takes, and a code of its own.
 func (s *AuthorizationsSuite) TestAConsentWithoutAClientNamesEveryWayToGiveSlackBotOne() {
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
 
 	status, failure := s.consentFailure("slack_bot")
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("the provider's consent could not be started: oauth2code: no OAuth client available for this connector "+
-		"(client.registration [operator customer managed]); "+
-		"put the app's own OAuth client with PUT /v1/agents/connectors/slack_bot/oauth-client, giving its client_id and "+
-		"client_secret, and the app's provider_app_id and signing_secret, which its events are verified with; "+
-		"the client must list the redirect URI "+consentPublicURL+ConnectorCallbackPath+"; "+
-		"or have the router create the app with PUT /v1/agents/connectors/slack_bot/provider-app, giving the app's name "+
-		"and the refresh token of an app configuration token a workspace admin generates in Slack's app settings", failure.Message)
+	s.Equal(`the connector with ID "slack_bot" has no OAuth client: `+
+		"set your own OAuth client with PUT /v1/agents/connectors/slack_bot/oauth-client (client_id, client_secret, "+
+		`provider_app_id, signing_secret), and add the redirect URI "`+consentPublicURL+ConnectorCallbackPath+`" to the client; `+
+		"or let the router create the app with PUT /v1/agents/connectors/slack_bot/provider-app (name, config_refresh_token)",
+		failure.Message)
 	s.Equal(codeNoOAuthClient, failure.Code)
 	s.Equal(ErrorType(ErrorTypeInvalidRequest), failure.Type)
-	s.Equal("https://getstream.io/agents/docs/api/errors/#no_oauth_client", failure.DocURL)
 }
 
 // Defect: a consent refused for want of an OAuth client logged as a bare no_oauth_client, so the
@@ -1491,7 +1487,7 @@ func (s *AuthorizationsSuite) TestAConsentRefusedBeforeTheProviderLogsWhy() {
 		return line
 	}
 
-	s.Contains(refuse(map[string]any{"return_url": "ftp://x"}), ` error="the return_url is not one a consent may return to" `)
+	s.Contains(refuse(map[string]any{"return_url": "ftp://x"}), ` error="the return_url is not a URL that a consent can return to" `)
 	s.Contains(refuse(nil), ` error="the auth_scheme needs no consent" `)
 	delete(s.connectors.Schemes, "bearer")
 	s.Contains(refuse(nil), ` error="this deployment does not have the auth_scheme" `)
@@ -1565,10 +1561,10 @@ func (s *AuthorizationsSuite) TestAProxyRefusalLogsItsConnectorAndNoMessage() {
 	status, answer := s.serverClient.with(RequestIDHeader, id).call(http.MethodGet, "/v1/agents/connections/"+connection+"/proxy/x", nil)
 
 	s.Equal(http.StatusConflict, status)
-	s.Require().Contains(string(answer), "connect it before calling the provider")
+	s.Require().Contains(string(answer), "connect it first")
 	line := s.logged.accessLine(s.T(), id)
 	s.Contains(line, " connector=custom_fake")
-	s.NotContains(line, "connect it before calling the provider")
+	s.NotContains(line, "connect it first")
 }
 
 // TestAConsentWithoutAClientNamesOnlyTheWaysItsConnectorLists (AI-1357): a connector that
@@ -1580,10 +1576,9 @@ func (s *AuthorizationsSuite) TestAConsentWithoutAClientNamesOnlyTheWaysItsConne
 	status, failure := s.consentFailure(connector)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("the provider's consent could not be started: oauth2code: no OAuth client available for this connector "+
-		"(client.registration [customer]); put the app's own OAuth client with PUT /v1/agents/connectors/"+connector+
-		"/oauth-client, giving its client_id and client_secret; the client must list the redirect URI "+
-		consentPublicURL+ConnectorCallbackPath, failure.Message)
+	s.Equal(`the connector with ID "`+connector+`" has no OAuth client: set your own OAuth client with PUT /v1/agents/connectors/`+
+		connector+`/oauth-client (client_id, client_secret), and add the redirect URI "`+
+		consentPublicURL+ConnectorCallbackPath+`" to the client`, failure.Message)
 	s.Equal(codeNoOAuthClient, failure.Code)
 }
 
@@ -1598,10 +1593,10 @@ func (s *AuthorizationsSuite) TestAConsentWhoseRegistrationIsRefusedNamesTheApps
 	status, failure := s.consentFailure(connector)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("the provider's consent could not be started: oauth2code: register: HTTP 400: invalid_client_metadata: "+
-		"scope is required; put the app's own OAuth client with PUT /v1/agents/connectors/"+connector+
-		"/oauth-client, giving its client_id and client_secret; the client must list the redirect URI "+
-		consentPublicURL+ConnectorCallbackPath, failure.Message)
+	s.Equal("the provider did not register an OAuth client: invalid_client_metadata: "+
+		"scope is required: set your own OAuth client with PUT /v1/agents/connectors/"+connector+
+		`/oauth-client (client_id, client_secret), and add the redirect URI "`+
+		consentPublicURL+ConnectorCallbackPath+`" to the client`, failure.Message)
 	s.Equal(codeNoOAuthClient, failure.Code)
 }
 
@@ -1614,7 +1609,7 @@ func (s *AuthorizationsSuite) TestAConsentWhoseRegistrationIsRefusedSaysWhyWhere
 	status, failure := s.consentFailure(connector)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("the provider's consent could not be started: oauth2code: register: HTTP 400: invalid_client_metadata: "+
+	s.Equal("the provider did not register an OAuth client: invalid_client_metadata: "+
 		"scope is required", failure.Message)
 	s.Equal(string(ErrorTypeInvalidRequest), failure.Code)
 }
@@ -1701,8 +1696,8 @@ func (s *AuthorizationsSuite) TestAChatConsentAtAServerThatIsNoMCPServerLogsTheH
 
 	s.Require().Error(err)
 	host := strings.TrimPrefix(server.URL, "https://")
-	s.Equal(fmt.Sprintf("the provider's consent could not be started: %q did not answer with the sign-in metadata "+
-		"of an MCP server: check the host, and that its MCP server is on", host), err.Error())
+	s.Equal(fmt.Sprintf("the host %q did not send the OAuth metadata "+
+		"of an MCP server: check the host and make sure that its MCP server runs", host), err.Error())
 	s.Equal("the server the app named answered with no usable OAuth metadata: "+
 		"oauth2code: no usable protected resource metadata for "+server.URL, core.LoggedError(err),
 		"the endpoint is logged as its host (AI-4862)")
@@ -1720,8 +1715,8 @@ func (s *AuthorizationsSuite) TestAConsentAtACustomConnectorWithATokenInItsPathL
 	s.Require().NoError(err)
 	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
 	s.Require().NoError(err)
-	answer := fmt.Sprintf("the provider's consent could not be started: %q did not answer with the sign-in metadata "+
-		"of an MCP server: check the host, and that its MCP server is on", strings.TrimPrefix(server.URL, "https://"))
+	answer := fmt.Sprintf("the host %q did not send the OAuth metadata "+
+		"of an MCP server: check the host and make sure that its MCP server runs", strings.TrimPrefix(server.URL, "https://"))
 	id := s.utils.uuid()
 
 	status, payload := s.refusedConsent(connector, id)
@@ -1750,7 +1745,7 @@ func (s *AuthorizationsSuite) TestAConsentWithoutAClientForAPublicClientAsksForN
 
 	_, failure := s.consentFailure(connector)
 
-	s.Contains(failure.Message, "giving its client_id; the client must list")
+	s.Contains(failure.Message, "/oauth-client (client_id), and add the redirect URI")
 	s.NotContains(failure.Message, "client_secret")
 }
 
@@ -1802,7 +1797,7 @@ func (s *AuthorizationsSuite) TestAConsentItsOwnManifestCannotStartIsRefused() {
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("invalid_request", failure.Code)
-	s.Equal("the provider's consent could not be started: the authorization server does not support PKCE S256", failure.Message)
+	s.Equal("the router cannot start the consent: the authorization server does not support PKCE S256", failure.Message)
 }
 
 // notAnMCPServer is a web server that is no MCP server: a page at its root, and 404 at every
@@ -1850,8 +1845,8 @@ func (s *AuthorizationsSuite) TestAConsentAtAServerTheAppNamedThatIsNoMCPServerI
 	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("invalid_request", answered.Error.Code)
-	s.Equal(fmt.Sprintf("the provider's consent could not be started: %q did not answer with the sign-in metadata "+
-		"of an MCP server: check the host, and that its MCP server is on", strings.TrimPrefix(server.URL, "https://")), answered.Error.Message)
+	s.Equal(fmt.Sprintf("the host %q did not send the OAuth metadata "+
+		"of an MCP server: check the host and make sure that its MCP server runs", strings.TrimPrefix(server.URL, "https://")), answered.Error.Message)
 	s.NotContains(string(payload), "well-known")
 }
 
@@ -1898,8 +1893,8 @@ func (s *AuthorizationsSuite) TestAConsentAtACustomConnectorThatIsNoMCPServerIsR
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("invalid_request", failure.Code)
-	s.Contains(failure.Message, strconv.Quote(strings.TrimPrefix(server.URL, "https://"))+" did not answer "+
-		"with the sign-in metadata of an MCP server: check the host, and that its MCP server is on")
+	s.Contains(failure.Message, strconv.Quote(strings.TrimPrefix(server.URL, "https://"))+" did not send "+
+		"the OAuth metadata of an MCP server: check the host and make sure that its MCP server runs")
 }
 
 // TestAConsentAtACustomConnectorWhoseIssuerDoesNotAnswerNamesItAsAnIssuer: a custom connector's
@@ -1927,8 +1922,8 @@ func (s *AuthorizationsSuite) TestAConsentAtACustomConnectorWhoseIssuerDoesNotAn
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("invalid_request", failure.Code)
-	s.Contains(failure.Message, strconv.Quote(strings.TrimPrefix(server.URL, "https://"))+" did not answer "+
-		"with the sign-in metadata of an OAuth authorization server: check the host")
+	s.Contains(failure.Message, strconv.Quote(strings.TrimPrefix(server.URL, "https://"))+" did not send "+
+		"the OAuth metadata of an OAuth authorization server: check the host")
 	s.NotContains(failure.Message, "MCP server")
 }
 
@@ -1971,11 +1966,12 @@ func (s *AuthorizationsSuite) TestAConsentWhoseOAuthClientReadFailsSaysNothingOf
 // its answer is the one base d3df090e gave (probed with this connector and the suite's own
 // discovery-less fake provider).
 func (s *AuthorizationsSuite) TestAConsentWithoutAClientTheAppCannotGiveAnswersAsBefore() {
-	status, failure := s.consentFailure(s.connectorRegistering("cimd", ""))
+	connector := s.connectorRegistering("cimd", "")
+
+	status, failure := s.consentFailure(connector)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("the provider's consent could not be started: oauth2code: no OAuth client available for this connector "+
-		"(client.registration [cimd])", failure.Message)
+	s.Equal(`the connector with ID "`+connector+`" has no OAuth client`, failure.Message)
 	s.Equal("invalid_request", failure.Code)
 }
 
@@ -2552,7 +2548,7 @@ func (s *AuthorizationsWithoutAPublicURLSuite) TestAConsentIsRefusedWhenItStarts
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections/"+created.ID+"/authorizations", nil)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("this deployment is not set up to start consents", failure,
+	s.Equal("this deployment cannot start consents", failure,
 		"nothing of the public URL, which only the operator sets")
 	var attempts int
 	s.Require().NoError(s.store.GlobalDB().QueryRowContext(context.Background(),
@@ -2586,5 +2582,5 @@ func (s *AuthorizationsWithoutAPublicURLSuite) TestThereIsNoClientMetadataDocume
 	status, failure := s.unauthenticatedClient.failure(http.MethodGet, ConnectorClientMetadataPath, nil)
 
 	s.Equal(http.StatusNotFound, status)
-	s.Equal("no client metadata document", failure, "anyone may ask, and only the operator sets the public URL")
+	s.Equal("this deployment has no client metadata document", failure, "anyone may ask, and only the operator sets the public URL")
 }

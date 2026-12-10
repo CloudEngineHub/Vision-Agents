@@ -11,7 +11,7 @@ T = TypeVar("T", bound="ContactVariables")
 
 @_attrs_define
 class ContactVariables:
-    """Filled into the agent's {{placeholders}} on their calls."""
+    """The values for the {{variable}} placeholders on the calls to the contact."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

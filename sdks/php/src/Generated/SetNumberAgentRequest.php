@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class SetNumberAgentRequest
 {
     public function __construct(
-        // The name of the agent config that answers the number. Give this or config_id.
+        // The name of the agent config. Set agent or config_id. You cannot set both agent and config_id.
         public ?string $agent = null,
-        // The id of the agent config that answers the number. Give this or agent.
+        // The ID of the agent config. Set agent or config_id. You cannot set both agent and config_id.
         public ?string $configId = null,
     ) {
     }

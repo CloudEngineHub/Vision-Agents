@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sensitive"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -17,11 +18,11 @@ var childToolName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 
 // ChildAgent is the ChildAgent schema.
 type ChildAgent struct {
-	Config        string  `json:"config" minLength:"1" doc:"The agent config to hand work to: one of the app's text agents, by name or id. It is stored, and read back, by name."`
-	Tool          string  `json:"tool" pattern:"^[a-zA-Z0-9_-]{1,64}$" patternDescription:"up to 64 letters, digits, underscores and hyphens" doc:"The name the model calls it by, unique among the config's agents."`
-	Description   *string `json:"description,omitempty" doc:"What the model is told the agent does, which is the whole of how it decides when to call it."`
-	TimeoutMs     *int    `json:"timeout_ms,omitempty" minimum:"1000" maximum:"600000" doc:"How long one call may take, two minutes when left out. A call never outlasts the run that made it: it gets this or what is left of the run, whichever is less. A call that runs out of time, or whose agent fails, is answered to the model as a failed tool call, and the run goes on."`
-	MaxToolRounds *int    `json:"max_tool_rounds,omitempty" doc:"The reply to a tool result, counted since the agent was handed its input, that is offered no more tools and made to answer from what it has. Zero is the default of 8; a negative number never withdraws them, for an agent that chains many lookups."`
+	Config        string  `json:"config" minLength:"1" doc:"The agent config that gets the work, by name or ID. It must be a text agent of the same app. The router stores its name."`
+	Tool          string  `json:"tool" pattern:"^[a-zA-Z0-9_-]{1,64}$" patternDescription:"1 to 64 letters, digits, underscores or hyphens" doc:"The tool name that the model uses to call the agent. The tool names in agents must be unique."`
+	Description   *string `json:"description,omitempty" doc:"The description of the agent for the model. The model uses it to decide when to call the agent."`
+	TimeoutMs     *int    `json:"timeout_ms,omitempty" minimum:"1000" maximum:"600000" doc:"The maximum duration of one call, in milliseconds. Defaults to 120000. A call cannot continue after the end of the run that made it. If the call times out or the agent fails, the model gets a failed tool call and the run continues."`
+	MaxToolRounds *int    `json:"max_tool_rounds,omitempty" doc:"The maximum number of tool rounds after the agent gets its input. After them, the agent gets no tools and must answer. All tool calls of one reply are one round. Defaults to 8. The value 0 means 8. With a negative value, the agent always gets tools."`
 }
 
 // toStoreChildAgents is agents as stored: nil when there are none.
@@ -75,16 +76,16 @@ func (s *Server) childAgentsComplaint(ctx context.Context, customerID string, co
 		was, wasText = existing.Agents, existing.Mode == store.AgentModeText
 	}
 	if len(config.Agents) > 0 && config.Mode != store.AgentModeText {
-		return "agents are only for text agents: set mode to text", false, nil
+		return "only a text agent can have agents: set mode to text", false, nil
 	}
 	if !slices.Equal(config.Agents, was) {
 		tools := map[string]bool{}
 		for i, child := range config.Agents {
 			if !childToolName.MatchString(child.Tool) {
-				return fmt.Sprintf("agents[%d].tool %q is not up to 64 letters, digits, underscores and hyphens", i, child.Tool), false, nil
+				return fmt.Sprintf("agents[%d].tool must have 1 to 64 characters: letters, digits, underscores or hyphens", i), false, nil
 			}
 			if tools[child.Tool] {
-				return fmt.Sprintf("agents has two called %q", child.Tool), false, nil
+				return fmt.Sprintf("the tool names in agents must be unique: %q occurs more than once", child.Tool), false, nil
 			}
 			tools[child.Tool] = true
 			found, exists, err := s.childConfig(ctx, customerID, child.Config)
@@ -92,13 +93,13 @@ func (s *Server) childAgentsComplaint(ctx context.Context, customerID string, co
 			case err != nil:
 				return "", false, err
 			case !exists:
-				return fmt.Sprintf("agents[%d]: the app has no agent config %q", i, child.Config), false, nil
+				return fmt.Sprintf("the agent config %q in agents[%d] does not exist", quote.Value(child.Config), i), false, nil
 			case found.ID == config.ID || found.Name == config.Name:
-				return fmt.Sprintf("agents[%d]: an agent cannot hand work to itself", i), false, nil
+				return fmt.Sprintf("agents[%d] must not be this agent config", i), false, nil
 			case found.Mode != store.AgentModeText:
-				return fmt.Sprintf("agents[%d]: %q is not a text agent", i, found.Name), false, nil
+				return fmt.Sprintf("the agent config %q in agents[%d] must be a text agent", found.Name, i), false, nil
 			case len(found.Agents) > 0:
-				return fmt.Sprintf("agents[%d]: %q has agents of its own, and agents are one level deep", i, found.Name), false, nil
+				return fmt.Sprintf("the agent config %q in agents[%d] has agents: a child agent cannot have agents", found.Name, i), false, nil
 			}
 			config.Agents[i].Config = found.Name
 		}
@@ -107,7 +108,7 @@ func (s *Server) childAgentsComplaint(ctx context.Context, customerID string, co
 		if parent, err := s.findParentAgent(ctx, customerID, existing.Name, config.ID); err != nil {
 			return "", false, err
 		} else if parent != "" {
-			return fmt.Sprintf("%q hands work to this agent by its name, so it keeps it: take it out of %q's agents first", parent, parent), false, nil
+			return fmt.Sprintf("this agent config is in the agents of the agent config %q: remove it from agents first, then change the name", parent), false, nil
 		}
 	}
 	// Every save reads the configs that call it by the name it is about to have: it runs as
@@ -120,9 +121,9 @@ func (s *Server) childAgentsComplaint(ctx context.Context, customerID string, co
 		parent := parents[0].Name
 		switch {
 		case len(config.Agents) > 0:
-			return fmt.Sprintf("%q hands work to this agent, so it cannot have agents of its own: agents are one level deep", parent), false, nil
+			return fmt.Sprintf("this agent config is in the agents of the agent config %q: a child agent cannot have agents", parent), false, nil
 		case wasText && config.Mode != store.AgentModeText:
-			return fmt.Sprintf("%q hands work to this agent, so it stays a text agent", parent), false, nil
+			return fmt.Sprintf("this agent config is in the agents of the agent config %q: a child agent must be a text agent", parent), false, nil
 		}
 	}
 	return s.sensitiveGraphComplaint(ctx, customerID, *config, parents)
@@ -155,7 +156,7 @@ func (s *Server) sensitiveGraphComplaint(ctx context.Context, customerID string,
 		}
 		if message, ok, err := sensitive.GraphComplaint(ctx, s.store.ConnectorDefinitions, customerID, configs); err != nil || !ok {
 			if !ok {
-				message += ". The other agents in these are weighed as stored: if you mean to change them too, change them first and save this one after"
+				message += ": the router checks the other agents in agents as they are stored, so change them first"
 			}
 			return message, ok, err
 		}
@@ -198,6 +199,6 @@ func (s *Server) findParentAgent(ctx context.Context, customerID, name, self str
 }
 
 func (*ChildAgent) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "Another of the app's text agents a text agent may hand work to, offered to its model as a tool."
+	schema.Description = "A text agent of the same app that a text agent can give work to. Its model gets it as a tool."
 	return schema
 }

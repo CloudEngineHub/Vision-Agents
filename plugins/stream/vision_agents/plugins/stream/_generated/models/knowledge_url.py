@@ -20,24 +20,25 @@ class KnowledgeUrl:
         created_at (datetime.datetime):
         id (str):
         namespace (str):
-        passages (int): How many passages the page was last cut into.
-        state (KnowledgeUrlState): Where the page has got to. Pending means it has been added and its first read is
-            queued or being retried; failed means every attempt failed.
+        passages (int): The number of passages from the last read.
+        state (KnowledgeUrlState): The state of a knowledge URL. With pending, the router waits for a read of the page
+            or tries the read again. With indexed, the agent can find the passages of the page. With failed, all attempts of
+            the last read failed.
         updated_at (datetime.datetime):
         url (str):
-        description (str | Unset): What the page was subscribed as being. Empty unless it was given one.
-        error (str | Unset): Why the last read failed. Empty otherwise.
-        last_indexed_at (datetime.datetime | None | Unset): When it was last read successfully. Absent means never,
-            which is what separates a page that has never worked from one that worked and has since broken.
-        refresh_hours (int | Unset): How often the page is read again on its own, in hours. Absent means never.
-        title (str | Unset): What the page is called: the title it was subscribed with, or what it called itself when it
-            was last read.
-        error_code (str | Unset): The code of the error. A caller can use it to select an action. It is a code of the
-            error envelope, for example document_unreadable, insufficient_credits, invalid_request or unavailable.
-            invalid_request means that the router cannot reach the URL of the page. unavailable means that the router could
-            not read the page. The router tries again. After the last try, the router reads the page again at the next
-            refresh. When refresh_hours is 0, it does not read the page again. The field is absent when error is absent. An
-            older page can have error and no error_code.
+        description (str | Unset): The description of the page from the request.
+        error (str | Unset): Why the last read failed. It is absent after a successful read.
+        last_indexed_at (datetime.datetime | None | Unset): The time of the last successful read. It is absent if no
+            read was successful.
+        refresh_hours (int | Unset): The interval of automatic reads of the page, in hours. After a read that fails with
+            unavailable, the router tries again. After the last try, it reads the page at the next automatic read. It is
+            absent if the page has no automatic reads.
+        title (str | Unset): The title of the page: the title from the request, or else the title of the page from the
+            last read.
+        error_code (str | Unset): The code of the error, so that a caller can select an action. It is a code of the
+            error envelope, for example document_unreadable or insufficient_credits. With invalid_request, the router cannot
+            reach the URL of the page. With unavailable, the router could not read the page. It is absent when error is
+            absent. An older page can have error and no error_code.
     """
 
     created_at: datetime.datetime

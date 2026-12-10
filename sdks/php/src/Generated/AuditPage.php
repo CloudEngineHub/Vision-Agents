@@ -14,7 +14,7 @@ final readonly class AuditPage
         public bool $hasMore,
         /** @var list<AuditEntry> */
         public array $items,
-        // Pass as cursor for the next page, with the same filter. Absent on the last one.
+        // The cursor of the next page. Set it as cursor, with the same filter. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

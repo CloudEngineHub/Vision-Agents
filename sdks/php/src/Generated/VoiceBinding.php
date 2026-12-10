@@ -13,11 +13,11 @@ final readonly class VoiceBinding
     public function __construct(
         public string $provider,
         public string $state,
-        // Why the provider would not take the recordings, when it would not.
+        // The error. It is present if the preparation with this provider failed. error_code gives the cause.
         public ?string $error = null,
-        // What this provider calls the voice.
+        // The ID that the provider uses for the voice.
         public ?string $externalId = null,
-        // When this provider last came back with a voice that can be spoken in, absent until one does. It is not upda...
+        // The last time that the provider made the voice ready. It is absent until the voice is ready for the first t...
         public ?\DateTimeImmutable $syncedAt = null,
         public ?\DateTimeImmutable $updatedAt = null,
         // The code of the error. A caller can use it to select an action. It is a code of the error envelope, for exa...

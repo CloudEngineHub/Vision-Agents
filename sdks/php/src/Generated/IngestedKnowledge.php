@@ -11,10 +11,10 @@ use GetStream\VisionAgents\Json;
 final readonly class IngestedKnowledge
 {
     public function __construct(
-        // How many documents were read.
+        // The number of documents that the router read.
         public int $documents,
         public string $namespace,
-        // How many passages they were cut into and written as.
+        // The number of passages from the documents.
         public int $passages,
     ) {
     }

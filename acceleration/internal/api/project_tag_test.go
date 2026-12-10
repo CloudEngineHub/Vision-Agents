@@ -75,7 +75,7 @@ func (s *ProjectTagSuite) TestADevicesProjectIsAsShortAsATag() {
 	status, message := s.client.failure(http.MethodPost, "/v1/agents/sessions", request)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(message, `"project" is longer than`)
+	s.Contains(message, `the value of the tag "project" must have 256 bytes or fewer`)
 }
 
 func (s *ProjectTagSuite) TestABackendsProjectTagsItsUsage() {
@@ -240,7 +240,7 @@ func (s *ProjectTagSuite) TestALongProjectOnAForkIsRefused() {
 				ForkSessionRequest{ProjectId: pointerTo(strings.Repeat("a", 8000)), Messages: pointerTo(false)})
 
 			s.Equal(http.StatusBadRequest, status)
-			s.Contains(message, `"project" is longer than`)
+			s.Contains(message, `the value of the tag "project" must have 256 bytes or fewer`)
 		})
 	}
 }

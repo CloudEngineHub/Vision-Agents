@@ -37,12 +37,12 @@ type Participant = stt.Participant
 // rather than silences: a typed turn that was dropped would leave the caller believing it
 // had been heard.
 var (
-	ErrNoText            = errors.New("sts: this model does not take typed turns")
-	ErrNoImages          = errors.New("sts: this model does not accept images")
-	ErrNoTools           = errors.New("sts: this model does not call tools")
-	ErrInstructionsFixed = errors.New("sts: this model takes its instructions only when the session opens")
-	ErrToolsFixed        = errors.New("sts: this model takes its tools only when the session opens")
-	ErrNoCallUpdates     = errors.New("sts: this model cannot be told how an open tool call is going")
+	ErrNoText            = errors.New("the speech-to-speech model of the session does not accept text")
+	ErrNoImages          = errors.New("the speech-to-speech model of the session does not accept images")
+	ErrNoTools           = errors.New("the speech-to-speech model of the session cannot use tools")
+	ErrInstructionsFixed = errors.New("the speech-to-speech model of the session cannot change its instructions during the call")
+	ErrToolsFixed        = errors.New("the speech-to-speech model of the session cannot change its tools during the call")
+	ErrNoCallUpdates     = errors.New("the speech-to-speech model of the session cannot get updates about a running tool call")
 	ErrNoToolChoice      = errors.New("sts: this model cannot be asked for a reply that calls no tool; check AnswersWithoutTools before calling AnswerWithoutTools")
 )
 

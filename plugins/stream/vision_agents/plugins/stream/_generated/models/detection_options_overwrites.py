@@ -11,9 +11,8 @@ T = TypeVar("T", bound="DetectionOptionsOverwrites")
 
 @_attrs_define
 class DetectionOptionsOverwrites:
-    """Settings for one provider that the options above have no word for, keyed by provider. No detection provider takes
-    any today: the provider an overwrite names refuses it and the next candidate is asked without it. One naming a
-    provider that is not a candidate is refused.
+    """Settings of providers, keyed by the name of the provider. Each key must be a provider of options.target or
+    options.providers. If a provider cannot use its settings, the router tries the next model.
 
     """
 

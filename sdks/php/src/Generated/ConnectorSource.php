@@ -9,16 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One way a connector's tools are reached: its kind, and on a custom connector which tools
- * only read. Never a URL, a path or a credential.
+ * A source of the tools of a connector: its kind and, for a custom connector, the tools that
+ * only read. It has no URL, path or credential.
  */
 final readonly class ConnectorSource
 {
     public function __construct(
         public ConnectorSourceKind|string $kind,
-        // If true, the router treats every tool the source lists, now and later, as one that only reads. Shown only o...
+        // If true, the router treats each tool that the source lists, now and later, as a tool that only reads. It is...
         public ?bool $readOnly = null,
-        // The tools of the source that only read, by name. Shown only on a custom connector.
+        // The names of the tools of the source that only read. It is present only for a custom connector.
         /** @var list<string>|null */
         public ?array $readOnlyTools = null,
     ) {

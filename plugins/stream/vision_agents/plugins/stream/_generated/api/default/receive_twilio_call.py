@@ -62,15 +62,17 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a Twilio call
 
-     Twilio sends each call to a Twilio number of this router to this path. The operation has no
-    authentication because Twilio is not a customer. The router checks X-Twilio-Signature on each call.
-    Twilio makes this signature with the Auth Token of the account, over ROUTER_PUBLIC_URL and this
-    path. The call must name TWILIO_ACCOUNT_SID.
+     Receives each call to a Twilio number of this router, and answers with the TwiML for the call. The
+    operation has no authentication. The router checks the X-Twilio-Signature header on each call.
+    Twilio makes this signature with the Auth Token of the account, over the full URL and the form
+    fields.
 
-    Then the router does the same checks as for a Telnyx call. The answer contains TwiML. The TwiML
-    dials only the trunk of that number, rejects the call, or hangs up. On a deployment without a Twilio
-    webhook token or a public URL, the router answers 400. The router never sends trunk credentials to
-    an unsigned request.
+    The TwiML contains an instruction to dial the Stream SIP trunk of the number, to reject the call, or
+    to hang up. The router rejects the call if the telephony of the app is suspended or if the
+    organization cannot pay for the call. In other cases where the router cannot dial the trunk, it
+    hangs up. Examples: a call for another Twilio account, a call that is not inbound, a call to an
+    unknown number, and a copy of a call that the router already answered. The router sends the trunk
+    credentials only in the answer to a signed call. Only Twilio calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -95,15 +97,17 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Receive a Twilio call
 
-     Twilio sends each call to a Twilio number of this router to this path. The operation has no
-    authentication because Twilio is not a customer. The router checks X-Twilio-Signature on each call.
-    Twilio makes this signature with the Auth Token of the account, over ROUTER_PUBLIC_URL and this
-    path. The call must name TWILIO_ACCOUNT_SID.
+     Receives each call to a Twilio number of this router, and answers with the TwiML for the call. The
+    operation has no authentication. The router checks the X-Twilio-Signature header on each call.
+    Twilio makes this signature with the Auth Token of the account, over the full URL and the form
+    fields.
 
-    Then the router does the same checks as for a Telnyx call. The answer contains TwiML. The TwiML
-    dials only the trunk of that number, rejects the call, or hangs up. On a deployment without a Twilio
-    webhook token or a public URL, the router answers 400. The router never sends trunk credentials to
-    an unsigned request.
+    The TwiML contains an instruction to dial the Stream SIP trunk of the number, to reject the call, or
+    to hang up. The router rejects the call if the telephony of the app is suspended or if the
+    organization cannot pay for the call. In other cases where the router cannot dial the trunk, it
+    hangs up. Examples: a call for another Twilio account, a call that is not inbound, a call to an
+    unknown number, and a copy of a call that the router already answered. The router sends the trunk
+    credentials only in the answer to a signed call. Only Twilio calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -124,15 +128,17 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a Twilio call
 
-     Twilio sends each call to a Twilio number of this router to this path. The operation has no
-    authentication because Twilio is not a customer. The router checks X-Twilio-Signature on each call.
-    Twilio makes this signature with the Auth Token of the account, over ROUTER_PUBLIC_URL and this
-    path. The call must name TWILIO_ACCOUNT_SID.
+     Receives each call to a Twilio number of this router, and answers with the TwiML for the call. The
+    operation has no authentication. The router checks the X-Twilio-Signature header on each call.
+    Twilio makes this signature with the Auth Token of the account, over the full URL and the form
+    fields.
 
-    Then the router does the same checks as for a Telnyx call. The answer contains TwiML. The TwiML
-    dials only the trunk of that number, rejects the call, or hangs up. On a deployment without a Twilio
-    webhook token or a public URL, the router answers 400. The router never sends trunk credentials to
-    an unsigned request.
+    The TwiML contains an instruction to dial the Stream SIP trunk of the number, to reject the call, or
+    to hang up. The router rejects the call if the telephony of the app is suspended or if the
+    organization cannot pay for the call. In other cases where the router cannot dial the trunk, it
+    hangs up. Examples: a call for another Twilio account, a call that is not inbound, a call to an
+    unknown number, and a copy of a call that the router already answered. The router sends the trunk
+    credentials only in the answer to a signed call. Only Twilio calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,15 +161,17 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Receive a Twilio call
 
-     Twilio sends each call to a Twilio number of this router to this path. The operation has no
-    authentication because Twilio is not a customer. The router checks X-Twilio-Signature on each call.
-    Twilio makes this signature with the Auth Token of the account, over ROUTER_PUBLIC_URL and this
-    path. The call must name TWILIO_ACCOUNT_SID.
+     Receives each call to a Twilio number of this router, and answers with the TwiML for the call. The
+    operation has no authentication. The router checks the X-Twilio-Signature header on each call.
+    Twilio makes this signature with the Auth Token of the account, over the full URL and the form
+    fields.
 
-    Then the router does the same checks as for a Telnyx call. The answer contains TwiML. The TwiML
-    dials only the trunk of that number, rejects the call, or hangs up. On a deployment without a Twilio
-    webhook token or a public URL, the router answers 400. The router never sends trunk credentials to
-    an unsigned request.
+    The TwiML contains an instruction to dial the Stream SIP trunk of the number, to reject the call, or
+    to hang up. The router rejects the call if the telephony of the app is suspended or if the
+    organization cannot pay for the call. In other cases where the router cannot dial the trunk, it
+    hangs up. Examples: a call for another Twilio account, a call that is not inbound, a call to an
+    unknown number, and a copy of a call that the router already answered. The router sends the trunk
+    credentials only in the answer to a signed call. Only Twilio calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

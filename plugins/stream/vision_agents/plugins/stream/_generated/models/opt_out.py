@@ -14,16 +14,16 @@ T = TypeVar("T", bound="OptOut")
 
 @_attrs_define
 class OptOut:
-    """Somebody who asked not to be reached. Nothing is texted or dialled to them on the channel, or on any for all, until
-    the opt-out is revoked or they text START.
+    """A recipient who asked to get no messages or calls. The router sends no message and makes no call to the recipient on
+    the channel until you revoke the opt-out or the recipient sends START.
 
         Attributes:
-            channel (OptOutChannel): The channel a recipient opted out of, or all of them.
+            channel (OptOutChannel): The channel of an opt-out. With all, the opt-out applies to all channels.
             created_at (datetime.datetime):
             id (str):
-            recipient (str): The number in E.164, or an iMessage handle's email address.
-            source (str): keyword when they texted STOP, campaign when they asked a campaign call not to call again,
-                otherwise api or dashboard.
+            recipient (str): The phone number in E.164 format, or the email address of an iMessage handle.
+            source (str): The source of the opt-out. With keyword, the recipient sent STOP. With campaign, the recipient
+                asked during a campaign call to get no more calls. With api or dashboard, the app recorded it.
     """
 
     channel: OptOutChannel

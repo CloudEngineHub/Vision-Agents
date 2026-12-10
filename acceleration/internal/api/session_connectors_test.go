@@ -614,7 +614,7 @@ func (s *SessionConnectorsSuite) TestAFixedAliasCannotBeGivenAConnection() {
 	status, failure := s.serverClient.actingFor(s.client).failure(http.MethodPost, "/v1/agents/sessions", s.session(config, map[string]string{"crm": mine}))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector "crm" has the agent config's fixed connection, which a session cannot replace`)
+	s.Contains(failure, `the connector binding "crm" has a fixed connection in the agent config`)
 }
 
 // TestAliceCannotOpenASessionThroughBobsConnection: Bob's connection id is answered as one
@@ -633,7 +633,7 @@ func (s *SessionConnectorsSuite) TestAliceCannotOpenASessionThroughBobsConnectio
 	_, deviceMissing := s.client.failure(http.MethodPost, "/v1/agents/sessions", s.session(config, map[string]string{"crm": "no-such-connection"}))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `required connector "crm" cannot be used: connection_unavailable`)
+	s.Contains(failure, `required connector binding "crm" cannot be used (reason "connection_unavailable")`)
 	s.Equal(missing, failure)
 	s.Equal(http.StatusBadRequest, deviceStatus)
 	s.Equal(deviceSetupRefusal, device)
@@ -990,7 +990,7 @@ func (s *SessionConnectorsSuite) TestAnIncognitoForkIsRefusedWhateverItsConfig()
 	status, failure := s.client.failure(http.MethodPost, "/v1/agents/sessions/"+running.Id+"/fork", ForkSessionRequest{})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "nothing to fork from")
+	s.Equal("an incognito session cannot be forked", failure)
 }
 
 // TestAThreadsForkIsRefusedWhateverItsConfig: a thread channel's conversation is not forked,
@@ -1013,7 +1013,7 @@ func (s *SessionConnectorsSuite) TestAThreadsForkIsRefusedWhateverItsConfig() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/fork", ForkSessionRequest{})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "a thread channel's conversation is not forked")
+	s.Contains(failure, "the conversation of a thread channel cannot be forked")
 }
 
 // TestAForkOfARunningSessionReachesTheConnectionItsParentChose: a live parent's fork is bound

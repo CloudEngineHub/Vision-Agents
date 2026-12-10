@@ -9,15 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What the agent leaves to the customer's own server, which waits on /v1/dispatch. Omitted
- * settings are disabled.
+ * The work of the agent that your own dispatch worker does. The worker connects to
+ * /v1/dispatch. Each setting is disabled by default. patchAgentConfig changes only the
+ * settings that you set.
  */
 final readonly class AgentDispatch
 {
     public function __construct(
-        // A call to one of the customer's numbers is handed to a dispatch worker. Every inbound call already is, sinc...
+        // Deprecated: a call to a phone number with no agent config always goes to your dispatch worker.
         public DispatchSetting|string|null $incomingCall = null,
-        // An end user's message is handed to a dispatch worker, with the session it was written to, instead of being...
+        // If enabled, your dispatch worker answers the messages of end users. Each Stream Chat message of an end user...
         public DispatchSetting|string|null $text = null,
     ) {
     }

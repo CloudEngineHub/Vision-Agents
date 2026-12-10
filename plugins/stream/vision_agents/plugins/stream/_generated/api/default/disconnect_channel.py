@@ -90,12 +90,11 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Disconnect a channel line
 
-     Drops the line's credentials, so nothing is delivered or sent on it again.
-
-    Server-side only.
+     Deletes the credentials of a line. The router then does not receive or send messages on the line. A
+    client device cannot call it.
 
     Args:
-        id (str): The account, as the connect answered with.
+        id (str): The ID of the channel account.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -123,12 +122,11 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Disconnect a channel line
 
-     Drops the line's credentials, so nothing is delivered or sent on it again.
-
-    Server-side only.
+     Deletes the credentials of a line. The router then does not receive or send messages on the line. A
+    client device cannot call it.
 
     Args:
-        id (str): The account, as the connect answered with.
+        id (str): The ID of the channel account.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -151,12 +149,11 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Disconnect a channel line
 
-     Drops the line's credentials, so nothing is delivered or sent on it again.
-
-    Server-side only.
+     Deletes the credentials of a line. The router then does not receive or send messages on the line. A
+    client device cannot call it.
 
     Args:
-        id (str): The account, as the connect answered with.
+        id (str): The ID of the channel account.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -182,12 +179,11 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Disconnect a channel line
 
-     Drops the line's credentials, so nothing is delivered or sent on it again.
-
-    Server-side only.
+     Deletes the credentials of a line. The router then does not receive or send messages on the line. A
+    client device cannot call it.
 
     Args:
-        id (str): The account, as the connect answered with.
+        id (str): The ID of the channel account.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

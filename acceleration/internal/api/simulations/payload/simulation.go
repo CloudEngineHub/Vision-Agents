@@ -28,7 +28,7 @@ type CreateSimulationOutput struct {
 }
 
 type GetSimulationInput struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the simulation."`
 }
 
 type GetSimulationOutput struct {
@@ -36,7 +36,7 @@ type GetSimulationOutput struct {
 }
 
 type UpdateSimulationInput struct {
-	Id   string `path:"id" doc:"The resource, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the simulation."`
 	Body SimulationRequest
 }
 
@@ -45,13 +45,13 @@ type UpdateSimulationOutput struct {
 }
 
 type DeleteSimulationInput struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the simulation."`
 }
 
 type DeleteSimulationOutput struct{}
 
 type RunSimulationInput struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the simulation."`
 }
 
 type RunSimulationOutput struct {
@@ -59,9 +59,9 @@ type RunSimulationOutput struct {
 }
 
 type ListSimulationRunsInput struct {
-	SimulationId schema.OptionalParam[string]                        `query:"simulation_id"`
-	State        schema.OptionalParam[ListSimulationRunsParamsState] `query:"state" enum:"running,passed,failed,cancelled,errored"`
-	Limit        schema.OptionalParam[int]                           `query:"limit" doc:"Up to 500. Omitted is 50." minimum:"1" maximum:"500"`
+	SimulationId schema.OptionalParam[string]                        `query:"simulation_id" doc:"The ID of a simulation. If you set it, the list has only the runs of this simulation."`
+	State        schema.OptionalParam[ListSimulationRunsParamsState] `query:"state" doc:"If you set it, the list has only the runs in this state." enum:"running,passed,failed,cancelled,errored"`
+	Limit        schema.OptionalParam[int]                           `query:"limit" doc:"The maximum number of runs in the list. Defaults to 50." minimum:"1" maximum:"500"`
 }
 
 type ListSimulationRunsOutput struct {
@@ -69,7 +69,7 @@ type ListSimulationRunsOutput struct {
 }
 
 type GetSimulationRunInput struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the simulation run."`
 }
 
 type GetSimulationRunOutput struct {
@@ -77,7 +77,7 @@ type GetSimulationRunOutput struct {
 }
 
 type CancelSimulationRunInput struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the simulation run."`
 }
 
 type CancelSimulationRunOutput struct {
@@ -112,19 +112,19 @@ func (*Simulation) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.S
 
 // SimulationRequest is the SimulationRequest schema.
 type SimulationRequest struct {
-	Assertion    string                 `json:"assertion" validate:"notblank" doc:"What has to be true at the end for the run to have passed."`
-	CallerStt    *string                `json:"caller_stt,omitempty" doc:"How the caller hears the agent. Audio simulations only."`
-	CallerTarget *string                `json:"caller_target,omitempty" doc:"The model that plays the caller. Empty takes llm-scenario-runner, the deployment's fast-tier default."`
-	CallerTts    *string                `json:"caller_tts,omitempty" doc:"How the caller speaks. Audio simulations only."`
-	CallerVoice  *string                `json:"caller_voice,omitempty" doc:"The voice the caller speaks in. Audio simulations only."`
-	ConfigId     string                 `json:"config_id" validate:"notblank" doc:"The agent being tested."`
-	JudgeTarget  *string                `json:"judge_target,omitempty" doc:"The model that rules on the conversations, named the way any other routing target is. Empty takes llm-judge, the deployment's quality-tier default, since nobody is waiting for it."`
-	MaxTurns     *int                   `json:"max_turns,omitempty" minimum:"0" maximum:"200" doc:"How many times the caller may speak. It is what stops a caller that never decides it is finished. Twelve when left out."`
-	Mode         *SimulationRequestMode `json:"mode,omitempty" doc:"Text hands the agent the words, which tests everything between hearing and answering. Audio generates speech and runs the whole pipeline, so what is judged is what a caller would actually have heard. Text when left out." enum:"text,audio"`
-	Name         string                 `json:"name" validate:"notblank"`
-	Scenario     string                 `json:"scenario" validate:"notblank" doc:"What to ask, in your own words and over as many turns as it takes. This is a brief for the caller rather than a script, so it may describe things that depend on what the agent says back."`
+	Assertion    string                 `json:"assertion" validate:"notblank" doc:"A statement that must be true at the end of a conversation for the conversation to pass. The judge model checks it."`
+	CallerStt    *string                `json:"caller_stt,omitempty" doc:"The routing target of the transcriber that the simulated caller uses to hear the agent. Defaults to en-low-latency. Only an audio simulation uses it."`
+	CallerTarget *string                `json:"caller_target,omitempty" doc:"The routing target of the model that plays the caller. Defaults to llm-scenario-runner."`
+	CallerTts    *string                `json:"caller_tts,omitempty" doc:"The routing target of the voice model of the simulated caller. Defaults to en-low-latency. Only an audio simulation uses it."`
+	CallerVoice  *string                `json:"caller_voice,omitempty" doc:"The voice of the simulated caller. Only an audio simulation uses it."`
+	ConfigId     string                 `json:"config_id" validate:"notblank" doc:"The ID of the agent config to test."`
+	JudgeTarget  *string                `json:"judge_target,omitempty" doc:"The routing target of the judge model, which decides if each conversation passed. Defaults to llm-judge."`
+	MaxTurns     *int                   `json:"max_turns,omitempty" minimum:"0" maximum:"200" doc:"The maximum number of times that the simulated caller speaks in a conversation. Defaults to 12. The value 0 means 12."`
+	Mode         *SimulationRequestMode `json:"mode,omitempty" doc:"How the simulated caller talks to the agent. With text, the caller sends text. With audio, the caller speaks, and the agent uses its full audio pipeline. Defaults to text." enum:"text,audio"`
+	Name         string                 `json:"name" validate:"notblank" doc:"The name of the simulation."`
+	Scenario     string                 `json:"scenario" validate:"notblank" doc:"The goal of the simulated caller, in your own words. The caller model uses it as a brief and replies to what the agent says."`
 	Tags         *map[string]string     `json:"tags,omitempty"`
-	Variations   *int                   `json:"variations,omitempty" minimum:"0" maximum:"10" doc:"How many ways of asking the same thing one run tries. The scenario as written is always the first of them, and one is what left out means."`
+	Variations   *int                   `json:"variations,omitempty" minimum:"0" maximum:"10" doc:"The number of wordings of the scenario that one run tries, each in its own conversation. The first wording is the scenario as written. Defaults to 1. The value 0 means 1."`
 }
 
 func (*SimulationRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -189,21 +189,21 @@ func (e SimulationRequestMode) Valid() bool {
 
 // SimulationCase is the SimulationCase schema.
 type SimulationCase struct {
-	CallId     *string              `json:"call_id,omitempty" doc:"The session that held it, which is what the call and transcript paths take. It is written as soon as it exists, so a conversation still going can be watched."`
-	Ended      *SimulationCaseEnded `json:"ended,omitempty" doc:"Why the conversation stopped." enum:"complete,turns,timeout,failed"`
-	Error      *string              `json:"error,omitempty"`
+	CallId     *string              `json:"call_id,omitempty" doc:"The ID of the session of the conversation. The router sets it when the session starts, so you can watch a conversation in progress."`
+	Ended      *SimulationCaseEnded `json:"ended,omitempty" doc:"Why the conversation stopped. With complete, the simulated caller asked all that it had to ask. With turns, the caller used all its turns. With timeout, the time of the conversation or of the run ended, or the run was cancelled. With failed, an error stopped the conversation: the agent did not answer, or the simulated caller failed." enum:"complete,turns,timeout,failed"`
+	Error      *string              `json:"error,omitempty" doc:"The error that stopped the conversation or the ruling."`
 	ErrorCode  *string              `json:"error_code,omitempty" doc:"The code of the error. A caller can use it to select an action. It is a code of the error envelope, for example model_failed, not_configured or insufficient_credits. The field is absent when error is absent. An older conversation can have error and no error_code."`
 	FinishedAt *time.Time           `json:"finished_at,omitempty"`
 	Id         string               `json:"id"`
-	Passed     *bool                `json:"passed,omitempty" doc:"The judge's ruling. Absent when it never got as far as ruling, which is not the same as having ruled against."`
-	Scenario   string               `json:"scenario" doc:"The wording this conversation used."`
-	Score      *int                 `json:"score,omitempty" doc:"How sure the judge was, from 1 to 5."`
+	Passed     *bool                `json:"passed,omitempty" doc:"The ruling of the judge. It is absent if the judge gave no ruling."`
+	Scenario   string               `json:"scenario" doc:"The wording of the scenario in this conversation."`
+	Score      *int                 `json:"score,omitempty" doc:"The confidence of the judge in the ruling, from 1 to 5."`
 	StartedAt  time.Time            `json:"started_at"`
 	State      SimulationCaseState  `json:"state" enum:"pending,running,passed,failed,errored,cancelled"`
 	Transcript *[]SimulationLine    `json:"transcript,omitempty"`
-	Turns      int                  `json:"turns" doc:"How many times the caller spoke."`
-	Variation  int                  `json:"variation" doc:"Which way of asking this was, and the order they are listed in."`
-	Verdict    *string              `json:"verdict,omitempty" doc:"What in the conversation decided it."`
+	Turns      int                  `json:"turns" doc:"The number of times that the simulated caller spoke."`
+	Variation  int                  `json:"variation" doc:"The index of the wording of the scenario. The first index is 0. The conversations of a run are sorted by this index."`
+	Verdict    *string              `json:"verdict,omitempty" doc:"The reason of the judge for the ruling."`
 }
 
 func (*SimulationCase) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -276,18 +276,18 @@ func (e SimulationCaseState) Valid() bool {
 // SimulationLine is the SimulationLine schema.
 type SimulationLine struct {
 	At       *time.Time `json:"at,omitempty"`
-	Caller   bool       `json:"caller" doc:"True when the simulated caller said it rather than the agent."`
-	Intended *string    `json:"intended,omitempty" doc:"What the agent meant to say, where that differs from what the caller heard. Only an audio simulation has both, and the difference is what running one is for."`
+	Caller   bool       `json:"caller" doc:"If true, the simulated caller said the line."`
+	Intended *string    `json:"intended,omitempty" doc:"The text that the agent wrote for the line. It can differ from text, which is the text that the simulated caller heard. Only an audio simulation has it."`
 	Text     string     `json:"text"`
 }
 
 // SimulationRun is the SimulationRun schema.
 type SimulationRun struct {
-	Assertion     *string            `json:"assertion,omitempty" doc:"What was asked of this run, copied when it started. Editing a simulation does not rewrite what an old run tested."`
-	Cases         int                `json:"cases" doc:"How many conversations this run is having."`
-	ConfigId      *string            `json:"config_id,omitempty"`
-	Conversations *[]SimulationCase  `json:"conversations,omitempty" doc:"The conversations this run had. Present when one run is asked for, and left out of a list so that reading the log does not mean reading every transcript."`
-	Error         *string            `json:"error,omitempty"`
+	Assertion     *string            `json:"assertion,omitempty" doc:"The assertion of the simulation when the run started. An update of the simulation does not change it."`
+	Cases         int                `json:"cases" doc:"The number of conversations in the run."`
+	ConfigId      *string            `json:"config_id,omitempty" doc:"The ID of the agent config that the run tests."`
+	Conversations *[]SimulationCase  `json:"conversations,omitempty" doc:"The conversations of the run. Only getSimulationRun returns them."`
+	Error         *string            `json:"error,omitempty" doc:"The error that stopped the run."`
 	ErrorCode     *string            `json:"error_code,omitempty" doc:"The code of the error. A caller can use it to select an action. It is a code of the error envelope, for example internal_error or unavailable. unavailable means that the router stopped while it ran the simulation. Start the run again. The field is absent when error is absent. An older run can have error and no error_code."`
 	Failed        int                `json:"failed"`
 	FinishedAt    *time.Time         `json:"finished_at,omitempty"`
@@ -298,7 +298,7 @@ type SimulationRun struct {
 	Scenario      *string            `json:"scenario,omitempty"`
 	SimulationId  string             `json:"simulation_id"`
 	StartedAt     time.Time          `json:"started_at"`
-	State         SimulationRunState `json:"state" doc:"A run passed only if every one of its conversations did. A conversation that never got as far as a ruling leaves the run errored rather than failed." enum:"running,passed,failed,cancelled,errored"`
+	State         SimulationRunState `json:"state" doc:"The state of the run. With running, the run is in progress. With passed, all conversations passed. With failed, all conversations have a ruling. At least one conversation did not pass. With cancelled, the run stopped before all conversations had a ruling. With errored, at least one conversation has no ruling because of an error." enum:"running,passed,failed,cancelled,errored"`
 }
 
 func (*SimulationRun) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

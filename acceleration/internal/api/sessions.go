@@ -23,6 +23,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone/outcome"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quota"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -56,7 +57,7 @@ func (s *Server) resumeSession(ctx context.Context, request *resumeSessionReques
 	case failure == nil:
 		// Held open for the watcher a resume is followed by, as for a message.
 		sent()
-	case !errors.Is(failure, errUnknownSession):
+	case !errors.Is(failure, sessionNotFound(request.Id)) && !errors.Is(failure, errUnknownSession):
 		return nil, failure
 	}
 	// Answered as a read is, so one that could not be carried on is still the caller's to
@@ -151,7 +152,7 @@ func (s *Server) forkSession(ctx context.Context, request *forkSessionRequest) (
 	recalled, err := s.recordedHistory(ctx, parent, body, spec.Recall)
 	switch {
 	case errors.Is(err, store.ErrUnknownResponse):
-		return nil, notFound(err.Error())
+		return nil, responseNotInConversation(value(body.ResponseId))
 	case errors.Is(err, errForkNeedsHistory):
 		return nil, invalidRequest(err.Error())
 	case err != nil:
@@ -208,7 +209,7 @@ func (s *Server) getSessionTokens(ctx context.Context, request *getSessionTokens
 	}
 	row, err := s.store.Sessions.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoSession, errUnknownSession)
+		return nil, unknownOr(err, store.ErrNoSession, sessionNotFound(request.Id))
 	}
 	spent, err := s.loadCallTokens(ctx, customerID, sessionSpan(row))
 	if err != nil {
@@ -228,7 +229,7 @@ func (s *Server) getSession(ctx context.Context, request *getSessionRequest) (*g
 	found, failure := s.storedOrLiveSession(ctx, request.Id)
 	if failure == nil && found.Live != nil && !canReadSession(ctx, found.Live.Spec()) &&
 		!(KindFrom(ctx).IsServer() && found.Live.State() == session.Ended) {
-		failure = errUnknownSession
+		failure = sessionNotFound(request.Id)
 	}
 	if failure != nil {
 		return nil, failure
@@ -369,7 +370,7 @@ func (r *RespondRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer) []erro
 		return []error{err}
 	}
 	if r.Text == "" && r.Audio == nil && len(value(r.Images)) == 0 {
-		return problems(invalid(prefix, "text", "there is nothing to answer", nil))
+		return problems(invalid(prefix, "text", "must not be empty if you do not set audio or images", nil))
 	}
 	return nil
 }
@@ -423,9 +424,9 @@ func (s *Server) rewindSession(ctx context.Context, request *rewindSessionReques
 	}
 	switch {
 	case errors.Is(err, store.ErrUnknownResponse):
-		return nil, notFound(err.Error())
+		return nil, responseNotInConversation(request.Body.ResponseId)
 	case errors.Is(err, session.ErrCannotRewind):
-		return nil, invalidRequest(err.Error())
+		return nil, invalidRequest(fmt.Sprintf("the session with ID %q cannot rewind because it is incognito or uses a speech-to-speech model", quote.Value(request.Id)))
 	case err != nil:
 		return nil, err
 	}
@@ -441,7 +442,7 @@ func (s *Server) getSessionCommand(ctx context.Context, request *getSessionComma
 
 	receipt, err := found.Command(request.RequestId)
 	if err != nil {
-		return nil, unknownOr(err, conversation.ErrCommandNotFound, errUnknownCommand)
+		return nil, unknownOr(err, conversation.ErrCommandNotFound, commandNotFound(request.RequestId))
 	}
 	return &getSessionCommandResponse{Body: toCommandReceipt(receipt)}, nil
 }
@@ -455,13 +456,13 @@ func (s *Server) interruptSessionCommand(ctx context.Context, request *interrupt
 
 	receipt, err := found.InterruptCommand(request.RequestId)
 	if errors.Is(err, conversation.ErrCommandNotFound) {
-		return nil, errUnknownCommand
+		return nil, commandNotFound(request.RequestId)
 	}
 	if err != nil {
 		// The stop was taken but its durable outcome is not known, so the caller is told
 		// to keep the intent and retry this command id rather than that it stopped.
 		recordFailure(ctx, err, stack.Trace(err))
-		return nil, unavailable("the command's outcome could not be read; retry with the same request id")
+		return nil, unavailable("the router cannot read the outcome of the command now: try again with the same request_id")
 	}
 	return &interruptSessionCommandResponse{Body: toCommandReceipt(receipt)}, nil
 }
@@ -536,13 +537,26 @@ func settingsRefused(ctx context.Context, err error) error {
 // speech-to-speech model of a session that started with the person's episode cards
 // (session.ErrCardedToNative).
 var errCardedSessionToNative = APIError{Type: ErrorTypeInvalidRequest, Code: codeCardedSessionToNative,
-	Message: "a session that started with the person's episode cards cannot move onto a speech-to-speech model; start a new session to use one"}
+	Message: "a session with episode cards cannot change to a speech-to-speech model: start a new session"}
 
 var errUnknownSession = apierr.ErrUnknownSession
 
-// errUnknownCommand is what a caller is told about a command this conversation never
-// accepted, which is the same thing they are told about one they may not touch.
-var errUnknownCommand = notFound("no such command")
+// sessionNotFound is the error for a session that does not belong to the caller. A session that
+// never existed gets the same error.
+func sessionNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the session with ID %q does not exist", quote.Value(id)))
+}
+
+// commandNotFound is the error for a command that this conversation never accepted. A command
+// that the caller cannot change gets the same error.
+func commandNotFound(requestID string) APIError {
+	return notFound(fmt.Sprintf("the command with request_id %q does not exist", quote.Value(requestID)))
+}
+
+// responseNotInConversation is the error for a response_id that is not a response of the conversation.
+func responseNotInConversation(id string) APIError {
+	return notFound(fmt.Sprintf("the response with ID %q is not in the conversation", quote.Value(id)))
+}
 
 // session finds a session belonging to the calling customer.
 func (s *Server) session(ctx context.Context, id string) (*session.Session, error) {
@@ -554,7 +568,7 @@ func (s *Server) session(ctx context.Context, id string) (*session.Session, erro
 	}
 	found, ok := s.sessions.Get(id, OwnerFrom(ctx))
 	if !ok || !canReadSession(ctx, found.Spec()) {
-		return nil, errUnknownSession
+		return nil, sessionNotFound(id)
 	}
 	return found, nil
 }
@@ -581,18 +595,18 @@ func (s *Server) storedOrLiveSession(ctx context.Context, id string) (session.Fo
 	}
 	// The store refuses an empty id as an error of its own, which is not ErrNoSession.
 	if s.store == nil || id == "" {
-		return session.Found{}, errUnknownSession
+		return session.Found{}, sessionNotFound(id)
 	}
 	row, err := s.storedSession(ctx, owner.CustomerID, id)
 	if err != nil {
-		return session.Found{}, unknownOr(err, store.ErrNoSession, errUnknownSession)
+		return session.Found{}, unknownOr(err, store.ErrNoSession, sessionNotFound(id))
 	}
 	// The row carries who opened it, which is what the live path checks through the
 	// manager. Skipping it here would let one of a customer's users read another's.
 	if !owner.Reaches(session.Owner{
 		CustomerID: row.CustomerID, UserID: row.UserID, Kind: auth.Kind(row.CallerKind),
 	}) {
-		return session.Found{}, errUnknownSession
+		return session.Found{}, sessionNotFound(id)
 	}
 	return session.Found{Stored: &row}, nil
 }
@@ -699,7 +713,7 @@ func (s *Server) carryOn(ctx context.Context, id string, refuse func(error) erro
 		}
 		otherKind = spec.CallerKind != KindFrom(ctx)
 		s.restoreDropped(ctx, id, &spec)
-	case errors.Is(failure, errUnknownSession):
+	case errors.Is(failure, sessionNotFound(id)):
 		if failure = s.refuseHomedElsewhere(ctx, id); failure != nil {
 			return nil, nil, failure
 		}
@@ -746,7 +760,7 @@ func (s *Server) carryOn(ctx context.Context, id string, refuse func(error) erro
 
 // errSessionElsewhere is a session carried on outside the shard it lives in, which has its
 // rows. onOwningNode sends a request about one there; what reaches here did not come that way.
-var errSessionElsewhere = conflict("this session lives in another region and is carried on there")
+var errSessionElsewhere = conflict("the session is in another region")
 
 // refuseHomedElsewhere refuses to carry on a session that lives in another shard.
 func (s *Server) refuseHomedElsewhere(ctx context.Context, id string) error {
@@ -788,7 +802,7 @@ func (s *Server) toolsFromRow(ctx context.Context, spec *session.Spec) error {
 
 // errProjectTagUnread refuses to carry on or fork a session whose project tag a shard that did
 // not answer may say.
-var errProjectTagUnread = unavailable("what the session's usage is tagged with could not be read; try again shortly")
+var errProjectTagUnread = unavailable("the router cannot read the project tag of the session now: try again later")
 
 // readProjectTag gives row the project tag its usage has (store.Sessions.ReadProjectTag).
 func (s *Server) readProjectTag(ctx context.Context, row *store.AgentSession) error {
@@ -849,7 +863,7 @@ func (s *Server) reopenedFromRow(ctx context.Context, id string) (session.Spec, 
 	}
 	row := stored.Stored
 	if row == nil || row.ConversationID == "" || row.UserID != CallerFrom(ctx).UserID {
-		return session.Spec{}, errUnknownSession
+		return session.Spec{}, sessionNotFound(id)
 	}
 	spec, failure := s.configSpec(ctx, row.CustomerID, row.ConfigID)
 	if failure != nil {
@@ -1210,8 +1224,7 @@ func forkSpec(parent session.Found, request ForkSessionRequest, config, current 
 		parentID = parent.Live.ID()
 		backendOpened = spec.BackendOpened
 		if spec.Incognito {
-			return session.Spec{}, stack.Wrap(errors.New(
-				"an incognito session is not recorded, so there is nothing to fork from"))
+			return session.Spec{}, stack.Wrap(errors.New("an incognito session cannot be forked"))
 		}
 		if spec.ConversationID != "" {
 			recall = &session.Recall{AgentID: spec.AgentID, ConversationID: spec.ConversationID}
@@ -1243,14 +1256,14 @@ func forkSpec(parent session.Found, request ForkSessionRequest, config, current 
 			recall = &session.Recall{AgentID: row.AgentID, ConversationID: row.ConversationID}
 		}
 	default:
-		return session.Spec{}, stack.Wrap(errors.New("there is nothing to fork"))
+		return session.Spec{}, stack.Wrap(errors.New("the session has no conversation to fork"))
 	}
 	// A thread channel's conversation is everyone's in the external thread (Spec.Shared). A
 	// fork would carry their words into a conversation one caller owns, outside the thread
 	// and the shared session's connector rule, so none is made, whoever asks: the backend
 	// carries on in the thread by opening it again by its agent id (session.Manager.resolveThreadChannel).
 	if thread {
-		return session.Spec{}, stack.Wrap(errors.New("a thread channel's conversation is not forked"))
+		return session.Spec{}, stack.Wrap(errors.New("the conversation of a thread channel cannot be forked"))
 	}
 
 	// A config named on the fork replaces the parent's models wholesale rather than merging
@@ -1330,8 +1343,7 @@ func (s *Server) forkPoint(ctx context.Context, parent session.Found, request Fo
 	return point, nil
 }
 
-var errForkNeedsHistory = errors.New(
-	"response_id says where the carried history stops, so it cannot be combined with messages false")
+var errForkNeedsHistory = errors.New("response_id must not be set when messages is false")
 
 // recordedHistory is the history a fork reads out of what its parent recorded rather than
 // out of a Chat channel: up to the named response, or all of it for a parent that kept no
@@ -1411,14 +1423,11 @@ func canReadSession(ctx context.Context, spec session.Spec) bool {
 func (s *Server) registerSessions(route *apirouting.Router) {
 	route.Get("/agents/sessions/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getSession",
-		Summary:     "One session",
-		Description: "Reading a session is open to the device holding it, for the same reason listing and " +
-			"stopping are: it is the conversation the caller is having. A session belonging to " +
-			"somebody else is reported as not found rather than refused, so this is not a way to " +
-			"find out whose an id is.\n" +
-			"A session that ended is read too. A backend is also given its summary, review and usage, " +
-			"which a device asks the backend for, and the instructions of a running session, which a " +
-			"device is never given.",
+		Summary:     "Get a session",
+		Description: "Returns the session, also after it ends. A server-side caller also gets the summary, " +
+			"the review and the usage, and the instructions of a running session. " +
+			"For a session of another caller, the response is a 404. " +
+			"A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The session"},
@@ -1427,85 +1436,72 @@ func (s *Server) registerSessions(route *apirouting.Router) {
 	}, s.getSession))
 	route.Get("/agents/sessions/{id}/tokens", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getSessionTokens",
-		Summary:     "What a session's models read and wrote, and what their prompts were made of",
-		Description: "Read while the session is running as well as after it, unlike the session's usage, " +
-			"which is counted once it is over, and for a session held in writing as for one on a call. " +
-			"A prompt's parts are estimated: no provider says how much of a prompt was instructions, " +
-			"tools or images, so the router estimates it from each request and scales it to what the " +
-			"provider counted. The parts sum to the input tokens.",
+		Summary:     "Get the tokens of a session",
+		Description: "Returns the tokens that the models of the session received and generated, while the session runs " +
+			"and after it ends. The parts of each prompt are estimates, and they add up to the input tokens. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The session's tokens"},
+			"200": {Description: "The tokens of the session"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getSessionTokens))
 	route.Post("/agents/sessions/{id}/fork", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "forkSession",
-		Summary:     "Continue a conversation as a new one",
-		Description: "Opens a session from another's spec, carrying its history across by default, and " +
-			"records where it came from. The usual reason is to ask the same question of a different " +
-			"model without losing the original answer, which is why anything in the request is " +
-			"written over what the parent was opened with. Models are the backend's to change: a device " +
-			"sending `model_overwrites` is refused with a 403, and its fork keeps the parent's overwrites, or runs on the config it names.\n" +
-			"The parent is untouched and keeps running if it was running. Forking an incognito " +
-			"session is refused rather than answered with an empty conversation: there is nothing " +
-			"recorded to fork from, and pretending otherwise would hand back a session that quietly " +
-			"lost everything the caller thought they were continuing.",
+		Summary:     "Fork a session",
+		Description: "Creates a session from another session, with its history by default. " +
+			"A fork of a running session uses the settings of the parent. A fork of a session that ended uses " +
+			"the agent config as it is now and the model_overwrites of the parent. " +
+			"The fields of the request replace these settings. The parent does not change. " +
+			"You cannot fork an incognito session. A client device can call it.",
 		Extensions:    map[string]any{clientAccessibleExtension: true},
 		DefaultStatus: http.StatusCreated,
 		Responses: map[string]*huma.Response{
-			"201": {Description: "The fork is running"},
-			"403": errorResponse("`model_overwrites` sent by an end user's device, or an agent config the caller may not use"),
+			"201": {Description: "The new session"},
+			"403": errorResponse("A client device set `model_overwrites`, or the caller cannot use the agent config"),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.forkSession))
 	route.Post("/agents/sessions/{id}/resume", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "resumeSession",
-		Summary:     "Carry a conversation on, with the caller's tool settings",
-		Description: "Carries on a conversation held in writing under its own id, as a message to it does, " +
-			"and answers it as getSession does. A conversation that ended is carried on with the tools " +
-			"its caller declared and the tool_timeout_ms it ran with, wherever it ended; anything " +
-			"named here is written over those. A conversation still running takes tool_timeout_ms " +
-			"for the tool calls that start after it, and keeps its tools until it ends and is " +
-			"carried on. One that cannot be carried on, such as a call that kept no conversation, " +
-			"is answered as it is.",
+		Summary:     "Resume a session",
+		Description: "Continues a text conversation under its own ID, as respondSession does, and returns the session " +
+			"as getSession does. A session that ended continues with its tools and tool_timeout_ms, unless the " +
+			"request sets them. If a caller of the same kind opened a running session, the session uses " +
+			"tool_timeout_ms for the next tool calls. A running session ignores tools. To change its tools, " +
+			"resume it again after it ends. A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},
 		Errors:     []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.resumeSession))
 	route.Post("/agents/sessions/{id}/rewind", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "rewindSession",
-		Summary:     "Go back to a response and carry on from there",
-		Description: "The conversation continues as though nothing after the named response had been said: " +
-			"the reply being spoken is abandoned, the agent's history is cut back to the end of that " +
-			"response, and every later response is marked rewound, so neither the responses nor " +
-			"their items list them again. The named response itself is kept.\n" +
-			"The history is rebuilt from what the session recorded, the question and the answer of " +
-			"each turn, so a session that recorded nothing cannot be rewound: an incognito one, one " +
-			"on a deployment with no store, and a native speech-to-speech one, whose model keeps its " +
-			"own context.\n" +
-			"A conversation kept in Stream Chat is rewound there too, the way an edit of the turn " +
-			"after the named response is: every later message is hidden from every read of the " +
-			"channel, so reopening the conversation does not bring the rewound turns back, and they " +
-			"are kept as a branch that listResponseSiblings, getResponseBranch and " +
-			"activateResponse read and bring back. It counts toward the conversation's 100 edit " +
-			"and regenerate points (409 branch_limit_reached), and is refused as an edit is: in a " +
-			"thread, dispatched or shared conversation, on a call, for a response whose messages carry no " +
-			"branch mark, such as a turn spoken on a call, and while an earlier switch is unfinished " +
-			"(409 switch_unfinished). Rewinding to the newest response changes nothing.",
+		Summary:     "Rewind a session",
+		Description: "Makes the conversation continue from the end of the response. The agent stops the current " +
+			"reply, and the later responses are marked rewound. " +
+			"If the session is incognito or uses a speech-to-speech model, the response is a 400. " +
+			"For a conversation in Stream Chat, the later messages become a branch. " +
+			"A rewind counts toward the limit of 100 edit and regenerate points of the conversation. " +
+			"If the limit is reached, the response is a 409 branch_limit_reached. " +
+			"If an earlier switch is unfinished, the response is a 409 switch_unfinished. " +
+			"The response is a 400 in these cases: the conversation is in a thread, a dispatch worker answers the " +
+			"conversation, the conversation is shared with the members of its channel, or the session is on a call. " +
+			"If the messages of the response have no branch mark, for example a turn spoken on a call, " +
+			"the response is a 400. " +
+			"A client device can call it.",
 		Extensions:    map[string]any{clientAccessibleExtension: true},
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The conversation carries on from the end of that response"},
+			"204": {Description: "The conversation continues from the end of the response"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 	}, s.rewindSession))
 	route.Post("/agents/sessions/{id}/say", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "saySession",
-		Summary:     "Speak a piece of text without going through the model",
-		Description: "For when the caller already knows what should be said, such as a greeting. A model " +
-			"would only add latency and cost to words that were never in question.",
+		Summary:     "Speak a text",
+		Description: "Makes the agent speak the text without the LLM, for example a greeting. " +
+			"A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The text is being spoken"},
+			"204": {Description: "The agent started to speak the text"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.saySession))
@@ -1513,82 +1509,73 @@ func (s *Server) registerSessions(route *apirouting.Router) {
 		OperationID:     "respondSession",
 		MaxBodyBytes:    maxInlineAudioBody,
 		BodyReadTimeout: uploadReadTimeout,
-		Summary:         "Answer a piece of text through the model, as though it had been said",
-		Description: "A text session that ended is reopened under the same id, on the config it was " +
-			"opened with: a chat is never over for the person writing in it. A call that ended is " +
-			"not found.\n" +
-			"A voice note in audio is transcribed before the turn starts, and what was said is the " +
-			"question, after any text. A voice note that cannot be heard is refused and no turn starts.",
+		Summary:         "Answer a message",
+		Description: "Makes the model answer the text as a message from the user. A session that ended with " +
+			"a Stream Chat conversation opens again in text, with the same ID and the current version of its agent " +
+			"config. For a session that ended with no Stream Chat conversation, the response is a 404. The router transcribes a voice note in audio before the turn starts. " +
+			"With a request_id, the router uploads the photos and the voice note to the message of the person. " +
+			"In a Stream Chat session, with a request_id or with no text, images must be data URIs. The list must then have 8 items or fewer. " +
+			"The request fails if the agent has no vision skill and no LLM that accepts images. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "Durable command accepted or replayed; only a new command starts inference"},
-			"409": errorResponse("The request id was already accepted with different content"),
-			"204": {Description: "The model is answering"},
+			"200": {Description: "The durable command. Only a new command starts the model"},
+			"409": errorResponse("The request_id is already in use with different content"),
+			"204": {Description: "The model started to answer"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.respondSession))
 	route.Post("/agents/sessions/{id}/interrupt", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "interruptSession",
-		Summary:     "Abandon the reply being spoken",
-		Description: "What a caller outside the call has instead of a voice. A murmur is not interrupted, " +
-			"because it was meant to overlap with whoever is talking.",
+		Summary:     "Interrupt a session",
+		Description: "Stops the reply that the agent speaks now. It does not stop a short sound of agreement that the agent " +
+			"makes while a user talks. " +
+			"A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The reply was abandoned, if there was one"},
+			"204": {Description: "The reply stopped, if there was one"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.interruptSession))
 	route.Get("/agents/sessions/{id}/commands/{request_id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getSessionCommand",
-		Summary:     "What is known about one durable command",
-		Description: "Reads a command's receipt without accepting, running or stopping anything. It is how a " +
-			"client whose stop or submission had an unknown outcome reconciles the same request id " +
-			"rather than inventing another one.",
+		Summary:     "Get a command",
+		Description: "Returns the receipt of a durable command. It does not accept, run or stop the command. " +
+			"Use it to find the outcome of a command after a request with an unknown outcome. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The command's current receipt"},
+			"200": {Description: "The current receipt of the command"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound},
 	}, s.getSessionCommand))
 	route.Post("/agents/sessions/{id}/commands/{request_id}/interrupt", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "interruptSessionCommand",
-		Summary:     "Stop one named command, and nothing else",
-		Description: "Abandons the reply that command is generating. Unlike interrupting the session, a stop " +
-			"that arrives after its command finished replays that command's terminal receipt and " +
-			"leaves the command running now alone, so a delayed stop for one question can never take " +
-			"the answer to the next one.\n" +
-			"A command accepted but not yet generating is prevented from starting. A command already " +
-			"completed, failed, cancelled or interrupted returns what it ended as. An unknown " +
-			"command is a 404, the same answer as a conversation the caller does not own.\n" +
-			"Interrupting model work claims nothing about a tool whose external side effect already " +
-			"happened.",
+		Summary:     "Interrupt a command",
+		Description: "Stops the reply of the command. Other commands do not change. A command that waits to start " +
+			"does not start. If you stop a command after it ended, the response is the final receipt. The stop does not undo " +
+			"a tool call that already ran. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The command's terminal receipt"},
-			"503": errorResponse("The stop was accepted but its durable outcome is unknown. The command is not reported stopped; retry the same request id."),
+			"200": {Description: "The final receipt of the command"},
+			"503": errorResponse("The router accepted the stop, but the outcome is unknown. The command is not reported as stopped. Send the stop again with the same request_id"),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound},
 	}, s.interruptSessionCommand))
 	route.Patch("/agents/sessions/{id}/settings", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "setSessionSettings",
-		Summary:     "Change the models and voice of one running session",
-		Description: "Deprecated: use updateSession. Swaps what the agent runs on without leaving the call, " +
-			"for this session only: the agent config it started from is untouched. The new models " +
-			"are opened before anything changes, so a target that does not route is refused and the " +
-			"agent carries on as it was. They take over from the next turn; a reply being spoken " +
-			"finishes on the models it started with.\n" +
-			"Naming sts makes the session native, and an empty sts makes it a cascade again, on " +
-			"whatever llm, stt and tts it names or had before. The conversation carries across: a " +
-			"conversation model is handed the history on every turn, and a speech-to-speech model is " +
-			"opened with the recent transcript in its instructions. A session that started with the " +
-			"person's episode cards cannot be moved onto a speech-to-speech model: 400, " +
-			"carded_session_to_native.",
+		Summary:     "Change the models of a session",
+		Description: "Deprecated: use updateSession. Changes the models and the voice of a running session from " +
+			"the next turn. The agent config does not change. If a new model does not route, the request fails " +
+			"and nothing changes. A session with episode cards cannot change to a speech-to-speech model " +
+			"(400 carded_session_to_native). With the prefix \"custom:\" in voice, the router refuses a name that is not one of your voices. " +
+			"Without the prefix, the router passes such a name to the voice library of the provider. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The session, on its new models"},
+			"200": {Description: "The session with the new models"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.setSessionSettings))
 }
 
 type getSessionRequest struct {
-	Id string `path:"id" doc:"The session, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the session."`
 }
 
 type getSessionResponse struct {
@@ -1596,7 +1583,7 @@ type getSessionResponse struct {
 }
 
 type getSessionTokensRequest struct {
-	Id string `path:"id" doc:"The session, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the session."`
 }
 
 type getSessionTokensResponse struct {
@@ -1604,7 +1591,7 @@ type getSessionTokensResponse struct {
 }
 
 type forkSessionRequest struct {
-	Id   string `path:"id" doc:"The session, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the session."`
 	Body *ForkSessionRequest
 }
 
@@ -1613,32 +1600,32 @@ type forkSessionResponse struct {
 }
 
 type resumeSessionRequest struct {
-	Id   string `path:"id" doc:"The session, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the session."`
 	Body *ResumeSessionRequest
 }
 
 type rewindSessionRequest struct {
-	Id   string `path:"id" doc:"The session, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the session."`
 	Body RewindSessionRequest
 }
 
 type saySessionRequest struct {
-	Id   string `path:"id" doc:"The session, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the session."`
 	Body SayRequest
 }
 
 type respondSessionRequest struct {
-	Id   string `path:"id" doc:"The session, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the session."`
 	Body RespondRequest
 }
 
 type interruptSessionRequest struct {
-	Id string `path:"id" doc:"The session, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the session."`
 }
 
 type getSessionCommandRequest struct {
-	Id        string `path:"id" doc:"The session, as returned when it was created."`
-	RequestId string `path:"request_id" doc:"The request id the question was sent with."`
+	Id        string `path:"id" doc:"The ID of the session."`
+	RequestId string `path:"request_id" doc:"The request_id of the command."`
 }
 
 type getSessionCommandResponse struct {
@@ -1646,8 +1633,8 @@ type getSessionCommandResponse struct {
 }
 
 type interruptSessionCommandRequest struct {
-	Id        string `path:"id" doc:"The session, as returned when it was created."`
-	RequestId string `path:"request_id" doc:"The request id the question was sent with."`
+	Id        string `path:"id" doc:"The ID of the session."`
+	RequestId string `path:"request_id" doc:"The request_id of the command."`
 }
 
 type interruptSessionCommandResponse struct {
@@ -1655,7 +1642,7 @@ type interruptSessionCommandResponse struct {
 }
 
 type setSessionSettingsRequest struct {
-	Id   string `path:"id" doc:"The session, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the session."`
 	Body SessionSettingsRequest
 }
 
@@ -1669,30 +1656,30 @@ type ForkSessionRequest struct {
 	ConfigId        *string                 `json:"config_id,omitempty"`
 	Custom          *map[string]interface{} `json:"custom,omitempty"`
 	Description     *string                 `json:"description,omitempty"`
-	Incognito       *bool                   `json:"incognito,omitempty" doc:"Hold the fork off the record. The parent still exists; this conversation onwards is simply not kept."`
-	ToolTimeoutMs   *int                    `json:"tool_timeout_ms,omitempty" doc:"How long the fork's model waits for the result of a tool the caller or a worker runs, in milliseconds, as on createSession. Omitted keeps a running parent's; a fork of a conversation that ended has 30 seconds. Zero is 30 seconds, as on createSession."`
-	Messages        *bool                   `json:"messages,omitempty" doc:"Carry the parent's history into the fork, so the new conversation continues from what was already said. False starts the same configuration over from nothing, which is what comparing two answers to the same opening question wants." default:"true"`
-	ModelOverwrites *ModelOverwrites        `json:"model_overwrites,omitempty" doc:"Server-side only: a device sending it is refused with a 403." serverside:"true"`
-	ProjectId       *string                 `json:"project_id,omitempty" doc:"What the fork belongs to. Omitted, the parent's is kept. Sent server-side it is also the \"project\" cost tag, as on createSession; a device's groups the fork, whose cost tag stays the project a backend named for its parent. A tag spelled out in a running parent's tags, or the agent config's, wins."`
-	ResponseId      *string                 `json:"response_id,omitempty" doc:"Carry the parent's history only up to the end of this response, so the fork continues from that point rather than from where the parent is now. The history is read from what the parent recorded, which also lets a parent that kept no Chat transcript be forked with its history. Cannot be combined with messages false."`
+	Incognito       *bool                   `json:"incognito,omitempty" doc:"If true, the router records nothing about the fork. The parent does not change."`
+	ToolTimeoutMs   *int                    `json:"tool_timeout_ms,omitempty" doc:"The maximum time that the model waits for the result of a tool that the caller or a worker runs, in milliseconds. The value 0 means 30000. By default, a fork of a running session uses the value of the parent. For a parent that ended, the default is 30000."`
+	Messages        *bool                   `json:"messages,omitempty" doc:"If true, the fork gets the history of the parent. If you set response_id, messages must be true." default:"true"`
+	ModelOverwrites *ModelOverwrites        `json:"model_overwrites,omitempty" doc:"Settings of the models for the fork. Only a server-side caller can set it." serverside:"true"`
+	ProjectId       *string                 `json:"project_id,omitempty" doc:"The project of the fork. If a server-side caller sets it, the router also uses it as the cost tag \"project\", unless the tags of the parent or the agent config set that tag. By default, the fork uses the project of the parent."`
+	ResponseId      *string                 `json:"response_id,omitempty" doc:"The ID of the response where the history of the fork stops. If you set it, messages must be true."`
 	Title           *string                 `json:"title,omitempty"`
 }
 
 func (*ForkSessionRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Properties["tool_timeout_ms"].Format = ""
-	schema.Description = "Continue a conversation as a new one. Everything the parent was opened with is inherited; anything named here is written over it, which is what makes a fork useful rather than a copy -- the usual reason to fork is to ask the same question of a different model."
+	schema.Description = "The settings of a fork. They replace the settings of the parent."
 	return schema
 }
 
 // ResumeSessionRequest What a caller carrying a conversation on says about its tools, over what it ran with.
 type ResumeSessionRequest struct {
-	ToolTimeoutMs *int           `json:"tool_timeout_ms,omitempty" minimum:"0" doc:"How long the model waits for the result of a tool the caller or a worker runs, in milliseconds, as on createSession, in place of what the conversation ran with. Omitted keeps that, which a conversation that ended keeps too. Zero is 30 seconds."`
-	Tools         *[]SessionTool `json:"tools,omitempty" doc:"The caller's own tools, in place of the ones the conversation was opened with, which it keeps when this is omitted. An empty list offers none. A conversation still running keeps its tools until it ends and is carried on."`
+	ToolTimeoutMs *int           `json:"tool_timeout_ms,omitempty" minimum:"0" doc:"The maximum time that the model waits for the result of a tool that the caller or a worker runs, in milliseconds. The value 0 means 30000. By default, the conversation uses its current value."`
+	Tools         *[]SessionTool `json:"tools,omitempty" doc:"The tools of the caller. They replace the tools of the conversation. With an empty list, the model gets no tools of the caller. A running conversation ignores this field. To change its tools, resume it again after it ends. By default, the conversation uses its current tools."`
 }
 
 func (*ResumeSessionRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Properties["tool_timeout_ms"].Format = ""
-	schema.Description = "What a caller carrying a conversation on says about its tools, over what it ran with."
+	schema.Description = "The tool settings for a conversation that continues."
 	return schema
 }
 
@@ -1716,22 +1703,22 @@ const (
 
 // RespondRequest is the RespondRequest schema.
 type RespondRequest struct {
-	ClientId  *string        `json:"client_id,omitempty" doc:"The install the command came from. It is written on the person's message as client_id, and a client tool called while answering is addressed to it." pattern:"^[A-Za-z0-9_.:-]{1,128}$"`
-	RequestId *string        `json:"request_id,omitempty" doc:"Generated and sent by the SDKs, one per question, so a retry is answered once. Required for personal persistent text conversations, and ignored by a session not kept in Stream Chat. With one, photos and a voice note are uploaded and shown on the person's message. A retry with the same id, text, photos and voice note does not restart inference." pattern:"^[A-Za-z0-9_-]{1,128}$"`
-	Audio     *AudioSource   `json:"audio,omitempty" doc:"A voice note to answer, as on createResponse. The router transcribes it and answers what was said, after text when both are sent; text may then be empty. Refused before any turn starts when it is not audio, has no words in it, or the deployment transcribes nothing in the agent's region."`
-	Images    *[]ImageSource `json:"images,omitempty" doc:"Photos to answer about, as on createResponse. With a request_id, or with no text in a session kept in Stream Chat, they are data URIs, at most 8, uploaded to the conversation's channel and shown on the person's message. The model sees them with this question alone. Refused before any turn starts when the agent has neither a vision skill nor a conversation model that accepts images."`
-	Text      string         `json:"text" doc:"What to answer, as though it had been said. May be empty when photos or audio carry the question."`
+	ClientId  *string        `json:"client_id,omitempty" doc:"The install that sent the command. The router writes it as client_id on the message of the person. The router sends the client tool calls of this answer to this install." pattern:"^[A-Za-z0-9_.:-]{1,128}$"`
+	RequestId *string        `json:"request_id,omitempty" doc:"A unique ID for each question. The SDKs make it. A retry with the same ID and content starts no new turn. You must set it in a text conversation that is personal and persistent. A session with no Stream Chat conversation ignores it." pattern:"^[A-Za-z0-9_-]{1,128}$"`
+	Audio     *AudioSource   `json:"audio,omitempty" doc:"A voice note to answer, as on createResponse. The router transcribes it and answers the speech. If you also set text, the speech follows the text. The request fails before the turn starts if the file is not audio or the audio has no speech. It also fails if the deployment has no transcriber in the region of the agent."`
+	Images    *[]ImageSource `json:"images,omitempty" doc:"Photos for the question, as on createResponse. The model sees them only with this question. In a Stream Chat session, with a request_id or with no text, the router shows them on the message of the person."`
+	Text      string         `json:"text" doc:"The text to answer, as a message from the user. If you set images or audio, it can be empty."`
 }
 
 // RewindSessionRequest is the RewindSessionRequest schema.
 type RewindSessionRequest struct {
-	ResponseId string `json:"response_id" doc:"The response to carry on from. It is kept; everything after it is not."`
+	ResponseId string `json:"response_id" doc:"The ID of the response to go back to. The router does not change this response. The later responses are marked rewound."`
 }
 
 // Resolve refuses a rewind that names no response.
 func (r *RewindSessionRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 	if r.ResponseId == "" {
-		return problems(invalid(prefix, "response_id", "name the response to carry on from", nil))
+		return problems(invalid(prefix, "response_id", "must not be empty", nil))
 	}
 	return nil
 }
@@ -1745,26 +1732,26 @@ type SayRequest struct {
 // SDKs generated from it, for what is one rule among those Resolve holds the request to.
 func (r *SayRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 	if r.Text == "" {
-		return problems(invalid(prefix, "text", "there is nothing to say", nil))
+		return problems(invalid(prefix, "text", "must not be empty", nil))
 	}
 	return nil
 }
 
 // SessionSettingsRequest What to change about one running session's models. A field left out is left as it is. The same safe knobs as ModelOverwrites, plus the voice.
 type SessionSettingsRequest struct {
-	Llm             *string                          `json:"llm,omitempty" doc:"The conversation model, a provider/model or a capability shortcut."`
+	Llm             *string                          `json:"llm,omitempty" doc:"The LLM, as provider/model or a capability shortcut."`
 	MaxOutputTokens *int                             `json:"max_output_tokens,omitempty"`
-	Sts             *string                          `json:"sts,omitempty" doc:"A speech-to-speech target, which makes the session native. Empty makes it a cascade again."`
+	Sts             *string                          `json:"sts,omitempty" doc:"The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them. With an empty string, the session uses stt, llm and tts again."`
 	Stt             *string                          `json:"stt,omitempty"`
 	Temperature     *float64                         `json:"temperature,omitempty"`
 	Thinking        *SessionSettingsRequestThinking  `json:"thinking,omitempty" enum:"none,minimal,low,medium,high"`
 	Tts             *string                          `json:"tts,omitempty"`
 	Verbosity       *SessionSettingsRequestVerbosity `json:"verbosity,omitempty" enum:"low,medium,high"`
-	Voice           *string                          `json:"voice,omitempty" doc:"The voice to speak in: a provider's own voice id, or one of your voices by id or by the name you gave it. Prefix it with custom: to mean only the latter: without the prefix a name that is not one of yours is passed through to the provider's library, and with it a name that is not one of yours is refused. A native session (sts) takes the vendor's own voice name instead, such as marin at OpenAI. Empty returns to the provider's default."`
+	Voice           *string                          `json:"voice,omitempty" doc:"The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix \"custom:\" to use only your own voices. A speech-to-speech session uses the voice name of the vendor, for example marin at OpenAI. With an empty string, the session uses the default voice of the provider."`
 }
 
 func (*SessionSettingsRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Properties["max_output_tokens"].Format = ""
-	schema.Description = "What to change about one running session's models. A field left out is left as it is. The same safe knobs as ModelOverwrites, plus the voice."
+	schema.Description = "The models and the voice to change in a running session. If you do not set a field, its stored value does not change."
 	return schema
 }

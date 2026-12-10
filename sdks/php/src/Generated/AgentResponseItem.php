@@ -13,10 +13,10 @@ final readonly class AgentResponseItem
     public function __construct(
         public \DateTimeImmutable $at,
         public string $kind,
-        // The position within the response, assigned by the writer rather than by the database, so items keep the ord...
+        // The position of the item in the response.
         public int $ordinal,
         public string $responseId,
-        // Whatever the kind carries that text cannot: a tool's arguments, a guardrail's reason, the id that ties a ca...
+        // The data of the item that the text field cannot contain, for example the arguments of a tool, the reason of...
         /** @var array<string, mixed>|null */
         public ?array $payload = null,
         public ?string $sessionId = null,

@@ -465,16 +465,16 @@ func (s *URLsSuite) TestAPageIsNotReadAgainBeforeItsIntervalHasPassed() {
 func (s *URLsSuite) TestANegativeRefreshIntervalIsRefused() {
 	_, err := s.service.Add(s.ctx, "acme", Subscription{Namespace: "docs", URL: "https://example.com/pricing", RefreshHours: -1})
 	s.ErrorIs(err, ErrRefused)
-	s.ErrorContains(err, "refresh_hours cannot be negative")
+	s.ErrorContains(err, "refresh_hours must be 0 or higher")
 }
 
 // A refusal is the caller's to read, so it says what to correct and is marked as such.
 func (s *URLsSuite) TestASubscriptionTheCallerHasToCorrectIsRefusedInItsWords() {
 	for refused, wanted := range map[string]Subscription{
-		"a namespace is required":           {URL: "https://example.com/pricing"},
-		"a url is required":                 {Namespace: "docs"},
-		"is not a page that can be fetched": {Namespace: "docs", URL: "mailto:sales@example.com"},
-		"names no host":                     {Namespace: "docs", URL: "https:///pricing"},
+		"namespace must not be empty":         {URL: "https://example.com/pricing"},
+		"url must not be empty":               {Namespace: "docs"},
+		"must start with http:// or https://": {Namespace: "docs", URL: "mailto:sales@example.com"},
+		"has no host":                         {Namespace: "docs", URL: "https:///pricing"},
 	} {
 		_, err := s.service.Add(s.ctx, "acme", wanted)
 		s.ErrorIs(err, ErrRefused, refused)
@@ -500,7 +500,7 @@ func (s *URLsSuite) TestAPageThatCouldNotBeReadIsKeptWithTheReason() {
 	page := s.added(Subscription{Namespace: "docs", URL: "https://example.com/gone"})
 
 	s.Equal(store.KnowledgeURLFailed, page.State, "every retry failed")
-	s.Equal("urls: the page could not be read", page.Error,
+	s.Equal("the router could not read the page", page.Error,
 		"the crawler's answer names its host and body, so the caller reads a reason of ours")
 	s.Equal(errcode.Unavailable, page.ErrorCode, "the page is read again at its next refresh")
 	s.Nil(page.LastIndexedAt, "nothing was ever read, which is not the same as broken since")
@@ -519,7 +519,7 @@ func (s *URLsSuite) TestAPageOfACustomerWhoMayNotPayIsNeverRead() {
 	page := s.added(Subscription{Namespace: "docs", URL: "https://example.com/pricing"})
 
 	s.Equal(store.KnowledgeURLFailed, page.State, "every retry was refused")
-	s.Contains(page.Error, policy.ErrNoCredits.Error())
+	s.Equal("the organization has no credit left", page.Error)
 	s.Equal(errcode.InsufficientCredits, page.ErrorCode, "the customer adds credit")
 	s.Zero(s.readsMade(), "a read nobody can be billed for is never made")
 	s.Empty(s.base.ids())
@@ -696,7 +696,7 @@ func (s *URLsSuite) TestAPageThatIsNotPublicIsRefusedAndNotStored() {
 	} {
 		_, err := s.service.Add(s.ctx, "acme", Subscription{Namespace: "docs", URL: address})
 		s.ErrorIsf(err, ErrRefused, "%s should be refused", address)
-		s.ErrorContains(err, "is not a public page")
+		s.EqualError(err, "url must be a public page")
 	}
 
 	listed, err := s.service.List(s.ctx, "acme", "docs")
@@ -716,7 +716,7 @@ func (s *URLsSuite) TestAStoredPageThatIsNotPublicIsNeverRead() {
 	read := s.reindexed(page)
 
 	s.Equal(store.KnowledgeURLFailed, read.State)
-	s.Equal("urls: could not reach the page", read.Error, "the text does not say the address or why it was refused")
+	s.Equal("the router could not reach the page", read.Error, "the text does not say the address or why it was refused")
 	s.Equal(errcode.InvalidRequest, read.ErrorCode)
 	s.Zero(s.readsMade(), "the crawler was never asked for it")
 	s.Empty(s.base.ids())

@@ -393,7 +393,7 @@ func (s *AccountSuite) TestUsageEventsRefuseTheOldNameAPIKeyID() {
 		"api_key=" + key + "&api_key_id=hook%3Achat", "scope=organization&api_key_id=hook%3Achat"} {
 		status, message := s.serverClient.failure(http.MethodGet, "/v1/usage/events?"+query, nil)
 		s.Equal(http.StatusBadRequest, status, "%s: %s", query, message)
-		s.Contains(message, "api_key_id is now named origin", query)
+		s.Contains(message, "api_key_id is not accepted: use origin", query)
 	}
 	s.Len(s.events("api_key_id=").Items, 1, "an empty api_key_id names nothing")
 }
@@ -441,8 +441,8 @@ func (s *AccountSuite) TestUsageEventsPage() {
 func (s *AccountSuite) TestUsageEventsRefuseWhatTheyCannotAnswer() {
 	for query, says := range map[string]string{
 		"app_id=another-app":                                "another app",
-		"scope=organization&user_id=u1":                     "user_id needs app_id",
-		"team=finance&category=support":                     "team or category",
+		"scope=organization&user_id=u1":                     "you must also set app_id",
+		"team=finance&category=support":                     "you cannot set both team and category",
 		"from=2026-10-02T00:00:00Z&to=2026-10-01T00:00:00Z": "to must be after from",
 	} {
 		status, failure := s.serverClient.failure(http.MethodGet, "/v1/usage/events?"+query, nil)

@@ -7,11 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What the agent is for in the app, beyond answering people. agent_moderator is the app's
- * moderator agent, which reviews flagged messages. One live agent per app holds a role: giving
- * it to a second is refused, and a test copy (tagged draft_of) may share the role of the agent
- * it copies. Left out on an update or a sync, the stored role stays. Omit it for an ordinary
- * agent.
+ * The role of the agent in the app. agent_moderator is the moderator agent of the app, which
+ * reviews flagged messages. An app can have only one live agent with a given role. A test copy
+ * (tagged draft_of) can have the role of the agent that it copies. If you do not set it in an
+ * update or a sync, the stored role does not change.
  */
 enum AgentRole: string
 {

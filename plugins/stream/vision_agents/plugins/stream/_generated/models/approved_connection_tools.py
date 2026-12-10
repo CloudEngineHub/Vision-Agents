@@ -18,7 +18,7 @@ class ApprovedConnectionTools:
     """
     Attributes:
         connection_id (str):
-        tools (list[ApprovedConnectionTool] | None): The tools approved, by name, sorted.
+        tools (list[ApprovedConnectionTool] | None): The approved tools, sorted by name.
     """
 
     connection_id: str

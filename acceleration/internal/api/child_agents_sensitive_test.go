@@ -198,7 +198,7 @@ func (s *ChildAgentsSuite) TestASessionOfAConfigThatBreaksTheRuleAloneIsRefused(
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{ConfigId: &agent.Id})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `session: connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
+	s.Contains(failure, `connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 		`and connector binding "code" can send data out with no person's approval`)
 }
 
@@ -213,7 +213,7 @@ func (s *ChildAgentsSuite) TestASessionOfAConfigWhoseSandboxReachesTheNetworkBes
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{ConfigId: &agent.Id})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `session: connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
+	s.Contains(failure, `connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 		`and the sandbox's network access can send data out with no person's approval`)
 }
 
@@ -229,7 +229,7 @@ func (s *ChildAgentsSuite) TestARunOfAConfigThatBreaksTheRuleAloneIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/runs", CreateRunRequest{ConfigId: agent.Id, Input: "review this"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `session: connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
+	s.Contains(failure, `connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
 		`and connector binding "code" can send data out with no person's approval`)
 }
 

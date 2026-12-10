@@ -20,23 +20,26 @@ T = TypeVar("T", bound="UseCaseReview")
 
 @_attrs_define
 class UseCaseReview:
-    """One move a use case made, and who made it. Nothing here is ever changed.
+    """A change of the status of a use case. This record does not change.
 
     Attributes:
-        actor (ReviewActor): Who moved a use case: the app, Stream staff or the vendor.
+        actor (ReviewActor): Who changed the status of a use case. With app, the app changed it. With staff, Stream
+            staff changed it. With vendor, the vendor changed it.
         created_at (datetime.datetime):
-        from_status (UseCaseStatus): Where a use case stands. draft, changes_requested and vendor_rejected can be edited
-            and submitted; submitted waits on Stream's review; vendor_pending on the vendor's; approved numbers may send.
-            rejected is final.
+        from_status (UseCaseStatus): The status of a use case. With draft, changes_requested or vendor_rejected, you can
+            edit and submit the use case. With submitted, the use case waits for the review of Stream. With vendor_pending,
+            the use case waits for the vendor. With approved, the registration is complete. With rejected, you cannot edit
+            or submit the use case.
         id (str):
-        to_status (UseCaseStatus): Where a use case stands. draft, changes_requested and vendor_rejected can be edited
-            and submitted; submitted waits on Stream's review; vendor_pending on the vendor's; approved numbers may send.
-            rejected is final.
-        actor_name (str | Unset): Who exactly: the reviewer, or the vendor.
+        to_status (UseCaseStatus): The status of a use case. With draft, changes_requested or vendor_rejected, you can
+            edit and submit the use case. With submitted, the use case waits for the review of Stream. With vendor_pending,
+            the use case waits for the vendor. With approved, the registration is complete. With rejected, you cannot edit
+            or submit the use case.
+        actor_name (str | Unset): The name of the reviewer or of the vendor.
         approved_at (datetime.datetime | Unset):
-        notes (str | Unset): What the reviewer or vendor said.
+        notes (str | Unset): The notes of the reviewer or of the vendor.
         submitted_at (datetime.datetime | Unset):
-        vendor_payload (UseCaseReviewVendorPayload | Unset): What the vendor answered, as it came.
+        vendor_payload (UseCaseReviewVendorPayload | Unset): The response of the vendor, unchanged.
     """
 
     actor: ReviewActor

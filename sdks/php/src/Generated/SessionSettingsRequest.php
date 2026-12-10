@@ -9,23 +9,23 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What to change about one running session's models. A field left out is left as it is. The
- * same safe knobs as ModelOverwrites, plus the voice.
+ * The models and the voice to change in a running session. If you do not set a field, its
+ * stored value does not change.
  */
 final readonly class SessionSettingsRequest
 {
     public function __construct(
-        // The conversation model, a provider/model or a capability shortcut.
+        // The LLM, as provider/model or a capability shortcut.
         public ?string $llm = null,
         public ?int $maxOutputTokens = null,
-        // A speech-to-speech target, which makes the session native. Empty makes it a cascade again.
+        // The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the a...
         public ?string $sts = null,
         public ?string $stt = null,
         public ?float $temperature = null,
         public ?string $thinking = null,
         public ?string $tts = null,
         public ?string $verbosity = null,
-        // The voice to speak in: a provider's own voice id, or one of your voices by id or by the name you gave it. P...
+        // The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the pr...
         public ?string $voice = null,
     ) {
     }

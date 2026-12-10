@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class UpdateAppSettings
 {
     public function __construct(
-        // Which regions the app's work may be placed in. An agent config's own routing_policy wins over closest and u...
+        // The regions where the router can place the work of the app. If the value is closest or us_east, the routing...
         public RoutingPolicy|string|null $routingPolicy = null,
     ) {
     }

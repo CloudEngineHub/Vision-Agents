@@ -83,16 +83,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete everything remembered about one user
+    """Delete the memories of a user
 
-     Deletes every memory about the user, whichever session and agent learned it and whatever memory
-    filter it was written under. Only the calling app's memories are deleted, and a user nothing is
-    known about is not an error.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all memories of the user in this app, from all sessions and agents. If the app has no
+    memories of the user, the response is a 204. If the memory store is not available, the response is a
+    503. A client device cannot call it.
 
     Args:
-        user_id (str): The memory user id sessions were opened with, memory.user_id on a session.
+        user_id (str): The memory user ID, as set in memory.user_id of a session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -118,16 +116,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete everything remembered about one user
+    """Delete the memories of a user
 
-     Deletes every memory about the user, whichever session and agent learned it and whatever memory
-    filter it was written under. Only the calling app's memories are deleted, and a user nothing is
-    known about is not an error.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all memories of the user in this app, from all sessions and agents. If the app has no
+    memories of the user, the response is a 204. If the memory store is not available, the response is a
+    503. A client device cannot call it.
 
     Args:
-        user_id (str): The memory user id sessions were opened with, memory.user_id on a session.
+        user_id (str): The memory user ID, as set in memory.user_id of a session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -148,16 +144,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete everything remembered about one user
+    """Delete the memories of a user
 
-     Deletes every memory about the user, whichever session and agent learned it and whatever memory
-    filter it was written under. Only the calling app's memories are deleted, and a user nothing is
-    known about is not an error.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all memories of the user in this app, from all sessions and agents. If the app has no
+    memories of the user, the response is a 204. If the memory store is not available, the response is a
+    503. A client device cannot call it.
 
     Args:
-        user_id (str): The memory user id sessions were opened with, memory.user_id on a session.
+        user_id (str): The memory user ID, as set in memory.user_id of a session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -181,16 +175,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete everything remembered about one user
+    """Delete the memories of a user
 
-     Deletes every memory about the user, whichever session and agent learned it and whatever memory
-    filter it was written under. Only the calling app's memories are deleted, and a user nothing is
-    known about is not an error.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all memories of the user in this app, from all sessions and agents. If the app has no
+    memories of the user, the response is a 204. If the memory store is not available, the response is a
+    503. A client device cannot call it.
 
     Args:
-        user_id (str): The memory user id sessions were opened with, memory.user_id on a session.
+        user_id (str): The memory user ID, as set in memory.user_id of a session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

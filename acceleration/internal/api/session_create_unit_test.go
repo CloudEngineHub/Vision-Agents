@@ -132,7 +132,7 @@ func TestABackendNamingACallForAPhoneSessionIsToldTheCallIsWrong(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, status)
 	require.Equal(t, codeValidationFailed, answered.Error.Code)
-	require.Equal(t, "validation failed: cannot be sent with phone: leave call out of a phone session (body.call)",
+	require.Equal(t, "validation failed: must not be set when phone is set (body.call)",
 		answered.Error.Message)
 }
 
@@ -143,7 +143,7 @@ func TestABackendNamingACallWithAPhoneAndNoVoiceIsToldOfThePhoneFirst(t *testing
 	status, answered := sessionCreatedAs(t, backend, `{"call":{"type":"default","id":"c1"},"phone":{"number":"+15550100"}}`)
 
 	require.Equal(t, http.StatusBadRequest, status)
-	require.Equal(t, "validation failed: cannot be sent with phone: leave call out of a phone session (body.call)",
+	require.Equal(t, "validation failed: must not be set when phone is set (body.call)",
 		answered.Error.Message)
 }
 
@@ -154,7 +154,7 @@ func TestABackendNamingAWrongCallAndAWrongReturnURLIsToldOfTheCallFirst(t *testi
 	status, answered := sessionCreatedAs(t, backend, `{"call":{"type":"default","id":"c1"},"return_url":"x"}`)
 
 	require.Equal(t, http.StatusBadRequest, status)
-	require.Equal(t, "validation failed: needs start_voice set to true (body.call); not an absolute URL with a host (body.return_url)",
+	require.Equal(t, "validation failed: must not be set unless start_voice is true (body.call); must be an absolute URL with a host (body.return_url)",
 		answered.Error.Message)
 }
 
@@ -169,7 +169,7 @@ func TestABackendNamingACallWithoutStartingVoiceIsToldTheCallIsWrong(t *testing.
 
 		require.Equal(t, http.StatusBadRequest, status, body)
 		require.Equal(t, codeValidationFailed, answered.Error.Code, body)
-		require.Equal(t, "validation failed: needs start_voice set to true (body.call)", answered.Error.Message, body)
+		require.Equal(t, "validation failed: must not be set unless start_voice is true (body.call)", answered.Error.Message, body)
 	}
 }
 
@@ -298,7 +298,7 @@ func TestCreateSessionValidatesFloorControlAndEndOfTurnBeforeHandle(t *testing.T
 	backend := backendAsking()
 	for body, wants := range map[string]string{
 		`{"floor_control":{"max_wait_ms":1100}}`:                          "floor_control.model is required",
-		`{"floor_control":{"model":"flow-controller","max_wait_ms":800}}`: "floor_control.max_wait_ms is stream/chorus-asr's",
+		`{"floor_control":{"model":"flow-controller","max_wait_ms":800}}`: "floor_control.max_wait_ms must not be set when floor_control.model is",
 		`{"end_of_turn":{"max_wait_ms":1100}}`:                            apierr.ErrEndOfTurn.Message,
 	} {
 		status, answered := sessionCreatedAs(t, backend, body)

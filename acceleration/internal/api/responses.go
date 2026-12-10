@@ -24,7 +24,10 @@ import (
 // errNoStore is what the response paths say where nothing was written down. A turn's items are
 // read back from Postgres, so a deployment without one can start a response but has nothing
 // to show afterwards.
-var errNoStore = notConfigured("responses", "this deployment does not record what sessions said")
+var errNoStore = notConfigured("responses", "this deployment cannot store responses")
+
+// errRequestIDTaken is the error for a request_id that a different request already used.
+var errRequestIDTaken = conflict("the request_id is already in use: set a different request_id")
 
 // maxVideos bounds the clips on one response, so that at video.MaxFrames each a turn stays
 // inside the hundred images the strictest vision provider takes in one request.
@@ -58,7 +61,7 @@ func (r *CreateResponseRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer)
 	if len(files) > 0 && r.Audio != nil {
 		// Keeps a request within its body limit: a file and a voice note as data URIs would
 		// not fit together.
-		return problems(invalid(prefix, "files", "a file and a voice note go in separate responses", nil))
+		return problems(invalid(prefix, "files", "you cannot set both files and audio", nil))
 	}
 	if err := refuseOversizeWithoutAudio(r.Audio, r.size()); err != nil {
 		return []error{err}
@@ -68,11 +71,11 @@ func (r *CreateResponseRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer)
 	}
 	var question, action *huma.ErrorDetail
 	if r.Text == "" && r.Audio == nil && len(value(r.Images)) == 0 && len(files) == 0 {
-		question = invalid(prefix, "text", "there is nothing to answer", nil)
+		question = invalid(prefix, "text", "must have a value if you do not set audio, images or files", nil)
 	}
 	if !conversation.ValidUIAction(value(r.UiAction)) {
 		action = invalid(prefix, "ui_action",
-			fmt.Sprintf("a ui_action names message_id, format and name, in at most %d bytes", conversation.MaxUIAction), nil)
+			fmt.Sprintf("must have message_id, format and name, and must be %d bytes or fewer as JSON", conversation.MaxUIAction), nil)
 	}
 	return problems(question, action)
 }
@@ -82,13 +85,13 @@ func (r *CreateResponseRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer)
 func (r *CreateResponseRequest) replacesProblems(prefix *huma.PathBuffer) []error {
 	var replaces, requestID, text *huma.ErrorDetail
 	if *r.Replaces == "" {
-		replaces = invalid(prefix, "replaces", "names the response to regenerate or edit", nil)
+		replaces = invalid(prefix, "replaces", "must not be empty", nil)
 	}
 	if value(r.RequestId) == "" {
-		requestID = invalid(prefix, "request_id", "is required with replaces", nil)
+		requestID = invalid(prefix, "request_id", "must be set if you set replaces", nil)
 	}
 	if r.Audio != nil || len(value(r.Images)) > 0 || len(value(r.Videos)) > 0 || len(value(r.Files)) > 0 || r.UiAction != nil {
-		text = invalid(prefix, "replaces", "a regenerate or an edit takes text alone: images, audio, videos, files and ui_action cannot go with replaces", nil)
+		text = invalid(prefix, "replaces", "you cannot set replaces with images, audio, videos, files or ui_action", nil)
 	}
 	return problems(replaces, requestID, text)
 }
@@ -153,7 +156,7 @@ func (s *Server) createResponse(ctx context.Context, request *createResponseRequ
 			// Whatever would refuse the question is asked first, as before hearing a voice
 			// note: reading the file pays for its pictures and its screen.
 			if len(value(request.Body.Videos)) > maxVideos {
-				return nil, invalidRequest(fmt.Sprintf("at most %d videos go with one response", maxVideos))
+				return nil, invalidRequest(fmt.Sprintf("videos must have %d items or fewer", maxVideos))
 			}
 			asked := options.LLM{MaxOutputTokens: request.Body.MaxOutputTokens, ReasoningEffort: value(request.Body.ReasoningEffort)}
 			if _, err := found.CheckRespond(ctx, value(request.Body.RequestId), request.Body.Text, len(parts) > 0, asked); err != nil {
@@ -172,7 +175,7 @@ func (s *Server) createResponse(ctx context.Context, request *createResponseRequ
 
 	videos := value(request.Body.Videos)
 	if len(videos) > maxVideos {
-		return nil, invalidRequest(fmt.Sprintf("at most %d videos go with one response", maxVideos))
+		return nil, invalidRequest(fmt.Sprintf("videos must have %d items or fewer", maxVideos))
 	}
 	if len(videos) > 0 {
 		if request.Body.Audio != nil {
@@ -199,14 +202,14 @@ func (s *Server) createResponse(ctx context.Context, request *createResponseRequ
 		if errors.Is(err, video.ErrFetch) {
 			// The failure names the URL, and the addresses and DNS server it was dialled with.
 			recordFailure(ctx, withoutURL(err), "")
-			return nil, invalidRequest(fmt.Sprintf("video %d could not be fetched", index+1))
+			return nil, invalidRequest(fmt.Sprintf("the router cannot get video %d", index+1))
 		}
 		if _, local := errors.AsType[*fs.PathError](err); local {
 			return nil, err
 		}
 		if errors.Is(err, video.ErrDecode) {
 			recordFailure(ctx, err, "")
-			return nil, invalidRequest(fmt.Sprintf("video %d could not be read", index+1))
+			return nil, invalidRequest(fmt.Sprintf("the router cannot read video %d", index+1))
 		}
 		if err != nil {
 			return nil, invalidRequest(err.Error())
@@ -287,6 +290,9 @@ func (s *Server) branchResponse(ctx context.Context, id string, body CreateRespo
 		branched, err = found.Edit(ctx, commandID, replaces, body.Text, "", asked)
 	}
 	if err != nil {
+		if errors.Is(err, store.ErrUnknownResponse) {
+			return nil, responseNotFound(replaces)
+		}
 		if refused := branchRefused(err); refused != nil {
 			return nil, refused
 		}
@@ -323,13 +329,13 @@ func refusedResponse(err error) error {
 	case errors.Is(err, session.ErrSwitchUnfinished):
 		return errSwitchUnfinished
 	case errors.Is(err, conversation.ErrCommandConflict):
-		return conflict(err.Error())
+		return errRequestIDTaken
 	case errors.Is(err, agent.ErrCannotSeeImages):
-		return notConfigured("images_in", agent.ErrCannotSeeImages.Error())
+		return notConfigured("images_in", "the agent cannot read images: add a vision skill or use an LLM that accepts images")
 	case errors.Is(err, agent.ErrNoRoomForDocument):
-		return documentTooLarge("the conversation has no room left for the file: another was sent at the same time")
+		return documentTooLarge("the conversation has no space for the file: another file was sent at the same time")
 	case session.CallerMistake(err):
-		return invalidRequest(err.Error())
+		return invalidRequest(session.CallerText(err))
 	default:
 		return err
 	}
@@ -455,13 +461,12 @@ func toAgentResponseItem(row store.AgentResponseItem) AgentResponseItem {
 func (s *Server) registerResponses(route *apirouting.Router) {
 	route.Get("/agents/sessions/{id}/responses", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listResponses",
-		Summary:     "The turns the agent took in a session",
-		Description: "Oldest first, which read in order are the conversation. This is the shape of it rather " +
-			"than the text: what was asked, whether the turn finished, and how long it took. The " +
-			"items endpoint is what carries what happened inside each one.",
+		Summary:     "List the responses of a session",
+		Description: "Lists the responses of the session, oldest first. Each response has the question, the status and the times of the turn. " +
+			"To get the items of a response, use listResponseItems. A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The session's turns, oldest first"},
+			"200": {Description: "The responses, oldest first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.listResponses))
@@ -469,43 +474,40 @@ func (s *Server) registerResponses(route *apirouting.Router) {
 		OperationID:     permission.CreateResponse,
 		MaxBodyBytes:    maxInlineAudioBody,
 		BodyReadTimeout: uploadReadTimeout,
-		Summary:         "Ask the agent something and get a handle on the answer",
-		Description: "The same thing respond does, with an id back. That is the whole difference and the " +
-			"reason this exists: respond returns nothing, so a caller that wants to follow one " +
-			"particular turn has to watch the socket and guess which events belong to it. With an id " +
-			"it can ask for that turn's items instead.\n" +
-			"It returns as soon as the turn has started, not when it has finished. A model takes " +
-			"seconds and a request that waited them out would time out on anything long enough to be " +
-			"worth asking.\n" +
-			"A voice note in audio is transcribed before the turn starts, and what was said is the " +
-			"question, after any text. A voice note that cannot be heard is refused and no turn starts.\n" +
-			"With replaces, in a conversation kept in Stream Chat, it regenerates or edits an earlier " +
-			"response instead of asking something new. No text answers the replaced response's question " +
-			"again, beside its reply; text asks it in place of that question. Chat hides the conversation " +
-			"from there on, which is kept as a branch (listResponseSiblings, getResponseBranch, " +
-			"activateResponse), and the answer says where the channel was rewound to (rewound_to), so the " +
-			"acting device prunes its view at once. A request_id is required, and images, audio, videos " +
-			"and ui_action cannot go with replaces. A conversation has at most 100 edit and regenerate " +
-			"points; past them it is a 409 branch_limit_reached.",
+		Summary:         "Create a response",
+		Description: "Sends a question to the agent and starts a turn. The response returns when the turn starts. " +
+			"Use its ID to get the items of the turn. The ID is empty if the request is a retry of a request_id. " +
+			"In a session in Stream Chat, images must be data URIs if you set request_id or if text is empty. " +
+			"The list of images must then have 8 items or fewer. " +
+			"If you set audio, the router transcribes the voice note before the turn starts. " +
+			"A file in files must have 100 pages or fewer. " +
+			"All files of a conversation must have 120,000 characters of text or fewer. " +
+			"For an LLM with a small context window, the limit is lower. " +
+			"A speech-to-speech session, a session in a thread and a session that a dispatch worker opened cannot read files: " +
+			"the response is a 400 invalid_request. " +
+			"If a client device sets files and does not have the turn.files permission, the response is a 403. " +
+			"If you set replaces, the operation regenerates or edits an earlier response of a conversation in Stream Chat. " +
+			"Stream Chat then hides the later messages, and the router stores them as a branch. " +
+			"If the conversation has the maximum number of branches, the response is a 409 branch_limit_reached. " +
+			"A client device can call it.",
 		Extensions:    map[string]any{clientAccessibleExtension: true},
 		DefaultStatus: http.StatusAccepted,
 		Responses: map[string]*huma.Response{
-			"202": {Description: "The agent is answering"},
-			"409": errorResponse("The request id was already accepted with different content, or a regenerate or an edit found the conversation changed or out of room"),
-			"503": errorResponse("A regenerate or an edit found the conversation's queued messages cannot be written to Stream Chat now"),
+			"202": {Description: "The turn started"},
+			"409": errorResponse("The request_id is already in use, or the conversation cannot have a regenerate or an edit now"),
+			"503": errorResponse("The router cannot write the queued messages of the conversation to Stream Chat now"),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.createResponse))
 	route.Get("/agents/sessions/{id}/responses/items", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listResponseItems",
-		Summary:     "What the agent did, turn by turn, in the order it happened",
-		Description: "One flat stream across every turn rather than a list per turn, because that is how a " +
-			"conversation reads and how it is rendered: the question, what the agent did about it, " +
-			"what it said, then the next question. Naming a response narrows it to that turn.\n" +
-			"Deltas are not here. A hundred fragments of one sentence are the sentence, and keeping " +
-			"them would make this mostly punctuation; a caller watching a turn happen reads the " +
-			"deltas off the events socket, and a caller reading one back wants the shape of it.\n" +
-			"Nothing is returned for an incognito session, which has no items to return.",
+		Summary:     "List the response items of a session",
+		Description: "Lists the items of all responses of the session, in order, for example the questions, thoughts, tool calls, tool results and answers. " +
+			"Set response_id to get the items of one response. The list has no deltas: to see a turn while it runs, use the events socket. " +
+			"For an incognito session, the list is empty. " +
+			"If a tool output retention removed the output of a tool item, the item has no text. " +
+			"Its payload has redacted: true and no arguments. If the tool of that item failed, the payload has error: redacted. " +
+			"A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The items, oldest first"},
@@ -515,9 +517,9 @@ func (s *Server) registerResponses(route *apirouting.Router) {
 }
 
 type listResponsesRequest struct {
-	Id     string                `path:"id" doc:"The session, as returned when it was created."`
-	Limit  optionalParam[int]    `query:"limit" doc:"Up to 200. Omitted is 25." minimum:"1" maximum:"200"`
-	Cursor optionalParam[string] "query:\"cursor\" doc:\"The `next_cursor` of the previous page, sent with the same filters. Omitted is the first page.\""
+	Id     string                `path:"id" doc:"The ID of the session."`
+	Limit  optionalParam[int]    `query:"limit" doc:"The maximum number of responses on the page. Defaults to 25." minimum:"1" maximum:"200"`
+	Cursor optionalParam[string] `query:"cursor" doc:"The next_cursor value of the previous page."`
 }
 
 type listResponsesResponse struct {
@@ -525,7 +527,7 @@ type listResponsesResponse struct {
 }
 
 type createResponseRequest struct {
-	Id   string `path:"id" doc:"The session, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the session."`
 	Body CreateResponseRequest
 }
 
@@ -534,10 +536,10 @@ type createResponseResponse struct {
 }
 
 type listResponseItemsRequest struct {
-	Id         string                `path:"id" doc:"The session, as returned when it was created."`
-	ResponseId optionalParam[string] `query:"response_id" doc:"Narrow to one turn's items. Omitted is every turn in the session."`
-	Limit      optionalParam[int]    `query:"limit" doc:"Up to 1000. Omitted is 200." minimum:"1" maximum:"1000"`
-	Cursor     optionalParam[string] "query:\"cursor\" doc:\"The `next_cursor` of the previous page, sent with the same filters. Omitted is the first page.\""
+	Id         string                `path:"id" doc:"The ID of the session."`
+	ResponseId optionalParam[string] `query:"response_id" doc:"The ID of a response. If you set it, the list has only the items of this response."`
+	Limit      optionalParam[int]    `query:"limit" doc:"The maximum number of items on the page. Defaults to 200." minimum:"1" maximum:"1000"`
+	Cursor     optionalParam[string] `query:"cursor" doc:"The next_cursor value of the previous page. Set the same filters as for the previous page."`
 }
 
 type listResponseItemsResponse struct {
@@ -551,12 +553,12 @@ type AgentResponse struct {
 	ErrorCode        *string             `json:"error_code,omitempty" doc:"The code of the error. A caller can use it to select an action. It is a code of the error envelope, for example model_failed or insufficient_credits. The field is absent when error is absent. An older turn can have error and no error_code."`
 	FinishedAt       *time.Time          `json:"finished_at,omitempty"`
 	Id               string              `json:"id"`
-	ParentResponseId *string             `json:"parent_response_id,omitempty" doc:"The response this one was answered after, absent for a session's first."`
-	Branch           *ResponseBranch     `json:"branch,omitempty" doc:"Where a regenerate or an edit stands among its alternatives, on the answer to one. Absent when it is the only one."`
-	RewoundTo        *RewoundTo          `json:"rewound_to,omitempty" doc:"Where a regenerate or an edit rewound the conversation's channel to, on the answer to one that hid something: the acting device drops that message, when inclusive, and every message after it."`
-	Said             *string             `json:"said,omitempty" doc:"What the person asked, which is the first item of every response."`
+	ParentResponseId *string             `json:"parent_response_id,omitempty" doc:"The ID of the previous response. It is absent for the first response of a session, and in the createResponse answer if you do not set replaces."`
+	Branch           *ResponseBranch     `json:"branch,omitempty" doc:"In the answer to a regenerate or an edit, the position of the new response among its alternatives. It is absent if the response has no other alternatives."`
+	RewoundTo        *RewoundTo          `json:"rewound_to,omitempty" doc:"The message that the channel was rewound to. Only the answer to a regenerate or an edit that hid messages has it."`
+	Said             *string             `json:"said,omitempty" doc:"The question of the response."`
 	SessionId        string              `json:"session_id"`
-	Status           AgentResponseStatus `json:"status" doc:"cancelled is a turn the caller interrupted, which is a different thing from one that failed: nothing went wrong, and what had already been said still counts. refused is a turn the prompt injection screen refused: a rewind or a fork carries what it asked forward as withheld." enum:"running,completed,failed,cancelled,refused"`
+	Status           AgentResponseStatus `json:"status" doc:"The status of the turn. With cancelled, the caller interrupted the turn. The text that the agent said before the interruption still counts. With refused, the prompt injection screen refused the question." enum:"running,completed,failed,cancelled,refused"`
 }
 
 // AgentResponseStatus is the AgentResponseStatus schema.
@@ -593,8 +595,8 @@ func (e AgentResponseStatus) Valid() bool {
 type AgentResponseItem struct {
 	At         time.Time               `json:"at"`
 	Kind       AgentResponseItemKind   `json:"kind" enum:"said,thought,tool_call,tool_result,answer,blocked,error"`
-	Ordinal    int                     `json:"ordinal" doc:"The position within the response, assigned by the writer rather than by the database, so items keep the order they happened in."`
-	Payload    *map[string]interface{} `json:"payload,omitempty" doc:"Whatever the kind carries that text cannot: a tool's arguments, a guardrail's reason, the id that ties a call to its result. A tool item whose output a tool output retention took out has redacted: true, no arguments and no text, and error: redacted in place of an error's wording."`
+	Ordinal    int                     `json:"ordinal" doc:"The position of the item in the response."`
+	Payload    *map[string]interface{} `json:"payload,omitempty" doc:"The data of the item that the text field cannot contain, for example the arguments of a tool, the reason of a guardrail, or the ID that connects a tool call to its result."`
 	ResponseId string                  `json:"response_id"`
 	SessionId  *string                 `json:"session_id,omitempty"`
 	Text       *string                 `json:"text,omitempty"`
@@ -658,16 +660,16 @@ type AgentResponsePage struct {
 
 // CreateResponseRequest is the CreateResponseRequest schema.
 type CreateResponseRequest struct {
-	RequestId       *string         `json:"request_id,omitempty" doc:"Generated and sent by the SDKs, one per question, so a retry of the same question is answered once. Required for personal persistent text conversations, and ignored by a session not kept in Stream Chat. With one, images are data URIs, at most 8, uploaded to the conversation's channel and shown on the person's message, a voice note is uploaded and shown there too, and the frames of videos are shown to the model alone. A retry with the same id, text, images and voice note starts no second turn, returns no id and does not fetch its videos again: videos are not part of what a retry is matched on. On a session a dispatch worker opened for a message handed out from a channel, that message is already there: nothing is written or uploaded for it, and a reused id is answered as a duplicate even with other text or images." pattern:"^[A-Za-z0-9_-]{1,128}$"`
-	Files           *[]FileSource   `json:"files,omitempty" doc:"A file to answer questions about: a PDF or a Word document. The router reads it as text before the turn starts, and the agent answers from it on this turn and on every turn of the conversation after it, including a conversation carried on later or forked by the same person. In a conversation kept in Stream Chat the person's message shows the file. At most 100 pages, and at most 120,000 characters of text together with the files the conversation already holds, or a quarter of what the model reads at once. Only in a person's own conversation: refused in a thread, in a channel others write in, in a session a worker opened for a channel's message, and by a speech-to-speech session. Not with a voice note. Refused before any turn starts when it cannot be read, is too large, or reads as a prompt injection under the organization's policy. A device without the turn.files permission is refused with a 403." maxItems:"1"`
-	Audio           *AudioSource    `json:"audio,omitempty" doc:"A voice note to answer. The router transcribes it and answers what was said, after text when both are sent; text may then be empty. In a conversation kept in Stream Chat the person's message carries the transcript and shows the voice note. Refused before any turn starts when it is not audio, has no words in it, or the deployment transcribes nothing in the agent's region. A device without the session.voice permission is refused with a 403."`
+	RequestId       *string         `json:"request_id,omitempty" doc:"A unique ID for each question. The SDKs make it. A retry with the same ID and content starts no new turn. You must set it in a conversation of an end user in Stream Chat. A session that is not stored in Stream Chat ignores it." pattern:"^[A-Za-z0-9_-]{1,128}$"`
+	Files           *[]FileSource   `json:"files,omitempty" doc:"A file for the agent to read: a PDF or a Word document. The router reads the text of the file before the turn starts. The agent can use the file in this turn and in later turns of the conversation. You cannot set both files and audio." maxItems:"1"`
+	Audio           *AudioSource    `json:"audio,omitempty" doc:"A voice note. The router transcribes it before the turn starts. The question is the text followed by the transcript. If the router cannot transcribe the voice note, no turn starts. You cannot set both files and audio. If a client device does not have the session.voice permission, the response is a 403."`
 	Images          *[]ImageSource  `json:"images,omitempty"`
-	Replaces        *string         `json:"replaces,omitempty" doc:"An earlier response of a conversation kept in Stream Chat to regenerate or edit. With text sent empty, as \"\", its question is answered again: text is required, so it is sent even then. With text, the text is asked in its place. Requires request_id, and takes no images, audio, videos, files or ui_action."`
-	MaxOutputTokens *int            `json:"max_output_tokens,omitempty" doc:"Caps this answer, reasoning included, and the replies that finish it after its tools. Omitted keeps the session's. A device without the turn.settings permission is refused with a 403." minimum:"1"`
-	ReasoningEffort *string         `json:"reasoning_effort,omitempty" doc:"How long the model may think before this answer, and the replies that finish it after its tools. One of the efforts the session's model accepts, such as none, minimal, low, medium, high or max; any other is a 400. Omitted keeps the session's. A device without the turn.settings permission is refused with a 403."`
-	Text            string          `json:"text" doc:"What to answer, as though it had been said. May be empty when images or audio carry the question, or with replaces to answer the replaced response's question again. Images with no text are shown on the person's message in a session kept in Stream Chat, so they are then data URIs, at most 8, with or without a request_id."`
-	UiAction        *map[string]any `json:"ui_action,omitempty" doc:"What the person did in the generated UI of an earlier reply, such as tapping a place or submitting a form, which the text says in their words: an object naming the reply (message_id), the UI's format and the action (name), with what it carries (payload), of at most 8 KB as JSON. Their message carries it as custom.ai_ui_action, and the model is told it after the text."`
-	Videos          *[]VideoSource  `json:"videos,omitempty" doc:"Recorded clips to show the agent. The router samples evenly spaced frames from each and hands them to the vision skill with their timestamps, which is how every vision model is shown a video, since none of the ones routed here take one whole. A device without the session.video permission is refused with a 403." maxItems:"2"`
+	Replaces        *string         `json:"replaces,omitempty" doc:"The ID of an earlier response to regenerate or edit, in a conversation in Stream Chat. With an empty text, the agent answers the question of that response again. With text, the text replaces the question. If you set replaces, you must set request_id. You cannot set replaces with images, audio, videos, files or ui_action."`
+	MaxOutputTokens *int            `json:"max_output_tokens,omitempty" doc:"The maximum number of output tokens for this answer, reasoning included, and for the replies after its tool calls. By default, the session value applies. If a client device does not have the turn.settings permission, the response is a 403." minimum:"1"`
+	ReasoningEffort *string         `json:"reasoning_effort,omitempty" doc:"The reasoning effort for this answer and for the replies after its tool calls. It must be an effort that the LLM of the session accepts, for example \"none\", \"minimal\", \"low\", \"medium\", \"high\" or \"max\". By default, the session value applies. If a client device does not have the turn.settings permission, the response is a 403."`
+	Text            string          `json:"text" doc:"The text of the question. The agent answers it as if the person said it. It can be empty if you set audio, images, files or replaces."`
+	UiAction        *map[string]any `json:"ui_action,omitempty" doc:"The action of the person in the generated UI of an earlier reply, for example a tap or a form submit. It is an object with the reply (message_id), the format of the UI (format), the action (name) and its data (payload). It must be 8 KB or smaller as JSON. The message of the person has it in custom.ai_ui_action. The model gets it after the text."`
+	Videos          *[]VideoSource  `json:"videos,omitempty" doc:"Video clips for the agent. The router takes frames at equal intervals from each clip and gives them to the vision skill with their timestamps. If a client device does not have the session.video permission, the response is a 403." maxItems:"2"`
 }
 
 func (*CreateResponseRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

@@ -105,17 +105,18 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AgentConfigPatch,
 ) -> Response[AgentConfig | ErrorResponse]:
-    """Change some of an agent config
+    """Update fields of an agent config
 
-     Writes only the fields sent, so a guardrail can be set without restating the instructions, skills
-    and models beside it. Sessions already running keep the configuration they started with.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes only the fields that you set. The change does not apply to sessions that run now. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. A client device
+    cannot call it.
 
     Args:
-        id (str): The config, as returned when it was created.
-        body (AgentConfigPatch): What changes about an agent config. A field left out keeps what
-            is stored, and an unknown one is refused rather than ignored.
+        id (str): The ID of the agent config.
+        body (AgentConfigPatch): The changes to an agent config. If you do not set a field, its
+            stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,17 +144,18 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AgentConfigPatch,
 ) -> AgentConfig | ErrorResponse | None:
-    """Change some of an agent config
+    """Update fields of an agent config
 
-     Writes only the fields sent, so a guardrail can be set without restating the instructions, skills
-    and models beside it. Sessions already running keep the configuration they started with.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes only the fields that you set. The change does not apply to sessions that run now. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. A client device
+    cannot call it.
 
     Args:
-        id (str): The config, as returned when it was created.
-        body (AgentConfigPatch): What changes about an agent config. A field left out keeps what
-            is stored, and an unknown one is refused rather than ignored.
+        id (str): The ID of the agent config.
+        body (AgentConfigPatch): The changes to an agent config. If you do not set a field, its
+            stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -176,17 +178,18 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AgentConfigPatch,
 ) -> Response[AgentConfig | ErrorResponse]:
-    """Change some of an agent config
+    """Update fields of an agent config
 
-     Writes only the fields sent, so a guardrail can be set without restating the instructions, skills
-    and models beside it. Sessions already running keep the configuration they started with.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes only the fields that you set. The change does not apply to sessions that run now. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. A client device
+    cannot call it.
 
     Args:
-        id (str): The config, as returned when it was created.
-        body (AgentConfigPatch): What changes about an agent config. A field left out keeps what
-            is stored, and an unknown one is refused rather than ignored.
+        id (str): The ID of the agent config.
+        body (AgentConfigPatch): The changes to an agent config. If you do not set a field, its
+            stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -212,17 +215,18 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AgentConfigPatch,
 ) -> AgentConfig | ErrorResponse | None:
-    """Change some of an agent config
+    """Update fields of an agent config
 
-     Writes only the fields sent, so a guardrail can be set without restating the instructions, skills
-    and models beside it. Sessions already running keep the configuration they started with.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes only the fields that you set. The change does not apply to sessions that run now. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. A client device
+    cannot call it.
 
     Args:
-        id (str): The config, as returned when it was created.
-        body (AgentConfigPatch): What changes about an agent config. A field left out keeps what
-            is stored, and an unknown one is refused rather than ignored.
+        id (str): The ID of the agent config.
+        body (AgentConfigPatch): The changes to an agent config. If you do not set a field, its
+            stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -418,7 +418,7 @@ func (s *SIPTrunkSuite) TestNothingIsBoughtOrPressedHere() {
 	s.EqualError(s.provider.ConfigureInbound(ctx, phone.Inbound{}),
 		"phone: inbound calls on a customer's own sip trunk are not supported")
 	s.EqualError(s.provider.SendDigits(ctx, "id", "1"),
-		"phone: digits cannot be pressed on a call through a customer's own sip trunk")
+		"the router cannot press digits on a call through your own SIP trunk")
 	s.ErrorIs(s.provider.SendDigits(ctx, "id", "1"), phone.ErrInvalid)
 }
 

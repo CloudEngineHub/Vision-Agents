@@ -11,8 +11,9 @@ T = TypeVar("T", bound="ConnectionRequestInputs")
 
 @_attrs_define
 class ConnectionRequestInputs:
-    """Values for the connector's inputs, such as a region. An input without a default is required, unless the connector
-    marks it optional. Each value must match the input's enum or pattern.
+    """Values for the inputs of the connector, for example a region. You must set each input that has no default value,
+    unless the connector marks it as optional. Each name must be an input of the connector. Each value must match the
+    enum or the pattern of the input.
 
     """
 

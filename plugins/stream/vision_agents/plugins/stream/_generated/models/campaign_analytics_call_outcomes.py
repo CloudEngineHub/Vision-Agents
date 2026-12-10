@@ -11,10 +11,7 @@ T = TypeVar("T", bound="CampaignAnalyticsCallOutcomes")
 
 @_attrs_define
 class CampaignAnalyticsCallOutcomes:
-    """Calls placed that ended, by how the phone says they ended: completed, busy, no_answer, failed, canceled or unknown.
-    A call an answering machine took is completed.
-
-    """
+    """The number of ended calls for each call outcome. A call that an answering machine took has the outcome completed."""
 
     additional_properties: dict[str, int] = _attrs_field(init=False, factory=dict)
 

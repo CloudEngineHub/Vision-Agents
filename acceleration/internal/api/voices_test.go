@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,14 +98,47 @@ func (s *VoicesSuite) TestAVoiceCannotBeHeardThroughAProviderThatDoesNotHaveIt()
 		"/v1/agents/voices/"+created.Id+"/preview", map[string]any{"provider": "elevenlabs"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not ready with elevenlabs")
+	s.Equal(fmt.Sprintf(`the voice with ID %q is not ready with the provider "elevenlabs"`, created.Id), failure)
+}
+
+func (s *VoicesSuite) TestAnUnknownVoiceErrorContainsTheVoiceID() {
+	status, body := s.serverClient.call(http.MethodGet, "/v1/agents/voices/v_missing", nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Contains(string(body), `"code":"not_found"`)
+	s.Contains(string(body), `"message":"the voice with ID \"v_missing\" does not exist"`)
+}
+
+func (s *VoicesSuite) TestAVoiceOfAnotherCustomerIsReportedAsMissing() {
+	created := s.createVoice(map[string]any{"name": "founder"})
+	s.useApp(s.data.createApp())
+
+	status, failure := s.serverClient.failure(http.MethodGet, "/v1/agents/voices/"+created.Id, nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(fmt.Sprintf("the voice with ID %q does not exist", created.Id), failure)
+}
+
+func (s *VoicesSuite) TestAVeryLongVoiceIDIsCut() {
+	status, failure := s.serverClient.failure(http.MethodGet, "/v1/agents/voices/"+strings.Repeat("a", 300), nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(`the voice with ID "`+strings.Repeat("a", 200)+`" does not exist`, failure)
+}
+
+func (s *VoicesSuite) TestALibraryPreviewOfAProviderWithNoLibraryReturnsAnErrorWithTheProvider() {
+	status, body := s.serverClient.call(http.MethodGet, "/v1/agents/voices/library/breeze/x/preview", nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Contains(string(body), `"code":"not_found"`)
+	s.Contains(string(body), `"message":"the provider \"breeze\" has no voice library"`)
 }
 
 func (s *VoicesSuite) TestAskingForFishsLibrarySaysHowToSpeakInAFishVoice() {
 	status, failure := s.serverClient.failure(http.MethodGet, "/v1/agents/voices/library?provider=fish", nil)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "fish voices cannot be browsed through the router yet; name a fish voice by its model id")
+	s.Equal(`the router cannot list the voices of the provider "fish": set voice to the model ID of a voice from the fish.audio Voice Library`, failure)
 }
 
 func (s *VoicesSuite) TestAProviderWithNoLibraryIsStillRefusedAsBefore() {
@@ -111,7 +146,7 @@ func (s *VoicesSuite) TestAProviderWithNoLibraryIsStillRefusedAsBefore() {
 
 	// As the base answered it (1b4404556).
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "voices: breeze publishes no voice library")
+	s.Equal(`the provider "breeze" has no voice library`, failure)
 }
 
 // The deployment's provider account lists every customer's clones as its own.
@@ -131,11 +166,17 @@ func (s *VoicesSuite) TestAnotherCustomersCloneIsNeitherListedNorHeard() {
 	s.useApp(s.data.createApp())
 
 	s.Equal([]string{"EXAVITQu4vr4xnSDxMaL"}, s.libraryIDs())
-	status, _ := s.serverClient.failure(http.MethodGet,
+	status, failure := s.serverClient.failure(http.MethodGet,
 		"/v1/agents/voices/library/elevenlabs/el-cloned/preview", nil)
 	s.Equal(http.StatusNotFound, status)
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet,
 		"/v1/agents/voices/library/elevenlabs/EXAVITQu4vr4xnSDxMaL/preview", nil, nil))
+
+	status, missing := s.serverClient.failure(http.MethodGet,
+		"/v1/agents/voices/library/elevenlabs/el-absent/preview", nil)
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(strings.ReplaceAll(missing, "el-absent", "el-cloned"), failure,
+		"the response for another customer's clone is the same as for a voice that the provider does not have")
 }
 
 // A voice id the vendor would not read as one of its own is refused before the ownership
@@ -158,7 +199,7 @@ func (s *VoicesSuite) TestALibraryVoiceIdThatIsNotTheVendorsIsRefusedNamingTheFi
 
 		s.Equal(http.StatusBadRequest, status, path)
 		s.Contains(string(body), `"code":"invalid_request"`, path)
-		s.Contains(string(body), "voice: ", "%s: it names the field", path)
+		s.Contains(string(body), `the voice ID \"`, "%s: the message contains the field name", path)
 	}
 	for _, path := range []string{"elevenlabs/EXAVITQu4vr4xnSDxMaL", "cartesia/" + cartesiaVoice} {
 		s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet,
@@ -225,7 +266,10 @@ type accountVoices []voices.Library
 
 func (a accountVoices) List(context.Context) ([]voices.Library, error) { return a, nil }
 
-func (a accountVoices) Preview(context.Context, string) (voices.Speech, error) {
+func (a accountVoices) Preview(_ context.Context, id string) (voices.Speech, error) {
+	if !slices.ContainsFunc(a, func(voice voices.Library) bool { return voice.ID == id }) {
+		return voices.Speech{}, voices.ErrUnknownVoice
+	}
 	return voices.Speech{Audio: []byte("sample"), ContentType: "audio/mpeg"}, nil
 }
 
@@ -236,7 +280,7 @@ func (s *VoicesSuite) TestAVoiceWithNothingRecordedCannotBePrepared() {
 		"/v1/agents/voices/"+created.Id+"/prepare", map[string]any{})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "add a recording")
+	s.Equal(fmt.Sprintf("the voice with ID %q has no recordings: add a recording first", created.Id), failure)
 }
 
 func (s *VoicesSuite) TestAVoiceThePolicyAllowsNoModelForIsTheCallersToChange() {
@@ -255,7 +299,7 @@ func (s *VoicesSuite) TestAVoiceThePolicyAllowsNoModelForIsTheCallersToChange() 
 	} {
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/voices/"+created.Id+path, body)
 		s.Equal(http.StatusBadRequest, status, path)
-		s.Contains(failure, "your policy does not allow this model", path)
+		s.Contains(failure, "the policies of the organization or the app do not allow the model", path)
 	}
 }
 
@@ -274,7 +318,7 @@ func (s *VoicesSuite) TestAVoiceNoProviderMayHoldIsTheCallersToChange() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/voices/"+created.Id+"/prepare", map[string]any{})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no provider meets your data policy")
+	s.Contains(failure, "no model for the request meets the data policy")
 }
 
 func (s *VoicesSuite) TestAVoiceNeedsAName() {
@@ -282,7 +326,7 @@ func (s *VoicesSuite) TestAVoiceNeedsAName() {
 		map[string]any{"name": "  "})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "needs a name")
+	s.Contains(failure, "must not be empty (body.name")
 }
 
 func (s *VoicesSuite) TestADeletedVoiceStopsBeingListed() {
@@ -376,7 +420,7 @@ func (s *VoicesSuite) TestARecordingWithNoAudioIsRefusedSayingSo() {
 		map[string]any{"audio": "", "filename": "clip.wav"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no audio in it")
+	s.Contains(failure, "must not be empty (body.audio")
 }
 
 func (s *VoicesSuite) TestAVoiceWhoseRecordingsTheDatabaseCannotReadIsAnsweredAsInternalWhenPrepared() {
@@ -402,7 +446,7 @@ func (s *VoicesSuite) TestAVoiceCannotBePreparedWithAProviderThatDoesNotClone() 
 		"/v1/agents/voices/"+created.Id+"/prepare", map[string]any{"providers": []string{"breeze"}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "breeze cannot be given a voice of your own")
+	s.Equal(`the provider "breeze" cannot prepare your own voices`, failure)
 }
 
 func (s *VoicesSuite) TestALibraryNoProviderCouldReadIsUnavailableInNoneOfTheVendorsWords() {
@@ -465,7 +509,7 @@ func (s *VoicesSuite) TestALibraryVoiceWithNoPublishedSampleIsNotFoundSayingSo()
 	status, failure := s.serverClient.failure(http.MethodGet, "/v1/agents/voices/library/lost/silent/preview", nil)
 
 	s.Equal(http.StatusNotFound, status)
-	s.Contains(failure, "no sample")
+	s.Equal(`the voice with ID "silent" of the provider "lost" has no sample`, failure)
 }
 
 // registerLostLibrary registers, as provider lost, an ElevenLabs account on a local server

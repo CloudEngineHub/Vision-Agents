@@ -19,14 +19,14 @@ T = TypeVar("T", bound="DataImport")
 class DataImport:
     """
     Attributes:
-        rows (int): How many rows were written.
-        cursor (int | Unset): The cursor the export named, to ask the other deployment for changes from.
-        tables (DataImportTables | Unset): How many of them went into each table.
-        skipped (list[str] | Unset): The rows left out rather than written, by table and primary key, as
-            connector_definitions:{"id":"custom_crm","revision":1}. Such a row is a custom connector definition with
-            oauth2_client_credentials, which no connection can use: the scheme needs a token endpoint a custom connector
-            cannot set.
-        skipped_more (int | Unset): How many more rows were left out than skipped names, which holds the first 100.
+        rows (int): The number of rows and changes that the import wrote.
+        cursor (int | Unset): The cursor from the last line of the export. Use it as after in listDataChanges on the
+            source deployment. It is null if the file has no cursor line, for example a batch of changes.
+        tables (DataImportTables | Unset): The number of rows and changes that the import wrote to each table.
+        skipped (list[str] | Unset): The rows that the import did not write, as table and primary key, for example
+            connector_definitions:{"id":"custom_crm","revision":1}. Each skipped row is a custom connector definition with
+            the scheme oauth2_client_credentials. No connection can use such a definition. The list has 100 items or fewer.
+        skipped_more (int | Unset): The number of rows that the import did not write and that are not in skipped.
     """
 
     rows: int

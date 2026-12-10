@@ -90,10 +90,9 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a spend limit
 
-     The subject is no longer held to it; a default at a level above takes over where there is one.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Deletes a spend limit. If a default limit exists at a higher level, it then applies to the subject.
+    A server-side credential of any app of the organization can read and change all limits of the
+    organization. A client device cannot call it.
 
     Args:
         limit_id (int):
@@ -124,10 +123,9 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a spend limit
 
-     The subject is no longer held to it; a default at a level above takes over where there is one.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Deletes a spend limit. If a default limit exists at a higher level, it then applies to the subject.
+    A server-side credential of any app of the organization can read and change all limits of the
+    organization. A client device cannot call it.
 
     Args:
         limit_id (int):
@@ -153,10 +151,9 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a spend limit
 
-     The subject is no longer held to it; a default at a level above takes over where there is one.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Deletes a spend limit. If a default limit exists at a higher level, it then applies to the subject.
+    A server-side credential of any app of the organization can read and change all limits of the
+    organization. A client device cannot call it.
 
     Args:
         limit_id (int):
@@ -185,10 +182,9 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a spend limit
 
-     The subject is no longer held to it; a default at a level above takes over where there is one.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Deletes a spend limit. If a default limit exists at a higher level, it then applies to the subject.
+    A server-side credential of any app of the organization can read and change all limits of the
+    organization. A client device cannot call it.
 
     Args:
         limit_id (int):

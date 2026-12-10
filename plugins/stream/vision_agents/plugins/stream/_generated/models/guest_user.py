@@ -21,17 +21,16 @@ class GuestUser:
     """
     Attributes:
         id (str):
-        token (str): A Stream user token for this guest, which is what the chat and video SDKs connect with. It carries
-            role guest, so an app that has turned guests off refuses it.
+        token (str): A Stream user token for the guest, for the chat and video SDKs. The user has the role guest in
+            Stream. If the deployment records guests and the app turns off guests, the router refuses the token.
         custom (GuestUserCustom | Unset):
-        expires_at (datetime.datetime | Unset): When the token stops working. A guest coming back after it asks for
-            another.
+        expires_at (datetime.datetime | Unset): The time when the token expires. After it, a returning guest must get a
+            new token.
         name (str | Unset):
-        refresh_secret (str | Unset): What this guest sends back, with their id, to be given a fresh token once this one
-            has expired. Keep it where the token is kept. It works once: every answer to it carries the next one, so store
-            it each time. It stops working 30 days after it was handed out, and once an already spent one is presented
-            again, which clears the guest's secrets. Absent where the deployment records no guests, and from a refresh made
-            with the guest's own token while they already hold one, which keeps working.
+        refresh_secret (str | Unset): The secret that the guest sends with its ID to get a new token after this token
+            expires. Store it with the token. It works once, and the response to it has the next secret, so store the new
+            one each time. It expires 30 days after the router gives it. It is absent if the deployment does not record
+            guests.
     """
 
     id: str

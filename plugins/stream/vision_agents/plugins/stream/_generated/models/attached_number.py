@@ -16,11 +16,11 @@ class AttachedNumber:
     """
     Attributes:
         route_id (str):
-        sip_uri (str): Where the vendor sends calls: the Stream trunk with the number as its user part, e.g.
-            sip:+15125551234@sip.stream-io-api.com.
+        sip_uri (str): The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user
+            part, for example sip:+15125551234@sip.stream-io-api.com.
         trunk_id (str):
-        agent_config_id (str | Unset): The agent config that answers the number's calls. Present, no call is dispatched
-            to a worker.
+        agent_config_id (str | Unset): The ID of the agent config that answers the calls to the number. It is absent if
+            the router dispatches the calls to a worker.
     """
 
     route_id: str

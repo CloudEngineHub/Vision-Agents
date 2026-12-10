@@ -92,12 +92,11 @@ def sync_detailed(
 ) -> Response[ErrorResponse | Session]:
     """Stop voice on a session
 
-     The agent finishes what it is saying, leaves the call and carries the conversation on in writing,
-    with everything said on the call. Stopping voice on a session held in writing changes nothing.
-    Stopping the session is what ends it.
+     Makes the agent finish its speech and leave the call. The conversation continues in text. On a
+    session with no voice, nothing changes. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -125,12 +124,11 @@ def sync(
 ) -> ErrorResponse | Session | None:
     """Stop voice on a session
 
-     The agent finishes what it is saying, leaves the call and carries the conversation on in writing,
-    with everything said on the call. Stopping voice on a session held in writing changes nothing.
-    Stopping the session is what ends it.
+     Makes the agent finish its speech and leave the call. The conversation continues in text. On a
+    session with no voice, nothing changes. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,12 +151,11 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | Session]:
     """Stop voice on a session
 
-     The agent finishes what it is saying, leaves the call and carries the conversation on in writing,
-    with everything said on the call. Stopping voice on a session held in writing changes nothing.
-    Stopping the session is what ends it.
+     Makes the agent finish its speech and leave the call. The conversation continues in text. On a
+    session with no voice, nothing changes. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -184,12 +181,11 @@ async def asyncio(
 ) -> ErrorResponse | Session | None:
     """Stop voice on a session
 
-     The agent finishes what it is saying, leaves the call and carries the conversation on in writing,
-    with everything said on the call. Stopping voice on a session held in writing changes nothing.
-    Stopping the session is what ends it.
+     Makes the agent finish its speech and leave the call. The conversation continues in text. On a
+    session with no voice, nothing changes. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

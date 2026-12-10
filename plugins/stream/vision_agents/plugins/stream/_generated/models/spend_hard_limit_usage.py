@@ -17,8 +17,8 @@ T = TypeVar("T", bound="SpendHardLimitUsage")
 
 @_attrs_define
 class SpendHardLimitUsage:
-    """The most this organization may spend in the UTC day and in the calendar month, whatever its credit and its own
-    limits. Set by the operator, never by the customer. A missing interval has no limit.
+    """The maximum spend of the organization in the UTC day and in the calendar month. It applies in addition to the credit
+    and the limits of the organization. Only Stream sets it. An absent interval has no limit.
 
         Attributes:
             daily (SpendHardLimitWindow | Unset):

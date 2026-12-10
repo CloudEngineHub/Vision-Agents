@@ -15,8 +15,8 @@ T = TypeVar("T", bound="PrepareVoiceRequest")
 class PrepareVoiceRequest:
     """
     Attributes:
-        providers (list[str] | Unset): Which providers to teach the voice to. Empty means every provider this deployment
-            can clone with.
+        providers (list[str] | Unset): The providers to prepare the voice with. By default, or with an empty list, the
+            router uses all providers that can prepare a voice and that your policies allow.
     """
 
     providers: list[str] | Unset = UNSET

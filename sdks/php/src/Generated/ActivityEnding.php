@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivityEnding
 {
     public function __construct(
-        // How many ended so.
+        // The number of sessions that ended with this reason.
         public int $sessions,
-        // Why they ended. Absent for the sessions that ended with no reason kept, as before reasons were.
+        // The end reason. It is absent for the sessions that ended with no recorded reason.
         public SessionEndReason|string|null $endReason = null,
     ) {
     }

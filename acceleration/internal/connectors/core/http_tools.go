@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -122,63 +123,63 @@ func CheckHTTPSource(source SourceRule) error {
 // write while saying they read. field names the source.
 func checkHTTPSource(fail func(field, format string, args ...any), field string, source SourceRule) {
 	if len(source.ReadOnlyTools) > 0 {
-		fail(field+".read_only_tools", "is not set on an http source: each of its tools says read_only")
+		fail(field+".read_only_tools", "must be empty on an http source: set read_only on each tool")
 	}
 	if len(source.Tools) > 0 {
-		fail(field+".tools", "is not set on an http source: it reads no needs_scopes, and a tool of http_tools needs none")
+		fail(field+".tools", "must be empty on an http source")
 	}
 	if !source.SendsOut() {
-		fail(field+".outbound", "is not false on an http source: each of its tools says read_only")
+		fail(field+".outbound", "must not be false on an http source: set read_only on each tool")
 	}
 	for _, name := range slices.Sorted(maps.Keys(source.Headers)) {
 		if slices.Contains(httpMethodOverrides, strings.ToLower(name)) {
-			fail(field+".headers."+name, "names a method override")
+			fail(field+".headers."+name, "must not be a method override header")
 		}
 	}
 	if len(source.HTTPTools) > maxHTTPTools {
-		fail(field+".http_tools", "has %d tools, over %d", len(source.HTTPTools), maxHTTPTools)
+		fail(field+".http_tools", "must have %d items or fewer", maxHTTPTools)
 	}
 	named := map[string]bool{}
 	for i, tool := range source.HTTPTools {
 		field := fmt.Sprintf("%s.http_tools[%d]", field, i)
 		if !httpToolName.MatchString(tool.Name) {
-			fail(field+".name", "%q is not 1 to 63 letters, digits, _ or -", tool.Name)
+			fail(field+".name", "must have 1 to 63 characters, each a letter, a digit, _ or -")
 		}
 		if named[tool.Name] {
-			fail(field+".name", "%q is named twice", tool.Name)
+			fail(field+".name", "must be unique")
 		}
 		named[tool.Name] = true
 		// Why: a session refuses a tool with no description (harness.Tools.Validate), since the
 		// model would never know when to use it; refused here, the sync says so, not a session.
 		if tool.Description == "" {
-			fail(field+".description", "is empty: the model reads it to know when to use the tool")
+			fail(field+".description", "must not be empty")
 		}
 		if len(tool.Description) > maxHTTPToolDescription {
-			fail(field+".description", "is over %d bytes", maxHTTPToolDescription)
+			fail(field+".description", "must have %d bytes or fewer", maxHTTPToolDescription)
 		}
 		if !slices.Contains(httpMethods, tool.Method) {
-			fail(field+".method", "%q is not one of %v", tool.Method, httpMethods)
+			fail(field+".method", "must be one of %q", httpMethods)
 		}
 		if tool.ReadOnly && !slices.Contains(httpReadMethods, tool.Method) {
-			fail(field+".read_only", "a read-only tool must be GET or HEAD, and %q is %s", tool.Name, tool.Method)
+			fail(field+".read_only", "must be false if method is %q", tool.Method)
 		}
 		checkHTTPPath(fail, field, tool)
 		if len(tool.Parameters) > maxHTTPParameters {
-			fail(field+".parameters", "has %d parameters, over %d", len(tool.Parameters), maxHTTPParameters)
+			fail(field+".parameters", "must have %d items or fewer", maxHTTPParameters)
 		}
 		for _, name := range slices.Sorted(maps.Keys(tool.Parameters)) {
-			field := field + ".parameters." + name
 			switch {
 			case !httpParameterName.MatchString(name):
-				fail(field, "%q is not 1 to 64 letters, digits, ., _ or -", name)
+				fail(field+".parameters", `must not have the name %q: use 1 to 64 letters, digits, ".", "_" or "-"`, quote.Value(name))
 			case slices.Contains(httpMethodOverrides, strings.ToLower(name)):
-				fail(field, "names a method override")
+				fail(field+".parameters", "must not have the method override %q", name)
 			}
+			field := field + ".parameters." + name
 			if !slices.Contains(httpParameterTypes, tool.Parameters[name].Type) {
-				fail(field+".type", "%q is not one of %v", tool.Parameters[name].Type, httpParameterTypes)
+				fail(field+".type", "must be one of %q", httpParameterTypes)
 			}
 			if len(tool.Parameters[name].Description) > maxHTTPToolDescription {
-				fail(field+".description", "is over %d bytes", maxHTTPToolDescription)
+				fail(field+".description", "must have %d bytes or fewer", maxHTTPToolDescription)
 			}
 		}
 	}
@@ -190,23 +191,24 @@ func checkHTTPPath(fail func(field, format string, args ...any), field string, t
 	field += ".path"
 	switch {
 	case len(tool.Path) > maxHTTPPath:
-		fail(field, "is over %d bytes", maxHTTPPath)
+		fail(field, "must have %d bytes or fewer", maxHTTPPath)
 	case !httpPath.MatchString(tool.Path):
-		fail(field, "%q does not start with / or holds a space, a ? or a #", tool.Path)
+		fail(field, "must start with / and must not have a space, a ? or a #")
 	case strings.HasPrefix(tool.Path, "//") || strings.Contains(tool.Path, `\`):
-		fail(field, "%q starts with // or holds a \\, which a URL join can read as another host or path", tool.Path)
+		fail(field, "must not start with // or have a \\")
 	case slices.ContainsFunc(strings.Split(tool.Path, "/"), isDotSegment):
-		fail(field, "%q has a . or .. segment", tool.Path)
+		fail(field, "must not have a . or .. segment")
 	case strings.ContainsAny(placeholder.ReplaceAllString(tool.Path, ""), "{}"):
-		fail(field, "%q has a { or } that opens or closes no {name}", tool.Path)
+		fail(field, "must not have a { or } outside a {name} placeholder")
 	}
 	for _, match := range placeholder.FindAllStringSubmatch(tool.Path, -1) {
 		parameter, declared := tool.Parameters[match[1]]
+		name := quote.Value(match[1])
 		switch {
 		case !declared:
-			fail(field, "{%s} is not a parameter of the tool", match[1])
+			fail(field, "must not have the placeholder %q: add %q to parameters as a required parameter", "{"+name+"}", name)
 		case !parameter.Required:
-			fail(field, "{%s} is a parameter the tool does not require", match[1])
+			fail(field, "must not have the placeholder %q: set required to true on the parameter %q", "{"+name+"}", name)
 		}
 	}
 }

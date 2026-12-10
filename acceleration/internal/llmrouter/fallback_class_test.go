@@ -61,10 +61,10 @@ func (s *LLMRouterSuite) TestATurnThatFailedIsNotTheCallersMistakeForAFallbackTh
 
 func (s *LLMRouterSuite) TestATurnEveryModelRefusedIsRefusedWithTheirTexts() {
 	err := s.turnFailing(map[string]error{
-		"first":  routing.Refused(errors.New("first: the prompt is too long")),
-		"second": routing.Refused(errors.New("second: the prompt is too long")),
+		"first":  routing.Refused(errors.New("the prompt is too long")),
+		"second": routing.Refused(errors.New("the prompt is too long")),
 	}, []string{"first", "second"})
 
 	s.ErrorIs(err, routing.ErrRequest)
-	s.Equal("first: the prompt is too long\nsecond: the prompt is too long\nllmrouter: no fallback provider available", err.Error())
+	s.Equal(`for the model "first/m", the prompt is too long; for the model "second/m", the prompt is too long`, err.Error())
 }

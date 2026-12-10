@@ -19,27 +19,32 @@ T = TypeVar("T", bound="SearchOptions")
 
 @_attrs_define
 class SearchOptions:
-    """How this config finds out today's answers.
+    """The options of a web search.
 
     Attributes:
-        category (str | Unset): The kind of source to prefer - news, papers, company, github - for the providers that
-            classify their index.
-        contents (list[SearchOptionsContentsItem] | Unset): What to return alongside each hit.
-        depth (SearchDepth | Unset): How much work a search is worth. instant answers from the index in a few hundred
-            milliseconds; deep crawls and reasons over what it finds and can take tens of seconds. Providers offer different
-            ladders, so each one maps these four onto its own.
-        exclude_domains (list[str] | Unset):
-        include_domains (list[str] | Unset): Only answer from these domains.
-        location (str | Unset): Country or region to answer from, for queries whose answer depends on where.
-        max_age_hours (int | Unset): How stale a cached page may be. Zero forces a live crawl, which is slower and costs
-            more.
-        output_schema (SearchOptionsOutputSchema | Unset): A JSON schema the answer must fit, for the providers that can
-            be asked to structure what they found.
-        providers (list[str] | Unset): A priority list of where to try, in the order given, which wins over target and
-            depth when it holds anything. Each entry is a provider name, a provider/model or a capability shortcut, expanded
-            where it stands. A search that fails is asked of the next entry that will have it.
-        results (int | Unset): How many hits to return.
-        target (str | Unset): A provider/model or a capability shortcut. Example: search-fast.
+        category (str | Unset): The category of the sources to prefer, for example news, papers, company or github. The
+            router uses only a model that supports it.
+        contents (list[SearchOptionsContentsItem] | Unset): The content to return with each result. The router uses only
+            a model that supports it.
+        depth (SearchDepth | Unset): The depth of a search. If you do not set target, the router uses depth to select
+            the capability shortcut. With instant or fast, the shortcut is search-fast. With standard or deep, the shortcut
+            is multilingual-high-accuracy.
+        exclude_domains (list[str] | Unset): Domains to exclude from the results. The router uses only a model that
+            supports domains.
+        include_domains (list[str] | Unset): Domains for the results. The results come only from these domains. The
+            router uses only a model that supports domains.
+        location (str | Unset): The country of the search, as a two-letter country code. The router uses only a model
+            that supports it.
+        max_age_hours (int | Unset): Maximum age of a result since it was published, in hours. The value 0 sets no age
+            limit. The router uses only a model that supports it.
+        output_schema (SearchOptionsOutputSchema | Unset): A JSON schema for the answer. The router uses only a model
+            that supports it.
+        providers (list[str] | Unset): Models to try, in order. Each item is a provider name, a provider/model name or a
+            shortcut. If the list is not empty, the router ignores target and depth. If a search fails, the router tries the
+            next model.
+        results (int | Unset): Maximum number of results.
+        target (str | Unset): A provider/model name or a shortcut. If you do not set it, depth selects the shortcut.
+            Example: search-fast.
     """
 
     category: str | Unset = UNSET

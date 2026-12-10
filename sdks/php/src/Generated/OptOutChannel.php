@@ -7,7 +7,7 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * The channel a recipient opted out of, or all of them.
+ * The channel of an opt-out. With all, the opt-out applies to all channels.
  */
 enum OptOutChannel: string
 {

@@ -100,22 +100,19 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SessionSettingsRequest,
 ) -> Response[ErrorResponse | Session]:
-    """Change the models and voice of one running session
+    """Change the models of a session
 
-     Deprecated: use updateSession. Swaps what the agent runs on without leaving the call, for this
-    session only: the agent config it started from is untouched. The new models are opened before
-    anything changes, so a target that does not route is refused and the agent carries on as it was.
-    They take over from the next turn; a reply being spoken finishes on the models it started with.
-    Naming sts makes the session native, and an empty sts makes it a cascade again, on whatever llm, stt
-    and tts it names or had before. The conversation carries across: a conversation model is handed the
-    history on every turn, and a speech-to-speech model is opened with the recent transcript in its
-    instructions. A session that started with the person's episode cards cannot be moved onto a speech-
-    to-speech model: 400, carded_session_to_native.
+     Deprecated: use updateSession. Changes the models and the voice of a running session from the next
+    turn. The agent config does not change. If a new model does not route, the request fails and nothing
+    changes. A session with episode cards cannot change to a speech-to-speech model (400
+    carded_session_to_native). With the prefix "custom:" in voice, the router refuses a name that is not
+    one of your voices. Without the prefix, the router passes such a name to the voice library of the
+    provider. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (SessionSettingsRequest): What to change about one running session's models. A field
-            left out is left as it is. The same safe knobs as ModelOverwrites, plus the voice.
+        id (str): The ID of the session.
+        body (SessionSettingsRequest): The models and the voice to change in a running session. If
+            you do not set a field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,22 +140,19 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SessionSettingsRequest,
 ) -> ErrorResponse | Session | None:
-    """Change the models and voice of one running session
+    """Change the models of a session
 
-     Deprecated: use updateSession. Swaps what the agent runs on without leaving the call, for this
-    session only: the agent config it started from is untouched. The new models are opened before
-    anything changes, so a target that does not route is refused and the agent carries on as it was.
-    They take over from the next turn; a reply being spoken finishes on the models it started with.
-    Naming sts makes the session native, and an empty sts makes it a cascade again, on whatever llm, stt
-    and tts it names or had before. The conversation carries across: a conversation model is handed the
-    history on every turn, and a speech-to-speech model is opened with the recent transcript in its
-    instructions. A session that started with the person's episode cards cannot be moved onto a speech-
-    to-speech model: 400, carded_session_to_native.
+     Deprecated: use updateSession. Changes the models and the voice of a running session from the next
+    turn. The agent config does not change. If a new model does not route, the request fails and nothing
+    changes. A session with episode cards cannot change to a speech-to-speech model (400
+    carded_session_to_native). With the prefix "custom:" in voice, the router refuses a name that is not
+    one of your voices. Without the prefix, the router passes such a name to the voice library of the
+    provider. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (SessionSettingsRequest): What to change about one running session's models. A field
-            left out is left as it is. The same safe knobs as ModelOverwrites, plus the voice.
+        id (str): The ID of the session.
+        body (SessionSettingsRequest): The models and the voice to change in a running session. If
+            you do not set a field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -181,22 +175,19 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SessionSettingsRequest,
 ) -> Response[ErrorResponse | Session]:
-    """Change the models and voice of one running session
+    """Change the models of a session
 
-     Deprecated: use updateSession. Swaps what the agent runs on without leaving the call, for this
-    session only: the agent config it started from is untouched. The new models are opened before
-    anything changes, so a target that does not route is refused and the agent carries on as it was.
-    They take over from the next turn; a reply being spoken finishes on the models it started with.
-    Naming sts makes the session native, and an empty sts makes it a cascade again, on whatever llm, stt
-    and tts it names or had before. The conversation carries across: a conversation model is handed the
-    history on every turn, and a speech-to-speech model is opened with the recent transcript in its
-    instructions. A session that started with the person's episode cards cannot be moved onto a speech-
-    to-speech model: 400, carded_session_to_native.
+     Deprecated: use updateSession. Changes the models and the voice of a running session from the next
+    turn. The agent config does not change. If a new model does not route, the request fails and nothing
+    changes. A session with episode cards cannot change to a speech-to-speech model (400
+    carded_session_to_native). With the prefix "custom:" in voice, the router refuses a name that is not
+    one of your voices. Without the prefix, the router passes such a name to the voice library of the
+    provider. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (SessionSettingsRequest): What to change about one running session's models. A field
-            left out is left as it is. The same safe knobs as ModelOverwrites, plus the voice.
+        id (str): The ID of the session.
+        body (SessionSettingsRequest): The models and the voice to change in a running session. If
+            you do not set a field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -222,22 +213,19 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SessionSettingsRequest,
 ) -> ErrorResponse | Session | None:
-    """Change the models and voice of one running session
+    """Change the models of a session
 
-     Deprecated: use updateSession. Swaps what the agent runs on without leaving the call, for this
-    session only: the agent config it started from is untouched. The new models are opened before
-    anything changes, so a target that does not route is refused and the agent carries on as it was.
-    They take over from the next turn; a reply being spoken finishes on the models it started with.
-    Naming sts makes the session native, and an empty sts makes it a cascade again, on whatever llm, stt
-    and tts it names or had before. The conversation carries across: a conversation model is handed the
-    history on every turn, and a speech-to-speech model is opened with the recent transcript in its
-    instructions. A session that started with the person's episode cards cannot be moved onto a speech-
-    to-speech model: 400, carded_session_to_native.
+     Deprecated: use updateSession. Changes the models and the voice of a running session from the next
+    turn. The agent config does not change. If a new model does not route, the request fails and nothing
+    changes. A session with episode cards cannot change to a speech-to-speech model (400
+    carded_session_to_native). With the prefix "custom:" in voice, the router refuses a name that is not
+    one of your voices. Without the prefix, the router passes such a name to the voice library of the
+    provider. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (SessionSettingsRequest): What to change about one running session's models. A field
-            left out is left as it is. The same safe knobs as ModelOverwrites, plus the voice.
+        id (str): The ID of the session.
+        body (SessionSettingsRequest): The models and the voice to change in a running session. If
+            you do not set a field, its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

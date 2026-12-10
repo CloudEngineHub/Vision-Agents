@@ -20,32 +20,36 @@ T = TypeVar("T", bound="ToolCallState")
 
 @_attrs_define
 class ToolCallState:
-    """One change to a tool call's state. Every watcher is sent tool_call.started once, tool_call.progress for each change
-    while it runs or waits, and tool_call.finished once, carrying the call's whole state each time, so a client keeps
-    the last one it got per tool_call_id.
+    """A frame with the state of a tool call. Every watcher gets tool_call.started one time, tool_call.progress for each
+    change while the call runs or waits, and tool_call.finished one time. Each frame has the full state of the call, so
+    a client needs only the last frame for each tool_call_id.
 
         Attributes:
-            duration_ms (int): From started_at to this change; on tool_call.finished, how long the call took.
+            duration_ms (int): The time from started_at to this change, in milliseconds. On tool_call.finished, it is the
+                duration of the call.
             started_at (datetime.datetime):
-            status (ToolCallStatus): in_progress while it runs, waiting while it is held for a person's approval, and
-                success, failed or cancelled once it finished. A call declined, or whose approval nobody gave in time, is
-                cancelled with rejected_at.
+            status (ToolCallStatus): The status of the call. With in_progress, the call runs. With waiting, a person must
+                approve the call. With success, the call ended and succeeded. With failed, the call ended and failed. With
+                cancelled, the call ended without a result. A call that a person declines, or does not approve in time, is
+                cancelled and has rejected_at.
             tool (str):
-            tool_call_id (str): The call, as tool_call, tool_started and tool_ran name it.
+            tool_call_id (str): The ID of the call, as in tool_call, tool_started and tool_ran.
             turn_id (str):
-            type_ (ToolCallFrameType): tool_call.started is the call's first frame, tool_call.progress one while it runs or
-                waits, and tool_call.finished its last.
-            approved_at (datetime.datetime | Unset): When a person allowed the call.
-            error (str | Unset): Why a failed call failed, or what a declined one shows, such as "Not allowed in time".
-            progress (str | Unset): The last thing said about the call while it runs, such as "Searching for flights": a
-                tool_update, the connector binding's pre_speech, or the question it waits on.
-            rejected_at (datetime.datetime | Unset): When a person declined the call, or its wait for them passed.
-            display_title (str | Unset): What the call is doing, in words for the people in the conversation, such as
-                "Checking the weather": the display_title its tool was declared with, or "Searching the web" for the router's
-                own search. Absent when the tool declared none.
-            custom (ToolCallStateCustom | Unset): The data whoever runs the call last sent with a tool_update, such as what
-                a card under the message shows. Each update with custom replaces it whole, and it is kept once the call
-                finishes.
+            type_ (ToolCallFrameType): The kind of change. With tool_call.started, the frame is the first frame of the call.
+                With tool_call.progress, the call runs or waits. With tool_call.finished, the frame is the last frame of the
+                call.
+            approved_at (datetime.datetime | Unset): The time when a person approved the call.
+            error (str | Unset): The reason that the call failed, or the text that a declined call shows, for example "Not
+                allowed in time".
+            progress (str | Unset): The last progress text of the running call, for example "Searching for flights". It
+                comes from a tool_update, from the pre_speech of the connector binding, or from the question that a person must
+                answer before the call continues.
+            rejected_at (datetime.datetime | Unset): The time when a person declined the call, or when the wait for approval
+                ended.
+            display_title (str | Unset): A short text that tells what the call does, for example "Checking the weather". It
+                is the display_title of the tool, or "Searching the web" for the search of the router.
+            custom (ToolCallStateCustom | Unset): The data from the last tool_update of the call, for example the content of
+                a card under the message. Each update with custom replaces the data. The data stays after the call ends.
     """
 
     duration_ms: int

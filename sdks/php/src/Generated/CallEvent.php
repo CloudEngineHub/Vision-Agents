@@ -13,15 +13,15 @@ final readonly class CallEvent
     public function __construct(
         public \DateTimeImmutable $at,
         public DecisionKind|string $kind,
-        // Why the conversation chose it, in words.
+        // The reason for the decision, as text.
         public string $reason,
-        // What the flow controller took to rule, or what the subagent took to answer. Zero where nothing was asked.
+        // The time in milliseconds that the flow controller took to decide, or that the subagent took to answer. It i...
         public ?float $latencyMs = null,
-        // Who it concerned.
+        // The ID of the participant that the decision is about.
         public ?string $participant = null,
-        // What was heard, what the agent decided to say, or what the subagent came back with.
+        // The text of the decision: the words of the caller, the reply of the agent, the task for the subagent, or th...
         public ?string $said = null,
-        // The exchange it was about, which lines it up against that turn's timings.
+        // The ID of the turn that the decision is about.
         public ?string $turnId = null,
     ) {
     }

@@ -25,14 +25,15 @@ class AgentResponse:
         created_at (datetime.datetime):
         id (str):
         session_id (str):
-        status (AgentResponseStatus): cancelled is a turn the caller interrupted, which is a different thing from one
-            that failed: nothing went wrong, and what had already been said still counts. refused is a turn the prompt
-            injection screen refused: a rewind or a fork carries what it asked forward as withheld.
+        status (AgentResponseStatus): The status of the turn. With cancelled, the caller interrupted the turn. The text
+            that the agent said before the interruption still counts. With refused, the prompt injection screen refused the
+            question.
         error (str | Unset):
         finished_at (datetime.datetime | Unset):
-        said (str | Unset): What the person asked, which is the first item of every response.
+        said (str | Unset): The question of the response.
         branch (ResponseBranch | Unset):
-        parent_response_id (str | Unset): The response this one was answered after, absent for a session's first.
+        parent_response_id (str | Unset): The ID of the previous response. It is absent for the first response of a
+            session, and in the createResponse answer if you do not set replaces.
         rewound_to (RewoundTo | Unset):
         error_code (str | Unset): The code of the error. A caller can use it to select an action. It is a code of the
             error envelope, for example model_failed or insufficient_credits. The field is absent when error is absent. An

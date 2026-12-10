@@ -53,8 +53,8 @@ func (s *ImportableDefinitionSuite) TestAnHTTPConnectorWhoseAPIHasNoPublicAddres
 		_, err := importableDefinition(context.Background(), json.RawMessage(`{"id": "custom_crm", "manifest": `+manifest+`}`))
 
 		s.ErrorIs(err, ErrNotACustomConnector, base)
-		s.EqualError(err, `store: imported connector definition "custom_crm": `+ErrNotACustomConnector.Error()+
-			`: the host "`+host+`" of base_url does not resolve to a public address: check the host name`, base)
+		s.EqualError(err, `store: the connector definition with ID "custom_crm" cannot be imported: `+
+			`the host "`+host+`" of base_url does not resolve to a public address: check the host name`, base)
 	}
 }
 
@@ -70,8 +70,8 @@ func (s *ImportableDefinitionSuite) TestAnHTTPConnectorWhoseAPIIsNotPublicIsRefu
 		_, err := importableDefinition(context.Background(), json.RawMessage(`{"id": "custom_crm", "manifest": `+manifest+`}`))
 
 		s.ErrorIs(err, ErrNotACustomConnector, base)
-		s.EqualError(err, `store: imported connector definition "custom_crm": `+ErrNotACustomConnector.Error()+
-			": base_url must be a public https URL without userinfo, query or fragment", base)
+		s.EqualError(err, `store: the connector definition with ID "custom_crm" cannot be imported: `+
+			"base_url must be a public https URL without userinfo, query or fragment", base)
 	}
 }
 
@@ -135,7 +135,8 @@ func TestAnImportedDefinitionsSyncHashIsPrintableASCIIOfAtMost128(t *testing.T) 
 	for _, hash := range []string{`"` + strings.Repeat("a", 129) + `"`, `"a b"`, `"a\u0000"`, `"é"`, `12`, `["a"]`} {
 		_, err := importableDefinition(context.Background(), definitionRow(`, "sync_hash": `+hash, `"schemes": ["bearer"]`))
 		require.ErrorIs(t, err, ErrInvalidImport, hash)
-		require.ErrorContains(t, err, "sync_hash is not printable ASCII without a space of at most 128 characters", hash)
+		require.ErrorContains(t, err, `the sync_hash of the connector definition with ID "custom_acme" must be printable ASCII without a space, `+
+			"128 characters or fewer", hash)
 	}
 }
 

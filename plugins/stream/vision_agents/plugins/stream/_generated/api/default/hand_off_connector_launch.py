@@ -67,13 +67,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Bind a consent to this browser
+    """Bind a consent to the browser
 
-     What the launch page posts: `{"handoff_token": ...}`, from the router's own origin only. It sets an
-    HttpOnly cookie the callback requires, so the consent can finish only in this browser, and answers
-    `{"authorization_url": ...}`, the provider's authorize URL. A handoff token is traded once: a second
-    handoff for the same consent is a 400. Unauthenticated because a browser sends it; the handoff token
-    is the secret.
+     The launch page sends `{"handoff_token": ...}` to this operation. The request must come from the
+    origin of the router. The router sets an HttpOnly cookie that the callback needs, so only this
+    browser can finish the consent. The response is `{"authorization_url": ...}`, the authorize URL of
+    the provider. The router accepts a handoff token one time: a second handoff for the same consent
+    gets a 400. It has no authentication. The handoff token is the secret.
 
     Args:
         id (str):
@@ -102,13 +102,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Bind a consent to this browser
+    """Bind a consent to the browser
 
-     What the launch page posts: `{"handoff_token": ...}`, from the router's own origin only. It sets an
-    HttpOnly cookie the callback requires, so the consent can finish only in this browser, and answers
-    `{"authorization_url": ...}`, the provider's authorize URL. A handoff token is traded once: a second
-    handoff for the same consent is a 400. Unauthenticated because a browser sends it; the handoff token
-    is the secret.
+     The launch page sends `{"handoff_token": ...}` to this operation. The request must come from the
+    origin of the router. The router sets an HttpOnly cookie that the callback needs, so only this
+    browser can finish the consent. The response is `{"authorization_url": ...}`, the authorize URL of
+    the provider. The router accepts a handoff token one time: a second handoff for the same consent
+    gets a 400. It has no authentication. The handoff token is the secret.
 
     Args:
         id (str):
@@ -132,13 +132,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Bind a consent to this browser
+    """Bind a consent to the browser
 
-     What the launch page posts: `{"handoff_token": ...}`, from the router's own origin only. It sets an
-    HttpOnly cookie the callback requires, so the consent can finish only in this browser, and answers
-    `{"authorization_url": ...}`, the provider's authorize URL. A handoff token is traded once: a second
-    handoff for the same consent is a 400. Unauthenticated because a browser sends it; the handoff token
-    is the secret.
+     The launch page sends `{"handoff_token": ...}` to this operation. The request must come from the
+    origin of the router. The router sets an HttpOnly cookie that the callback needs, so only this
+    browser can finish the consent. The response is `{"authorization_url": ...}`, the authorize URL of
+    the provider. The router accepts a handoff token one time: a second handoff for the same consent
+    gets a 400. It has no authentication. The handoff token is the secret.
 
     Args:
         id (str):
@@ -165,13 +165,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Bind a consent to this browser
+    """Bind a consent to the browser
 
-     What the launch page posts: `{"handoff_token": ...}`, from the router's own origin only. It sets an
-    HttpOnly cookie the callback requires, so the consent can finish only in this browser, and answers
-    `{"authorization_url": ...}`, the provider's authorize URL. A handoff token is traded once: a second
-    handoff for the same consent is a 400. Unauthenticated because a browser sends it; the handoff token
-    is the secret.
+     The launch page sends `{"handoff_token": ...}` to this operation. The request must come from the
+    origin of the router. The router sets an HttpOnly cookie that the callback needs, so only this
+    browser can finish the consent. The response is `{"authorization_url": ...}`, the authorize URL of
+    the provider. The router accepts a handoff token one time: a second handoff for the same consent
+    gets a 400. It has no authentication. The handoff token is the secret.
 
     Args:
         id (str):

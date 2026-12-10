@@ -16,11 +16,11 @@ import (
 
 // ErrToolTaken is a tool named as one the session offers that is not its caller's: the
 // router's own, a connector's, a worker's or another agent's.
-var ErrToolTaken = errors.New("session: the session offers a tool by that name that is not its caller's")
+var ErrToolTaken = errors.New("the session already has a tool from another source with the name")
 
 // ErrCallerHasTool is a tool to add that the session's caller already has. A tool is changed
 // by removing it first, which waits for its calls, so no call runs half under each.
-var ErrCallerHasTool = errors.New("session: the session's caller already has a tool by that name")
+var ErrCallerHasTool = errors.New("the caller of the session already has the tool")
 
 // ErrNoCallerTool is a tool to withdraw that the session's caller does not have.
 var ErrNoCallerTool = errors.New("session: the session's caller has no tool by that name")
@@ -32,13 +32,13 @@ var ErrNoCallerTool = errors.New("session: the session's caller has no tool by t
 // them from the next turn.
 func (s *Session) AddTools(ctx context.Context, tools []harness.Tool) error {
 	if ungrouped := s.loading.ungrouped(tools); len(ungrouped) > 0 {
-		return stack.Wrap(fmt.Errorf("%w: %s", ErrToolNotConfigured, quote.Value(strings.Join(ungrouped, ", "))))
+		return stack.Wrap(fmt.Errorf("%w %q", ErrToolNotConfigured, quote.Value(strings.Join(ungrouped, ", "))))
 	}
 	return s.changeTools(ctx, func(declared []harness.Tool) ([]harness.Tool, error) {
 		next := slices.Clone(declared)
 		for _, tool := range tools {
 			if slices.ContainsFunc(next, named(tool.Name)) {
-				return nil, stack.Wrap(fmt.Errorf("%w: %s", ErrCallerHasTool, quote.Value(tool.Name)))
+				return nil, stack.Wrap(fmt.Errorf("%w %q", ErrCallerHasTool, quote.Value(tool.Name)))
 			}
 			next = append(next, tool)
 		}
@@ -77,7 +77,7 @@ func (s *Session) changeTools(ctx context.Context, change func([]harness.Tool) (
 	}
 	defer moved()
 	if s.State() == Ended {
-		return stack.Wrap(errors.New("session: the session has ended"))
+		return stack.Wrap(errors.New("the session ended"))
 	}
 	next, err := change(s.declaredTools())
 	if err != nil {
@@ -85,7 +85,7 @@ func (s *Session) changeTools(ctx context.Context, change func([]harness.Tool) (
 	}
 	for _, tool := range next {
 		if slices.ContainsFunc(s.otherTools, named(tool.Name)) {
-			return stack.Wrap(fmt.Errorf("%w: %s", ErrToolTaken, quote.Value(tool.Name)))
+			return stack.Wrap(fmt.Errorf("%w %q", ErrToolTaken, quote.Value(tool.Name)))
 		}
 	}
 	if err := s.current().SetTools(ctx, s.offering(next), func() {

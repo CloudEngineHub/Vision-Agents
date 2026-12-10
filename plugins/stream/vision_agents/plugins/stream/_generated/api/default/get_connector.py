@@ -90,15 +90,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Connector | ErrorResponse]:
-    """Read a connector
+    """Get a connector
 
-     A built-in or one of the app's own, at its newest revision. Another app's custom connector is not
-    found.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns a built-in connector or one of your custom connectors, at its latest revision. A client
+    device cannot call it.
 
     Args:
-        id (str): The connector, such as slack or custom_crm.
+        id (str): The ID of the connector, for example slack or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -124,15 +122,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Connector | ErrorResponse | None:
-    """Read a connector
+    """Get a connector
 
-     A built-in or one of the app's own, at its newest revision. Another app's custom connector is not
-    found.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns a built-in connector or one of your custom connectors, at its latest revision. A client
+    device cannot call it.
 
     Args:
-        id (str): The connector, such as slack or custom_crm.
+        id (str): The ID of the connector, for example slack or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,15 +149,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Connector | ErrorResponse]:
-    """Read a connector
+    """Get a connector
 
-     A built-in or one of the app's own, at its newest revision. Another app's custom connector is not
-    found.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns a built-in connector or one of your custom connectors, at its latest revision. A client
+    device cannot call it.
 
     Args:
-        id (str): The connector, such as slack or custom_crm.
+        id (str): The ID of the connector, for example slack or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -185,15 +179,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Connector | ErrorResponse | None:
-    """Read a connector
+    """Get a connector
 
-     A built-in or one of the app's own, at its newest revision. Another app's custom connector is not
-    found.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns a built-in connector or one of your custom connectors, at its latest revision. A client
+    device cannot call it.
 
     Args:
-        id (str): The connector, such as slack or custom_crm.
+        id (str): The ID of the connector, for example slack or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

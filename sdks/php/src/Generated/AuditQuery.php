@@ -11,10 +11,10 @@ use GetStream\VisionAgents\Json;
 final readonly class AuditQuery
 {
     public function __construct(
-        // The next_cursor of the previous page, sent with the same filter. Omitted is the first page.
+        // The next_cursor of the previous page. Set the same filter as for the previous page. By default, the respons...
         public ?string $cursor = null,
         public ?AuditFilter $filter = null,
-        // Up to 200. Omitted is 25.
+        // The maximum number of entries on the page. Defaults to 25.
         public ?int $limit = null,
     ) {
     }

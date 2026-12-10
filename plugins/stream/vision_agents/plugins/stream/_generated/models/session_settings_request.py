@@ -15,23 +15,23 @@ T = TypeVar("T", bound="SessionSettingsRequest")
 
 @_attrs_define
 class SessionSettingsRequest:
-    """What to change about one running session's models. A field left out is left as it is. The same safe knobs as
-    ModelOverwrites, plus the voice.
+    """The models and the voice to change in a running session. If you do not set a field, its stored value does not
+    change.
 
         Attributes:
-            llm (str | Unset): The conversation model, a provider/model or a capability shortcut.
+            llm (str | Unset): The LLM, as provider/model or a capability shortcut.
             max_output_tokens (int | Unset):
-            sts (str | Unset): A speech-to-speech target, which makes the session native. Empty makes it a cascade again.
+            sts (str | Unset): The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts,
+                even if the agent config sets them. With an empty string, the session uses stt, llm and tts again.
             stt (str | Unset):
             temperature (float | Unset):
             thinking (SessionSettingsRequestThinking | Unset):
             tts (str | Unset):
             verbosity (SessionSettingsRequestVerbosity | Unset):
-            voice (str | Unset): The voice to speak in: a provider's own voice id, or one of your voices by id or by the
-                name you gave it. Prefix it with custom: to mean only the latter: without the prefix a name that is not one of
-                yours is passed through to the provider's library, and with it a name that is not one of yours is refused. A
-                native session (sts) takes the vendor's own voice name instead, such as marin at OpenAI. Empty returns to the
-                provider's default.
+            voice (str | Unset): The voice of the agent: the voice ID of a provider, or the ID or name of one of your own
+                voices. Add the prefix "custom:" to use only your own voices. A speech-to-speech session uses the voice name of
+                the vendor, for example marin at OpenAI. With an empty string, the session uses the default voice of the
+                provider.
     """
 
     llm: str | Unset = UNSET

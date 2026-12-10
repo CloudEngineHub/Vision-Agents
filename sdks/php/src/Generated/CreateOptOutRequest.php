@@ -12,9 +12,9 @@ final readonly class CreateOptOutRequest
 {
     public function __construct(
         public OptOutChannel|string $channel,
-        // The number in E.164, or an iMessage handle's email address, for channel imessage or all.
+        // The phone number in E.164 format. If channel is "imessage" or "all", it can also be the email address of an...
         public string $recipient,
-        // Omitted is api.
+        // The source of the opt-out. Defaults to api.
         public ?string $source = null,
     ) {
     }

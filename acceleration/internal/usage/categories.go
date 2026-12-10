@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 // TeamPrefix starts the one usage category that names the user's team: team:finance. It is
@@ -19,25 +21,27 @@ const MaxTeamLength = maxCategoryLength - len(TeamPrefix)
 // name is 1 to MaxTeamLength (59) characters with no ':'.
 func CheckCategories(categories []string) error {
 	if len(categories) > MaxCategories {
-		return fmt.Errorf("usage: at most %d usage categories, the team included, not %d", MaxCategories, len(categories))
+		return fmt.Errorf("the usage categories, including the team, must have %d items or fewer", MaxCategories)
 	}
 	teams := 0
 	for _, category := range categories {
 		name, team := TeamOf(category)
 		if team && len(name) > MaxTeamLength {
-			return fmt.Errorf("usage: a team is at most %d characters, not %d", MaxTeamLength, len(name))
+			return fmt.Errorf("the team must have %d characters or fewer", MaxTeamLength)
 		}
 		if !validCategory(category) {
-			return fmt.Errorf("usage: usage category %q is not 1 to %d characters of A-Z, a-z, 0-9, _ . : -", category, maxCategoryLength)
+			return fmt.Errorf(`the usage category %q must have 1 to %d characters of A-Z, a-z, 0-9, "_", ".", ":" and "-"`,
+				quote.Value(category), maxCategoryLength)
 		}
 		if !team {
 			continue
 		}
 		if teams++; teams > 1 {
-			return errors.New("usage: the usage categories name more than one team")
+			return errors.New("the usage categories must have only one team")
 		}
 		if name == "" || strings.Contains(name, ":") {
-			return fmt.Errorf("usage: %q names no team: a team is 1 to %d letters, digits, _ . and - after %s", category, MaxTeamLength, TeamPrefix)
+			return fmt.Errorf(`the usage category %q must have a team name of 1 to %d characters of A-Z, a-z, 0-9, "_", "." and "-" after the prefix %q`,
+				quote.Value(category), MaxTeamLength, TeamPrefix)
 		}
 	}
 	return nil
@@ -58,7 +62,7 @@ func Team(categories []string) string {
 // _ . and -.
 func CheckTeam(name string) error {
 	if name == "" {
-		return errors.New("usage: a team needs a name")
+		return errors.New("the team must not be empty")
 	}
 	return CheckCategories([]string{TeamPrefix + name})
 }

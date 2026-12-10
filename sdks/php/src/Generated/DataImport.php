@@ -11,17 +11,17 @@ use GetStream\VisionAgents\Json;
 final readonly class DataImport
 {
     public function __construct(
-        // How many rows were written.
+        // The number of rows and changes that the import wrote.
         public int $rows,
-        // The cursor the export named, to ask the other deployment for changes from.
+        // The cursor from the last line of the export. Use it as after in listDataChanges on the source deployment. I...
         public ?int $cursor = null,
-        // How many of them went into each table.
+        // The number of rows and changes that the import wrote to each table.
         /** @var array<string, mixed>|null */
         public ?array $tables = null,
-        // The rows left out rather than written, by table and primary key, as connector_definitions:{"id":"custom_crm...
+        // The rows that the import did not write, as table and primary key, for example connector_definitions:{"id":"...
         /** @var list<string>|null */
         public ?array $skipped = null,
-        // How many more rows were left out than skipped names, which holds the first 100.
+        // The number of rows that the import did not write and that are not in skipped.
         public ?int $skippedMore = null,
     ) {
     }

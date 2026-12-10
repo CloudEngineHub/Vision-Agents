@@ -71,7 +71,7 @@ func (s *Server) analyzeReviews(ctx context.Context, request *analyzeReviewsRequ
 		return nil, errNoCalls
 	}
 	if s.streams == nil || s.streams.LLM == nil {
-		return nil, notConfigured("reviews", "reviews cannot be analysed: this deployment routes no language model")
+		return nil, notConfigured("reviews", "this deployment has no language model to analyze reviews")
 	}
 	if !request.Body.To.After(request.Body.From) {
 		return nil, invalidRequest("to must be after from")
@@ -131,7 +131,7 @@ func (s *Server) analyzeReviews(ctx context.Context, request *analyzeReviewsRequ
 		} `json:"causes"`
 	}
 	if err := json.Unmarshal([]byte(llm.Unfence(response.OutputText)), &answer); err != nil {
-		return nil, unavailable("the reviews could not be analysed: the model's answer was not JSON")
+		return nil, unavailable("the model of the analysis did not answer with JSON: try again")
 	}
 
 	read := make(map[string]bool, len(calls))
@@ -178,7 +178,7 @@ func analysisFailed(ctx context.Context, err error) error {
 		return invalidRequest(err.Error())
 	}
 	recordFailure(ctx, err, stack.Trace(err))
-	return unavailable("the reviews could not be analysed: the model failed or gave no answer")
+	return unavailable("the model of the analysis failed or did not answer: try again")
 }
 
 // reviewsRead is the reviews as the analyst reads them, one block a call.
@@ -202,14 +202,13 @@ func reviewsRead(calls []store.Call) string {
 func (s *Server) registerReviews(route *apirouting.Router) {
 	route.Post("/agents/calls/reviews/analysis", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "analyzeReviews",
-		Summary:     "What caused the calls the agents handled badly",
-		Description: "Reads the latest " + strconv.Itoa(analysedCalls) + " calls in the window whose review " +
-			"scored them " + strconv.Itoa(notGoodScore) + " or lower, and asks a model to group them " +
-			"by cause, each with the fix to make and the calls it explains.\n" +
-			"Costs one language model call, billed as any other, and keeps nothing: ask again for " +
-			"a fresh answer.",
+		Summary:     "Analyze the calls with bad reviews",
+		Description: "Reads the newest " + strconv.Itoa(analysedCalls) + " calls in the range between from and to with a review " +
+			"score of " + strconv.Itoa(notGoodScore) + " or lower. A model groups the calls by cause and gives a " +
+			"fix for each cause. The analysis costs one language model call. The router does not store the result. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The causes, the one behind the most calls first"},
+			"200": {Description: "The causes, sorted by the number of calls, highest first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
 	}, s.analyzeReviews))
@@ -225,22 +224,22 @@ type analyzeReviewsResponse struct {
 
 // AnalyzeReviewsRequest is the window the reviews are read from.
 type AnalyzeReviewsRequest struct {
-	From   time.Time `json:"from" doc:"Only calls that started at or after this, inclusive."`
-	To     time.Time `json:"to" doc:"Only calls that started before this, exclusive."`
-	Target *string   `json:"target,omitempty" doc:"The model that analyses, a \"provider/model\" name or a shortcut. Left out, multilingual-high-accuracy."`
+	From   time.Time `json:"from" doc:"The start of the period. The analysis includes the calls that started at this time or later."`
+	To     time.Time `json:"to" doc:"The end of the period. The analysis includes only the calls that started before this time. It must be after from."`
+	Target *string   `json:"target,omitempty" doc:"The model of the analysis, as a provider/model or a shortcut. Defaults to multilingual-high-accuracy."`
 }
 
 // ReviewAnalysis is what caused the calls the agents handled badly.
 type ReviewAnalysis struct {
-	CallsRead int           `json:"calls_read" doc:"How many badly reviewed calls were read. Zero means there were none, and nothing was asked."`
-	Summary   string        `json:"summary" doc:"The whole, in two sentences."`
+	CallsRead int           `json:"calls_read" doc:"The number of calls that the analysis read. If it is 0, no call had a bad review, and the router did not call a model."`
+	Summary   string        `json:"summary" doc:"A short summary of the causes."`
 	Causes    []ReviewCause `json:"causes" nullable:"false"`
 }
 
 // ReviewCause is one thing that went wrong across several calls.
 type ReviewCause struct {
 	Title       string   `json:"title"`
-	Explanation string   `json:"explanation" doc:"What went wrong in those calls."`
+	Explanation string   `json:"explanation" doc:"What went wrong in the calls."`
 	Fix         string   `json:"fix" doc:"What to change in the agent."`
-	CallIds     []string `json:"call_ids" nullable:"false" doc:"The calls it explains, which are the sessions that ran them. Only ids that were read."`
+	CallIds     []string `json:"call_ids" nullable:"false" doc:"The IDs of the calls that the cause explains. The list has only calls that the analysis read."`
 }

@@ -95,13 +95,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Campaign | ErrorResponse]:
-    """End a campaign for good
+    """Stop a campaign
 
-     Nobody waiting is rung; calls in progress finish.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stops the campaign. The campaign calls no more contacts, and you cannot resume it. Calls in progress
+    continue. If the campaign is not scheduled, running or paused, the response is a 409. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,13 +128,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Campaign | ErrorResponse | None:
-    """End a campaign for good
+    """Stop a campaign
 
-     Nobody waiting is rung; calls in progress finish.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stops the campaign. The campaign calls no more contacts, and you cannot resume it. Calls in progress
+    continue. If the campaign is not scheduled, running or paused, the response is a 409. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -154,13 +156,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Campaign | ErrorResponse]:
-    """End a campaign for good
+    """Stop a campaign
 
-     Nobody waiting is rung; calls in progress finish.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stops the campaign. The campaign calls no more contacts, and you cannot resume it. Calls in progress
+    continue. If the campaign is not scheduled, running or paused, the response is a 409. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -184,13 +187,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Campaign | ErrorResponse | None:
-    """End a campaign for good
+    """Stop a campaign
 
-     Nobody waiting is rung; calls in progress finish.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stops the campaign. The campaign calls no more contacts, and you cannot resume it. Calls in progress
+    continue. If the campaign is not scheduled, running or paused, the response is a 409. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

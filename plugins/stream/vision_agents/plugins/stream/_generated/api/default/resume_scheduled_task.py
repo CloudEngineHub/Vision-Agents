@@ -97,14 +97,15 @@ def sync_detailed(
 ) -> Response[ErrorResponse | ScheduledTask]:
     """Resume a scheduled task
 
-     The next occurrence is counted from now, so missed occurrences are never replayed, and a run of
-    failures is forgiven. A one-shot whose time came while it was paused is completed, its occurrence
-    listed in its runs as missed (error task_paused). Any other task with no occurrence left, such as a
-    failed one-shot or a repeat past its until, is refused (400 schedule_in_past) and left as it was:
-    give it a new schedule, then resume it. A completed task cannot be resumed (409).
+     Makes a paused or failed scheduled task active. The next occurrence is the first occurrence after
+    now. The task does not run the occurrences that it missed. The count of failures in a row goes back
+    to 0. If a one-time task was paused at its time, the task becomes completed, and its runs show a
+    missed run with the error task_paused. In other cases, if the task has no occurrence in the future,
+    the response is a 400 schedule_in_past. The task does not change. If the task is completed, the
+    response is a 409. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -132,14 +133,15 @@ def sync(
 ) -> ErrorResponse | ScheduledTask | None:
     """Resume a scheduled task
 
-     The next occurrence is counted from now, so missed occurrences are never replayed, and a run of
-    failures is forgiven. A one-shot whose time came while it was paused is completed, its occurrence
-    listed in its runs as missed (error task_paused). Any other task with no occurrence left, such as a
-    failed one-shot or a repeat past its until, is refused (400 schedule_in_past) and left as it was:
-    give it a new schedule, then resume it. A completed task cannot be resumed (409).
+     Makes a paused or failed scheduled task active. The next occurrence is the first occurrence after
+    now. The task does not run the occurrences that it missed. The count of failures in a row goes back
+    to 0. If a one-time task was paused at its time, the task becomes completed, and its runs show a
+    missed run with the error task_paused. In other cases, if the task has no occurrence in the future,
+    the response is a 400 schedule_in_past. The task does not change. If the task is completed, the
+    response is a 409. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -162,14 +164,15 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | ScheduledTask]:
     """Resume a scheduled task
 
-     The next occurrence is counted from now, so missed occurrences are never replayed, and a run of
-    failures is forgiven. A one-shot whose time came while it was paused is completed, its occurrence
-    listed in its runs as missed (error task_paused). Any other task with no occurrence left, such as a
-    failed one-shot or a repeat past its until, is refused (400 schedule_in_past) and left as it was:
-    give it a new schedule, then resume it. A completed task cannot be resumed (409).
+     Makes a paused or failed scheduled task active. The next occurrence is the first occurrence after
+    now. The task does not run the occurrences that it missed. The count of failures in a row goes back
+    to 0. If a one-time task was paused at its time, the task becomes completed, and its runs show a
+    missed run with the error task_paused. In other cases, if the task has no occurrence in the future,
+    the response is a 400 schedule_in_past. The task does not change. If the task is completed, the
+    response is a 409. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -195,14 +198,15 @@ async def asyncio(
 ) -> ErrorResponse | ScheduledTask | None:
     """Resume a scheduled task
 
-     The next occurrence is counted from now, so missed occurrences are never replayed, and a run of
-    failures is forgiven. A one-shot whose time came while it was paused is completed, its occurrence
-    listed in its runs as missed (error task_paused). Any other task with no occurrence left, such as a
-    failed one-shot or a repeat past its until, is refused (400 schedule_in_past) and left as it was:
-    give it a new schedule, then resume it. A completed task cannot be resumed (409).
+     Makes a paused or failed scheduled task active. The next occurrence is the first occurrence after
+    now. The task does not run the occurrences that it missed. The count of failures in a row goes back
+    to 0. If a one-time task was paused at its time, the task becomes completed, and its runs show a
+    missed run with the error task_paused. In other cases, if the task has no occurrence in the future,
+    the response is a 400 schedule_in_past. The task does not change. If the task is completed, the
+    response is a 409. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

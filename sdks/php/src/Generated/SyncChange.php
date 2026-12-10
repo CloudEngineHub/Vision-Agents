@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One part of an agent that a sync added, changed or removed.
+ * A part of an agent that a sync added, changed or removed.
  */
 final readonly class SyncChange
 {
     public function __construct(
         public SyncChangeAction|string $action,
         public SyncChangeKind|string $kind,
-        // The setting as the config names it, the name of the skill or simulation, the source of the knowledge file,...
+        // The name of the part: the field of the agent config, the name of the skill or simulation, the source of the...
         public string $name,
     ) {
     }

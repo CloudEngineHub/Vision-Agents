@@ -58,12 +58,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | str]:
-    """The page a consent starts on
+    """Get the launch page of a consent
 
-     The launch_url of an authorization, opened in a popup by a page of the return_url's origin, or by
-    the dashboard when the consent has none. The page waits for that origin to post the handoff token,
-    trades it for the provider's authorize URL and goes there. Unauthenticated because a browser opens
-    it; the page names no attempt, and one unknown, expired or finished is the dashboard's page.
+     Returns the page at the launch_url of an authorization. A page of the origin of the return_url opens
+    it in a popup. If the consent has no return_url, the dashboard opens it. If the return_url uses the
+    scheme of a native app, the app opens launch_url#handoff_token=<handoff_token>. The page waits for
+    the handoff token from that origin, sends it to the router, and opens the authorize URL of the
+    provider. If the authorization does not exist, or if it expired or ended, the page is the dashboard
+    page. It has no authentication. The browser of the person opens it.
 
     Args:
         id (str):
@@ -92,12 +94,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | str | None:
-    """The page a consent starts on
+    """Get the launch page of a consent
 
-     The launch_url of an authorization, opened in a popup by a page of the return_url's origin, or by
-    the dashboard when the consent has none. The page waits for that origin to post the handoff token,
-    trades it for the provider's authorize URL and goes there. Unauthenticated because a browser opens
-    it; the page names no attempt, and one unknown, expired or finished is the dashboard's page.
+     Returns the page at the launch_url of an authorization. A page of the origin of the return_url opens
+    it in a popup. If the consent has no return_url, the dashboard opens it. If the return_url uses the
+    scheme of a native app, the app opens launch_url#handoff_token=<handoff_token>. The page waits for
+    the handoff token from that origin, sends it to the router, and opens the authorize URL of the
+    provider. If the authorization does not exist, or if it expired or ended, the page is the dashboard
+    page. It has no authentication. The browser of the person opens it.
 
     Args:
         id (str):
@@ -121,12 +125,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | str]:
-    """The page a consent starts on
+    """Get the launch page of a consent
 
-     The launch_url of an authorization, opened in a popup by a page of the return_url's origin, or by
-    the dashboard when the consent has none. The page waits for that origin to post the handoff token,
-    trades it for the provider's authorize URL and goes there. Unauthenticated because a browser opens
-    it; the page names no attempt, and one unknown, expired or finished is the dashboard's page.
+     Returns the page at the launch_url of an authorization. A page of the origin of the return_url opens
+    it in a popup. If the consent has no return_url, the dashboard opens it. If the return_url uses the
+    scheme of a native app, the app opens launch_url#handoff_token=<handoff_token>. The page waits for
+    the handoff token from that origin, sends it to the router, and opens the authorize URL of the
+    provider. If the authorization does not exist, or if it expired or ended, the page is the dashboard
+    page. It has no authentication. The browser of the person opens it.
 
     Args:
         id (str):
@@ -153,12 +159,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | str | None:
-    """The page a consent starts on
+    """Get the launch page of a consent
 
-     The launch_url of an authorization, opened in a popup by a page of the return_url's origin, or by
-    the dashboard when the consent has none. The page waits for that origin to post the handoff token,
-    trades it for the provider's authorize URL and goes there. Unauthenticated because a browser opens
-    it; the page names no attempt, and one unknown, expired or finished is the dashboard's page.
+     Returns the page at the launch_url of an authorization. A page of the origin of the return_url opens
+    it in a popup. If the consent has no return_url, the dashboard opens it. If the return_url uses the
+    scheme of a native app, the app opens launch_url#handoff_token=<handoff_token>. The page waits for
+    the handoff token from that origin, sends it to the router, and opens the authorize URL of the
+    provider. If the authorization does not exist, or if it expired or ended, the page is the dashboard
+    page. It has no authentication. The browser of the person opens it.
 
     Args:
         id (str):

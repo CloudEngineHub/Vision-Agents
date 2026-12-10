@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class Route
 {
     public function __construct(
-        // The models the shortcut resolves to right now, best first.
+        // The models of the shortcut, best first. The order changes with the health of the models.
         /** @var list<Candidate> */
         public array $candidates,
         public string $description,
-        // The shortcut, which is what a config or request names as its target.
+        // The name of the shortcut. Set it in target to use the shortcut.
         public string $id,
         public string $title,
     ) {

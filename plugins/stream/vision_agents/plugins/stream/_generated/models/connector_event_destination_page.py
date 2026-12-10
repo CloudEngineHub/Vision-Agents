@@ -21,7 +21,8 @@ class ConnectorEventDestinationPage:
     Attributes:
         has_more (bool):
         items (list[ConnectorEventDestination] | None):
-        next_cursor (str | Unset): Pass as cursor for the next page. Absent on the last one.
+        next_cursor (str | Unset): The cursor for the next page. Set it as cursor to get the next page. It is absent on
+            the last page.
     """
 
     has_more: bool

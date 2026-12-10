@@ -1023,7 +1023,7 @@ func (s *ScheduledTasksSuite) TestATaskIsRefusedInWordsWhenNoZoneIsKnown() {
 
 	result := s.ranResult(watching)
 	s.Contains(result, `"error":"timezone_unknown"`)
-	s.Contains(result, "ask which city")
+	s.Contains(result, "ask the user for their timezone")
 	s.Empty(s.tasksOf(user))
 }
 
@@ -1039,7 +1039,7 @@ func (s *ScheduledTasksSuite) TestTheAgentIsToldWhichRepeatsAreSupported() {
 
 	result := s.ranResult(watching)
 	s.Contains(result, `"error":"invalid_repeat"`)
-	s.Contains(result, "FREQ=YEARLY alone, on the start's date")
+	s.Contains(result, `use BYDAY only with FREQ \"WEEKLY\" or \"MONTHLY\"`)
 	s.Empty(s.tasksOf(user))
 }
 
@@ -2232,7 +2232,7 @@ func (s *ScheduledTasksSuite) TestARepeatItsDescriptionWouldMisstateIsRefused() 
 	status, answered := s.taskFailure(s.serverClient.actingFor(user), http.MethodPost, "/v1/agents/scheduled-tasks", body)
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(scheduling.CodeInvalidRepeat, answered.Error.Code)
-	s.Contains(answered.Error.Message, "supported: FREQ=DAILY; FREQ=WEEKLY, alone or with BYDAY=MO,WE,FR")
+	s.Contains(answered.Error.Message, `BYDAY is not supported with FREQ "DAILY"`)
 	s.Empty(s.tasksOf(user))
 
 	body.Schedule.Repeat = pointerTo("FREQ=WEEKLY;BYDAY=MO,WE")
@@ -2461,7 +2461,7 @@ func (s *ScheduledTasksSuite) TestADeviceMovesANextOnlyToOrPastThePendingRun() {
 		status, answered := s.taskFailure(user, http.MethodPatch, path, UpdateScheduledTaskRequest{Next: &next})
 		s.Equal(http.StatusBadRequest, status)
 		s.Equal(scheduling.CodeIntervalTooShort, answered.Error.Code)
-		s.Contains(answered.Error.Message, "pending")
+		s.Contains(answered.Error.Message, "next occurrence")
 		s.Equal(created.NextRunAt, s.readTask(user, path).NextRunAt)
 	}
 
@@ -2531,7 +2531,7 @@ func (s *ScheduledTasksSuite) TestABackendMovesANextSoonerThanThePendingRunDownT
 		UpdateScheduledTaskRequest{Next: &ScheduledTaskNext{In: pointerTo("PT14M")}})
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(scheduling.CodeIntervalTooShort, answered.Error.Code)
-	s.NotContains(answered.Error.Message, "pending")
+	s.NotContains(answered.Error.Message, "next occurrence")
 
 	var updated ScheduledTask
 	s.Require().Equal(http.StatusOK, backend.do(http.MethodPatch, path,
@@ -2561,7 +2561,7 @@ func (s *ScheduledTasksSuite) TestADeviceCannotBringARunSoonerWithASchedule() {
 			status, answered := s.taskFailure(user, http.MethodPatch, path, UpdateScheduledTaskRequest{Schedule: &schedule})
 			s.Equal(http.StatusBadRequest, status, name)
 			s.Equal(scheduling.CodeIntervalTooShort, answered.Error.Code, name)
-			s.Contains(answered.Error.Message, "pending", name)
+			s.Contains(answered.Error.Message, "next occurrence", name)
 			s.Equal(created.NextRunAt, s.readTask(user, path).NextRunAt, name)
 		}
 	}
@@ -2640,7 +2640,7 @@ func (s *ScheduledTasksSuite) TestADeviceCannotReArmAOneShotInFlightWithASchedul
 		UpdateScheduledTaskRequest{Schedule: &ScheduledTaskSchedule{In: pointerTo("PT15M")}})
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(scheduling.CodeIntervalTooShort, answered.Error.Code)
-	s.Contains(answered.Error.Message, "pending")
+	s.Contains(answered.Error.Message, "next occurrence")
 	s.Equal(before.NextRunAt, s.taskReloaded(store.ScheduledTask{ID: created.Id}).NextRunAt)
 }
 
@@ -4006,7 +4006,7 @@ func (s *ScheduledTasksSuite) TestACreateNamingASessionThatKeepsNoConversationIs
 			body.ConfigId, body.SessionId = nil, &id
 			status, answered := s.taskFailure(s.serverClient.actingFor(user), http.MethodPost, "/v1/agents/scheduled-tasks", body)
 			s.Equal(http.StatusBadRequest, status)
-			s.Contains(answered.Error.Message, "not kept")
+			s.Contains(answered.Error.Message, "does not store its conversation")
 		})
 	}
 	s.Empty(s.tasksOf(user))
@@ -4028,7 +4028,7 @@ func (s *ScheduledTasksSuite) TestATitleOrInstructionsOfOnlySpacesAreRefused() {
 			change(&body)
 			status, answered := s.taskFailure(backend, http.MethodPost, "/v1/agents/scheduled-tasks", body)
 			s.Equal(http.StatusBadRequest, status)
-			s.Contains(answered.Error.Message, name+" cannot be empty")
+			s.Contains(answered.Error.Message, "must not contain only spaces (body."+name)
 		})
 	}
 	s.Empty(s.tasksOf(user))
@@ -4038,7 +4038,7 @@ func (s *ScheduledTasksSuite) TestATitleOrInstructionsOfOnlySpacesAreRefused() {
 		status, answered := s.taskFailure(backend, http.MethodPatch, "/v1/agents/scheduled-tasks/"+created.Id,
 			UpdateScheduledTaskRequest{Instructions: &instructions})
 		s.Equal(http.StatusBadRequest, status)
-		s.Contains(answered.Error.Message, "instructions cannot be empty")
+		s.Contains(answered.Error.Message, "must not be empty or contain only spaces (body.instructions")
 	}
 	s.Equal("Remind them to stretch.", s.tasksOf(user)[0].Instructions)
 }

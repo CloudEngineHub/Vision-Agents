@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Where a campaign is: draft until it is launched, scheduled until its start_at, running while
- * it rings people, paused while it rings nobody new, stopped for good, completed once it has
- * nobody left to ring.
+ * The state of a campaign. With draft, the campaign is not launched. With scheduled, the
+ * campaign waits for start_at. With running, the campaign calls contacts. With paused, the
+ * campaign starts no new calls. With stopped, the campaign was stopped and cannot start again.
+ * With completed, the campaign has no more contacts to call.
  */
 enum CampaignState: string
 {

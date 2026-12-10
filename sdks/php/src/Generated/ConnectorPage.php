@@ -14,7 +14,7 @@ final readonly class ConnectorPage
         public bool $hasMore,
         /** @var list<Connector> */
         public array $items,
-        // Pass as cursor for the next page, with the same q. Absent on the last one.
+        // The cursor of the next page. Set it as cursor with the same q. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

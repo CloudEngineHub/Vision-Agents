@@ -308,7 +308,7 @@ func (s *AdmissionSuite) TestASuspendedAccountIsForbidden() {
 	s.Equal(http.StatusForbidden, status, "a model that costs nothing too")
 	s.Equal(ErrorTypePermission, failure.Type)
 	s.Equal(codeAccountSuspended, failure.Code)
-	s.Equal("this organization is suspended; contact support", failure.Message, "and never why")
+	s.Equal("the organization is suspended: contact support", failure.Message, "and never why")
 
 	s.usage.Restore(s.T(), s.organization())
 	s.Eventually(func() bool {
@@ -406,7 +406,7 @@ func (s *AdmissionSuite) TestASpentLimitIsAPaymentRequiredNotAServerError() {
 	s.Equal(http.StatusPaymentRequired, status, "a spent limit was a 500")
 	s.Equal(ErrorTypePaymentRequired, failure.Type)
 	s.Equal(codeSpendLimitReached, failure.Code)
-	s.Contains(failure.Message, "the daily limit of $0.01 on app "+s.customerID()+" is spent; it resets at")
+	s.Contains(failure.Message, `the daily limit of $0.01 on the app with ID "`+s.customerID()+`" is reached, and the limit resets at`)
 	response := s.serverClient.raw(http.MethodPost, "/v1/search", SearchRequest{Query: "again"})
 	defer response.Body.Close() //nolint:errcheck // a read-only body
 	s.Equal(http.StatusPaymentRequired, response.StatusCode)
@@ -437,7 +437,7 @@ func (s *AdmissionSuite) TestALimitWhoseSpendIsUnreadIsNoSpentLimit() {
 	time.AfterFunc(time.Second, func() { s.usageFront.down.Store(false) })
 	_, failure := s.refused(http.MethodPost, "/v1/search", SearchRequest{Query: "again"})
 
-	s.Contains(failure.Message, "the daily limit of $0.01 on app "+s.customerID()+" is spent")
+	s.Contains(failure.Message, `the daily limit of $0.01 on the app with ID "`+s.customerID()+`" is reached`)
 }
 
 func (s *AdmissionSuite) TestAUsersSpentLimitIsTooManyRequestsWithRetryAfter() {
@@ -466,7 +466,7 @@ func (s *AdmissionSuite) TestAUsersSpentLimitIsTooManyRequestsWithRetryAfter() {
 	s.Require().NoError(json.NewDecoder(response.Body).Decode(&answered))
 	s.Equal(codeUserLimitReached, answered.Error.Code)
 	s.Equal(ErrorTypeRateLimited, answered.Error.Type)
-	s.Contains(answered.Error.Message, "is spent for user "+spender)
+	s.Contains(answered.Error.Message, `is reached for the user with ID "`+spender+`"`)
 	retry, err := strconv.Atoi(response.Header.Get("Retry-After"))
 	s.Require().NoError(err)
 	s.Positive(retry)
@@ -518,7 +518,7 @@ func (s *AdmissionSuite) TestTheSpendHardLimitIsAPaymentRequired() {
 	s.Equal(http.StatusPaymentRequired, status, "with $99 of credit left")
 	s.Equal(codeSystemLimitReached, failure.Code)
 	_, midnight := usage.Window(usage.Daily, time.Now())
-	s.Equal(fmt.Sprintf("the organization's daily spend hard limit of $1.00 is reached; it resets at %s",
+	s.Equal(fmt.Sprintf("the organization reached its daily spend hard limit of $1.00, and the limit resets at %s",
 		midnight.Format(time.RFC3339)), failure.Message)
 
 	s.answersOnTheFreeModel()
@@ -563,7 +563,7 @@ func (s *AdmissionSuite) TestSpendCheckUnavailableIsA503() {
 	s.Require().NoError(json.NewDecoder(response.Body).Decode(&answered))
 	s.Equal(ErrorTypeUnavailable, answered.Error.Type)
 	s.Equal(codeSpendCheckUnavailable, answered.Error.Code)
-	s.Contains(answered.Error.Message, "could not share spend with the other routers")
+	s.Contains(answered.Error.Message, "the router cannot check the spend now")
 	s.Equal("5", response.Header.Get("Retry-After"))
 	s.answersOnTheFreeModel()
 
@@ -685,18 +685,18 @@ func (s *AdmissionSuite) TestACallOrATransferToACountryTheTierDoesNotAllowIsRefu
 	var failure string
 	s.Require().Eventually(func() bool {
 		status, failure = transfer("+442079460000")
-		return strings.Contains(failure, "not allowed to reach")
+		return strings.Contains(failure, `do not allow "voice" to`)
 	}, 10*time.Second, 50*time.Millisecond, "the organization's limits are read")
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "the default tier is not allowed to reach GB by voice")
+	s.Contains(failure, `the channel limits of the organization do not allow "voice" to "GB"`)
 	s.NotContains(failure, "+44", "the refusal does not name the number")
 	status, failure = s.serverClient.failure(http.MethodPost, "/v1/phone/calls", PlaceCallRequest{From: "+15125551234", To: "+442079460000"})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not allowed to reach GB")
+	s.Contains(failure, `do not allow "voice" to "GB"`)
 	status, failure = transfer("+15125550111")
 	s.NotEqual(http.StatusForbidden, status, "a number of a country the tier allows passes the gate: %s", failure)
-	s.NotContains(failure, "not allowed to reach", "a number of a country the tier allows passes the gate")
+	s.NotContains(failure, `do not allow "voice" to`, "a number of a country the tier allows passes the gate")
 	s.NotEqual(http.StatusPaymentRequired, status, failure)
 }
 
@@ -1100,7 +1100,7 @@ func (s *AdmissionSuite) TestADocumentIsDeletedPastASpentLimit() {
 	s.refused(http.MethodPost, "/v1/search", SearchRequest{Query: "again"})
 	status, payload := s.serverClient.call(http.MethodPost, "/v1/agents/knowledge", s.knowledgeRequest(namespace, "pricing.md"))
 	s.Require().Equal(http.StatusPaymentRequired, status, string(payload))
-	s.Contains(string(payload), "is spent")
+	s.Contains(string(payload), "is reached")
 
 	s.Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/knowledge/documents/"+listed[0].Id, nil, nil))
 
@@ -1112,7 +1112,7 @@ func (s *AdmissionSuite) TestADocumentIsDeletedPastASpentLimit() {
 // TestAMoneyRefusalIsTheCodeNotTheText makes sure moneyError reads what the policy wrapped,
 // however it was joined on the way.
 func (s *AdmissionSuite) TestAMoneyRefusalIsTheCodeNotTheText() {
-	_, ok := moneyError(errors.New("policy: no credit left"))
+	_, ok := moneyError(errors.New("the organization has no credit left"))
 	s.False(ok, "a message that reads like one is not one")
 	_, ok = moneyError(nil)
 	s.False(ok)
@@ -1173,22 +1173,22 @@ func (s *AdmissionSuite) tierLimitReached(answers map[string]ErrorDetail, limit,
 
 func (s *AdmissionSuite) TestACallOverTheTiersCountriesIsATierLimitReached() {
 	s.tierLimitReached(s.refusedTelephony(usage.ChannelLimits{Countries: []string{"CA"}}), "country",
-		"the default tier allows voice only to CA")
+		`the channel limits of the organization allow "voice" only to "CA"`)
 }
 
 func (s *AdmissionSuite) TestACallOverTheTiersMinutesADayIsATierLimitReached() {
 	s.tierLimitReached(s.refusedTelephony(usage.ChannelLimits{PerDay: new(0)}), "per_day",
-		"the default tier allows 0 minutes of voice a day")
+		`the channel limits of the organization allow 0 minutes of "voice" a day`)
 }
 
 func (s *AdmissionSuite) TestACallOverTheTiersRecipientsADayIsATierLimitReached() {
 	s.tierLimitReached(s.refusedTelephony(usage.ChannelLimits{RecipientsPerDay: new(0)}), "recipients_per_day",
-		"the default tier allows voice to 0 recipients a day")
+		`the channel limits of the organization allow "voice" to 0 recipients a day`)
 }
 
 func (s *AdmissionSuite) TestACallOverTheTiersCallsAtOnceIsATierLimitReached() {
 	s.tierLimitReached(s.refusedTelephony(usage.ChannelLimits{Concurrent: new(0)}), "concurrent",
-		"the default tier allows 0 calls at once")
+		`the channel limits of the organization allow 0 calls at the same time`)
 }
 
 func (s *AdmissionSuite) TestACallToSomebodyWhoOptedOutIsACallRefused() {

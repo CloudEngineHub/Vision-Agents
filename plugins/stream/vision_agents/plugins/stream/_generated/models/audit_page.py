@@ -21,7 +21,8 @@ class AuditPage:
     Attributes:
         has_more (bool):
         items (list[AuditEntry]):
-        next_cursor (str | Unset): Pass as cursor for the next page, with the same filter. Absent on the last one.
+        next_cursor (str | Unset): The cursor of the next page. Set it as cursor, with the same filter. It is absent on
+            the last page.
     """
 
     has_more: bool

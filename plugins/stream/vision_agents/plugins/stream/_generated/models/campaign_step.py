@@ -22,14 +22,17 @@ T = TypeVar("T", bound="CampaignStep")
 class CampaignStep:
     """
     Attributes:
-        attempts (list[CampaignAttempt]): 1 to 10. The first has a delay of 0.
-        config_id (str): The agent config the step rings with, the same as the campaign's config_id.
-        id (str): step_1, for now.
+        attempts (list[CampaignAttempt]): The attempts to call a contact. The list must have 1 to 10 items.
+        config_id (str): The ID of the agent config for the calls of the step. It is the same as the config_id of the
+            campaign.
+        id (str): The ID of the step. It must be "step_1".
         no_response (CampaignRoute):
         other (CampaignRoute):
-        outcomes (list[CampaignOutcome]): What an answered call can end as. do_not_call is built in.
-        goal (str | Unset): What this conversation is for, told to the agent on every call of the step. {{variable}}
-            placeholders are filled from the contact. Required to launch.
+        outcomes (list[CampaignOutcome]): The possible outcomes of an answered call. The outcome do_not_call is always
+            available. The IDs do_not_call, other and no_response are reserved.
+        goal (str | Unset): The goal of the conversation. The agent gets it on each call of the step. The router
+            replaces each {{variable}} placeholder with the value of the contact. It must not be empty when you launch the
+            campaign.
         voicemail (CampaignVoicemail | Unset):
     """
 

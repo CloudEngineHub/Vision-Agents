@@ -7,7 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whose policy: an organization's, an app's, or one end user's.
+ * The scope of a policy. With organization, it is the policy of an organization. With app, it
+ * is the policy of an app. With user, it is the policy of one end user.
  */
 enum PolicyScope: string
 {

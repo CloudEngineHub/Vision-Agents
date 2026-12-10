@@ -25,7 +25,7 @@ func (s *CallLogSuite) TestAFailedCallsRowKeepsTheStatusAndItsLineTheMessage() {
 	row := s.row(app)
 	s.Equal(store.InvocationExternalServer, row.ErrorType)
 	s.Equal(statusOf(http.StatusOK), row.ProviderStatus, "an MCP isError comes in a 200")
-	s.Equal("the call failed: external_server", row.ErrorMessage, "what the provider said is the line's")
+	s.Equal(`the call failed with the error_type "external_server"`, row.ErrorMessage, "what the provider said is the line's")
 	s.Contains(s.onlyFailedLine(logged), `provider_message="the record is locked"`)
 }
 
@@ -42,7 +42,7 @@ func (s *CallLogSuite) TestARowOfA4xxSaysOnlyHowItFailed() {
 	s.Require().Error(err)
 	row := s.row(app)
 	s.Equal(statusOf(http.StatusForbidden), row.ProviderStatus)
-	s.Equal("the call failed: customer_auth", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "customer_auth"`, row.ErrorMessage)
 	line := s.onlyFailedLine(logged)
 	s.Contains(line, `provider_message="mcp: crm__whoami: calling \"tools/call\": sending \"tools/call\": `+
 		`rejected by transport: mcp: the server refused the request with 403 Forbidden"`)
@@ -67,7 +67,7 @@ func (s *CallLogSuite) TestAJSONRPCErrorThatEchoesTheTokenIsKeptWithoutIt() {
 	s.Equal("the tool failed", harness.ToolFailure(err))
 	row := s.row(app)
 	s.Equal(statusOf(http.StatusOK), row.ProviderStatus)
-	s.Equal("the call failed: external_server", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "external_server"`, row.ErrorMessage)
 	line := s.onlyFailedLine(logged)
 	s.Contains(line, `provider_message="mcp: crm__whoami: calling \"tools/call\": invalid token [redacted] for [redacted]"`)
 	s.NotContains(line, tokenOf("primary"))
@@ -88,7 +88,7 @@ func (s *CallLogSuite) TestAJSONRPCErrorIn4xxThatEchoesTheTokenIsKeptWithoutIt()
 	s.Require().ErrorContains(err, echoed)
 	row := s.row(app)
 	s.Equal(statusOf(http.StatusBadRequest), row.ProviderStatus)
-	s.Equal("the call failed: external_server", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "external_server"`, row.ErrorMessage)
 	line := s.onlyFailedLine(logged)
 	s.Contains(line, `provider_message="mcp: crm__whoami: calling \"tools/call\": sending \"tools/call\": `+
 		`invalid token [redacted] for [redacted]: rejected by transport: Bad Request"`)
@@ -113,7 +113,7 @@ func (s *CallLogSuite) TestAnIsErrorThatEchoesTheTokenIsKeptWithoutIt() {
 	s.ErrorIs(err, harness.ErrCorrectable)
 	row := s.row(app)
 	s.Equal(store.InvocationExternalServer, row.ErrorType)
-	s.Equal("the call failed: external_server", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "external_server"`, row.ErrorMessage)
 	line := s.onlyFailedLine(logged)
 	s.Contains(line, `provider_message="invalid token [redacted] for [redacted]"`)
 	s.NotContains(line, tokenOf("primary"))
@@ -137,7 +137,7 @@ func (s *CallLogSuite) TestARowWithNoErrorSaysHowTheCallFailed() {
 	row := s.row(app)
 	s.Equal(store.InvocationExternalServer, row.ErrorType)
 	s.Equal(statusOf(http.StatusTooManyRequests), row.ProviderStatus)
-	s.Equal("the call failed: external_server", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "external_server"`, row.ErrorMessage)
 }
 
 func (s *CallLogSuite) TestACallThatAnswersKeepsNoStatusAndNoMessage() {
@@ -167,7 +167,7 @@ func (s *CallLogSuite) TestARefusedCallSaysItWasDeniedAndKeepsNoStatus() {
 	row := s.row(app)
 	s.Equal(store.InvocationDenied, row.ErrorType)
 	s.Nil(row.ProviderStatus)
-	s.Equal("the call failed: denied", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "denied"`, row.ErrorMessage)
 }
 
 // TestARowKeepsNothingOfABodyTheProviderEchoesTheTokenIn: a 400 whose body names the token it
@@ -188,7 +188,7 @@ func (s *CallLogSuite) TestARowKeepsNothingOfABodyTheProviderEchoesTheTokenIn() 
 	row := s.row(app)
 	s.Equal(store.InvocationOutcomeUnknown, row.ErrorType)
 	s.Equal(statusOf(http.StatusBadRequest), row.ProviderStatus)
-	s.Equal("the call failed: outcome_unknown", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "outcome_unknown"`, row.ErrorMessage)
 }
 
 // TestARowNamesNoCredential: the provider refuses the token it was sent, and the model put
@@ -204,7 +204,7 @@ func (s *CallLogSuite) TestARowNamesNoCredential() {
 	row := s.row(app)
 	s.Equal(store.InvocationCustomerAuth, row.ErrorType)
 	s.Equal(statusOf(http.StatusUnauthorized), row.ProviderStatus)
-	s.Equal("the call failed: customer_auth", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "customer_auth"`, row.ErrorMessage)
 }
 
 // heldOnTheBase is what the model read of a call the limiter held before sending, the
@@ -237,10 +237,10 @@ func (s *CallLogSuite) TestACallTheLimiterHoldsSaysSoWithItsRetryAfter() {
 	rows := s.rows(app, 2)
 	s.Equal(store.InvocationDenied, rows[0].ErrorType)
 	s.Nil(rows[0].ProviderStatus)
-	s.Equal("rate limited by the router: retry after 30s", rows[0].ErrorMessage)
+	s.Equal("the provider limits the rate of calls: try again after 30 seconds", rows[0].ErrorMessage)
 	line := s.onlyFailedLine(logged)
 	s.Contains(line, "error_type=denied")
-	s.Contains(line, `provider_message="rate limited by the router: retry after 30s"`)
+	s.Contains(line, `provider_message="the provider limits the rate of calls: try again after 30 seconds"`)
 }
 
 // TestAnIncognitoSessionsRowSaysHowTheCallFailed: as any row does, by the owner's decision
@@ -256,7 +256,7 @@ func (s *CallLogSuite) TestAnIncognitoSessionsRowSaysHowTheCallFailed() {
 	s.Require().Error(err)
 	row := s.row(app)
 	s.Empty(row.SessionID)
-	s.Equal("the call failed: external_server", row.ErrorMessage)
+	s.Equal(`the call failed with the error_type "external_server"`, row.ErrorMessage)
 }
 
 // rows are connection's invocation rows, newest first, once count are written.

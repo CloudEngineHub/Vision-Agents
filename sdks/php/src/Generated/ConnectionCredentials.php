@@ -9,15 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Credentials for a connection, under the revision the caller last read. An unknown field is
- * refused rather than ignored.
+ * The credentials for a connection.
  */
 final readonly class ConnectionCredentials
 {
     public function __construct(
-        // The connection's revision as last read. A connection that has moved past it is refused with a 409, so two w...
+        // The revision of the connection that you last read. It must be the current revision of the connection. Other...
         public int $expectedRevision,
-        // What the connection's auth_scheme takes, write-only. api_key: api_key and header. bearer: token. none: noth...
+        // The credentials for the auth_scheme of the connection. No response contains them. For api_key, set api_key...
         /** @var array<string, string>|null */
         public ?array $values = null,
     ) {

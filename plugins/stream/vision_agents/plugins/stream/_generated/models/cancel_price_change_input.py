@@ -12,7 +12,7 @@ T = TypeVar("T", bound="CancelPriceChangeInput")
 class CancelPriceChangeInput:
     """
     Attributes:
-        reason (str): Why the change is called off.
+        reason (str): The reason for the cancellation. It must not be blank.
     """
 
     reason: str

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 	persistent "github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
@@ -43,6 +44,29 @@ func CallerMistake(err error) bool {
 		return true
 	}
 	return slices.ContainsFunc(callerMistakes, func(mistake error) bool { return errors.Is(err, mistake) })
+}
+
+// CallerText is the text of err, a CallerMistake, that the caller reads: the text of the
+// mistake without what the code around it put before it, such as "agent: speak: ". A
+// wrapper of one of callerMistakes ("%w: detail") or of several errors stays, since its text
+// says what the mistake is about. So does a wrapper marked as one of callerMistakes, such as
+// the one that names the model of the session that cannot start.
+func CallerText(err error) string {
+	for {
+		inner := errors.Unwrap(err)
+		if inner == nil || !CallerMistake(inner) || slices.Contains(callerMistakes, inner) || joined(inner) ||
+			!strings.HasSuffix(err.Error(), inner.Error()) {
+			return err.Error()
+		}
+		err = inner
+	}
+}
+
+// joined reports whether err contains several errors. It returns false for one error that is
+// marked as one of callerMistakes.
+func joined(err error) bool {
+	several, ok := err.(interface{ Unwrap() []error })
+	return ok && !slices.ContainsFunc(several.Unwrap(), func(inner error) bool { return slices.Contains(callerMistakes, inner) })
 }
 
 // FailureCode is the code of the error frame that the API sends for err. A stored failure has

@@ -15,6 +15,6 @@ func (s *ReplicateRepeatSuite) TestAPageGivingAnAgentAReservedIdentityIsRefused(
 	err := s.once("acme", false)
 
 	s.Require().ErrorIs(err, store.ErrInvalidImport)
-	s.ErrorContains(err, `identity.user_id may not start with !: Stream keeps those user ids for itself`)
+	s.ErrorContains(err, `identity.user_id must not start with "!"`)
 	s.Empty(s.copied(parent).Identity.UserID, "nothing of the page is written")
 }

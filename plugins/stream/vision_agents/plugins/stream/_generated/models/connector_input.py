@@ -16,16 +16,16 @@ class ConnectorInput:
     """
     Attributes:
         name (str):
-        default (str | Unset): Used when the connection gives no value. An input without a default is required, unless
-            optional is true.
-        enum (list[str] | None | Unset): The values it may take. Absent when a pattern decides.
-        pattern (str | Unset): A regular expression the whole value must match.
-        optional (bool | Unset): If true, a connection can be created without this input. Such a connection has no value
-            for it.
-        description (str | Unset): Where a person finds the value at the provider. Absent when the manifest says
-            nothing.
-        label (str | Unset): How a form names the input, such as Phone number ID. Absent when the manifest says nothing:
-            then name is shown.
+        default (str | Unset): The value for a connection that does not set the input. If an input has no default and
+            optional is false, you must set it.
+        enum (list[str] | None | Unset): The allowed values.
+        pattern (str | Unset): A regular expression. The full value must match it.
+        optional (bool | Unset): If true, you can create a connection without this input. Then the connection has no
+            value for the input.
+        description (str | Unset): Where a person finds the value at the provider. It is absent if the manifest does not
+            give it.
+        label (str | Unset): The name of the input to show in a form, for example Phone number ID. It is absent if the
+            manifest does not give it. If it is absent, show name.
     """
 
     name: str

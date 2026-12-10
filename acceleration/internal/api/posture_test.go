@@ -182,7 +182,7 @@ func (s *PostureSuite) TestAnAppTurnsAwayALevelOfUserWithAForbidden() {
 	status, failure := s.anonymousClient.failure(http.MethodPost, "/v1/agents/sessions/query", empty)
 
 	s.Equal(http.StatusForbidden, status)
-	s.Contains(failure, "level of user",
+	s.Contains(failure, `a caller of the kind "anonymous"`,
 		"a caller that has proved who it is should be told what the problem is")
 }
 

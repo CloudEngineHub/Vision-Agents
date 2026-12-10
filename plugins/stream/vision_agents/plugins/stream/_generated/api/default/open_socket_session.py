@@ -67,32 +67,29 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Hold a voice conversation over the socket itself, with no call
+    """Open a voice session over a socket
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. Text frames are JSON objects carrying a
+     Opens a voice session that sends its audio over this WebSocket. The session does not join a Stream
+    call. OpenAPI cannot describe the frames after the upgrade. Each text frame is a JSON object with a
     `type`.
-    The client's first frame is `start`, with `session` (a `CreateSessionRequest`) and an optional
-    `sample_rate`, from 8000 to 192000, and 16000 when left out. A rate outside that range is refused
-    with an `error` frame carrying `code` `invalid_request`. `call_id` may be left out: the router makes
-    one up for the records. A `text` session is refused, because the socket carries audio. A field that
-    `createSession` refuses from an end user's device is refused here too: `history`, `instructions`,
-    `call`, `phone`, the models and limits, `greeting` and `tags` are server-side only. A `call` is
-    refused from a backend too. The socket sends the audio, so the session joins no Stream call.
-    The server answers `session`, with the `Session` and the `sample_rate` in use. Then binary frames
-    are PCM16 mono at that rate in both directions: the caller's audio in, and the agent's speech out at
-    the pace it would be heard on a call. A `cleared` frame says speech already sent was thrown away
-    because the caller cut in. Tool calls and every other event go over the session's events socket, as
-    they do for a call.
-    A refused start is an `error` frame, and the socket closes. The frame contains `error` (the
-    message), `code`, `error_type` and `doc_url`. `code` and `error_type` are the `code` and `type` that
-    `createSession` answers the same refusal with. A session refused for money is `account_suspended`
-    (`permission`), or `insufficient_credits`, `system_limit_reached` or `spend_limit_reached`
-    (`payment_required`).
-    A caller who has spent their daily quota is refused the handshake with 429 and `Retry-After`, and a
-    speech-to-speech conversation that spends it closes. A user who may not open a voice session, such
-    as a guest, is refused the handshake with 403 and the code `permission_denied`.
-    The session lasts as long as the socket. Closing the socket, or sending `stop`, ends the
-    conversation. A conversation that ends closes the socket.
+    The first frame of the client must be `start`, and it must arrive in 30 seconds. It has `session`, a
+    `CreateSessionRequest`, and an optional `sample_rate`. The sample rate must be from 8000 to 192000.
+    Defaults to 16000. The router checks `session` with the rules of `createSession`. You cannot set
+    `call`. The session is always a voice session.
+    The router answers with a `session` frame, which has the `Session` and the `sample_rate`. After it,
+    the binary frames in the two directions are PCM16 mono audio at that rate: the audio of the person
+    to the router, and the speech of the agent to the client, at the speed of a call. The router sends
+    `cleared` when it discards speech that it sent before, because the person interrupted the agent.
+    Tool calls and all other events go over the events socket of the session (`watchSession`).
+    If the router refuses the start, it sends an `error` frame and closes the socket with 1008. The
+    frame has `error` (the message), `code`, `error_type` and an empty `doc_url` (deprecated). `code`
+    and `error_type` are the `code` and `type` of the `createSession` response for the same refusal.
+    If the caller used all of the daily quota, the router refuses the upgrade with a 429 and `Retry-
+    After`. A speech-to-speech session ends when the caller uses all of the daily quota. If the user
+    cannot open a voice session, for example a guest, the router refuses the upgrade with a 403 and the
+    code `permission_denied`.
+    The session ends when the socket closes or when the client sends `stop`. When the session ends, the
+    router closes the socket. A client device can call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -115,32 +112,29 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Hold a voice conversation over the socket itself, with no call
+    """Open a voice session over a socket
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. Text frames are JSON objects carrying a
+     Opens a voice session that sends its audio over this WebSocket. The session does not join a Stream
+    call. OpenAPI cannot describe the frames after the upgrade. Each text frame is a JSON object with a
     `type`.
-    The client's first frame is `start`, with `session` (a `CreateSessionRequest`) and an optional
-    `sample_rate`, from 8000 to 192000, and 16000 when left out. A rate outside that range is refused
-    with an `error` frame carrying `code` `invalid_request`. `call_id` may be left out: the router makes
-    one up for the records. A `text` session is refused, because the socket carries audio. A field that
-    `createSession` refuses from an end user's device is refused here too: `history`, `instructions`,
-    `call`, `phone`, the models and limits, `greeting` and `tags` are server-side only. A `call` is
-    refused from a backend too. The socket sends the audio, so the session joins no Stream call.
-    The server answers `session`, with the `Session` and the `sample_rate` in use. Then binary frames
-    are PCM16 mono at that rate in both directions: the caller's audio in, and the agent's speech out at
-    the pace it would be heard on a call. A `cleared` frame says speech already sent was thrown away
-    because the caller cut in. Tool calls and every other event go over the session's events socket, as
-    they do for a call.
-    A refused start is an `error` frame, and the socket closes. The frame contains `error` (the
-    message), `code`, `error_type` and `doc_url`. `code` and `error_type` are the `code` and `type` that
-    `createSession` answers the same refusal with. A session refused for money is `account_suspended`
-    (`permission`), or `insufficient_credits`, `system_limit_reached` or `spend_limit_reached`
-    (`payment_required`).
-    A caller who has spent their daily quota is refused the handshake with 429 and `Retry-After`, and a
-    speech-to-speech conversation that spends it closes. A user who may not open a voice session, such
-    as a guest, is refused the handshake with 403 and the code `permission_denied`.
-    The session lasts as long as the socket. Closing the socket, or sending `stop`, ends the
-    conversation. A conversation that ends closes the socket.
+    The first frame of the client must be `start`, and it must arrive in 30 seconds. It has `session`, a
+    `CreateSessionRequest`, and an optional `sample_rate`. The sample rate must be from 8000 to 192000.
+    Defaults to 16000. The router checks `session` with the rules of `createSession`. You cannot set
+    `call`. The session is always a voice session.
+    The router answers with a `session` frame, which has the `Session` and the `sample_rate`. After it,
+    the binary frames in the two directions are PCM16 mono audio at that rate: the audio of the person
+    to the router, and the speech of the agent to the client, at the speed of a call. The router sends
+    `cleared` when it discards speech that it sent before, because the person interrupted the agent.
+    Tool calls and all other events go over the events socket of the session (`watchSession`).
+    If the router refuses the start, it sends an `error` frame and closes the socket with 1008. The
+    frame has `error` (the message), `code`, `error_type` and an empty `doc_url` (deprecated). `code`
+    and `error_type` are the `code` and `type` of the `createSession` response for the same refusal.
+    If the caller used all of the daily quota, the router refuses the upgrade with a 429 and `Retry-
+    After`. A speech-to-speech session ends when the caller uses all of the daily quota. If the user
+    cannot open a voice session, for example a guest, the router refuses the upgrade with a 403 and the
+    code `permission_denied`.
+    The session ends when the socket closes or when the client sends `stop`. When the session ends, the
+    router closes the socket. A client device can call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -159,32 +153,29 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Hold a voice conversation over the socket itself, with no call
+    """Open a voice session over a socket
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. Text frames are JSON objects carrying a
+     Opens a voice session that sends its audio over this WebSocket. The session does not join a Stream
+    call. OpenAPI cannot describe the frames after the upgrade. Each text frame is a JSON object with a
     `type`.
-    The client's first frame is `start`, with `session` (a `CreateSessionRequest`) and an optional
-    `sample_rate`, from 8000 to 192000, and 16000 when left out. A rate outside that range is refused
-    with an `error` frame carrying `code` `invalid_request`. `call_id` may be left out: the router makes
-    one up for the records. A `text` session is refused, because the socket carries audio. A field that
-    `createSession` refuses from an end user's device is refused here too: `history`, `instructions`,
-    `call`, `phone`, the models and limits, `greeting` and `tags` are server-side only. A `call` is
-    refused from a backend too. The socket sends the audio, so the session joins no Stream call.
-    The server answers `session`, with the `Session` and the `sample_rate` in use. Then binary frames
-    are PCM16 mono at that rate in both directions: the caller's audio in, and the agent's speech out at
-    the pace it would be heard on a call. A `cleared` frame says speech already sent was thrown away
-    because the caller cut in. Tool calls and every other event go over the session's events socket, as
-    they do for a call.
-    A refused start is an `error` frame, and the socket closes. The frame contains `error` (the
-    message), `code`, `error_type` and `doc_url`. `code` and `error_type` are the `code` and `type` that
-    `createSession` answers the same refusal with. A session refused for money is `account_suspended`
-    (`permission`), or `insufficient_credits`, `system_limit_reached` or `spend_limit_reached`
-    (`payment_required`).
-    A caller who has spent their daily quota is refused the handshake with 429 and `Retry-After`, and a
-    speech-to-speech conversation that spends it closes. A user who may not open a voice session, such
-    as a guest, is refused the handshake with 403 and the code `permission_denied`.
-    The session lasts as long as the socket. Closing the socket, or sending `stop`, ends the
-    conversation. A conversation that ends closes the socket.
+    The first frame of the client must be `start`, and it must arrive in 30 seconds. It has `session`, a
+    `CreateSessionRequest`, and an optional `sample_rate`. The sample rate must be from 8000 to 192000.
+    Defaults to 16000. The router checks `session` with the rules of `createSession`. You cannot set
+    `call`. The session is always a voice session.
+    The router answers with a `session` frame, which has the `Session` and the `sample_rate`. After it,
+    the binary frames in the two directions are PCM16 mono audio at that rate: the audio of the person
+    to the router, and the speech of the agent to the client, at the speed of a call. The router sends
+    `cleared` when it discards speech that it sent before, because the person interrupted the agent.
+    Tool calls and all other events go over the events socket of the session (`watchSession`).
+    If the router refuses the start, it sends an `error` frame and closes the socket with 1008. The
+    frame has `error` (the message), `code`, `error_type` and an empty `doc_url` (deprecated). `code`
+    and `error_type` are the `code` and `type` of the `createSession` response for the same refusal.
+    If the caller used all of the daily quota, the router refuses the upgrade with a 429 and `Retry-
+    After`. A speech-to-speech session ends when the caller uses all of the daily quota. If the user
+    cannot open a voice session, for example a guest, the router refuses the upgrade with a 403 and the
+    code `permission_denied`.
+    The session ends when the socket closes or when the client sends `stop`. When the session ends, the
+    router closes the socket. A client device can call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -205,32 +196,29 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Hold a voice conversation over the socket itself, with no call
+    """Open a voice session over a socket
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. Text frames are JSON objects carrying a
+     Opens a voice session that sends its audio over this WebSocket. The session does not join a Stream
+    call. OpenAPI cannot describe the frames after the upgrade. Each text frame is a JSON object with a
     `type`.
-    The client's first frame is `start`, with `session` (a `CreateSessionRequest`) and an optional
-    `sample_rate`, from 8000 to 192000, and 16000 when left out. A rate outside that range is refused
-    with an `error` frame carrying `code` `invalid_request`. `call_id` may be left out: the router makes
-    one up for the records. A `text` session is refused, because the socket carries audio. A field that
-    `createSession` refuses from an end user's device is refused here too: `history`, `instructions`,
-    `call`, `phone`, the models and limits, `greeting` and `tags` are server-side only. A `call` is
-    refused from a backend too. The socket sends the audio, so the session joins no Stream call.
-    The server answers `session`, with the `Session` and the `sample_rate` in use. Then binary frames
-    are PCM16 mono at that rate in both directions: the caller's audio in, and the agent's speech out at
-    the pace it would be heard on a call. A `cleared` frame says speech already sent was thrown away
-    because the caller cut in. Tool calls and every other event go over the session's events socket, as
-    they do for a call.
-    A refused start is an `error` frame, and the socket closes. The frame contains `error` (the
-    message), `code`, `error_type` and `doc_url`. `code` and `error_type` are the `code` and `type` that
-    `createSession` answers the same refusal with. A session refused for money is `account_suspended`
-    (`permission`), or `insufficient_credits`, `system_limit_reached` or `spend_limit_reached`
-    (`payment_required`).
-    A caller who has spent their daily quota is refused the handshake with 429 and `Retry-After`, and a
-    speech-to-speech conversation that spends it closes. A user who may not open a voice session, such
-    as a guest, is refused the handshake with 403 and the code `permission_denied`.
-    The session lasts as long as the socket. Closing the socket, or sending `stop`, ends the
-    conversation. A conversation that ends closes the socket.
+    The first frame of the client must be `start`, and it must arrive in 30 seconds. It has `session`, a
+    `CreateSessionRequest`, and an optional `sample_rate`. The sample rate must be from 8000 to 192000.
+    Defaults to 16000. The router checks `session` with the rules of `createSession`. You cannot set
+    `call`. The session is always a voice session.
+    The router answers with a `session` frame, which has the `Session` and the `sample_rate`. After it,
+    the binary frames in the two directions are PCM16 mono audio at that rate: the audio of the person
+    to the router, and the speech of the agent to the client, at the speed of a call. The router sends
+    `cleared` when it discards speech that it sent before, because the person interrupted the agent.
+    Tool calls and all other events go over the events socket of the session (`watchSession`).
+    If the router refuses the start, it sends an `error` frame and closes the socket with 1008. The
+    frame has `error` (the message), `code`, `error_type` and an empty `doc_url` (deprecated). `code`
+    and `error_type` are the `code` and `type` of the `createSession` response for the same refusal.
+    If the caller used all of the daily quota, the router refuses the upgrade with a 429 and `Retry-
+    After`. A speech-to-speech session ends when the caller uses all of the daily quota. If the user
+    cannot open a voice session, for example a guest, the router refuses the upgrade with a 403 and the
+    code `permission_denied`.
+    The session ends when the socket closes or when the client sends `stop`. When the session ends, the
+    router closes the socket. A client device can call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

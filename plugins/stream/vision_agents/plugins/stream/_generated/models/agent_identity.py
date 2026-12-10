@@ -12,17 +12,15 @@ T = TypeVar("T", bound="AgentIdentity")
 
 @_attrs_define
 class AgentIdentity:
-    """Who an agent config's agent is in Stream Chat, set by the app's backend. An unknown field is refused rather than
-    ignored.
+    """The Stream Chat identity of the agent of an agent config.
 
-        Attributes:
-            agent_id (str | Unset): The agent id a new conversation is kept under, as a session's agent_id. A text
-                conversation's replies are written as the Chat user of this id, which the router makes with user_name when the
-                app has none. It may not start with !.
-            user_id (str | Unset): The Stream user the agent joins a call and writes Chat messages as, as a session's
-                user_id. Up to 128 letters, digits, _, . and -, not starting with !.
-            user_name (str | Unset): That user's display name, as a session's user_name, and the name the router gives the
-                agent_id's Chat user when it makes it.
+    Attributes:
+        agent_id (str | Unset): The agent ID of a new conversation, as the agent_id of a session. The router writes the
+            replies of a text conversation as the Chat user with this ID. It must not start with !.
+        user_id (str | Unset): The Stream user that the agent uses to join a call and write Chat messages, as the
+            user_id of a session. It must have 128 or fewer letters, digits, _, . and -, and must not start with !.
+        user_name (str | Unset): The display name of the user, as the user_name of a session. The router also gives this
+            name to the Chat user of agent_id when it creates that user.
     """
 
     agent_id: str | Unset = UNSET

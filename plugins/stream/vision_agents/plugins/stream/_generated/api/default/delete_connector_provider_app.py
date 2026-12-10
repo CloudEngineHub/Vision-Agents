@@ -98,16 +98,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete the app the router keeps at the connector's provider
+    """Delete a provider app
 
-     Deletes the customer's Slack app with Slack's apps.manifest.delete, then its record and the
-    configuration token the router kept. An app already deleted in Slack is removed here too.
-    Connections consented with it need a reconnect.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes your Slack app at Slack, then deletes the record of the app and the stored app configuration
+    token. If Slack does not have the app, the router deletes the record too. Connections that consented
+    with the app must connect again. If the router did not create an app for the connector, the response
+    is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack.
+        id (str): The ID of the connector, for example slack_bot.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -133,16 +132,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete the app the router keeps at the connector's provider
+    """Delete a provider app
 
-     Deletes the customer's Slack app with Slack's apps.manifest.delete, then its record and the
-    configuration token the router kept. An app already deleted in Slack is removed here too.
-    Connections consented with it need a reconnect.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes your Slack app at Slack, then deletes the record of the app and the stored app configuration
+    token. If Slack does not have the app, the router deletes the record too. Connections that consented
+    with the app must connect again. If the router did not create an app for the connector, the response
+    is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack.
+        id (str): The ID of the connector, for example slack_bot.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -163,16 +161,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete the app the router keeps at the connector's provider
+    """Delete a provider app
 
-     Deletes the customer's Slack app with Slack's apps.manifest.delete, then its record and the
-    configuration token the router kept. An app already deleted in Slack is removed here too.
-    Connections consented with it need a reconnect.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes your Slack app at Slack, then deletes the record of the app and the stored app configuration
+    token. If Slack does not have the app, the router deletes the record too. Connections that consented
+    with the app must connect again. If the router did not create an app for the connector, the response
+    is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack.
+        id (str): The ID of the connector, for example slack_bot.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -196,16 +193,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete the app the router keeps at the connector's provider
+    """Delete a provider app
 
-     Deletes the customer's Slack app with Slack's apps.manifest.delete, then its record and the
-    configuration token the router kept. An app already deleted in Slack is removed here too.
-    Connections consented with it need a reconnect.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes your Slack app at Slack, then deletes the record of the app and the stored app configuration
+    token. If Slack does not have the app, the router deletes the record too. Connections that consented
+    with the app must connect again. If the router did not create an app for the connector, the response
+    is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack.
+        id (str): The ID of the connector, for example slack_bot.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

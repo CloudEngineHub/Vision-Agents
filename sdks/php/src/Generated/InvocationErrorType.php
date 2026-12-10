@@ -7,12 +7,14 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * customer_auth: the provider refused the connection's credential, or it had none; reconnect
- * it. external_server: the provider answered with a failure or could not be reached.
- * client_timeout: the router stopped waiting before the provider answered, and nothing says it
- * got the call. outcome_unknown: the call was sent and cut off, by the binding's timeout or an
- * interrupted turn, so it may have been done. denied: the router refused it before anything
- * was sent.
+ * The failure type of a connector tool call. With customer_auth, the provider refused the
+ * credential of the connection, or the connection had no credential: connect the account
+ * again. With external_server, the provider answered with a failure, or the router could not
+ * reach the provider. With client_timeout, the router stopped the call before the provider
+ * answered: the HTTP client of the connection timed out, or the turn was interrupted before
+ * the router sent the call. With outcome_unknown, the router sent the call, and the timeout of
+ * the binding or an interrupted turn stopped it. The provider possibly did the action. With
+ * denied, the router refused the call before it sent anything.
  */
 enum InvocationErrorType: string
 {

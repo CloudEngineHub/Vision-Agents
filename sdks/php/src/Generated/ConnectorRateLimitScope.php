@@ -7,10 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Which connections pause together after the provider answers 429. app is every connection of
- * the app, tenant every connection with the same first identity claim, and user every
- * connection to the same account. Without identity, tenant and user pause only the connection
- * that got the 429.
+ * The connections that pause together after the provider answers 429. With app, all
+ * connections of the app pause. With tenant, all connections with the same first identity
+ * claim pause. With user, all connections to the same account pause. Without identity, tenant
+ * and user pause only the connection that got the 429.
  */
 enum ConnectorRateLimitScope: string
 {

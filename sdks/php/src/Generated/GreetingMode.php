@@ -7,9 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * exact says the text word for word. variation has the model say its own variation of it on
- * every call, so callers do not hear the same opening each time. A speech-to-speech model
- * cannot say exact words, so it always says its own rendering of the text.
+ * How the agent says the greeting. With exact, the agent says the text word for word. With
+ * variation, the model says a variation of the text on each call. A speech-to-speech model
+ * always says a variation.
  */
 enum GreetingMode: string
 {

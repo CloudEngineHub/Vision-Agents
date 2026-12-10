@@ -101,11 +101,11 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AttachNumberRequest | Unset = UNSET,
 ) -> Response[AttachedNumber | ErrorResponse]:
-    """Point a number at a Stream call
+    """Attach a phone number
 
-     Creates the SIP inbound trunk and routing rule and tells the vendor to send calls there. This is
-    what turns a bought number into one that reaches an agent. Attaching a number that is already
-    attached in this app changes nothing and answers what it has.
+     Makes calls to the number reach an agent. The router creates a SIP inbound trunk and a routing rule
+    in Stream, and sets the vendor to send the calls to them. If the number is already attached in this
+    app, nothing changes, and the response is the current attachment. A client device cannot call it.
 
     Args:
         e164 (str):
@@ -137,11 +137,11 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AttachNumberRequest | Unset = UNSET,
 ) -> AttachedNumber | ErrorResponse | None:
-    """Point a number at a Stream call
+    """Attach a phone number
 
-     Creates the SIP inbound trunk and routing rule and tells the vendor to send calls there. This is
-    what turns a bought number into one that reaches an agent. Attaching a number that is already
-    attached in this app changes nothing and answers what it has.
+     Makes calls to the number reach an agent. The router creates a SIP inbound trunk and a routing rule
+    in Stream, and sets the vendor to send the calls to them. If the number is already attached in this
+    app, nothing changes, and the response is the current attachment. A client device cannot call it.
 
     Args:
         e164 (str):
@@ -168,11 +168,11 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AttachNumberRequest | Unset = UNSET,
 ) -> Response[AttachedNumber | ErrorResponse]:
-    """Point a number at a Stream call
+    """Attach a phone number
 
-     Creates the SIP inbound trunk and routing rule and tells the vendor to send calls there. This is
-    what turns a bought number into one that reaches an agent. Attaching a number that is already
-    attached in this app changes nothing and answers what it has.
+     Makes calls to the number reach an agent. The router creates a SIP inbound trunk and a routing rule
+    in Stream, and sets the vendor to send the calls to them. If the number is already attached in this
+    app, nothing changes, and the response is the current attachment. A client device cannot call it.
 
     Args:
         e164 (str):
@@ -202,11 +202,11 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AttachNumberRequest | Unset = UNSET,
 ) -> AttachedNumber | ErrorResponse | None:
-    """Point a number at a Stream call
+    """Attach a phone number
 
-     Creates the SIP inbound trunk and routing rule and tells the vendor to send calls there. This is
-    what turns a bought number into one that reaches an agent. Attaching a number that is already
-    attached in this app changes nothing and answers what it has.
+     Makes calls to the number reach an agent. The router creates a SIP inbound trunk and a routing rule
+    in Stream, and sets the vendor to send the calls to them. If the number is already attached in this
+    app, nothing changes, and the response is the current attachment. A client device cannot call it.
 
     Args:
         e164 (str):

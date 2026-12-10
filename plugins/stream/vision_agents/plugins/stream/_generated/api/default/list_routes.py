@@ -91,22 +91,23 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[Route]]:
-    """List the capability shortcuts offered as a choice, each with the models it resolves to
+    """List the capability shortcuts
 
-     The shortcuts a person picking a model is shown, in the order the deployment offers them, so the
-    first is the one a conversation gets by default. Shortcuts that exist only for the router's own use
-    are left out, though they can still be named as a target.
+     Lists the capability shortcuts that have a title, in the order that the deployment sets. Each
+    shortcut has the models that it resolves to now. A shortcut with no title is not in the list, but
+    you can use it as a target. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -132,22 +133,23 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[Route] | None:
-    """List the capability shortcuts offered as a choice, each with the models it resolves to
+    """List the capability shortcuts
 
-     The shortcuts a person picking a model is shown, in the order the deployment offers them, so the
-    first is the one a conversation gets by default. Shortcuts that exist only for the router's own use
-    are left out, though they can still be named as a target.
+     Lists the capability shortcuts that have a title, in the order that the deployment sets. Each
+    shortcut has the models that it resolves to now. A shortcut with no title is not in the list, but
+    you can use it as a target. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -168,22 +170,23 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[Route]]:
-    """List the capability shortcuts offered as a choice, each with the models it resolves to
+    """List the capability shortcuts
 
-     The shortcuts a person picking a model is shown, in the order the deployment offers them, so the
-    first is the one a conversation gets by default. Shortcuts that exist only for the router's own use
-    are left out, though they can still be named as a target.
+     Lists the capability shortcuts that have a title, in the order that the deployment sets. Each
+    shortcut has the models that it resolves to now. A shortcut with no title is not in the list, but
+    you can use it as a target. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -207,22 +210,23 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[Route] | None:
-    """List the capability shortcuts offered as a choice, each with the models it resolves to
+    """List the capability shortcuts
 
-     The shortcuts a person picking a model is shown, in the order the deployment offers them, so the
-    first is the one a conversation gets by default. Shortcuts that exist only for the router's own use
-    are left out, though they can still be named as a target.
+     Lists the capability shortcuts that have a title, in the order that the deployment sets. Each
+    shortcut has the models that it resolves to now. A shortcut with no title is not in the list, but
+    you can use it as a target. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

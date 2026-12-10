@@ -71,7 +71,7 @@ func (s *ConnectionToolsSuite) TestADigestOtherThanTheListedOneIsAConflictAndNot
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections/"+id+"/tools/approve", approval)
 
 	s.Equal(http.StatusConflict, status)
-	s.Contains(failure, "the connection lists fail at another schema_digest")
+	s.Contains(failure, `the schema_digest is not current for the tools "fail"`)
 	s.NotContains(failure, "echo")
 	s.Equal(before, s.pins(id))
 	s.Equal(validationNeedsReapproval, string(s.validate(id).Status))
@@ -89,7 +89,7 @@ func (s *ConnectionToolsSuite) TestAToolTheConnectionDoesNotListIsRefusedAndNoth
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections/"+id+"/tools/approve", approval)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `the connection lists no tool named "delete_workspace"`)
+	s.Contains(failure, `the connection has no tool with the name "delete_workspace"`)
 	s.Equal(before, s.pins(id))
 }
 
@@ -101,7 +101,7 @@ func (s *ConnectionToolsSuite) TestAToolNamedTwiceIsRefused() {
 		s.approval(id, "echo", "echo"))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `tool "echo" is named twice`)
+	s.Contains(failure, `the tool "echo" is in tools more than once`)
 	s.Empty(s.pins(id))
 }
 
@@ -200,7 +200,7 @@ func (s *ConnectionToolsSuite) TestAPinMovedDuringTheApproveIsAConflict() {
 		"WHERE connection_id = ? AND tool_name = 'echo'", id)
 
 	s.Equal(http.StatusConflict, status)
-	s.Contains(failure, "nothing was approved")
+	s.Contains(failure, "a pin or the grant of the connection changed during the approval")
 	s.Equal(map[string]string{"echo": "another-approve-came-first"}, s.pins(id))
 }
 

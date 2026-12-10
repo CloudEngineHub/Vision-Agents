@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class UpsertOrganizationRequest
 {
     public function __construct(
-        // The organization's display name.
+        // The display name of the organization.
         public string $name,
-        // The organization's billing tier. When left out, an existing organization keeps its tier.
+        // The billing tier of the organization. If you do not set it in an update, the stored value does not change.
         public ?string $tier = null,
     ) {
     }

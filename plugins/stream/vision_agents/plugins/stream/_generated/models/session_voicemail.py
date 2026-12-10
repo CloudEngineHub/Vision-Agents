@@ -14,13 +14,15 @@ T = TypeVar("T", bound="SessionVoicemail")
 
 @_attrs_define
 class SessionVoicemail:
-    """What the agent does when an answering machine picks up.
+    """The action of the agent when an answering machine answers.
 
     Attributes:
-        action (VoicemailAction): hang_up: end the call at once, saying nothing.
-            leave_message: say message once the greeting has ended or once the call counts as a machine, then hang up.
-        message (str | Unset): Said word for word once the machine's greeting has ended, or once the call counts as a
-            machine, then the agent hangs up. Required for leave_message, and not only spaces. Ignored for hang_up.
+        action (VoicemailAction): The action of the agent when an answering machine answers. With hang_up, the agent
+            ends the call and says nothing. With leave_message, the agent says message after the greeting of the machine, or
+            when the call counts as a machine. Then the agent ends the call.
+        message (str | Unset): The words that the agent says after the greeting of the machine, or when the call counts
+            as a machine. Then the agent ends the call. If action is leave_message, the message must not be empty or only
+            spaces. The router ignores it if action is hang_up.
     """
 
     action: VoicemailAction

@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class CancelPriceChangeInput
 {
     public function __construct(
-        // Why the change is called off.
+        // The reason for the cancellation. It must not be blank.
         public string $reason,
     ) {
     }

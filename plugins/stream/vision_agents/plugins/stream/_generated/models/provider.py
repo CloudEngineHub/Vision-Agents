@@ -28,25 +28,25 @@ class Provider:
         model (str):  Example: eleven_flash_v2_5.
         provider (str):  Example: elevenlabs.
         realtime (bool):
-        region (str): Where this instance of the model runs its work: us or eu for now. A model the deployment runs in
-            more than one region is listed once per region, and a request is served by the instance in the region its data
-            policy names (us when none does). Health is the model's, shared by its instances. Example: us.
-        tier (Tier): What the model optimises for.
-        benchmark (ProviderBenchmark | Unset): What Artificial Analysis measured for this model, refreshed by hand
-            rather than live. A field is absent when the model was not measured on it.
-        description (str | Unset): What the model is good at, and what that costs in speed or money. Empty if the
-            deployment wrote none.
-        price (ProviderPrice | Unset): What this deployment is billed for the model, in US dollars. A rate is absent
-            when the model is not billed by that unit.
-        supports (list[str] | Unset): The options this model can be asked for, as the terms a request's options turn on:
-            keyterms, diarize, similarity, semantic_turns and the like. A request whose options ask for one the model does
-            not list is never routed to it, and is refused when nothing else could serve it. Left out when the model takes
-            none. Example: ['keyterms', 'diarize'].
-        usage_share (float | Unset): This model's share of the modality's requests over the last seven days, across
-            every customer, from 0 to 1. It is how popular the model is, and is 0 when nothing was served or the deployment
-            keeps no statistics.
-        voices (list[ModelVoice] | Unset): The built-in voices this native speech model accepts by id. Left out for
-            models whose voices come from a voice library or that do not speak.
+        region (str): The region where this instance of the model runs. Available regions: "us", "eu". A model that runs
+            in more than one region has one item for each region. A request uses only the instances in the region of its
+            agent or of its data policy. The default region is "us". All instances of a model have the same health. Example:
+            us.
+        tier (Tier): The tier of the model. With low-latency, the model answers fast. With high-quality, the model gives
+            better answers more slowly.
+        benchmark (ProviderBenchmark | Unset): The Artificial Analysis measurements of the model. A field is absent if
+            Artificial Analysis did not measure it.
+        description (str | Unset): A short description of the model, for example its strengths and speed. It is empty if
+            the deployment has no description for the model.
+        price (ProviderPrice | Unset): The token prices of the model, in US dollars for each million tokens. It is
+            absent if the model has no token prices.
+        supports (list[str] | Unset): The options that the model supports, for example "keyterms", "diarize" or
+            "semantic_turns". If a request sets an option, the router uses only the models that support it. If no model
+            supports it, the request fails. It is absent if the model supports no options. Example: ['keyterms', 'diarize'].
+        usage_share (float | Unset): The share of this model in the requests of the modality from all customers in the
+            last 7 days, from 0 to 1. It is 0 if the model served no requests or the deployment has no statistics.
+        voices (list[ModelVoice] | Unset): The built-in voices of a speech-to-speech model. It is absent if the model
+            has no built-in voices.
     """
 
     health: ProviderHealth

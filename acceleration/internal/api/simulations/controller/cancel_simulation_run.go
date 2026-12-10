@@ -20,12 +20,10 @@ var _ endpoint.Controller[*payload.CancelSimulationRunInput, *payload.CancelSimu
 func (CancelSimulationRun) Spec() endpoint.Spec {
 	return endpoint.Spec{
 		Name:    "cancelSimulationRun",
-		Summary: "Stop a run",
-		Description: "Unlike a paused campaign the conversations in flight are ended too: there is nobody on " +
-			"the other end of them to be hung up on.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
-		StatusDescription: "The run is stopping",
+		Summary: "Cancel a simulation run",
+		Description: "Stops a running simulation run and ends its conversations that are in progress. " +
+			"A client device cannot call it.",
+		StatusDescription: "The simulation run. It shows the state before the run stops.",
 		Errors: map[int]string{
 			http.StatusBadRequest:   "",
 			http.StatusUnauthorized: "",
@@ -43,7 +41,7 @@ func (c CancelSimulationRun) Handle(ctx context.Context, in *payload.CancelSimul
 
 	run, err := c.Deps.Runner().Cancel(ctx, identity.AppID, in.Id)
 	if err != nil {
-		return nil, apierr.UnknownOr(err, store.ErrNoSimulationRun, ErrUnknownSimulationRun)
+		return nil, apierr.UnknownOr(err, store.ErrNoSimulationRun, simulationRunNotFound(in.Id))
 	}
 	return &payload.CancelSimulationRunOutput{Body: payload.SimulationRunFromStore(run, nil)}, nil
 }

@@ -120,7 +120,7 @@ func (s *LineSecretsSuite) TestCredentialsMovedFromAnotherLineDoNotOpen() {
 
 	_, _, err := s.service.line(s.ctx, second.Token)
 
-	s.ErrorContains(err, "cannot be opened")
+	s.ErrorContains(err, "the router cannot read the credentials of the line")
 }
 
 // Catches the kind or the customer missing from the line's AAD: the same number on another

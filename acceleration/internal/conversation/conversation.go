@@ -188,10 +188,13 @@ type commandRecord struct {
 	Failure error `json:"-"`
 }
 
-var ErrCommandNotFound = errors.New("command not found")
+var ErrCommandNotFound = errors.New("the command does not exist")
+
+// errCommandOfAnotherUser is ErrCommandNotFound for an id that a command of another user has.
+var errCommandOfAnotherUser = marked{errors.New("the request_id is in use by another user: set a different request_id"), ErrCommandNotFound}
 
 // ErrAlreadyOpen is a conversation another session holds open.
-var ErrAlreadyOpen = errors.New("conversation is already open")
+var ErrAlreadyOpen = errors.New("the conversation is already open in a different session")
 
 // ErrNotYours is a conversation that belongs to another customer, agent or user. A caller who
 // gets it must be answered as if the conversation did not exist, since a different answer for
@@ -242,7 +245,7 @@ func ValidAuthor(id string) bool { return validAuthorID.MatchString(id) }
 // maxCommandText is the most text one command carries, in bytes.
 const maxCommandText = 1024 * 1024
 
-var errInvalidCommand = invalid(errors.New("invalid command ID or text"))
+var errInvalidCommand = invalid(errors.New("request_id must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -, and the text must be 1 MiB or smaller"))
 
 var validCommandID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
@@ -772,7 +775,7 @@ func (s *Service) CreateInApp(ctx context.Context, app int64, customer, agentID,
 
 func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid string, fresh bool, caller, voiceAgent string, custom map[string]any, team string, scopes ...memory.Scope) (*Conversation, []llm.Message, bool, error) {
 	if voiceAgent != "" && !validAuthorID.MatchString(voiceAgent) {
-		return nil, nil, false, stack.Wrap(invalid(errors.New("invalid voice transcript author")))
+		return nil, nil, false, stack.Wrap(invalid(errors.New(`the user ID of the agent must have 1 to 128 letters, digits, "_", "." or "-"`)))
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -781,7 +784,7 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 		scope = scopes[0]
 	}
 	if !Openable(ctx, cid) {
-		return nil, nil, false, stack.Wrap(invalid(errors.New("invalid conversation channel")))
+		return nil, nil, false, stack.Wrap(invalid(errors.New(`the conversation channel must have the type "agent" and a session ID as its ID`)))
 	}
 	// Everything from here is this conversation's turn: what it holds is read, Stream is
 	// asked, and what came back is written, with nothing else opening it in between. The
@@ -798,9 +801,13 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 	}
 	if c := held; c != nil {
 		c.mu.Lock()
-		if c.data.Customer != customer || (agentID != "" && c.data.Agent != agentID) || c.data.Owner == "" && caller != "" {
+		if c.data.Customer != customer || (agentID != "" && c.data.Agent != agentID) {
 			c.mu.Unlock()
-			return nil, nil, false, stack.Wrap(notYours(invalid(errors.New("conversation belongs to another customer or agent"))))
+			return nil, nil, false, stack.Wrap(notYours(invalid(errors.New("the conversation belongs to another app or agent"))))
+		}
+		if c.data.Owner == "" && caller != "" {
+			c.mu.Unlock()
+			return nil, nil, false, stack.Wrap(notYours(invalid(errors.New("the conversation has no user, so a caller that acts for a user cannot open it"))))
 		}
 		agentID = c.data.Agent
 		in := c.data.StreamApp
@@ -835,13 +842,13 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 			}
 		}
 		if !page.dispatched && !sameMemoryScope(page.memoryScope, scope) {
-			return nil, nil, false, stack.Wrap(invalid(errors.New("conversation belongs to another memory scope; reopen with its original organization")))
+			return nil, nil, false, stack.Wrap(invalid(errors.New("the conversation was created with different memory settings: open it with the same memory.user_id, memory.app_id and memory.filter")))
 		}
 
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if c.data.Owner != caller && !page.shared {
-			return nil, nil, false, stack.Wrap(notYours(invalid(errors.New("conversation belongs to another user"))))
+			return nil, nil, false, stack.Wrap(notYours(invalid(errors.New("the conversation belongs to another user"))))
 		}
 		c.data.Owner, c.data.OwnerKind = caller, callerKind(ctx)
 		c.shared, c.thread, c.dispatched, c.sessionCommand = page.shared, page.thread, page.dispatched, page.sessionCommand
@@ -889,7 +896,7 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 	// Chat answers 400 or 404 for a channel it does not have, as in history. That caller gets
 	// the same refusal as one who names somebody else's conversation, so the two look alike.
 	if refused, ok := errors.AsType[*getstream.StreamError](err); ok && !fresh && (refused.StatusCode == http.StatusBadRequest || refused.StatusCode == http.StatusNotFound) {
-		return nil, nil, false, stack.Wrap(marked{RefusedRead("invalid conversation channel"), ErrNotYours})
+		return nil, nil, false, stack.Wrap(marked{RefusedRead("the conversation channel is not valid"), ErrNotYours})
 	}
 	if err != nil {
 		return nil, nil, false, stack.Wrap(err)
@@ -907,7 +914,7 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 		}
 	}
 	if !page.dispatched && !sameMemoryScope(page.memoryScope, scope) {
-		return nil, nil, false, stack.Wrap(invalid(errors.New("conversation belongs to another memory scope; reopen with its original organization")))
+		return nil, nil, false, stack.Wrap(invalid(errors.New("the conversation was created with different memory settings: open it with the same memory.user_id, memory.app_id and memory.filter")))
 	}
 	if agentID == "" {
 		agentID = page.agent
@@ -1017,7 +1024,7 @@ func (s *Service) SharedContextForCaller(ctx context.Context, customer, agentID,
 		return nil, false, false, nil
 	}
 	if len(voiceAgent) > 1 || (len(voiceAgent) == 1 && voiceAgent[0] != "" && !validAuthorID.MatchString(voiceAgent[0])) {
-		return nil, false, false, stack.Wrap(invalid(errors.New("invalid voice transcript author")))
+		return nil, false, false, stack.Wrap(invalid(errors.New(`the user ID of the agent must have 1 to 128 letters, digits, "_", "." or "-"`)))
 	}
 	pending, hidden := s.unwritten(customer, cid)
 	page, err := s.history(ctx, customer, agentID, cid, "", caller, pending, hidden, voiceAgent...)
@@ -1061,7 +1068,7 @@ func (s *Service) Describe(ctx context.Context, customer, cid, title, descriptio
 	// session holds (internal/session), which OpenInApp already let through. A channel of another
 	// type is the customer's own, and keeps its name: the session renaming it holds no word for it.
 	if !Openable(ctx, cid) {
-		return stack.Wrap(invalid(errors.New("invalid conversation channel")))
+		return stack.Wrap(invalid(errors.New(`the conversation channel must have the type "agent" and a session ID as its ID`)))
 	}
 	set := map[string]any{}
 	if title != "" {
@@ -1109,18 +1116,18 @@ func (r RefusedRead) Error() string { return string(r) }
 // one would shut its owner out. Another member of a shared one is verified whether or not it has a kind.
 func ownedBy(custom map[string]any, customer, agentID, caller string, kind auth.Kind) error {
 	if custom[CustomerField] != customer || (agentID != "" && custom["support_agent_id"] != agentID) {
-		return stack.Wrap(notYours(RefusedRead("conversation belongs to another customer or agent")))
+		return stack.Wrap(notYours(RefusedRead("the conversation belongs to another app or agent")))
 	}
 	rawOwner, bound := custom["support_owner_id"]
 	owner, valid := rawOwner.(string)
 	if bound && !valid {
-		return stack.Wrap(RefusedRead("conversation has invalid ownership metadata"))
+		return stack.Wrap(RefusedRead("the conversation has owner data that is not valid"))
 	}
 	ownerKind := kind
 	if raw, recorded := custom[ownerKindField]; recorded {
 		name, _ := raw.(string)
 		if name == "" {
-			return stack.Wrap(RefusedRead("conversation has invalid ownership metadata"))
+			return stack.Wrap(RefusedRead("the conversation has owner data that is not valid"))
 		}
 		ownerKind = auth.Kind(name)
 	}
@@ -1130,25 +1137,25 @@ func ownedBy(custom map[string]any, customer, agentID, caller string, kind auth.
 			if caller == "" && kind == auth.KindServer {
 				// The backend passed the customer and agent check, so the conversation is its
 				// own. The missing user is its mistake.
-				return stack.Wrap(RefusedRead("shared conversations require a verified user"))
+				return stack.Wrap(RefusedRead("the conversation is shared: set the user_id claim of the token"))
 			}
 			if owner == "" || caller == "" {
-				return stack.Wrap(notYours(RefusedRead("shared conversations require a verified user")))
+				return stack.Wrap(notYours(RefusedRead("only a verified user can open a shared conversation")))
 			}
 			// A member is known by id alone, so only a caller whose id was checked is one.
 			if owner != caller {
 				if !kind.Verified() {
-					return stack.Wrap(notYours(RefusedRead("shared conversations require a verified user")))
+					return stack.Wrap(notYours(RefusedRead("only a verified user can open a shared conversation")))
 				}
 				return nil
 			}
 		case "owner":
 		default:
-			return stack.Wrap(RefusedRead("conversation has invalid access metadata"))
+			return stack.Wrap(RefusedRead("the conversation has access data that is not valid"))
 		}
 	}
 	if owner != caller || !kind.Reaches(ownerKind, caller) {
-		return stack.Wrap(notYours(RefusedRead("conversation belongs to another user")))
+		return stack.Wrap(notYours(RefusedRead("the conversation belongs to another user")))
 	}
 	return nil
 }
@@ -1324,7 +1331,7 @@ func (s *Service) history(ctx context.Context, customer, agentID, cid, before, c
 	// Read without Data, a channel Chat does not have is refused as input (400: server-side
 	// auth must name a creator) or not found, and is refused as one the caller may not read.
 	if refused, ok := errors.AsType[*getstream.StreamError](err); ok && (refused.StatusCode == http.StatusBadRequest || refused.StatusCode == http.StatusNotFound) {
-		return Page{}, stack.Wrap(RefusedRead("invalid conversation channel"))
+		return Page{}, stack.Wrap(RefusedRead("the conversation channel is not valid"))
 	}
 	return page, err
 }
@@ -1341,7 +1348,7 @@ func (s *Service) readPage(ctx context.Context, client *getstream.Stream, custom
 	defer cancel()
 	channelType, id := channelOf(cid)
 	if !Openable(ctx, cid) {
-		return Page{}, stack.Wrap(RefusedRead("invalid conversation channel"))
+		return Page{}, stack.Wrap(RefusedRead("the conversation channel is not valid"))
 	}
 	limit := 100
 	state := true
@@ -1368,11 +1375,11 @@ func (s *Service) readPage(ctx context.Context, client *getstream.Stream, custom
 	// a request names reads nothing there.
 	thread := opensThread(ctx, cid)
 	if !thread && threadChannel(id, r.Data.Channel.Custom) {
-		return Page{}, stack.Wrap(RefusedRead("invalid conversation channel"))
+		return Page{}, stack.Wrap(RefusedRead("the conversation channel is not valid"))
 	}
 	if caller != "" {
 		if r.Data.Channel.Custom[TriggerField] != SessionCommandTrigger {
-			return Page{}, stack.Wrap(RefusedRead("conversation is not a session-command channel"))
+			return Page{}, stack.Wrap(RefusedRead("the conversation channel is not a channel for session commands"))
 		}
 		member := false
 		for _, candidate := range r.Data.Members {
@@ -1382,7 +1389,7 @@ func (s *Service) readPage(ctx context.Context, client *getstream.Stream, custom
 			}
 		}
 		if !member {
-			return Page{}, stack.Wrap(notYours(RefusedRead("conversation caller is not a channel member")))
+			return Page{}, stack.Wrap(notYours(RefusedRead("the caller is not a member of the conversation channel")))
 		}
 	}
 	p := Page{agent: stored, shared: Shared(r.Data.Channel.Custom), thread: thread, named: channelType != streamapp.AgentChannelType, dispatched: dispatched, empty: len(r.Data.Messages) == 0, Messages: []Message{}, Truncated: len(r.Data.Messages) == limit,
@@ -1768,7 +1775,7 @@ func (c *Conversation) CheckBegin(id, text string) (heard string, err error) {
 	}
 	if previous, ok := c.data.Commands[id]; ok {
 		if previous.Initiator != c.data.Owner {
-			return "", stack.Wrap(ErrCommandNotFound)
+			return "", stack.Wrap(errCommandOfAnotherUser)
 		}
 		if previous.Heard == "" {
 			return "", stack.Wrap(ErrCommandConflict)
@@ -1820,7 +1827,7 @@ func (c *Conversation) beginCommand(turn Turn, id, text, clientID string, action
 	digest := commandDigest(text, action, photos)
 	if previous, ok := c.data.Commands[id]; ok {
 		if previous.Initiator != c.data.Owner {
-			return CommandReceipt{}, stack.Wrap(ErrCommandNotFound)
+			return CommandReceipt{}, stack.Wrap(errCommandOfAnotherUser)
 		}
 		if previous.Digest != digest {
 			return CommandReceipt{}, stack.Wrap(ErrCommandConflict)

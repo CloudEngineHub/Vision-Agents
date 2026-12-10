@@ -73,7 +73,7 @@ func TestAQuotaRefusalOfTheTestRequestKeepsItsText(t *testing.T) {
 	refusal, refused := errors.AsType[APIError](answered)
 	require.True(t, refused)
 	require.Equal(t, http.StatusBadRequest, refusal.GetStatus())
-	require.Contains(t, refusal.Message, "the daily limit is spent")
+	require.Contains(t, refusal.Message, "the caller used all of the daily limit")
 }
 
 func TestAProviderKeyThatKMSCannotOpenIsAnswered503WithoutSayingWhy(t *testing.T) {

@@ -18,10 +18,11 @@ T = TypeVar("T", bound="AuditQuery")
 class AuditQuery:
     """
     Attributes:
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filter. Omitted is the first
-            page.
-        filter_ (AuditFilter | Unset): Which changes to list. A field not listed here is refused rather than ignored.
-        limit (int | Unset): Up to 200. Omitted is 25.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filter as for the previous page. By
+            default, the response is the first page.
+        filter_ (AuditFilter | Unset): The changes to list. An entry must match all fields that you set. The filter must
+            not have other fields.
+        limit (int | Unset): The maximum number of entries on the page. Defaults to 25.
     """
 
     cursor: str | Unset = UNSET

@@ -21,9 +21,9 @@ var (
 	errNoVoiceNotes = notConfigured("voice_notes", "this deployment does not transcribe voice notes")
 	// errNoVoiceNotesInRegion is a voice note sent to an agent in a region where the deployment
 	// runs no batch transcriber: a note is never heard in another region.
-	errNoVoiceNotesInRegion = notConfigured("voice_notes", "this deployment does not transcribe voice notes in the agent's region")
+	errNoVoiceNotesInRegion = notConfigured("voice_notes", "this deployment does not transcribe voice notes in the region of the agent")
 	// errNothingHeard is a voice note with no words in it: answering it would answer nothing.
-	errNothingHeard = invalidRequest("no words were heard in the voice note")
+	errNothingHeard = invalidRequest("the voice note has no words")
 )
 
 // maxBodyWithoutAudio is the most a request with no voice note reads, as it was before voice
@@ -87,7 +87,7 @@ func (s *Server) hearVoiceNote(ctx context.Context, spec session.Spec, source, h
 	note, err := voiceNoteAt(ctx, s.imageHTTP, source)
 	if err != nil {
 		recordFailure(ctx, withoutURL(err), "")
-		return conversation.VoiceNote{}, invalidRequest(fmt.Sprintf("the voice note could not be used: %v", err))
+		return conversation.VoiceNote{}, invalidRequest(fmt.Sprintf("the router cannot read the voice note because %v", err))
 	}
 	if heard != "" {
 		note.Heard = heard
@@ -119,10 +119,10 @@ func voiceNoteAt(ctx context.Context, client *http.Client, source string) (conve
 	if strings.HasPrefix(source, "data:") {
 		parsed, err := llm.ParseDataURI(source)
 		if err != nil {
-			return conversation.VoiceNote{}, errors.New("it is not a base64 data URI with a type")
+			return conversation.VoiceNote{}, errors.New("it is not a base64 data URI with a media type")
 		}
 		if len(parsed.Data) > maxInlineAudio {
-			return conversation.VoiceNote{}, fmt.Errorf("it is over %d MB", maxInlineAudio>>20)
+			return conversation.VoiceNote{}, fmt.Errorf("it is larger than %d MB", maxInlineAudio>>20)
 		}
 		data, labelled = parsed.Data, parsed.MIME
 	} else {
@@ -158,7 +158,7 @@ func audioKind(data []byte, labelled string) (string, error) {
 		}
 		return "", errors.New("it is not audio")
 	default:
-		return "", fmt.Errorf("it is %s, not audio", sniffed)
+		return "", fmt.Errorf("its type is %q, which is not an audio type", sniffed)
 	}
 }
 

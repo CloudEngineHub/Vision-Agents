@@ -17,12 +17,12 @@ T = TypeVar("T", bound="CreditEntry")
 class CreditEntry:
     """
     Attributes:
-        amount_micros (int): Signed: what the entry added to the credit, in millionths of a dollar.
+        amount_micros (int): The change to the credit, in millionths of a dollar. A negative value decreases the credit.
         created_at (datetime.datetime):
         id (int):
         kind (CreditEntryKind):
-        reference (str | Unset): The payment's own reference, such as a top-up's payment id. Absent on entries Stream's
-            staff wrote.
+        reference (str | Unset): The reference of the payment, for example the payment ID of a top-up. It is absent on
+            entries from Stream staff.
     """
 
     amount_micros: int

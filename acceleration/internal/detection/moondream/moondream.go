@@ -118,11 +118,11 @@ type detectResponse struct {
 func (p *Provider) Detect(ctx context.Context, request detection.Request) (detection.Result, error) {
 	if len(request.Classes) == 0 {
 		return detection.Result{}, detection.Fail(detection.UnsupportedOption,
-			errors.New("moondream: Moondream has to be told what to look for, and no classes were named"))
+			errors.New("options.classes must have 1 item or more"))
 	}
 	if request.MinConfidence != nil || request.Embeddings || len(request.Overwrite) > 0 {
 		return detection.Result{}, detection.Fail(detection.UnsupportedOption,
-			errors.New("moondream: Moondream takes classes and nothing else"))
+			errors.New("options.min_confidence, options.embeddings and options.overwrites must not be set"))
 	}
 	image := "data:" + request.MediaType + ";base64," + base64.StdEncoding.EncodeToString(request.Image)
 

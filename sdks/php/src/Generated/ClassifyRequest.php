@@ -11,14 +11,14 @@ use GetStream\VisionAgents\Json;
 final readonly class ClassifyRequest
 {
     public function __construct(
-        // Keyed by ids of the caller's own choosing, which is how the answers come back. An id is not part of what is...
+        // The questions, keyed by IDs that you set. The answers have the same keys. The model does not get the IDs, s...
         /** @var array<string, mixed> */
         public array $questions,
-        // What the questions are about: a string for plain text, or a JSON object whose parts a question can name, su...
+        // The subject of the questions: a string of plain text, or a JSON object. A question can refer to a part of t...
         public mixed $state,
         /** @var array<string, string>|null */
         public ?array $tags = null,
-        // A provider/model or a capability shortcut. Empty takes classify-fast.
+        // A provider/model name or a shortcut. Defaults to classify-fast.
         public ?string $target = null,
     ) {
     }

@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class StartSessionVoiceRequest
 {
     public function __construct(
-        // An existing Stream call for the agent to join, such as the default call the people are already on. Left out...
+        // An existing Stream call for the agent to join, in the Stream app of the session. Only a server-side caller...
         public ?SessionCall $call = null,
     ) {
     }

@@ -536,7 +536,7 @@ func (s *RegionsSuite) TestADirectCallAskingForARegionNothingRunsInIsRefusedNami
 
 	s.Equal(RecordingStatusFailed, spoken.Status)
 	s.Require().NotNil(spoken.Error)
-	s.Contains(*spoken.Error, "no candidate in region eu")
+	s.Contains(*spoken.Error, `no model for the request runs in the region "eu"`)
 }
 
 func (s *RegionsSuite) TestAPolicyCanNoLongerCarryARegion() {

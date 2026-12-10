@@ -21,30 +21,25 @@ T = TypeVar("T", bound="PlaceCallRequest")
 class PlaceCallRequest:
     """
     Attributes:
-        from_ (str): One of the customer's own numbers, which is what the person sees.
+        from_ (str): One of your phone numbers. The person sees this number.
         to (str):
-        custom (PlaceCallRequestCustom | Unset): Put on the Stream call, where the agent in it can read it. It is set at
-            Stream rather than at the vendor, so every vendor can carry it. phone_number is the router's own and cannot be
-            set. A call into a session whose call already carries other custom data is refused before it rings, so omit
-            custom or use a new session. A session whose call carries none, as a call an agent made itself, takes this
-            custom. A dial that fails once its custom is on the call leaves it there, and it cannot be taken off: retry into
-            that session with the same custom, or use a new session.
-        detect_voicemail (bool | Unset): Ask the number's vendor to tell when an answering machine picks up. Ignored on
-            vendors that cannot. A verdict the vendor cannot make, or none within 40 seconds of the answer, counts as a
-            machine while the person called has said nothing to the agent. What the agent then does is the session's
-            phone.voicemail.
-        headers (PlaceCallRequestHeaders | Unset): Carried to the person's leg as custom SIP headers. Only some vendors
-            can express these, and one that cannot refuses the call.
-        initial_digits (str | Unset): Digits pressed once the person answers, for reaching an extension behind a menu,
-            e.g. "ww1234#". w is a short pause and W a long one.
-        ring_timeout_seconds (int | Unset): How long to ring before giving up. Omit to leave the vendor's default, which
-            is long enough to reach voicemail. A vendor whose call API cannot express it refuses the call rather than
-            ringing for its own default.
-        session_id (str | Unset): The session that holds the call: the answered leg is routed into its call,
-            agent:<session id>. It takes what a session id does: up to 64 letters, digits, - and _. Omit to have one chosen,
-            since two calls from the same number are two conversations. Open the session under this id with start_voice.
-            After phone.agent_join_timeout from the answer, the router asks Stream who is in the call. If only the person is
-            there, it ends the call. If Stream does not answer, the call continues. A timeout of 0 turns this check off.
+        custom (PlaceCallRequestCustom | Unset): Custom data for the Stream call. The agent in the call can read it. It
+            must not have the key phone_number. If the call of the session has no custom data, for example a call that an
+            agent made, the call gets this custom data.
+        detect_voicemail (bool | Unset): If true, the vendor of the number reports whether an answering machine answers
+            the call. For a machine, the agent does the action in the phone.voicemail field of the session. A vendor that
+            cannot detect machines ignores it.
+        headers (PlaceCallRequestHeaders | Unset): Custom SIP headers for the call to the person. If the vendor cannot
+            send SIP headers, the response is a 400.
+        initial_digits (str | Unset): Digits to press after the person answers, for example "ww1234#" to get to an
+            extension. w is a short pause and W is a long pause. It must have 32 characters or fewer. If the vendor cannot
+            press digits at the answer, the response is a 400.
+        ring_timeout_seconds (int | Unset): The time in seconds that the phone rings before the vendor stops the call.
+            It must be 0 or higher. By default, the phone rings for the default time of the vendor. If the vendor cannot set
+            a ring time, the response is a 400.
+        session_id (str | Unset): The ID of the session for the call. The router routes the answered call into the
+            Stream call agent:<session_id>. Start the session with this ID and start_voice. It must have only letters,
+            digits, _ and -, and 64 characters or fewer. By default, the router makes a new ID.
         tags (PlaceCallRequestTags | Unset):
     """
 

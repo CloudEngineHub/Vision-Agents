@@ -34,8 +34,8 @@ func TestAnAPIErrorIsAnsweredWithTheStatusOfItsTypeAndTheCodeItNames(t *testing.
 
 	require.Equal(t, http.StatusNotFound, response.Code)
 	require.Equal(t, "application/json", response.Header().Get("Content-Type"))
-	require.JSONEq(t, `{"error":{"message":"no such agent config","type":"not_found","code":"not_found",
-		"doc_url":"https://getstream.io/agents/docs/api/errors/#not_found"}}`, response.Body.String())
+	require.JSONEq(t, `{"error":{"message":"the agent config does not exist","type":"not_found","code":"not_found",
+		"doc_url":""}}`, response.Body.String())
 }
 
 func TestAnAPIErrorWithAComputedMessageHasTheCodeOfItsType(t *testing.T) {
@@ -164,7 +164,7 @@ func TestARecordGoneFromTheStoreIsStillTheInvalidRequestItWas(t *testing.T) {
 	response := postSync(handler, `{"name":"jean"}`)
 
 	require.Equal(t, http.StatusBadRequest, response.Code)
-	require.Equal(t, "store: there is no skill k1", answered(t, response.Body.Bytes()).Message)
+	require.Equal(t, "an agent config, skill, router config, voice, connection or custom connector in the request does not exist: check their IDs", answered(t, response.Body.Bytes()).Message)
 }
 
 func TestAnyOtherStoreFailureIsTheRoutersOwnAndSaysNothingOfIt(t *testing.T) {

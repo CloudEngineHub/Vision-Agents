@@ -11,7 +11,7 @@ T = TypeVar("T", bound="PricePreviewItemPriceFactors")
 
 @_attrs_define
 class PricePreviewItemPriceFactors:
-    """By meter, the factor its price moves by. Absent for a meter with no price before or after."""
+    """The factor of the price change, by meter. It is absent for a meter with no price before or after."""
 
     additional_properties: dict[str, float] = _attrs_field(init=False, factory=dict)
 

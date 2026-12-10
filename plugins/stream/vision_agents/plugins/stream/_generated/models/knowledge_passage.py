@@ -14,7 +14,8 @@ class KnowledgePassage:
     """
     Attributes:
         id (str):
-        source (str): The heading or file the passage sits under.
+        source (str): The source of the document, with the heading of the passage if the passage has one. For a document
+            with numbered pages, it also has the pages of the passage.
         text (str):
     """
 

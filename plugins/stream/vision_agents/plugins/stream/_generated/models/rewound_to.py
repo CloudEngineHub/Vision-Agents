@@ -13,8 +13,8 @@ T = TypeVar("T", bound="RewoundTo")
 class RewoundTo:
     """
     Attributes:
-        inclusive (bool): The message itself is hidden too.
-        message_id (str): The message the channel was rewound to. Every message after it is hidden.
+        inclusive (bool): If true, the message itself is hidden too.
+        message_id (str): The ID of the message that the channel was rewound to. All messages after it are hidden.
     """
 
     inclusive: bool

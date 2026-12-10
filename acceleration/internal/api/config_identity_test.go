@@ -81,7 +81,7 @@ func (s *ConfigsSuite) TestAnAgentIdentityNamingAnIdStreamKeepsIsRefused() {
 
 			s.Equal(http.StatusBadRequest, status, "%s %s", write.method, field)
 			s.Equal(codeValidationFailed, code, "%s %s", write.method, field)
-			s.Contains(message, field+" may not start with !", "%s: %s", write.method, message)
+			s.Contains(message, field+` must not start with "!"`, "%s: %s", write.method, message)
 		}
 	}
 	s.Nil(s.read(created.Id).Identity)

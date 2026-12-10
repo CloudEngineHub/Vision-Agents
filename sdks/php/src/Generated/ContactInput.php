@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class ContactInput
 {
     public function __construct(
-        // With or without a country code.
+        // The phone number of the contact, with or without a country code.
         public string $toNumber,
-        // What to say to this person, added to whatever the config already says. Up to 2,000 characters; longer fails...
+        // Instructions for the agent for this contact, added to the instructions of the agent config. If one value ha...
         public ?string $instructions = null,
-        // An IANA zone, which a campaign reading its hours where each contact is goes by before the number's.
+        // The IANA time zone of the contact. With the time zone mode contact, the router uses it before the time zone...
         public ?string $timeZone = null,
-        // Filled into the agent's {{placeholders}}. Names are lowercase letters, digits and underscores, starting wit...
+        // The values for the {{variable}} placeholders. A name must start with a lowercase letter, have only lowercas...
         /** @var array<string, string>|null */
         public ?array $variables = null,
     ) {

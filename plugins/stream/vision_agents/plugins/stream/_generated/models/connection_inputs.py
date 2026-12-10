@@ -11,7 +11,7 @@ T = TypeVar("T", bound="ConnectionInputs")
 
 @_attrs_define
 class ConnectionInputs:
-    """What the connection was created with, the connector's defaults filled in."""
+    """The inputs of the connection. An input that is not optional and that you did not set has its default value."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

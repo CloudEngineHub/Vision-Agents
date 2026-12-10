@@ -21,14 +21,14 @@ T = TypeVar("T", bound="UpdateScheduledTaskRequest")
 class UpdateScheduledTaskRequest:
     """
     Attributes:
-        deliver_to (list[str] | Unset): Replaces where an occurrence is delivered, in order. An empty list is the
-            conversation alone.
-        instructions (str | Unset): What the agent is told when the task comes due. Server-side only: a device sending
-            it is refused.
+        deliver_to (list[str] | Unset): The new channels for each occurrence, in order. With an empty list, the router
+            delivers only to the conversation. You cannot set it on a task that was made in a message thread.
+        instructions (str | Unset): The instructions that the agent gets when the task is due. They must not be empty or
+            contain only spaces. Only a server-side caller can set it.
         next_ (ScheduledTaskNext | Unset):
         quiet_hours (ScheduledTaskQuietHours | Unset):
         schedule (ScheduledTaskSchedule | Unset):
-        title (str | Unset): A short name the user will recognise.
+        title (str | Unset): A short name of the task for the user. It must not be empty or contain only spaces.
     """
 
     deliver_to: list[str] | Unset = UNSET

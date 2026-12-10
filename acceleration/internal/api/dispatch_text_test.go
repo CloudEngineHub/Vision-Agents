@@ -106,7 +106,7 @@ func (s *DispatchTextSuite) TestAWorkerIsHandedTextOnlySoAnImageIsRefused() {
 		var received map[string]any
 		s.Require().NoError(watching.ReadJSON(&received))
 		if received["type"] == "error" {
-			s.Contains(received["error"], "text only")
+			s.Contains(received["error"], "this agent accepts only text")
 			break
 		}
 	}

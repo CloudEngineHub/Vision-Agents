@@ -17,14 +17,15 @@ T = TypeVar("T", bound="AppSettings")
 
 @_attrs_define
 class AppSettings:
-    """What the router does for the calling app. It never carries a secret.
+    """The settings of the router for the calling app. They never contain a secret.
 
     Attributes:
-        stream (StreamSettings): Which Stream app the router writes the calling app's conversations, transcripts, calls
-            and phone lines into, and whether that app holds the types they need.
-        routing_policy (RoutingPolicy): Where work runs: closest and us_east use the region the request reached, while
-            us_only, eu_only and canada_only keep it in their geography and refuse a request to a region outside it. Empty
-            means the app's policy on an agent config, and closest on the app.
+        stream (StreamSettings): The Stream app where the router writes the conversations, transcripts, calls and phone
+            lines of the calling app, and the state of the types that they need.
+        routing_policy (RoutingPolicy): The regions where the router can place work. With closest or us_east, the router
+            places the work in the region that receives the request. With us_only, eu_only or canada_only, the router keeps
+            the work in that geography. It refuses a request that a region outside the geography receives. With an empty
+            value, an agent config uses the policy of the app, and the app uses closest.
     """
 
     stream: StreamSettings

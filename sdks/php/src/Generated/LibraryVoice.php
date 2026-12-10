@@ -9,14 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One voice a provider offers. Everything past the name is what that vendor chose to say about
- * it, in its own words, so a field being absent means the vendor did not label it rather than
- * that the voice lacks it.
+ * A voice from the voice library of a provider.
  */
 final readonly class LibraryVoice
 {
     public function __construct(
-        // What to put in the voice field, in the provider's own terms.
+        // The ID that the provider uses for the voice. Use it as the value of the voice field.
         public string $id,
         public string $name,
         public string $provider,
@@ -24,9 +22,9 @@ final readonly class LibraryVoice
         public ?string $description = null,
         public ?string $gender = null,
         public ?string $language = null,
-        // A voice this account made, rather than one from the public library.
+        // If true, the voice is one of your own voices.
         public ?bool $own = null,
-        // Whether the voice can be heard.
+        // If true, the voice has a sample that you can hear.
         public ?bool $preview = null,
         /** @var list<string>|null */
         public ?array $tags = null,

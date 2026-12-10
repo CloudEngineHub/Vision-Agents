@@ -88,16 +88,16 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Remove the app's own OAuth client for a connector
+    """Delete the OAuth client of a connector
 
-     Drops the client and its secret. Connections consented with it stop refreshing and need a reconnect
-    with another client. Where the connector's manifest says revoke_on_delete, the provider is first
-    asked to revoke the grant of each, and a refusal is logged; the connections stay.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes your own OAuth client of the connector, with its secrets and its provider app. The
+    connections that the client connected cannot refresh their tokens: connect them again. If the
+    connector manifest sets revoke_on_delete, the router first asks the provider to revoke the grants of
+    these connections. The connections are not deleted. If no OAuth client is set for the connector, the
+    response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
+        id (str): The ID of the connector, for example github or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -123,16 +123,16 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Remove the app's own OAuth client for a connector
+    """Delete the OAuth client of a connector
 
-     Drops the client and its secret. Connections consented with it stop refreshing and need a reconnect
-    with another client. Where the connector's manifest says revoke_on_delete, the provider is first
-    asked to revoke the grant of each, and a refusal is logged; the connections stay.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes your own OAuth client of the connector, with its secrets and its provider app. The
+    connections that the client connected cannot refresh their tokens: connect them again. If the
+    connector manifest sets revoke_on_delete, the router first asks the provider to revoke the grants of
+    these connections. The connections are not deleted. If no OAuth client is set for the connector, the
+    response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
+        id (str): The ID of the connector, for example github or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,16 +153,16 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Remove the app's own OAuth client for a connector
+    """Delete the OAuth client of a connector
 
-     Drops the client and its secret. Connections consented with it stop refreshing and need a reconnect
-    with another client. Where the connector's manifest says revoke_on_delete, the provider is first
-    asked to revoke the grant of each, and a refusal is logged; the connections stay.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes your own OAuth client of the connector, with its secrets and its provider app. The
+    connections that the client connected cannot refresh their tokens: connect them again. If the
+    connector manifest sets revoke_on_delete, the router first asks the provider to revoke the grants of
+    these connections. The connections are not deleted. If no OAuth client is set for the connector, the
+    response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
+        id (str): The ID of the connector, for example github or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -186,16 +186,16 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Remove the app's own OAuth client for a connector
+    """Delete the OAuth client of a connector
 
-     Drops the client and its secret. Connections consented with it stop refreshing and need a reconnect
-    with another client. Where the connector's manifest says revoke_on_delete, the provider is first
-    asked to revoke the grant of each, and a refusal is logged; the connections stay.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes your own OAuth client of the connector, with its secrets and its provider app. The
+    connections that the client connected cannot refresh their tokens: connect them again. If the
+    connector manifest sets revoke_on_delete, the router first asks the provider to revoke the grants of
+    these connections. The connections are not deleted. If no OAuth client is set for the connector, the
+    response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
+        id (str): The ID of the connector, for example github or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

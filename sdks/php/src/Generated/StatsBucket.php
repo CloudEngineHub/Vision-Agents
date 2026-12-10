@@ -11,30 +11,30 @@ use GetStream\VisionAgents\Json;
 final readonly class StatsBucket
 {
     public function __construct(
-        // Billable audio, transcribed or produced.
+        // The billable audio, transcribed or made, in milliseconds.
         public int $audioMsTotal,
         public \DateTimeImmutable $bucket,
-        // The part of the prompt served from the provider's cache.
+        // The part of the input tokens that came from the cache of the provider.
         public int $cachedInputTokensTotal,
-        // Billable text. Zero for providers that bill by audio.
+        // The billable characters of text. It is 0 for providers that bill by audio.
         public int $charactersTotal,
-        // Millionths of a dollar, priced from the configured rates.
+        // The cost, in millionths of a US dollar.
         public int $costMicrosTotal,
         public int $errorCount,
-        // Pictures drawn. Zero outside image.
+        // The number of billable images.
         public int $imagesTotal,
-        // Prompt tokens read, cached ones included. Zero outside llm.
+        // The number of input tokens, with the cached tokens.
         public int $inputTokensTotal,
         public string $model,
-        // Generated tokens, reasoning included. Zero outside llm.
+        // The number of output tokens, with the reasoning tokens.
         public int $outputTokensTotal,
         public string $provider,
         public int $requestCount,
         public ?float $latencyP50Ms = null,
         public ?float $latencyP95Ms = null,
-        // Successes over total requests in the bucket.
+        // The share of the requests in the bucket that succeeded.
         public ?float $uptime = null,
-        // The name to show in place of provider and model, for a model that the router selects for its own checks: gu...
+        // The name to show in place of provider and model. Only the model that the router selects for its own checks...
         public ?string $label = null,
     ) {
     }

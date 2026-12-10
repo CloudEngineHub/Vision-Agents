@@ -16,10 +16,10 @@ final readonly class UpdateSipTrunkRequest
         public ?string $host = null,
         public ?bool $lateOffer = null,
         public ?string $name = null,
-        // Omit to keep the stored password.
+        // The password of the trunk. The router stores it encrypted and does not return it.
         public ?string $password = null,
         public ?int $port = null,
-        // udp, tcp or tls.
+        // The SIP transport. Available transports: "udp", "tcp", "tls".
         public ?string $transport = null,
         public ?string $username = null,
     ) {

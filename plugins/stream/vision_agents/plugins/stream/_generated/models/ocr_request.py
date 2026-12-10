@@ -20,9 +20,9 @@ T = TypeVar("T", bound="OcrRequest")
 class OcrRequest:
     """
     Attributes:
-        image (str): The page, base64. A JPEG or PNG of at most 10 MiB and 10,000 pixels a side; a page drawn at 150 to
-            200 dpi reads well.
-        options (OcrOptions | Unset): Who reads the page, and what may happen to it afterwards.
+        image (str): The page, base64 encoded. It must be a JPEG or a PNG of 10 MiB or smaller. Each side must be 10000
+            pixels or fewer.
+        options (OcrOptions | Unset): The model, the data policy and the options of a reading.
         tags (OcrRequestTags | Unset):
     """
 

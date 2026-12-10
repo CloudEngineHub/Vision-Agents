@@ -23,9 +23,10 @@ class Skill:
         instructions (str):
         name (str):
         updated_at (datetime.datetime):
-        capture_video (bool | Unset): Capture task-scoped visual evidence before reasoning.
+        capture_video (bool | Unset): If true, the subagent gets frames from the video of the session before it runs the
+            skill.
         deadline_ms (int | Unset):
-        file_paths (list[str] | Unset): The files the skill came with, by path relative to its folder.
+        file_paths (list[str] | Unset): The paths of the files of the skill, relative to the skill folder.
     """
 
     config_id: str

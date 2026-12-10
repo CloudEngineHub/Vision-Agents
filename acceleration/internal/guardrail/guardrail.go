@@ -28,6 +28,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llmrouter"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
@@ -235,7 +236,7 @@ func Parse(content string) (Policy, error) {
 			}
 			key, value, ok := strings.Cut(line, ":")
 			if !ok {
-				return policy, fmt.Errorf("guardrail: %q is not a key and a value", line)
+				return policy, fmt.Errorf("the guardrail line %q must have the format \"key: value\"", quote.Value(line))
 			}
 			key = strings.TrimSpace(key)
 			value = strings.Trim(strings.TrimSpace(value), `"'`)
@@ -244,7 +245,7 @@ func Parse(content string) (Policy, error) {
 			case "enabled":
 				enabled, err := strconv.ParseBool(value)
 				if err != nil {
-					return policy, fmt.Errorf("guardrail: %q is not true or false", value)
+					return policy, fmt.Errorf("the value %q of the guardrail key \"enabled\" must be \"true\" or \"false\"", quote.Value(value))
 				}
 				policy.Enabled = enabled
 			case "type":
@@ -257,7 +258,7 @@ func Parse(content string) (Policy, error) {
 			case "threshold":
 				threshold, err := strconv.ParseFloat(value, 64)
 				if err != nil {
-					return policy, fmt.Errorf("guardrail: %q is not a threshold", value)
+					return policy, fmt.Errorf("the value %q of the guardrail key \"threshold\" must be a number", quote.Value(value))
 				}
 				policy.Threshold = threshold
 			case "target":
@@ -272,7 +273,7 @@ func Parse(content string) (Policy, error) {
 				// An unrecognised key is refused rather than ignored: a misspelt
 				// threshold that is silently the default is a guardrail whose settings
 				// are not what the file says they are.
-				return policy, fmt.Errorf("guardrail: %q is not something a guardrail takes", key)
+				return policy, fmt.Errorf("the guardrail key %q does not exist", quote.Value(key))
 			}
 		}
 	}
@@ -296,41 +297,41 @@ func (p Policy) Validate() error {
 	switch p.Kind {
 	case KindDecisionModel, KindLLM:
 		if strings.TrimSpace(p.Text) == "" {
-			return stack.Wrap(errors.New("guardrail: there is no policy to judge a turn against"))
+			return stack.Wrap(errors.New("the guardrail has no policy text"))
 		}
 		if p.URL != "" {
-			return stack.Wrap(fmt.Errorf("guardrail: a %s guardrail calls nothing, so its url would be ignored", p.Kind))
+			return stack.Wrap(fmt.Errorf("a guardrail with the type %q must not contain the key \"url\"", p.Kind))
 		}
 		if p.Kind == KindLLM && p.Question != "" {
-			return stack.Wrap(errors.New("guardrail: an llm guardrail reads the policy as prose, so its question would be ignored"))
+			return stack.Wrap(errors.New("a guardrail with the type \"llm\" must not contain the key \"question\""))
 		}
 		if p.Threshold <= 0 || p.Threshold > 1 {
-			return stack.Wrap(fmt.Errorf("guardrail: a threshold of %v is not a probability between 0 and 1", p.Threshold))
+			return stack.Wrap(fmt.Errorf("the guardrail threshold \"%v\" must be higher than 0 and 1 or lower", p.Threshold))
 		}
 	case KindWebhook:
 		if p.Question != "" {
-			return stack.Wrap(errors.New("guardrail: a webhook guardrail asks a server, not a question, so its question would be ignored"))
+			return stack.Wrap(errors.New("a guardrail with the type \"webhook\" must not contain the key \"question\""))
 		}
 		if p.URL == "" {
-			return stack.Wrap(errors.New("guardrail: a webhook guardrail needs a url to ask"))
+			return stack.Wrap(errors.New("a guardrail with the type \"webhook\" must contain the key \"url\""))
 		}
 		// The webhook is posted only over https (egress.NewClient), so a plain http url
 		// would fail every check.
 		if !strings.HasPrefix(p.URL, "https://") {
-			return stack.Wrap(fmt.Errorf("guardrail: %q is not an https url a webhook can be posted to", p.URL))
+			return stack.Wrap(fmt.Errorf("the guardrail url %q must start with \"https://\"", quote.Value(p.URL)))
 		}
 	default:
-		return stack.Wrap(fmt.Errorf("guardrail: %q is not a way of checking a turn", p.Kind))
+		return stack.Wrap(fmt.Errorf("the guardrail type %q does not exist", quote.Value(string(p.Kind))))
 	}
 
 	switch p.Mode {
 	case ModeParallel, ModeBlocking:
 	default:
-		return stack.Wrap(fmt.Errorf("guardrail: %q is not when a check can run", p.Mode))
+		return stack.Wrap(fmt.Errorf("the guardrail mode %q does not exist", quote.Value(string(p.Mode))))
 	}
 
 	if strings.TrimSpace(p.Refusal) == "" {
-		return stack.Wrap(errors.New("guardrail: there is nothing for the agent to say when a turn is refused"))
+		return stack.Wrap(errors.New("the guardrail key \"refusal\" must have a value"))
 	}
 	return nil
 }

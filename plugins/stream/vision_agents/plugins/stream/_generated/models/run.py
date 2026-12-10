@@ -20,14 +20,14 @@ T = TypeVar("T", bound="Run")
 class Run:
     """
     Attributes:
-        final_text (str): The last thing the agent said.
-        model_route (str): The provider/model routing picked to answer.
-        session_id (str): The session the run held. It ended with the run, and being incognito, it cannot be read back.
-        usage (CallUsage): What the call spent, summed over every request it made. Counted once the call is over, so it
-            is absent while one is still running. Requests that failed are included: a model that read the prompt and then
-            fell over is still billed for it.
-        children (RunChildren | Unset): What the runs of the child agents it called spent, by the tool each was called
-            by. Absent when it called none.
+        final_text (str): The last text of the agent.
+        model_route (str): The provider and model that answered, as provider/model.
+        session_id (str): The ID of the session of the run. The session ended with the run. It is incognito, so you
+            cannot read it.
+        usage (CallUsage): The usage of all requests of a call, failed requests included. It is absent while the call
+            runs.
+        children (RunChildren | Unset): The usage of each child agent, by the name of the tool that called it. It is
+            absent if the run called no child agent.
     """
 
     final_text: str

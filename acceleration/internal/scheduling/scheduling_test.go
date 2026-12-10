@@ -571,29 +571,28 @@ func TestARepeatIsDescribedAsItFires(t *testing.T) {
 func TestARepeatItsDescriptionWouldMisstateIsRefused(t *testing.T) {
 	// The comment is what Describe said on the base, and the dates what fired.
 	for repeat, refusal := range map[string]string{
-		"FREQ=DAILY;BYDAY=MO,WE":               "BYDAY with FREQ=DAILY",             // "Daily"; Mon, Wed, Mon
-		"FREQ=DAILY;BYMONTHDAY=1":              "BYMONTHDAY with FREQ=DAILY",        // "Daily"; 1 Dec, 1 Jan
-		"FREQ=WEEKLY;BYMONTHDAY=1":             "BYMONTHDAY with FREQ=WEEKLY",       // "Weekly"; 1 Dec, 1 Jan
-		"FREQ=WEEKLY;BYDAY=MO,MO":              "BYDAY names MO twice",              // "Weekly on Mon, Mon"
-		"FREQ=WEEKLY;BYDAY=1MO":                "only meaningful with FREQ=MONTHLY", // refused on the base too
-		"FREQ=MONTHLY;BYDAY=1MO,3WE":           "more than one BYDAY",               // "on the first Mon"; 2 Nov, 18 Nov
-		"FREQ=MONTHLY;BYDAY=2TU;BYMONTHDAY=13": "BYDAY with BYMONTHDAY",             // "on day 13"; 13 Apr 2027
-		"FREQ=MONTHLY;BYMONTHDAY=-3":           "BYMONTHDAY=-3 is not supported",    // "day -3"
-		"FREQ=MONTHLY;BYMONTHDAY=1,-31":        "BYMONTHDAY=-31 is not supported",   // "day 1, -31"
-		"FREQ=MONTHLY;BYDAY=MO":                "BYDAY=MO with FREQ=MONTHLY",        // "Monthly"; every Monday
-		"FREQ=MONTHLY;BYDAY=-3FR":              "BYDAY=-3FR is not supported",       // "the -3th Fri"
-		"FREQ=MONTHLY;BYDAY=6FR":               "BYDAY=6FR is not supported",        // refused as schedule_in_past: never fires
-		"FREQ=MONTHLY;BYMONTHDAY=1,1":          "BYMONTHDAY names 1 twice",          // "on day 1, 1"
-		"FREQ=YEARLY;INTERVAL=2":               "INTERVAL with FREQ=YEARLY",         // "Yearly on 2 November"; 2026, 2028
-		"FREQ=YEARLY;BYDAY=1MO":                "BYDAY with FREQ=YEARLY",            // "first Mon of November"; 4 Jan 2027
-		"FREQ=YEARLY;BYMONTHDAY=1":             "BYMONTHDAY with FREQ=YEARLY",       // "Yearly on 2 November"; 1 Dec, 1 Jan
+		"FREQ=DAILY;BYDAY=MO,WE":               `BYDAY is not supported with FREQ "DAILY"`,                                                   // "Daily"; Mon, Wed, Mon
+		"FREQ=DAILY;BYMONTHDAY=1":              `BYMONTHDAY is not supported with FREQ "DAILY"`,                                              // "Daily"; 1 Dec, 1 Jan
+		"FREQ=WEEKLY;BYMONTHDAY=1":             `BYMONTHDAY is not supported with FREQ "WEEKLY"`,                                             // "Weekly"; 1 Dec, 1 Jan
+		"FREQ=WEEKLY;BYDAY=MO,MO":              `BYDAY has the day "MO" two times`,                                                           // "Weekly on Mon, Mon"
+		"FREQ=WEEKLY;BYDAY=1MO":                `the BYDAY value "1MO" has an ordinal`,                                                       // refused on the base too
+		"FREQ=MONTHLY;BYDAY=1MO,3WE":           `BYDAY can have only one value with FREQ "MONTHLY"`,                                          // "on the first Mon"; 2 Nov, 18 Nov
+		"FREQ=MONTHLY;BYDAY=2TU;BYMONTHDAY=13": "BYDAY and BYMONTHDAY cannot be in the same repeat",                                          // "on day 13"; 13 Apr 2027
+		"FREQ=MONTHLY;BYMONTHDAY=-3":           `the BYMONTHDAY value "-3" is not supported`,                                                 // "day -3"
+		"FREQ=MONTHLY;BYMONTHDAY=1,-31":        `the BYMONTHDAY value "-31" is not supported`,                                                // "day 1, -31"
+		"FREQ=MONTHLY;BYDAY=MO":                `the BYDAY value "MO" has no ordinal, which FREQ "MONTHLY" needs: use a value such as "1MO"`, // "Monthly"; every Monday
+		"FREQ=MONTHLY;BYDAY=-3FR":              `the BYDAY value "-3FR" has an ordinal that is not supported`,                                // "the -3th Fri"
+		"FREQ=MONTHLY;BYDAY=6FR":               `the BYDAY value "6FR" has an ordinal that is not supported`,                                 // refused as schedule_in_past: never fires
+		"FREQ=MONTHLY;BYMONTHDAY=1,1":          `BYMONTHDAY has the day "1" two times`,                                                       // "on day 1, 1"
+		"FREQ=YEARLY;INTERVAL=2":               `INTERVAL "2" is not supported with FREQ "YEARLY"`,                                           // "Yearly on 2 November"; 2026, 2028
+		"FREQ=YEARLY;BYDAY=1MO":                `BYDAY is not supported with FREQ "YEARLY"`,                                                  // "first Mon of November"; 4 Jan 2027
+		"FREQ=YEARLY;BYMONTHDAY=1":             `BYMONTHDAY is not supported with FREQ "YEARLY"`,                                             // "Yearly on 2 November"; 1 Dec, 1 Jan
 	} {
 		_, err := Parse(Input{At: "2026-11-02T09:00", Repeat: repeat, Timezone: "UTC"}, monday)
 		failure, ok := err.(*Error)
 		require.True(t, ok, "%s: refusal is not a scheduling.Error: %v", repeat, err)
 		require.Equal(t, CodeInvalidRepeat, failure.Code, repeat)
 		require.Contains(t, failure.Message, refusal, repeat)
-		require.Contains(t, failure.Message, supportedRepeats, repeat)
 	}
 }
 
@@ -658,7 +657,7 @@ func TestAYearlyRepeatFromTheLeapDayFiresOnlyInLeapYears(t *testing.T) {
 
 func TestARefusalSaysWhichRepeatsAreSupported(t *testing.T) {
 	_, err := Parse(Input{At: "2026-11-02T09:00", Repeat: "FREQ=YEARLY;BYDAY=1MO", Timezone: "UTC"}, monday)
-	require.ErrorContains(t, err, "FREQ=MONTHLY, alone, with BYMONTHDAY=1,15 or with one BYDAY such as 1MO or -1FR")
+	require.ErrorContains(t, err, `use BYDAY only with FREQ "WEEKLY" or "MONTHLY"`)
 }
 
 func TestAStoredRepeatNowRefusedStillRuns(t *testing.T) {

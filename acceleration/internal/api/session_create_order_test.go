@@ -12,7 +12,7 @@ func (s *SessionCreateSuite) TestTheFirstThingWrongWithARequestIsTheOneItIsToldO
 	call := &SessionCall{Type: "default", Id: "call-" + s.utils.uuid()}
 	floor := &FloorControl{Model: new("stream/chorus-asr")}
 	missing := new(s.utils.uuid())
-	const callWithoutVoice = "validation failed: needs start_voice set to true (body.call)"
+	const callWithoutVoice = "validation failed: must not be set unless start_voice is true (body.call)"
 	for _, row := range []struct {
 		name    string
 		request CreateSessionRequest

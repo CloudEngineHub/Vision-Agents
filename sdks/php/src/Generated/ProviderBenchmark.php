@@ -9,27 +9,27 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What Artificial Analysis measured for this model, refreshed by hand rather than live. A
- * field is absent when the model was not measured on it.
+ * The Artificial Analysis measurements of the model. A field is absent if Artificial Analysis
+ * did not measure it.
  */
 final readonly class ProviderBenchmark
 {
     public function __construct(
-        // Characters a text-to-speech model synthesises per second on the vendor's API.
+        // The number of characters that a text-to-speech model makes into speech each second, on the API of the vendor.
         public ?float $charactersPerSecond = null,
-        // US dollars one task of the search benchmark cost, searches and the answering model's tokens together.
+        // The cost of one task of the search benchmark, in US dollars. It includes the searches and the tokens of the...
         public ?float $costPerTask = null,
-        // Speech arena Elo rating of a text-to-speech model.
+        // The Elo rating of a text-to-speech model in the speech arena.
         public ?int $elo = null,
-        // Artificial Analysis Intelligence Index of a text model at the reasoning effort the router asks for.
+        // The Artificial Analysis Intelligence Index of a text model, at the reasoning effort that the router uses.
         public ?int $intelligenceIndex = null,
-        // Milliseconds a speech-to-text model takes to its final transcript after speech ends.
+        // The time from the end of speech to the final transcript of a speech-to-text model, in milliseconds.
         public ?int $latencyMs = null,
-        // Tokens a text model writes per second on the host the router calls.
+        // The number of tokens that a text model writes each second, on the host that the router calls.
         public ?float $outputTokensPerSecond = null,
-        // Artificial Analysis Search Index of a search provider, from 0 to 100.
+        // The Artificial Analysis Search Index of a search provider, from 0 to 100.
         public ?int $searchIndex = null,
-        // Streaming AA-WER of a speech-to-text model, from 0 to 1.
+        // The streaming AA-WER of a speech-to-text model, from 0 to 1.
         public ?float $wordErrorRate = null,
     ) {
     }

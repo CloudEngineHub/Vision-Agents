@@ -124,28 +124,28 @@ func (s *OptionsSuite) TestAProfanityFilterIsOnlyATermWhenItIsOn() {
 }
 
 func (s *OptionsSuite) TestValidateRejectsAModeNobodyRecognises() {
-	s.ErrorContains(STT{Mode: "clean"}.Validate(), `not "clean"`)
+	s.ErrorContains(STT{Mode: "clean"}.Validate(), `mode "clean" must be`)
 }
 
 func (s *OptionsSuite) TestValidateRefusesSmartWithDiarization() {
-	s.ErrorContains(STT{Mode: ModeSmart, Diarize: yes()}.Validate(), "cannot diarize")
-	s.ErrorContains(STT{Mode: ModeSmart, MaxSpeakers: intOf(2)}.Validate(), "cannot diarize")
+	s.ErrorContains(STT{Mode: ModeSmart, Diarize: yes()}.Validate(), "diarize must not be true")
+	s.ErrorContains(STT{Mode: ModeSmart, MaxSpeakers: intOf(2)}.Validate(), "max_speakers must not be set")
 	s.NoError(STT{Mode: ModeVerbatim, Diarize: yes()}.Validate())
 }
 
 func (s *OptionsSuite) TestValidateRefusesSmartWithWordTimings() {
-	s.ErrorContains(STT{Mode: ModeSmart, Words: yes()}.Validate(), "no word timings")
+	s.ErrorContains(STT{Mode: ModeSmart, Words: yes()}.Validate(), "words must not be true")
 }
 
 func (s *OptionsSuite) TestValidateRejectsARetentionItCannotCompare() {
-	s.ErrorContains(STT{DataPolicy: DataPolicy{Retention: "ages"}}.Validate(), "not \"ages\"")
+	s.ErrorContains(STT{DataPolicy: DataPolicy{Retention: "ages"}}.Validate(), "retention \"ages\"")
 	s.NoError(STT{DataPolicy: DataPolicy{Retention: "30d"}}.Validate())
 }
 
 func (s *OptionsSuite) TestValidateRejectsAnOverwriteWithNoProvider() {
 	s.ErrorContains(
 		STT{Overwrites: map[string]json.RawMessage{"": json.RawMessage(`{}`)}}.Validate(),
-		"has to name the provider",
+		"each key of overwrites must be the name of a provider",
 	)
 }
 
@@ -218,14 +218,14 @@ func (s *OptionsSuite) TestAVoiceMergeOverwritesOneProviderAtATime() {
 }
 
 func (s *OptionsSuite) TestAVoiceValidateRejectsARetentionItCannotCompare() {
-	s.ErrorContains(TTS{DataPolicy: DataPolicy{Retention: "ages"}}.Validate(), "not \"ages\"")
+	s.ErrorContains(TTS{DataPolicy: DataPolicy{Retention: "ages"}}.Validate(), "retention \"ages\"")
 	s.NoError(TTS{DataPolicy: DataPolicy{Retention: "30d"}}.Validate())
 }
 
 func (s *OptionsSuite) TestAVoiceValidateRejectsAnOverwriteWithNoProvider() {
 	s.ErrorContains(
 		TTS{Overwrites: map[string]json.RawMessage{"": json.RawMessage(`{}`)}}.Validate(),
-		"has to name the provider",
+		"each key of overwrites must be the name of a provider",
 	)
 }
 
@@ -285,7 +285,7 @@ func (s *OptionsSuite) TestARegionCountsAsAsking() {
 }
 
 func (s *OptionsSuite) TestARegionOfAnotherFormIsRefused() {
-	s.ErrorContains(STT{DataPolicy: DataPolicy{Region: "EU West"}}.Validate(), `region is a letter`)
+	s.ErrorContains(STT{DataPolicy: DataPolicy{Region: "EU West"}}.Validate(), `region "EU West" must start with a-z`)
 	s.NoError(TTS{DataPolicy: DataPolicy{Region: "eu"}}.Validate())
 }
 

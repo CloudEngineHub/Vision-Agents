@@ -14,31 +14,31 @@ final readonly class ScheduledTask
         public string $configId,
         public int $consecutiveFailures,
         public \DateTimeImmutable $createdAt,
-        // agent when the model made it in a conversation, api when a backend did.
+        // The creator of the task. With agent, the model made it in a conversation. With api, a server-side caller ma...
         public string $createdBy,
-        // Where an occurrence is delivered, in order, the first that lands.
+        // The channels for each occurrence, in order. The router uses the first channel that delivers.
         /** @var list<string> */
         public array $deliverTo,
         public string $id,
         public string $instructions,
-        // When a run last finished, in UTC. Null when none has.
+        // When the last run ended, in UTC. It is null if no run ended.
         public string $lastRunAt,
-        // The next occurrence, RFC 3339 with the offset of the task's own zone. Null when there is none.
+        // The next occurrence, in RFC 3339 with the offset of the timezone of the task. It is null if the task has no...
         public string $nextRunAt,
         public ScheduledTaskSchedule $schedule,
-        // The conversation the task follows up in. Empty until its first occurrence opens one.
+        // The ID of the session that the task follows up in. It is empty until the first occurrence opens a session.
         public string $sessionId,
-        // active, paused, completed (a one-shot that ran, or a recurrence past its end), or failed (a one-shot whose...
+        // The state of the task. With active, the task runs at each occurrence. With paused, no occurrence runs. With...
         public string $state,
         public string $title,
-        // Up to the next five occurrences, RFC 3339 with the task zone's offset.
+        // The next 5 occurrences or fewer, in RFC 3339 with the offset of the timezone of the task.
         /** @var list<string> */
         public array $upcoming,
         public \DateTimeImmutable $updatedAt,
         public string $userId,
         /** @var array<string, mixed>|null */
         public ?array $custom = null,
-        // The part of the user's day an occurrence that comes due in is held through. Absent is no hold.
+        // The local hours in which the router delays an occurrence. It is absent if the task has no quiet hours.
         public ?ScheduledTaskQuietHours $quietHours = null,
     ) {
     }

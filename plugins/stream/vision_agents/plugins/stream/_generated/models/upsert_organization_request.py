@@ -15,8 +15,9 @@ T = TypeVar("T", bound="UpsertOrganizationRequest")
 class UpsertOrganizationRequest:
     """
     Attributes:
-        name (str): The organization's display name.
-        tier (str | Unset): The organization's billing tier. When left out, an existing organization keeps its tier.
+        name (str): The display name of the organization.
+        tier (str | Unset): The billing tier of the organization. If you do not set it in an update, the stored value
+            does not change.
     """
 
     name: str

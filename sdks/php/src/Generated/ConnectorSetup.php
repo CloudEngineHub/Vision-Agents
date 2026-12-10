@@ -9,15 +9,15 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What a person does at the provider before the first consent.
+ * The setup at the provider before the first consent.
  */
 final readonly class ConnectorSetup
 {
     public function __construct(
-        // In order.
+        // The steps, in order.
         /** @var list<ConnectorSetupStep> */
         public array $steps,
-        // Where the steps start, a page of the provider's.
+        // The page of the provider where the steps start.
         public ?string $url = null,
     ) {
     }

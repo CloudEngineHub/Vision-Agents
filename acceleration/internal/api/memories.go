@@ -22,18 +22,18 @@ var (
 	// errMemoryUnavailable names no vendor: which store a deployment uses, and what it said,
 	// are for the log.
 	errMemoryUnavailable = APIError{Type: ErrorTypeUnavailable, Code: codeMemoryUnavailable,
-		Message: "What was remembered could not be removed right now. Try again later."}
+		Message: "the router could not delete the memories now: try again later"}
 	errSessionKept = APIError{Type: ErrorTypeUnavailable, Code: codeMemoryUnavailable,
-		Message: "The session was not deleted: what it remembered could not be removed right now. Try again later."}
+		Message: "the router could not delete the memories of the session now, so it did not delete the session: try again later"}
 	errMemoryUnread = APIError{Type: ErrorTypeUnavailable, Code: codeMemoryUnavailable,
-		Message: "What was remembered could not be read right now. Try again later."}
+		Message: "the router could not read the memories now: try again later"}
 	// errOthersMemories refuses a device a user's memories other than its own signed-in user's.
 	// A guest is refused its own too: memories are kept by user id alone, so a guest of a
 	// signed-in user's id would read that user's.
-	errOthersMemories = invalidRequest("a device lists only the memories of the signed-in user its token names; " +
-		"another user's, or a guest's, are listed with a server-side token")
-	errWildcardUser    = invalidRequest(`a user id with "*" in it names every user to the memory store, so memories cannot be kept under it`)
-	errBadMemoryCursor = invalidRequest("the cursor is not one a memory list handed out")
+	errOthersMemories = invalidRequest("a client device can list only the memories of its signed-in user: " +
+		"list the memories of other users and of guests from your server")
+	errWildcardUser    = invalidRequest(`the user ID must not contain "*"`)
+	errBadMemoryCursor = invalidRequest("cursor must be the next_cursor of a page of this list")
 )
 
 // memoryPageSize is how many memories a page holds when the caller names no limit.
@@ -43,34 +43,34 @@ const memoryPageSize = 50
 const maxMemoryPageSize = 200
 
 type truncateMemoriesRequest struct {
-	UserID string `path:"user_id" minLength:"1" doc:"The memory user id sessions were opened with, memory.user_id on a session."`
+	UserID string `path:"user_id" minLength:"1" doc:"The memory user ID, as set in memory.user_id of a session."`
 }
 
 type deleteSessionMemoriesRequest struct {
-	ID string `path:"id" doc:"The session whose memories to delete."`
+	ID string `path:"id" doc:"The ID of the session."`
 }
 
 type listUserMemoriesRequest struct {
-	UserID string `path:"user_id" minLength:"1" doc:"The memory user id sessions were opened with, memory.user_id on a session."`
-	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 50."`
-	Cursor string `query:"cursor" doc:"The next_cursor of the previous page. Omitted is the first page."`
+	UserID string `path:"user_id" minLength:"1" doc:"The memory user ID, as set in memory.user_id of a session."`
+	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of memories on a page. Defaults to 50. With a cursor, it must be the same as the limit of the previous page."`
+	Cursor string `query:"cursor" doc:"The next_cursor of the previous page."`
 }
 
 type listSessionMemoriesRequest struct {
-	ID     string `path:"id" doc:"The session whose memories to list."`
-	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 50."`
-	Cursor string `query:"cursor" doc:"The next_cursor of the previous page. Omitted is the first page."`
+	ID     string `path:"id" doc:"The ID of the session."`
+	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of memories on a page. Defaults to 50. With a cursor, it must be the same as the limit of the previous page."`
+	Cursor string `query:"cursor" doc:"The next_cursor of the previous page."`
 }
 
 // UserMemory is one fact an agent remembers about a user.
 type UserMemory struct {
-	Id        string    `json:"id" doc:"The memory store's id for it."`
-	Text      string    `json:"text" doc:"The fact as the memory store keeps it, usually a rewrite of what was said rather than the words themselves."`
-	UserId    string    `json:"user_id" doc:"Who it is about: the memory user id of the session that learned it."`
-	SessionId *string   `json:"session_id,omitempty" doc:"The session it was learned in. Absent for one the memory store keeps under no session, such as a guest's memory moved to the account that claimed it."`
-	AgentId   *string   `json:"agent_id,omitempty" doc:"The agent config that learned it, or the agent id of a session that named no config."`
-	CreatedAt time.Time `json:"created_at" doc:"When it was learned."`
-	UpdatedAt time.Time `json:"updated_at" doc:"When the memory store last rewrote it, as it does when a later conversation corrects it."`
+	Id        string    `json:"id" doc:"The ID of the memory in the memory store."`
+	Text      string    `json:"text" doc:"The text of the fact in the memory store. The memory store usually writes the fact in its own words."`
+	UserId    string    `json:"user_id" doc:"The memory user ID that the memory is about."`
+	SessionId *string   `json:"session_id,omitempty" doc:"The ID of the session where the memory was learned. It is absent if the memory has no session in the memory store."`
+	AgentId   *string   `json:"agent_id,omitempty" doc:"The ID of the agent config of the session where the memory was learned."`
+	CreatedAt time.Time `json:"created_at" doc:"The time when the memory was learned."`
+	UpdatedAt time.Time `json:"updated_at" doc:"The time of the last change to the memory in the memory store. For example, the memory store changes a memory when a later conversation corrects the fact."`
 }
 
 // MemoryPage is a page of memories, in the memory store's order.
@@ -85,7 +85,7 @@ type memoryPageResponse struct{ Body MemoryPage }
 // memoriesDeletedResponse is a delete's 204, with how many memories it removed in a header.
 // The count is not a body: SDKs already released accept only an empty 204 from both deletes.
 type memoriesDeletedResponse struct {
-	Deleted int `header:"X-Deleted-Count" doc:"How many memories were deleted. 0 when nothing was remembered."`
+	Deleted int `header:"X-Deleted-Count" doc:"The number of deleted memories. It is 0 if there were no memories."`
 }
 
 // memoryCursor is the page a cursor goes on from, and the size of its pages: the memory store
@@ -98,41 +98,33 @@ type memoryCursor struct {
 func (s *Server) registerMemories(route *apirouting.Router) {
 	route.Delete("/agents/users/{user_id}/memories", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "truncateMemories",
-		Summary:       "Delete everything remembered about one user",
+		Summary:       "Delete the memories of a user",
 		DefaultStatus: http.StatusNoContent,
-		Description: "Deletes every memory about the user, whichever session and agent learned " +
-			"it and whatever memory filter it was written under. Only the calling app's " +
-			"memories are deleted, and a user nothing is known about is not an error.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Description: "Deletes all memories of the user in this app, from all sessions and agents. " +
+			"If the app has no memories of the user, the response is a 204. " +
+			"If the memory store is not available, the response is a 503. A client device cannot call it.",
 		Responses: map[string]*huma.Response{"204": {Description: "The memories are deleted"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusServiceUnavailable},
 	}, s.truncateMemories))
 	route.Delete("/agents/sessions/{id}/memories", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "deleteSessionMemories",
-		Summary:       "Delete what one session remembered",
+		Summary:       "Delete the memories of a session",
 		DefaultStatus: http.StatusNoContent,
-		Description: "Deletes every memory learned in the session, running or ended, and " +
-			"leaves the rest of the user's memories alone. Ending a session keeps its " +
-			"memories, so the next conversation knows what this one established; this is " +
-			"how to take them back.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Description: "Deletes all memories from the session, running or ended. Other memories of the user " +
+			"do not change. When a session ends, the router does not delete its memories. " +
+			"If the memory store is not available, the response is a 503. A client device cannot call it.",
 		Responses: map[string]*huma.Response{"204": {Description: "The memories are deleted"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound, http.StatusServiceUnavailable},
 	}, s.deleteSessionMemories))
 	route.Get("/agents/users/{user_id}/memories", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listUserMemories",
-		Summary:     "What is remembered about one user",
-		Description: "Lists the memories about the user, whichever session and agent learned " +
-			"them and whatever memory filter they were written under, with when each was " +
-			"learned. Only the calling app's memories are listed. A memory is listed once the " +
-			"memory store has extracted it, which can take a few seconds after the turn it " +
-			"came from.\n\n" +
-			"A device lists only its own signed-in user's memories; a guest's are listed with " +
-			"a server-side token.",
+		Summary:     "List the memories of a user",
+		Description: "Lists the memories of the user in this app, from all sessions and agents. " +
+			"After a turn, the memory store can need a few seconds before the list has the new memories.\n\n" +
+			"A client device can call it only for its signed-in user. For another user or a guest, " +
+			"call it from your server.",
 		Responses: map[string]*huma.Response{"200": {Description: "A page of memories"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusServiceUnavailable},
@@ -140,10 +132,9 @@ func (s *Server) registerMemories(route *apirouting.Router) {
 	}, s.listUserMemories))
 	route.Get("/agents/sessions/{id}/memories", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listSessionMemories",
-		Summary:     "What one session taught the memory store",
-		Description: "Lists the memories learned in the session, running or ended, with when " +
-			"each was learned. A device reaches only its own sessions, and lists only the " +
-			"memories about its own user.",
+		Summary:     "List the memories of a session",
+		Description: "Lists the memories from the session, running or ended. For a client device, " +
+			"the response has only the memories of its own user. A client device can call it for its own sessions.",
 		Responses: map[string]*huma.Response{"200": {Description: "A page of memories"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound, http.StatusServiceUnavailable},
@@ -245,7 +236,7 @@ func (s *Server) listMemories(ctx context.Context, customerID string, of memory.
 	}
 	if position != nil {
 		if limit > 0 && limit != position.Size {
-			return nil, invalidRequest("limit must be the one the cursor was handed out with, or omitted")
+			return nil, invalidRequest("limit must be the same as the limit of the previous page")
 		}
 		// Why: a cursor is base64 JSON a caller can write, and a page the memory store clamps
 		// would be followed by a next cursor that pages from somewhere else.

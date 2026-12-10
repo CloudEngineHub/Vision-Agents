@@ -108,18 +108,17 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ContactUpdateRequest,
 ) -> Response[Contact | ErrorResponse]:
-    """Change one contact of a draft
+    """Update a contact of a campaign
 
-     A field left out keeps its value; variables, when sent, replace them all, and an empty time_zone or
-    instructions clears it. A number without a country code is read in the campaign's default_country. A
-    value that would be refused on add is refused with 400, saying the reason. A number another contact
-    of the campaign has is refused with 409 contact_duplicate. Once the campaign has launched, 409
-    campaign_locked: stop the contact instead.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Updates only the fields that you set. A number without a country code uses the default_country of
+    the campaign. If a value is incorrect, the response is a 400. If another contact of the campaign has
+    the same number, the response is a 409 with the code contact_duplicate. If the campaign is not a
+    draft, the response is a 409 with the code campaign_locked: stop the contact instead. A client
+    device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
         body (ContactUpdateRequest):
 
     Raises:
@@ -150,18 +149,17 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ContactUpdateRequest,
 ) -> Contact | ErrorResponse | None:
-    """Change one contact of a draft
+    """Update a contact of a campaign
 
-     A field left out keeps its value; variables, when sent, replace them all, and an empty time_zone or
-    instructions clears it. A number without a country code is read in the campaign's default_country. A
-    value that would be refused on add is refused with 400, saying the reason. A number another contact
-    of the campaign has is refused with 409 contact_duplicate. Once the campaign has launched, 409
-    campaign_locked: stop the contact instead.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Updates only the fields that you set. A number without a country code uses the default_country of
+    the campaign. If a value is incorrect, the response is a 400. If another contact of the campaign has
+    the same number, the response is a 409 with the code contact_duplicate. If the campaign is not a
+    draft, the response is a 409 with the code campaign_locked: stop the contact instead. A client
+    device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
         body (ContactUpdateRequest):
 
     Raises:
@@ -187,18 +185,17 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ContactUpdateRequest,
 ) -> Response[Contact | ErrorResponse]:
-    """Change one contact of a draft
+    """Update a contact of a campaign
 
-     A field left out keeps its value; variables, when sent, replace them all, and an empty time_zone or
-    instructions clears it. A number without a country code is read in the campaign's default_country. A
-    value that would be refused on add is refused with 400, saying the reason. A number another contact
-    of the campaign has is refused with 409 contact_duplicate. Once the campaign has launched, 409
-    campaign_locked: stop the contact instead.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Updates only the fields that you set. A number without a country code uses the default_country of
+    the campaign. If a value is incorrect, the response is a 400. If another contact of the campaign has
+    the same number, the response is a 409 with the code contact_duplicate. If the campaign is not a
+    draft, the response is a 409 with the code campaign_locked: stop the contact instead. A client
+    device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
         body (ContactUpdateRequest):
 
     Raises:
@@ -227,18 +224,17 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ContactUpdateRequest,
 ) -> Contact | ErrorResponse | None:
-    """Change one contact of a draft
+    """Update a contact of a campaign
 
-     A field left out keeps its value; variables, when sent, replace them all, and an empty time_zone or
-    instructions clears it. A number without a country code is read in the campaign's default_country. A
-    value that would be refused on add is refused with 400, saying the reason. A number another contact
-    of the campaign has is refused with 409 contact_duplicate. Once the campaign has launched, 409
-    campaign_locked: stop the contact instead.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Updates only the fields that you set. A number without a country code uses the default_country of
+    the campaign. If a value is incorrect, the response is a 400. If another contact of the campaign has
+    the same number, the response is a 409 with the code contact_duplicate. If the campaign is not a
+    draft, the response is a 409 with the code campaign_locked: stop the contact instead. A client
+    device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
         body (ContactUpdateRequest):
 
     Raises:

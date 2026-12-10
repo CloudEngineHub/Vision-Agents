@@ -17,19 +17,18 @@ T = TypeVar("T", bound="OcrOptions")
 
 @_attrs_define
 class OcrOptions:
-    """Who reads the page, and what may happen to it afterwards.
+    """The model, the data policy and the options of a reading.
 
     Attributes:
-        data_policy (DataPolicy | Unset): What a caller requires of what happens to what they send: the audio they had
-            transcribed, or the text they had spoken and the voice speaking it, and the region it is done in. This is a
-            requirement rather than a description: a request naming one is only routed to a model whose declared handling
-            meets it, and if none does the request is refused rather than sent somewhere that does not.
-        figures (bool | Unset): Summarise each chart, diagram, photo or table drawn as a picture where it is on the
-            page, as its words and a quote that opens with **Figure:**. Only vision language models can, so they are tried
-            first and Mistral OCR last, for the text alone; ocr-figures names the ones that do it best.
-        providers (list[str] | Unset): A priority list of where to try, in the order given, which wins over target when
-            it holds anything.
-        target (str | Unset): A provider/model or a shortcut. Defaults to ocr-default. Example: ocr-vision.
+        data_policy (DataPolicy | Unset): The data rules of a request. The router sends the request only to a model
+            whose declared data handling meets these rules and the rules of your organization and app. Otherwise, it refuses
+            the request.
+        figures (bool | Unset): If true, the Markdown also has a summary of each chart, diagram and picture of the page,
+            at its position. Only a vision language model can make these summaries, so the router tries these models first.
+            An OCR model, tried last, returns only the text.
+        providers (list[str] | Unset): Models to try, in order. Each item is a provider name, a provider/model name or a
+            shortcut. If the list is not empty, the router ignores target. The list must have 16 items or fewer.
+        target (str | Unset): A provider/model name or a shortcut. Defaults to ocr-default. Example: ocr-vision.
     """
 
     data_policy: DataPolicy | Unset = UNSET

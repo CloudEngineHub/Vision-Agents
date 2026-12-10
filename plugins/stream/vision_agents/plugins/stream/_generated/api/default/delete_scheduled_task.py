@@ -90,10 +90,10 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a scheduled task
 
-     This is cancel: the task and its runs are gone, and there is no cancelled state to clutter lists.
+     Deletes the scheduled task and its runs. To cancel a task, delete it. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -121,10 +121,10 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a scheduled task
 
-     This is cancel: the task and its runs are gone, and there is no cancelled state to clutter lists.
+     Deletes the scheduled task and its runs. To cancel a task, delete it. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,10 +147,10 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a scheduled task
 
-     This is cancel: the task and its runs are gone, and there is no cancelled state to clutter lists.
+     Deletes the scheduled task and its runs. To cancel a task, delete it. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -176,10 +176,10 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a scheduled task
 
-     This is cancel: the task and its runs are gone, and there is no cancelled state to clutter lists.
+     Deletes the scheduled task and its runs. To cancel a task, delete it. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

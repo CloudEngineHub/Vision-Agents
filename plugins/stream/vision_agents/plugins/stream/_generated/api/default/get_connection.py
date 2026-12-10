@@ -90,15 +90,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Connection | ErrorResponse]:
-    """Read a connection
+    """Get a connection
 
-     An app-owned connection, or a user-owned one of the user the backend acts for. Another user's is not
-    found, the same as one that does not exist.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns a connection of the app, or a connection of the user in the user_id claim of the token. For
+    a connection of another user, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -124,15 +122,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Connection | ErrorResponse | None:
-    """Read a connection
+    """Get a connection
 
-     An app-owned connection, or a user-owned one of the user the backend acts for. Another user's is not
-    found, the same as one that does not exist.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns a connection of the app, or a connection of the user in the user_id claim of the token. For
+    a connection of another user, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,15 +149,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Connection | ErrorResponse]:
-    """Read a connection
+    """Get a connection
 
-     An app-owned connection, or a user-owned one of the user the backend acts for. Another user's is not
-    found, the same as one that does not exist.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns a connection of the app, or a connection of the user in the user_id claim of the token. For
+    a connection of another user, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -185,15 +179,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Connection | ErrorResponse | None:
-    """Read a connection
+    """Get a connection
 
-     An app-owned connection, or a user-owned one of the user the backend acts for. Another user's is not
-    found, the same as one that does not exist.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns a connection of the app, or a connection of the user in the user_id claim of the token. For
+    a connection of another user, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

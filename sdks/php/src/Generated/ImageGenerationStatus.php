@@ -7,7 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whether the pictures were drawn. A failed generation says why in error_code and error.
+ * The status of the image generation. With completed, the generation is done. With failed,
+ * error_code and error contain the reason.
  */
 enum ImageGenerationStatus: string
 {

@@ -18,10 +18,10 @@ T = TypeVar("T", bound="Prices")
 class Prices:
     """
     Attributes:
-        at (datetime.datetime): The moment the list is read at.
-        entries (list[Price]): Every item priced now, by modality, provider, model and region, each item's BYOK price
-            after the one that is not BYOK.
-        upcoming (list[Price]): What the changes scheduled after at will set, soonest first.
+        at (datetime.datetime): The time of the read.
+        entries (list[Price]): All items with a price now, by modality, provider, model and region. The BYOK price of an
+            item comes after its price without BYOK.
+        upcoming (list[Price]): The prices from the price changes after at, soonest first.
     """
 
     at: datetime.datetime

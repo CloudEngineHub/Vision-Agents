@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/activity"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -171,7 +172,7 @@ func (s *Service) Create(ctx context.Context, useCase *store.UseCase, numbers []
 // the assignment as it was.
 func (s *Service) Update(ctx context.Context, useCase *store.UseCase, numbers []string) error {
 	if !Editable(useCase.Status) {
-		return stack.Wrap(fmt.Errorf("%w: a %s use case cannot be edited", ErrLocked, useCase.Status))
+		return stack.Wrap(marked{fmt.Errorf("the use case with ID %q cannot be edited in the status %q", useCase.ID, useCase.Status), ErrLocked})
 	}
 	if err := s.store.UseCases.Update(ctx, useCase); err != nil {
 		return err
@@ -206,10 +207,10 @@ func (s *Service) checkNumbers(ctx context.Context, customerID string, numbers [
 	}
 	for i, number := range numbers {
 		if !holds[number] {
-			return stack.Wrap(fmt.Errorf("%w: %s is not a number this app holds", ErrInvalid, number))
+			return stack.Wrap(marked{fmt.Errorf("the phone number %q is not a number of this app", quote.Value(number)), ErrInvalid})
 		}
 		if slices.Contains(numbers[:i], number) {
-			return stack.Wrap(fmt.Errorf("%w: %s is named twice", ErrInvalid, number))
+			return stack.Wrap(marked{fmt.Errorf("the phone number %q is in numbers more than once", quote.Value(number)), ErrInvalid})
 		}
 	}
 	return nil
@@ -222,7 +223,7 @@ func (s *Service) Delete(ctx context.Context, customerID, id string) error {
 		return err
 	}
 	if !Deletable(useCase.Status) {
-		return stack.Wrap(fmt.Errorf("%w: a %s use case cannot be deleted", ErrLocked, useCase.Status))
+		return stack.Wrap(marked{fmt.Errorf("the use case with ID %q cannot be deleted in the status %q", useCase.ID, useCase.Status), ErrLocked})
 	}
 	return s.store.UseCases.Delete(ctx, customerID, id)
 }
@@ -234,11 +235,11 @@ func (s *Service) Submit(ctx context.Context, customerID, id string) (store.UseC
 		return store.UseCase{}, err
 	}
 	if !Editable(useCase.Status) {
-		return store.UseCase{}, stack.Wrap(fmt.Errorf("%w: a %s use case cannot be submitted", ErrLocked, useCase.Status))
+		return store.UseCase{}, stack.Wrap(marked{fmt.Errorf("the use case with ID %q cannot be submitted in the status %q", useCase.ID, useCase.Status), ErrLocked})
 	}
 	profile, err := s.store.BusinessProfiles.Get(ctx, customerID)
 	if errors.Is(err, store.ErrNoBusinessProfile) {
-		return store.UseCase{}, stack.Wrap(fmt.Errorf("%w: save a business profile first", ErrInvalid))
+		return store.UseCase{}, stack.Wrap(marked{errors.New("the app has no business profile: save the business profile first"), ErrInvalid})
 	}
 	if err != nil {
 		return store.UseCase{}, err
@@ -273,7 +274,7 @@ func (s *Service) Review(ctx context.Context, id, decision, notes, reviewer stri
 		return store.UseCase{}, err
 	}
 	if useCase.Status != Submitted {
-		return store.UseCase{}, stack.Wrap(fmt.Errorf("%w: only a submitted use case is reviewed, this one is %s", ErrLocked, useCase.Status))
+		return store.UseCase{}, stack.Wrap(marked{fmt.Errorf("the use case with ID %q cannot be reviewed in the status %q", useCase.ID, useCase.Status), ErrLocked})
 	}
 	log := &store.ReviewLog{Actor: ActorStaff, ActorName: reviewer, Notes: notes}
 	switch decision {
@@ -289,7 +290,7 @@ func (s *Service) Review(ctx context.Context, id, decision, notes, reviewer stri
 		useCase.Status = VendorPending
 		useCase.Vendor = s.registrar.Name()
 	default:
-		return store.UseCase{}, stack.Wrap(fmt.Errorf("%w: decision %q", ErrInvalid, decision))
+		return store.UseCase{}, stack.Wrap(marked{fmt.Errorf("the decision %q does not exist", quote.Value(decision)), ErrInvalid})
 	}
 	if err := s.store.UseCases.Move(ctx, &useCase, Submitted, log); err != nil {
 		return store.UseCase{}, err

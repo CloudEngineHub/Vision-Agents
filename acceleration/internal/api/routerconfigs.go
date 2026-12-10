@@ -10,6 +10,7 @@ import (
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
@@ -17,18 +18,20 @@ import (
 )
 
 // errNoRouterConfigs is what the router config paths say on a deployment without a database.
-var errNoRouterConfigs = notConfigured("router_configs", "router configs are not available: no database configured")
+var errNoRouterConfigs = notConfigured("router_configs", "this deployment cannot store router configs")
 
-// errUnknownRouterConfig is what a caller is told about a config that is not theirs, which is
-// the same thing they are told about one that never existed.
-var errUnknownRouterConfig = notFound("no such router config")
+// routerConfigNotFound is the error for a config that does not belong to the caller. The caller
+// gets the same error for a config that never existed.
+func routerConfigNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the router config with ID %q does not exist", quote.Value(id)))
+}
 
 // errRouterNameTaken is a create or a rename to a name another of the customer's router
 // configs has.
 var errRouterNameTaken = APIError{
 	Type: ErrorTypeConflict, Code: codeNameTaken,
-	Message: "a router with this name already exists",
-}.WithExceptionFields(map[string]string{"name": "a router with this name already exists"})
+	Message: "a router config with this name already exists",
+}.WithExceptionFields(map[string]string{"name": "a router config with this name already exists"})
 
 // listRouterConfigs returns the calling customer's router configs, newest first.
 func (s *Server) listRouterConfigs(ctx context.Context, _ *listRouterConfigsRequest) (*listRouterConfigsResponse, error) {
@@ -89,7 +92,7 @@ func (s *Server) getRouterConfig(ctx context.Context, request *getRouterConfigRe
 
 	config, err := s.store.RouterConfigs.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoRouterConfig, errUnknownRouterConfig)
+		return nil, unknownOr(err, store.ErrNoRouterConfig, routerConfigNotFound(request.Id))
 	}
 	return &getRouterConfigResponse{Body: toRouterConfig(config)}, nil
 }
@@ -109,7 +112,7 @@ func (s *Server) updateRouterConfig(ctx context.Context, request *updateRouterCo
 
 	existing, err := s.store.RouterConfigs.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoRouterConfig, errUnknownRouterConfig)
+		return nil, unknownOr(err, store.ErrNoRouterConfig, routerConfigNotFound(request.Id))
 	}
 
 	config := storedRouterConfig(request.Body, customerID)
@@ -166,10 +169,10 @@ func (s *Server) deleteRouterConfig(ctx context.Context, request *deleteRouterCo
 	// Read before it goes, so the entry recording the deletion can say what was deleted.
 	existing, err := s.store.RouterConfigs.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoRouterConfig, errUnknownRouterConfig)
+		return nil, unknownOr(err, store.ErrNoRouterConfig, routerConfigNotFound(request.Id))
 	}
 	if err := s.store.RouterConfigs.Delete(ctx, customerID, request.Id); err != nil {
-		return nil, unknownOr(err, store.ErrNoRouterConfig, errUnknownRouterConfig)
+		return nil, unknownOr(err, store.ErrNoRouterConfig, routerConfigNotFound(request.Id))
 	}
 	s.audit(ctx, auditRecord{
 		ResourceType: store.AuditRouterConfig, ResourceID: existing.ID, ResourceName: existing.Name,
@@ -184,10 +187,10 @@ func (s *Server) deleteRouterConfig(ctx context.Context, request *deleteRouterCo
 // and not once a socket is open.
 func (s *Server) routerConfigComplaint(request RouterConfigRequest) (string, bool) {
 	if strings.TrimSpace(request.Name) == "" {
-		return "a router config needs a name", false
+		return "name must not be empty", false
 	}
 	if request.Stt != nil && request.Stt.Keyterms != nil && len(*request.Stt.Keyterms) > stt.MaxKeyterms {
-		return fmt.Sprintf("a config may name at most %d keyterms", stt.MaxKeyterms), false
+		return fmt.Sprintf("stt.keyterms must have %d items or fewer", stt.MaxKeyterms), false
 	}
 	// Routing refuses a priority list that is too long, so a config holding one would fail every request.
 	for _, block := range []struct {
@@ -229,7 +232,7 @@ func (s *Server) routerConfigComplaint(request RouterConfigRequest) (string, boo
 	// holding it has instructions of its own and sends them when it opens the session,
 	// which is the only moment they are known.
 	if conversation.Instructions != "" {
-		return "a router config carries no instructions: the agent sends its own when it opens the session", false
+		return "sts.instructions must be empty", false
 	}
 	if message, ok := s.stsComplaint(conversation); !ok {
 		return message, false
@@ -257,7 +260,7 @@ func (s *Server) chainComplaint(modality routing.Modality, providers []string) (
 		}
 		if !config.Names(target) {
 			return fmt.Sprintf(
-				"%q is not a provider, a provider/model or a capability shortcut this deployment offers", target), false
+				"the provider, model or shortcut %q is not available in this deployment", quote.Value(target)), false
 		}
 	}
 	return "", true
@@ -280,14 +283,14 @@ func (s *Server) sttComplaint(held options.STT) (string, bool) {
 	for _, target := range held.Providers {
 		if !config.Names(target) {
 			return fmt.Sprintf(
-				"%q is not a provider, a provider/model or a capability shortcut this deployment offers", target), false
+				"the provider, model or shortcut %q is not available in this deployment", quote.Value(target)), false
 		}
 	}
 	if !config.Meets(held.DataPolicy) {
-		return "no provider this deployment offers meets that data policy", false
+		return "no speech-to-text provider of this deployment meets stt.data_policy", false
 	}
 	if !config.Expresses(held.Terms()) {
-		return "no provider this deployment offers can serve every option in this config", false
+		return "no speech-to-text provider of this deployment supports all the options in stt", false
 	}
 	// An overwrite for a vendor that does not exist is a typo, and the alternative to
 	// reporting it is a setting that was stored, sent nowhere and never mentioned again.
@@ -296,7 +299,7 @@ func (s *Server) sttComplaint(held options.STT) (string, bool) {
 	// the right thing.
 	for vendor := range held.Overwrites {
 		if !config.Declares(vendor) {
-			return fmt.Sprintf("there are overwrites for %q, which this deployment has no provider for", vendor), false
+			return fmt.Sprintf("the provider %q in stt.overwrites does not exist in this deployment", quote.Value(vendor)), false
 		}
 	}
 	return "", true
@@ -313,18 +316,18 @@ func (s *Server) ttsComplaint(held options.TTS) (string, bool) {
 	for _, target := range held.Providers {
 		if !config.Names(target) {
 			return fmt.Sprintf(
-				"%q is not a provider, a provider/model or a capability shortcut this deployment offers", target), false
+				"the provider, model or shortcut %q is not available in this deployment", quote.Value(target)), false
 		}
 	}
 	if !config.Meets(held.DataPolicy) {
-		return "no voice this deployment offers meets that data policy", false
+		return "no voice of this deployment meets tts.data_policy", false
 	}
 	if !config.Expresses(held.Terms()) {
-		return "no voice this deployment offers can serve every option in this config", false
+		return "no voice of this deployment supports all the options in tts", false
 	}
 	for vendor := range held.Overwrites {
 		if !config.Declares(vendor) {
-			return fmt.Sprintf("there are overwrites for %q, which this deployment has no voice for", vendor), false
+			return fmt.Sprintf("the provider %q in tts.overwrites has no voice in this deployment", quote.Value(vendor)), false
 		}
 	}
 	return "", true
@@ -343,23 +346,23 @@ func (s *Server) stsComplaint(held options.STS) (string, bool) {
 	for _, target := range held.Providers {
 		if !config.Names(target) {
 			return fmt.Sprintf(
-				"%q is not a provider, a provider/model or a capability shortcut this deployment offers", target), false
+				"the provider, model or shortcut %q is not available in this deployment", quote.Value(target)), false
 		}
 	}
 	if !config.Meets(held.DataPolicy) {
-		return "no speech-to-speech model this deployment offers meets that data policy", false
+		return "no speech-to-speech model of this deployment meets sts.data_policy", false
 	}
 	if !config.Expresses(held.Terms()) {
-		return "no speech-to-speech model this deployment offers can serve every option in this config", false
+		return "no speech-to-speech model of this deployment supports all the options in sts", false
 	}
 	if modalities := held.InputModalities(); len(modalities) > 0 && !slices.ContainsFunc(config.Providers, func(provider routing.ProviderConfig) bool {
 		return provider.Sees(modalities)
 	}) {
-		return "no speech-to-speech model this deployment offers sees images", false
+		return "no speech-to-speech model of this deployment can receive images", false
 	}
 	for vendor := range held.Overwrites {
 		if !config.Declares(vendor) {
-			return fmt.Sprintf("there are overwrites for %q, which this deployment has no speech-to-speech model for", vendor), false
+			return fmt.Sprintf("the provider %q in sts.overwrites has no speech-to-speech model in this deployment", quote.Value(vendor)), false
 		}
 	}
 	return "", true
@@ -419,7 +422,7 @@ func (s *Server) routerOptions(ctx context.Context, customerID, configID string)
 	}
 	config, err := s.store.RouterConfigs.GetByName(ctx, customerID, configID)
 	if errors.Is(err, store.ErrNoRouterConfig) {
-		return store.RouterConfig{}, errUnknownRouterConfig
+		return store.RouterConfig{}, notFound(fmt.Sprintf("the router config with the ID or name %q does not exist", quote.Value(configID)))
 	}
 	if err != nil {
 		return store.RouterConfig{}, err
@@ -472,47 +475,42 @@ func recordedTarget(languages []string) string {
 func (s *Server) registerRouterconfigs(route *apirouting.Router) {
 	route.Get("/router/configs", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listRouterConfigs",
-		Summary:     "The router configs the calling customer holds",
-		Description: "A router config is what an agent config is for a session, for a caller that routes one " +
-			"modality at a time: the target, the language and every per-modality option, decided " +
-			"once and named. It is separate from an agent config because it configures transcribing, " +
-			"speaking, answering and searching on their own, with no conversation behind them.",
+		Summary:     "List the router configs",
+		Description: "Lists your router configs. A router config contains the routing options of each modality: " +
+			"speech-to-text, text-to-speech, speech-to-speech, LLM and search. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The customer's router configs, newest first"},
+			"200": {Description: "Your router configs. The newest config is first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listRouterConfigs))
 	route.Post("/router/configs", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "createRouterConfig",
-		Summary:     "Store a named set of per-modality routing options",
-		Description: "A modality block that names no target falls back to what a session falls back to, so a " +
-			"config only has to say what it wants changed.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Create a router config",
+		Description: "Creates a router config. A modality with no target uses the default routing of the router. " +
+			"A client device cannot call it.",
 		DefaultStatus: http.StatusCreated,
 		Responses: map[string]*huma.Response{
-			"201": {Description: "The config was stored"},
+			"201": {Description: "The new router config"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusConflict},
 	}, s.createRouterConfig))
 	route.Get("/router/configs/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getRouterConfig",
-		Summary:     "One router config",
+		Summary:     "Get a router config",
+		Description: "Returns the router config. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The config"},
+			"200": {Description: "The router config"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getRouterConfig))
 	route.Put("/router/configs/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "updateRouterConfig",
-		Summary:     "Replace a router config",
-		Description: "Every field is written, so the body is what the config now is rather than what changed " +
-			"about it. Sockets already open keep the options they were started with.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Update a router config",
+		Description: "Replaces the router config with the body. The change does not apply to sockets that are open now. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The config as it now is"},
+			"200": {Description: "The updated router config"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound, http.StatusConflict},
@@ -520,13 +518,11 @@ func (s *Server) registerRouterconfigs(route *apirouting.Router) {
 	route.Delete("/router/configs/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "deleteRouterConfig",
 		Summary:     "Delete a router config",
-		Description: "The requests that ran under it still name it, so the config stops being usable rather " +
-			"than stops having existed.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Description: "Deletes the router config. " +
+			"A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The config is gone"},
+			"204": {Description: "The router config is deleted"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.deleteRouterConfig))
@@ -547,7 +543,7 @@ type createRouterConfigResponse struct {
 }
 
 type getRouterConfigRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the router config."`
 }
 
 type getRouterConfigResponse struct {
@@ -555,7 +551,7 @@ type getRouterConfigResponse struct {
 }
 
 type updateRouterConfigRequest struct {
-	Id   string `path:"id" doc:"The resource, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the router config."`
 	Body RouterConfigRequest
 }
 
@@ -564,18 +560,18 @@ type updateRouterConfigResponse struct {
 }
 
 type deleteRouterConfigRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the router config."`
 }
 
 // RouterConfigRequest is the RouterConfigRequest schema.
 type RouterConfigRequest struct {
 	Llm    *LlmOptions    `json:"llm,omitempty"`
-	Name   string         `json:"name" doc:"What the config is called, which is unique among the customer's own."`
+	Name   string         `json:"name" doc:"The name of the router config. It must be unique among your router configs."`
 	Search *SearchOptions `json:"search,omitempty"`
 	Sts    *StsOptions    `json:"sts,omitempty"`
 	Stt    *SttOptions    `json:"stt,omitempty"`
 	Tts    *TtsOptions    `json:"tts,omitempty"`
 	// The limits on a sync hash are CustomConnectorRequest's.
-	SyncHash     string `json:"sync_hash,omitempty" maxLength:"128" pattern:"^[!-~]*$" patternDescription:"printable ASCII without a space" doc:"The fingerprint of the file this config was synced from, which the config then carries. Absent for a write that is no sync, which clears it. A replace with the hash the config carries and the same content writes nothing."`
-	CheckChanges bool   `json:"check_changes,omitempty" doc:"Refuse a replace, with unsynced_changes (409), when the config carries no sync_hash, because no sync wrote it, and says something else than this body: a sync would write over an edit made outside it, in the dashboard, say. The same content is not refused. A create has nothing stored to write over. Omitted, the replace writes over whatever is there, as a sync that means to write over the edit wants."`
+	SyncHash     string `json:"sync_hash,omitempty" maxLength:"128" pattern:"^[!-~]*$" patternDescription:"printable ASCII without a space" doc:"The hash of the file that a sync wrote to this config. If you do not set it, the router clears the stored hash. A replace with the stored hash and the same content changes nothing."`
+	CheckChanges bool   `json:"check_changes,omitempty" doc:"If true, a replace fails with a 409 unsynced_changes when the config has no sync_hash and its content is different from the body. Use it for a sync that must not write over a change from outside the sync, for example from the dashboard."`
 }

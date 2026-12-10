@@ -148,7 +148,7 @@ func (s *PricingSuite) TestAListThatMustHaveEntriesIsNotReadyUntilItHasThem() {
 func (s *PricingSuite) TestAListNeverReadIsNotReady() {
 	prices := s.active(&answers{queued: []answer{{err: errors.New("the database is down")}}}, time.Hour, false)
 
-	s.ErrorContains(prices.Ready(), "not been read")
+	s.ErrorContains(prices.Ready(), "not available yet")
 	s.Equal("embedded:test", prices.Quote(llmItem("m", nil), Quantities{InputTokens: 1}).Version)
 }
 

@@ -31,30 +31,32 @@ class Session:
     """
     Attributes:
         agent_id (str):
-        call_id (str): The call the agent is on while voice is started: the session's id unless a call was named. Empty
-            while the conversation is held in writing.
+        call_id (str): The ID of the call while voice runs. It is the session ID, unless the request set call. It is
+            empty while the conversation is in text.
         call_type (str):
         created_at (datetime.datetime):
         id (str):
-        modality (SessionModality): How the user took part: text for a conversation held in writing, voice for a call,
-            and video once the agent has seen the user's video. It only moves up, from text or voice to video.
-        state (SessionState): Whether the agent is still in the call.
-        user_id (str): The name the agent joined the call as. It is not the owner of the session.
-        agent (str | Unset): The name the agent was addressed as. Recorded on the session as well as the config id, so
-            renaming a config does not rewrite what older sessions were opened against.
-        call_outcome (SessionCallOutcome | Unset): How the call the router placed for a session ended.
-        closed_at (datetime.datetime | Unset): When the session ended. Absent while it is still running.
-        config_id (str | Unset): The agent config the session ran under, empty for one that spelled itself out.
-        context_truncated (bool | Unset): Older history was omitted from the model context.
-        conversation_id (str | Unset): The Stream Chat channel the conversation is kept in, typed and spoken. Absent for
+        modality (SessionModality): How the user takes part in the session. With text, the conversation is in text. With
+            voice, it is on a call. With video, the agent receives video of the user. The value only goes from text or voice
+            to video.
+        state (SessionState): Whether the session still runs.
+        user_id (str): The user ID that the agent used to join the call. This user does not own the session.
+        agent (str | Unset): The name of the agent config that the session started from. It does not change when the
+            config gets a new name.
+        call_outcome (SessionCallOutcome | Unset): How the call that the router placed for a session ended.
+        closed_at (datetime.datetime | Unset): The time when the session ended. It is absent while the session runs.
+        config_id (str | Unset): The ID of the agent config of the session. It is absent for a session with no config.
+        context_truncated (bool | Unset): If true, the model context does not contain the older history.
+        conversation_id (str | Unset): The Stream Chat channel of the conversation, for text and speech. It is empty for
             an incognito session.
         custom (SessionCustom | Unset):
         description (str | Unset):
-        end_fault (SessionEndFault | Unset): Whose doing a session's end was: none, the agent or the app ended it;
-            caller, the person on the call; router, the router itself; vendor, a model vendor; carrier, the phone carrier;
-            customer_config, the app's configuration or its own key; customer_credit, the organization's credit or spend
-            limits.
-        end_reason (SessionEndReason | Unset): Why the session ended, with whose fault it was and the stage it came at:
+        end_fault (SessionEndFault | Unset): The party that caused the end of a session. With none, the agent or the app
+            ended it. With caller, the person on the call caused the end. With router, the router caused the end. With
+            vendor, a model vendor caused the end. With carrier, the phone carrier caused the end. With customer_config, the
+            configuration or the key of the app caused the end. With customer_credit, the credit or the spend limits of the
+            organization caused the end.
+        end_reason (SessionEndReason | Unset): The reason why the session ended. Each reason has a fault and a stage:
             agent_hangup, the agent hung up (fault none, stage conversation); transferred, the agent handed the caller to a
             person (fault none, stage conversation); hangup, the caller left (fault caller, stage conversation); start,
             nobody joined the phone call in time (fault carrier, stage ringing); unanswered, the call placed was never
@@ -67,49 +69,43 @@ class Session:
             customer's own key or model, or refused a setting, and the agent answered no turn (fault customer_config, stage
             conversation); model_no_credit, the credit or spend limits refused the model's work, and the agent answered no
             turn (fault customer_credit, stage conversation).
-        end_stage (SessionEndStage | Unset): How far a session had got when it ended: ringing, before a person was on
-            the line of a phone call; conversation, once the session was open.
-        forked_from (str | Unset): The session this one continued from, empty for one opened fresh.
-        incognito (bool | Unset): Nothing about this session was recorded. It is reported so a caller can see that what
-            they asked for is what they got, but it is never read back from storage: an incognito session has no row to read
-            it from.
-        instructions (str | Unset): What the agent was told, the session's own or its config's. Read by a backend only:
-            a device is never given it.
-        last_response_at (datetime.datetime | Unset): When the agent last answered. This is what a most-recently-used
-            ordering of conversations reads, since a session renamed long after it ended has not become more recent.
-        llm (str | Unset): The provider and model answering, once routing has picked one.
-        mode (SessionMode | Unset): How the session hears and speaks: a transcriber, a conversation model and a voice;
-            one speech-to-speech model; or in writing.
-        model_overwrites (ModelOverwrites | Unset): What to change about the models for one session, over whatever its
-            agent config decided.
-            It is one object rather than a dozen fields at the top level because it is one idea: everything here overrides
-            the config, and a caller reading a session back wants to see what they changed in one place rather than diffed
-            against a config they would have to fetch. Only the safe knobs are here. Instructions and tools are not, because
-            a caller able to rewrite those could make a session impersonate a different agent. A backend sets one session's
-            instructions with the instructions of CreateSessionRequest instead, which a device may not send.
+        end_stage (SessionEndStage | Unset): The stage of a session when it ended. With ringing, no person was on the
+            line of the phone call yet. With conversation, the session was open.
+        forked_from (str | Unset): The ID of the session that this session continues from. It is absent for a new
+            session.
+        incognito (bool | Unset): If true, the router records nothing about the session.
+        instructions (str | Unset): The instructions of the agent: the instructions of the session or of its config.
+            Only a server-side caller gets it.
+        last_response_at (datetime.datetime | Unset): The time of the last answer of the agent. Use it to sort
+            conversations by recent use.
+        llm (str | Unset): The provider and model of the LLM, after routing selects one.
+        mode (SessionMode | Unset): How the session hears and speaks. With cascade, it uses a transcriber, an LLM and a
+            voice. With native, it uses one speech-to-speech model. With text, the conversation is in text.
+        model_overwrites (ModelOverwrites | Unset): Model settings of one session. They replace the settings of the
+            agent config.
         project_id (str | Unset):
-        review_notes (str | Unset): Why the review scored the conversation as it did. Read by a backend only.
-        review_score (int | Unset): How well the agent handled the conversation, from 1 to 5, written a few seconds
-            after it ended. Read by a backend only.
-        sts (str | Unset): The provider and model holding a native conversation, once routing has picked one.
-        stt (str | Unset): The provider and model transcribing, once somebody has been heard.
-        subagent (str | Unset): The provider and model delegated work runs on.
-        summary (str | Unset): What a model made of the conversation, written a few seconds after it ended. A session
-            nobody spoke in has none. Read by a backend only.
-        text (bool | Unset): The conversation is held in writing rather than on a call.
+        review_notes (str | Unset): The reasons for the review score. Only a server-side caller gets it.
+        review_score (int | Unset): The review score of the conversation, from 1 to 5. The router writes it a few
+            seconds after the conversation ends. Only a server-side caller gets it.
+        sts (str | Unset): The provider and model of a speech-to-speech conversation, after routing selects one.
+        stt (str | Unset): The provider and model of the transcriber, after the agent first hears a person.
+        subagent (str | Unset): The provider and model of the subagent.
+        summary (str | Unset): A summary of the conversation from a model. The router writes it a few seconds after the
+            conversation ends. A session with no speech has no summary. Only a server-side caller gets it.
+        text (bool | Unset): If true, the conversation is in text, with no call.
         title (str | Unset):
-        tts (str | Unset): The provider and model speaking.
-        usage (CallUsage | Unset): What the call spent, summed over every request it made. Counted once the call is
-            over, so it is absent while one is still running. Requests that failed are included: a model that read the
-            prompt and then fell over is still billed for it.
+        tts (str | Unset): The provider and model of the speech.
+        usage (CallUsage | Unset): The usage of all requests of a call, failed requests included. It is absent while the
+            call runs.
         video (SessionVideo | Unset):
-        voice (str | Unset): The voice speaking, in the provider's own terms. It is the provider's default when the
-            session asked for none.
-        team (str | Unset): The team the session's usage is counted under: the team the caller's token was signed for,
-            else the one the session was opened with, else its agent config's tags: team. Absent for a session counted under
-            none.
-        pinned_at (datetime.datetime | Unset): When the session was pinned. Absent for one that is not pinned.
-        region (str | Unset): The shard the session is kept in, which answers for its logs. Set on a listed session of a
+        voice (str | Unset): The voice ID of the provider. If the session set no voice, it is the default voice of the
+            provider.
+        team (str | Unset): The team that the usage of the session counts against. It is the team of the token. If the
+            token has no team, it is the team of the request. If the request has no team, it is the team tag of the agent
+            config. It is absent if the session counts against no team.
+        pinned_at (datetime.datetime | Unset): The time when the session was pinned. It is absent if the session is not
+            pinned.
+        region (str | Unset): The shard that stores the session and its logs. It is present on a listed session of a
             deployment with shards.
     """
 

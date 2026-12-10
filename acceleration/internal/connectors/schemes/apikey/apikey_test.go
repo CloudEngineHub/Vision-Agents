@@ -73,7 +73,7 @@ func (s *APIKeySuite) TestAHeaderTheRouterOwnsOrAProxyReadsIsRefused() {
 		"Keep-Alive", "te", "Trailer", "upgrade", "Expect",
 	} {
 		_, _, err := s.scheme.Complete(context.Background(), core.CompleteInput{Supplied: map[string]string{apikey.SuppliedKey: key, apikey.SuppliedHeader: header}})
-		s.ErrorContains(err, "the header is one the router sets itself", header)
+		s.ErrorContains(err, "must not be a header that the router reserves", header)
 	}
 }
 
@@ -87,7 +87,7 @@ func (s *APIKeySuite) TestAHeaderThatIsNotAFieldNameIsRefused() {
 func (s *APIKeySuite) TestAKeyThatWouldNotArriveAsSuppliedIsRefused() {
 	for _, value := range []string{"", " " + key, key + " ", key + "\n", "a\x00b"} {
 		_, _, err := s.scheme.Complete(context.Background(), core.CompleteInput{Supplied: map[string]string{apikey.SuppliedKey: value, apikey.SuppliedHeader: "X-Api-Key"}})
-		s.ErrorContains(err, "apikey: the key")
+		s.ErrorContains(err, "values.api_key must ")
 	}
 }
 
@@ -95,7 +95,7 @@ func (s *APIKeySuite) TestASuppliedValueItDoesNotTakeIsRefused() {
 	_, _, err := s.scheme.Complete(context.Background(), core.CompleteInput{Supplied: map[string]string{
 		apikey.SuppliedKey: key, apikey.SuppliedHeader: "X-Api-Key", "token": key,
 	}})
-	s.ErrorContains(err, `"token" is not a value api_key takes`)
+	s.EqualError(err, `values must not contain the key "token": use "api_key" and "header"`)
 	s.NotContains(err.Error(), key)
 }
 

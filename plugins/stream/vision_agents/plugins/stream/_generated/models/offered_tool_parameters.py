@@ -11,7 +11,7 @@ T = TypeVar("T", bound="OfferedToolParameters")
 
 @_attrs_define
 class OfferedToolParameters:
-    """The JSON Schema of its arguments."""
+    """The JSON Schema of the arguments."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

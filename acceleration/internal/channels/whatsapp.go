@@ -33,7 +33,7 @@ func (p *whatsAppProvider) Kind() Kind { return WhatsApp }
 // message having been answered already rather than by its age.
 func (p *whatsAppProvider) Verify(account Account, header http.Header, body []byte, _ time.Time) error {
 	if account.Signing == "" {
-		return fmt.Errorf("%w: this line has no app secret to check it against", ErrUnsigned)
+		return fmt.Errorf("%w: the line has no app secret", ErrUnsigned)
 	}
 	mac := hmac.New(sha256.New, []byte(account.Signing))
 	mac.Write(body)
@@ -91,7 +91,7 @@ type whatsAppDelivery struct {
 func (p *whatsAppProvider) Parse(body []byte) ([]Message, error) {
 	var delivered whatsAppDelivery
 	if err := json.Unmarshal(body, &delivered); err != nil {
-		return nil, fmt.Errorf("channels: that is not a WhatsApp delivery: %w", err)
+		return nil, fmt.Errorf("the body is not a valid WhatsApp delivery")
 	}
 	var messages []Message
 	for _, entry := range delivered.Entry {

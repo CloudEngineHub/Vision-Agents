@@ -108,23 +108,22 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[AgentResponseItemPage | ErrorResponse]:
-    """What the agent did, turn by turn, in the order it happened
+    """List the response items of a session
 
-     One flat stream across every turn rather than a list per turn, because that is how a conversation
-    reads and how it is rendered: the question, what the agent did about it, what it said, then the next
-    question. Naming a response narrows it to that turn.
-    Deltas are not here. A hundred fragments of one sentence are the sentence, and keeping them would
-    make this mostly punctuation; a caller watching a turn happen reads the deltas off the events
-    socket, and a caller reading one back wants the shape of it.
-    Nothing is returned for an incognito session, which has no items to return.
+     Lists the items of all responses of the session, in order, for example the questions, thoughts, tool
+    calls, tool results and answers. Set response_id to get the items of one response. The list has no
+    deltas: to see a turn while it runs, use the events socket. For an incognito session, the list is
+    empty. If a tool output retention removed the output of a tool item, the item has no text. Its
+    payload has redacted: true and no arguments. If the tool of that item failed, the payload has error:
+    redacted. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str | Unset): Narrow to one turn's items. Omitted is every turn in the
-            session.
-        limit (int | Unset): Up to 1000. Omitted is 200.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str | Unset): The ID of a response. If you set it, the list has only the
+            items of this response.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 200.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,23 +155,22 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> AgentResponseItemPage | ErrorResponse | None:
-    """What the agent did, turn by turn, in the order it happened
+    """List the response items of a session
 
-     One flat stream across every turn rather than a list per turn, because that is how a conversation
-    reads and how it is rendered: the question, what the agent did about it, what it said, then the next
-    question. Naming a response narrows it to that turn.
-    Deltas are not here. A hundred fragments of one sentence are the sentence, and keeping them would
-    make this mostly punctuation; a caller watching a turn happen reads the deltas off the events
-    socket, and a caller reading one back wants the shape of it.
-    Nothing is returned for an incognito session, which has no items to return.
+     Lists the items of all responses of the session, in order, for example the questions, thoughts, tool
+    calls, tool results and answers. Set response_id to get the items of one response. The list has no
+    deltas: to see a turn while it runs, use the events socket. For an incognito session, the list is
+    empty. If a tool output retention removed the output of a tool item, the item has no text. Its
+    payload has redacted: true and no arguments. If the tool of that item failed, the payload has error:
+    redacted. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str | Unset): Narrow to one turn's items. Omitted is every turn in the
-            session.
-        limit (int | Unset): Up to 1000. Omitted is 200.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str | Unset): The ID of a response. If you set it, the list has only the
+            items of this response.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 200.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -199,23 +197,22 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[AgentResponseItemPage | ErrorResponse]:
-    """What the agent did, turn by turn, in the order it happened
+    """List the response items of a session
 
-     One flat stream across every turn rather than a list per turn, because that is how a conversation
-    reads and how it is rendered: the question, what the agent did about it, what it said, then the next
-    question. Naming a response narrows it to that turn.
-    Deltas are not here. A hundred fragments of one sentence are the sentence, and keeping them would
-    make this mostly punctuation; a caller watching a turn happen reads the deltas off the events
-    socket, and a caller reading one back wants the shape of it.
-    Nothing is returned for an incognito session, which has no items to return.
+     Lists the items of all responses of the session, in order, for example the questions, thoughts, tool
+    calls, tool results and answers. Set response_id to get the items of one response. The list has no
+    deltas: to see a turn while it runs, use the events socket. For an incognito session, the list is
+    empty. If a tool output retention removed the output of a tool item, the item has no text. Its
+    payload has redacted: true and no arguments. If the tool of that item failed, the payload has error:
+    redacted. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str | Unset): Narrow to one turn's items. Omitted is every turn in the
-            session.
-        limit (int | Unset): Up to 1000. Omitted is 200.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str | Unset): The ID of a response. If you set it, the list has only the
+            items of this response.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 200.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -245,23 +242,22 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> AgentResponseItemPage | ErrorResponse | None:
-    """What the agent did, turn by turn, in the order it happened
+    """List the response items of a session
 
-     One flat stream across every turn rather than a list per turn, because that is how a conversation
-    reads and how it is rendered: the question, what the agent did about it, what it said, then the next
-    question. Naming a response narrows it to that turn.
-    Deltas are not here. A hundred fragments of one sentence are the sentence, and keeping them would
-    make this mostly punctuation; a caller watching a turn happen reads the deltas off the events
-    socket, and a caller reading one back wants the shape of it.
-    Nothing is returned for an incognito session, which has no items to return.
+     Lists the items of all responses of the session, in order, for example the questions, thoughts, tool
+    calls, tool results and answers. Set response_id to get the items of one response. The list has no
+    deltas: to see a turn while it runs, use the events socket. For an incognito session, the list is
+    empty. If a tool output retention removed the output of a tool item, the item has no text. Its
+    payload has redacted: true and no arguments. If the tool of that item failed, the payload has error:
+    redacted. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str | Unset): Narrow to one turn's items. Omitted is every turn in the
-            session.
-        limit (int | Unset): Up to 1000. Omitted is 200.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str | Unset): The ID of a response. If you set it, the list has only the
+            items of this response.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 200.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

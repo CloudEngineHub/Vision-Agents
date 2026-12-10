@@ -12,16 +12,16 @@ final readonly class ConnectionTool
 {
     public function __construct(
         public string $description,
-        // The JSON Schema of its arguments.
+        // The JSON Schema of the arguments.
         /** @var array<string, mixed> */
         public array $inputSchema,
-        // The tool's name at the provider. An agent config grants it by this name.
+        // The name of the tool at the provider. An agent config grants the tool by this name.
         public string $name,
-        // Whether the tool only reads, as the connector's latest revision says: every source of the connector lists i...
+        // If true, the latest revision of the connector declares that the tool only reads data. An agent config can g...
         public bool $readOnly,
-        // The SHA-256 of its name, description and input schema. A grant pins it, so a tool whose schema changes is n...
+        // The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a se...
         public string $schemaDigest,
-        // The scopes a call of the tool needs, as the connector says. Absent when it says none.
+        // The scopes that the connector declares for a call of the tool.
         /** @var list<string>|null */
         public ?array $needsScopes = null,
     ) {

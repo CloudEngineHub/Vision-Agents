@@ -22,10 +22,10 @@ import (
 const defaultActivityPage = 500
 
 var (
-	errActivityReversed = invalidRequest("to may not be before from")
-	errActivitySpan     = invalidRequest(fmt.Sprintf("from and to may span at most %d days, what is kept", store.ActivityKeepDays))
-	errActivityFilters  = invalidRequest("cursor was handed out for another from, to, org_id or app_id")
-	errActivityText     = func(field string) error { return invalidRequest(field + " is UTF-8 text without a NUL") }
+	errActivityReversed = invalidRequest("to must not be before from")
+	errActivitySpan     = invalidRequest(fmt.Sprintf("the range between from and to must have %d days or fewer", store.ActivityKeepDays))
+	errActivityFilters  = invalidRequest("the cursor is for a different from, to, org_id or app_id: set the values of the previous page")
+	errActivityText     = func(field string) error { return invalidRequest(field + " must be UTF-8 text with no NUL characters") }
 )
 
 // isActivityText is whether text is one the query reads as it is: bun drops a NUL from a value
@@ -52,35 +52,35 @@ type activityCursor struct {
 // ActivityDay is what one app of an organization did in one area of the API from one client on
 // one UTC day.
 type ActivityDay struct {
-	OrganizationId string `json:"organization_id" doc:"The organization the app was in when the row was last written."`
-	AppId          string `json:"app_id" doc:"The app."`
-	Day            string `json:"day" format:"date" doc:"The UTC day, YYYY-MM-DD."`
+	OrganizationId string `json:"organization_id" doc:"The ID of the organization of the app when the router last wrote the row."`
+	AppId          string `json:"app_id" doc:"The ID of the app."`
+	Day            string `json:"day" format:"date" doc:"The UTC day, as YYYY-MM-DD."`
 	ActivityArea
 }
 
 // OrganizationProgress is how far one organization got with Agents.
 type OrganizationProgress struct {
-	OrganizationId string            `json:"organization_id" doc:"The organization."`
-	FurthestStep   ActivityStep      `json:"furthest_step" doc:"The furthest step from from to to, read from the rows that name the organization, of all its apps even when app_id is set. For apps that stayed in it, as getOrganizationActivity reads it from since."`
-	Steps          []ActivityStepDay `json:"steps" nullable:"false" doc:"Every step the organization's apps ever had a request answered in, whenever, not only from from to to, of all its apps even when app_id is set, in furthest_step's order, with the day of the first, read from the rows that name the organization. For apps that stayed in it, as getOrganizationActivity lists them."`
-	Funded         *bool             `json:"funded,omitempty" doc:"The organization has credit that is not trial credit now, after refunds and disputes, as the usage service holds it: the credit granted minus the trial credit is above zero. Spending the credit does not lower it. false for one with only trial credit, none, or no account. Read when the page is, not as of to. Absent, on every organization of the page, when this deployment has no usage service or it did not answer."`
+	OrganizationId string            `json:"organization_id" doc:"The ID of the organization."`
+	FurthestStep   ActivityStep      `json:"furthest_step" doc:"The furthest step of the organization in the range between from and to. The router reads it from all rows of the organization, also if you set app_id."`
+	Steps          []ActivityStepDay `json:"steps" nullable:"false" doc:"The steps where the apps of the organization had an answered request, in the order of furthest_step. Each step has the first day of such a request. The router reads them from all stored days, not from the range only. If you set app_id, the router still reads the rows of all apps."`
+	Funded         *bool             `json:"funded,omitempty" doc:"If true, the organization got credit that is not trial credit, also if it spent that credit. It is false for an organization with only trial credit, with no credit or with no account. The value is for the time of the request, not for to."`
 }
 
 // ActivityPage is a page of every organization's activity.
 type ActivityPage struct {
-	Items         []ActivityDay          `json:"items" nullable:"false" doc:"One item per organization, day, app, area and client, sorted in that order."`
-	Organizations []OrganizationProgress `json:"organizations" nullable:"false" doc:"Every organization items names, by id. An organization whose items span two pages is on both, the same, unless a row was written between the two reads."`
+	Items         []ActivityDay          `json:"items" nullable:"false" doc:"One item for each organization, day, app, area and client, sorted in this order."`
+	Organizations []OrganizationProgress `json:"organizations" nullable:"false" doc:"The organizations of the items, sorted by ID. An organization with items on two pages is on the two pages."`
 	HasMore       bool                   `json:"has_more"`
-	NextCursor    *string                `json:"next_cursor,omitempty" doc:"Pass as cursor for the next page, with the same from, to, org_id and app_id. Absent on the last."`
+	NextCursor    *string                `json:"next_cursor,omitempty" doc:"The cursor of the next page. Set it as cursor, with the same from, to, org_id and app_id. It is absent on the last page."`
 }
 
 type listActivityRequest struct {
-	From   time.Time             `query:"from" timeFormat:"2006-01-02" required:"true" doc:"The first UTC day read, YYYY-MM-DD."`
-	To     time.Time             `query:"to" timeFormat:"2006-01-02" required:"true" doc:"The last UTC day read, YYYY-MM-DD, included. At most 400 days from from on, both included, and not before it."`
-	OrgId  optionalParam[string] `query:"org_id" doc:"Narrow to the rows that name this organization. Empty is no filter. One with no row is an empty page."`
-	AppId  optionalParam[string] `query:"app_id" doc:"Narrow to this app's rows. Empty is no filter. One with no row is an empty page."`
-	Limit  int                   `query:"limit" minimum:"1" maximum:"1000" doc:"Up to 1000. Omitted is 500."`
-	Cursor string                `query:"cursor" doc:"The next_cursor of the previous page, sent with the same from, to, org_id and app_id. A cursor sent with others is refused."`
+	From   time.Time             `query:"from" timeFormat:"2006-01-02" required:"true" doc:"The first UTC day, as YYYY-MM-DD."`
+	To     time.Time             `query:"to" timeFormat:"2006-01-02" required:"true" doc:"The last UTC day, as YYYY-MM-DD. It must not be before from. The range between from and to must have 400 days or fewer."`
+	OrgId  optionalParam[string] `query:"org_id" doc:"Only the rows of the organization with this ID. If the value is empty, the router does not filter the rows."`
+	AppId  optionalParam[string] `query:"app_id" doc:"Only the rows of the app with this ID. If the value is empty, the router does not filter the rows."`
+	Limit  int                   `query:"limit" minimum:"1" maximum:"1000" doc:"The maximum number of items on the page. Defaults to 500."`
+	Cursor string                `query:"cursor" doc:"The next_cursor of the previous page. Set the same from, to, org_id and app_id as for the previous page."`
 }
 
 type listActivityResponse struct{ Body ActivityPage }
@@ -207,34 +207,31 @@ func (s *Server) markFunded(ctx context.Context, progress []OrganizationProgress
 func (s *Server) registerActivity(route *apirouting.Router) {
 	route.Get("/activity", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listActivity",
-		Summary:     "List every organization's Agents activity by day",
-		Description: "What every organization's apps did in each area of the API, from each client, on each UTC " +
-			"day from from to to, one item per organization, day, app, area and client, with how far each " +
-			"organization on the page got, read from the rows that name the organization; for apps that stayed in it, " +
-			"as getOrganizationActivity tells it. org_id and app_id narrow the items; with app_id, how far an " +
-			"organization got is still read from all its apps. Send from, to, org_id and app_id again with cursor " +
-			"for the next page. Rows are " +
-			"kept 400 days. A row of an app whose organization was not known when it was written names none and " +
-			"is left out. Today's counts keep rising until the UTC day ends: pull with to = yesterday.\n\n" +
-			"These definitions are the router's; count a dashboard by them:\n\n" +
-			"- Tried: at least one request answered in agent_setup or a later step, a step in steps other than " +
-			"dashboard_reads. dashboard_reads alone is the dashboard's own pages, a GET of a route in a step area, " +
-			"a search of the sessions or the audit log, and edits of policies, settings and spend limits, from any client.\n" +
-			"- API calls: answered requests, requests less refused, of every area but dashboard_reads, hooks_in " +
-			"and webhooks_out. dashboard_reads is left out: it holds the pages, reads and edits above, from any client. " +
-			"hooks_in and webhooks_out are vendors' hooks and the router's own deliveries. The client of an item " +
-			"tells the dashboard's requests from the SDK's, the CLI's and the API's: filter dashboard_reads by " +
-			"client dashboard for the dashboard's own. Client router is work the router did for the app on its " +
-			"own, such as a scheduled task's run, a campaign's call or a simulation run.\n" +
-			"- Production: funded true on the organization, and conversations answered, an item of " +
-			"conversations with requests above refused, on 5 of the last 7 UTC days. The 5 of 7 is a judgement, " +
-			"not a measurement.\n" +
-			"- Churned: was in production, then had no request answered in conversations or model_api for 30 " +
-			"days.\n\n" +
-			"Stream staff only: requires a management JWT with scope `manage` or `activity:read`.",
+		Summary:     "List the activity of all organizations",
+		Description: "Lists the activity of the apps of all organizations on each UTC day in the range between from and to: " +
+			"one item for each organization, day, app, area of the API and client, from the rows that have an organization. " +
+			"The page also has the progress of each of its organizations, from the rows of the organization. " +
+			"For apps that stayed in the organization, it is the same as in getOrganizationActivity. " +
+			"org_id and app_id filter the items. They do not filter the progress. The router stores rows for 400 days. " +
+			"The counts of the current UTC day increase until the day ends, so set to to the day before. " +
+			"If the deployment has no usage service or the service did not answer, no organization of the page has funded.\n\n" +
+			"Use these definitions for a dashboard:\n\n" +
+			"- Tried: at least one answered request in agent_setup or a later step of steps. " +
+			"dashboard_reads is not such a step. It has the pages of the dashboard, a GET of a route in a step area, " +
+			"a search of the sessions or the audit log, and changes to policies, settings and spend limits, from all clients.\n" +
+			"- API calls: answered requests (requests minus refused) of all areas except dashboard_reads, hooks_in " +
+			"and webhooks_out. hooks_in has the hooks from vendors, and webhooks_out has the deliveries of the router. " +
+			"The client of an item shows who made the requests: the dashboard, the SDK, the CLI or the API. " +
+			"To get only the requests of the dashboard, filter dashboard_reads by the client dashboard. The client router is work " +
+			"that the router did for the app, for example the run of a scheduled task, a call of a campaign or a simulation run.\n" +
+			"- Production: funded is true for the organization. On 5 of the last 7 UTC days, an item of conversations " +
+			"has more requests than refused.\n" +
+			"- Churned: the organization was in production, and then had no answered request in conversations or " +
+			"model_api for 30 days.\n\n" +
+			"Only Stream staff can call it, with a management JWT that has the scope `manage` or `activity:read`.",
 		Tags:      []string{staffTag},
 		Security:  activitySecurity,
-		Responses: map[string]*huma.Response{"200": {Description: "A page of every organization's activity"}},
+		Responses: map[string]*huma.Response{"200": {Description: "A page of the activity of all organizations"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.listActivity))
 }

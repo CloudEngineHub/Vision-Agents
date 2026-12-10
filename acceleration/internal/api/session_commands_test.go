@@ -112,11 +112,12 @@ func (s *SessionCommandsSuite) TestACommandNobodySubmittedStopsNothing() {
 	opened, command := s.writing(), s.utils.uuid()
 	asked := s.submit(opened.Id, command, "First question")
 
+	unknown := s.utils.uuid()
 	status, failure := s.serverClient.failure(http.MethodPost,
-		"/v1/agents/sessions/"+opened.Id+"/commands/"+s.utils.uuid()+"/interrupt", nil)
+		"/v1/agents/sessions/"+opened.Id+"/commands/"+unknown+"/interrupt", nil)
 
 	s.Equal(http.StatusNotFound, status)
-	s.Equal("no such command", failure)
+	s.Equal(`the command with request_id "`+unknown+`" does not exist`, failure)
 	s.Equal("thinking", s.receipt(opened.Id, command).State,
 		"a stop for a command that does not exist must not touch the one that does")
 	s.Equal(asked.AssistantMessageId, s.receipt(opened.Id, command).AssistantMessageId)
@@ -139,7 +140,7 @@ func (s *SessionCommandsSuite) TestAnotherAppCannotStopACommand() {
 		"/v1/agents/sessions/"+opened.Id+"/commands/"+url.PathEscape(command)+"/interrupt", nil)
 
 	s.Equal(http.StatusNotFound, status)
-	s.Equal("no such session", failure,
+	s.Equal(`the session with ID "`+opened.Id+`" does not exist`, failure,
 		"a caller who may not see the session learns nothing about its commands")
 	s.Equal("thinking", s.receipt(opened.Id, command).State)
 }

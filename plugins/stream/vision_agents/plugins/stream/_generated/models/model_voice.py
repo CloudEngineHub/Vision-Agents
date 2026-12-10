@@ -13,14 +13,14 @@ T = TypeVar("T", bound="ModelVoice")
 
 @_attrs_define
 class ModelVoice:
-    """A built-in voice a native speech model accepts by id.
+    """A built-in voice of a speech-to-speech model.
 
     Attributes:
-        id (str): The voice identifier the provider accepts in its voice field. Example: marin.
-        name (str): Display name for the voice. Example: Marin.
-        default (bool | Unset): True when this is the model's default voice.
-        description (str | Unset): Short description of the voice's tone, style or accent.
-        gender (str | Unset): Voice presentation, such as female, male or neutral.
+        id (str): The ID of the voice. Set it in voice to select this voice. Example: marin.
+        name (str): The display name of the voice. Example: Marin.
+        default (bool | Unset): If true, the model uses this voice by default.
+        description (str | Unset): A short description of the voice, for example its tone or style.
+        gender (str | Unset): The gender of the voice, for example "female", "male" or "neutral".
     """
 
     id: str

@@ -14,23 +14,30 @@ T = TypeVar("T", bound="LimitGrantInput")
 
 @_attrs_define
 class LimitGrantInput:
-    """A one-time grant to one subject, which names the subject's own ids, never a default's.
+    """A one-time grant to create for one subject. Set all IDs of the subject.
 
     Attributes:
         amount_micros (int):
-        reason (str): Why it is made; more than spaces.
-        subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an end user of an app, a
-            usage category across the organization or within one app, or a team across the organization or within one app. A
-            team is the user's team, as its token names it.
-        api_key (str | Unset): The key: 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
-        app_id (str | Unset): The app. Required at app, api_key and user level, and for an app's category or team.
-        category (str | Unset): The usage category, for subject category or app_category: 1 to 64 characters of A-Z,
-            a-z, 0-9, _ . : and -. A team is subject team, never a category starting team:.
-        expires_at (datetime.datetime | Unset): When it ends, in the future and at most 366 days away. Left out, it ends
-            when used up or revoked. The next midnight UTC makes it more for today.
-        team (str | Unset): The team, for subject team or app_team: 1 to 59 characters of A-Z, a-z, 0-9, _ . and -.
-        user_id (str | Unset): The end user, as the app's tokens name them, with Stream Chat's rule for user ids: 1 to
-            255 characters of A-Z, a-z, 0-9, @, _, ., - and space.
+        reason (str): The reason for the grant.
+        subject (LimitSubject): The subject of a limit: the spend that the limit counts. With organization, it is the
+            spend of the organization. With app, it is the spend of one app. With api_key, it is the spend of a key. With
+            user, it is the spend of an end user of an app. With category, it is the spend of a usage category in the
+            organization. With app_category, it is the spend of a usage category in one app. With team, it is the spend of a
+            team in the organization. With app_team, it is the spend of a team in one app. The token of a user contains the
+            team.
+        api_key (str | Unset): The key. It must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
+        app_id (str | Unset): The ID of the app. It is required at the level app, api_key or user, and for subject
+            app_category or app_team.
+        category (str | Unset): The usage category, for subject category or app_category. It must have 1 to 64
+            characters of A-Z, a-z, 0-9, "_", ".", ":" and "-". It must not start with "team:". For a team, use subject team
+            or app_team.
+        expires_at (datetime.datetime | Unset): The time when the grant expires. It must be in the future and 366 days
+            from now or earlier. The grant has no expiry time by default. For a grant for today only, set the next midnight
+            UTC.
+        team (str | Unset): The team, for subject team or app_team. It must have 1 to 59 characters of A-Z, a-z, 0-9,
+            "_", "." and "-".
+        user_id (str | Unset): The ID of the end user, from the tokens of the app. It must have 1 to 255 characters of
+            A-Z, a-z, 0-9, @, _, ., - and space, as a Stream Chat user ID.
     """
 
     amount_micros: int

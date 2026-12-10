@@ -100,7 +100,7 @@ func (s *ChatChannelSuite) TestWithoutTheRoutersWordAChannelOfAnotherTypeIsRefus
 	_, _, _, err := s.service.Open(context.Background(), "customer", "config-1", s.cid)
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "invalid conversation channel")
+	s.Contains(err.Error(), `the conversation channel must have the type "agent" and a session ID as its ID`)
 }
 
 func (s *ChatChannelSuite) TestTheRoutersWordForAnotherChannelOfTheTypeDoesNotOpenThisOne() {
@@ -110,7 +110,7 @@ func (s *ChatChannelSuite) TestTheRoutersWordForAnotherChannelOfTheTypeDoesNotOp
 	_, _, _, err := s.service.Open(s.routerOpens("callouts:team-"+uuid.NewString()), "customer", "config-1", s.cid)
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "invalid conversation channel")
+	s.Contains(err.Error(), `the conversation channel must have the type "agent" and a session ID as its ID`)
 }
 
 // Whoever made the channel wrote its custom data: stamps naming another customer, a session's
@@ -156,7 +156,7 @@ func (s *ChatChannelSuite) TestTheRoutersWordForACIDWithNoTypeOpensNothing() {
 	_, _, _, err := s.service.Open(s.routerOpens(":"+s.channel), "customer", "config-1", ":"+s.channel)
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "invalid conversation channel")
+	s.Contains(err.Error(), `the conversation channel must have the type "agent" and a session ID as its ID`)
 }
 
 // The reply is written into the channel, and its typing indicator sent there while it runs.

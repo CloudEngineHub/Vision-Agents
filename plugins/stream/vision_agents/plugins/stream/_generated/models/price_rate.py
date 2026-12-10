@@ -14,11 +14,11 @@ T = TypeVar("T", bound="PriceRate")
 class PriceRate:
     """
     Attributes:
-        per (int): The units the rate is for: 1000000 for a rate per million tokens, 1 for one per image.
-        usd (float): US dollars for every per units.
-        increment (int | Unset): The quantity is rounded up to a multiple of this before it is priced, such as 60 for a
-            call billed by the started minute.
-        minimum (int | Unset): The least quantity billed once anything is used.
+        per (int): The number of units of the rate: 1000000 for a rate per million tokens, 1 for a rate per image.
+        usd (float): The price in US dollars for the number of units in per.
+        increment (int | Unset): The rounding step of the quantity. The router rounds the quantity up to a multiple of
+            this value before it prices it, for example 60 for a call billed by the started minute.
+        minimum (int | Unset): The minimum billed quantity when there is use.
     """
 
     per: int

@@ -14,17 +14,17 @@ import (
 )
 
 type sessionVoiceRequest struct {
-	ID string `path:"id" doc:"The session, as returned when it was created."`
+	ID string `path:"id" doc:"The ID of the session."`
 }
 
 type startSessionVoiceRequest struct {
-	ID   string `path:"id" doc:"The session, as returned when it was created."`
+	ID   string `path:"id" doc:"The ID of the session."`
 	Body *StartSessionVoiceRequest
 }
 
 // StartSessionVoiceRequest is what voice is started with.
 type StartSessionVoiceRequest struct {
-	Call *SessionCall `json:"call,omitempty" serverside:"true" doc:"An existing Stream call for the agent to join, such as the default call the people are already on. Left out, the agent goes back to the call voice was last on, else joins agent:<session id>, which joining creates. Naming a call other than the one voice is on while it is started is refused with a 409: stop voice first to move. The session has to act in the customer's own Stream app: in a Stream app shared with other customers (deployment tenancy, or app tenancy falling back to the deployment's app) a call is refused with a 403. The call has to be in the Stream app the session acts in, and the router does not ask Stream whether it exists. A phone or socket session takes no call. The call runs on its own type's audio settings: the built-in agent type turns DTX and noise cancellation off so turn detection hears every word, and the default type has DTX on and noise cancellation on. Server-side only: a device sending it is refused with a 403."`
+	Call *SessionCall `json:"call,omitempty" serverside:"true" doc:"An existing Stream call for the agent to join, in the Stream app of the session. Only a server-side caller can set it. By default, the agent joins the call that voice used last. If voice used no call, the agent joins the call agent:<session id>. You cannot set it for a phone session or a socket session."`
 }
 
 type sessionVoiceResponse struct {
@@ -35,17 +35,11 @@ func (s *Server) registerSessionVoice(route *apirouting.Router) {
 	route.Post("/agents/sessions/{id}/voice", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "startSessionVoice",
 		Summary:     "Start voice on a session",
-		Description: "The agent joins the call named in call, else the one voice was last on, else " +
-			"agent:<session id>, which joining creates, with the conversation so far, and returns " +
-			"once it is there. What is said on the call and what " +
-			"is typed into the session are one conversation, kept in the same Stream Chat channel: " +
-			"a typed question is answered aloud. The models are the ones the session was opened " +
-			"with, or the defaults, and a native config speaks with its speech-to-speech model.\n\n" +
-			"Starting voice on a session that is already on its call changes nothing, and naming " +
-			"another call while it is on is refused. A " +
-			"conversation in writing that ended is carried on under the same id, as a message to " +
-			"it is. Voice on a socket session (/v1/agents/socket) that was stopped is refused: " +
-			"the socket was its call, and stopping voice hung it up, so open a new socket.",
+		Description: "Makes the agent join the call with the conversation so far. The operation returns when " +
+			"the agent is on the call. Speech on the call and text in the session are one conversation. " +
+			"If you set call and voice is on another call, the response is a 409. " +
+			"On a socket session, voice cannot start again after it stops. The response is a 400. " +
+			"A client device can call it.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The agent is on the call"},
 			"409": errorResponse("Voice is on another call"),
@@ -56,9 +50,8 @@ func (s *Server) registerSessionVoice(route *apirouting.Router) {
 	route.Delete("/agents/sessions/{id}/voice", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "stopSessionVoice",
 		Summary:     "Stop voice on a session",
-		Description: "The agent finishes what it is saying, leaves the call and carries the " +
-			"conversation on in writing, with everything said on the call. Stopping voice on a " +
-			"session held in writing changes nothing. Stopping the session is what ends it.",
+		Description: "Makes the agent finish its speech and leave the call. The conversation continues " +
+			"in text. On a session with no voice, nothing changes. A client device can call it.",
 		Responses:  map[string]*huma.Response{"200": {Description: "The agent has left the call"}},
 		Errors:     []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 		Extensions: map[string]any{clientAccessibleExtension: true},
@@ -128,9 +121,9 @@ func (s *Server) stopSessionVoice(ctx context.Context, request *sessionVoiceRequ
 }
 
 // errVoiceOnAnotherCall refuses naming a call while voice is on a different one.
-var errVoiceOnAnotherCall = conflict("voice is on another call: stop voice first to move it")
+var errVoiceOnAnotherCall = conflict("voice is on another call: stop voice first")
 
 // errVoiceUnavailable refuses voice on a session that cannot hold a call.
-var errVoiceUnavailable = notConfigured("voice", "this session cannot start voice")
+var errVoiceUnavailable = notConfigured("voice", "voice is not available in this session")
 
 var errNoAgentCallType = refusal.ErrNoAgentCallType

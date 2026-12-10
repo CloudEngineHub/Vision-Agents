@@ -267,7 +267,7 @@ func (s *AnthropicSuite) TestForcedToolUseIsRefusedBeforeItGoesOut() {
 				ToolChoice: "required",
 			})
 
-			s.ErrorContains(err, `tool choice "required" is not one of auto, none`)
+			s.ErrorContains(err, `tool_choice "required" must be one of ["auto" "none"]`)
 			s.Empty(s.sent())
 		})
 	}
@@ -291,7 +291,7 @@ func (s *AnthropicSuite) TestAnEffortTheModelLacksIsRefused() {
 		Reasoning: llm.ReasoningParams{Effort: "xhigh"},
 	})
 
-	s.ErrorContains(err, "is not one of")
+	s.ErrorContains(err, "must be one of")
 	s.Empty(s.sent())
 }
 

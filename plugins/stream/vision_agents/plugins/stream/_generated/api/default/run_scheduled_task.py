@@ -97,11 +97,11 @@ def sync_detailed(
 ) -> Response[ErrorResponse | ScheduledTaskRun]:
     """Run a scheduled task now
 
-     Server-side only. Sets one occurrence going by hand and answers with its run while it is still
-    running; the schedule does not move. Test a task with it, or trigger one from your own system.
+     Starts a manual run of the scheduled task now. The response is the run in progress. The schedule
+    does not change. A client device cannot call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,11 +129,11 @@ def sync(
 ) -> ErrorResponse | ScheduledTaskRun | None:
     """Run a scheduled task now
 
-     Server-side only. Sets one occurrence going by hand and answers with its run while it is still
-    running; the schedule does not move. Test a task with it, or trigger one from your own system.
+     Starts a manual run of the scheduled task now. The response is the run in progress. The schedule
+    does not change. A client device cannot call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,11 +156,11 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | ScheduledTaskRun]:
     """Run a scheduled task now
 
-     Server-side only. Sets one occurrence going by hand and answers with its run while it is still
-    running; the schedule does not move. Test a task with it, or trigger one from your own system.
+     Starts a manual run of the scheduled task now. The response is the run in progress. The schedule
+    does not change. A client device cannot call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -186,11 +186,11 @@ async def asyncio(
 ) -> ErrorResponse | ScheduledTaskRun | None:
     """Run a scheduled task now
 
-     Server-side only. Sets one occurrence going by hand and answers with its run while it is still
-    running; the schedule does not move. Test a task with it, or trigger one from your own system.
+     Starts a manual run of the scheduled task now. The response is the run in progress. The schedule
+    does not change. A client device cannot call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

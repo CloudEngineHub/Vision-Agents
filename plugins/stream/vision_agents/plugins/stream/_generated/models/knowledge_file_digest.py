@@ -11,12 +11,13 @@ T = TypeVar("T", bound="KnowledgeFileDigest")
 
 @_attrs_define
 class KnowledgeFileDigest:
-    """A file an agent directory holds in knowledge/ that is uploaded to be read, named by its source and the digest of its
-    content.
+    """A file in knowledge/ of an agent directory that the client uploads for the router to read, with its source and the
+    digest of its content.
 
         Attributes:
-            sha256 (str): The hex SHA-256 of the file's content.
-            source (str): The file's path under knowledge/, which the upload is keyed by. Example: manual.pdf.
+            sha256 (str): The SHA-256 of the content of the file, in hex.
+            source (str): The path of the file in knowledge/. The upload of the file uses the same source. Example:
+                manual.pdf.
     """
 
     sha256: str

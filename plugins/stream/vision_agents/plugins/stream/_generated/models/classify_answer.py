@@ -19,19 +19,22 @@ T = TypeVar("T", bound="ClassifyAnswer")
 
 @_attrs_define
 class ClassifyAnswer:
-    """Which fields carry the answer depends on the type. A noul fills yes alone. A choice fills chosen, probabilities and
-    confidence. A score fills level, legend, probabilities and confidence.
+    """An answer to one question. A noul answer has yes. A choice answer has chosen, probabilities and confidence. A score
+    answer has level, legend, probabilities and confidence.
 
         Attributes:
-            type_ (ClassifyQuestionType): noul is yes or no, answered as the probability of yes. choice picks one of named
-                options. score places the state along ordered levels.
-            chosen (str | Unset): The likeliest option of a choice.
-            confidence (float | Unset): How peaked the distribution is, not whether acting on it is safe.
-            legend (ClassifyAnswerLegend | Unset): A score's levels by index, as decimal strings.
-            level (float | Unset): Where a score landed, which may be between two of its levels.
-            probabilities (ClassifyAnswerProbabilities | Unset): The distribution the answer came from: options for a
-                choice, level indices for a score. They sum to one.
-            yes (float | Unset): The probability a noul is true, from 0 to 1.
+            type_ (ClassifyQuestionType): The type of a question. With noul, the question is a yes or no question, and the
+                answer is the probability of yes. With choice, the answer is one of the options. With score, the answer is a
+                position on the levels. The position can be between two levels.
+            chosen (str | Unset): The most probable option of a choice question.
+            confidence (float | Unset): How strongly the probabilities point to one answer.
+            legend (ClassifyAnswerLegend | Unset): The levels of a score question, keyed by their index as a decimal string.
+            level (float | Unset): The position of the answer on the levels of a score question. It can be between two
+                levels.
+            probabilities (ClassifyAnswerProbabilities | Unset): The probabilities of the possible answers. For a choice
+                question, the keys are the options. For a score question, the keys are the level indexes. The sum is 1.
+            yes (float | Unset): The probability, from 0 to 1, that the answer is yes. Only an answer of type noul (a yes or
+                no question) has it.
     """
 
     type_: ClassifyQuestionType

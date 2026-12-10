@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class SpeechRequest
 {
     public function __construct(
-        // What to say. Whole paragraphs rather than the sentence at a time a socket takes.
+        // The text to synthesize. It can have whole paragraphs.
         public string $text,
-        // A URL the finished job is POSTed to, so a caller does not have to poll. It must be a public https URL witho...
+        // The URL for the result. When the job ends, the router sends the Speech object to it in a POST request. It m...
         public ?string $callback = null,
-        // A stored router config to take the options from. Anything named here as well overrides that one field of it.
+        // The ID of a stored router config to take the options from. An option that you set in options replaces the o...
         public ?string $configId = null,
-        // Speak this short text synchronously and return the audio, base64, in the 202 response, storing neither a jo...
+        // If true, the router synthesizes the text during the request and returns the audio, base64 encoded, in the r...
         public ?bool $inline = null,
         public ?TtsOptions $options = null,
         /** @var array<string, string>|null */

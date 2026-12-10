@@ -17,13 +17,12 @@ T = TypeVar("T", bound="HistoryMessage")
 class HistoryMessage:
     """
     Attributes:
-        role (HistoryRole): user is what a person said, assistant what the agent answered. These are the only turns a
-            resumed conversation hands the model; instructions say anything a system message would.
+        role (HistoryRole): The author of the message. With user, a person wrote it. With assistant, the agent wrote it.
+            To give a system message, set instructions.
         text (str):
-        created_at (datetime.datetime | Unset): When it was said. The model is shown it beside a person's message, so it
-            can tell an hour ago from just now.
-        name (str | Unset): Who said it, when several people share the thread. The model is shown it as a label, never
-            as who is asking now.
+        created_at (datetime.datetime | Unset): The time of the message. The model gets it next to the message of a
+            person.
+        name (str | Unset): The name of the author, if several people share the thread. The model gets it as a label.
     """
 
     role: HistoryRole

@@ -567,5 +567,5 @@ func (s *TelnyxHookUnconfiguredSuite) TestWithoutAKeyNoCallIsAnswered() {
 
 	s.Equal(http.StatusBadRequest, response.StatusCode)
 	s.Contains(string(body), `"code":"not_configured"`)
-	s.Contains(string(body), "not configured")
+	s.Contains(string(body), "this deployment cannot receive Telnyx calls")
 }

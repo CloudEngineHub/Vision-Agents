@@ -101,24 +101,17 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ForkSessionRequest | Unset = UNSET,
 ) -> Response[ErrorResponse | Session]:
-    """Continue a conversation as a new one
+    """Fork a session
 
-     Opens a session from another's spec, carrying its history across by default, and records where it
-    came from. The usual reason is to ask the same question of a different model without losing the
-    original answer, which is why anything in the request is written over what the parent was opened
-    with. Models are the backend's to change: a device sending `model_overwrites` is refused with a 403,
-    and its fork keeps the parent's overwrites, or runs on the config it names.
-    The parent is untouched and keeps running if it was running. Forking an incognito session is refused
-    rather than answered with an empty conversation: there is nothing recorded to fork from, and
-    pretending otherwise would hand back a session that quietly lost everything the caller thought they
-    were continuing.
+     Creates a session from another session, with its history by default. A fork of a running session
+    uses the settings of the parent. A fork of a session that ended uses the agent config as it is now
+    and the model_overwrites of the parent. The fields of the request replace these settings. The parent
+    does not change. You cannot fork an incognito session. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (ForkSessionRequest | Unset): Continue a conversation as a new one. Everything the
-            parent was opened with is inherited; anything named here is written over it, which is what
-            makes a fork useful rather than a copy -- the usual reason to fork is to ask the same
-            question of a different model.
+        id (str): The ID of the session.
+        body (ForkSessionRequest | Unset): The settings of a fork. They replace the settings of
+            the parent.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -146,24 +139,17 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ForkSessionRequest | Unset = UNSET,
 ) -> ErrorResponse | Session | None:
-    """Continue a conversation as a new one
+    """Fork a session
 
-     Opens a session from another's spec, carrying its history across by default, and records where it
-    came from. The usual reason is to ask the same question of a different model without losing the
-    original answer, which is why anything in the request is written over what the parent was opened
-    with. Models are the backend's to change: a device sending `model_overwrites` is refused with a 403,
-    and its fork keeps the parent's overwrites, or runs on the config it names.
-    The parent is untouched and keeps running if it was running. Forking an incognito session is refused
-    rather than answered with an empty conversation: there is nothing recorded to fork from, and
-    pretending otherwise would hand back a session that quietly lost everything the caller thought they
-    were continuing.
+     Creates a session from another session, with its history by default. A fork of a running session
+    uses the settings of the parent. A fork of a session that ended uses the agent config as it is now
+    and the model_overwrites of the parent. The fields of the request replace these settings. The parent
+    does not change. You cannot fork an incognito session. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (ForkSessionRequest | Unset): Continue a conversation as a new one. Everything the
-            parent was opened with is inherited; anything named here is written over it, which is what
-            makes a fork useful rather than a copy -- the usual reason to fork is to ask the same
-            question of a different model.
+        id (str): The ID of the session.
+        body (ForkSessionRequest | Unset): The settings of a fork. They replace the settings of
+            the parent.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -186,24 +172,17 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ForkSessionRequest | Unset = UNSET,
 ) -> Response[ErrorResponse | Session]:
-    """Continue a conversation as a new one
+    """Fork a session
 
-     Opens a session from another's spec, carrying its history across by default, and records where it
-    came from. The usual reason is to ask the same question of a different model without losing the
-    original answer, which is why anything in the request is written over what the parent was opened
-    with. Models are the backend's to change: a device sending `model_overwrites` is refused with a 403,
-    and its fork keeps the parent's overwrites, or runs on the config it names.
-    The parent is untouched and keeps running if it was running. Forking an incognito session is refused
-    rather than answered with an empty conversation: there is nothing recorded to fork from, and
-    pretending otherwise would hand back a session that quietly lost everything the caller thought they
-    were continuing.
+     Creates a session from another session, with its history by default. A fork of a running session
+    uses the settings of the parent. A fork of a session that ended uses the agent config as it is now
+    and the model_overwrites of the parent. The fields of the request replace these settings. The parent
+    does not change. You cannot fork an incognito session. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (ForkSessionRequest | Unset): Continue a conversation as a new one. Everything the
-            parent was opened with is inherited; anything named here is written over it, which is what
-            makes a fork useful rather than a copy -- the usual reason to fork is to ask the same
-            question of a different model.
+        id (str): The ID of the session.
+        body (ForkSessionRequest | Unset): The settings of a fork. They replace the settings of
+            the parent.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -229,24 +208,17 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ForkSessionRequest | Unset = UNSET,
 ) -> ErrorResponse | Session | None:
-    """Continue a conversation as a new one
+    """Fork a session
 
-     Opens a session from another's spec, carrying its history across by default, and records where it
-    came from. The usual reason is to ask the same question of a different model without losing the
-    original answer, which is why anything in the request is written over what the parent was opened
-    with. Models are the backend's to change: a device sending `model_overwrites` is refused with a 403,
-    and its fork keeps the parent's overwrites, or runs on the config it names.
-    The parent is untouched and keeps running if it was running. Forking an incognito session is refused
-    rather than answered with an empty conversation: there is nothing recorded to fork from, and
-    pretending otherwise would hand back a session that quietly lost everything the caller thought they
-    were continuing.
+     Creates a session from another session, with its history by default. A fork of a running session
+    uses the settings of the parent. A fork of a session that ended uses the agent config as it is now
+    and the model_overwrites of the parent. The fields of the request replace these settings. The parent
+    does not change. You cannot fork an incognito session. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (ForkSessionRequest | Unset): Continue a conversation as a new one. Everything the
-            parent was opened with is inherited; anything named here is written over it, which is what
-            makes a fork useful rather than a copy -- the usual reason to fork is to ask the same
-            question of a different model.
+        id (str): The ID of the session.
+        body (ForkSessionRequest | Unset): The settings of a fork. They replace the settings of
+            the parent.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

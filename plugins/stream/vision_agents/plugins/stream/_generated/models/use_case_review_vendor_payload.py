@@ -11,7 +11,7 @@ T = TypeVar("T", bound="UseCaseReviewVendorPayload")
 
 @_attrs_define
 class UseCaseReviewVendorPayload:
-    """What the vendor answered, as it came."""
+    """The response of the vendor, unchanged."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

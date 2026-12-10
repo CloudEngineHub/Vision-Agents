@@ -108,19 +108,13 @@ def sync_detailed(
 ) -> Response[ErrorResponse | Session]:
     """Start voice on a session
 
-     The agent joins the call named in call, else the one voice was last on, else agent:<session id>,
-    which joining creates, with the conversation so far, and returns once it is there. What is said on
-    the call and what is typed into the session are one conversation, kept in the same Stream Chat
-    channel: a typed question is answered aloud. The models are the ones the session was opened with, or
-    the defaults, and a native config speaks with its speech-to-speech model.
-
-    Starting voice on a session that is already on its call changes nothing, and naming another call
-    while it is on is refused. A conversation in writing that ended is carried on under the same id, as
-    a message to it is. Voice on a socket session (/v1/agents/socket) that was stopped is refused: the
-    socket was its call, and stopping voice hung it up, so open a new socket.
+     Makes the agent join the call with the conversation so far. The operation returns when the agent is
+    on the call. Speech on the call and text in the session are one conversation. If you set call and
+    voice is on another call, the response is a 409. On a socket session, voice cannot start again after
+    it stops. The response is a 400. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (StartSessionVoiceRequest | Unset):
 
     Raises:
@@ -151,19 +145,13 @@ def sync(
 ) -> ErrorResponse | Session | None:
     """Start voice on a session
 
-     The agent joins the call named in call, else the one voice was last on, else agent:<session id>,
-    which joining creates, with the conversation so far, and returns once it is there. What is said on
-    the call and what is typed into the session are one conversation, kept in the same Stream Chat
-    channel: a typed question is answered aloud. The models are the ones the session was opened with, or
-    the defaults, and a native config speaks with its speech-to-speech model.
-
-    Starting voice on a session that is already on its call changes nothing, and naming another call
-    while it is on is refused. A conversation in writing that ended is carried on under the same id, as
-    a message to it is. Voice on a socket session (/v1/agents/socket) that was stopped is refused: the
-    socket was its call, and stopping voice hung it up, so open a new socket.
+     Makes the agent join the call with the conversation so far. The operation returns when the agent is
+    on the call. Speech on the call and text in the session are one conversation. If you set call and
+    voice is on another call, the response is a 409. On a socket session, voice cannot start again after
+    it stops. The response is a 400. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (StartSessionVoiceRequest | Unset):
 
     Raises:
@@ -189,19 +177,13 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | Session]:
     """Start voice on a session
 
-     The agent joins the call named in call, else the one voice was last on, else agent:<session id>,
-    which joining creates, with the conversation so far, and returns once it is there. What is said on
-    the call and what is typed into the session are one conversation, kept in the same Stream Chat
-    channel: a typed question is answered aloud. The models are the ones the session was opened with, or
-    the defaults, and a native config speaks with its speech-to-speech model.
-
-    Starting voice on a session that is already on its call changes nothing, and naming another call
-    while it is on is refused. A conversation in writing that ended is carried on under the same id, as
-    a message to it is. Voice on a socket session (/v1/agents/socket) that was stopped is refused: the
-    socket was its call, and stopping voice hung it up, so open a new socket.
+     Makes the agent join the call with the conversation so far. The operation returns when the agent is
+    on the call. Speech on the call and text in the session are one conversation. If you set call and
+    voice is on another call, the response is a 409. On a socket session, voice cannot start again after
+    it stops. The response is a 400. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (StartSessionVoiceRequest | Unset):
 
     Raises:
@@ -230,19 +212,13 @@ async def asyncio(
 ) -> ErrorResponse | Session | None:
     """Start voice on a session
 
-     The agent joins the call named in call, else the one voice was last on, else agent:<session id>,
-    which joining creates, with the conversation so far, and returns once it is there. What is said on
-    the call and what is typed into the session are one conversation, kept in the same Stream Chat
-    channel: a typed question is answered aloud. The models are the ones the session was opened with, or
-    the defaults, and a native config speaks with its speech-to-speech model.
-
-    Starting voice on a session that is already on its call changes nothing, and naming another call
-    while it is on is refused. A conversation in writing that ended is carried on under the same id, as
-    a message to it is. Voice on a socket session (/v1/agents/socket) that was stopped is refused: the
-    socket was its call, and stopping voice hung it up, so open a new socket.
+     Makes the agent join the call with the conversation so far. The operation returns when the agent is
+    on the call. Speech on the call and text in the session are one conversation. If you set call and
+    voice is on another call, the response is a 409. On a socket session, voice cannot start again after
+    it stops. The response is a 400. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (StartSessionVoiceRequest | Unset):
 
     Raises:

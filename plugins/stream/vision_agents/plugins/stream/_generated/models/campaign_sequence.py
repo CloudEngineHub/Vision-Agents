@@ -17,8 +17,9 @@ T = TypeVar("T", bound="CampaignSequence")
 class CampaignSequence:
     """
     Attributes:
-        double_dial (bool): Ring again at once when the first call of an attempt is not answered.
-        steps (list[CampaignStep]): Exactly one step for now.
+        double_dial (bool): If true, the router calls again immediately when nobody answers the first call of an
+            attempt.
+        steps (list[CampaignStep]): The steps of the sequence. The list must have exactly one step.
     """
 
     double_dial: bool

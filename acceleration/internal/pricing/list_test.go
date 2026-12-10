@@ -450,7 +450,7 @@ func (s *PricingSuite) TestAnEntryPricedUnderAConditionPricesTheItemWithNoAttrib
 func (s *PricingSuite) TestNewListRefusesTwoEntriesForTheSameItem() {
 	_, err := NewList("test", atCost(terra, terra), nil)
 
-	s.ErrorContains(err, "two entries")
+	s.EqualError(err, `the entries "llm/openai/gpt-5.6-terra (us)" and "llm/openai/gpt-5.6-terra (us)" can match the same work with the same number of conditions`)
 }
 
 func (s *PricingSuite) TestNewListRefusesTwoEntriesOneItemWouldMatchEqually() {
@@ -461,25 +461,25 @@ func (s *PricingSuite) TestNewListRefusesTwoEntriesOneItemWouldMatchEqually() {
 
 	_, err := NewList("test", []Entry{ca, flex}, nil)
 
-	s.ErrorContains(err, "two entries")
+	s.EqualError(err, `the entries "llm/openai/m (us) when country=CA" and "llm/openai/m (us) when service_tier=flex" can match the same work with the same number of conditions`)
 }
 
 func (s *PricingSuite) TestNewListRefusesARateWithNoUnit() {
 	_, err := NewList("test", []Entry{llmEntry("m", map[Meter]Rate{InputTokens: {USD: 1}})}, nil)
 
-	s.ErrorContains(err, "a rate needs a unit")
+	s.ErrorContains(err, "rate or price of the entry \"llm/openai/m (us)\" must be 1 or higher")
 }
 
 func (s *PricingSuite) TestNewListRefusesAnUnknownMeter() {
 	_, err := NewList("test", []Entry{llmEntry("m", map[Meter]Rate{"tokens": perMillion(1)})}, nil)
 
-	s.ErrorContains(err, "not a meter")
+	s.ErrorContains(err, "the unknown meter")
 }
 
 func (s *PricingSuite) TestNewListRefusesANegativeRate() {
 	_, err := NewList("test", []Entry{llmEntry("m", map[Meter]Rate{InputTokens: perMillion(-1)})}, nil)
 
-	s.ErrorContains(err, "below zero")
+	s.ErrorContains(err, "must be 0 or higher")
 }
 
 func (s *PricingSuite) TestNewListRefusesATierMissingARate() {
@@ -498,13 +498,13 @@ func (s *PricingSuite) TestNewListRefusesTiersOutOfOrder() {
 
 	_, err := NewList("test", []Entry{entry}, nil)
 
-	s.ErrorContains(err, "not above the one before it")
+	s.ErrorContains(err, "the tier above 1000 input tokens of the entry \"llm/openai/m (us)\" must be above 0 and above the tier before it")
 }
 
 func (s *PricingSuite) TestNewListRefusesAnEntryWithNoModel() {
 	_, err := NewList("test", []Entry{{Modality: "llm", Provider: "openai"}}, nil)
 
-	s.ErrorContains(err, "needs a modality, a provider and a model")
+	s.ErrorContains(err, "must have a modality, a provider and a model")
 }
 
 func (s *PricingSuite) TestAnEntryPricesWithoutAList() {
@@ -536,10 +536,10 @@ func (s *PricingSuite) TestAVersionFollowsOneRule() {
 
 func (s *PricingSuite) TestARateDearerThanAnyUnitIsRefused() {
 	_, err := NewList("test", []Entry{llmEntry("m", map[Meter]Rate{OutputTokens: {USD: 1_000_000_001, Per: 1_000_000}})}, nil)
-	s.ErrorContains(err, "more than $1000 a unit")
+	s.ErrorContains(err, "must be $1000 a unit or lower")
 
 	_, err = NewList("test", []Entry{llmEntry("m", map[Meter]Rate{OutputTokens: {USD: math.Inf(1), Per: 1}})}, nil)
-	s.ErrorContains(err, "more than $1000 a unit")
+	s.ErrorContains(err, "must be $1000 a unit or lower")
 
 	_, err = NewList("test", atCost(llmEntry("m", map[Meter]Rate{OutputTokens: {USD: 1_000, Per: 1}})), nil)
 	s.NoError(err, "a thousand dollars a unit is the most, and allowed")
@@ -547,7 +547,7 @@ func (s *PricingSuite) TestARateDearerThanAnyUnitIsRefused() {
 	priced := llmEntry("m", map[Meter]Rate{OutputTokens: perMillion(1)})
 	priced.Prices = map[Meter]Rate{OutputTokens: {USD: 1_001, Per: 1}}
 	_, err = NewList("test", []Entry{priced}, nil)
-	s.ErrorContains(err, "more than $1000 a unit", "a price is bounded as a rate is")
+	s.ErrorContains(err, "must be $1000 a unit or lower", "a price is bounded as a rate is")
 }
 
 // TestAQuoteChargesThePriceAndCostsTheRates: the price is what the work is charged, and the
@@ -598,7 +598,7 @@ func (s *PricingSuite) TestAPriceWithOtherMetersThanTheRatesIsRefused() {
 	_, err := NewList("test", []Entry{entry}, nil)
 
 	s.ErrorIs(err, ErrPriceMeters)
-	s.ErrorContains(err, "rates input_tokens, output_tokens and prices input_tokens")
+	s.ErrorContains(err, "has rates for input_tokens, output_tokens and prices for input_tokens")
 }
 
 func (s *PricingSuite) TestPriceTiersOtherThanTheRatesTiersAreRefused() {
@@ -634,7 +634,7 @@ func (s *PricingSuite) TestAFreeEntryWithAPriceIsRefused() {
 
 	_, err := NewList("test", []Entry{free}, nil)
 
-	s.ErrorContains(err, "is free and has a price")
+	s.ErrorContains(err, "must not have prices or price_tiers")
 }
 
 // TestPricedIsTheCostTimesTheFactor: an entry written without a price is priced at its
@@ -725,7 +725,7 @@ func (s *PricingSuite) TestTwoEntriesWithOneSKUAreRefused() {
 
 	_, err := NewList("test", []Entry{a, b}, nil)
 
-	s.ErrorContains(err, "both have the SKU one")
+	s.ErrorContains(err, `have the same SKU "one"`)
 }
 
 func (s *PricingSuite) TestASKUOfAnotherFormIsRefused() {
@@ -733,7 +733,7 @@ func (s *PricingSuite) TestASKUOfAnotherFormIsRefused() {
 		entry := llmEntry("m", nil)
 		entry.SKU = sku
 		_, err := NewList("test", []Entry{entry}, nil)
-		s.ErrorContains(err, "a SKU is 1 to 255 characters", sku)
+		s.ErrorContains(err, "must have 1 to 255 characters", sku)
 	}
 	entry := llmEntry("m", nil)
 	entry.SKU = "gpt-4-1-2026"

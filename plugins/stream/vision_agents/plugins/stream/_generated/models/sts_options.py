@@ -19,43 +19,42 @@ T = TypeVar("T", bound="StsOptions")
 
 @_attrs_define
 class StsOptions:
-    """How this config holds a conversation with one native audio model, in place of a transcriber, a text model and a
-    voice. What every such model takes is a field here; what only some take is a term, and a request naming a term is
-    routed to a model that declared it or refused, never served by one that ignores it.
+    """Options for a speech-to-speech model. If you set an option that only some models support, the router selects only a
+    model that supports it.
 
         Attributes:
-            data_policy (DataPolicy | Unset): What a caller requires of what happens to what they send: the audio they had
-                transcribed, or the text they had spoken and the voice speaking it, and the region it is done in. This is a
-                requirement rather than a description: a request naming one is only routed to a model whose declared handling
-                meets it, and if none does the request is refused rather than sent somewhere that does not.
-            images (bool | Unset): The session will send the model frames, so it is routed only to a model that sees, the
-                way vlm routes a text model.
-            input_transcript (bool | Unset): Ask the model to write down what it heard.
-            instructions (str | Unset): The system prompt the model converses under, sent when the session opens. A stored
-                router config naming one is refused: what is said belongs to the agent holding the conversation, not to the
-                config that decides where it goes.
-            interrupt_response (bool | Unset): Whether the model cuts its own reply off when it hears the caller. Omitting
-                it leaves the vendor's default; false is for a speaker close enough to the microphone that the model would
-                otherwise interrupt itself.
+            data_policy (DataPolicy | Unset): The data rules of a request. The router sends the request only to a model
+                whose declared data handling meets these rules and the rules of your organization and app. Otherwise, it refuses
+                the request.
+            images (bool | Unset): If true, the session sends images to the model. The router selects only a model that
+                accepts images.
+            input_transcript (bool | Unset): If true, the model sends a transcript of the speech that it hears.
+            instructions (str | Unset): The system prompt of the model. The router sends it to the model when the session
+                opens. A router config must not set it.
+            interrupt_response (bool | Unset): If true, the model stops its answer when it hears the caller. Only some
+                providers use it. The provider sets the behavior by default.
             languages (list[str] | Unset):
-            output_transcript (bool | Unset): Ask the model to write down what it said.
-            overwrites (StsOptionsOverwrites | Unset): Settings for one provider that this vocabulary has no word for, keyed
-                by provider name, for example {"openai": {"eagerness": "high"}}. The provider named parses its own block and
-                refuses a field it does not have, so an overwrite is either sent or reported rather than accepted and dropped.
-                Example: {'openai': {'eagerness': 'high'}}.
-            prefix_padding_ms (int | Unset): How much audio before the detected speech is kept, for a silence timer.
-            providers (list[str] | Unset): A priority list of where to try, in the order given, which wins over target when
-                it holds anything. Each entry is a provider name, a provider/model or a capability shortcut, expanded where it
-                stands.
-            silence_ms (int | Unset): How long a pause ends the turn, for a silence timer.
+            output_transcript (bool | Unset): If true, the model sends a transcript of its answer.
+            overwrites (StsOptionsOverwrites | Unset): Settings for one provider that have no field here, keyed by the name
+                of the provider, for example {"openai": {"eagerness": "high"}}. In a router config, each key must be a speech-
+                to-speech provider of this deployment. If a model refuses its settings, the router tries only the other models
+                of the same provider. Example: {'openai': {'eagerness': 'high'}}.
+            prefix_padding_ms (int | Unset): The duration in milliseconds of audio before the detected speech that the turn
+                includes. If you set it, turn_detection must be server_vad or not set. It must be 0 or higher.
+            providers (list[str] | Unset): Models to try, in order. Each item is a provider name, a provider/model name or a
+                shortcut. If the list is not empty, the router ignores target. The router moves an unavailable model to the end
+                of the list. The list must have 16 items or fewer.
+            silence_ms (int | Unset): The duration in milliseconds of a pause that ends the turn of the caller. If you set
+                it, turn_detection must be server_vad or not set. It must be 0 or higher.
             target (str | Unset): A provider/model or a capability shortcut. Example: sts-fast.
-            text (bool | Unset): The session will inject typed turns.
-            tools (bool | Unset): The session will hand the model functions to call.
-            turn_detection (StsOptionsTurnDetection | Unset): What decides the caller has finished: a silence timer, a model
-                reading the words, or nothing, which leaves the turns to the caller. Omitting it leaves the vendor's default.
-                Only some models read the words, so semantic is a term.
-            voice (str | Unset): The vendor's own name for a voice, such as marin at OpenAI or Kore at Google. None of these
-                models takes one of your own voices, so the name is passed on as given rather than looked up. Example: marin.
+            text (bool | Unset): If true, the session sends text turns to the model.
+            tools (bool | Unset): If true, the session gives tools to the model. If a start frame has tools, the router sets
+                it to true.
+            turn_detection (StsOptionsTurnDetection | Unset): How the model finds the end of the turn of the caller. With
+                server_vad, a pause ends the turn. With semantic, the model uses the words of the caller. With none, the model
+                does not find the end of the turn. The provider sets the method by default.
+            voice (str | Unset): The name of a voice of the provider, for example marin at OpenAI or Kore at Google. The
+                router sends the name to the provider as it is. Example: marin.
     """
 
     data_policy: DataPolicy | Unset = UNSET

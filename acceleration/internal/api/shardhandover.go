@@ -42,20 +42,20 @@ var shardFallbacks = promauto.NewCounterVec(prometheus.CounterOpts{
 // errResidencyDown is work kept in a geography no node of whose shards took it. It is done
 // nowhere else, so no shard outside the geography holds its data.
 var errResidencyDown = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
-	Message: "the region this agent's work is kept in could not be reached"}
+	Message: "no region where this agent can run is available now"}
 
 // errNoResidencyShard is work kept in a geography this deployment runs no shard in.
 var errNoResidencyShard = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
-	Message: "this deployment runs no region this agent's work may be kept in"}
+	Message: "this deployment has no region where this agent can run"}
 
 // errPolicyUnread is work whose routing policy could not be read: it may be kept in a geography,
 // so it is not done anywhere until the policy is known.
-var errPolicyUnread = unavailable("could not read which regions this agent's work may be done in")
+var errPolicyUnread = unavailable("the router cannot read the regions where this agent can run: try again later")
 
 // errSocketElsewhere is a socket session whose agent's work is kept in a geography this shard is
 // outside. The socket is open here by then, and cannot be carried to another shard.
 var errSocketElsewhere = APIError{Type: ErrorTypeUnavailable, Code: codeShardUnavailable,
-	Message: "this agent's work is kept in another region: open the socket in that region"}
+	Message: "this agent must run in another region: open the socket in that region"}
 
 // edgeRegionHeader is the region of the gateway that received the request first. Our gateway adds
 // it when it forwards the request to the app's own region.
@@ -194,7 +194,7 @@ func (s *Server) refusedAtForeignEdge(w http.ResponseWriter, r *http.Request) bo
 	}
 	w.Header().Set(regionURLHeader, s.callbackURL)
 	s.refuseLogged(w, r, APIError{Type: ErrorTypePermission, Code: codeWrongRegion,
-		Message: fmt.Sprintf("this app takes requests only through its own region: send them to %q", s.callbackURL)})
+		Message: fmt.Sprintf("the routing_policy of the app does not allow the region of this request: send the request again to %q", s.callbackURL)})
 	return true
 }
 
@@ -407,7 +407,7 @@ func (s *Server) handedHome(w http.ResponseWriter, r *http.Request, origin hookO
 	home, err := s.store.CallHomes.Elsewhere(r.Context(), origin.scope(), callType, callID)
 	if err != nil {
 		s.logger.Warn("could not read the shard a call lives in", "call", event.CallCid, "error", err)
-		writeError(w, unavailable("could not tell where this call lives"))
+		writeError(w, unavailable("the router cannot find the region of the call now"))
 		return true
 	}
 	if home == "" {

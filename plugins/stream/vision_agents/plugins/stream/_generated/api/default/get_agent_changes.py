@@ -90,20 +90,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AgentChanges | ErrorResponse]:
-    """What was changed about an agent since its directory was last synced
+    """List the changes after the last sync
 
-     The edits a sync of the agent's directory would write over: everything changed about the agent, its
-    skills and its knowledge since the last sync, newest first. An agent nobody has touched since
-    answers with an empty list.
-
-    This is what a sync refused with `unsynced_changes` is asking about. Show the changes, let the
-    person decide, and sync again with `base_change` set to `last_change` to say they have been seen --
-    having either written them into the directory first, or chosen to write over them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the changes to an agent config, its skills and its knowledge after the last sync of its
+    directory, newest first. A sync with check_changes fails with a 409 unsynced_changes if it would
+    replace one of these changes. To continue, sync again with base_change set to last_change. If the
+    agent config does not exist, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The agent config, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,20 +124,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> AgentChanges | ErrorResponse | None:
-    """What was changed about an agent since its directory was last synced
+    """List the changes after the last sync
 
-     The edits a sync of the agent's directory would write over: everything changed about the agent, its
-    skills and its knowledge since the last sync, newest first. An agent nobody has touched since
-    answers with an empty list.
-
-    This is what a sync refused with `unsynced_changes` is asking about. Show the changes, let the
-    person decide, and sync again with `base_change` set to `last_change` to say they have been seen --
-    having either written them into the directory first, or chosen to write over them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the changes to an agent config, its skills and its knowledge after the last sync of its
+    directory, newest first. A sync with check_changes fails with a 409 unsynced_changes if it would
+    replace one of these changes. To continue, sync again with base_change set to last_change. If the
+    agent config does not exist, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The agent config, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -163,20 +153,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AgentChanges | ErrorResponse]:
-    """What was changed about an agent since its directory was last synced
+    """List the changes after the last sync
 
-     The edits a sync of the agent's directory would write over: everything changed about the agent, its
-    skills and its knowledge since the last sync, newest first. An agent nobody has touched since
-    answers with an empty list.
-
-    This is what a sync refused with `unsynced_changes` is asking about. Show the changes, let the
-    person decide, and sync again with `base_change` set to `last_change` to say they have been seen --
-    having either written them into the directory first, or chosen to write over them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the changes to an agent config, its skills and its knowledge after the last sync of its
+    directory, newest first. A sync with check_changes fails with a 409 unsynced_changes if it would
+    replace one of these changes. To continue, sync again with base_change set to last_change. If the
+    agent config does not exist, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The agent config, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -200,20 +185,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> AgentChanges | ErrorResponse | None:
-    """What was changed about an agent since its directory was last synced
+    """List the changes after the last sync
 
-     The edits a sync of the agent's directory would write over: everything changed about the agent, its
-    skills and its knowledge since the last sync, newest first. An agent nobody has touched since
-    answers with an empty list.
-
-    This is what a sync refused with `unsynced_changes` is asking about. Show the changes, let the
-    person decide, and sync again with `base_change` set to `last_change` to say they have been seen --
-    having either written them into the directory first, or chosen to write over them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the changes to an agent config, its skills and its knowledge after the last sync of its
+    directory, newest first. A sync with check_changes fails with a 409 unsynced_changes if it would
+    replace one of these changes. To continue, sync again with base_change set to last_change. If the
+    agent config does not exist, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The agent config, as returned when it was created.
+        id (str): The ID of the agent config.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

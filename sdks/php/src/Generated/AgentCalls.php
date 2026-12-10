@@ -9,16 +9,17 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The tools an agent on a phone call is offered: end the call, press keys, transfer.
+ * The tools of an agent on a phone call: end the call, press keys and transfer. A tool that
+ * you set replaces all stored settings of that tool.
  */
 final readonly class AgentCalls
 {
     public function __construct(
-        // Lets the agent hang up. Off by default.
+        // The tool that lets the agent end the call. The tool is off by default.
         public ?EndCallSettings $endCall = null,
-        // Lets the agent press keys on the call, such as to get through a menu. On by default.
+        // The tool that lets the agent press keys on the call, for example to use a phone menu. The tool is on by def...
         public ?PressSettings $press = null,
-        // Lets the agent transfer the call to a person. On by default.
+        // The tool that lets the agent transfer the call to a person. The tool is on by default.
         public ?TransferSettings $transfer = null,
     ) {
     }

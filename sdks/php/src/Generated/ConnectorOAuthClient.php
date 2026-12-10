@@ -9,22 +9,21 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The OAuth client the app registered with a connector's provider itself. The client secret
- * and the signing secret are write-only: no response carries them.
+ * Your own OAuth client at the provider of a connector.
  */
 final readonly class ConnectorOAuthClient
 {
     public function __construct(
-        // Empty for a provider app put without an OAuth client, such as a Linq account.
+        // The client ID at the provider. It is empty for a provider app with no OAuth client, for example a Linq acco...
         public string $clientId,
         public string $connectorId,
         public \DateTimeImmutable $createdAt,
-        // customer: the app's own client, which every consent and refresh of the connector's connections then uses.
+        // The source of the client. It is always customer: your own OAuth client.
         public ConnectorClientRegistrationMethod|string $registration,
-        // When the client, its secrets or its method last changed.
+        // When the client was last set.
         public \DateTimeImmutable $updatedAt,
         public ConnectorOAuthClientAuthMethod|string|null $authMethod = null,
-        // The provider's id for the app the client belongs to, as put. Absent when none was put.
+        // The ID of the app at the provider.
         public ?string $providerAppId = null,
     ) {
     }

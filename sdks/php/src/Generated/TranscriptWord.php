@@ -15,7 +15,7 @@ final readonly class TranscriptWord
         public int $startMs,
         public string $text,
         public ?float $confidence = null,
-        // Who said it, when diarization was asked for.
+        // The speaker of the word, if diarization is on.
         public ?string $speaker = null,
     ) {
     }

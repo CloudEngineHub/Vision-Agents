@@ -21,7 +21,7 @@ class ScheduledTaskPage:
     Attributes:
         has_more (bool):
         items (list[ScheduledTask]):
-        next_cursor (str | Unset): Pass as cursor for the next page. Absent on the last one.
+        next_cursor (str | Unset): The value of cursor for the next page. It is absent on the last page.
     """
 
     has_more: bool

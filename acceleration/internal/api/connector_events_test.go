@@ -445,7 +445,7 @@ func (s *ConnectorEventsSuite) TestABodyOverTheCapIsRefusedBeforeItIsVerified() 
 	status, answer, _ := s.deliver("slack", s.signed(body, time.Now()))
 
 	s.Equal(http.StatusRequestEntityTooLarge, status)
-	s.Contains(answer, "an event is at most 256 KiB")
+	s.Contains(answer, "the event must be 256 KiB or smaller")
 }
 
 // team is a Slack team id of the test's own, so connections other tests and suites made in

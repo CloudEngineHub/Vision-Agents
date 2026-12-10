@@ -16,9 +16,9 @@ class ApprovedConnectionTool:
     """
     Attributes:
         name (str):
-        schema_digest (str): The digest the tool is pinned at now.
-        previous_schema_digest (str | Unset): The digest it was pinned at before. Absent when it was not pinned for the
-            connection's grant.
+        schema_digest (str): The digest at which the tool is pinned now.
+        previous_schema_digest (str | Unset): The digest at which the tool was pinned before. It is absent if the tool
+            had no pin for the current grant of the connection.
     """
 
     name: str

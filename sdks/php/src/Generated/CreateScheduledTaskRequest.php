@@ -11,27 +11,27 @@ use GetStream\VisionAgents\Json;
 final readonly class CreateScheduledTaskRequest
 {
     public function __construct(
-        // What the agent is told when the task comes due. Read back by the owner and by the customer's backend, so pu...
+        // The instructions that the agent gets when the task is due. The user of the task can read them. They must no...
         public string $instructions,
-        // When it runs.
+        // When the task runs.
         public ScheduledTaskSchedule $schedule,
-        // A short name the user will recognise.
+        // A short name of the task for the user. It must not contain only spaces.
         public string $title,
-        // The agent config by name, as session create names it. config_id or this, or session_id.
+        // The name of the agent config. Set agent, config_id or session_id. You cannot set both agent and config_id.
         public ?string $agent = null,
-        // The agent config by id. agent or this, or session_id.
+        // The ID of the agent config. Set agent, config_id or session_id. You cannot set both agent and config_id.
         public ?string $configId = null,
-        // The caller's own labels, handed back untouched.
+        // Your own data for the task. The router returns it with no change.
         /** @var array<string, mixed>|null */
         public ?array $custom = null,
-        // Where an occurrence is delivered, in order, the first that lands: conversation, sms, whatsapp, imessage or...
+        // The channels for each occurrence, in order. The router uses the first channel that delivers. Available chan...
         /** @var list<string>|null */
         public ?array $deliverTo = null,
-        // The task's id, chosen by the caller as a session id can be: up to 64 letters, digits, - and _. Left out, th...
+        // The ID of the task. By default, the router makes an ID. If a task with this ID exists, the response is a 409.
         public ?string $id = null,
-        // The part of the user's day an occurrence that comes due in is held through, until it ends, on every channel.
+        // The local hours in which the router delays an occurrence, on all channels. The router delivers it when the...
         public ?ScheduledTaskQuietHours $quietHours = null,
-        // The named user's own session whose conversation the follow-up lands in; its config is the task's. Left out,...
+        // The ID of a session of the user. The task follows up in the conversation of this session and uses its agent...
         public ?string $sessionId = null,
     ) {
     }

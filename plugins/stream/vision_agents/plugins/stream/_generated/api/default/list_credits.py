@@ -94,17 +94,14 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[CreditPage | ErrorResponse]:
-    """List the organization's credit entries
+    """List the credit entries
 
-     The credit entries, newest first: top-ups, grants, refunds, disputes and adjustments.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the credit entries of the organization, newest first: top-ups, grants, trial credit, refunds,
+    disputes and adjustments. If the deployment has no usage service, or the app is in no organization,
+    the response is a 400. A suspended organization can also call it. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 100. Omitted is 50.
+        limit (int | Unset): The maximum number of entries on a page. Defaults to 50.
         cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
@@ -133,17 +130,14 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> CreditPage | ErrorResponse | None:
-    """List the organization's credit entries
+    """List the credit entries
 
-     The credit entries, newest first: top-ups, grants, refunds, disputes and adjustments.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the credit entries of the organization, newest first: top-ups, grants, trial credit, refunds,
+    disputes and adjustments. If the deployment has no usage service, or the app is in no organization,
+    the response is a 400. A suspended organization can also call it. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 100. Omitted is 50.
+        limit (int | Unset): The maximum number of entries on a page. Defaults to 50.
         cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
@@ -167,17 +161,14 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[CreditPage | ErrorResponse]:
-    """List the organization's credit entries
+    """List the credit entries
 
-     The credit entries, newest first: top-ups, grants, refunds, disputes and adjustments.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the credit entries of the organization, newest first: top-ups, grants, trial credit, refunds,
+    disputes and adjustments. If the deployment has no usage service, or the app is in no organization,
+    the response is a 400. A suspended organization can also call it. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 100. Omitted is 50.
+        limit (int | Unset): The maximum number of entries on a page. Defaults to 50.
         cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
@@ -204,17 +195,14 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> CreditPage | ErrorResponse | None:
-    """List the organization's credit entries
+    """List the credit entries
 
-     The credit entries, newest first: top-ups, grants, refunds, disputes and adjustments.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the credit entries of the organization, newest first: top-ups, grants, trial credit, refunds,
+    disputes and adjustments. If the deployment has no usage service, or the app is in no organization,
+    the response is a 400. A suspended organization can also call it. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 100. Omitted is 50.
+        limit (int | Unset): The maximum number of entries on a page. Defaults to 50.
         cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:

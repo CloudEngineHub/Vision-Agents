@@ -18,6 +18,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -93,7 +94,7 @@ func (s *Server) createGuestUser(ctx context.Context, request *createGuestUserRe
 	}
 	bound, mintable, err := s.streamFor(ctx, customerID)
 	if elsewhere(err) {
-		return nil, invalidRequest("this app's Stream app is disconnected, so no guest can be made in it")
+		return nil, invalidRequest(streamapp.ErrStreamAppDisconnected.Error())
 	}
 	if err != nil {
 		return nil, err
@@ -111,7 +112,7 @@ func (s *Server) createGuestUser(ctx context.Context, request *createGuestUserRe
 			return nil, err
 		}
 		if !app.Settings.GuestAllowed() {
-			return nil, forbidden("this app does not admit guests")
+			return nil, forbidden("the settings of this app do not allow guests")
 		}
 	}
 
@@ -135,7 +136,7 @@ func (s *Server) newGuest(ctx context.Context, customerID string, bound streamap
 		if _, over := s.newGuests.Admit(ctx, "", key, guestsPerAddress, guestWindow); over > 0 {
 			wait := waitSeconds(over)
 			return nil, huma.ErrorWithHeaders(rateLimited(fmt.Sprintf(
-				"this address, or its IPv6 /64, has minted %d guests of this app this hour: try again in %ss", guestsPerAddress, wait)),
+				"this IP address, or its IPv6 /64, created %d guests of this app in this hour: try again in %ss", guestsPerAddress, wait)),
 				http.Header{"Retry-After": {wait}})
 		}
 	}
@@ -195,7 +196,7 @@ func (s *Server) returningGuest(ctx context.Context, customerID string, bound st
 		// Nothing records which ids are guests, so nothing can say this one is not
 		// somebody's real account.
 		if server {
-			return nil, invalidRequest("this deployment records no guests, so a guest id cannot be reused")
+			return nil, invalidRequest("this deployment does not record guests: remove id to create a new guest")
 		}
 		return nil, nil
 	}
@@ -212,9 +213,9 @@ func (s *Server) returningGuest(ctx context.Context, customerID string, bound st
 		// at. In an app shared with other customers, a guest only recorded from a token the
 		// app signed itself is no proof either: the app may sign any id. In its own app every
 		// id is the customer's anyway.
-		return nil, invalidRequest("that id is not a guest of this app, so a token cannot be minted for it")
+		return nil, invalidRequest(fmt.Sprintf("the guest with ID %q does not exist in this app", quote.Value(requested)))
 	case held.ClaimedBy != "":
-		return nil, invalidRequest("that guest has been claimed, so they have an account to sign in with")
+		return nil, invalidRequest(fmt.Sprintf("the guest with ID %q is claimed: sign in with the account of the user", quote.Value(requested)))
 	}
 
 	// Only the backend may rename a guest here: a guest's own token is proof of who they are,
@@ -367,6 +368,16 @@ func returned(userID, token, name string, custom map[string]any, expiresAt time.
 	return &createGuestUserResponse{Body: rendered}
 }
 
+// guestNotFound is the error for a claim of an ID that is not a guest of the app.
+func guestNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the guest with ID %q does not exist", quote.Value(id)))
+}
+
+// guestClaimed is the error for a claim of a guest that another claim took first.
+func guestClaimed(id string) APIError {
+	return conflict(fmt.Sprintf("the guest with ID %q is already claimed", quote.Value(id)))
+}
+
 // claimGuestUser moves a guest's conversations onto the account they turned out to be.
 //
 // Server-side only, and the one operation here that most needs to be: only the customer's
@@ -379,28 +390,28 @@ func (s *Server) claimGuestUser(ctx context.Context, request *claimGuestUserRequ
 		return nil, errMissingCustomer
 	}
 	if s.store == nil {
-		return nil, notConfigured("guests", "this deployment records no guests, so there is nothing to claim")
+		return nil, notConfigured("guests", "this deployment cannot claim guests")
 	}
 	guestID := strings.TrimSpace(request.Body.GuestId)
 	userID := strings.TrimSpace(request.Body.UserId)
 	if guestID == "" || userID == "" {
-		return nil, invalidRequest("a guest id and a user id are required")
+		return nil, invalidRequest("guest_id and user_id must not be empty")
 	}
 	if failure, refused := refuseReservedUserID("user_id", userID); refused {
 		return nil, failure
 	}
 	if guestID == userID {
-		return nil, invalidRequest("a guest cannot be claimed by itself")
+		return nil, invalidRequest("guest_id and user_id must be different")
 	}
 
 	guest, err := s.store.Users.GetGuest(ctx, customerID, guestID)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNotAGuest, notFound("no such guest"))
+		return nil, unknownOr(err, store.ErrNotAGuest, guestNotFound(guestID))
 	}
 	// A second claim naming the same account is the same claim arriving twice, which is not a
 	// conflict: a retried request must not read as somebody else's.
 	if guest.ClaimedBy != "" && guest.ClaimedBy != userID {
-		return nil, conflict("that guest was already claimed")
+		return nil, guestClaimed(guestID)
 	}
 	// Once every step below ran, the same claim has nothing left to do. Until then it runs them
 	// all again, since the first may have stopped after marking the guest, before the sessions
@@ -412,7 +423,7 @@ func (s *Server) claimGuestUser(ctx context.Context, request *claimGuestUserRequ
 	moved, err := s.store.Users.ClaimGuest(ctx, customerID, guestID, userID)
 	// Another claim won since the guest was read.
 	if errors.Is(err, store.ErrGuestClaimed) {
-		return nil, conflict("that guest was already claimed")
+		return nil, guestClaimed(guestID)
 	}
 	if err != nil {
 		return nil, err
@@ -528,26 +539,32 @@ func conversationChannel(cid string) string {
 func (s *Server) createGuestController() apirouting.Handler {
 	return apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "createGuestUser",
-		Summary:     "Mint a guest so somebody can talk to an agent before signing up",
-		Description: "Returns a user id and a Stream token with role guest, which is what the chat and video " +
-			"SDKs connect with, and a refresh_secret to come back with once it has expired. From the " +
-			"router's point of view a guest is an ordinary end user whose name is worth less: their " +
-			"sessions are their own and nobody else's, but a guest id is not evidence of who anybody " +
-			"is, so a guest cannot be handed another guest's conversations by naming their id. A token " +
-			"for an existing guest goes only to the app's backend, to the guest's own still-valid " +
-			"token, or to the refresh_secret the guest was last handed; any other caller naming an id " +
-			"is minted a new guest.\n" +
-			"Callers may invoke this endpoint authenticated (with a server or guest JWT) or " +
-			"unauthenticated with `?api_key=` (in api_key mode) or a proxy-signed `anonymous` JWT " +
-			"carrying `app_id` (behind a proxy). An app that has turned guests off " +
-			"refuses it, and so does a suspended organization. One address may mint 60 new guests " +
-			"of an app an hour, an IPv6 address counted by its /64; the app's backend is not counted.",
+		Summary:     "Create a guest",
+		Description: "Creates a guest, so that a person can talk to an agent before they sign up. The response has " +
+			"a user ID, a Stream token with the role guest for the chat and video SDKs, and a refresh_secret to get " +
+			"a new token after this token expires. For the router, a guest is a normal end user: the sessions of a " +
+			"guest belong only to the guest. But a guest ID is not a secret: it is the author of the messages of " +
+			"the guest. So a caller cannot get the conversations of a guest with only the guest ID. The router gives a token for an existing guest to " +
+			"three callers only. These callers are the app backend, a caller with the valid token of the guest, " +
+			"and a caller with the last refresh_secret of the guest. For any other caller with an ID, the router creates a new guest.\n" +
+			"A refresh_secret works once. If a used secret comes again within 30 seconds of its use, the router " +
+			"creates a new guest, and the current secret of the guest continues to work. If a used secret comes " +
+			"again later, the router deletes all secrets of the guest. Then only the app backend can give the " +
+			"guest a new secret. After a refresh with the token of the guest, the response has no refresh_secret " +
+			"if the guest has a secret that has not expired. That secret continues to work. The response also has " +
+			"no refresh_secret if the router deleted all secrets of the guest.\n" +
+			"Call it from the app backend with a server-side token, or from a page with the token of the guest. " +
+			"In api_key mode, a page can also call it with only the api_key query parameter, unless the app " +
+			"turned off anonymous callers. In proxy mode, a page can call it with an anonymous token that has " +
+			"app_id. If the app turned off guests, or the organization is suspended, the response is a 403. One " +
+			"IP address can create 60 new guests of an app in an hour, and the router counts an IPv6 address by its " +
+			"/64. The router does not count the requests of the app backend. A client device can call it.",
 		Extensions:    map[string]any{clientAccessibleExtension: true},
 		DefaultStatus: http.StatusCreated,
 		Responses: map[string]*huma.Response{
-			"201": {Description: "The guest and a token for them"},
-			"403": errorResponse("This app does not admit guests, or its organization is suspended"),
-			"429": errorResponse("This address, or its IPv6 /64, has minted as many guests of this app as it may this hour: retry after Retry-After"),
+			"201": {Description: "The guest and its token"},
+			"403": errorResponse("The app does not allow guests, or its organization is suspended"),
+			"429": errorResponse("The IP address, or its IPv6 /64, created the maximum number of guests of this app in this hour. Try again after Retry-After."),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized},
 	}, s.createGuestUser)
@@ -557,21 +574,18 @@ func (s *Server) createGuestController() apirouting.Handler {
 func (s *Server) registerClaimGuest(route *apirouting.Router) {
 	route.Post("/agents/guests/claim", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "claimGuestUser",
-		Summary:     "Move a guest's conversations onto the account they turned out to be",
-		Description: "For somebody who talked to an agent and then signed up. Their sessions are rewritten to " +
-			"the real user and the guest is marked claimed, in one transaction: a guest marked " +
-			"claimed whose sessions still say the guest owns them is a person who signed up and lost " +
-			"their history, and sessions moved without the guest being marked is a guest that can be " +
-			"claimed again, by somebody else.\n" +
-			"Server-side only, and the one operation here that most needs to be. Only the customer's " +
-			"own backend knows that a given guest is a given account -- it is the thing that just " +
-			"authenticated them. A page allowed to ask this could claim anybody's conversations by " +
-			"guessing a guest id, which is the whole attack.\n" +
-			"A guest another account already claimed is refused. The same claim sent again finishes " +
-			"whatever the first left undone, and moves nothing twice.",
+		Summary:     "Claim a guest",
+		Description: "Moves the conversations of a guest to the account of the user, after the person signs up. " +
+			"In one transaction, the router changes the owner of the sessions to the user and marks the guest as " +
+			"claimed. Only the backend of the customer can call it, because only the backend knows that a guest " +
+			"is a given account. If a page could call it, the page could claim the conversations of any guest with " +
+			"a guessed guest ID. If another account already claimed the guest, the response is a 409. If you send " +
+			"the same claim again, the router finishes the steps that the first claim did not finish and moves " +
+			"nothing twice. With more than one shard, each shard moves its sessions after the claim, and " +
+			"sessions_moved counts only the sessions of this shard. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The conversations were moved"},
-			"409": errorResponse("That guest was already claimed"),
+			"200": {Description: "The result of the claim"},
+			"409": errorResponse("Another account already claimed the guest"),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.claimGuestUser))
@@ -596,13 +610,13 @@ type claimGuestUserResponse struct {
 // ClaimGuestRequest is the ClaimGuestRequest schema.
 type ClaimGuestRequest struct {
 	GuestId string `json:"guest_id"`
-	UserId  string `json:"user_id" doc:"The account the guest turned out to be."`
+	UserId  string `json:"user_id" doc:"The ID of the user account of the person."`
 }
 
 // ClaimGuestResult is the ClaimGuestResult schema.
 type ClaimGuestResult struct {
 	GuestId       string `json:"guest_id"`
-	SessionsMoved int    `json:"sessions_moved" doc:"How many conversations moved onto the account."`
+	SessionsMoved int    `json:"sessions_moved" doc:"The number of conversations that moved to the account. With more than one shard, it counts only the sessions of this shard."`
 	UserId        string `json:"user_id"`
 }
 
@@ -614,18 +628,18 @@ func (*ClaimGuestResult) TransformSchema(_ huma.Registry, schema *huma.Schema) *
 // GuestUser is the GuestUser schema.
 type GuestUser struct {
 	Custom    *map[string]interface{} `json:"custom,omitempty"`
-	ExpiresAt *time.Time              `json:"expires_at,omitempty" doc:"When the token stops working. A guest coming back after it asks for another."`
+	ExpiresAt *time.Time              `json:"expires_at,omitempty" doc:"The time when the token expires. After it, a returning guest must get a new token."`
 	Id        string                  `json:"id"`
 	Name      *string                 `json:"name,omitempty"`
 	// Sent only to whoever proved they are this guest; never readable afterwards.
-	RefreshSecret *string `json:"refresh_secret,omitempty" doc:"What this guest sends back, with their id, to be given a fresh token once this one has expired. Keep it where the token is kept. It works once: every answer to it carries the next one, so store it each time. It stops working 30 days after it was handed out, and once an already spent one is presented again, which clears the guest's secrets. Absent where the deployment records no guests, and from a refresh made with the guest's own token while they already hold one, which keeps working."`
-	Token         string  `json:"token" doc:"A Stream user token for this guest, which is what the chat and video SDKs connect with. It carries role guest, so an app that has turned guests off refuses it."`
+	RefreshSecret *string `json:"refresh_secret,omitempty" doc:"The secret that the guest sends with its ID to get a new token after this token expires. Store it with the token. It works once, and the response to it has the next secret, so store the new one each time. It expires 30 days after the router gives it. It is absent if the deployment does not record guests."`
+	Token         string  `json:"token" doc:"A Stream user token for the guest, for the chat and video SDKs. The user has the role guest in Stream. If the deployment records guests and the app turns off guests, the router refuses the token."`
 }
 
 // GuestUserRequest is the GuestUserRequest schema.
 type GuestUserRequest struct {
 	Custom        *map[string]interface{} `json:"custom,omitempty"`
-	Id            *string                 `json:"id,omitempty" doc:"A guest coming back, to be given a fresh token as the same guest. Only honoured for a caller that proves it is that guest: the app's backend, the guest's own still-valid token, or the refresh_secret they were last handed. Any other caller is minted a new guest, as if no id had been sent, because a guest id is no secret: it is the author of their messages. Omitted mints a new guest."`
-	Name          *string                 `json:"name,omitempty" doc:"What to call a new guest, for a transcript a person reads later. A guest coming back keeps their name unless the app's backend renames them."`
-	RefreshSecret *string                 `json:"refresh_secret,omitempty" doc:"The refresh_secret this guest was last handed, sent with their id once their token has expired. Spent by being used. One that is wrong, already spent or handed out more than 30 days ago mints a new guest instead."`
+	Id            *string                 `json:"id,omitempty" doc:"The ID of a returning guest, to get a new token for the same guest. The router uses it only for a caller that proves that it is the guest. By default, the router creates a new guest."`
+	Name          *string                 `json:"name,omitempty" doc:"The name of a new guest, for a transcript that a person reads later. The name of a returning guest does not change, unless the app backend sets a new name. Defaults to Guest."`
+	RefreshSecret *string                 `json:"refresh_secret,omitempty" doc:"The last refresh_secret of the guest. Set it with id after the token expires. The router accepts it only once. If it is wrong, already used or older than 30 days, the router creates a new guest."`
 }

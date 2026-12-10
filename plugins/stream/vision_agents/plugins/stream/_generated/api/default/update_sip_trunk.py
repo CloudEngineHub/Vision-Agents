@@ -105,9 +105,10 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: UpdateSipTrunkRequest,
 ) -> Response[ErrorResponse | SipTrunk]:
-    """Change a SIP trunk
+    """Update a SIP trunk
 
-     Fields left out keep what the trunk has. Leaving out the password keeps the stored one.
+     Changes the fields of the SIP trunk that you set. If you do not set a field, its stored value does
+    not change. A client device cannot call it.
 
     Args:
         id (str):
@@ -139,9 +140,10 @@ def sync(
     client: AuthenticatedClient | Client,
     body: UpdateSipTrunkRequest,
 ) -> ErrorResponse | SipTrunk | None:
-    """Change a SIP trunk
+    """Update a SIP trunk
 
-     Fields left out keep what the trunk has. Leaving out the password keeps the stored one.
+     Changes the fields of the SIP trunk that you set. If you do not set a field, its stored value does
+    not change. A client device cannot call it.
 
     Args:
         id (str):
@@ -168,9 +170,10 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: UpdateSipTrunkRequest,
 ) -> Response[ErrorResponse | SipTrunk]:
-    """Change a SIP trunk
+    """Update a SIP trunk
 
-     Fields left out keep what the trunk has. Leaving out the password keeps the stored one.
+     Changes the fields of the SIP trunk that you set. If you do not set a field, its stored value does
+    not change. A client device cannot call it.
 
     Args:
         id (str):
@@ -200,9 +203,10 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: UpdateSipTrunkRequest,
 ) -> ErrorResponse | SipTrunk | None:
-    """Change a SIP trunk
+    """Update a SIP trunk
 
-     Fields left out keep what the trunk has. Leaving out the password keeps the stored one.
+     Changes the fields of the SIP trunk that you set. If you do not set a field, its stored value does
+    not change. A client device cannot call it.
 
     Args:
         id (str):

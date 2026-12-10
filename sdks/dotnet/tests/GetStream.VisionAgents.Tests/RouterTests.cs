@@ -134,7 +134,9 @@ public sealed class RouterTests
 
         var speech = await client.Router().Tts.RecordingAsync("Hello.", new TtsOptions { Target = "tts-fast" }, cancellationToken: TestContext.Current.CancellationToken);
 
+#pragma warning disable CS0612 // The spec marks url deprecated in favour of audio.
         Assert.Equal("https://x/speech.mp3", speech.Url);
+#pragma warning restore CS0612
         Assert.Equal("Hello.", router.Only("POST", "/v1/tts/recordings").Body.Text("text"));
     }
 

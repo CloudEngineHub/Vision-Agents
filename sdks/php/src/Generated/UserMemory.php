@@ -11,19 +11,19 @@ use GetStream\VisionAgents\Json;
 final readonly class UserMemory
 {
     public function __construct(
-        // When it was learned.
+        // The time when the memory was learned.
         public \DateTimeImmutable $createdAt,
-        // The memory store's id for it.
+        // The ID of the memory in the memory store.
         public string $id,
-        // The fact as the memory store keeps it, usually a rewrite of what was said rather than the words themselves.
+        // The text of the fact in the memory store. The memory store usually writes the fact in its own words.
         public string $text,
-        // When the memory store last rewrote it, as it does when a later conversation corrects it.
+        // The time of the last change to the memory in the memory store. For example, the memory store changes a memo...
         public \DateTimeImmutable $updatedAt,
-        // Who it is about: the memory user id of the session that learned it.
+        // The memory user ID that the memory is about.
         public string $userId,
-        // The agent config that learned it, or the agent id of a session that named no config.
+        // The ID of the agent config of the session where the memory was learned.
         public ?string $agentId = null,
-        // The session it was learned in. Absent for one the memory store keeps under no session, such as a guest's me...
+        // The ID of the session where the memory was learned. It is absent if the memory has no session in the memory...
         public ?string $sessionId = null,
     ) {
     }

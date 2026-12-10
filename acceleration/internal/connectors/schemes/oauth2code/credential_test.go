@@ -551,7 +551,7 @@ func (s *OAuth2CodeSuite) TestARefreshWithAnotherClientInTheRecordSaysTheClientC
 	id = "another-client"
 	s.now = s.now.Add(fakeprovider.AccessTTL)
 	_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
-	s.ErrorContains(err, "the customer client changed during the consent")
+	s.EqualError(err, "the OAuth client changed during the consent: start the consent again")
 	var gone *oauth2code.ClientRemovedError
 	s.False(errors.As(err, &gone))
 	var unusable *oauth2code.ClientError
@@ -577,7 +577,7 @@ func (s *OAuth2CodeSuite) TestARefreshWithAClientRecordWithoutASecretSaysSo() {
 	_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
 	var unusable *oauth2code.ClientError
 	s.Require().ErrorAs(err, &unusable)
-	s.Contains(err.Error(), "the customer client has no secret for ")
+	s.Contains(err.Error(), "the OAuth client has no client_secret for the client authentication ")
 }
 
 func (s *OAuth2CodeSuite) TestARefreshTokenDyingBeforeTheNextRefreshIsWarnedAboutWithoutATokenInTheLog() {
@@ -615,7 +615,7 @@ func (s *OAuth2CodeSuite) TestARefreshEndpointThatIsNotPublicIsRefusedBeforeTheT
 
 	s.now = s.now.Add(fakeprovider.AccessTTL)
 	_, _, err := scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
-	s.Require().ErrorContains(err, "is not an https URL of a public host that resolves")
+	s.Require().ErrorContains(err, "must be an https URL of a public host that has a DNS record")
 	s.Equal(0, srv.Refreshes())
 }
 

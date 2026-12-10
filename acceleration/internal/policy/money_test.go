@@ -319,7 +319,7 @@ func (s *PolicySuite) TestAnAppLimitIsMeasuredInTheBackground() {
 	s.spend(s.app, 1_500_000)
 
 	spend := s.spendRefused(enforcer, s.app, ErrBudgetSpent)
-	s.ErrorContains(spend, "the daily limit of $1.00 on app "+s.app)
+	s.ErrorContains(spend, `the daily limit of $1.00 on the app with ID "`+s.app+`"`)
 	enforcer.Close()
 	before := reads.reads.Load()
 	for range 100 {
@@ -356,7 +356,7 @@ func (s *PolicySuite) TestTheDailySpendHardLimitRefusesBillableWork() {
 	spend := s.spendRefused(enforcer.Enforcer, s.app, ErrSystemLimit)
 	s.NotErrorIs(spend, ErrNoCredits, "$99 of credit is left")
 	_, midnight := usage.Window(usage.Daily, time.Now())
-	s.Equal(fmt.Sprintf("the organization's daily spend hard limit of $1.00 is reached; it resets at %s",
+	s.Equal(fmt.Sprintf("the organization reached its daily spend hard limit of $1.00, and the limit resets at %s",
 		midnight.Format(time.RFC3339)), spend.Error())
 }
 
@@ -370,7 +370,7 @@ func (s *PolicySuite) TestTheMonthlySpendHardLimitNamesTheMonth() {
 
 	spend := s.spendRefused(enforcer.Enforcer, s.app, ErrSystemLimit)
 	_, nextMonth := usage.Window(usage.Monthly, time.Now())
-	s.Equal(fmt.Sprintf("the organization's monthly spend hard limit of $2,500.00 is reached; it resets at %s",
+	s.Equal(fmt.Sprintf("the organization reached its monthly spend hard limit of $2,500.00, and the limit resets at %s",
 		nextMonth.Format(time.RFC3339)), spend.Error())
 	s.Equal(1, nextMonth.Day())
 }
@@ -980,7 +980,7 @@ func (s *PolicySuite) TestALimitIsReadFromTheCounters() {
 		spend = admitted.Spend
 		return err == nil && errors.Is(spend, ErrBudgetSpent)
 	}, 5*time.Second, 10*time.Millisecond, "the counters are read every SpendEvery, though Fresh is an hour")
-	s.ErrorContains(spend, "on key key-a of app "+s.app)
+	s.ErrorContains(spend, `on the key "key-a" of the app with ID "`+s.app+`"`)
 }
 
 func (s *PolicySuite) TestAMissingCounterIsReadThroughTheService() {
@@ -1029,7 +1029,7 @@ func (s *PolicySuite) TestWithNoCountersALimitReadsTheUsageService() {
 		spend = admitted.Spend
 		return err == nil && errors.Is(spend, ErrBudgetSpent)
 	}, 5*time.Second, 10*time.Millisecond, "the key's spend is the usage service's")
-	s.ErrorContains(spend, "on every key of app "+s.app+" is spent for key key-a")
+	s.ErrorContains(spend, `on each key of the app with ID "`+s.app+`" is reached for the key "key-a"`)
 	s.NoError(s.admit(enforcer.Enforcer, s.app).Spend, "work no key started is not the key's")
 }
 
@@ -1214,7 +1214,7 @@ func (s *PolicySuite) TestPastMaxStaleLimitsThatCannotBeReadFollowTheTier() {
 				return
 			}
 			spend := s.spendRefused(enforcer.Enforcer, app, ErrBudgetSpent)
-			s.ErrorContains(spend, "spend limits could not be read")
+			s.ErrorContains(spend, "cannot read the spend limits")
 			s.NotErrorIs(spend, ErrNoCredits, "the balance is read on time while the limits wait on Postgres")
 			s.read(enforcer.Enforcer, organization)
 		})
@@ -1233,7 +1233,7 @@ func (s *PolicySuite) TestPastMaxStaleLimitsOfAnAccountWhoseWorkNeedsNoSubjectFo
 	s.lockLimits()
 
 	spend := s.spendRefused(enforcer.Enforcer, s.app, ErrBudgetSpent)
-	s.ErrorContains(spend, "spend limits could not be read")
+	s.ErrorContains(spend, "cannot read the spend limits")
 	s.NotErrorIs(spend, ErrNoCredits, "the balance is read on time while the limits wait on Postgres")
 	s.GreaterOrEqual(time.Since(limitsReadAt(enforcer.Enforcer, s.org)), quick.MaxStale, "after the limits went unread for MaxStale")
 }
@@ -1315,7 +1315,7 @@ func (s *PolicySuite) TestASubjectsFirstReadThatDoesNotLandFollowsTheTier() {
 				return
 			}
 			s.ErrorIs(spend, ErrBudgetSpent)
-			s.ErrorContains(spend, "spend limits could not be read")
+			s.ErrorContains(spend, "cannot read the spend limits")
 		})
 	}
 }
@@ -1512,7 +1512,7 @@ func (s *PolicySuite) TestPastMaxStaleAClosedTierIsRefusedBillableWork() {
 				return
 			}
 			spend := s.spendRefused(enforcer.Enforcer, s.app, ErrNoCredits)
-			s.ErrorContains(spend, "could not be read")
+			s.ErrorContains(spend, "cannot read the balance")
 		})
 	}
 }
@@ -1536,7 +1536,7 @@ func (s *PolicySuite) TestAnAccountNeverReadFollowsItsTiersFailMode() {
 	s.joinTier(unknown.Enforcer, s.app, s.org, openTier)
 	s.NoError(s.admit(unknown.Enforcer, s.app).Spend, "admitted until the first read is due")
 	spend := s.spendRefused(unknown.Enforcer, s.app, ErrNoCredits)
-	s.ErrorContains(spend, "could not be read", "past MaxStale with no row ever read, the default fails closed")
+	s.ErrorContains(spend, "cannot read the balance", "past MaxStale with no row ever read, the default fails closed")
 }
 
 func (s *PolicySuite) TestWithNoUsageServiceLimitsAreReadFromPostgres() {

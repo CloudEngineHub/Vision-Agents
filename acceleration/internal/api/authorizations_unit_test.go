@@ -31,11 +31,11 @@ func (s *MissingOAuthClientSuite) TestASlackConsentWithoutAClientAsksForTheAppsS
 	resolved, err := manifest.Resolve(oauth2code.Name, nil, nil)
 	s.Require().NoError(err)
 
-	failure, ok := missingOAuthClient(oauth2code.ErrNoClient, resolved, "slack", "https://router.example/callback", false)
+	failure, ok := missingOAuthClient(`the connector with ID "slack" has no OAuth client`, resolved, "slack",
+		"https://router.example/callback", false)
 
 	s.Require().True(ok)
-	s.Equal("the provider's consent could not be started: "+oauth2code.ErrNoClient.Error()+"; "+
-		"put the app's own OAuth client with PUT /v1/agents/connectors/slack/oauth-client, giving its client_id and "+
-		"client_secret, and the app's provider_app_id and signing_secret, which its events are verified with; "+
-		"the client must list the redirect URI https://router.example/callback", failure.Message)
+	s.Equal(`the connector with ID "slack" has no OAuth client: set your own OAuth client with `+
+		"PUT /v1/agents/connectors/slack/oauth-client (client_id, client_secret, provider_app_id, signing_secret), "+
+		`and add the redirect URI "https://router.example/callback" to the client`, failure.Message)
 }

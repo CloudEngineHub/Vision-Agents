@@ -13,18 +13,21 @@ T = TypeVar("T", bound="EffectiveQuota")
 
 @_attrs_define
 class EffectiveQuota:
-    """The quota a user is held to: each number is the first set of the user's own, the app's, the organization's and the
-    router's default. Both are 0 on a router that counts nothing.
+    """The quota that applies to a user. For each value, the first level that sets it applies: the user, the app, the
+    organization, then the default of the router. Both values are 0 on a router that counts nothing.
 
         Attributes:
-            messages_per_user_per_day (int): Responses the user may ask for today. 0 is no cap.
-            messages_set_by (QuotaLevel): Who set a number of a quota: the user's own policy, the app's, the organization's,
-                or the router's default. The router's default counts the user's devices only; every other counts the app's
-                backend acting for the user too.
-            tokens_per_user_per_day (int): Tokens the user's responses may cost today. 0 is no cap.
-            tokens_set_by (QuotaLevel): Who set a number of a quota: the user's own policy, the app's, the organization's,
-                or the router's default. The router's default counts the user's devices only; every other counts the app's
-                backend acting for the user too.
+            messages_per_user_per_day (int): The maximum number of responses for the user today. With 0, there is no limit.
+            messages_set_by (QuotaLevel): The level that set a value of a quota. With user, the policy of the user set it.
+                With app, the app policy set it. With organization, the organization policy set it. With default, it is the
+                default of the router. For the default of the router, the router counts only the requests of the devices of the
+                user. For the other levels, it also counts the requests of the app backend for the user.
+            tokens_per_user_per_day (int): The maximum number of tokens of the responses of the user today. With 0, there is
+                no limit.
+            tokens_set_by (QuotaLevel): The level that set a value of a quota. With user, the policy of the user set it.
+                With app, the app policy set it. With organization, the organization policy set it. With default, it is the
+                default of the router. For the default of the router, the router counts only the requests of the devices of the
+                user. For the other levels, it also counts the requests of the app backend for the user.
     """
 
     messages_per_user_per_day: int

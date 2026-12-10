@@ -102,14 +102,15 @@ def sync_detailed(
 ) -> Response[ErrorResponse | LimitGrant]:
     """Revoke a grant
 
-     The next admission no longer draws on it; work already admitted finishes and still counts. The grant
-    and what it paid for stay. Revoking it again changes nothing; unrevoke makes it live again.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Revokes a grant. The router does not admit new work on it. Work that the router admitted before
+    continues and the grant pays for it. The list still contains the grant and its used amount. A revoke
+    of a revoked grant changes nothing. To make the grant live again, unrevoke it. A server-side caller
+    of any app of the organization can manage the grants of all subjects of the organization. A client
+    device cannot call it.
 
     Args:
         grant_id (int):
-        body (LimitGrantRevocation): Why a grant ends now.
+        body (LimitGrantRevocation): The reason to revoke a grant.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -139,14 +140,15 @@ def sync(
 ) -> ErrorResponse | LimitGrant | None:
     """Revoke a grant
 
-     The next admission no longer draws on it; work already admitted finishes and still counts. The grant
-    and what it paid for stay. Revoking it again changes nothing; unrevoke makes it live again.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Revokes a grant. The router does not admit new work on it. Work that the router admitted before
+    continues and the grant pays for it. The list still contains the grant and its used amount. A revoke
+    of a revoked grant changes nothing. To make the grant live again, unrevoke it. A server-side caller
+    of any app of the organization can manage the grants of all subjects of the organization. A client
+    device cannot call it.
 
     Args:
         grant_id (int):
-        body (LimitGrantRevocation): Why a grant ends now.
+        body (LimitGrantRevocation): The reason to revoke a grant.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -171,14 +173,15 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | LimitGrant]:
     """Revoke a grant
 
-     The next admission no longer draws on it; work already admitted finishes and still counts. The grant
-    and what it paid for stay. Revoking it again changes nothing; unrevoke makes it live again.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Revokes a grant. The router does not admit new work on it. Work that the router admitted before
+    continues and the grant pays for it. The list still contains the grant and its used amount. A revoke
+    of a revoked grant changes nothing. To make the grant live again, unrevoke it. A server-side caller
+    of any app of the organization can manage the grants of all subjects of the organization. A client
+    device cannot call it.
 
     Args:
         grant_id (int):
-        body (LimitGrantRevocation): Why a grant ends now.
+        body (LimitGrantRevocation): The reason to revoke a grant.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -206,14 +209,15 @@ async def asyncio(
 ) -> ErrorResponse | LimitGrant | None:
     """Revoke a grant
 
-     The next admission no longer draws on it; work already admitted finishes and still counts. The grant
-    and what it paid for stay. Revoking it again changes nothing; unrevoke makes it live again.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Revokes a grant. The router does not admit new work on it. Work that the router admitted before
+    continues and the grant pays for it. The list still contains the grant and its used amount. A revoke
+    of a revoked grant changes nothing. To make the grant live again, unrevoke it. A server-side caller
+    of any app of the organization can manage the grants of all subjects of the organization. A client
+    device cannot call it.
 
     Args:
         grant_id (int):
-        body (LimitGrantRevocation): Why a grant ends now.
+        body (LimitGrantRevocation): The reason to revoke a grant.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

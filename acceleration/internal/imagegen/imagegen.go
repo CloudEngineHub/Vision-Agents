@@ -84,25 +84,25 @@ func (r Request) Count() int {
 // sizes and shapes a model accepts is the model's business, and is refused by it.
 func (r Request) Validate() error {
 	if strings.TrimSpace(r.Prompt) == "" {
-		return stack.Wrap(errors.New("imagegen: there is nothing to draw"))
+		return stack.Wrap(errors.New("prompt must not be empty"))
 	}
 	if r.N < 0 || r.N > MaxImages {
-		return stack.Wrap(fmt.Errorf("imagegen: n must be between 1 and %d", MaxImages))
+		return stack.Wrap(fmt.Errorf("options.n must be 1 or higher and %d or lower", MaxImages))
 	}
 	if (r.Width == 0) != (r.Height == 0) || r.Width < 0 || r.Height < 0 {
-		return stack.Wrap(errors.New("imagegen: a size needs a width and a height"))
+		return stack.Wrap(errors.New("options.size must have a width and a height"))
 	}
 	if r.Width > MaxSide || r.Height > MaxSide {
-		return stack.Wrap(fmt.Errorf("imagegen: neither side may be larger than %d pixels", MaxSide))
+		return stack.Wrap(fmt.Errorf("each side of options.size must be %d pixels or fewer", MaxSide))
 	}
 	if r.AspectRatio != "" && !aspectRatioPattern.MatchString(r.AspectRatio) {
-		return stack.Wrap(fmt.Errorf("imagegen: aspect ratio %q is not two numbers such as 16:9", r.AspectRatio))
+		return stack.Wrap(errors.New("options.aspect_ratio must be two numbers, such as 16:9"))
 	}
 	if r.Format != "" && r.Format != FormatPNG && r.Format != FormatJPEG {
-		return stack.Wrap(fmt.Errorf("imagegen: format %q is not png or jpeg", r.Format))
+		return stack.Wrap(errors.New(`options.output_format must be "png" or "jpeg"`))
 	}
 	if r.Seed != nil && *r.Seed < 0 {
-		return stack.Wrap(errors.New("imagegen: a seed cannot be negative"))
+		return stack.Wrap(errors.New("options.seed must be 0 or higher"))
 	}
 	return nil
 }

@@ -29,10 +29,11 @@ const blocked = 300 * time.Millisecond
 // What LastError says, as the resolver writes it for whoever reconnects.
 const (
 	lostRefresh            = "A credential refresh did not finish durably; reconnect the account"
-	rejectedGrant          = "The provider rejected the grant; reconnect the account"
-	temporarilyUnavailable = "The provider could not renew the credential just now; the next call tries again"
-	revoked                = "The provider says the grant was revoked; reconnect the account"
-	uninstalled            = "The provider says its app was uninstalled from the account; reconnect the account"
+	lostRefreshNext        = "the router cannot confirm that the credential was renewed: reconnect the account"
+	rejectedGrant          = "the provider rejected the grant: reconnect the account"
+	temporarilyUnavailable = "the provider could not renew the credential: try again later"
+	revoked                = "the grant was revoked at the provider: reconnect the account"
+	uninstalled            = "the provider removed its app from the account: reconnect the account"
 )
 
 // ResolverSuite runs the resolver against Postgres and the fake provider, each router with
@@ -253,7 +254,7 @@ func (s *ResolverSuite) TestAConnectionOnABrokenRevisionGetsNoCredentialAndKeeps
 	_, err = s.f.router(s.f.srv.Client()).Resolve(s.f.ctx, ref, core.CredentialRequest{})
 
 	s.ErrorIs(err, resolver.ErrNotConnected)
-	s.ErrorContains(err, "revision 1 of acme is broken (reads the wrong path)")
+	s.EqualError(err, `revision 1 of the connector "acme" is broken: reconnect the connection`)
 	after := s.f.stored(ref)
 	s.Equal(store.ConnectionConnected, after.Status)
 	s.Equal(before.Revision, after.Revision)

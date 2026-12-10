@@ -11,7 +11,7 @@ T = TypeVar("T", bound="DataImportTables")
 
 @_attrs_define
 class DataImportTables:
-    """How many of them went into each table."""
+    """The number of rows and changes that the import wrote to each table."""
 
     additional_properties: dict[str, int] = _attrs_field(init=False, factory=dict)
 

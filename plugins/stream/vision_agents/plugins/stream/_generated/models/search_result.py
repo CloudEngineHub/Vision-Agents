@@ -16,8 +16,8 @@ class SearchResult:
     """
     Attributes:
         url (str):
-        score (float | Unset): How relevant the provider judged it.
-        text (str | Unset): The relevant extract, which is what a model reads.
+        score (float | Unset): The relevance score from the provider.
+        text (str | Unset): The relevant text from the source.
         title (str | Unset):
     """
 

@@ -140,7 +140,7 @@ func (s *DIDWWSuite) TestAKindOfNumberDidwwDoesNotSellIsTheCallersToChange() {
 	for _, kind := range []phone.NumberType{"satellite", phone.Mobile} {
 		_, err := s.provider.SearchNumbers(s.ctx, phone.Search{Country: "US", Type: kind})
 
-		s.ErrorContains(err, "does not sell "+string(kind)+" numbers")
+		s.ErrorContains(err, `does not sell "`+string(kind)+`" numbers`)
 		s.ErrorIs(err, phone.ErrInvalid, kind)
 	}
 }
@@ -150,7 +150,7 @@ func (s *DIDWWSuite) TestACountryDidwwDoesNotSellInSaysSo() {
 
 	_, err := s.provider.SearchNumbers(s.ctx, phone.Search{Country: "ZZ"})
 
-	s.ErrorContains(err, "does not sell numbers in ZZ")
+	s.ErrorContains(err, `does not sell numbers in the country "ZZ"`)
 	s.ErrorIs(err, phone.ErrInvalid)
 }
 
@@ -195,7 +195,7 @@ func (s *DIDWWSuite) TestBuyingOrdersTheSkuThatSellsTheNumber() {
 func (s *DIDWWSuite) TestANumberNotOnOfferCannotBeBought() {
 	_, err := s.provider.BuyNumber(s.ctx, phone.Order{E164: "+17195551234"})
 
-	s.ErrorContains(err, "not one of the numbers on offer")
+	s.ErrorContains(err, `the vendor "didww" does not sell the phone number "+17195551234"`)
 	s.ErrorIs(err, phone.ErrInvalid)
 }
 

@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A code that ties the number texting it to one end user, for one agent.
+ * A code that links a phone number to an end user, for one agent config.
  */
 final readonly class ChannelLink
 {
     public function __construct(
-        // The code to show the end user. They text it to the agent from the number they want answered.
+        // The code for the end user. The end user sends it to the agent from the phone number to link.
         public string $code,
-        // When the code stops working.
+        // The time when the code expires.
         public \DateTimeImmutable $expiresAt,
     ) {
     }

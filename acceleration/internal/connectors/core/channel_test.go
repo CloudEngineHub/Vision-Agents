@@ -166,7 +166,7 @@ func (s *ChannelSuite) TestAReplyBodyNamingAnUndeclaredInputIsRefused() {
 
 func (s *ChannelSuite) TestAReplyURLNamingAnUndeclaredInputIsRefused() {
 	err := s.variant("/messages", "/{account}/messages")
-	s.ErrorContains(err, "channel.reply.url: {account} is not a declared input, a vars entry or a captured name")
+	s.ErrorContains(err, `channel.reply.url: must not have the placeholder "{account}"`)
 }
 
 func (s *ChannelSuite) TestAReplyNamingAnUndeclaredThreadKeyPartIsRefused() {

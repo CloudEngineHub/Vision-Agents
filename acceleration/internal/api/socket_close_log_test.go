@@ -426,7 +426,7 @@ func (s *SocketCloseLogSuite) TestAVoiceSocketForAConversationHeldOpenIsARefusal
 	s.Require().NoError(connection.WriteJSON(map[string]any{
 		"type": "start", "session": map[string]any{"conversation_id": *opened.ConversationId, "agent_id": opened.AgentId},
 	}))
-	s.Equal("conversation is already open", s.await(connection, "error")["error"])
+	s.Equal("the conversation is already open in a different session", s.await(connection, "error")["error"])
 	_, _ = s.socketEnd(connection)
 
 	s.Contains(s.closeLine(id), " close_reason=refused close_code=1008 ")

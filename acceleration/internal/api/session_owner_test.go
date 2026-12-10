@@ -333,11 +333,11 @@ func (s *SessionOwnershipSuite) TestEveryRouteThatCarriesOnASessionAnswersAStran
 	for _, route := range routes {
 		for name, id := range map[string]string{"running": running.Id, "ended": ended.Id} {
 			status, answer := bob.call(route.method, "/v1/agents/sessions/"+id+route.suffix, body)
-			s.Run(route.method+" "+route.suffix+" "+name, func() { s.assertUnknownSession(status, answer) })
+			s.Run(route.method+" "+route.suffix+" "+name, func() { s.assertUnknownSessionID(status, answer, id) })
 		}
 	}
 	status, answer := bob.call(http.MethodGet, "/v1/agents/sessions/"+running.Id+"/responses/resp/siblings", nil)
-	s.assertUnknownSession(status, answer)
+	s.assertUnknownSessionID(status, answer, running.Id)
 }
 
 func (s *SessionOwnershipSuite) TestClaimingAUsersNameWithoutATokenReachesNothing() {
@@ -1490,7 +1490,7 @@ func (s *SessionOwnershipSuite) TestASessionWithNoTokenAtAllIsRefusedBeforeItIsO
 	s.Equal(http.StatusUnauthorized, status)
 }
 
-// assertUnknownSession checks that a refusal is the answer for a session id nobody holds,
+// assertUnknownSession checks that a refusal is the answer for a conversation id nobody holds,
 // word for word, so that nothing in it separates a conversation that exists from one that does
 // not. The duration is the router's own timing and so is left out.
 func (s *RouterSuite) assertUnknownSession(status int, body []byte) {
@@ -1498,10 +1498,29 @@ func (s *RouterSuite) assertUnknownSession(status int, body []byte) {
 	var refused ErrorResponse
 	s.Require().NoError(json.Unmarshal(body, &refused))
 
-	unknownStatus, unknownBody := s.data.createUser().call(http.MethodGet, "/v1/agents/sessions/"+s.utils.uuid(), nil)
+	reopen := textSession(nil)
+	reopen.LegacyConversationId = pointerTo("agent:" + s.utils.uuid())
+	unknownStatus, unknownBody := s.data.createUser().call(http.MethodPost, "/v1/agents/sessions", reopen)
 	s.Require().Equal(http.StatusNotFound, unknownStatus, "%s", unknownBody)
 	var unknown ErrorResponse
 	s.Require().NoError(json.Unmarshal(unknownBody, &unknown))
+
+	s.Equal(unknown.Error, refused.Error)
+}
+
+// assertUnknownSessionID checks that a refusal for the session id is the answer for a session
+// id nobody holds, word for word but for the id it repeats.
+func (s *RouterSuite) assertUnknownSessionID(status int, body []byte, id string) {
+	s.Require().Equal(http.StatusNotFound, status, "%s", body)
+	var refused ErrorResponse
+	s.Require().NoError(json.Unmarshal(body, &refused))
+
+	unknownID := s.utils.uuid()
+	unknownStatus, unknownBody := s.data.createUser().call(http.MethodGet, "/v1/agents/sessions/"+unknownID, nil)
+	s.Require().Equal(http.StatusNotFound, unknownStatus, "%s", unknownBody)
+	var unknown ErrorResponse
+	s.Require().NoError(json.Unmarshal(unknownBody, &unknown))
+	unknown.Error.Message = strings.ReplaceAll(unknown.Error.Message, unknownID, id)
 
 	s.Equal(unknown.Error, refused.Error)
 }

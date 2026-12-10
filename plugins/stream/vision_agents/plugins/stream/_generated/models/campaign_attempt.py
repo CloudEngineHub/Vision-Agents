@@ -13,8 +13,9 @@ T = TypeVar("T", bound="CampaignAttempt")
 class CampaignAttempt:
     """
     Attributes:
-        delay_minutes (int): Minutes after the previous attempt started, pushed into the calling hours. At most 43200
-            (30 days).
+        delay_minutes (int): The time from the start of the previous attempt, in minutes. If this time is outside the
+            calling hours, the attempt moves to the next calling hours. For the first attempt, it must be 0. For other
+            attempts, it must be 1 or higher and 43200 (30 days) or lower.
     """
 
     delay_minutes: int

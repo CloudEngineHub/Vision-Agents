@@ -11,12 +11,12 @@ use GetStream\VisionAgents\Json;
 final readonly class BranchMessagePage
 {
     public function __construct(
-        // The response is on the conversation, which the channel shows: there are no items.
+        // If true, the response is on the conversation and the list is empty.
         public bool $active,
         public bool $hasMore,
         /** @var list<BranchMessage> */
         public array $items,
-        // Pass as `cursor` for the next page. Absent on the last one.
+        // The value to set as cursor for the next page. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

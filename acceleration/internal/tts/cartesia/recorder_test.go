@@ -213,7 +213,7 @@ func (s *RecorderSuite) TestCartesiasRefusalIsAFailureOfTheVendor() {
 func (s *RecorderSuite) TestNothingToSayIsRefusedBeforeTheCall() {
 	_, err := s.newRecorder(RecorderOptions{}).Record(context.Background(), tts.Recording{Text: "  "})
 
-	s.ErrorContains(err, "there is nothing to say")
+	s.EqualError(err, "text must not be empty")
 	s.False(s.arrived(), "nothing is sent")
 }
 

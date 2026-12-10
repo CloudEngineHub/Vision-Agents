@@ -92,8 +92,7 @@ const (
 	clientMetadataMaxAge = "public, max-age=300"
 	// accountSwitchError is the connection's last_error after a consent for another account.
 	// The prototype's wording, shortened (finishConnectorLogin at cf62af0d).
-	accountSwitchError = "A consent returned a different provider account; the existing grant was kept. " +
-		"Create a new connection for that account."
+	accountSwitchError = "the last consent returned a different provider account: create a new connection for that account"
 )
 
 // unauthorizedClientHint follows a consent the provider refused with unauthorized_client, «The
@@ -101,8 +100,7 @@ const (
 // section 4.1.2.1), with the redirect URI the provider's admin allows it with. Gong answers it
 // until its tech admin adds the router as an MCP integration (staging, 2026-10-16T15:11:14Z,
 // AI-1379; providers/gong.yaml).
-const unauthorizedClientHint = "The provider does not let this client sign in for your organization: " +
-	"an admin at the provider may need to allow it, with the redirect URI %s."
+const unauthorizedClientHint = ": ask an admin at the provider to allow this client with the redirect URI %q"
 
 // Where a consent ended, sent to the return_url or the dashboard as the status query parameter.
 const (
@@ -115,12 +113,11 @@ const (
 // errNoAttempt is the one answer for a callback or a handoff whose attempt cannot be used:
 // unknown, expired, already used, sealed for another row, or for a deleted connection. One
 // answer, as store.ErrNoAuthorizationAttempt is one error, so a probe learns nothing.
-var errNoAttempt = invalidRequest("this consent is unknown, expired or already finished: start it again")
+var errNoAttempt = invalidRequest("the consent does not exist, expired or ended: start a new consent")
 
 // errAttemptKeyUnavailable is the answer when an attempt could not be opened because the app's
 // data key is unavailable. The attempt is unchanged, and the request log has the cause.
-var errAttemptKeyUnavailable = unavailable("This consent could not be read because the key that protects it is " +
-	"unavailable. Try again in a few minutes.")
+var errAttemptKeyUnavailable = unavailable("the router cannot read the consent now: try again in a few minutes")
 
 // attemptRecord is the record label the appkeys counters use for authorization attempts.
 const attemptRecord = "connector_authorization_attempts"
@@ -136,28 +133,27 @@ type AuthorizationKind string
 
 func (AuthorizationKind) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "AuthorizationKind",
-		"consent for a connection no account was connected to yet, reconnect for one that has "+
-			"been connected before, which must come back with the same provider account.",
+		"The kind of consent. With consent, the connection is pending. "+
+			"With reconnect, the connection was connected before. If it has a provider account, the consent must return the same account.",
 		store.AttemptConsent, store.AttemptReconnect)
 }
 
 // Authorization is a consent in flight, as the backend that started it is shown it.
 type Authorization struct {
-	ID           string            `json:"id" doc:"The attempt."`
+	ID           string            `json:"id" doc:"The ID of the consent."`
 	Kind         AuthorizationKind `json:"kind"`
-	LaunchURL    string            `json:"launch_url" doc:"The router's page to open in a popup from a page of the return_url's origin, or of the dashboard's when the consent was started without one. It asks the opener for handoff_token, from that origin only, and then sends the browser to the provider. A consent whose return_url is a native app's own scheme is opened in the app's web authentication sheet as launch_url#handoff_token=<handoff_token> instead, and the page reads the token from its fragment."`
-	HandoffToken string            `json:"handoff_token" doc:"Handed to the launch page by postMessage, from the return_url's origin or the dashboard's, and never in a query string. A native app, which has no origin to post from, puts it in launch_url's fragment, which no server and no Referer is sent. It binds the attempt to the first browser that opens launch_url and hands it off; a second handoff is refused."`
-	ExpiresAt    time.Time         `json:"expires_at" doc:"When the attempt ends, 10 minutes after it began. A callback after that is refused."`
+	LaunchURL    string            `json:"launch_url" doc:"The URL of the launch page of the router. Open it in a popup from a page with the origin of return_url, or of the dashboard if you did not set return_url. The page then sends the browser to the provider."`
+	HandoffToken string            `json:"handoff_token" doc:"The token for the launch page. Send it to the page with postMessage from the origin of return_url or of the dashboard. Do not put it in a query string. A native app puts it in the fragment of launch_url. The router binds the consent to the first browser that sends the token, and refuses a second handoff."`
+	ExpiresAt    time.Time         `json:"expires_at" doc:"The time when the consent expires, 10 minutes after it started. After this time, the router refuses the handoff and the callback."`
 }
 
 func (*Authorization) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A consent in flight for one connection: the page that starts it in a " +
-		"browser and the token that binds it to that browser."
+	schema.Description = "A started consent for a connection."
 	return schema
 }
 
 type createAuthorizationRequest struct {
-	ID   string `path:"id" doc:"The connection, as returned when it was created."`
+	ID   string `path:"id" doc:"The ID of the connection."`
 	Body *AuthorizationRequest
 }
 
@@ -167,8 +163,8 @@ func checkReturnURL(raw string) error { return returnurl.Check(raw) }
 
 // AuthorizationRequest is what a backend may tell a consent it starts.
 type AuthorizationRequest struct {
-	Email     string `json:"email,omitempty" doc:"The end user's email address. When the connector sets owner_email, the account the user signs in with must have this email."`
-	ReturnURL string `json:"return_url,omitempty" doc:"The app's own page the browser goes back to when the consent ends, with connection_id and status added to its query and its own query kept: the query comes back re-encoded with its keys sorted (?a=1&a=2&b becomes ?a=1&a=2&b=&connection_id=...&status=...), and a connection_id or status already in it is replaced by the router's. The launch page then takes the handoff only from a page of this URL's origin, which opens launch_url. Absent or empty, the consent goes back to the dashboard. An absolute URL of at most 2048 bytes, whose host is ASCII (an internationalized one in punycode, xn--) and not an IPv4-mapped IPv6 address, since a browser's origin would not match it: https, or http on a loopback host (localhost, 127.0.0.0/8 or [::1]) for local development (RFC 8252 sections 7.3 and 8.3), with no user name or password, no fragment (RFC 6749 section 3.1.2) and a query of key=value pairs. A native app may instead name its own private-use scheme, in reverse domain form (RFC 8252 section 7.1), such as com.example.app:/connected, which needs no host: its launch page then takes handoff_token from its own fragment, and the callback hands the browser back to the app."`
+	Email     string `json:"email,omitempty" doc:"The email address of the end user. For a connection that a user owns, if the connector sets owner_email, the account that the user signs in with must have this email address."`
+	ReturnURL string `json:"return_url,omitempty" doc:"The page of your app where the browser goes when the consent ends. The router adds connection_id and status to its query. By default, the browser goes to the dashboard. It must be an absolute https URL. For a native app, use its private-use scheme in reverse domain form, for example com.example.app:/connected."`
 }
 
 type authorizationResponse struct {
@@ -207,24 +203,29 @@ func (s *Server) registerAuthorizations(route *apirouting.Router) {
 		OperationID:   "createAuthorization",
 		Summary:       "Start a consent",
 		DefaultStatus: http.StatusCreated,
-		Description: "Starts the provider's consent for a connection: a consent for a pending one, " +
-			"a reconnect for one connected before. Open launch_url in a popup from a page of " +
-			"return_url's origin, or of the dashboard's when there is no return_url, and post it " +
-			"handoff_token when it says it is ready; the browser then goes to the provider and " +
-			"comes back to the router, which stores the grant and sends the browser to return_url, " +
-			"or else to the dashboard, with connection_id and status (connected, denied, failed or " +
-			"account_mismatch) added to its query. A native app whose return_url is its own " +
-			"scheme opens launch_url#handoff_token=<handoff_token> in its web authentication sheet " +
-			"instead, and the callback hands the sheet back to the app. The body is optional. A reconnect that comes back with another provider account keeps " +
-			"the old grant. A connector that checks its owner's email ends a user-owned " +
-			"connection's first consent as account_mismatch, storing nothing, unless the provider account's " +
-			"email matches the `email` sent in the authorization request (or recorded for that user). The consent runs on the connector's latest revision, and the " +
-			"connection reads that revision once the consent connects it. Who may start it is who " +
-			"may read the connection. Needs " +
-			"ROUTER_PUBLIC_URL, where the provider sends the browser back to.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"201": {Description: "The consent is waiting for its browser"}},
+		Description: "Starts the consent of the provider for a connection. " +
+			"Open launch_url in a popup from a page with the origin of return_url, or of the dashboard if you do not set " +
+			"return_url. When the launch page is ready, send handoff_token to it with postMessage. The page accepts " +
+			"handoff_token only from that origin. The browser goes to " +
+			"the provider and then back to the router. The router stores the grant and sends the browser to return_url " +
+			"or to the dashboard, with connection_id and status in the query. Available statuses: \"connected\", " +
+			"\"denied\", \"failed\", \"account_mismatch\". The router replaces a connection_id or status that the query " +
+			"of return_url has. It also encodes the query again with sorted keys: ?a=1&a=2&b becomes " +
+			"?a=1&a=2&b=&connection_id=...&status=.... For a return_url with the scheme of a native app, the app opens " +
+			"launch_url#handoff_token=<handoff_token> in its web authentication sheet. " +
+			"The return_url must have 2048 bytes or fewer. An http return_url is allowed only for localhost, 127.0.0.0/8 or " +
+			"[::1]. Its host must be ASCII, with punycode (xn--) for other characters. The host must not be an IPv4-mapped " +
+			"IPv6 address. The return_url must not have a user name, a password or a fragment. Its query must be " +
+			"key=value pairs. If return_url breaks one of these rules, the response is a 400. " +
+			"If a reconnect returns a different provider account, the old grant does not change. " +
+			"Some connectors check the email of the owner. For them, the first consent of a user-owned " +
+			"connection ends with account_mismatch. It ends with connected only if the email of the provider account " +
+			"is the email of the request and the provider did not mark that email as unverified. If the request has no email, the router uses the " +
+			"last email that the backend set for the user. " +
+			"The consent uses the latest revision of the connector. After the consent connects the connection, the " +
+			"connection uses that revision. If the caller cannot read the connection, the response is a 404. " +
+			"A client device cannot call it.",
+		Responses: map[string]*huma.Response{"201": {Description: "The started consent"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.createAuthorization))
 }
@@ -236,7 +237,7 @@ func (s *Server) createAuthorization(ctx context.Context, request *createAuthori
 		return nil, err
 	}
 	if s.connectorSecrets == nil || s.credentials == nil {
-		return nil, notConfigured("connectors", "consents cannot be started: connectors are not enabled on this deployment").
+		return nil, notConfigured("connectors", "this deployment cannot start consents").
 			Because("connectors are not enabled on this deployment")
 	}
 	var returnURL, ownerEmail string
@@ -246,7 +247,7 @@ func (s *Server) createAuthorization(ctx context.Context, request *createAuthori
 	}
 	if returnURL != "" {
 		if err := checkReturnURL(returnURL); err != nil {
-			return nil, invalidRequest("return_url: " + err.Error()).Because("the return_url is not one a consent may return to")
+			return nil, invalidRequest("return_url " + err.Error()).Because("the return_url is not a URL that a consent can return to")
 		}
 	}
 	if ownerEmail != "" && connection.OwnerType == store.OwnerUser && connection.OwnerID != "" && s.store != nil {
@@ -423,11 +424,11 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 	// otherwise be found out only after the user approved it.
 	public := strings.TrimRight(c.publicURL, "/")
 	if public == "" {
-		return Authorization{}, notConfigured("consents", "this deployment is not set up to start consents").Because("the deployment has no public URL for consents")
+		return Authorization{}, notConfigured("consents", "this deployment cannot start consents").Because("the deployment has no public URL for consents")
 	}
 	scheme, found := c.registry.Schemes[connection.AuthScheme]
 	if !found {
-		return Authorization{}, invalidRequest(fmt.Sprintf("auth_scheme %q is not one this deployment has", connection.AuthScheme)).
+		return Authorization{}, invalidRequest(fmt.Sprintf("this deployment does not have the auth_scheme %q of the connection", connection.AuthScheme)).
 			Because("this deployment does not have the auth_scheme")
 	}
 	// Every consent runs on the connector's latest revision, whatever the connection reads
@@ -460,15 +461,19 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 	// names hosts and addresses, so it is answered as one.
 	_, unreached := errors.AsType[net.Error](err)
 	if (errors.Is(err, oauth2code.ErrNoClient) || errors.Is(err, oauth2code.ErrRegistration)) && !unreached {
-		if failure, ok := missingOAuthClient(err, manifest, connection.ConnectorID, connectorCallbackURL(c.publicURL),
+		cause := fmt.Sprintf("the connector with ID %q has no OAuth client", connection.ConnectorID)
+		// The text of ErrRegistration tells the backend what to fix and quotes the provider's refusal.
+		if errors.Is(err, oauth2code.ErrRegistration) {
+			cause = err.Error()
+		}
+		if failure, ok := missingOAuthClient(cause, manifest, connection.ConnectorID, connectorCallbackURL(c.publicURL),
 			c.providerApps && whyNotManaged(latest.Manifest) == nil); ok {
 			return Authorization{}, failure.Because(loggedClientRefusal(err))
 		}
-		// The scheme wrote these for the backend to fix, and quotes the provider's refusal.
-		return Authorization{}, invalidRequest("the provider's consent could not be started: " + err.Error()).Because(loggedClientRefusal(err))
+		return Authorization{}, invalidRequest(cause).Because(loggedClientRefusal(err))
 	}
 	if refused, ok := errors.AsType[*oauth2code.ManifestError](err); ok {
-		return Authorization{}, invalidRequest("the provider's consent could not be started: " + refused.Reason).
+		return Authorization{}, invalidRequest("the router cannot start the consent: " + refused.Reason).
 			Because("the connector's endpoints or its authorization server cannot start a consent")
 	}
 	// A server the app named, by a custom connector or by an input such as Metabase's host, is
@@ -483,17 +488,17 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 		recordFailure(ctx, err, "")
 		what, check := "an OAuth authorization server", "check the host"
 		if discovery.URL == manifest.Endpoints["mcp"] {
-			what, check = "an MCP server", "check the host, and that its MCP server is on"
+			what, check = "an MCP server", "check the host and make sure that its MCP server runs"
 		}
-		return Authorization{}, invalidRequest(fmt.Sprintf("the provider's consent could not be started: %q did not answer "+
-			"with the sign-in metadata of %s: %s", quote.Value(hostOf(discovery.URL)), what, check)).
+		return Authorization{}, invalidRequest(fmt.Sprintf("the host %q did not send the OAuth metadata of %s: %s",
+			quote.Value(hostOf(discovery.URL)), what, check)).
 			Because("the server the app named answered with no usable OAuth metadata")
 	}
 	if err != nil {
 		return Authorization{}, err
 	}
 	if begun.Done {
-		return Authorization{}, invalidRequest(fmt.Sprintf("auth_scheme %q needs no consent", connection.AuthScheme)).
+		return Authorization{}, invalidRequest(fmt.Sprintf("the auth_scheme %q of the connection does not use a consent", connection.AuthScheme)).
 			Because("the auth_scheme needs no consent")
 	}
 	state, err := authorizeState(begun.AuthorizeURL)
@@ -539,7 +544,7 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 
 	// Deleted between the read above and the insert.
 	if errors.Is(err, store.ErrNoConnectorConnection) {
-		return Authorization{}, errNoSuchConnection
+		return Authorization{}, connectionNotFound(connection.ID)
 	}
 	if err != nil {
 		return Authorization{}, err
@@ -758,7 +763,7 @@ func (s *Server) handOffConnectorLaunch(w http.ResponseWriter, r *http.Request) 
 		HandoffToken string `json:"handoff_token"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, maxHandoffBody)).Decode(&body); err != nil || body.HandoffToken == "" {
-		writeError(w, invalidRequest("the handoff needs a handoff_token"))
+		writeError(w, invalidRequest("the body must have a handoff_token"))
 		return
 	}
 	row, sealed, err := s.openAttemptByID(r.Context(), r.PathValue("id"))
@@ -771,7 +776,7 @@ func (s *Server) handOffConnectorLaunch(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(body.HandoffToken), []byte(sealed.Handoff)) != 1 {
-		writeError(w, forbidden("that is not this consent's handoff token"))
+		writeError(w, forbidden("the handoff_token is not the token of this consent"))
 		return
 	}
 	if sealed.Cookie != "" {
@@ -831,7 +836,7 @@ func (s *Server) finishConnectorConsent(w http.ResponseWriter, r *http.Request) 
 	query := r.URL.Query()
 	states := query["state"]
 	if len(states) != 1 || states[0] == "" {
-		writeError(w, invalidRequest("the callback needs exactly one state"))
+		writeError(w, invalidRequest("the callback must have exactly one state parameter"))
 		return
 	}
 	if s.store == nil || s.connectorSecrets == nil || s.credentials == nil {
@@ -860,7 +865,7 @@ func (s *Server) finishConnectorConsent(w http.ResponseWriter, r *http.Request) 
 	// An attempt not handed off yet has no cookie value, and an empty cookie must not match it.
 	cookie, err := r.Cookie(attemptCookiePrefix + row.ID)
 	if err != nil || sealed.Cookie == "" || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(sealed.Cookie)) != 1 {
-		writeError(w, forbidden("finish the consent in the browser that started it"))
+		writeError(w, forbidden("this browser did not start the consent: finish it in the browser that started it"))
 		return
 	}
 	consumed, err := s.store.ConnectorAuthorizationAttempts.Consume(ctx, states[0])
@@ -1078,15 +1083,12 @@ func (s *Server) recordRefusal(ctx context.Context, connection store.ConnectorCo
 	if connection.Status == store.ConnectionConnected {
 		return
 	}
-	reason := "The provider refused the consent with " + code
+	reason := fmt.Sprintf("the provider refused the consent with the error %q", code)
 	if description != "" {
-		reason += ": " + description
-	}
-	if !strings.HasSuffix(reason, ".") {
-		reason += "."
+		reason += ": " + strings.TrimSuffix(description, ".")
 	}
 	if code == "unauthorized_client" {
-		reason += " " + fmt.Sprintf(unauthorizedClientHint, connectorCallbackURL(s.publicURL))
+		reason += fmt.Sprintf(unauthorizedClientHint, connectorCallbackURL(s.publicURL))
 	}
 	err := s.store.ConnectorConnections.SetValidation(ctx, connection.CustomerID, connection.ID, store.ConnectorConnectionValidation{
 		Revision: connection.Revision, Status: validationFailed,
@@ -1120,7 +1122,7 @@ func (s *Server) beforeComplete(ctx context.Context, manifest core.ResolvedManif
 func (s *Server) serveConnectorClientMetadata(w http.ResponseWriter, _ *http.Request) {
 	clientID := ConnectorClientMetadataURL(s.publicURL)
 	if clientID == "" {
-		writeError(w, notFound("no client metadata document"))
+		writeError(w, notFound("this deployment has no client metadata document"))
 		return
 	}
 	document := oauth2code.ClientMetadataDocument(clientID,
@@ -1186,35 +1188,35 @@ func loggedClientRefusal(err error) apierr.LoggedReason {
 // ok is false when it lists neither, since the app can then give none. WWSD platform feedback
 // #4: the answer used to name only the first, and finding the second took reading every
 // connector operation.
-func missingOAuthClient(err error, manifest core.ResolvedManifest, connectorID, redirectURI string, providerApp bool) (APIError, bool) {
+func missingOAuthClient(cause string, manifest core.ResolvedManifest, connectorID, redirectURI string, providerApp bool) (APIError, bool) {
 	var ways []string
 	if slices.Contains(manifest.Client.Registration, core.ClientCustomer) {
 		// A signing secret and the app it signs for are asked of a client only when the channel
 		// reads the app's own events.
-		takes := "its client_id and client_secret"
+		takes := "client_id, client_secret"
 		if manifest.Client.AuthMethod == core.AuthNone {
 			// A public client has no secret, and PUT oauth-client refuses one (checkOAuthClient).
-			takes = "its client_id"
+			takes = "client_id"
 		}
 		if manifest.ReadsProviderAppEvents() {
-			takes += ", and the app's provider_app_id and signing_secret, which its events are verified with"
+			takes += ", provider_app_id, signing_secret"
 		}
-		ways = append(ways, fmt.Sprintf("put the app's own OAuth client with PUT /v1/agents/connectors/%s/oauth-client, "+
-			"giving %s; the client must list the redirect URI %s", connectorID, takes, redirectURI))
+		ways = append(ways, fmt.Sprintf("set your own OAuth client with PUT /v1/agents/connectors/%s/oauth-client (%s), "+
+			"and add the redirect URI %q to the client", connectorID, takes, redirectURI))
 	}
 	// providerApp is whether PUT provider-app would take the connector (whyNotManaged) on a
 	// deployment that serves it (setConnectorProviderApp).
 	if providerApp && slices.Contains(manifest.Client.Registration, core.ClientManaged) {
 		// What setConnectorProviderApp needs the first time (ConnectorProviderAppRequest): the
 		// name is required.
-		ways = append(ways, fmt.Sprintf("have the router create the app with PUT /v1/agents/connectors/%s/provider-app, "+
-			"giving the app's name and the refresh token of an app configuration token a workspace admin generates in Slack's app settings", connectorID))
+		ways = append(ways, fmt.Sprintf("let the router create the app with PUT /v1/agents/connectors/%s/provider-app "+
+			"(name, config_refresh_token)", connectorID))
 	}
 	if len(ways) == 0 {
 		return APIError{}, false
 	}
 	return APIError{Type: ErrorTypeInvalidRequest, Code: codeNoOAuthClient, Message: fmt.Sprintf(
-		"the provider's consent could not be started: %v; %s", err, strings.Join(ways, "; or "))}, true
+		"%s: %s", cause, strings.Join(ways, "; or "))}, true
 }
 
 // connectionManifest is the connection's definition at revision, resolved for its inputs

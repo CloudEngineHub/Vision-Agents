@@ -92,13 +92,12 @@ def sync_detailed(
 ) -> Response[ErrorResponse | UseCase]:
     """Create a 10DLC use case
 
-     Saves a draft use case. Nothing is checked beyond its shape until it is submitted.
-
-    Server-side only.
+     Creates a use case with the status draft. The router checks that the use case is complete only when
+    you submit it. A client device cannot call it.
 
     Args:
-        body (UseCaseRequest): What an app sends texts and makes calls for. Saved as a draft and
-            submitted for review once it and the business profile are complete.
+        body (UseCaseRequest): A 10DLC use case. It states the purpose of the texts and calls of
+            an app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -126,13 +125,12 @@ def sync(
 ) -> ErrorResponse | UseCase | None:
     """Create a 10DLC use case
 
-     Saves a draft use case. Nothing is checked beyond its shape until it is submitted.
-
-    Server-side only.
+     Creates a use case with the status draft. The router checks that the use case is complete only when
+    you submit it. A client device cannot call it.
 
     Args:
-        body (UseCaseRequest): What an app sends texts and makes calls for. Saved as a draft and
-            submitted for review once it and the business profile are complete.
+        body (UseCaseRequest): A 10DLC use case. It states the purpose of the texts and calls of
+            an app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,13 +153,12 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | UseCase]:
     """Create a 10DLC use case
 
-     Saves a draft use case. Nothing is checked beyond its shape until it is submitted.
-
-    Server-side only.
+     Creates a use case with the status draft. The router checks that the use case is complete only when
+    you submit it. A client device cannot call it.
 
     Args:
-        body (UseCaseRequest): What an app sends texts and makes calls for. Saved as a draft and
-            submitted for review once it and the business profile are complete.
+        body (UseCaseRequest): A 10DLC use case. It states the purpose of the texts and calls of
+            an app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -187,13 +184,12 @@ async def asyncio(
 ) -> ErrorResponse | UseCase | None:
     """Create a 10DLC use case
 
-     Saves a draft use case. Nothing is checked beyond its shape until it is submitted.
-
-    Server-side only.
+     Creates a use case with the status draft. The router checks that the use case is complete only when
+    you submit it. A client device cannot call it.
 
     Args:
-        body (UseCaseRequest): What an app sends texts and makes calls for. Saved as a draft and
-            submitted for review once it and the business profile are complete.
+        body (UseCaseRequest): A 10DLC use case. It states the purpose of the texts and calls of
+            an app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -12,15 +12,15 @@ T = TypeVar("T", bound="ConnectorProviderAppRequest")
 
 @_attrs_define
 class ConnectorProviderAppRequest:
-    """The app the router creates and keeps in the customer's workspace. An unknown field is refused rather than ignored.
+    """The app that the router creates and manages in your workspace.
 
     Attributes:
-        name (str): The app's name in the customer's workspace.
-        allowed_ip_address_ranges (list[str] | None | Unset): IP addresses or CIDR ranges the app's tokens work from, at
-            most 10. Left out, they work from anywhere.
-        config_refresh_token (str | Unset): The refresh token of an app configuration token a workspace admin generated
-            in Slack's app settings. Required the first time; the router rotates it and keeps the result sealed. Sent again,
-            it replaces the one kept. Never returned.
+        name (str): The name of the app in your workspace.
+        allowed_ip_address_ranges (list[str] | None | Unset): The IP addresses or CIDR ranges from which the tokens of
+            the app work. By default, the tokens work from all addresses.
+        config_refresh_token (str | Unset): The refresh token of an app configuration token from the app settings of
+            Slack. You must set it in the first request, and in the first request after a delete. The router rotates it and
+            stores the result. If you set it again, it replaces the stored token.
     """
 
     name: str

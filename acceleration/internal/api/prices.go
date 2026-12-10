@@ -24,36 +24,36 @@ const pricesTag = "Prices"
 // vendor's cost is never shown.
 type Price struct {
 	PriceItem
-	SKU         string               `json:"sku,omitempty" doc:"The item's SKU, the same across its price changes, which every usage event of its work records. Absent for a model the deployment runs itself that no change prices."`
-	Free        bool                 `json:"free" doc:"The work costs nothing."`
-	Local       bool                 `json:"local" doc:"The deployment runs the model itself; with no rates it costs nothing."`
-	Rates       map[string]PriceRate `json:"rates,omitempty" doc:"What a customer is charged, by meter."`
-	Tiers       []PriceTier          `json:"tiers,omitempty" doc:"What a customer is charged for long prompts."`
-	Change      string               `json:"change,omitempty" doc:"The price change that set it: on an entry in force, the price_version of every row it prices. Absent for a model the deployment runs itself that no change prices."`
-	EffectiveAt *time.Time           `json:"effective_at,omitempty" doc:"When it took effect, or takes effect. Absent when no change set it."`
-	Withdrawn   bool                 `json:"withdrawn,omitempty" doc:"In upcoming: the item stops being priced at effective_at."`
-	Description string               `json:"description,omitempty" doc:"In upcoming: why the change is made."`
+	SKU         string               `json:"sku,omitempty" doc:"The SKU of the item. It does not change when the price changes, and each usage event of the work records it. It is absent for a model that the deployment runs itself and that no price change prices."`
+	Free        bool                 `json:"free" doc:"If true, the work is free."`
+	Local       bool                 `json:"local" doc:"If true, the deployment runs the model itself. With no rates, the work is free."`
+	Rates       map[string]PriceRate `json:"rates,omitempty" doc:"The charges to a customer, by meter."`
+	Tiers       []PriceTier          `json:"tiers,omitempty" doc:"The charges to a customer for long prompts."`
+	Change      string               `json:"change,omitempty" doc:"The price change that set the price. For an entry in force, it is the price_version of each usage row that it prices. It is absent for a model that the deployment runs itself and that no price change prices."`
+	EffectiveAt *time.Time           `json:"effective_at,omitempty" doc:"The time when the price took effect or takes effect. It is absent if no price change set it."`
+	Withdrawn   bool                 `json:"withdrawn,omitempty" doc:"It is present only in upcoming. If true, the router stops pricing the item from effective_at."`
+	Description string               `json:"description,omitempty" doc:"It is present only in upcoming. The reason for the price change."`
 }
 
 func (*Price) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What one item costs: a model of a provider in a modality, in a region, with the " +
-		"customer's own key (byok) or without, under the attributes in when, at the rates every row of its " +
-		"work is debited at, which X-Stream-Cost-Micros reports. A byok price is a fee: the vendor bills the " +
-		"customer for the work itself."
+	schema.Description = "The price of one item: a model of a provider in a modality and a region, with the " +
+		"customer's own key (byok) or without it, under the attributes in when. The router charges each usage row " +
+		"of the work at these rates. X-Stream-Cost-Micros shows the charge. A byok price is a fee: the vendor bills the customer " +
+		"for the work."
 	return schema
 }
 
 // Prices is the price list in force, and what scheduled changes will set later, at the rates
 // customers are charged.
 type Prices struct {
-	At       time.Time `json:"at" doc:"The moment the list is read at."`
-	Entries  []Price   `json:"entries" nullable:"false" doc:"Every item priced now, by modality, provider, model and region, each item's BYOK price after the one that is not BYOK."`
-	Upcoming []Price   `json:"upcoming" nullable:"false" doc:"What the changes scheduled after at will set, soonest first."`
+	At       time.Time `json:"at" doc:"The time of the read."`
+	Entries  []Price   `json:"entries" nullable:"false" doc:"All items with a price now, by modality, provider, model and region. The BYOK price of an item comes after its price without BYOK."`
+	Upcoming []Price   `json:"upcoming" nullable:"false" doc:"The prices from the price changes after at, soonest first."`
 }
 
 type getPricesRequest struct {
-	Modality string `query:"modality" doc:"Only this modality's items, such as llm, stt, tts, sms or phone."`
-	Region   string `query:"region" doc:"Only this region's items, such as us or eu."`
+	Modality string `query:"modality" doc:"Only the items of this modality, for example llm, stt, tts, sms or phone."`
+	Region   string `query:"region" doc:"Only the items of this region, for example us or eu."`
 }
 
 type pricesResponse struct{ Body Prices }
@@ -61,16 +61,15 @@ type pricesResponse struct{ Body Prices }
 func (s *Server) registerPrices(route *apirouting.Router) {
 	route.Get("/prices", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getPrices",
-		Summary:     "Read the price list",
-		Description: "Every item this router prices, at the rates a customer is charged, which are what every " +
-			"answer's X-Stream-Cost-Micros is worked out from: a rate is USD for every per units of its meter, " +
-			"and a long prompt is priced whole at its tier's rates. Each item is priced in its `region`, and " +
-			"work done with the customer's own key at its `byok` price, a fee on top of what the vendor bills " +
-			"the customer; neither falls back to another region's price or the other `byok` state's. Then " +
-			"what the changes scheduled later will " +
-			"set, soonest first, with their reason, an item they withdraw included. The list is the one in " +
-			"memory, so reading it costs no query; a change made on another router shows within 30 seconds. " +
-			"Prices are the same for everyone, so any caller may read them.",
+		Summary:     "Get the price list",
+		Description: "Gets the prices of all items of this router, at the rates that customers pay. The " +
+			"router calculates the X-Stream-Cost-Micros header of each response from these rates. A rate is a price in USD for the number of " +
+			"units in `per` of its meter. The router prices a long prompt fully at the rates of its tier. The router prices each " +
+			"item in its `region`, and work with the customer's own key at its `byok` price, a fee in " +
+			"addition to the bill of the vendor. There is no fallback to the price of another region or of the " +
+			"other `byok` state. The response also has the prices of the scheduled price changes, soonest first, " +
+			"with their reasons and the items that they withdraw. A change on another router shows within 30 " +
+			"seconds. All customers have the same prices. A client device can call it.",
 		Tags:       []string{pricesTag},
 		Extensions: map[string]any{clientAccessibleExtension: true},
 		Errors:     []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},

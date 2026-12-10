@@ -44,8 +44,7 @@ func TestANumberThatNeedsAnAddressIsAnsweredInPlainWords(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, response.Code)
 	answer := answered(t, response.Body.Bytes())
 	require.Equal(t, "phone_number_needs_address", answer.Code)
-	require.Equal(t, "This number needs a verified address, which is not supported. "+
-		"Choose a number in the US or Canada, or contact support.", answer.Message)
+	require.Equal(t, "the phone number needs a verified address: select another number", answer.Message)
 	require.NotContains(t, response.Body.String(), "AC123")
 }
 
@@ -59,8 +58,7 @@ func TestAVendorFailureIsLoggedAndAnsweredWithoutItsWords(t *testing.T) {
 	require.Equal(t, http.StatusServiceUnavailable, response.Code)
 	answer := answered(t, response.Body.Bytes())
 	require.Equal(t, "phone_vendor_failed", answer.Code)
-	require.Equal(t, "The phone vendor could not complete the request. "+
-		"Try again, or contact support if it keeps failing.", answer.Message)
+	require.Equal(t, "the phone vendor could not complete the request: try again", answer.Message)
 	for _, secret := range []string{"AC123", "/2010-04-01", "the vendor's own words", "20003"} {
 		require.NotContains(t, response.Body.String(), secret)
 	}
@@ -77,9 +75,9 @@ func TestAFailedCallIsNotAnsweredWithTryAgain(t *testing.T) {
 	require.Equal(t, http.StatusServiceUnavailable, response.Code)
 	answer := answered(t, response.Body.Bytes())
 	require.Equal(t, "call_not_confirmed", answer.Code)
-	require.Equal(t, "The phone vendor did not confirm the call, so it can still ring. "+
-		"Do not place it again at once. Contact support if this keeps happening.", answer.Message)
-	require.NotContains(t, response.Body.String(), "Try again")
+	require.Equal(t, "the phone vendor did not confirm the call, so the call can still ring: do not place it again now",
+		answer.Message)
+	require.NotContains(t, response.Body.String(), "try again")
 }
 
 // A number another app holds is refused when it is added to a trunk and when it is called from,
@@ -87,7 +85,7 @@ func TestAFailedCallIsNotAnsweredWithTryAgain(t *testing.T) {
 func TestANumberAnotherAppHoldsIsOneConflictWhereverItIsRefused(t *testing.T) {
 	refusals := map[string]func() error{
 		"adding it to a trunk": func() error {
-			return sipTrunkFailure(stack.Wrap(store.ErrNumberHeldElsewhere))
+			return sipTrunkFailure(stack.Wrap(store.ErrNumberHeldElsewhere), "trunk-1")
 		},
 		"calling from it": func() error {
 			return callFailure(slog.New(slog.DiscardHandler), stack.Wrap(store.ErrNumberHeldElsewhere))
@@ -101,7 +99,7 @@ func TestANumberAnotherAppHoldsIsOneConflictWhereverItIsRefused(t *testing.T) {
 		require.Equal(t, http.StatusConflict, response.Code, name)
 		got := answered(t, response.Body.Bytes())
 		require.Equal(t, "phone_number_held_elsewhere", got.Code, name)
-		require.Equal(t, "Another app holds this number, so it cannot be added to or called from your SIP trunk.", got.Message, name)
+		require.Equal(t, "another app has this phone number", got.Message, name)
 		require.NotContains(t, response.Body.String(), "store:", name)
 	}
 }
@@ -112,7 +110,6 @@ func clientPhoneErrors() map[string]error {
 	return map[string]error{
 		"digits a keypad cannot press":      phone.ValidateDigits("one"),
 		"a number that is not E.164":        phone.Dialable("911"),
-		"a number stored in another form":   stack.Wrap(fmt.Errorf("phone: %w: %q", store.ErrNotE164, "5125551234")),
 		"no app for the customer":           stack.Wrap(streamapp.ErrNoIdentity),
 		"an app the customer moved from":    stack.Wrap(streamapp.ErrStreamAppMoved),
 		"a disconnected app":                stack.Wrap(streamapp.ErrStreamAppDisconnected),
@@ -135,6 +132,18 @@ func TestAPhoneFailureTheClientCanFixSaysWhatToFix(t *testing.T) {
 	}
 }
 
+func TestABoughtNumberNotInE164FormatIsAnsweredWithTheFormatAndNotTheStoreText(t *testing.T) {
+	failure := stack.Wrap(fmt.Errorf("phone: %w: %q", store.ErrNotE164, "5125551234"))
+	handler, _ := served(t, func() error { return phoneFailure(slog.New(slog.DiscardHandler), failure) })
+
+	response := postSync(handler, `{"name":"jean"}`)
+
+	require.Equal(t, http.StatusBadRequest, response.Code)
+	got := answered(t, response.Body.Bytes())
+	require.Equal(t, ErrorTypeInvalidRequest, got.Type)
+	require.Equal(t, "e164 must be a phone number in E.164 format, for example +15551234567", got.Message)
+}
+
 // A deployment without Stream credentials, a vendor's credentials or settings, or sip trunks
 // is a feature it lacks:
 // still a 400, with the code that says so.
@@ -144,7 +153,7 @@ func TestAPhoneFailureOfTheDeploymentsMissingSettingsIsNotConfigured(t *testing.
 		message string
 	}{
 		"no Stream app": {stack.Wrap(phone.ErrNoStream),
-			"phone lines are not available: this deployment has no Stream app to make them in"},
+			"this deployment has no Stream app for phone calls"},
 		"a vendor without credentials": {stack.Wrap(phone.NotConfigured(errors.New("phone: twilio needs TWILIO_SID"))),
 			errPhoneNotConfigured.Message},
 		"every vendor without credentials": {stack.Wrap(phone.NotConfigured(errors.New("phone: no vendor has the credentials to be searched"))),
@@ -223,7 +232,7 @@ func TestASkippedVendorIsAnsweredWithoutItsWords(t *testing.T) {
 
 	reason := skipReason(logger, skip)
 
-	require.Equal(t, "The phone vendor could not complete the request.", reason)
+	require.Equal(t, "the phone vendor could not complete the request", reason)
 	for _, secret := range []string{"AC123", "/2010-04-01", "the vendor's own words"} {
 		require.NotContains(t, reason, secret)
 		require.Contains(t, logged.String(), secret, "the log keeps what debugging needs")
@@ -276,7 +285,7 @@ func TestAVendorThatFailedIsAnsweredWithoutItsPathOrBody(t *testing.T) {
 
 			reason := skipReason(slog.New(slog.DiscardHandler), phone.Skip{Vendor: name, Reason: err.Error(), Err: err})
 
-			require.Equal(t, "The phone vendor could not complete the request.", reason, "%s: %s: %v", failure, name, err)
+			require.Equal(t, "the phone vendor could not complete the request", reason, "%s: %s: %v", failure, name, err)
 		}
 
 		// Bird and Vonage place calls through a voice API of their own.
@@ -309,14 +318,14 @@ func TestASkippedVendorThatCouldNotBeReachedIsAnsweredWithoutTheNetworksWords(t 
 
 	reason := skipReason(slog.New(slog.NewTextHandler(logged, nil)), phone.Skip{Vendor: "bird", Reason: err.Error(), Err: err})
 
-	require.Equal(t, "The phone vendor could not complete the request.", reason)
+	require.Equal(t, "the phone vendor could not complete the request", reason)
 	require.Contains(t, logged.String(), "numbers.vendor.invalid", "the log keeps what debugging needs")
 }
 
 func TestASkipForOurOwnReasonKeepsItsWords(t *testing.T) {
-	skip := phone.Skip{Vendor: "telnyx", Reason: "cannot search by region"}
+	skip := phone.Skip{Vendor: "telnyx", Reason: "the vendor cannot search by region"}
 
-	require.Equal(t, "cannot search by region", skipReason(slog.New(slog.DiscardHandler), skip))
+	require.Equal(t, "the vendor cannot search by region", skipReason(slog.New(slog.DiscardHandler), skip))
 }
 
 func TestAVendorErrorSayingNotANumberIsNotTakenForANumberWeDoNotHold(t *testing.T) {
@@ -361,7 +370,7 @@ func TestACallWithoutAKeyringSaysItCannotBePlaced(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, response.Code)
 	answer := answered(t, response.Body.Bytes())
 	require.Equal(t, "not_configured", answer.Code)
-	require.Contains(t, answer.Message, "cannot be placed")
+	require.Equal(t, "this deployment cannot place calls from numbers of this vendor", answer.Message)
 	require.NotContains(t, response.Body.String(), "ROUTER_DEV_KEK")
 	require.Contains(t, logged.String(), "set ROUTER_DEV_KEK (local)", "the operator still learns what to set")
 }
@@ -388,8 +397,7 @@ func TestAnUnverifiedOrganizationIsToldToVerify(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, response.Code)
 	answer := answered(t, response.Body.Bytes())
 	require.Equal(t, "verification_required", answer.Code)
-	require.Equal(t, "Verify your organization in the Stream dashboard to buy phone numbers. "+
-		"If you just did, try again in a minute.", answer.Message)
+	require.Equal(t, "the organization is not verified: verify it in the Stream dashboard", answer.Message)
 }
 
 // A trunk password under the app's data key that KMS cannot open is answered with fixed text on

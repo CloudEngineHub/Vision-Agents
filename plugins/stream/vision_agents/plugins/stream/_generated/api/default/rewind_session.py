@@ -103,26 +103,20 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: RewindSessionRequest,
 ) -> Response[Any | ErrorResponse]:
-    """Go back to a response and carry on from there
+    """Rewind a session
 
-     The conversation continues as though nothing after the named response had been said: the reply being
-    spoken is abandoned, the agent's history is cut back to the end of that response, and every later
-    response is marked rewound, so neither the responses nor their items list them again. The named
-    response itself is kept.
-    The history is rebuilt from what the session recorded, the question and the answer of each turn, so
-    a session that recorded nothing cannot be rewound: an incognito one, one on a deployment with no
-    store, and a native speech-to-speech one, whose model keeps its own context.
-    A conversation kept in Stream Chat is rewound there too, the way an edit of the turn after the named
-    response is: every later message is hidden from every read of the channel, so reopening the
-    conversation does not bring the rewound turns back, and they are kept as a branch that
-    listResponseSiblings, getResponseBranch and activateResponse read and bring back. It counts toward
-    the conversation's 100 edit and regenerate points (409 branch_limit_reached), and is refused as an
-    edit is: in a thread, dispatched or shared conversation, on a call, for a response whose messages
-    carry no branch mark, such as a turn spoken on a call, and while an earlier switch is unfinished
-    (409 switch_unfinished). Rewinding to the newest response changes nothing.
+     Makes the conversation continue from the end of the response. The agent stops the current reply, and
+    the later responses are marked rewound. If the session is incognito or uses a speech-to-speech
+    model, the response is a 400. For a conversation in Stream Chat, the later messages become a branch.
+    A rewind counts toward the limit of 100 edit and regenerate points of the conversation. If the limit
+    is reached, the response is a 409 branch_limit_reached. If an earlier switch is unfinished, the
+    response is a 409 switch_unfinished. The response is a 400 in these cases: the conversation is in a
+    thread, a dispatch worker answers the conversation, the conversation is shared with the members of
+    its channel, or the session is on a call. If the messages of the response have no branch mark, for
+    example a turn spoken on a call, the response is a 400. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (RewindSessionRequest):
 
     Raises:
@@ -151,26 +145,20 @@ def sync(
     client: AuthenticatedClient | Client,
     body: RewindSessionRequest,
 ) -> Any | ErrorResponse | None:
-    """Go back to a response and carry on from there
+    """Rewind a session
 
-     The conversation continues as though nothing after the named response had been said: the reply being
-    spoken is abandoned, the agent's history is cut back to the end of that response, and every later
-    response is marked rewound, so neither the responses nor their items list them again. The named
-    response itself is kept.
-    The history is rebuilt from what the session recorded, the question and the answer of each turn, so
-    a session that recorded nothing cannot be rewound: an incognito one, one on a deployment with no
-    store, and a native speech-to-speech one, whose model keeps its own context.
-    A conversation kept in Stream Chat is rewound there too, the way an edit of the turn after the named
-    response is: every later message is hidden from every read of the channel, so reopening the
-    conversation does not bring the rewound turns back, and they are kept as a branch that
-    listResponseSiblings, getResponseBranch and activateResponse read and bring back. It counts toward
-    the conversation's 100 edit and regenerate points (409 branch_limit_reached), and is refused as an
-    edit is: in a thread, dispatched or shared conversation, on a call, for a response whose messages
-    carry no branch mark, such as a turn spoken on a call, and while an earlier switch is unfinished
-    (409 switch_unfinished). Rewinding to the newest response changes nothing.
+     Makes the conversation continue from the end of the response. The agent stops the current reply, and
+    the later responses are marked rewound. If the session is incognito or uses a speech-to-speech
+    model, the response is a 400. For a conversation in Stream Chat, the later messages become a branch.
+    A rewind counts toward the limit of 100 edit and regenerate points of the conversation. If the limit
+    is reached, the response is a 409 branch_limit_reached. If an earlier switch is unfinished, the
+    response is a 409 switch_unfinished. The response is a 400 in these cases: the conversation is in a
+    thread, a dispatch worker answers the conversation, the conversation is shared with the members of
+    its channel, or the session is on a call. If the messages of the response have no branch mark, for
+    example a turn spoken on a call, the response is a 400. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (RewindSessionRequest):
 
     Raises:
@@ -194,26 +182,20 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: RewindSessionRequest,
 ) -> Response[Any | ErrorResponse]:
-    """Go back to a response and carry on from there
+    """Rewind a session
 
-     The conversation continues as though nothing after the named response had been said: the reply being
-    spoken is abandoned, the agent's history is cut back to the end of that response, and every later
-    response is marked rewound, so neither the responses nor their items list them again. The named
-    response itself is kept.
-    The history is rebuilt from what the session recorded, the question and the answer of each turn, so
-    a session that recorded nothing cannot be rewound: an incognito one, one on a deployment with no
-    store, and a native speech-to-speech one, whose model keeps its own context.
-    A conversation kept in Stream Chat is rewound there too, the way an edit of the turn after the named
-    response is: every later message is hidden from every read of the channel, so reopening the
-    conversation does not bring the rewound turns back, and they are kept as a branch that
-    listResponseSiblings, getResponseBranch and activateResponse read and bring back. It counts toward
-    the conversation's 100 edit and regenerate points (409 branch_limit_reached), and is refused as an
-    edit is: in a thread, dispatched or shared conversation, on a call, for a response whose messages
-    carry no branch mark, such as a turn spoken on a call, and while an earlier switch is unfinished
-    (409 switch_unfinished). Rewinding to the newest response changes nothing.
+     Makes the conversation continue from the end of the response. The agent stops the current reply, and
+    the later responses are marked rewound. If the session is incognito or uses a speech-to-speech
+    model, the response is a 400. For a conversation in Stream Chat, the later messages become a branch.
+    A rewind counts toward the limit of 100 edit and regenerate points of the conversation. If the limit
+    is reached, the response is a 409 branch_limit_reached. If an earlier switch is unfinished, the
+    response is a 409 switch_unfinished. The response is a 400 in these cases: the conversation is in a
+    thread, a dispatch worker answers the conversation, the conversation is shared with the members of
+    its channel, or the session is on a call. If the messages of the response have no branch mark, for
+    example a turn spoken on a call, the response is a 400. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (RewindSessionRequest):
 
     Raises:
@@ -240,26 +222,20 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: RewindSessionRequest,
 ) -> Any | ErrorResponse | None:
-    """Go back to a response and carry on from there
+    """Rewind a session
 
-     The conversation continues as though nothing after the named response had been said: the reply being
-    spoken is abandoned, the agent's history is cut back to the end of that response, and every later
-    response is marked rewound, so neither the responses nor their items list them again. The named
-    response itself is kept.
-    The history is rebuilt from what the session recorded, the question and the answer of each turn, so
-    a session that recorded nothing cannot be rewound: an incognito one, one on a deployment with no
-    store, and a native speech-to-speech one, whose model keeps its own context.
-    A conversation kept in Stream Chat is rewound there too, the way an edit of the turn after the named
-    response is: every later message is hidden from every read of the channel, so reopening the
-    conversation does not bring the rewound turns back, and they are kept as a branch that
-    listResponseSiblings, getResponseBranch and activateResponse read and bring back. It counts toward
-    the conversation's 100 edit and regenerate points (409 branch_limit_reached), and is refused as an
-    edit is: in a thread, dispatched or shared conversation, on a call, for a response whose messages
-    carry no branch mark, such as a turn spoken on a call, and while an earlier switch is unfinished
-    (409 switch_unfinished). Rewinding to the newest response changes nothing.
+     Makes the conversation continue from the end of the response. The agent stops the current reply, and
+    the later responses are marked rewound. If the session is incognito or uses a speech-to-speech
+    model, the response is a 400. For a conversation in Stream Chat, the later messages become a branch.
+    A rewind counts toward the limit of 100 edit and regenerate points of the conversation. If the limit
+    is reached, the response is a 409 branch_limit_reached. If an earlier switch is unfinished, the
+    response is a 409 switch_unfinished. The response is a 400 in these cases: the conversation is in a
+    thread, a dispatch worker answers the conversation, the conversation is shared with the members of
+    its channel, or the session is on a call. If the messages of the response have no branch mark, for
+    example a turn spoken on a call, the response is a 400. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (RewindSessionRequest):
 
     Raises:

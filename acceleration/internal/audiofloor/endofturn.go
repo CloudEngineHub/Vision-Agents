@@ -187,7 +187,7 @@ func (p Policy) point(wait int) (*FrontierPoint, bool) {
 // maxWait. A tie goes to the shorter wait, then to fewer dictation pauses cut.
 func (p Policy) within(maxWait int) (Ending, error) {
 	if len(p.Frontier) == 0 {
-		return Ending{}, stack.Wrap(errors.New("floor_control.max_wait_ms: the model was measured at no waits to choose from; leave it out for the server's default"))
+		return Ending{}, stack.Wrap(errors.New("floor_control.max_wait_ms cannot be set now: remove it to use the default wait"))
 	}
 	var best *FrontierPoint
 	quickest := p.Frontier[0].Measured.AnswerMsP90
@@ -202,7 +202,7 @@ func (p Policy) within(maxWait int) (Ending, error) {
 		}
 	}
 	if best == nil {
-		return Ending{}, stack.Wrap(fmt.Errorf("floor_control.max_wait_ms is %d, under every wait the model was measured at: the quickest has a caller wait %d ms at p90", maxWait, quickest))
+		return Ending{}, stack.Wrap(fmt.Errorf("floor_control.max_wait_ms \"%d\" is too low: set %d or higher", maxWait, quickest))
 	}
 	return best.ending("max_wait_ms:" + strconv.Itoa(best.MaxWaitMs)), nil
 }

@@ -93,9 +93,10 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Remove a SIP trunk with no numbers on it
+    """Delete a SIP trunk
 
-     Answers 409 while numbers are on the trunk. Release them first.
+     Deletes the SIP trunk. If phone numbers are on the trunk, the response is a 409: release the numbers
+    first. A client device cannot call it.
 
     Args:
         id (str):
@@ -124,9 +125,10 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Remove a SIP trunk with no numbers on it
+    """Delete a SIP trunk
 
-     Answers 409 while numbers are on the trunk. Release them first.
+     Deletes the SIP trunk. If phone numbers are on the trunk, the response is a 409: release the numbers
+    first. A client device cannot call it.
 
     Args:
         id (str):
@@ -150,9 +152,10 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Remove a SIP trunk with no numbers on it
+    """Delete a SIP trunk
 
-     Answers 409 while numbers are on the trunk. Release them first.
+     Deletes the SIP trunk. If phone numbers are on the trunk, the response is a 409: release the numbers
+    first. A client device cannot call it.
 
     Args:
         id (str):
@@ -179,9 +182,10 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Remove a SIP trunk with no numbers on it
+    """Delete a SIP trunk
 
-     Answers 409 while numbers are on the trunk. Release them first.
+     Deletes the SIP trunk. If phone numbers are on the trunk, the response is a 409: release the numbers
+    first. A client device cannot call it.
 
     Args:
         id (str):

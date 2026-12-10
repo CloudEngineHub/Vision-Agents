@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class UpsertAppRequest
 {
     public function __construct(
-        // The app's display name.
+        // The display name of the app.
         public string $name,
-        // The organization this app belongs to.
+        // The ID of the organization of the app.
         public string $organizationId,
     ) {
     }

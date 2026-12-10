@@ -98,16 +98,16 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     region: str | Unset = UNSET,
 ) -> Response[Any | ErrorResponse]:
-    """Forget a key the customer keeps for a vendor
+    """Delete a provider key
 
-     Work is routed on the deployment's own keys from the next request. A knowledge base kept in the
-    customer's own turbopuffer account is refused until a key for its region is put back: it is never
-    read from the deployment's account.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the key that the customer stores for a vendor. From the next request, the router uses the
+    keys of the deployment. The router refuses a knowledge base in the customer's own turbopuffer
+    account until the customer stores a key for its region again. The router never reads it from the
+    account of the deployment. A client device cannot call it.
 
     Args:
-        provider (str): The provider the key is for, such as anthropic.
-        region (str | Unset): The region the key is kept for. Omitted is us.
+        provider (str): The provider of the key, for example anthropic.
+        region (str | Unset): The region of the key. Defaults to us.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -135,16 +135,16 @@ def sync(
     client: AuthenticatedClient | Client,
     region: str | Unset = UNSET,
 ) -> Any | ErrorResponse | None:
-    """Forget a key the customer keeps for a vendor
+    """Delete a provider key
 
-     Work is routed on the deployment's own keys from the next request. A knowledge base kept in the
-    customer's own turbopuffer account is refused until a key for its region is put back: it is never
-    read from the deployment's account.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the key that the customer stores for a vendor. From the next request, the router uses the
+    keys of the deployment. The router refuses a knowledge base in the customer's own turbopuffer
+    account until the customer stores a key for its region again. The router never reads it from the
+    account of the deployment. A client device cannot call it.
 
     Args:
-        provider (str): The provider the key is for, such as anthropic.
-        region (str | Unset): The region the key is kept for. Omitted is us.
+        provider (str): The provider of the key, for example anthropic.
+        region (str | Unset): The region of the key. Defaults to us.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -167,16 +167,16 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     region: str | Unset = UNSET,
 ) -> Response[Any | ErrorResponse]:
-    """Forget a key the customer keeps for a vendor
+    """Delete a provider key
 
-     Work is routed on the deployment's own keys from the next request. A knowledge base kept in the
-    customer's own turbopuffer account is refused until a key for its region is put back: it is never
-    read from the deployment's account.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the key that the customer stores for a vendor. From the next request, the router uses the
+    keys of the deployment. The router refuses a knowledge base in the customer's own turbopuffer
+    account until the customer stores a key for its region again. The router never reads it from the
+    account of the deployment. A client device cannot call it.
 
     Args:
-        provider (str): The provider the key is for, such as anthropic.
-        region (str | Unset): The region the key is kept for. Omitted is us.
+        provider (str): The provider of the key, for example anthropic.
+        region (str | Unset): The region of the key. Defaults to us.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -202,16 +202,16 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     region: str | Unset = UNSET,
 ) -> Any | ErrorResponse | None:
-    """Forget a key the customer keeps for a vendor
+    """Delete a provider key
 
-     Work is routed on the deployment's own keys from the next request. A knowledge base kept in the
-    customer's own turbopuffer account is refused until a key for its region is put back: it is never
-    read from the deployment's account.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the key that the customer stores for a vendor. From the next request, the router uses the
+    keys of the deployment. The router refuses a knowledge base in the customer's own turbopuffer
+    account until the customer stores a key for its region again. The router never reads it from the
+    account of the deployment. A client device cannot call it.
 
     Args:
-        provider (str): The provider the key is for, such as anthropic.
-        region (str | Unset): The region the key is kept for. Omitted is us.
+        provider (str): The provider of the key, for example anthropic.
+        region (str | Unset): The region of the key. Defaults to us.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

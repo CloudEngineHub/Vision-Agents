@@ -10,10 +10,10 @@ T = TypeVar("T", bound="TextMatch")
 
 @_attrs_define
 class TextMatch:
-    """A full-text match, Stream's $q.
+    """A full-text match, as with $q in Stream.
 
     Attributes:
-        q (str): Quoted phrases and bare words both work, and punctuation is taken rather than refused.
+        q (str): The words to find. You can use quoted phrases, words and punctuation.
     """
 
     q: str

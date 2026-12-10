@@ -10,9 +10,11 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/reqctx"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/sessions/controller"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/permission"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/socketedge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -34,15 +36,15 @@ type socketStart struct {
 
 // errSocketCall refuses a call named in a socket session's start frame: the socket carries
 // the audio, so the session joins no Stream call.
-var errSocketCall = invalidRequest("a socket session carries its own audio and joins no Stream call, so it takes no call")
+var errSocketCall = invalidRequest("a socket session cannot join a Stream call: remove call")
 
 // errSocketSampleRate refuses a start frame's sample_rate that the socket does not carry.
 var errSocketSampleRate = invalidRequest(fmt.Sprintf(
-	"sample_rate must be from %d to %d, or left out for 16000", socketedge.MinSampleRate, socketedge.MaxSampleRate))
+	"sample_rate must be from %d to %d", socketedge.MinSampleRate, socketedge.MaxSampleRate))
 
 // errSocketVoiceEnded refuses voice on a socket session whose voice was stopped: the socket
 // was its call, and stopping voice hung that call up.
-var errSocketVoiceEnded = invalidRequest("voice on a socket session cannot be started again once stopped: open a new socket")
+var errSocketVoiceEnded = invalidRequest("voice of a socket session cannot start again after it stops: open a new socket")
 
 // openSocketSession holds a voice conversation over the socket itself rather than a call.
 //
@@ -111,7 +113,7 @@ func (s *Server) openSocketSession(w http.ResponseWriter, r *http.Request) {
 	_ = connection.SetReadDeadline(time.Now().Add(startWait))
 	// ReadJSON split in two, so that a caller that closed or dropped before its start frame is
 	// logged as one rather than as refused.
-	const startFirst = "the first frame must be a start frame naming the session"
+	const startFirst = "the first frame must be a start frame that sets session"
 	_, message, err := connection.NextReader()
 	if err != nil {
 		refuse(readEnd(err), invalidRequest(startFirst))
@@ -187,7 +189,7 @@ func (s *Server) openSocketSession(w http.ResponseWriter, r *http.Request) {
 	}
 	// Noted with the codes POST /v1/agents/sessions answers the same failures with.
 	if errors.Is(err, session.ErrSessionExists) {
-		refuse(refusal, conflict(store.RedactLogText(err.Error())))
+		refuse(refusal, apierr.SessionExists(quote.Value(spec.ID)))
 		return
 	}
 	if err != nil {

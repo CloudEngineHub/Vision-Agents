@@ -14,7 +14,7 @@ class ClaimGuestRequest:
     """
     Attributes:
         guest_id (str):
-        user_id (str): The account the guest turned out to be.
+        user_id (str): The ID of the user account of the person.
     """
 
     guest_id: str

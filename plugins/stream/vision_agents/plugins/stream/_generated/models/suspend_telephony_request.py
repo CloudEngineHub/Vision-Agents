@@ -13,8 +13,8 @@ T = TypeVar("T", bound="SuspendTelephonyRequest")
 class SuspendTelephonyRequest:
     """
     Attributes:
-        reason (str): Why the app is suspended. The app is never shown it.
-        suspended_by (str): Who is suspending it.
+        reason (str): The reason for the suspension. The app never sees it. It must not be blank.
+        suspended_by (str): The person who suspends the app. It must not be blank.
     """
 
     reason: str

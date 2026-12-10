@@ -15,18 +15,18 @@ final readonly class AgentConfig
         public string $id,
         public AgentMode|string $mode,
         public string $name,
-        // Where the agent's work is done: every model its sessions run, its knowledge base and its sandbox are in it....
+        // The region where the router runs the agent. The models, the knowledge base and the sandbox of the agent are...
         public string $region,
         public \DateTimeImmutable $updatedAt,
         public ?AgentCalls $calls = null,
         public ?AgentChannels $channels = null,
-        // The bindings exactly as they were written. Absent when there are none.
+        // The connector bindings that you set.
         /** @var list<AgentConnectorBinding>|null */
         public ?array $connectors = null,
         public ?AgentDispatch $dispatch = null,
-        // What this agent does with episode cards. record and on write a card into the person's omni-channel for each...
+        // What the agent does with episode cards (a card with the summary of each conversation with a person) for its...
         public EpisodeCardsMode|string|null $episodeCards = null,
-        // The model that controls the floor in this agent's sessions, and how long a caller may wait once they stop,...
+        // The model that decides when the agent speaks (the floor) in the sessions of this agent, and the maximum wai...
         public ?FloorControl $floorControl = null,
         public ?Greeting $greeting = null,
         public ?string $guardrail = null,
@@ -35,12 +35,12 @@ final readonly class AgentConfig
         /** @var list<string>|null */
         public ?array $keyterms = null,
         public ?string $knowledgeNamespace = null,
-        // The connectors agent.yaml names that the last sync left out, because the app has no connection by the id or...
+        // The connectors in agent.yaml that the last sync did not add. The app has no connection with their ID or lab...
         /** @var list<LeftOutConnector>|null */
         public ?array $leftOutConnectors = null,
         public ?string $llm = null,
         public ?ResumeHistory $resumeHistory = null,
-        // Absent when calls are reviewed by Stream's default guide.
+        // How the router reviews a finished call. It is absent if the router uses the default guide of Stream.
         public ?AgentReview $review = null,
         public AgentRole|string|null $role = null,
         public Sandbox|string|null $sandbox = null,
@@ -49,40 +49,40 @@ final readonly class AgentConfig
         public ?string $search = null,
         /** @var list<string>|null */
         public ?array $skills = null,
-        // A speech-to-speech target: one native audio model that hears the caller and speaks back. Naming one makes t...
+        // The speech-to-speech model that hears the caller and speaks the answer, in place of stt, tts and llm. It is...
         public ?string $sts = null,
         public ?string $stt = null,
         public ?string $subagent = null,
-        // Fingerprint of the last directory synced onto this config. Empty if it was never synced from a directory.
+        // The hash of the last directory that a sync wrote to this config. It is absent if no sync wrote the config.
         public ?string $syncHash = null,
         /** @var array<string, string>|null */
         public ?array $tags = null,
-        // The functions an SDK provides that the agent may offer, in named groups. Empty when there are none, and the...
+        // The SDK functions that the agent can use, in named groups. If it is empty, the agent uses no SDK function.
         /** @var list<ToolGroup>|null */
         public ?array $tools = null,
         public ?string $tts = null,
         public ?SessionVideo $video = null,
         /** @var list<string>|null */
         public ?array $visibleTools = null,
-        // The voice the agent speaks in, as TtsOptions.voice takes it: a provider's own voice id, or one of your voic...
+        // The voice of the agent: the voice ID of a provider, or one of your own voices. With the prefix custom:, the...
         public ?string $voice = null,
-        // Where a response goes, in order, when llm fails it. Absent when there are none.
+        // Fallback models, tried in order if the llm model fails.
         /** @var list<string>|null */
         public ?array $llmFallbacks = null,
-        // The Stream Chat channel types of the app's own Stream app this agent answers in besides agent channels. Abs...
+        // The Stream Chat channel types where the agent answers, in addition to agent channels.
         /** @var list<AgentChatChannel>|null */
         public ?array $chatChannels = null,
-        // The app's other text agents this one may hand work to, each as a tool. Absent when there are none.
+        // The text agents of the app that this agent can give work to.
         /** @var list<ChildAgent>|null */
         public ?array $agents = null,
         public ?string $image = null,
-        // Absent when the agent is taught no UI.
+        // The instructions that teach the model to answer with UI.
         public ?string $uiInstructions = null,
-        // The regions the agent's work may be placed in. A strict policy of the app wins over it. Absent when the age...
+        // The regions where the router can place the work of the agent. A routing_policy of us_only, eu_only or canad...
         public RoutingPolicy|string|null $routingPolicy = null,
-        // Who the agent is in Stream Chat in a session that names nobody. Absent when the config sets none.
+        // The Stream Chat identity of the agent in a session that does not set one.
         public ?AgentIdentity $identity = null,
-        // Absent when the agent leaves the provider's default.
+        // How long the provider stores the prompt in its cache. It is absent if the agent uses the default of the pro...
         public PromptCacheTtl|string|null $promptCacheTtl = null,
     ) {
     }

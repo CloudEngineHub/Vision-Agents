@@ -15,7 +15,10 @@ T = TypeVar("T", bound="CallingHoursWindows")
 
 @_attrs_define
 class CallingHoursWindows:
-    """Keyed monday to sunday. A day left out rings nobody."""
+    """The call windows for each day. The keys are "monday" to "sunday". The campaign makes no calls on a day that is not
+    in the map. The windows of a day must not overlap. The calling hours must have at least one window.
+
+    """
 
     additional_properties: dict[str, list[CallingWindow] | None] = _attrs_field(
         init=False, factory=dict

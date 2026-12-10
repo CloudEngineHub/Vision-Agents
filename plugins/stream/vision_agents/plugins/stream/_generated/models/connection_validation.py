@@ -15,35 +15,33 @@ T = TypeVar("T", bound="ConnectionValidation")
 
 @_attrs_define
 class ConnectionValidation:
-    """Whether a connection's credential works, found by asking the provider for its tools.
+    """The result of a validate of a connection. The router asks the provider for the tools with the credential of the
+    connection.
 
-    Attributes:
-        connection_id (str):
-        status (ConnectionValidationStatus): connected: the credential works and the tools were listed. pending: no
-            credentials yet. needs_reauthorization: the provider no longer takes the credential, so only a reconnect helps,
-            or, with code connector_credential_rejected, saving credentials again. needs_scopes: the tools were listed, and
-            the grant lacks scopes they need; missing_scopes names them, and a consent that asks for them helps.
-            needs_reapproval: the tools were listed, and the provider changed the schema of a tool sessions pinned for the
-            connection's current grant, so sessions leave it out until it is approved again; changed_tools names them, and
-            POST .../tools/approve approves them, as does a reconnect of an OAuth connection, which begins a new grant.
-            failed: the provider could not be reached or listed nothing usable, or the provider refused a consent (code
-            connector_consent_refused); error says why.
-        changed_tools (list[str] | None | Unset): With needs_reapproval: the names of the tools whose schema at the
-            provider differs from the one the connection's grant pinned, sorted. Sessions leave these tools out until they
-            are approved again with POST .../tools/approve, or an OAuth connection reconnects. A pinned tool the provider no
-            longer lists is not in this list. The name (instructions) means a custom connector's MCP server changed its
-            instructions. Sessions leave them out of the agent's prompt until they are approved the same way.
-        checked_at (datetime.datetime | Unset): When the tools were listed. Absent until a validate listed them.
-        code (str | Unset): What a program branches on when the status is not connected: connector_scope_required with
-            needs_scopes; connector_tool_schema_changed with needs_reapproval; connector_credential_rejected with
-            needs_reauthorization, for a bearer or api_key connection whose token or key the provider rejected, or that
-            reads a connector revision marked broken, which only saving credentials (PUT .../credentials) fixes. More may be
-            added.
-        error (str | Unset): Why the status is not connected, for a person to read.
-        missing_scopes (list[str] | None | Unset): With needs_scopes: the scopes the checked tools need that the grant
-            lacks, sorted.
-        tools_digest (str | Unset): The digest of the tools the connection offers, as GET .../tools shows them. Absent
-            until a validate listed them.
+        Attributes:
+            connection_id (str):
+            status (ConnectionValidationStatus): The result of a validate. With connected, the credential works and the
+                router listed the tools. With pending, the connection has no credentials. With needs_reauthorization, the
+                provider does not accept the credential: connect the connection again. If the code is
+                connector_credential_rejected, save the credentials again. With needs_scopes, the grant does not have all the
+                scopes that the tools need: missing_scopes has them. With needs_reapproval, the provider changed the schema of a
+                pinned tool, and sessions do not use the tool until you approve it again: changed_tools has the tools. With
+                failed, the router could not list the tools, or the provider refused a consent (code connector_consent_refused):
+                error has the reason.
+            changed_tools (list[str] | None | Unset): The names of the pinned tools whose schema at the provider changed,
+                sorted. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom
+                connector changed its instructions.
+            checked_at (datetime.datetime | Unset): The time when the router listed the tools. It is absent if the validate
+                did not list the tools.
+            code (str | Unset): The code for a status other than connected. With needs_scopes, the code is
+                connector_scope_required. With needs_reapproval, the code is connector_tool_schema_changed. With
+                needs_reauthorization, the code is connector_credential_rejected for a bearer, api_key or none connection: save
+                the credentials again with PUT .../credentials.
+            error (str | Unset): The reason for a status other than connected, for a person to read.
+            missing_scopes (list[str] | None | Unset): The scopes that the checked tools need and that the grant does not
+                have, sorted. Only with needs_scopes.
+            tools_digest (str | Unset): The digest of the tool list in GET .../tools. It is absent if the validate did not
+                list the tools.
     """
 
     connection_id: str

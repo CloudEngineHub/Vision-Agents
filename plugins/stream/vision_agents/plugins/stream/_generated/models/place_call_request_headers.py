@@ -11,10 +11,7 @@ T = TypeVar("T", bound="PlaceCallRequestHeaders")
 
 @_attrs_define
 class PlaceCallRequestHeaders:
-    """Carried to the person's leg as custom SIP headers. Only some vendors can express these, and one that cannot refuses
-    the call.
-
-    """
+    """Custom SIP headers for the call to the person. If the vendor cannot send SIP headers, the response is a 400."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

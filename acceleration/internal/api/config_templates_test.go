@@ -128,13 +128,13 @@ func (s *ConfigsSuite) TestEveryOtherRefusalOfABindingKeepsItsCode() {
 		message string
 	}{
 		"a connection the app does not have": {fixedWhatsApp(missing, orderConfirmation),
-			fmt.Sprintf(`connector binding "whatsapp" names connection %q, and the app has no such connection`, missing)},
+			fmt.Sprintf(`the connection %q of the connector binding "whatsapp" does not exist`, missing)},
 		"a connector that does not exist": {unknown,
-			`connector binding "whatsapp" names connector "no_such_connector", and there is no such connector`},
+			`the connector "no_such_connector" of the connector binding "whatsapp" does not exist`},
 		"a grant the connector leaves out": {sessionMetabase("search", "execute_sql"),
-			`which connector "metabase" leaves out`},
-		"a connection of a user":            {slack, fmt.Sprintf(`%q is a user's: bind it with connection.type session instead`, user)},
-		"a connection to another connector": {otherConnector, `names connector "telnyx", but connection`},
+			`the connector "metabase" does not request the scopes`},
+		"a connection of a user":            {slack, fmt.Sprintf(`the connection %q of the fixed connector binding "inbox" belongs to a user`, user)},
+		"a connection to another connector": {otherConnector, `is for the connector`},
 	} {
 		status, answered := s.refusalOf(http.MethodPost, "/v1/agents/configs", map[string]any{"name": "refused-" + s.utils.uuid(),
 			"connectors": []map[string]any{row.binding}})
@@ -164,8 +164,8 @@ func (s *ConfigsSuite) TestABindingNamingAToolOfAToolGroupSaysItIsATool() {
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("invalid_request", answered.Code)
-	s.Equal(`connector binding "weather_lookup" names connector "weather_lookup", and there is no such connector: `+
-		`"weather_lookup" is a tool of tool group "weather", so grant it under tools, not connectors`, answered.Message)
+	s.Equal(`the connector "weather_lookup" of the connector binding "weather_lookup" does not exist: `+
+		`grant "weather_lookup" in the tool group "weather" under tools`, answered.Message)
 }
 
 // TestABindingNamingNoConnectorSaysWhereAWorkersFunctionGoes: with no tool group naming it, the
@@ -177,8 +177,8 @@ func (s *ConfigsSuite) TestABindingNamingNoConnectorSaysWhereAWorkersFunctionGoe
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("invalid_request", answered.Code)
-	s.Equal(`connector binding "weather_lookup" names connector "weather_lookup", and there is no such connector: `+
-		`a function an SDK or a worker hosts is granted in a tool group under tools, not under connectors`, answered.Message)
+	s.Equal(`the connector "weather_lookup" of the connector binding "weather_lookup" does not exist: `+
+		`grant a function of an SDK or a worker in a tool group under tools`, answered.Message)
 }
 
 // TestAPatchAddingTheBindingReadsTheStoredToolGroups: a patch that sends connectors and no tools
@@ -192,9 +192,9 @@ func (s *ConfigsSuite) TestAPatchAddingTheBindingReadsTheStoredToolGroups() {
 		map[string]any{"name": created.Name, "connectors": []map[string]any{workerToolBinding()}})
 
 	s.Equal(http.StatusBadRequest, patched)
-	s.Contains(byPatch.Message, `"weather_lookup" is a tool of tool group "weather"`)
+	s.Contains(byPatch.Message, `grant "weather_lookup" in the tool group "weather" under tools`)
 	s.Equal(http.StatusBadRequest, updated)
-	s.Contains(byUpdate.Message, `"weather_lookup" is a tool of tool group "weather"`)
+	s.Contains(byUpdate.Message, `grant "weather_lookup" in the tool group "weather" under tools`)
 }
 
 // TestALineWithoutAWABAIsBoundWithoutTemplates is the control for the rule above: a fixed binding

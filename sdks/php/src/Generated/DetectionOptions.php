@@ -9,25 +9,25 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Where to look and what to keep.
+ * The model and the options of a detection.
  */
 final readonly class DetectionOptions
 {
     public function __construct(
-        // The labels to keep. An open-vocabulary model (detection-open) looks for these words and has to be given at...
+        // Labels of the objects to find, not case-sensitive. An open-vocabulary model, such as the models of detectio...
         /** @var list<string>|null */
         public ?array $classes = null,
-        // Return a vector on every box, for matching what was found against what was seen before. Only a model that c...
+        // If true, each box has an embedding, for a comparison with objects found before. The router uses only a mode...
         public ?bool $embeddings = null,
-        // Drop boxes scored below this. Only a model that scores its boxes is asked.
+        // Minimum confidence of a box. The response has no box with a lower confidence. The router uses only a model...
         public ?float $minConfidence = null,
-        // Settings for one provider that the options above have no word for, keyed by provider. No detection provider...
+        // Settings of providers, keyed by the name of the provider. Each key must be a provider of options.target or...
         /** @var array<string, mixed>|null */
         public ?array $overwrites = null,
-        // A priority list of where to try, in the order given, which wins over target when it holds anything.
+        // Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is...
         /** @var list<string>|null */
         public ?array $providers = null,
-        // A provider/model or a capability shortcut. Defaults to detection-fast.
+        // A provider/model name or a shortcut. Defaults to detection-fast.
         public ?string $target = null,
     ) {
     }

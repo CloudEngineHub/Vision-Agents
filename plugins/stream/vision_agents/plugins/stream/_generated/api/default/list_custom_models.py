@@ -94,13 +94,15 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[CustomModelPage | ErrorResponse]:
-    """The language models the calling customer serves themselves
+    """List the custom models
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the language models that the calling customer serves, newest first. A client device cannot
+    call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of models on a page. Defaults to 25.
+        cursor (str | Unset): The `next_cursor` of the previous page. By default, the response has
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,13 +130,15 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> CustomModelPage | ErrorResponse | None:
-    """The language models the calling customer serves themselves
+    """List the custom models
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the language models that the calling customer serves, newest first. A client device cannot
+    call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of models on a page. Defaults to 25.
+        cursor (str | Unset): The `next_cursor` of the previous page. By default, the response has
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -157,13 +161,15 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[CustomModelPage | ErrorResponse]:
-    """The language models the calling customer serves themselves
+    """List the custom models
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the language models that the calling customer serves, newest first. A client device cannot
+    call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of models on a page. Defaults to 25.
+        cursor (str | Unset): The `next_cursor` of the previous page. By default, the response has
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -189,13 +195,15 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> CustomModelPage | ErrorResponse | None:
-    """The language models the calling customer serves themselves
+    """List the custom models
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the language models that the calling customer serves, newest first. A client device cannot
+    call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of models on a page. Defaults to 25.
+        cursor (str | Unset): The `next_cursor` of the previous page. By default, the response has
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

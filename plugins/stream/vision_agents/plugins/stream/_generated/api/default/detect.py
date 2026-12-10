@@ -95,17 +95,15 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: DetectionRequest,
 ) -> Response[DetectionResult | ErrorResponse]:
-    """Find objects in one image, and return their boxes
+    """Detect objects in an image
 
-     Routed like image generation: a target or a priority list picks the model, failover and billing work
-    as they do everywhere else, and one request is one stat row counting the images the vendor billed.
-    Every box comes back as fractions of the image, whatever the vendor sent.
-    detection-fast finds COCO's 80 classes quickly; detection-open finds whatever is named in classes;
-    detection-faces finds faces with an embedding each. A confidence floor or embeddings narrow the
-    candidates to the models that declared them, so they are honoured or the request is a 400.
-    A detection that got as far as a provider answers 200 whether it found anything or not: a failed one
-    carries status failed, an error_code and the error, and costs nothing. Nothing is stored, so the id
-    cannot be fetched again.
+     Detects objects in one image and returns a box for each object. The router selects the model from
+    options.target or options.providers. If a model fails, the router tries the next one. With
+    detection-fast, the model finds the 80 COCO classes. With detection-open, the model finds the
+    classes that you set. With detection-faces, the model finds faces. If embeddings is true, each face
+    has an embedding. If no model can use the options of the request, the response is a 400. If the
+    detection fails at the provider, the response is a 200 with the status failed. The router does not
+    store the result. A client device cannot call it.
 
     Args:
         body (DetectionRequest):
@@ -134,17 +132,15 @@ def sync(
     client: AuthenticatedClient | Client,
     body: DetectionRequest,
 ) -> DetectionResult | ErrorResponse | None:
-    """Find objects in one image, and return their boxes
+    """Detect objects in an image
 
-     Routed like image generation: a target or a priority list picks the model, failover and billing work
-    as they do everywhere else, and one request is one stat row counting the images the vendor billed.
-    Every box comes back as fractions of the image, whatever the vendor sent.
-    detection-fast finds COCO's 80 classes quickly; detection-open finds whatever is named in classes;
-    detection-faces finds faces with an embedding each. A confidence floor or embeddings narrow the
-    candidates to the models that declared them, so they are honoured or the request is a 400.
-    A detection that got as far as a provider answers 200 whether it found anything or not: a failed one
-    carries status failed, an error_code and the error, and costs nothing. Nothing is stored, so the id
-    cannot be fetched again.
+     Detects objects in one image and returns a box for each object. The router selects the model from
+    options.target or options.providers. If a model fails, the router tries the next one. With
+    detection-fast, the model finds the 80 COCO classes. With detection-open, the model finds the
+    classes that you set. With detection-faces, the model finds faces. If embeddings is true, each face
+    has an embedding. If no model can use the options of the request, the response is a 400. If the
+    detection fails at the provider, the response is a 200 with the status failed. The router does not
+    store the result. A client device cannot call it.
 
     Args:
         body (DetectionRequest):
@@ -168,17 +164,15 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: DetectionRequest,
 ) -> Response[DetectionResult | ErrorResponse]:
-    """Find objects in one image, and return their boxes
+    """Detect objects in an image
 
-     Routed like image generation: a target or a priority list picks the model, failover and billing work
-    as they do everywhere else, and one request is one stat row counting the images the vendor billed.
-    Every box comes back as fractions of the image, whatever the vendor sent.
-    detection-fast finds COCO's 80 classes quickly; detection-open finds whatever is named in classes;
-    detection-faces finds faces with an embedding each. A confidence floor or embeddings narrow the
-    candidates to the models that declared them, so they are honoured or the request is a 400.
-    A detection that got as far as a provider answers 200 whether it found anything or not: a failed one
-    carries status failed, an error_code and the error, and costs nothing. Nothing is stored, so the id
-    cannot be fetched again.
+     Detects objects in one image and returns a box for each object. The router selects the model from
+    options.target or options.providers. If a model fails, the router tries the next one. With
+    detection-fast, the model finds the 80 COCO classes. With detection-open, the model finds the
+    classes that you set. With detection-faces, the model finds faces. If embeddings is true, each face
+    has an embedding. If no model can use the options of the request, the response is a 400. If the
+    detection fails at the provider, the response is a 200 with the status failed. The router does not
+    store the result. A client device cannot call it.
 
     Args:
         body (DetectionRequest):
@@ -205,17 +199,15 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: DetectionRequest,
 ) -> DetectionResult | ErrorResponse | None:
-    """Find objects in one image, and return their boxes
+    """Detect objects in an image
 
-     Routed like image generation: a target or a priority list picks the model, failover and billing work
-    as they do everywhere else, and one request is one stat row counting the images the vendor billed.
-    Every box comes back as fractions of the image, whatever the vendor sent.
-    detection-fast finds COCO's 80 classes quickly; detection-open finds whatever is named in classes;
-    detection-faces finds faces with an embedding each. A confidence floor or embeddings narrow the
-    candidates to the models that declared them, so they are honoured or the request is a 400.
-    A detection that got as far as a provider answers 200 whether it found anything or not: a failed one
-    carries status failed, an error_code and the error, and costs nothing. Nothing is stored, so the id
-    cannot be fetched again.
+     Detects objects in one image and returns a box for each object. The router selects the model from
+    options.target or options.providers. If a model fails, the router tries the next one. With
+    detection-fast, the model finds the 80 COCO classes. With detection-open, the model finds the
+    classes that you set. With detection-faces, the model finds faces. If embeddings is true, each face
+    has an embedding. If no model can use the options of the request, the response is a 400. If the
+    detection fails at the provider, the response is a 200 with the status failed. The router does not
+    store the result. A client device cannot call it.
 
     Args:
         body (DetectionRequest):

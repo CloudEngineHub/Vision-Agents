@@ -66,7 +66,7 @@ func (s *ConnectionToolsSuite) TestAConnectionThatNeedsAReconnectKeepsItsAnswer(
 	validation := s.validate(id)
 
 	s.Equal(validationFailed, string(validation.Status))
-	s.Equal("resolver: the connection is not connected: revision 1 of "+connector+" is broken (reads the wrong path); reconnect it", validation.Error)
+	s.Equal(`revision 1 of the connector "`+connector+`" is broken: reconnect the connection`, validation.Error)
 }
 
 // TestAProviderFailureKeepsTheProvidersWordsInTheAnswer is the control for the fixed sentence:
@@ -79,7 +79,7 @@ func (s *ConnectionToolsSuite) TestAProviderFailureKeepsTheProvidersWordsInTheAn
 	validation := s.validate(id)
 
 	s.Equal(validationFailed, string(validation.Status))
-	said := "mcp: connect to " + s.get(id).ConnectorID + `: calling "initialize": rejected by transport: sending "initialize": Service Unavailable`
+	said := `calling "initialize": rejected by transport: sending "initialize": Service Unavailable`
 	s.Equal(said, validation.Error)
 	s.Equal(said, s.get(id).LastValidation.Error)
 }
@@ -150,7 +150,7 @@ func (s *ConnectionToolsSuite) TestAReconnectTheListingRunsIntoKeepsItsAnswer() 
 	requestID := response.Header.Get(RequestIDHeader)
 	served := func() string { return lineWith(s.logged, `msg="served a request"`, " request_id="+requestID) }
 	s.Require().Eventually(func() bool { return served() != "" }, 5*time.Second, 20*time.Millisecond)
-	s.Contains(served(), "revision 1 of "+connector+" is broken", "the transport's credential was refused with a reconnect")
+	s.Contains(served(), "is broken: reconnect the connection", "the transport's credential was refused with a reconnect")
 }
 
 // TestARefusedRenewalEndpointKeepsItsAnswer is the control for the fixed sentence: a renewal
@@ -175,7 +175,7 @@ func (s *ConnectionToolsSuite) TestARefusedRenewalEndpointKeepsItsAnswer() {
 	validation := s.validate(id)
 
 	s.Equal(validationFailed, string(validation.Status))
-	said := `oauth2code: endpoint "` + refresh + `" is not an https URL of a public host that resolves`
+	said := `the endpoint "` + refresh + `" must be an https URL of a public host that has a DNS record`
 	s.Equal(said, validation.Error)
 	s.Equal(said, s.get(id).LastValidation.Error)
 }

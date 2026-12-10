@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dlc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
@@ -106,7 +108,8 @@ func (s *Server) searchPhoneNumbers(ctx context.Context, request *searchPhoneNum
 
 	offers, err := s.searchOffers(ctx, request.Vendor.ptr(), search)
 	if errors.Is(err, phone.ErrNotImplemented) {
-		return nil, notConfigured("telephony", err.Error())
+		return nil, notConfigured("telephony", fmt.Sprintf("this deployment cannot search numbers of the vendor %q",
+			quote.Value(value(request.Vendor.ptr()))))
 	}
 	if err != nil {
 		return nil, phoneFailure(s.logger, err)
@@ -214,7 +217,8 @@ func (s *Server) buyPhoneNumber(ctx context.Context, request *buyPhoneNumberRequ
 
 	bought, err := s.phone.Buy(ctx, purchase)
 	if errors.Is(err, phone.ErrNotImplemented) {
-		return nil, notConfigured("telephony", err.Error())
+		return nil, notConfigured("telephony", fmt.Sprintf("this deployment cannot buy numbers from the vendor %q",
+			quote.Value(request.Body.Vendor)))
 	}
 	if err != nil {
 		return nil, phoneFailure(s.logger, err)
@@ -234,7 +238,7 @@ func (s *Server) releasePhoneNumber(ctx context.Context, request *releasePhoneNu
 
 	err := s.phone.Release(ctx, customerID, request.E164)
 	if isNumberNotHeld(err) {
-		return nil, notFound(err.Error())
+		return nil, phoneNumberNotFound(request.E164)
 	}
 	if errors.Is(err, phone.ErrNumberSettling) {
 		s.logger.Info("a phone vendor refused to release a number it is still setting up", "error", err)
@@ -265,7 +269,7 @@ func (s *Server) attachPhoneNumber(ctx context.Context, request *attachPhoneNumb
 
 	attached, err := s.phone.Attach(ctx, attachment)
 	if isNumberNotHeld(err) {
-		return nil, notFound(err.Error())
+		return nil, phoneNumberNotFound(request.E164)
 	}
 	if errors.Is(err, streamapp.ErrDeploymentAppUnknown) {
 		return nil, err
@@ -298,7 +302,7 @@ func (s *Server) setPhoneNumberAgent(ctx context.Context, request *setPhoneNumbe
 
 	held, err := s.store.PhoneNumbers.GetByE164(ctx, customerID, request.E164)
 	if isNumberNotHeld(err) {
-		return nil, notFound(err.Error())
+		return nil, phoneNumberNotFound(request.E164)
 	}
 	if err != nil {
 		return nil, err
@@ -316,7 +320,7 @@ func (s *Server) setPhoneNumberAgent(ctx context.Context, request *setPhoneNumbe
 		return nil, err
 	}
 	if config == nil {
-		return nil, invalidRequest("name an agent by config_id or by agent")
+		return nil, invalidRequest("the request has no config_id or agent: set one of them")
 	}
 
 	err = s.store.PhoneNumbers.SetAgent(ctx, customerID, request.E164, config.ID)
@@ -343,7 +347,7 @@ func (s *Server) removePhoneNumberAgent(ctx context.Context, request *removePhon
 
 	err := s.store.PhoneNumbers.ClearAgent(ctx, customerID, request.E164)
 	if isNumberNotHeld(err) {
-		return nil, notFound(err.Error())
+		return nil, phoneNumberNotFound(request.E164)
 	}
 	if err != nil {
 		return nil, err
@@ -363,7 +367,7 @@ func (s *Server) detachPhoneNumber(ctx context.Context, request *detachPhoneNumb
 
 	err := s.phone.Detach(ctx, customerID, request.E164)
 	if isNumberNotHeld(err) {
-		return nil, notFound(err.Error())
+		return nil, phoneNumberNotFound(request.E164)
 	}
 	if err != nil {
 		return nil, phoneFailure(s.logger, err)
@@ -433,7 +437,7 @@ func (s *Server) placePhoneCall(ctx context.Context, request *placePhoneCallRequ
 		return nil, APIError{Type: ErrorTypePermission, Code: codeCallRefused, Message: err.Error()}
 	}
 	if isNumberNotHeld(err) {
-		return nil, notFound(err.Error())
+		return nil, phoneNumberNotFound(request.Body.From)
 	}
 	if errors.Is(err, streamapp.ErrDeploymentAppUnknown) {
 		return nil, err
@@ -478,7 +482,7 @@ func (s *Server) answerPhoneCall(w http.ResponseWriter, r *http.Request) {
 		// The vendor is about to bridge a live call to nowhere, so this is worth a log
 		// line even though there is nobody to return the detail to.
 		logger.Error("could not answer a placed call", "error", err)
-		writeError(w, conflict("that call is not waiting to be answered"))
+		writeError(w, conflict("the call with this token is not waiting for an answer"))
 		return
 	}
 
@@ -492,10 +496,10 @@ func (s *Server) answerPhoneCall(w http.ResponseWriter, r *http.Request) {
 const callStatusLimit = 64 << 10
 
 // errNoCallStatus is the error for a status request with a token that no placed call uses.
-var errNoCallStatus = conflict("that call is not waiting for its status")
+var errNoCallStatus = conflict("the call with this token is not waiting for a status")
 
 // errTelephonyNotConfigured is the error for a vendor request to a deployment without telephony.
-var errTelephonyNotConfigured = notConfigured("telephony", "telephony is not configured")
+var errTelephonyNotConfigured = notConfigured("telephony", "this deployment has no telephony")
 
 // receiveCallStatus takes how a placed call ended from the vendor that placed it.
 //
@@ -533,7 +537,7 @@ func (s *Server) receiveVendorPost(w http.ResponseWriter, r *http.Request, what 
 	case errors.Is(err, phone.ErrUnknownStatus):
 		writeError(w, errNoCallStatus)
 	case errors.Is(err, phone.ErrUnreadableStatus):
-		writeError(w, invalidRequest(err.Error()))
+		writeError(w, invalidRequest("the router cannot read the "+what))
 	case err != nil:
 		writeFailure(w, r, err)
 	default:
@@ -547,11 +551,11 @@ func readVendorPost(w http.ResponseWriter, r *http.Request, what string) ([]byte
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, callStatusLimit))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeError(w, payloadTooLarge("a "+what+" is at most 64 KiB"))
+		writeError(w, payloadTooLarge("the "+what+" must be 64 KiB or smaller"))
 		return nil, false
 	}
 	if err != nil {
-		writeError(w, invalidRequest("could not read that "+what))
+		writeError(w, invalidRequest("the router cannot read the "+what))
 		return nil, false
 	}
 	return body, true
@@ -602,7 +606,7 @@ func (s *Server) transferPhoneCall(ctx context.Context, request *transferPhoneCa
 		return nil, APIError{Type: ErrorTypePermission, Code: codeCallRefused, Message: err.Error()}
 	}
 	if isNumberNotHeld(err) {
-		return nil, notFound(err.Error())
+		return nil, phoneNumberNotFound(request.Body.From)
 	}
 	if errors.Is(err, streamapp.ErrDeploymentAppUnknown) {
 		return nil, err
@@ -627,10 +631,11 @@ func (s *Server) pressPhoneDigits(ctx context.Context, request *pressPhoneDigits
 
 	err := s.phone.SendDigits(ctx, customerID, request.Body.Vendor, request.VendorCallId, request.Body.Digits)
 	if errors.Is(err, phone.ErrCallNotFound) {
-		return nil, notFound("No call with this vendor_call_id was placed from here.")
+		return nil, vendorCallNotFound(request.VendorCallId)
 	}
 	if errors.Is(err, phone.ErrNotImplemented) {
-		return nil, notConfigured("telephony", err.Error())
+		return nil, notConfigured("telephony", fmt.Sprintf("the router cannot press digits on calls of the vendor %q",
+			quote.Value(request.Body.Vendor)))
 	}
 	if err != nil {
 		return nil, phoneFailure(s.logger, err)
@@ -651,34 +656,48 @@ func sipTrunk(trunk store.SIPTrunk) SipTrunk {
 
 var (
 	errNumberNeedsAddress = APIError{Type: ErrorTypeInvalidRequest, Code: codePhoneNumberNeedsAddress,
-		Message: "This number needs a verified address, which is not supported. Choose a number in the US or Canada, or contact support."}
-	errTrunkKeyUnavailable = unavailable("The router could not read the password of your number's trunk because " +
-		"the key that protects it is unavailable. Try again in a few minutes.")
-	errNoKeyring = notConfigured("phone_keyring", "Numbers from this vendor cannot be attached on this deployment: "+
-		"it has no key encryption key to seal their trunk passwords with.")
-	errCallNoKeyring = notConfigured("phone_keyring", "Calls from numbers of this vendor cannot be placed on this deployment: "+
-		"it has no key encryption key to seal the trunk password the vendor fetches on answer.")
-	errPhoneVendorFailed = APIError{Type: ErrorTypeUnavailable, Code: codePhoneVendorFailed,
-		Message: "The phone vendor could not complete the request. Try again, or contact support if it keeps failing."}
+		Message: "the phone number needs a verified address: select another number"}
+	errTrunkKeyUnavailable = unavailable("the router cannot read the trunk password of the phone number now: try again later")
+	errNoKeyring           = notConfigured("phone_keyring", "this deployment cannot attach numbers of this vendor")
+	errCallNoKeyring       = notConfigured("phone_keyring", "this deployment cannot place calls from numbers of this vendor")
+	errPhoneVendorFailed   = APIError{Type: ErrorTypeUnavailable, Code: codePhoneVendorFailed,
+		Message: "the phone vendor could not complete the request: try again"}
 	errNumberSettling = APIError{Type: ErrorTypeConflict, Code: codePhoneNumberSettling,
-		Message: "The phone vendor is still setting up this number, bought moments ago. Release it again in a minute."}
+		Message: "the phone vendor still sets up the new phone number: release it again in a minute"}
 	errCallNotConfirmed = APIError{Type: ErrorTypeUnavailable, Code: codeCallNotConfirmed,
-		Message: "The phone vendor did not confirm the call, so it can still ring. Do not place it again at once. Contact support if this keeps happening."}
-	errPhoneNoStream      = notConfigured("telephony", "phone lines are not available: this deployment has no Stream app to make them in")
-	errPhoneNotConfigured = notConfigured("telephony", "This deployment is not set up for this phone operation. Try another vendor, or contact support.")
-	errCallHookUnpointed  = unavailable("this app's Stream call hook could not be pointed at this router, so its calls would not reach an agent: try again")
+		Message: "the phone vendor did not confirm the call, so the call can still ring: do not place it again now"}
+	errPhoneNoStream      = notConfigured("telephony", "this deployment has no Stream app for phone calls")
+	errPhoneNotConfigured = notConfigured("telephony", "this deployment cannot do this phone operation")
+	errCallHookUnpointed  = unavailable("the router could not set the call webhook of the Stream app: try again")
 	// errNumberHeldElsewhere names neither the app nor the trunk that holds the number: which
 	// app holds one is not the caller's to learn.
 	errNumberHeldElsewhere = APIError{Type: ErrorTypeConflict, Code: codePhoneNumberHeldElsewhere,
-		Message: "Another app holds this number, so it cannot be added to or called from your SIP trunk."}
-	errNumberNotAttached  = conflict("The number is not attached: attach the number first.")
-	errNumberOnItsOwnCall = conflict("Every caller of this number joins one call: attach the number again so each caller gets a session of their own.")
+		Message: "another app has this phone number"}
+	errNumberNotAttached  = conflict("the phone number is not attached: attach it first")
+	errNumberOnItsOwnCall = conflict("the phone number sends all its callers to one Stream call, where a session for each caller cannot start: attach the number again")
 	errTelephonySuspended = APIError{Type: ErrorTypePermission, Code: codeTelephonySuspended,
-		Message: "This app's telephony is suspended. Contact Stream support."}
+		Message: "the telephony of this app is suspended: contact Stream support"}
 	errVerificationRequired = APIError{Type: ErrorTypePermission, Code: codeVerificationRequired,
-		Message: "Verify your organization in the Stream dashboard to buy phone numbers. " +
-			"If you just did, try again in a minute."}
+		Message: "the organization is not verified: verify it in the Stream dashboard"}
+	errNotE164 = invalidRequest("e164 must be a phone number in E.164 format, for example +15551234567")
 )
+
+// phoneNumberNotFound is the error for a number that the caller does not own or that does not
+// exist.
+func phoneNumberNotFound(e164 string) APIError {
+	return notFound(fmt.Sprintf("the phone number %q does not exist", quote.Value(e164)))
+}
+
+// sipTrunkNotFound is the error for a SIP trunk that the caller does not own or that does not
+// exist.
+func sipTrunkNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the SIP trunk with ID %q does not exist", quote.Value(id)))
+}
+
+// vendorCallNotFound is the error for a call that the router did not place for the caller.
+func vendorCallNotFound(vendorCallID string) APIError {
+	return notFound(fmt.Sprintf("the call with vendor_call_id %q does not exist", quote.Value(vendorCallID)))
+}
 
 // clientPhoneFailures are the failures of a phone operation answered in their own words, as
 // the client asked for something it can change: a request the phone cannot carry out as
@@ -686,7 +705,7 @@ var (
 // deployment without Stream credentials, a vendor's credentials or settings, or sip trunks is
 // notConfigured, answered by phoneFailure.
 var clientPhoneFailures = []error{
-	phone.ErrInvalid, phone.ErrNotDialable, store.ErrNotE164,
+	phone.ErrInvalid, phone.ErrNotDialable,
 	streamapp.ErrNoIdentity, streamapp.ErrStreamAppMoved, streamapp.ErrStreamAppDisconnected, streamapp.ErrReadOnly,
 }
 
@@ -747,6 +766,9 @@ func phoneFailure(logger *slog.Logger, err error) error {
 		logger.Warn("a phone operation lacks a setting of this deployment", "error", store.SafeLogText(err.Error()))
 		return errPhoneNotConfigured
 	}
+	if errors.Is(err, store.ErrNotE164) {
+		return errNotE164
+	}
 	for _, theirs := range clientPhoneFailures {
 		if errors.Is(err, theirs) {
 			return invalidRequest(err.Error())
@@ -782,20 +804,23 @@ func skipReason(logger *slog.Logger, skip phone.Skip) string {
 	} else {
 		logger.Error("a phone vendor could not be reached", "vendor", skip.Vendor, "error", skip.Err)
 	}
-	return "The phone vendor could not complete the request."
+	return "the phone vendor could not complete the request"
 }
 
-// sipTrunkFailure turns what the phone service said into the status a caller can act on.
-func sipTrunkFailure(err error) error {
+// sipTrunkFailure maps the error of the phone service for a trunk ID to a status that the
+// caller can act on.
+func sipTrunkFailure(err error, id string) error {
 	switch {
 	case errors.Is(err, phone.ErrSIPTrunksDisabled):
-		return notConfigured("sip_trunks", err.Error())
+		return notConfigured("sip_trunks", phone.ErrSIPTrunksDisabled.Error())
 	case errors.Is(err, store.ErrNoSIPTrunk):
-		return notFound(err.Error())
+		return sipTrunkNotFound(id)
 	case errors.Is(err, store.ErrNumberHeldElsewhere):
 		return errNumberHeldElsewhere
-	case errors.Is(err, store.ErrSIPTrunkInUse), errors.Is(err, store.ErrNumberHeld):
-		return conflict(err.Error())
+	case errors.Is(err, store.ErrSIPTrunkInUse):
+		return conflict(fmt.Sprintf("the SIP trunk with ID %q has phone numbers: release them first", quote.Value(id)))
+	case errors.Is(err, store.ErrNumberHeld):
+		return conflict("the phone number is already one of your numbers")
 	case errors.Is(err, phone.ErrInvalidSIPTrunk):
 		return invalidRequest(err.Error()).WithExceptionFields(phone.InvalidFields(err))
 	default:
@@ -815,7 +840,7 @@ func (s *Server) listSipTrunks(ctx context.Context, _ *listSipTrunksRequest) (*l
 	}
 	trunks, err := s.phone.SIPTrunks(ctx, customerID)
 	if err != nil {
-		return nil, sipTrunkFailure(err)
+		return nil, sipTrunkFailure(err, "")
 	}
 	rendered := make([]SipTrunk, 0, len(trunks))
 	for _, trunk := range trunks {
@@ -855,7 +880,7 @@ func (s *Server) createSipTrunk(ctx context.Context, request *createSipTrunkRequ
 	}
 	trunk, err := s.phone.CreateSIPTrunk(ctx, customerID, settings)
 	if err != nil {
-		return nil, sipTrunkFailure(err)
+		return nil, sipTrunkFailure(err, "")
 	}
 	return &sipTrunkResponse{Body: sipTrunk(trunk)}, nil
 }
@@ -871,7 +896,7 @@ func (s *Server) getSipTrunk(ctx context.Context, request *sipTrunkRequest) (*si
 	}
 	trunk, err := s.phone.SIPTrunk(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, sipTrunkFailure(err)
+		return nil, sipTrunkFailure(err, request.Id)
 	}
 	return &sipTrunkResponse{Body: sipTrunk(trunk)}, nil
 }
@@ -887,7 +912,7 @@ func (s *Server) updateSipTrunk(ctx context.Context, request *updateSipTrunkRequ
 	}
 	existing, err := s.phone.SIPTrunk(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, sipTrunkFailure(err)
+		return nil, sipTrunkFailure(err, request.Id)
 	}
 	settings := phone.SettingsOf(existing)
 	body := request.Body
@@ -915,7 +940,7 @@ func (s *Server) updateSipTrunk(ctx context.Context, request *updateSipTrunkRequ
 	settings.Password = body.Password
 	trunk, err := s.phone.UpdateSIPTrunk(ctx, customerID, request.Id, settings)
 	if err != nil {
-		return nil, sipTrunkFailure(err)
+		return nil, sipTrunkFailure(err, request.Id)
 	}
 	return &sipTrunkResponse{Body: sipTrunk(trunk)}, nil
 }
@@ -930,7 +955,7 @@ func (s *Server) deleteSipTrunk(ctx context.Context, request *sipTrunkRequest) (
 		return nil, errNoTelephony
 	}
 	if err := s.phone.DeleteSIPTrunk(ctx, customerID, request.Id); err != nil {
-		return nil, sipTrunkFailure(err)
+		return nil, sipTrunkFailure(err, request.Id)
 	}
 	return nil, nil
 }
@@ -944,8 +969,8 @@ func (s *Server) addTrunkNumber(ctx context.Context, request *addTrunkNumberRequ
 	if s.phone == nil {
 		return nil, errNoTelephony
 	}
-	// Tags are checked by the service with the number, so a bad one is answered
-	// "sip_trunk: invalid: <reason>" like the rest.
+	// The service checks the tags with the number. A wrong tag gets a response with its
+	// reasons, like each other field.
 	number, err := s.phone.AddTrunkNumber(ctx, phone.TrunkNumber{
 		Owner:   routing.Owner{CustomerID: customerID, Attribution: routing.AttributionFrom(ctx), Tags: phoneTags(request.Body.Tags)},
 		TrunkID: request.Id,
@@ -953,7 +978,7 @@ func (s *Server) addTrunkNumber(ctx context.Context, request *addTrunkNumberRequ
 		Country: request.Body.Country,
 	})
 	if err != nil {
-		return nil, sipTrunkFailure(err)
+		return nil, sipTrunkFailure(err, request.Id)
 	}
 	return &addTrunkNumberResponse{Body: phoneNumber(number)}, nil
 }
@@ -1014,11 +1039,11 @@ func phoneTags(tags *map[string]string) routing.Tags {
 	return routing.Tags(*tags)
 }
 
-var errSessionTaken = conflict("session_id is taken")
+var errSessionTaken = conflict("the session_id is already in use: set another session_id")
 
 var errCallUnchecked = apierr.ErrCallUnchecked
 
-var errNoTelephony = notConfigured("telephony", "phone numbers are not available: no telephony configured")
+var errNoTelephony = notConfigured("telephony", "this deployment has no telephony")
 
 func (s *Server) callApp(ctx context.Context, customerID, callType, callID string) (int64, error) {
 	return callapp.App(ctx, s.sessions, s.store, s.stream, customerID, callType, callID)
@@ -1049,155 +1074,166 @@ func (s *Server) anotherCustomersSession(ctx context.Context, customerID, id str
 func (s *Server) registerPhone(route *apirouting.Router) {
 	route.Get("/phone/vendors", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listPhoneVendors",
-		Summary:     "List the telephony vendors and whether they can be used",
-		Description: "Every vendor this service knows about. A vendor that is declared but not implemented is " +
-			"listed rather than hidden, so what is missing is visible before a number is bought.",
+		Summary:     "List the phone vendors",
+		Description: "Lists all phone vendors in the router, including the vendors that are not implemented. " +
+			"For each vendor, the response shows whether it is ready to use. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The declared vendors"},
+			"200": {Description: "The phone vendors"},
 		},
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listPhoneVendors))
 	route.Get("/phone/numbers/available", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "searchPhoneNumbers",
-		Summary:     "Search for numbers to buy, at one vendor or all of them",
-		Description: "Naming a vendor searches only that one. Leaving it out asks every vendor that has its " +
-			"credentials, at once, and merges what they offer cheapest first. Vendors do not agree " +
-			"on how a search can be narrowed, so one whose API cannot express a filter is reported " +
-			"in `skipped` rather than asked without it, which would answer a search for one place " +
-			"with numbers from another.",
+		Summary:     "Search phone numbers",
+		Description: "Searches the phone numbers that the vendors sell. If you set vendor, the router searches only " +
+			"that vendor. Otherwise, the router searches all vendors that have credentials, and the cheapest " +
+			"number is first. In a search of all vendors, skipped has each vendor that cannot apply a filter or that failed. " +
+			"A client device cannot call it.",
 		// Declared rather than read off the input, so the default is documented without
 		// being filled in: the handler tells a parameter left out from one sent.
 		Parameters: []*huma.Param{
 			{Name: "limit", In: "query", Schema: &huma.Schema{Type: huma.TypeInteger, Default: 10}},
 		},
 		Responses: map[string]*huma.Response{
-			"200": {Description: "What the vendors are offering, and which could not answer"},
+			"200": {Description: "The numbers for sale and the skipped vendors"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.searchPhoneNumbers))
 	route.Get("/phone/numbers", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listPhoneNumbers",
-		Summary:     "The numbers the calling customer holds",
+		Summary:     "List the phone numbers",
+		Description: "Lists your phone numbers. The newest number is first. A client device cannot call it.",
 		// Declared rather than read off the input, so the default is documented without
 		// being filled in: the handler tells a parameter left out from one sent.
 		Parameters: []*huma.Param{
-			{Name: "include_released", In: "query", Description: "Include numbers that have been given back. A released number keeps its row, because what it cost while it was held is still part of that month's bill.", Schema: &huma.Schema{Type: huma.TypeBoolean, Default: false}},
+			{Name: "include_released", In: "query", Description: "If true, the list also has the released numbers.", Schema: &huma.Schema{Type: huma.TypeBoolean, Default: false}},
 		},
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The customer's numbers, newest first"},
+			"200": {Description: "Your phone numbers. The newest number is first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listPhoneNumbers))
 	route.Post("/phone/numbers", apirouting.LegacyHumaController(huma.Operation{
-		OperationID:   "buyPhoneNumber",
-		Summary:       "Buy a number, which starts its monthly charge",
-		Description:   "Numbers are sold only in the US and Canada. A number in any other country is refused, whatever `country` says: +1 is also the dial code of Jamaica, Puerto Rico and others.",
+		OperationID: "buyPhoneNumber",
+		Summary:     "Buy a phone number",
+		Description: "Buys a phone number from a vendor. The monthly charge of the number starts. " +
+			"The number must be in the US or Canada, even if you set country. A client device cannot call it.",
 		DefaultStatus: http.StatusCreated,
 		Responses: map[string]*huma.Response{
-			"201": {Description: "The number is bought and recorded"},
+			"201": {Description: "The bought number"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.buyPhoneNumber))
 	route.Delete("/phone/numbers/{e164}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "releasePhoneNumber",
-		Summary:     "Give a number back, which stops its monthly charge",
-		Description: "A vendor still setting up a number bought in the last minute may refuse to give it " +
-			"back: that is a 409 `phone_number_settling`, and the same release goes through once it has. " +
-			"Any other vendor failure is a 503 `phone_vendor_failed`.",
+		Summary:     "Release a phone number",
+		Description: "Gives the number back to the vendor. The monthly charge of the number stops. " +
+			"If the vendor still sets up a number that you bought less than a minute ago, the response is a 409 " +
+			"with the code phone_number_settling. Release the number again later. If the vendor fails for another reason, " +
+			"the response is a 503 with the code phone_vendor_failed. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The number was released"},
+			"204": {Description: "The number is released"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound,
 			http.StatusConflict, http.StatusServiceUnavailable},
 	}, s.releasePhoneNumber))
 	route.Post("/phone/numbers/{e164}/attach", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "attachPhoneNumber",
-		Summary:     "Point a number at a Stream call",
-		Description: "Creates the SIP inbound trunk and routing rule and tells the vendor to send calls " +
-			"there. This is what turns a bought number into one that reaches an agent. Attaching a " +
-			"number that is already attached in this app changes nothing and answers what it has.",
+		Summary:     "Attach a phone number",
+		Description: "Makes calls to the number reach an agent. The router creates a SIP inbound trunk and a routing " +
+			"rule in Stream, and sets the vendor to send the calls to them. If the number is already attached in " +
+			"this app, nothing changes, and the response is the current attachment. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The number now reaches a call"},
+			"200": {Description: "The attachment of the number"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.attachPhoneNumber))
 	route.Delete("/phone/numbers/{e164}/attach", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "detachPhoneNumber",
-		Summary:     "Stop a number taking calls, keeping it",
-		Description: "Callers stop reaching the agent. The number is kept and still charged, and it keeps " +
-			"placing calls. Attaching it again turns calls back on. Detaching a number that is not " +
-			"attached changes nothing.",
+		Summary:     "Detach a phone number",
+		Description: "Stops calls to the number from reaching an agent, and removes the agent config of the number. " +
+			"The number stays yours, and its monthly charge continues. The number can still place calls. " +
+			"To take calls again, attach the number. If the number is not attached, nothing changes. " +
+			"A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The number no longer takes calls"},
+			"204": {Description: "The number does not take calls"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.detachPhoneNumber))
 	route.Put("/phone/numbers/{e164}/agent", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "setPhoneNumberAgent",
-		Summary:     "Have an agent answer a number's calls",
-		Description: "Each caller gets a session of their own with the agent config, and no call is " +
-			"dispatched to a worker. Replaces the agent the number had. The number must be attached; " +
-			"detaching or releasing it removes its agent.",
+		Summary:     "Set the agent config of a phone number",
+		Description: "Makes an agent config answer the calls to the number. Each caller gets a new session with the " +
+			"agent config, and the router does not dispatch the calls to a worker. The agent config replaces the " +
+			"agent config that the number had. If the number is not attached, the response is a 409. " +
+			"If you detach or release the number, the router removes its agent config. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The agent now answers the number"},
+			"200": {Description: "The phone number with its agent config"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 	}, s.setPhoneNumberAgent))
 	route.Delete("/phone/numbers/{e164}/agent", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "removePhoneNumberAgent",
-		Summary:     "Send a number's calls back to dispatch",
-		Description: "The number's calls are dispatched to a worker again. Removing the agent of a " +
-			"number that has none changes nothing.",
+		Summary:     "Remove the agent config of a phone number",
+		Description: "Removes the agent config of the number. The router dispatches the calls to the number to a " +
+			"worker again. If the number has no agent config, nothing changes. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "No agent answers the number"},
+			"204": {Description: "The number has no agent config"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.removePhoneNumberAgent))
 	route.Post("/phone/calls", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "placePhoneCall",
-		Summary:     "Place an outbound call and bridge it into a Stream call",
-		Description: "Stream's SIP is inbound only, so the vendor originates the call and connects it to a " +
-			"trunk the agent is already on, rather than Stream dialling out. A number that the router does not " +
-			"call, for example the number of a person who opted out, is a 403 `call_refused`. A call from a " +
-			"sandboxed app that used all its call minutes for the day is a 403 `sandbox_minutes_reached`. A call " +
-			"that the vendor did not confirm is a 503 `call_not_confirmed`. The call can still ring. Do not " +
-			"place it again at once.",
+		Summary:     "Place a phone call",
+		Description: "Places an outbound call from one of your phone numbers. The vendor calls the person and connects " +
+			"the answered call to the Stream call of the session. If the router refuses to call the number, the response " +
+			"is a 403 with the code call_refused. An example is the number of a person who opted out. If a sandboxed app " +
+			"used all its call minutes for the day, the response is a 403 with the code sandbox_minutes_reached. If the " +
+			"vendor did not confirm the call, the response is a 503 with the code call_not_confirmed. The call can " +
+			"still ring. Do not place it again at once. If the call of the session already has other custom data, " +
+			"the response is a 400, and the phone does not ring. If the call fails after the router sets custom, " +
+			"the router does not remove the data from the Stream call. Then retry with the same custom data or with " +
+			"a new session. If the agent has not joined the call 10 seconds after the answer (the default), the " +
+			"router ends the call. With detect_voicemail, the vendor can give no result 40 seconds after the " +
+			"answer. If the person also said nothing to the agent, the router handles the call as a machine. " +
+			"A client device cannot call it.",
 		DefaultStatus: http.StatusAccepted,
 		Responses: map[string]*huma.Response{
-			"202": {Description: "The vendor is placing the call"},
+			"202": {Description: "The vendor places the call"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict,
 			http.StatusServiceUnavailable},
 	}, s.placePhoneCall))
 	route.Post("/phone/calls/transfer", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "transferPhoneCall",
-		Summary:     "Bring a human onto a call that is already happening",
-		Description: "Stream's SIP is inbound only, so a transfer is a second leg rather than a handover: the " +
-			"vendor dials the human and the answered leg is routed into the same Stream call, after " +
-			"which the agent can leave. The caller is never moved, so nothing is lost if nobody " +
-			"answers. A number that the router does not call, for example the number of a person who opted " +
-			"out, is a 403 `call_refused`. A transfer from a sandboxed app that used all its call minutes for " +
-			"the day is a 403 `sandbox_minutes_reached`. A transfer that the vendor did not confirm is a 503 " +
-			"`call_not_confirmed`. The human can still get the call. Do not transfer again at once.",
+		Summary:     "Transfer a phone call",
+		Description: "Adds a person to the Stream call of a session. The vendor calls the person from one of your " +
+			"phone numbers, and the router routes the answered call into the Stream call of the session. The caller " +
+			"stays in the call, even if the person does not answer. After the person joins, the agent can leave. " +
+			"If the router refuses to call the number, the response is a 403 with the code call_refused. An example " +
+			"is the number of a person who opted out. If a sandboxed app used all its call minutes for the day, the " +
+			"response is a 403 with the code sandbox_minutes_reached. If the vendor did not confirm the transfer, the " +
+			"response is a 503 with the code call_not_confirmed. The person can still get the call. Do not transfer " +
+			"again at once. A client device cannot call it.",
 		DefaultStatus: http.StatusAccepted,
 		Responses: map[string]*huma.Response{
-			"202": {Description: "The vendor is dialling the human"},
+			"202": {Description: "The vendor calls the person"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict,
 			http.StatusServiceUnavailable},
 	}, s.transferPhoneCall))
 	route.Post("/phone/calls/{vendor_call_id}/digits", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "pressPhoneDigits",
-		Summary:     "Press digits on a call placed from here",
-		Description: "For getting past a menu on an outbound call. The call is named by the id its vendor " +
-			"gave when it was dialled, so only calls placed from this service can be pressed at. Not " +
-			"every vendor can do this without ending the call it is on, and one that cannot says so.",
+		Summary:     "Press digits on a phone call",
+		Description: "Presses digits on an outbound call that the router placed, for example to get through a menu. " +
+			"Use the vendor_call_id that the router returned when it placed the call. If the router cannot press " +
+			"digits on calls of the vendor, the response is a 400. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The digits were pressed"},
+			"204": {Description: "The digits are pressed"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.pressPhoneDigits))
@@ -1205,50 +1241,57 @@ func (s *Server) registerPhone(route *apirouting.Router) {
 		http.StatusNotFound, http.StatusConflict}
 	route.Get("/phone/trunks", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listSipTrunks",
-		Summary:     "The calling customer's own SIP trunks",
-		Description: "Trunks outbound calls from the customer's own numbers are dialled through. " +
-			"Passwords are never returned. Answers not_configured on a deployment with no key to seal them with.",
-		Responses: map[string]*huma.Response{"200": {Description: "The customer's trunks, newest first"}},
+		Summary:     "List the SIP trunks",
+		Description: "Lists your own SIP trunks. Outbound calls from the numbers on a trunk go through the trunk. " +
+			"The response has no passwords. If this deployment cannot store SIP trunks, the response is a 400 " +
+			"with the code not_configured. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "Your SIP trunks. The newest trunk is first"}},
 		Errors:    sipTrunkErrors,
 	}, s.listSipTrunks))
 	route.Post("/phone/trunks", apirouting.LegacyHumaController(huma.Operation{
-		OperationID:   "createSipTrunk",
-		Summary:       "Add one of the customer's own SIP trunks",
+		OperationID: "createSipTrunk",
+		Summary:     "Create a SIP trunk",
+		Description: "Creates one of your own SIP trunks. The router stores the password encrypted. " +
+			"A client device cannot call it.",
 		DefaultStatus: http.StatusCreated,
-		Responses:     map[string]*huma.Response{"201": {Description: "The trunk is stored, its password sealed"}},
+		Responses:     map[string]*huma.Response{"201": {Description: "The new SIP trunk"}},
 		Errors:        sipTrunkErrors,
 	}, s.createSipTrunk))
 	route.Get("/phone/trunks/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getSipTrunk",
-		Summary:     "One of the customer's own SIP trunks",
-		Responses:   map[string]*huma.Response{"200": {Description: "The trunk"}},
+		Summary:     "Get a SIP trunk",
+		Description: "Returns one of your own SIP trunks, without its password. A client device cannot call it.",
+		Responses:   map[string]*huma.Response{"200": {Description: "The SIP trunk"}},
 		Errors:      sipTrunkErrors,
 	}, s.getSipTrunk))
 	route.Patch("/phone/trunks/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "updateSipTrunk",
-		Summary:     "Change a SIP trunk",
-		Description: "Fields left out keep what the trunk has. Leaving out the password keeps the stored one.",
-		Responses:   map[string]*huma.Response{"200": {Description: "The trunk as it now is"}},
-		Errors:      sipTrunkErrors,
+		Summary:     "Update a SIP trunk",
+		Description: "Changes the fields of the SIP trunk that you set. If you do not set a field, its stored value " +
+			"does not change. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The updated SIP trunk"}},
+		Errors:    sipTrunkErrors,
 	}, s.updateSipTrunk))
 	route.Delete("/phone/trunks/{id}", apirouting.LegacyHumaController(huma.Operation{
-		OperationID:   "deleteSipTrunk",
-		Summary:       "Remove a SIP trunk with no numbers on it",
-		Description:   "Answers 409 while numbers are on the trunk. Release them first.",
+		OperationID: "deleteSipTrunk",
+		Summary:     "Delete a SIP trunk",
+		Description: "Deletes the SIP trunk. If phone numbers are on the trunk, the response is a 409: release the " +
+			"numbers first. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
-		Responses:     map[string]*huma.Response{"204": {Description: "The trunk was removed"}},
+		Responses:     map[string]*huma.Response{"204": {Description: "The SIP trunk is deleted"}},
 		Errors:        sipTrunkErrors,
 	}, s.deleteSipTrunk))
 	route.Post("/phone/trunks/{id}/numbers", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "addTrunkNumber",
-		Summary:     "Add a number that is on this SIP trunk",
-		Description: "Nothing is bought. The number is recorded with vendor sip_trunk, and calls from it " +
-			"are dialled through this trunk. Whether the number is really the customer's is for the " +
-			"trunk's carrier to decide when it is called from. Release it with DELETE /v1/phone/numbers/{e164}. " +
-			"A number another app holds, bought or on a trunk of its own, in the Stream app this app's lines are made in " +
-			"is refused with 409 `phone_number_held_elsewhere`, as is a call or transfer from it once another app there has bought it.",
+		Summary:     "Add a phone number to a SIP trunk",
+		Description: "Adds a phone number that is on your own SIP trunk. The router buys nothing. The number gets " +
+			"the vendor sip_trunk, and outbound calls from the number go through the trunk. The carrier of the " +
+			"trunk decides if the number is yours when the number places a call. To remove the number, use " +
+			"releasePhoneNumber. If another app has the number in the same Stream app, the response is a 409 with " +
+			"the code phone_number_held_elsewhere. A call or a transfer from the number gets the same 409 if " +
+			"another app in the same Stream app buys the number later. A client device cannot call it.",
 		DefaultStatus: http.StatusCreated,
-		Responses:     map[string]*huma.Response{"201": {Description: "The number is on the trunk"}},
+		Responses:     map[string]*huma.Response{"201": {Description: "The phone number on the SIP trunk"}},
 		Errors:        sipTrunkErrors,
 	}, s.addTrunkNumber))
 }
@@ -1260,15 +1303,15 @@ type listPhoneVendorsResponse struct {
 }
 
 type searchPhoneNumbersRequest struct {
-	Vendor             optionalParam[string]            `query:"vendor" doc:"One vendor to search. Absent searches every usable vendor."`
-	Country            string                           `query:"country" doc:"ISO 3166-1 alpha-2 country code. Numbers are sold only in the US (US) and Canada (CA); any other country is refused." required:"true"`
+	Vendor             optionalParam[string]            `query:"vendor" doc:"The vendor to search. By default, the router searches all vendors that have credentials."`
+	Country            string                           `query:"country" doc:"The ISO 3166-1 alpha-2 code of the country. Available countries: \"US\", \"CA\"." required:"true"`
 	AreaCode           optionalParam[string]            `query:"area_code"`
-	Contains           optionalParam[string]            `query:"contains" doc:"Digits the number must contain, anywhere in it."`
-	Prefix             optionalParam[string]            "query:\"prefix\" doc:\"Digits the number must start with, matched after the country dial code. This differs from `contains` in where the digits have to fall.\""
-	Locality           optionalParam[string]            `query:"locality" doc:"A city, region or rate centre."`
-	AdministrativeArea optionalParam[string]            `query:"administrative_area" doc:"A US state or Canadian province."`
+	Contains           optionalParam[string]            `query:"contains" doc:"Digits that the number must contain at any position."`
+	Prefix             optionalParam[string]            `query:"prefix" doc:"Digits that the number must start with, after the country calling code."`
+	Locality           optionalParam[string]            `query:"locality" doc:"A city, a region or a rate center."`
+	AdministrativeArea optionalParam[string]            `query:"administrative_area" doc:"A US state or a Canadian province."`
 	NumberType         optionalParam[PhoneNumberType]   `query:"number_type"`
-	Features           optionalParam[[]PhoneCapability] `query:"features,explode" doc:"Capabilities every number must have. Repeat the parameter to require several. A vendor that cannot filter on one still reports what its numbers carry, so these are checked on the results either way."`
+	Features           optionalParam[[]PhoneCapability] `query:"features,explode" doc:"The capabilities that each number must have. To set more than one, repeat the parameter. Each number always has voice."`
 	Limit              optionalParam[int]               `query:"limit"`
 }
 
@@ -1277,7 +1320,7 @@ type searchPhoneNumbersResponse struct {
 }
 
 type listPhoneNumbersRequest struct {
-	IncludeReleased optionalParam[bool] `query:"include_released" doc:"Include numbers that have been given back. A released number keeps its row, because what it cost while it was held is still part of that month's bill."`
+	IncludeReleased optionalParam[bool] `query:"include_released" doc:"If true, the list also has the released numbers."`
 }
 
 type listPhoneNumbersResponse struct {
@@ -1293,15 +1336,15 @@ type buyPhoneNumberResponse struct {
 }
 
 type releasePhoneNumberRequest struct {
-	E164 string `path:"e164" doc:"The number in +15551234567 form."`
+	E164 string `path:"e164" doc:"The phone number in E.164 format, for example +15551234567."`
 }
 
 type detachPhoneNumberRequest struct {
-	E164 string `path:"e164" doc:"The number in +15551234567 form."`
+	E164 string `path:"e164" doc:"The phone number in E.164 format, for example +15551234567."`
 }
 
 type setPhoneNumberAgentRequest struct {
-	E164 string `path:"e164" doc:"The number in +15551234567 form."`
+	E164 string `path:"e164" doc:"The phone number in E.164 format, for example +15551234567."`
 	Body SetNumberAgentRequest
 }
 
@@ -1310,7 +1353,7 @@ type setPhoneNumberAgentResponse struct {
 }
 
 type removePhoneNumberAgentRequest struct {
-	E164 string `path:"e164" doc:"The number in +15551234567 form."`
+	E164 string `path:"e164" doc:"The phone number in E.164 format, for example +15551234567."`
 }
 
 type attachPhoneNumberRequest struct {
@@ -1377,27 +1420,27 @@ type addTrunkNumberResponse struct {
 
 // AddTrunkNumberRequest is the AddTrunkNumberRequest schema.
 type AddTrunkNumberRequest struct {
-	Country string             `json:"country,omitempty" doc:"Required. ISO 3166-1 alpha-2 country code."`
-	E164    string             `json:"e164,omitempty" doc:"Required. The number in +15551234567 form."`
-	Tags    *map[string]string `json:"tags,omitempty" doc:"The customer's own cost labels."`
+	Country string             `json:"country,omitempty" doc:"The ISO 3166-1 alpha-2 code of the country of the number. You must set it."`
+	E164    string             `json:"e164,omitempty" doc:"The phone number in E.164 format, for example +15551234567. You must set it."`
+	Tags    *map[string]string `json:"tags,omitempty" doc:"Your cost labels for the number."`
 }
 
 // AttachNumberRequest is the AttachNumberRequest schema.
 type AttachNumberRequest struct {
-	AllowedIps *[]string `json:"allowed_ips,omitempty" doc:"The vendor's signalling addresses, as IPs or CIDR blocks."`
+	AllowedIps *[]string `json:"allowed_ips,omitempty" doc:"The signaling addresses of the vendor, as IP addresses or CIDR blocks."`
 }
 
 // SetNumberAgentRequest is the SetNumberAgentRequest schema.
 type SetNumberAgentRequest struct {
-	Agent    *string `json:"agent,omitempty" doc:"The name of the agent config that answers the number. Give this or config_id."`
-	ConfigId *string `json:"config_id,omitempty" doc:"The id of the agent config that answers the number. Give this or agent."`
+	Agent    *string `json:"agent,omitempty" doc:"The name of the agent config. Set agent or config_id. You cannot set both agent and config_id."`
+	ConfigId *string `json:"config_id,omitempty" doc:"The ID of the agent config. Set agent or config_id. You cannot set both agent and config_id."`
 }
 
 // AttachedNumber is the AttachedNumber schema.
 type AttachedNumber struct {
-	AgentConfigId *string `json:"agent_config_id,omitempty" doc:"The agent config that answers the number's calls. Present, no call is dispatched to a worker."`
+	AgentConfigId *string `json:"agent_config_id,omitempty" doc:"The ID of the agent config that answers the calls to the number. It is absent if the router dispatches the calls to a worker."`
 	RouteId       string  `json:"route_id"`
-	SipUri        string  `json:"sip_uri" doc:"Where the vendor sends calls: the Stream trunk with the number as its user part, e.g. sip:+15125551234@sip.stream-io-api.com."`
+	SipUri        string  `json:"sip_uri" doc:"The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user part, for example sip:+15125551234@sip.stream-io-api.com."`
 	TrunkId       string  `json:"trunk_id"`
 }
 
@@ -1407,40 +1450,40 @@ type AvailableNumber struct {
 	Country           string            `json:"country"`
 	E164              string            `json:"e164" example:"+15125551234"`
 	Locality          *string           `json:"locality,omitempty"`
-	MonthlyCostMicros *int64            `json:"monthly_cost_micros,omitempty" doc:"Millionths of a dollar per month, zero when the vendor does not quote one."`
+	MonthlyCostMicros *int64            `json:"monthly_cost_micros,omitempty" doc:"The monthly cost in millionths of a dollar. It is absent if the vendor gives no price."`
 	NumberType        *PhoneNumberType  `json:"number_type,omitempty"`
 	Region            *string           `json:"region,omitempty"`
-	Vendor            string            `json:"vendor" doc:"Who is offering it, which is also who to buy it from." example:"telnyx"`
+	Vendor            string            `json:"vendor" doc:"The vendor that sells the number. Buy the number from this vendor." example:"telnyx"`
 }
 
 // BuyNumberRequest is the BuyNumberRequest schema.
 type BuyNumberRequest struct {
-	Country *string            `json:"country,omitempty" doc:"The country the number was offered from, as the search reported it. Most vendors buy by number alone; the few that buy out of a country's inventory need this, and it cannot be guessed back out of the number." example:"US"`
+	Country *string            `json:"country,omitempty" doc:"The country of the number, from the search result. Some vendors need it to buy the number. Available countries: \"US\", \"CA\"." example:"US"`
 	E164    string             `json:"e164" example:"+15125551234"`
-	Tags    *map[string]string `json:"tags,omitempty" doc:"Cost labels carried onto the purchase's request row."`
+	Tags    *map[string]string `json:"tags,omitempty" doc:"Your cost labels for the purchase."`
 	Vendor  string             `json:"vendor" example:"twilio"`
 }
 
 // The trunk request fields are optional in the schema and checked by the phone service
-// instead, so a missing or wrong field is answered "sip_trunk: invalid: <reason>" like every
+// instead, so a missing or wrong field is answered with its reasons like every
 // other problem with a trunk, rather than by the schema validator in its own words.
 
 // CreateSipTrunkRequest is the CreateSipTrunkRequest schema.
 type CreateSipTrunkRequest struct {
-	Codecs    *[]string `json:"codecs,omitempty" doc:"PCMU, PCMA or G722, in order of preference. Omit for PCMU then PCMA."`
-	Host      string    `json:"host,omitempty" doc:"Required. The trunk's hostname, without sip: or a port, e.g. example.pstn.twilio.com."`
-	LateOffer *bool     `json:"late_offer,omitempty" doc:"The trunk accepts an INVITE without SDP. Omit for false."`
-	Name      string    `json:"name,omitempty" doc:"Required."`
-	Password  string    `json:"password,omitempty" doc:"Required. Stored sealed and never returned."`
-	Port      *int      `json:"port,omitempty" doc:"Omit for 5060."`
-	Transport *string   `json:"transport,omitempty" doc:"udp, tcp or tls. Omit for tcp."`
-	Username  string    `json:"username,omitempty" doc:"Required."`
+	Codecs    *[]string `json:"codecs,omitempty" doc:"The audio codecs, in order of preference. Available codecs: \"PCMU\", \"PCMA\", \"G722\". Defaults to [\"PCMU\", \"PCMA\"]."`
+	Host      string    `json:"host,omitempty" doc:"The hostname of the trunk, without \"sip:\" or a port, for example example.pstn.twilio.com. An IP address must be public. You must set it."`
+	LateOffer *bool     `json:"late_offer,omitempty" doc:"If true, the trunk accepts an INVITE without SDP."`
+	Name      string    `json:"name,omitempty" doc:"The name of the trunk. You must set it."`
+	Password  string    `json:"password,omitempty" doc:"The password of the trunk. The router stores it encrypted and does not return it. You must set it."`
+	Port      *int      `json:"port,omitempty" doc:"The SIP port of the trunk. It must be 1 or higher and 65535 or lower. Defaults to 5060."`
+	Transport *string   `json:"transport,omitempty" doc:"The SIP transport. Available transports: \"udp\", \"tcp\", \"tls\". Defaults to \"tcp\"."`
+	Username  string    `json:"username,omitempty" doc:"The username of the trunk. You must set it."`
 }
 
 // NumberSearchResult is the NumberSearchResult schema.
 type NumberSearchResult struct {
-	Numbers []AvailableNumber `json:"numbers" doc:"What the vendors are offering, cheapest first." nullable:"false"`
-	Skipped []SkippedVendor   `json:"skipped" doc:"Vendors that were not part of the answer. A search that reached two of eight vendors found what two vendors had, and deciding whether to buy needs to know which." nullable:"false"`
+	Numbers []AvailableNumber `json:"numbers" doc:"The numbers for sale. In a search of all vendors, the cheapest number is first." nullable:"false"`
+	Skipped []SkippedVendor   `json:"skipped" doc:"The vendors that the search does not include, each with the reason." nullable:"false"`
 }
 
 // PhoneCapability What a number can carry. The names are Telnyx's feature names, because they are the widest vocabulary any of these vendors offers.
@@ -1483,21 +1526,21 @@ func (e PhoneCapability) Valid() bool {
 }
 
 func (PhoneCapability) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "PhoneCapability", "What a number can carry. The names are Telnyx's feature names, because they are the widest vocabulary any of these vendors offers.", "voice", "sms", "mms", "fax", "emergency", "hd_voice", "international_sms", "local_calling")
+	return namedEnum(registry, "PhoneCapability", "A capability of a phone number.", "voice", "sms", "mms", "fax", "emergency", "hd_voice", "international_sms", "local_calling")
 }
 
 // PhoneNumber is the PhoneNumber schema.
 type PhoneNumber struct {
-	AgentConfigId     *string            `json:"agent_config_id,omitempty" doc:"The agent config that answers the number's calls. Absent, its calls are dispatched to a worker."`
+	AgentConfigId     *string            `json:"agent_config_id,omitempty" doc:"The ID of the agent config that answers the calls to the number. It is absent if the router dispatches the calls to a worker."`
 	Capabilities      []PhoneCapability  `json:"capabilities" nullable:"false"`
 	Country           string             `json:"country"`
 	E164              string             `json:"e164"`
 	MonthlyCostMicros int64              `json:"monthly_cost_micros"`
 	PurchasedAt       time.Time          `json:"purchased_at"`
 	ReleasedAt        *time.Time         `json:"released_at,omitempty" nullable:"true"`
-	SipTrunkId        *string            `json:"sip_trunk_id,omitempty" doc:"The customer's own SIP trunk calls from this number are dialled through. Present only for vendor sip_trunk."`
-	StreamTrunkId     *string            `json:"stream_trunk_id,omitempty" doc:"The SIP trunk calls to this number arrive on. Absent until attached."`
-	Tags              *map[string]string `json:"tags,omitempty" doc:"The customer's own cost labels."`
+	SipTrunkId        *string            `json:"sip_trunk_id,omitempty" doc:"The ID of your own SIP trunk that outbound calls from the number go through. It is absent if the vendor is not sip_trunk."`
+	StreamTrunkId     *string            `json:"stream_trunk_id,omitempty" doc:"The ID of the Stream SIP trunk that calls to the number arrive on. It is absent if the number is not attached."`
+	Tags              *map[string]string `json:"tags,omitempty" doc:"Your cost labels for the number."`
 	Vendor            string             `json:"vendor"`
 }
 
@@ -1526,7 +1569,7 @@ func (e PhoneNumberType) Valid() bool {
 }
 
 func (PhoneNumberType) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "PhoneNumberType", "What kind of number it is, which decides who pays for the call.", "local", "toll_free", "mobile")
+	return namedEnum(registry, "PhoneNumberType", "The type of a phone number.", "local", "toll_free", "mobile")
 }
 
 // PhoneOperation is the PhoneOperation schema.
@@ -1571,22 +1614,22 @@ func (PhoneOperation) Schema(registry huma.Registry) *huma.Schema {
 // PhoneVendor is the PhoneVendor schema.
 type PhoneVendor struct {
 	Capabilities       []PhoneCapability `json:"capabilities" nullable:"false"`
-	Implemented        bool              `json:"implemented" doc:"Whether this service can actually work with the vendor."`
-	MissingCredentials *[]string         `json:"missing_credentials,omitempty" doc:"The environment variables the vendor needs and does not have."`
-	Operations         *[]PhoneOperation `json:"operations,omitempty" doc:"What this service can do at the vendor. Eight vendors buy numbers and two of those also bridge calls, so a number is not bought from a vendor that cannot answer on it by accident."`
-	Ready              bool              `json:"ready" doc:"Implemented and holding every credential it needs."`
+	Implemented        bool              `json:"implemented" doc:"If true, the router has an implementation for the vendor."`
+	MissingCredentials *[]string         `json:"missing_credentials,omitempty" doc:"The environment variables of the vendor that this deployment does not set."`
+	Operations         *[]PhoneOperation `json:"operations,omitempty" doc:"The operations that the router can do with the vendor."`
+	Ready              bool              `json:"ready" doc:"If true, the vendor is implemented and has all the credentials that it needs."`
 	Vendor             string            `json:"vendor" example:"twilio"`
 }
 
 // PlaceCallRequest is the PlaceCallRequest schema.
 type PlaceCallRequest struct {
-	DetectVoicemail    *bool              `json:"detect_voicemail,omitempty" doc:"Ask the number's vendor to tell when an answering machine picks up. Ignored on vendors that cannot. A verdict the vendor cannot make, or none within 40 seconds of the answer, counts as a machine while the person called has said nothing to the agent. What the agent then does is the session's phone.voicemail."`
-	Custom             *map[string]string `json:"custom,omitempty" doc:"Put on the Stream call, where the agent in it can read it. It is set at Stream rather than at the vendor, so every vendor can carry it. phone_number is the router's own and cannot be set. A call into a session whose call already carries other custom data is refused before it rings, so omit custom or use a new session. A session whose call carries none, as a call an agent made itself, takes this custom. A dial that fails once its custom is on the call leaves it there, and it cannot be taken off: retry into that session with the same custom, or use a new session."`
-	From               string             `json:"from" doc:"One of the customer's own numbers, which is what the person sees."`
-	Headers            *map[string]string `json:"headers,omitempty" doc:"Carried to the person's leg as custom SIP headers. Only some vendors can express these, and one that cannot refuses the call."`
-	InitialDigits      *string            `json:"initial_digits,omitempty" doc:"Digits pressed once the person answers, for reaching an extension behind a menu, e.g. \"ww1234#\". w is a short pause and W a long one."`
-	RingTimeoutSeconds *int               `json:"ring_timeout_seconds,omitempty" doc:"How long to ring before giving up. Omit to leave the vendor's default, which is long enough to reach voicemail. A vendor whose call API cannot express it refuses the call rather than ringing for its own default."`
-	SessionId          *string            `json:"session_id,omitempty" doc:"The session that holds the call: the answered leg is routed into its call, agent:<session id>. It takes what a session id does: up to 64 letters, digits, - and _. Omit to have one chosen, since two calls from the same number are two conversations. Open the session under this id with start_voice. After phone.agent_join_timeout from the answer, the router asks Stream who is in the call. If only the person is there, it ends the call. If Stream does not answer, the call continues. A timeout of 0 turns this check off."`
+	DetectVoicemail    *bool              `json:"detect_voicemail,omitempty" doc:"If true, the vendor of the number reports whether an answering machine answers the call. For a machine, the agent does the action in the phone.voicemail field of the session. A vendor that cannot detect machines ignores it."`
+	Custom             *map[string]string `json:"custom,omitempty" doc:"Custom data for the Stream call. The agent in the call can read it. It must not have the key phone_number. If the call of the session has no custom data, for example a call that an agent made, the call gets this custom data."`
+	From               string             `json:"from" doc:"One of your phone numbers. The person sees this number."`
+	Headers            *map[string]string `json:"headers,omitempty" doc:"Custom SIP headers for the call to the person. If the vendor cannot send SIP headers, the response is a 400."`
+	InitialDigits      *string            `json:"initial_digits,omitempty" doc:"Digits to press after the person answers, for example \"ww1234#\" to get to an extension. w is a short pause and W is a long pause. It must have 32 characters or fewer. If the vendor cannot press digits at the answer, the response is a 400."`
+	RingTimeoutSeconds *int               `json:"ring_timeout_seconds,omitempty" doc:"The time in seconds that the phone rings before the vendor stops the call. It must be 0 or higher. By default, the phone rings for the default time of the vendor. If the vendor cannot set a ring time, the response is a 400."`
+	SessionId          *string            `json:"session_id,omitempty" doc:"The ID of the session for the call. The router routes the answered call into the Stream call agent:<session_id>. Start the session with this ID and start_voice. It must have only letters, digits, _ and -, and 64 characters or fewer. By default, the router makes a new ID."`
 	Tags               *map[string]string `json:"tags,omitempty"`
 	To                 string             `json:"to"`
 }
@@ -1601,16 +1644,16 @@ func (r *PlaceCallRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer) []er
 	var sessionID, ringTimeout, custom *huma.ErrorDetail
 	if r.SessionId != nil {
 		if _, ok := conversation.SessionID(*r.SessionId); !ok {
-			sessionID = invalid(prefix, "session_id", "session_id must be up to 64 letters, digits, - and _", nil)
+			sessionID = invalid(prefix, "session_id", "must have only letters, digits, _ and -, and 64 characters or fewer", nil)
 		}
 	}
 	if r.RingTimeoutSeconds != nil && *r.RingTimeoutSeconds < 0 {
-		ringTimeout = invalid(prefix, "ring_timeout_seconds", "a call cannot ring for less than no time", *r.RingTimeoutSeconds)
+		ringTimeout = invalid(prefix, "ring_timeout_seconds", "must be 0 or higher", *r.RingTimeoutSeconds)
 	}
 	if r.Custom != nil {
 		// The call hook hands a call naming a number to the agent of whoever holds it.
 		if _, named := (*r.Custom)[phone.NumberKey]; named {
-			custom = invalid(prefix, "custom", "custom cannot set "+phone.NumberKey, nil)
+			custom = invalid(prefix, "custom", fmt.Sprintf("must not have the key %q", phone.NumberKey), nil)
 		}
 	}
 	return problems(tagsProblem(prefix, r.Tags), sessionID, ringTimeout, custom)
@@ -1618,26 +1661,26 @@ func (r *PlaceCallRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer) []er
 
 // PlacedCall is the PlacedCall schema.
 type PlacedCall struct {
-	SessionId    *string `json:"session_id,omitempty" doc:"The session to open, with start_voice, for the call: the answered leg is routed into agent:<session id>, and an agent that is not in it hears nothing when the person picks up. After phone.agent_join_timeout from the answer, the router asks Stream who is in the call. If only the person is there, it ends the call. If Stream does not answer, the call continues. A timeout of 0 turns this check off."`
-	Status       string  `json:"status" doc:"The vendor's own word for where the call is, e.g. \"queued\"."`
-	Vendor       *string `json:"vendor,omitempty" doc:"Who is placing the call."`
+	SessionId    *string `json:"session_id,omitempty" doc:"The ID of the session for the call. The router routes the answered call into the Stream call agent:<session_id>. Start the session with this ID and start_voice, or the person hears nothing. If the agent has not joined the call 10 seconds after the answer (the default), the router ends the call."`
+	Status       string  `json:"status" doc:"The status of the call from the vendor, for example \"queued\"."`
+	Vendor       *string `json:"vendor,omitempty" doc:"The vendor that places the call."`
 	VendorCallId string  `json:"vendor_call_id"`
 }
 
 // PressDigitsRequest is the PressDigitsRequest schema.
 type PressDigitsRequest struct {
-	Digits string `json:"digits" doc:"What to press. Only 0-9, * and # can be pressed, and w waits half a second between two of them."`
-	Vendor string `json:"vendor" doc:"Who is carrying the call, e.g. \"telnyx\"."`
+	Digits string `json:"digits" doc:"The digits to press. Available keys: 0-9, A-D, *, #. w is a short pause and W is a long pause."`
+	Vendor string `json:"vendor" doc:"The vendor of the call, for example \"telnyx\"."`
 }
 
 // SipTrunk is the SipTrunk schema.
 type SipTrunk struct {
-	Codecs      []string  `json:"codecs" nullable:"false" doc:"Audio codecs offered to the trunk, in order of preference."`
+	Codecs      []string  `json:"codecs" nullable:"false" doc:"The audio codecs of the trunk, in order of preference."`
 	CreatedAt   time.Time `json:"created_at"`
-	HasPassword bool      `json:"has_password" doc:"Whether a password is stored. The password itself is never returned. False for a trunk that arrived from another deployment, which needs one set before it can be called through."`
-	Host        string    `json:"host" doc:"The trunk's hostname, without sip: or a port."`
+	HasPassword bool      `json:"has_password" doc:"If true, the trunk has a stored password. The response never contains the password. A trunk without a password cannot place calls."`
+	Host        string    `json:"host" doc:"The hostname of the trunk, without \"sip:\" or a port."`
 	Id          string    `json:"id"`
-	LateOffer   bool      `json:"late_offer" doc:"The trunk accepts an INVITE without SDP."`
+	LateOffer   bool      `json:"late_offer" doc:"If true, the trunk accepts an INVITE without SDP."`
 	Name        string    `json:"name"`
 	Port        int       `json:"port"`
 	Transport   string    `json:"transport" enum:"udp,tcp,tls"`
@@ -1647,16 +1690,16 @@ type SipTrunk struct {
 
 // SkippedVendor is the SkippedVendor schema.
 type SkippedVendor struct {
-	Reason string `json:"reason" example:"cannot search by administrative_area"`
+	Reason string `json:"reason" example:"the vendor cannot search by administrative_area"`
 	Vendor string `json:"vendor" example:"twilio"`
 }
 
 // TransferCallRequest is the TransferCallRequest schema.
 type TransferCallRequest struct {
-	From      string             `json:"from" doc:"The customer's number the human is dialled from, which is what they see."`
-	SessionId string             `json:"session_id" doc:"The session whose call the caller and the agent are on. The human is brought into it."`
+	From      string             `json:"from" doc:"One of your phone numbers. The person sees this number."`
+	SessionId string             `json:"session_id" doc:"The ID of the session. The router adds the person to the Stream call of the session."`
 	Tags      *map[string]string `json:"tags,omitempty"`
-	To        string             `json:"to" doc:"The human being brought onto the call."`
+	To        string             `json:"to" doc:"The phone number of the person to add to the call."`
 }
 
 // UpdateSipTrunkRequest is the UpdateSipTrunkRequest schema. Every field left out keeps
@@ -1666,8 +1709,8 @@ type UpdateSipTrunkRequest struct {
 	Host      *string   `json:"host,omitempty"`
 	LateOffer *bool     `json:"late_offer,omitempty"`
 	Name      *string   `json:"name,omitempty"`
-	Password  *string   `json:"password,omitempty" doc:"Omit to keep the stored password."`
+	Password  *string   `json:"password,omitempty" doc:"The password of the trunk. The router stores it encrypted and does not return it."`
 	Port      *int      `json:"port,omitempty"`
-	Transport *string   `json:"transport,omitempty" doc:"udp, tcp or tls."`
+	Transport *string   `json:"transport,omitempty" doc:"The SIP transport. Available transports: \"udp\", \"tcp\", \"tls\"."`
 	Username  *string   `json:"username,omitempty"`
 }

@@ -11,15 +11,15 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivityLatency
 {
     public function __construct(
-        // The leg: stt_latency, the speech-to-text vendor's decode of the transcript that settled the turn; llm_ttft,...
+        // The leg of the turn. With stt_latency, it is the time that the speech-to-text vendor used to decode the fin...
         public string $leg,
-        // How many turns the leg was counted for.
+        // The number of turns with this leg.
         public int $turns,
-        // The median, in milliseconds. Absent when no turn had the leg.
+        // The median, in milliseconds. It is absent if no turn had this leg.
         public ?float $p50Ms = null,
-        // The 95th percentile, in milliseconds. Absent when no turn had the leg.
+        // The 95th percentile, in milliseconds. It is absent if no turn had this leg.
         public ?float $p95Ms = null,
-        // The 99th percentile, in milliseconds. Absent when no turn had the leg.
+        // The 99th percentile, in milliseconds. It is absent if no turn had this leg.
         public ?float $p99Ms = null,
     ) {
     }

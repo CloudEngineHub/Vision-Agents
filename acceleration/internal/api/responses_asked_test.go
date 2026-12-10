@@ -239,7 +239,7 @@ func (s *ResponsesAskedSuite) TestAVideoThatCannotBeFetchedIsRefusedInTheSameWor
 		var failure struct{ Error APIError }
 		s.Require().NoError(json.Unmarshal(body, &failure))
 		s.Equal("invalid_request", failure.Error.Code, source)
-		s.Equal("video 1 could not be fetched", failure.Error.Message, source)
+		s.Equal("the router cannot get video 1", failure.Error.Message, source)
 	}
 }
 
@@ -257,7 +257,7 @@ func (s *ResponsesAskedSuite) TestAVideoFrameThatFfmpegCannotDecodeGetsAFixedMes
 	var failure struct{ Error APIError }
 	s.Require().NoError(json.Unmarshal(body, &failure))
 	s.Equal("invalid_request", failure.Error.Code)
-	s.Equal("video 1 could not be read", failure.Error.Message)
+	s.Equal("the router cannot read video 1", failure.Error.Message)
 	s.NotContains(string(body), "frame at")
 }
 
@@ -302,7 +302,7 @@ func (s *ResponsesAskedSuite) TestAPersonalConversationsVideoQuestionIsRefusedBe
 
 	status, body := s.client.call(http.MethodPost, path, CreateResponseRequest{Text: "What is this?", Videos: &[]VideoSource{broken}})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), "personal conversations require a command ID", "refused for its missing request id, not for the clip it never read")
+	s.Contains(string(body), "request_id must be set for a conversation of an end user", "refused for its missing request id, not for the clip it never read")
 
 	command := s.utils.uuid()
 	status, body = s.client.call(http.MethodPost, path, CreateResponseRequest{RequestId: &command, Text: "What is this?",
@@ -316,7 +316,7 @@ func (s *ResponsesAskedSuite) TestAPersonalConversationsVideoQuestionIsRefusedBe
 	status, body = s.client.call(http.MethodPost, path, CreateResponseRequest{RequestId: &command, Text: "What is this?",
 		Videos: &[]VideoSource{broken}})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), "video:", "a new command's video is sampled")
+	s.Contains(string(body), "the file is not a video that the router can read", "a new command's video is sampled")
 }
 
 // A video question the conversation would refuse to begin, because the answer before it is
@@ -365,7 +365,7 @@ func (s *ResponsesAskedSuite) TestAVideoQuestionWhileAnAnswerRunsIsRefusedBefore
 			status, body = kept.client.call(http.MethodPost, path, kept.second("What is in this clip?"))
 			s.Equal(http.StatusBadRequest, status)
 			s.Contains(string(body), "a response is already running", "refused for the answer running, not for the clip it never read")
-			s.NotContains(string(body), "could not be fetched")
+			s.NotContains(string(body), "the router cannot get video")
 
 			s.vision.answers()
 			s.Require().Eventually(func() bool {
@@ -373,7 +373,7 @@ func (s *ResponsesAskedSuite) TestAVideoQuestionWhileAnAnswerRunsIsRefusedBefore
 				return !strings.Contains(string(body), "a response is already running")
 			}, settleFor, 50*time.Millisecond, "the session never took the second question")
 			s.Equal(http.StatusBadRequest, status)
-			s.Contains(string(body), "video 1 could not be fetched", "once it takes the question its video is fetched, and refused for being on loopback")
+			s.Contains(string(body), "the router cannot get video 1", "once it takes the question its video is fetched, and refused for being on loopback")
 		})
 	}
 }
@@ -398,7 +398,7 @@ func (s *ResponsesAskedSuite) TestAVideoQuestionWithAVoiceNoteToAnAgentThatCanno
 	s.Equal(http.StatusBadRequest, status, string(body))
 	s.Contains(string(body), `"code":"not_configured"`)
 	s.NotContains(string(body), "a response is already running")
-	s.NotContains(string(body), "could not be fetched", "refused before the clip is read")
+	s.NotContains(string(body), "the router cannot get video", "refused before the clip is read")
 }
 
 // Without a voice note the agent that cannot see images is not asked first: a question with
@@ -420,7 +420,7 @@ func (s *ResponsesAskedSuite) TestAVideoQuestionWithoutAVoiceNoteToAnAgentThatCa
 	s.Equal(http.StatusBadRequest, status, string(body))
 	s.Contains(string(body), "a response is already running")
 	s.NotContains(string(body), `"code":"not_configured"`)
-	s.NotContains(string(body), "could not be fetched", "refused before the clip is read")
+	s.NotContains(string(body), "the router cannot get video", "refused before the clip is read")
 }
 
 // A text past the limit of a command is refused before the video sent with it is fetched. Only
@@ -436,11 +436,11 @@ func (s *ResponsesAskedSuite) TestAVideoQuestionWithATextPastTheLimitOfACommandI
 
 	status, body := s.client.call(http.MethodPost, path, question(strings.Repeat("a", 1<<20+1)))
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), "invalid command ID or text")
-	s.NotContains(string(body), "could not be fetched", "refused for its text, not for the clip it never read")
+	s.Contains(string(body), `"message":"request_id must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -, and the text must be 1 MiB or smaller"`)
+	s.NotContains(string(body), "the router cannot get video", "refused for its text, not for the clip it never read")
 
 	_, body = s.client.call(http.MethodPost, path, question(strings.Repeat("a", 1<<20)))
-	s.Contains(string(body), "video 1 could not be fetched", "a text of the limit is begun, so its video is fetched")
+	s.Contains(string(body), "the router cannot get video 1", "a text of the limit is begun, so its video is fetched")
 }
 
 // The session socket's respond takes a photo with no text and no request id the same way.
@@ -473,11 +473,11 @@ func (s *ResponsesAskedSuite) TestAPhotoSentWithoutTextOrRequestIDIsHeldToAComma
 	status, body := s.serverClient.call(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/responses",
 		CreateResponseRequest{Images: &[]ImageSource{{Url: "https://example.com/a.png"}}})
 	s.Equal(http.StatusBadRequest, status, "a photo linked from elsewhere")
-	s.Contains(string(body), "takes photos as data URIs")
+	s.Contains(string(body), "the images must be data URIs")
 	status, body = s.serverClient.call(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/responses",
 		CreateResponseRequest{Images: &nine})
 	s.Equal(http.StatusBadRequest, status, "more photos than a message shows")
-	s.Contains(string(body), "at most 8 photos")
+	s.Contains(string(body), "images must have 8 items or fewer")
 	s.Len(s.chat.Uploads()[before:], 0, "nothing refused is uploaded")
 }
 
@@ -530,11 +530,11 @@ func (s *ResponsesAskedSuite) TestAPhotoSentOnRespondIsRefusedWhereCreateRespons
 	status, body := s.serverClient.call(http.MethodPost, "/v1/agents/sessions/"+seeing.Id+"/respond",
 		RespondRequest{RequestId: pointerTo(s.utils.uuid()), Text: "What is this?", Images: &[]ImageSource{{Url: "https://example.com/a.png"}}})
 	s.Equal(http.StatusBadRequest, status, "a photo linked from elsewhere")
-	s.Contains(string(body), "takes photos as data URIs")
+	s.Contains(string(body), "the images must be data URIs")
 	status, body = s.serverClient.call(http.MethodPost, "/v1/agents/sessions/"+seeing.Id+"/respond",
 		RespondRequest{RequestId: pointerTo(s.utils.uuid()), Text: "What are these?", Images: &nine})
 	s.Equal(http.StatusBadRequest, status, "more photos than a message shows")
-	s.Contains(string(body), "at most 8 photos")
+	s.Contains(string(body), "images must have 8 items or fewer")
 	status, body = s.serverClient.call(http.MethodPost, "/v1/agents/sessions/"+blind.Id+"/respond",
 		RespondRequest{RequestId: pointerTo(s.utils.uuid()), Text: "What is this?", Images: &[]ImageSource{photo}})
 	s.Equal(http.StatusBadRequest, status, "an agent that cannot see")
@@ -732,7 +732,7 @@ func (s *ResponsesAskedSuite) TestBytesThatAreNotAnImageAreRefusedAsAnInvalidIma
 	var failure struct{ Error APIError }
 	s.Require().NoError(json.Unmarshal(body, &failure))
 	s.Equal("invalid_image", failure.Error.Code)
-	s.Equal("llm: invalid image: the image bytes are not a JPEG, PNG, WebP or GIF. Send the image in one of those formats", failure.Error.Message)
+	s.Equal("the image must be a JPEG, PNG, WebP or GIF", failure.Error.Message)
 	s.Len(s.vision.requests(), asked, "the model was asked")
 }
 

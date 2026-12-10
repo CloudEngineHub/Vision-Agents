@@ -13,9 +13,9 @@ final readonly class BuyNumberRequest
     public function __construct(
         public string $e164,
         public string $vendor,
-        // The country the number was offered from, as the search reported it. Most vendors buy by number alone; the f...
+        // The country of the number, from the search result. Some vendors need it to buy the number. Available countr...
         public ?string $country = null,
-        // Cost labels carried onto the purchase's request row.
+        // Your cost labels for the purchase.
         /** @var array<string, string>|null */
         public ?array $tags = null,
     ) {

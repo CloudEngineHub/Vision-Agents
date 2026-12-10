@@ -97,10 +97,11 @@ def sync_detailed(
 ) -> Response[ErrorResponse | ScheduledTask]:
     """Pause a scheduled task
 
-     Nothing comes due while a task is paused; what it slept through is never replayed.
+     Pauses an active scheduled task. No occurrence runs while the task is paused. A task that is not
+    active does not change. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,10 +129,11 @@ def sync(
 ) -> ErrorResponse | ScheduledTask | None:
     """Pause a scheduled task
 
-     Nothing comes due while a task is paused; what it slept through is never replayed.
+     Pauses an active scheduled task. No occurrence runs while the task is paused. A task that is not
+    active does not change. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -154,10 +156,11 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | ScheduledTask]:
     """Pause a scheduled task
 
-     Nothing comes due while a task is paused; what it slept through is never replayed.
+     Pauses an active scheduled task. No occurrence runs while the task is paused. A task that is not
+    active does not change. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -183,10 +186,11 @@ async def asyncio(
 ) -> ErrorResponse | ScheduledTask | None:
     """Pause a scheduled task
 
-     Nothing comes due while a task is paused; what it slept through is never replayed.
+     Pauses an active scheduled task. No occurrence runs while the task is paused. A task that is not
+    active does not change. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
+        id (str): The ID of the scheduled task.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

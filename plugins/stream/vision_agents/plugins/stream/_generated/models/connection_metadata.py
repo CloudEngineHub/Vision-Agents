@@ -11,7 +11,7 @@ T = TypeVar("T", bound="ConnectionMetadata")
 
 @_attrs_define
 class ConnectionMetadata:
-    """What the provider said about the account when it was connected, such as a workspace id. Empty until then."""
+    """Data about the account from the provider, for example a workspace ID. It is empty until the account connects."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

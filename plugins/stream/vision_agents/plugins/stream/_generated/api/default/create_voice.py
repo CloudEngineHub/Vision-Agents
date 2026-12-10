@@ -95,12 +95,10 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: VoiceRequest,
 ) -> Response[ErrorResponse | Voice]:
-    """Name a voice of the customer's own
+    """Create a voice
 
-     A voice starts empty. Recordings are added to it one at a time, and then it is prepared with the
-    text-to-speech providers that should be able to speak in it. An agent config names this voice rather
-    than any provider's id for it, so the router can still fail over between providers mid-call.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates one of your own voices with no recordings. Add recordings to it. Then prepare it with the
+    text-to-speech providers. A client device cannot call it.
 
     Args:
         body (VoiceRequest):
@@ -129,12 +127,10 @@ def sync(
     client: AuthenticatedClient | Client,
     body: VoiceRequest,
 ) -> ErrorResponse | Voice | None:
-    """Name a voice of the customer's own
+    """Create a voice
 
-     A voice starts empty. Recordings are added to it one at a time, and then it is prepared with the
-    text-to-speech providers that should be able to speak in it. An agent config names this voice rather
-    than any provider's id for it, so the router can still fail over between providers mid-call.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates one of your own voices with no recordings. Add recordings to it. Then prepare it with the
+    text-to-speech providers. A client device cannot call it.
 
     Args:
         body (VoiceRequest):
@@ -158,12 +154,10 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: VoiceRequest,
 ) -> Response[ErrorResponse | Voice]:
-    """Name a voice of the customer's own
+    """Create a voice
 
-     A voice starts empty. Recordings are added to it one at a time, and then it is prepared with the
-    text-to-speech providers that should be able to speak in it. An agent config names this voice rather
-    than any provider's id for it, so the router can still fail over between providers mid-call.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates one of your own voices with no recordings. Add recordings to it. Then prepare it with the
+    text-to-speech providers. A client device cannot call it.
 
     Args:
         body (VoiceRequest):
@@ -190,12 +184,10 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: VoiceRequest,
 ) -> ErrorResponse | Voice | None:
-    """Name a voice of the customer's own
+    """Create a voice
 
-     A voice starts empty. Recordings are added to it one at a time, and then it is prepared with the
-    text-to-speech providers that should be able to speak in it. An agent config names this voice rather
-    than any provider's id for it, so the router can still fail over between providers mid-call.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates one of your own voices with no recordings. Add recordings to it. Then prepare it with the
+    text-to-speech providers. A client device cannot call it.
 
     Args:
         body (VoiceRequest):

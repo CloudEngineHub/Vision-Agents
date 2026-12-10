@@ -9,38 +9,37 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Which sessions to list. The keys of one object are ANDed. $and and $or each take 1 to 10
- * filters and nest up to 3 deep; a whole filter holds at most 30 field conditions. An empty
- * filter lists every session the caller may see. Any other key, and any other operator, is
- * refused with a 400 that names it and lists the fields that can be filtered.
+ * The sessions to list. All keys of one object must match. $and and $or each have 1 to 10
+ * filters and must nest 3 levels or fewer. A filter must have 30 field conditions or fewer.
+ * With an empty filter, the list has all sessions that the caller can see.
  */
 final readonly class SessionFilter
 {
     public function __construct(
-        // The agent name the session was opened against.
+        // The name of the agent config when the session started. It does not change when the config gets a new name.
         public mixed $agent = null,
-        // The project the session belongs to.
+        // The project of the session.
         public mixed $projectId = null,
-        // Full text over the title, description, project and agent name, sorted by relevance. Once per filter, at its...
+        // A full-text search in the title, description, project and agent name, sorted by relevance. It must be in th...
         public ?TextMatch $text = null,
-        // Whose sessions to list. Only a server-side caller may set it: an end user is narrowed to their own whatever...
+        // The user whose sessions to list. Only a server-side caller can use it. It must be at the top level of the f...
         public mixed $userId = null,
-        // Every one of these filters holds.
+        // All of these filters must match.
         /** @var list<SessionFilter>|null */
         public ?array $and = null,
-        // At least one of these filters holds. It chooses among the sessions the caller may see and never adds to the...
+        // One or more of these filters must match. A session that the caller cannot see is never in the result. It mu...
         /** @var list<SessionFilter>|null */
         public ?array $or = null,
-        // The score the review gave the conversation. A session with no review matches no condition on it. Only a ser...
+        // The review score of the conversation. A session with no review matches no condition. Only a server-side cal...
         public mixed $reviewScore = null,
-        // The agent config the session ran under, which stays the same when the agent is renamed.
+        // The ID of the agent config of the session. It does not change when the config gets a new name.
         public mixed $configId = null,
-        // When the session began.
+        // The time when the session started.
         public ?TimeWindow $createdAt = null,
-        // Labels the session's custom object holds, every one of them: {"origin": "test"} matches a session whose cus...
+        // Labels in the custom object of the session. All of them must match. {"origin": "test"} matches a session wh...
         /** @var array<string, string>|null */
         public ?array $custom = null,
-        // Whether the agent is still in the call.
+        // The state of the session.
         public mixed $state = null,
     ) {
     }

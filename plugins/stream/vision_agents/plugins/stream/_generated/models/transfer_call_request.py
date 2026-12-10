@@ -19,9 +19,9 @@ T = TypeVar("T", bound="TransferCallRequest")
 class TransferCallRequest:
     """
     Attributes:
-        from_ (str): The customer's number the human is dialled from, which is what they see.
-        session_id (str): The session whose call the caller and the agent are on. The human is brought into it.
-        to (str): The human being brought onto the call.
+        from_ (str): One of your phone numbers. The person sees this number.
+        session_id (str): The ID of the session. The router adds the person to the Stream call of the session.
+        to (str): The phone number of the person to add to the call.
         tags (TransferCallRequestTags | Unset):
     """
 

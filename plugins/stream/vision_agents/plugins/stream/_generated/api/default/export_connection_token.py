@@ -95,21 +95,18 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ConnectionToken | ErrorResponse]:
-    """Export a connection's access token
+    """Export the access token of a connection
 
-     The connection's current access credential, for the app's backend to call the provider with
-    directly: an OAuth access token, renewed first when it is about to expire, or an API key. A refresh
-    token is never exported. Only the customer's own provider app exports: an oauth2_code connection
-    exports when its grant was issued to the client the app registered itself, and that client is still
-    the connector's; a grant issued to Stream's app, or to one the router created, is refused with a
-    403. An api_key connection always exports, since the key is the app's own. Other schemes are
-    refused. Each export is recorded in the connector audit as token_export. Who may export it is who
-    may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the current access credential of a connection, for direct calls from your backend to the
+    provider. For an oauth2_code connection, it is the OAuth access token, which the router renews first
+    if it expires soon. For an api_key connection, it is the API key. An oauth2_code connection must
+    have a grant that was issued to your own OAuth client, and this client must still be the OAuth
+    client of the connector. Otherwise, and for other auth schemes, the response is a 403. If the
+    connection has no credential, the response is a 409. The router records each export in the connector
+    audit as token_export. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -135,21 +132,18 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ConnectionToken | ErrorResponse | None:
-    """Export a connection's access token
+    """Export the access token of a connection
 
-     The connection's current access credential, for the app's backend to call the provider with
-    directly: an OAuth access token, renewed first when it is about to expire, or an API key. A refresh
-    token is never exported. Only the customer's own provider app exports: an oauth2_code connection
-    exports when its grant was issued to the client the app registered itself, and that client is still
-    the connector's; a grant issued to Stream's app, or to one the router created, is refused with a
-    403. An api_key connection always exports, since the key is the app's own. Other schemes are
-    refused. Each export is recorded in the connector audit as token_export. Who may export it is who
-    may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the current access credential of a connection, for direct calls from your backend to the
+    provider. For an oauth2_code connection, it is the OAuth access token, which the router renews first
+    if it expires soon. For an api_key connection, it is the API key. An oauth2_code connection must
+    have a grant that was issued to your own OAuth client, and this client must still be the OAuth
+    client of the connector. Otherwise, and for other auth schemes, the response is a 403. If the
+    connection has no credential, the response is a 409. The router records each export in the connector
+    audit as token_export. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -170,21 +164,18 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ConnectionToken | ErrorResponse]:
-    """Export a connection's access token
+    """Export the access token of a connection
 
-     The connection's current access credential, for the app's backend to call the provider with
-    directly: an OAuth access token, renewed first when it is about to expire, or an API key. A refresh
-    token is never exported. Only the customer's own provider app exports: an oauth2_code connection
-    exports when its grant was issued to the client the app registered itself, and that client is still
-    the connector's; a grant issued to Stream's app, or to one the router created, is refused with a
-    403. An api_key connection always exports, since the key is the app's own. Other schemes are
-    refused. Each export is recorded in the connector audit as token_export. Who may export it is who
-    may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the current access credential of a connection, for direct calls from your backend to the
+    provider. For an oauth2_code connection, it is the OAuth access token, which the router renews first
+    if it expires soon. For an api_key connection, it is the API key. An oauth2_code connection must
+    have a grant that was issued to your own OAuth client, and this client must still be the OAuth
+    client of the connector. Otherwise, and for other auth schemes, the response is a 403. If the
+    connection has no credential, the response is a 409. The router records each export in the connector
+    audit as token_export. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -208,21 +199,18 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ConnectionToken | ErrorResponse | None:
-    """Export a connection's access token
+    """Export the access token of a connection
 
-     The connection's current access credential, for the app's backend to call the provider with
-    directly: an OAuth access token, renewed first when it is about to expire, or an API key. A refresh
-    token is never exported. Only the customer's own provider app exports: an oauth2_code connection
-    exports when its grant was issued to the client the app registered itself, and that client is still
-    the connector's; a grant issued to Stream's app, or to one the router created, is refused with a
-    403. An api_key connection always exports, since the key is the app's own. Other schemes are
-    refused. Each export is recorded in the connector audit as token_export. Who may export it is who
-    may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the current access credential of a connection, for direct calls from your backend to the
+    provider. For an oauth2_code connection, it is the OAuth access token, which the router renews first
+    if it expires soon. For an api_key connection, it is the API key. An oauth2_code connection must
+    have a grant that was issued to your own OAuth client, and this client must still be the OAuth
+    client of the connector. Otherwise, and for other auth schemes, the response is a 403. If the
+    connection has no credential, the response is a 409. The router records each export in the connector
+    audit as token_export. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
+        id (str): The ID of the connection.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

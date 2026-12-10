@@ -21,21 +21,21 @@ T = TypeVar("T", bound="ImageGeneration")
 class ImageGeneration:
     """
     Attributes:
-        cost_micros (int): Millionths of a dollar, priced per picture or per megapixel from what came back. Zero when it
+        cost_micros (int): The cost of the image generation, in millionths of a US dollar. It is 0 if the generation
             failed.
-        id (str): This response's own id, for logs. Nothing is stored under it. Example: img_1b9d6bcd-
+        id (str): The ID of the response, for your logs. The router does not store the response. Example: img_1b9d6bcd-
             bbfd-4b2d-9b5d-ab8dfbbd4bed.
-        images (list[GeneratedImage]): The pictures, as many as were asked for. Empty when the generation failed.
-        status (ImageGenerationStatus): Whether the pictures were drawn. A failed generation says why in error_code and
-            error.
-        error (str | Unset): What went wrong, in words. Absent when the generation completed.
-        error_code (ImageErrorCode | Unset): Why a generation drew nothing, absent when it completed. content_filtered
-            is a safety filter refusing the prompt or the picture; unsupported_option a size, shape or setting no candidate
-            could honour; provider_failed anything else a provider did wrong; timeout the 240 seconds running out; cancelled
-            the caller hanging up.
+        images (list[GeneratedImage]): The images. The list is empty if the generation failed.
+        status (ImageGenerationStatus): The status of the image generation. With completed, the generation is done. With
+            failed, error_code and error contain the reason.
+        error (str | Unset): Why the image generation failed.
+        error_code (ImageErrorCode | Unset): The reason why an image generation failed. With content_filtered, a safety
+            filter blocked the prompt or the image. With unsupported_option, no model can use the options of the request.
+            With provider_failed, the provider failed. With timeout, the generation did not end in time. A generation has a
+            limit of 240 seconds. With cancelled, the caller stopped the request.
         model (str | Unset):  Example: alibaba/qwen-image-3/text-to-image.
-        provider (str | Unset): Who drew it, or who refused to. Absent when nothing got as far as a provider. Example:
-            fal.
+        provider (str | Unset): The provider of the model that made the images. If a safety filter blocked the prompt or
+            the image, it is the provider of that filter. It is absent if no provider got the request. Example: fal.
     """
 
     cost_micros: int

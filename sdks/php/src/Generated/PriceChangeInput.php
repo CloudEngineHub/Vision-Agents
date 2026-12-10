@@ -11,17 +11,17 @@ use GetStream\VisionAgents\Json;
 final readonly class PriceChangeInput
 {
     public function __construct(
-        // 1 to 48 characters of a-z, 0-9 and _. The change is named with the UTC time it was made before it.
+        // The name of the price change. The router adds the UTC time of the change before it.
         public string $name,
-        // What changed, from what to what. At least one sentence; trimmed, and refused when blank.
+        // What the change is, with the old and the new values. The router removes the spaces at the start and the end...
         public string $reason,
-        // The vendor's page and the date it was read, or the operator's own decision. Trimmed, and refused when blank.
+        // The page of the vendor and the date when you read it, or the decision of the operator. The router removes t...
         public string $source,
-        // Required when the preview answers confirmation_required.
+        // Set it to true if the preview returns confirmation_required.
         public ?bool $confirm = null,
-        // When the change takes effect. Absent is now; it may be up to two years ahead, but never more than 5 minutes...
+        // The time when the price change takes effect. It must be 2 years from now or earlier, and 5 minutes ago or l...
         public ?\DateTimeImmutable $effectiveAt = null,
-        // Each replaces its item's entry under its when whole: its cost, its price and every tier of both.
+        // The entries. Each entry replaces the full entry of its item under its when: its cost, its price and all tie...
         /** @var list<PriceEntryInput>|null */
         public ?array $entries = null,
     ) {

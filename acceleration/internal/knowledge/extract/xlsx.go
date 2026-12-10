@@ -104,7 +104,7 @@ func readXLSX(ctx context.Context, data []byte) (Document, error) {
 		case errors.As(err, &over):
 			return Document{}, fail(TooLarge, XLSX, err)
 		}
-		return Document{}, fail(Corrupt, XLSX, fmt.Errorf("the workbook cannot be read: %w", err))
+		return Document{}, fail(Corrupt, XLSX, fmt.Errorf("the router cannot read the workbook: %w", err))
 	}
 	if count.longest > maxFormatCode {
 		return Document{}, fail(TooLarge, XLSX, fmt.Errorf("the workbook has a number format of %d characters, more than the %d allowed", count.longest, maxFormatCode))
@@ -116,9 +116,9 @@ func readXLSX(ctx context.Context, data []byte) (Document, error) {
 	book, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: maxWorkbook})
 	if err != nil {
 		if strings.Contains(err.Error(), "unzip size") {
-			return Document{}, fail(TooLarge, XLSX, err)
+			return Document{}, fail(TooLarge, XLSX, fmt.Errorf("the workbook unpacks to more than the %d bytes allowed", maxWorkbook))
 		}
-		return Document{}, fail(Corrupt, XLSX, fmt.Errorf("the workbook cannot be opened: %w", err))
+		return Document{}, fail(Corrupt, XLSX, fmt.Errorf("the router cannot open the workbook: %w", err))
 	}
 	defer book.Close()
 
@@ -174,7 +174,7 @@ func readXLSX(ctx context.Context, data []byte) (Document, error) {
 func sheetRows(ctx context.Context, book *excelize.File, sheet string, left *budget) ([][]string, error) {
 	iterator, err := book.Rows(sheet)
 	if err != nil {
-		return nil, fail(Corrupt, XLSX, fmt.Errorf("sheet %q cannot be read: %w", sheet, err))
+		return nil, fail(Corrupt, XLSX, fmt.Errorf("the router cannot read the sheet %q: %w", sheet, err))
 	}
 	var rows [][]string
 	for iterator.Next() {
@@ -206,7 +206,7 @@ func sheetRows(ctx context.Context, book *excelize.File, sheet string, left *bud
 		rows = append(rows, row)
 	}
 	if err := iterator.Close(); err != nil {
-		return nil, fail(Corrupt, XLSX, fmt.Errorf("sheet %q cannot be read: %w", sheet, err))
+		return nil, fail(Corrupt, XLSX, fmt.Errorf("the router cannot read the sheet %q: %w", sheet, err))
 	}
 	return rows, nil
 }
@@ -216,13 +216,13 @@ func sheetRows(ctx context.Context, book *excelize.File, sheet string, left *bud
 func sheetPictures(book *excelize.File, sheet string, kept *pictures) ([]string, error) {
 	cells, err := book.GetPictureCells(sheet)
 	if err != nil {
-		return nil, fail(Corrupt, XLSX, fmt.Errorf("the pictures of sheet %q cannot be read: %w", sheet, err))
+		return nil, fail(Corrupt, XLSX, fmt.Errorf("the router cannot read the pictures of the sheet %q: %w", sheet, err))
 	}
 	var markers []string
 	for _, cell := range cells {
 		placed, err := book.GetPictures(sheet, cell)
 		if err != nil {
-			return nil, fail(Corrupt, XLSX, fmt.Errorf("the pictures of sheet %q cannot be read: %w", sheet, err))
+			return nil, fail(Corrupt, XLSX, fmt.Errorf("the router cannot read the pictures of the sheet %q: %w", sheet, err))
 		}
 		for _, picture := range placed {
 			if marker := kept.keep(picture.File); marker != "" {
@@ -311,7 +311,7 @@ func (c *cellCount) workbook(data []byte) error {
 	size := uint64(0)
 	for _, file := range archive.File {
 		if file.UncompressedSize64 > maxWorkbook-size {
-			return overLimit{fmt.Errorf("the workbook unpacks to more than the %d bytes allowed. Split it into smaller workbooks", maxWorkbook)}
+			return overLimit{fmt.Errorf("the workbook unpacks to more than the %d bytes allowed", maxWorkbook)}
 		}
 		size += file.UncompressedSize64
 	}
@@ -484,13 +484,13 @@ func (l *limitedTokens) Token() (xml.Token, error) {
 func (l *limitedTokens) limit() error {
 	switch {
 	case l.counts.elements > maxWorkbookElements:
-		return overLimit{fmt.Errorf("the workbook has more than the %d XML elements allowed. Split it into smaller workbooks", maxWorkbookElements)}
+		return overLimit{fmt.Errorf("the workbook has more than the %d XML elements allowed", maxWorkbookElements)}
 	case l.counts.rows > maxWorkbookCells || l.counts.cells > maxWorkbookCells:
-		return overLimit{fmt.Errorf("the workbook's sheets, hidden ones as well, have more than the %d rows or cells allowed. Split it into smaller workbooks", maxWorkbookCells)}
+		return overLimit{fmt.Errorf("the sheets of the workbook, hidden sheets included, have more than the %d rows or cells allowed", maxWorkbookCells)}
 	case l.others > maxPartElements:
 		return overLimit{fmt.Errorf("a part of the workbook has more than the %d XML elements allowed outside its cells and strings", maxPartElements)}
 	case l.runs > maxStringRuns || l.phonetic > maxStringRuns:
-		return overLimit{fmt.Errorf("the workbook has a string of more than %d runs, more than a cell can show. Clear the formatting of its text", maxStringRuns)}
+		return overLimit{fmt.Errorf("the workbook has a string of more than %d runs: clear the formatting of its text", maxStringRuns)}
 	}
 	return nil
 }

@@ -99,7 +99,9 @@ public class RouterException(int status, string operation, string message, Excep
             {
                 Type = VisionAgentsClient.Blank(detail.Type),
                 Code = VisionAgentsClient.Blank(detail.Code),
+#pragma warning disable CS0612 // The router sends doc_url empty and marks it deprecated.
                 DocUrl = detail.DocUrl,
+#pragma warning restore CS0612
                 RequestId = requestId,
                 RetryAfter = retryAfter,
             };

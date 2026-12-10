@@ -103,22 +103,22 @@ def sync_detailed(
 ) -> Response[ConnectionValidation | ErrorResponse]:
     """Validate a connection
 
-     Gets the connection's credential, renewing it when it must, and asks the provider for its tools,
-    which GET .../tools then shows. A connection that needs a reconnect says so without the provider
-    being asked. The granted scopes are then checked against what the tools need (all of them, or those
-    the body names): a grant that lacks some is needs_scopes with code connector_scope_required and the
-    missing scopes. The tools sessions pinned for the connection's current grant are then compared with
-    the list: one listed at another schema is needs_reapproval with code connector_tool_schema_changed
-    and the changed tools, and sessions keep leaving it out; a validate never pins a tool again, POST
-    .../tools/approve does. needs_scopes comes first, since the consent it asks for begins a new grant,
-    which approves the changed tools too. Who may validate it is who may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the credential of the connection and asks the provider for the tools of the connection. The
+    router renews the credential if necessary. GET .../tools then shows the tools. If the connection is
+    not connected, the router does not ask the provider. The router compares the granted scopes with the
+    scopes that the tools need: all tools, or the tools in the body. If scopes are missing, the status
+    is needs_scopes. The router also compares the pinned tools with the list. If a tool has a different
+    schema, the status is needs_reapproval, and sessions do not use the tool. If both occur, the status
+    is needs_scopes. A pinned tool that the provider does not list now is not in changed_tools. If the
+    instructions of the MCP server changed, sessions do not add them to the prompt of the agent. A
+    validate does not pin tools again: use POST .../tools/approve. After the approval, or after an OAuth
+    connection connects again, sessions use the changed tools and instructions. If the caller cannot
+    read the connection, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        body (ConnectionValidationRequest | Unset): What a validate checks the grant's scopes
-            against. An unknown field is refused rather than ignored.
+        id (str): The ID of the connection.
+        body (ConnectionValidationRequest | Unset): The tools for which a validate checks the
+            granted scopes.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -148,22 +148,22 @@ def sync(
 ) -> ConnectionValidation | ErrorResponse | None:
     """Validate a connection
 
-     Gets the connection's credential, renewing it when it must, and asks the provider for its tools,
-    which GET .../tools then shows. A connection that needs a reconnect says so without the provider
-    being asked. The granted scopes are then checked against what the tools need (all of them, or those
-    the body names): a grant that lacks some is needs_scopes with code connector_scope_required and the
-    missing scopes. The tools sessions pinned for the connection's current grant are then compared with
-    the list: one listed at another schema is needs_reapproval with code connector_tool_schema_changed
-    and the changed tools, and sessions keep leaving it out; a validate never pins a tool again, POST
-    .../tools/approve does. needs_scopes comes first, since the consent it asks for begins a new grant,
-    which approves the changed tools too. Who may validate it is who may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the credential of the connection and asks the provider for the tools of the connection. The
+    router renews the credential if necessary. GET .../tools then shows the tools. If the connection is
+    not connected, the router does not ask the provider. The router compares the granted scopes with the
+    scopes that the tools need: all tools, or the tools in the body. If scopes are missing, the status
+    is needs_scopes. The router also compares the pinned tools with the list. If a tool has a different
+    schema, the status is needs_reapproval, and sessions do not use the tool. If both occur, the status
+    is needs_scopes. A pinned tool that the provider does not list now is not in changed_tools. If the
+    instructions of the MCP server changed, sessions do not add them to the prompt of the agent. A
+    validate does not pin tools again: use POST .../tools/approve. After the approval, or after an OAuth
+    connection connects again, sessions use the changed tools and instructions. If the caller cannot
+    read the connection, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        body (ConnectionValidationRequest | Unset): What a validate checks the grant's scopes
-            against. An unknown field is refused rather than ignored.
+        id (str): The ID of the connection.
+        body (ConnectionValidationRequest | Unset): The tools for which a validate checks the
+            granted scopes.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -188,22 +188,22 @@ async def asyncio_detailed(
 ) -> Response[ConnectionValidation | ErrorResponse]:
     """Validate a connection
 
-     Gets the connection's credential, renewing it when it must, and asks the provider for its tools,
-    which GET .../tools then shows. A connection that needs a reconnect says so without the provider
-    being asked. The granted scopes are then checked against what the tools need (all of them, or those
-    the body names): a grant that lacks some is needs_scopes with code connector_scope_required and the
-    missing scopes. The tools sessions pinned for the connection's current grant are then compared with
-    the list: one listed at another schema is needs_reapproval with code connector_tool_schema_changed
-    and the changed tools, and sessions keep leaving it out; a validate never pins a tool again, POST
-    .../tools/approve does. needs_scopes comes first, since the consent it asks for begins a new grant,
-    which approves the changed tools too. Who may validate it is who may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the credential of the connection and asks the provider for the tools of the connection. The
+    router renews the credential if necessary. GET .../tools then shows the tools. If the connection is
+    not connected, the router does not ask the provider. The router compares the granted scopes with the
+    scopes that the tools need: all tools, or the tools in the body. If scopes are missing, the status
+    is needs_scopes. The router also compares the pinned tools with the list. If a tool has a different
+    schema, the status is needs_reapproval, and sessions do not use the tool. If both occur, the status
+    is needs_scopes. A pinned tool that the provider does not list now is not in changed_tools. If the
+    instructions of the MCP server changed, sessions do not add them to the prompt of the agent. A
+    validate does not pin tools again: use POST .../tools/approve. After the approval, or after an OAuth
+    connection connects again, sessions use the changed tools and instructions. If the caller cannot
+    read the connection, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        body (ConnectionValidationRequest | Unset): What a validate checks the grant's scopes
-            against. An unknown field is refused rather than ignored.
+        id (str): The ID of the connection.
+        body (ConnectionValidationRequest | Unset): The tools for which a validate checks the
+            granted scopes.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -231,22 +231,22 @@ async def asyncio(
 ) -> ConnectionValidation | ErrorResponse | None:
     """Validate a connection
 
-     Gets the connection's credential, renewing it when it must, and asks the provider for its tools,
-    which GET .../tools then shows. A connection that needs a reconnect says so without the provider
-    being asked. The granted scopes are then checked against what the tools need (all of them, or those
-    the body names): a grant that lacks some is needs_scopes with code connector_scope_required and the
-    missing scopes. The tools sessions pinned for the connection's current grant are then compared with
-    the list: one listed at another schema is needs_reapproval with code connector_tool_schema_changed
-    and the changed tools, and sessions keep leaving it out; a validate never pins a tool again, POST
-    .../tools/approve does. needs_scopes comes first, since the consent it asks for begins a new grant,
-    which approves the changed tools too. Who may validate it is who may read it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the credential of the connection and asks the provider for the tools of the connection. The
+    router renews the credential if necessary. GET .../tools then shows the tools. If the connection is
+    not connected, the router does not ask the provider. The router compares the granted scopes with the
+    scopes that the tools need: all tools, or the tools in the body. If scopes are missing, the status
+    is needs_scopes. The router also compares the pinned tools with the list. If a tool has a different
+    schema, the status is needs_reapproval, and sessions do not use the tool. If both occur, the status
+    is needs_scopes. A pinned tool that the provider does not list now is not in changed_tools. If the
+    instructions of the MCP server changed, sessions do not add them to the prompt of the agent. A
+    validate does not pin tools again: use POST .../tools/approve. After the approval, or after an OAuth
+    connection connects again, sessions use the changed tools and instructions. If the caller cannot
+    read the connection, the response is a 404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        body (ConnectionValidationRequest | Unset): What a validate checks the grant's scopes
-            against. An unknown field is refused rather than ignored.
+        id (str): The ID of the connection.
+        body (ConnectionValidationRequest | Unset): The tools for which a validate checks the
+            granted scopes.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

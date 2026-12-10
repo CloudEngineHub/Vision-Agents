@@ -20,13 +20,13 @@ T = TypeVar("T", bound="ClassifyRequest")
 class ClassifyRequest:
     """
     Attributes:
-        questions (ClassifyRequestQuestions): Keyed by ids of the caller's own choosing, which is how the answers come
-            back. An id is not part of what is asked, so a question carries its whole meaning in its instructions.
-        state (Any): What the questions are about: a string for plain text, or a JSON object whose parts a question can
-            name, such as `message`. Example: I was charged twice this month and nobody has answered my email..
+        questions (ClassifyRequestQuestions): The questions, keyed by IDs that you set. The answers have the same keys.
+            The model does not get the IDs, so put the full meaning of each question in its instructions.
+        state (Any): The subject of the questions: a string of plain text, or a JSON object. A question can refer to a
+            part of the object, such as `message`. Example: I was charged twice this month and nobody has answered my
+            email..
         tags (ClassifyRequestTags | Unset):
-        target (str | Unset): A provider/model or a capability shortcut. Empty takes classify-fast. Example: classify-
-            fast.
+        target (str | Unset): A provider/model name or a shortcut. Defaults to classify-fast. Example: classify-fast.
     """
 
     questions: ClassifyRequestQuestions

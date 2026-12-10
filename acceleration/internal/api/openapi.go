@@ -29,15 +29,17 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
-const specDescription = `Routes speech-to-text and text-to-speech traffic across providers and reports what it cost. Every path is scoped by modality, so the same provider serving two modalities is reported on separately. Who the caller is depends on ROUTER_AUTH_MODE: ` + "`api_key`" + `, the default, verifies an HS256-signed JWT against the secret belonging to the ` + "`api_key`" + ` query parameter; ` + "`proxy`" + ` verifies an HS256-signed JWT minted by the gateway using ` + "`ROUTER_AUTH_SIGNING_KEYS`" + `; ` + "`noauth`" + ` (development only, requires ` + "`DEVELOPMENT=true`" + `) parses an unsigned JWT with ` + "`alg`" + ` unset.
+const specDescription = `The router sends speech-to-text, text-to-speech, LLM, search and other model requests to providers. It also runs agents and records the cost of each request.
 
-Every operation is server-side only unless it is marked ` + "`x-client-accessible`" + `. Everything else is refused with a 403 unless the caller's JWT carries ` + "`kind: server`" + `, because a device holding an end-user token may hold a conversation and may not rewrite the agent holding it.
+The auth mode of the deployment (ROUTER_AUTH_MODE) sets how the router identifies the caller. With ` + "`api_key`" + `, the default, the caller sets an API key in the ` + "`api_key`" + ` query parameter. The caller also sets a JWT that is signed with HS256 and the secret of the key. With ` + "`proxy`" + `, a proxy in front of the router signs the JWT with HS256 and a key of ` + "`ROUTER_AUTH_SIGNING_KEYS`" + `. With ` + "`noauth`" + `, the JWT has no signature and no ` + "`alg`" + `, and the router does not verify it. The ` + "`noauth`" + ` mode is only for development and needs ` + "`DEVELOPMENT=true`" + `.
 
-An end user comes at one of three levels — anonymous, guest or authenticated — and an app may turn the first two away, in which case their requests are refused with a 403 whatever they ask for.
+An operation is server-side only unless it has ` + "`x-client-accessible: true`" + `. A server-side caller has a JWT with ` + "`kind: server`" + `. If another caller calls a server-side operation, the response is a 403 with the code ` + "`server_side_only`" + `.
 
-A session belongs to whoever opened it, and an end user reaches only their own. The session records the customer, the end user and which kind of caller that was, and one that does not match is told the session does not exist rather than that it may not have it. A caller presenting a verified token is a different owner from an anonymous one claiming the same name, so naming somebody else's user id gets an anonymous caller nowhere. The exception is a session a backend opened in a named user's name, which that user's own device reaches: a server-side JWT may carry ` + "`user_id`" + ` to say who it is acting for, and is then held only to the daily quotas the customer set for that user, never to the router's default.
+An end user is anonymous, a guest or authenticated. The ` + "`kind`" + ` claim of the token is the kind of caller. In api_key mode, a token can have no ` + "`kind`" + ` claim. Then the caller is anonymous if the token has no ` + "`user_id`" + ` claim. The caller is a guest if the token has ` + "`role: guest`" + ` or if createGuestUser made the user. The settings of an app can forbid anonymous users and guests. Their requests then get a 403.
 
-An end user's device is capped at a number of model responses (a reply of a text or speech-to-speech model, or a search) and a number of tokens per UTC day, counted against both the ` + "`user_id`" + ` its token names and the address it came from, an IPv6 address by its /64. A caller with nothing left is answered 429 with a ` + "`Retry-After`" + ` naming the seconds until the limit resets; on a socket the same refusal arrives as an ` + "`error`" + ` frame, because the socket was already open when the day ran out. A server-side caller is held only to quotas the customer set: one naming a user counts toward that user's quota, and is refused only work that asks a model for something (a session, a turn, a run, a search, a socket), never a read. The router's default allowances, which count devices only, are ROUTER_RATE_LIMIT_MESSAGES_PER_DAY and ROUTER_RATE_LIMIT_TOKENS_PER_DAY, and a deployment with no Redis to count in caps nothing.
+A server-side caller can get all sessions of the app. An end user can get a session only if the session has the same user ID and the same kind of caller (anonymous, guest or authenticated). For other sessions, the response is a 404. An anonymous caller cannot get the sessions of an authenticated user with the same user ID. A server-side caller can set ` + "`user_id`" + ` in its JWT to act for a user. An authenticated user or a guest can then get the sessions that the server-side caller opened for them.
+
+The router limits each end user to a number of model responses and a number of tokens per UTC day. The deployment sets the default limits with ROUTER_RATE_LIMIT_MESSAGES_PER_DAY and ROUTER_RATE_LIMIT_TOKENS_PER_DAY. The default limits apply only to client devices. The router counts them for the user ID and for the IP address. For an IPv6 address, the router counts the /64 prefix. The policies of the customer can set daily limits for an organization, an app or a user. These limits also apply to a server-side caller that sets ` + "`user_id`" + ` in its JWT. If a limit is spent, the response is a 429 with the code ` + "`rate_limited`" + `. ` + "`Retry-After`" + ` has the number of seconds until the limit resets. On an open socket, the router sends an ` + "`error`" + ` frame. After a limit is spent, a client device can still read data, and stop and delete sessions. A server-side caller gets a 429 only for a request that starts model work. These are the requests for a session, a response, a voice, a run, a search or a socket. If the deployment has no Redis, the router applies no daily limits.
 `
 
 // Router API authentication: a Bearer JWT (and ?api_key= in api_key mode).
@@ -51,29 +53,33 @@ var securitySchemes = map[string]*huma.SecurityScheme{
 		Type: "apiKey",
 		In:   "query",
 		Name: "api_key",
-		Description: "The public API key identifying the app and its HS256 signing secret " +
-			"(required in api_key mode). In noauth mode it only labels the request. Proxy mode ignores it " +
-			"and reads the api_key claim of the token instead.",
+		Description: "The API key of the app. In api_key mode, it is required, and the router verifies the JWT with " +
+			"the secret of the key. In noauth mode, the router does not check it and only records it with the request. " +
+			"In proxy mode, the router ignores it and reads the api_key claim of the JWT.",
 	},
 	"BearerAuth": {
 		Type:         "http",
 		Scheme:       "bearer",
 		BearerFormat: "JWT",
-		Description: "A JWT carrying `kind` (`server`, `authenticated`, `guest`, or `anonymous`), " +
-			"optional `user_id`, and (in proxy/noauth modes) `organization_id` and `app_id`. " +
-			"Signed HS256 in `api_key` and `proxy` modes, or unsigned (alg unset) in " +
-			"`noauth` mode. On WebSocket upgrades in `api_key` and `noauth` modes, pass `stream-auth.<jwt>` " +
-			"alongside `stream-agents.v1` in `Sec-WebSocket-Protocol`. In `proxy` mode, send the token in " +
-			"`Authorization: Bearer` on the upgrade too.",
+		Description: "A JWT. The `kind` claim is the kind of caller: `server`, `authenticated`, `guest` or `anonymous`. " +
+			"The `user_id` claim is the ID of the end user. It is required for `authenticated` and `guest`. " +
+			"A server-side caller can set `user_id` to act for one of its users, and `email` to the email of that user. " +
+			"Some connectors compare this email with the email of the account that the user connects. " +
+			"In proxy and noauth modes, the JWT also has `organization_id` and `app_id`. " +
+			"In api_key and proxy modes, the JWT is signed with HS256. In api_key mode, it must have an `exp` claim. " +
+			"In noauth mode, the JWT has no signature and no `alg`. " +
+			"For a WebSocket in api_key or noauth mode, set `stream-auth.<jwt>` next to `stream-agents.v1` in " +
+			"`Sec-WebSocket-Protocol`. In proxy mode, set the JWT in `Authorization: Bearer`, also for a WebSocket.",
 	},
 	"ManageAuth": {
 		Type:         "http",
 		Scheme:       "bearer",
 		BearerFormat: "JWT",
-		Description: "An HS256-signed Management API JWT signed with one of `ROUTER_AUTH_MANAGE_KEYS`, " +
-			"carrying `kid` in its header and `scope` (`manage` or `activity:read`), `actor_id`, `iat`, `exp` " +
-			"(lifetime at most 15 minutes), and optional `actor_name` in its payload. A deployment with no manage keys " +
-			"configured answers 400 `not_configured` on every management operation.",
+		Description: "A JWT for the management operations of Stream staff. Apps do not get it. It is signed with HS256 " +
+			"and a key of `ROUTER_AUTH_MANAGE_KEYS`, and its header has the `kid` of that key. It must have the claims " +
+			"`scope` (`manage` or `activity:read`), `actor_id`, `iat` and `exp`. `exp` must be no later than 15 minutes after `iat`. " +
+			"The `actor_name` claim is optional. On a deployment with no manage keys, the response of each management " +
+			"operation is a 400 `not_configured`.",
 	},
 }
 
@@ -90,55 +96,51 @@ var sharedResponses = map[string]string{
 }
 
 var responseDescriptions = map[string]string{
-	"BadRequest": "The router refused the request. The code gives the reason. For a field that is " +
+	"BadRequest": "The router refused the request. The code identifies the reason. For a field that is " +
 		"not valid, the code is validation_failed. For a feature that this deployment does not " +
-		"have, the code is not_configured. The description of ErrorDetail.code gives the other codes.",
-	"Unauthorized": "Authentication credentials are missing or invalid",
-	"PaymentRequired": "The organization may not spend money now, so work that costs money is " +
-		"refused: its credit is spent (insufficient_credits), its spend hard limit for the day " +
-		"or the month is reached whatever its credit (system_limit_reached), or a budget is " +
-		"spent (spend_limit_reached). The message says which, and for a limit when it resets. " +
-		"Work on a model that costs nothing is still served.",
-	"Forbidden": "The caller is known and may not do this. Usually the operation is " +
-		"server-side only: it needs a JWT with kind: server, " +
-		"which means it cannot be reached from an end user's device. With code " +
-		"account_suspended, the organization is suspended, and every request is refused until " +
-		"it is restored; the message says to contact support.",
+		"have, the code is not_configured. The description of ErrorDetail.code has the other codes.",
+	"Unauthorized": "The credentials of the request are missing or not valid.",
+	"PaymentRequired": "The organization cannot spend money now. The router refuses work that costs money. Work on a model " +
+		"that costs nothing is still allowed. With the code insufficient_credits, the organization has no credit " +
+		"left. With the code top_up_required, the organization has only trial credit. A purchase of a phone number " +
+		"or a 10DLC registration needs a top-up. With the code system_limit_reached, the organization reached its daily or monthly spend hard " +
+		"limit. With the code spend_limit_reached, a spend limit that the customer set is spent. For a limit, " +
+		"the message has the time when it resets.",
+	"Forbidden": "The caller cannot do this operation. With the code server_side_only, only a server-side caller can do " +
+		"the operation: a caller with a JWT with kind: server. With the code account_suspended, the organization is " +
+		"suspended: contact support.",
 	"NotFound": "The resource does not exist. The code is not_found.",
-	"InternalError": "Something went wrong that is not the caller's doing. The body says " +
-		"only that: quote the response's X-Request-Id to find out more.",
-	"Unavailable": "The request cannot be served now and may be retried. With code " +
-		"spend_check_unavailable, the router could not share what the organization is spending " +
-		"with the other routers for a while, so work that costs money is refused until it can; " +
-		"Retry-After says when to try again, and work on a model that costs nothing is still served.",
+	"InternalError": "An error occurred in the router. The message is only \"something went wrong\". " +
+		"The X-Request-Id header of the response identifies the request.",
+	"Unavailable": "The router cannot do the request now. With the code spend_check_unavailable, the router " +
+		"cannot share the spend of the organization with the other routers. It refuses work that costs money, " +
+		"and Retry-After has the number of seconds to wait. Work on a model that costs nothing is still allowed.",
 }
 
 // answerHeaders are what an answer to a customer's backend says of money, declared once under
 // components/headers and referred to from every answer that can carry them.
 var answerHeaders = map[string]*huma.Header{
 	headerCostMicros: {
-		Description: "What the request cost, in millionths of a dollar: the sum of the usage it recorded. " +
-			"Sent on a success to a server-side caller when the request recorded any, and never to an end user's " +
-			"device. An operation that answers before its work runs, such as createResponse or respondSession, sends none.",
+		Description: "The cost of the request, in millionths of a dollar. It is the sum of the usage that the request recorded. " +
+			"Only a server-side caller gets it, on a success, if the request recorded usage. The responses of " +
+			"createResponse, respondSession, rewindSession and activateResponse do not have it.",
 		Schema: &huma.Schema{Type: huma.TypeInteger, Format: "int64"},
 	},
 	headerCostEstimated: {
-		Description: "true when some of X-Stream-Cost-Micros is the router's own count, because the " +
-			"vendor never said what the work used. Absent otherwise.",
+		Description: "If true, a part of X-Stream-Cost-Micros is an estimate by the router. The provider did not report " +
+			"the usage of that part.",
 		Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{"true"}},
 	},
 	headerBalanceMicros: {
-		Description: "The organization's credit left, in millionths of a dollar, less what its work under " +
-			"way holds: the figure admission refuses at. Sent on a success and on a refusal for money to " +
-			"a server-side caller once the router has read the organization's account, and never to " +
-			"an end user's device. A router that " +
-			"bills nobody sends none.",
+		Description: "The amount that the organization can spend now, in millionths of a dollar. It is the credit, less the " +
+			"amount reserved for work in progress. Only a server-side caller gets it, on a success or a 402, after " +
+			"the router reads the account of the organization. A deployment without billing does not send it.",
 		Schema: &huma.Schema{Type: huma.TypeInteger, Format: "int64"},
 	},
 	headerBalanceWarning: {
-		Description: "low when X-Stream-Balance-Micros is at or below the organization's warning " +
-			"threshold (its policy's balance_warning_micros, else its tier's), exhausted at or below " +
-			"0. Absent while the balance is above the threshold.",
+		Description: "The state of X-Stream-Balance-Micros. With low, the balance is at or below balance_warning_micros of " +
+			"the account. With exhausted, the balance is 0 or lower. It is absent while the balance is above " +
+			"balance_warning_micros.",
 		Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{balanceLow, balanceExhausted}},
 	},
 }

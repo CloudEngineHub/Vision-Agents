@@ -136,30 +136,30 @@ func (d chatInbound) stamp() hookStamp {
 func (s *Server) receiveChatInbound(w http.ResponseWriter, r *http.Request) {
 	if len(s.chatInboundKeys) == 0 {
 		// Without a key there is no telling Stream from anyone who found the URL.
-		writeError(w, notConfigured("chat_deliveries", "Stream Chat deliveries are not configured"))
+		writeError(w, notConfigured("chat_deliveries", "this deployment cannot receive Stream Chat deliveries"))
 		return
 	}
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, hookBodyLimit))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeError(w, payloadTooLarge("that delivery is too large"))
+		writeError(w, payloadTooLarge("the delivery is larger than 1 MiB"))
 		return
 	}
 	if err != nil {
-		writeError(w, invalidRequest("could not read that delivery"))
+		writeError(w, invalidRequest("the router cannot read the body of the delivery"))
 		return
 	}
 	// Checked before anything reads the body, so what a forger sends is never parsed.
 	if err := chatinbound.Verify(s.chatInboundKeys, r.Header, body, time.Now()); err != nil {
 		s.logger.Warn("rejected a Stream Chat delivery", "bytes", len(body), "error", err)
-		writeError(w, unauthenticated("that is not a delivery from Stream Chat"))
+		writeError(w, unauthenticated("the delivery does not have a valid Stream Chat signature"))
 		return
 	}
 
 	var delivery chatInbound
 	if err := json.Unmarshal(body, &delivery); err != nil || delivery.AppID <= 0 {
-		writeError(w, invalidRequest("could not read that delivery: it is a message event with the app_id it was written in"))
+		writeError(w, invalidRequest("the delivery must be JSON with an app_id"))
 		return
 	}
 	origin, ok := s.chatInboundOrigin(w, delivery.AppID)
@@ -178,7 +178,7 @@ func (s *Server) receiveChatInbound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if delivery.Message.ID == "" {
-		writeError(w, invalidRequest("could not read that delivery: its message has no id"))
+		writeError(w, invalidRequest("the message of the delivery has no id"))
 		return
 	}
 	if !s.addressedIn(r.Context(), origin, delivery.messageEvent) || s.stale(delivery.Type, delivery.stamp()) {
@@ -195,7 +195,7 @@ func (s *Server) receiveChatInbound(w http.ResponseWriter, r *http.Request) {
 		s.unrecord(r.Context(), origin, delivery.Type, body)
 		s.logger.ErrorContext(r.Context(), "could not queue a Stream Chat delivery", "message", delivery.Message.ID,
 			"stream_app", origin.app, "error", err)
-		writeError(w, unavailable("could not queue that delivery"))
+		writeError(w, unavailable("the router cannot queue the delivery now: try again later"))
 		return
 	}
 	w.WriteHeader(http.StatusOK)
@@ -371,7 +371,7 @@ func (s *Server) chatInboundOrigin(w http.ResponseWriter, app int64) (hookOrigin
 	if s.stream == nil || !s.stream.PerApp() {
 		// Deployment mode acts in its own app alone, so another app's message is not this
 		// router's to answer.
-		writeError(w, notConfigured("chat_deliveries", "that app is not served here"))
+		writeError(w, notConfigured("chat_deliveries", fmt.Sprintf("this deployment does not serve the Stream app with ID %q", strconv.FormatInt(app, 10))))
 		return hookOrigin{}, false
 	}
 	return hookOrigin{customer: streamapp.CustomerOf(app), app: app}, true
@@ -418,19 +418,19 @@ func (s *Server) handChatInboundToPeer(ctx context.Context, address string, queu
 // route, because the payload names its app and customer outright, which is only a peer's to say.
 func (s *Server) answerChatInboundForPeer(w http.ResponseWriter, r *http.Request) {
 	if !node.Forwarded(r.Context()) {
-		writeError(w, notFound("no such route"))
+		writeError(w, notFound("the route does not exist"))
 		return
 	}
 	var handed queuedChatInbound
 	if json.NewDecoder(r.Body).Decode(&handed) != nil {
-		writeError(w, invalidRequest("the queued delivery could not be read"))
+		writeError(w, invalidRequest("the router cannot read the queued delivery"))
 		return
 	}
 	queued := handed
 	queued.Heard = s.loadAsyncHeard(r.Context(), handed.StreamApp, handed.MessageID)
 	var event chatInbound
 	if json.Unmarshal(queued.Body, &event) != nil {
-		writeError(w, invalidRequest("the queued delivery could not be read"))
+		writeError(w, invalidRequest("the router cannot read the queued delivery"))
 		return
 	}
 	s.logger.Info("answering a queued chat inbound message another node handed over", "message", queued.MessageID, "stream_app", queued.StreamApp)
@@ -443,7 +443,7 @@ func (s *Server) answerChatInboundForPeer(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if !s.routeArrivingMessage(r.Context(), origin, event.messageEvent) {
-		writeError(w, unavailable("nothing took the queued delivery"))
+		writeError(w, unavailable("the router cannot answer the queued delivery now: try again later"))
 		return
 	}
 	w.WriteHeader(http.StatusOK)

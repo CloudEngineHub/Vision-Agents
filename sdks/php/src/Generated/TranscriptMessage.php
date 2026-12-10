@@ -12,22 +12,22 @@ final readonly class TranscriptMessage
 {
     public function __construct(
         public \DateTimeImmutable $createdAt,
-        // The stored line's id. A line a participant was heard saying has the line_id its session's hearing and heard...
+        // The ID of the stored message. For words that the router heard from a participant, it is the line_id of the...
         public string $id,
-        // Who said it, the agent under its own user id.
+        // The user ID of the speaker. For the agent, it is the user ID of the agent.
         public string $speaker,
         public string $text,
-        // Whether the agent said it rather than somebody it was talking to. It is what the line was stored as, so it...
+        // If true, the agent said the message.
         public ?bool $agent = null,
-        // The line is still being written: a reply still streaming, or words still being said, stored as they first w...
+        // If true, the message is not complete: a reply that streams now, or words that a participant says now. The t...
         public ?bool $generating = null,
-        // The reply was cut off, by the caller talking over it or its voice failing. Its text is what it was going to...
+        // If true, the reply stopped before its end, because the caller talked over it or its voice failed. The text...
         public ?bool $interrupted = null,
-        // That speaker's display name, when they have one.
+        // The display name of the speaker, if the speaker has one.
         public ?string $name = null,
-        // Why the agent said the line unasked: the call's greeting, a check-in on a caller gone quiet, or an update o...
+        // The reason for a message that the agent said with no request. With greeting, it is the greeting of the call...
         public ?string $purpose = null,
-        // The turn a reply was written for, as the session's response frames name it.
+        // The turn of the reply, with the same ID as in the response frames of the session.
         public ?string $turnId = null,
     ) {
     }

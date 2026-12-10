@@ -20,7 +20,8 @@ var _ endpoint.Controller[*payload.GetSimulationRunInput, *payload.GetSimulation
 func (GetSimulationRun) Spec() endpoint.Spec {
 	return endpoint.Spec{
 		Name:              "getSimulationRun",
-		Summary:           "One run, with the conversations it had",
+		Summary:           "Get a simulation run",
+		Description:       "Returns a simulation run with its conversations. A client device cannot call it.",
 		StatusDescription: "The run and its conversations",
 		Errors: map[int]string{
 			http.StatusBadRequest:   "",
@@ -39,7 +40,7 @@ func (c GetSimulationRun) Handle(ctx context.Context, in *payload.GetSimulationR
 
 	run, err := c.Deps.Store().SimulationRuns.Get(ctx, identity.AppID, in.Id)
 	if err != nil {
-		return nil, apierr.UnknownOr(err, store.ErrNoSimulationRun, ErrUnknownSimulationRun)
+		return nil, apierr.UnknownOr(err, store.ErrNoSimulationRun, simulationRunNotFound(in.Id))
 	}
 	cases, err := c.Deps.Store().SimulationCases.Select(ctx, run.ID)
 	if err != nil {

@@ -95,10 +95,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     namespace: str | Unset = UNSET,
 ) -> Response[ErrorResponse | list[KnowledgeUrl]]:
-    """The pages a knowledge base is kept filled from
+    """List knowledge URLs
+
+     Lists the web pages of the knowledge bases of the app, newest first. A client device cannot call it.
 
     Args:
-        namespace (str | Unset): One knowledge base. Omit to list every page the customer has.
+        namespace (str | Unset): The namespace of a knowledge base. By default, the list has the
+            pages of all knowledge bases.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -124,10 +127,13 @@ def sync(
     client: AuthenticatedClient | Client,
     namespace: str | Unset = UNSET,
 ) -> ErrorResponse | list[KnowledgeUrl] | None:
-    """The pages a knowledge base is kept filled from
+    """List knowledge URLs
+
+     Lists the web pages of the knowledge bases of the app, newest first. A client device cannot call it.
 
     Args:
-        namespace (str | Unset): One knowledge base. Omit to list every page the customer has.
+        namespace (str | Unset): The namespace of a knowledge base. By default, the list has the
+            pages of all knowledge bases.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -148,10 +154,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     namespace: str | Unset = UNSET,
 ) -> Response[ErrorResponse | list[KnowledgeUrl]]:
-    """The pages a knowledge base is kept filled from
+    """List knowledge URLs
+
+     Lists the web pages of the knowledge bases of the app, newest first. A client device cannot call it.
 
     Args:
-        namespace (str | Unset): One knowledge base. Omit to list every page the customer has.
+        namespace (str | Unset): The namespace of a knowledge base. By default, the list has the
+            pages of all knowledge bases.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -175,10 +184,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     namespace: str | Unset = UNSET,
 ) -> ErrorResponse | list[KnowledgeUrl] | None:
-    """The pages a knowledge base is kept filled from
+    """List knowledge URLs
+
+     Lists the web pages of the knowledge bases of the app, newest first. A client device cannot call it.
 
     Args:
-        namespace (str | Unset): One knowledge base. Omit to list every page the customer has.
+        namespace (str | Unset): The namespace of a knowledge base. By default, the list has the
+            pages of all knowledge bases.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

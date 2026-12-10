@@ -12,7 +12,7 @@ import (
 )
 
 // ErrUserLimit is work past a limit on one end user, which stops that user and no one else.
-var ErrUserLimit = errors.New("policy: the user's spend limit is reached")
+var ErrUserLimit = errors.New("the spend limit of the user is reached")
 
 // ResetsAt is when the window a refusal of a spend limit was made in ends, after which the
 // subject may spend again; false for any other error.
@@ -152,12 +152,12 @@ func limitRefusal(limit store.Limit, ref usage.SubjectRef, resets time.Time) err
 	if limit.Level != store.LevelUser && limit.Level != store.LevelAPIKey {
 		switch ref.Subject {
 		case usage.SubjectAPIKey:
-			whose = " for key " + ref.APIKey
+			whose = fmt.Sprintf(" for the key %q", ref.APIKey)
 		case usage.SubjectUser:
-			whose = " for user " + ref.UserID
+			whose = fmt.Sprintf(" for the user with ID %q", ref.UserID)
 		}
 	}
-	return &refused{kind: kind, resets: resets, message: fmt.Sprintf("the %s limit of %s on %s is spent%s; it resets at %s",
+	return &refused{kind: kind, resets: resets, message: fmt.Sprintf("the %s limit of %s on %s is reached%s, and the limit resets at %s",
 		limit.Interval, dollars(limit.LimitMicros), whatLimits(limit), whose, resets.UTC().Format(time.RFC3339))}
 }
 
@@ -168,15 +168,15 @@ func whatLimits(l store.Limit) string {
 	case l.Subject == usage.SubjectOrganization:
 		return "the organization"
 	case l.Subject == usage.SubjectApp:
-		return "app " + l.AppID
+		return fmt.Sprintf("the app with ID %q", l.AppID)
 	case l.Subject == usage.SubjectCategory && isTeam:
-		return "team " + team
+		return fmt.Sprintf("the team %q", team)
 	case l.Subject == usage.SubjectCategory:
-		return "category " + l.Category
+		return fmt.Sprintf("the category %q", l.Category)
 	case l.Subject == usage.SubjectAppCategory && isTeam:
-		return "team " + team + " in app " + l.AppID
+		return fmt.Sprintf("the team %q in the app with ID %q", team, l.AppID)
 	case l.Subject == usage.SubjectAppCategory:
-		return "category " + l.Category + " in app " + l.AppID
+		return fmt.Sprintf("the category %q in the app with ID %q", l.Category, l.AppID)
 	}
 	noun := "key"
 	if l.Subject == usage.SubjectUser {
@@ -184,11 +184,11 @@ func whatLimits(l store.Limit) string {
 	}
 	switch l.Level {
 	case store.LevelOrganization:
-		return "every " + noun + " of the organization"
+		return "each " + noun + " of the organization"
 	case store.LevelApp:
-		return "every " + noun + " of app " + l.AppID
+		return fmt.Sprintf("each %s of the app with ID %q", noun, l.AppID)
 	case store.LevelAPIKey:
-		return "key " + l.APIKey + " of app " + l.AppID
+		return fmt.Sprintf("the key %q of the app with ID %q", l.APIKey, l.AppID)
 	}
-	return "user " + l.UserID + " of app " + l.AppID
+	return fmt.Sprintf("the user with ID %q of the app with ID %q", l.UserID, l.AppID)
 }

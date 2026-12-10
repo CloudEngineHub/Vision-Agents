@@ -9,26 +9,23 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A one-time amount one subject may spend past its own limits once one of them is spent, until
- * it is used up, expires or is revoked. It is not credit: the organization's balance still
- * pays, and credit, the operator's spend hard limit and the limits of every subject that
- * contains this one still refuse. Work admitted on it draws its whole cost from it, so the
- * last request can take it a little past its amount.
+ * A one-time amount that one subject can spend after one of its own limits is spent. The
+ * balance of the organization still pays for the work.
  */
 final readonly class LimitGrant
 {
     public function __construct(
         public int $amountMicros,
         public \DateTimeImmutable $createdAt,
-        // Who made it, as the audit log names them.
+        // The actor that created the grant, with the same name as in the audit log.
         public string $createdBy,
         public int $id,
         public string $reason,
-        // amount_micros less used_micros, never below 0.
+        // The amount that is left: amount_micros minus used_micros. If used_micros is higher than amount_micros, it i...
         public int $remainingMicros,
         public LimitGrantState|string $state,
         public LimitSubject|string $subject,
-        // What the work admitted on it has cost: the whole billable cost of every row drawn from it, as the usage rec...
+        // The billable cost of the work that the grant paid for. The last request on the grant can make it higher tha...
         public int $usedMicros,
         public ?string $apiKey = null,
         public ?string $appId = null,

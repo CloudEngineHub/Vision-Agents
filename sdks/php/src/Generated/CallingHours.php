@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class CallingHours
 {
     public function __construct(
-        // YYYY-MM-DD, the contact's local date, on which nobody is rung.
+        // The dates with no calls, in the format YYYY-MM-DD. Each date is a local date in the time zone of the callin...
         /** @var list<string> */
         public array $excludedDates,
         public CampaignTimeZone $timeZone,
-        // Keyed monday to sunday. A day left out rings nobody.
+        // The call windows for each day. The keys are "monday" to "sunday". The campaign makes no calls on a day that...
         /** @var array<string, mixed> */
         public array $windows,
     ) {

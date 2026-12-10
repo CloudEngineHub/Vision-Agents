@@ -90,13 +90,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[CallTokens | ErrorResponse]:
-    """What a call's models read and wrote, and what their prompts were made of
+    """Get the tokens of a call
 
-     Deprecated: use getSessionTokens (GET /v1/agents/sessions/{id}/tokens). It returns the same data for
-    a text session or a call. An ID that does not exist gets 404 `not_found`.
+     Deprecated: use getSessionTokens (GET /v1/agents/sessions/{id}/tokens). Returns the tokens that the
+    models of the call used, and the parts of their prompts. If the call does not exist, the response is
+    a 404. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -122,13 +123,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> CallTokens | ErrorResponse | None:
-    """What a call's models read and wrote, and what their prompts were made of
+    """Get the tokens of a call
 
-     Deprecated: use getSessionTokens (GET /v1/agents/sessions/{id}/tokens). It returns the same data for
-    a text session or a call. An ID that does not exist gets 404 `not_found`.
+     Deprecated: use getSessionTokens (GET /v1/agents/sessions/{id}/tokens). Returns the tokens that the
+    models of the call used, and the parts of their prompts. If the call does not exist, the response is
+    a 404. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -149,13 +151,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[CallTokens | ErrorResponse]:
-    """What a call's models read and wrote, and what their prompts were made of
+    """Get the tokens of a call
 
-     Deprecated: use getSessionTokens (GET /v1/agents/sessions/{id}/tokens). It returns the same data for
-    a text session or a call. An ID that does not exist gets 404 `not_found`.
+     Deprecated: use getSessionTokens (GET /v1/agents/sessions/{id}/tokens). Returns the tokens that the
+    models of the call used, and the parts of their prompts. If the call does not exist, the response is
+    a 404. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -179,13 +182,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> CallTokens | ErrorResponse | None:
-    """What a call's models read and wrote, and what their prompts were made of
+    """Get the tokens of a call
 
-     Deprecated: use getSessionTokens (GET /v1/agents/sessions/{id}/tokens). It returns the same data for
-    a text session or a call. An ID that does not exist gets 404 `not_found`.
+     Deprecated: use getSessionTokens (GET /v1/agents/sessions/{id}/tokens). Returns the tokens that the
+    models of the call used, and the parts of their prompts. If the call does not exist, the response is
+    a 404. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

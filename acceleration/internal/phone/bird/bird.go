@@ -130,7 +130,7 @@ func (p *Provider) SearchNumbers(ctx context.Context, search phone.Search) ([]ph
 	if search.Type != "" {
 		kind, ok := kinds[search.Type]
 		if !ok {
-			return nil, stack.Wrap(phone.Invalid(fmt.Errorf("bird: does not sell %s numbers", search.Type)))
+			return nil, stack.Wrap(phone.Invalid(fmt.Errorf("the vendor \"bird\" does not sell %q numbers", search.Type)))
 		}
 		query.Set("number_type", kind)
 	}

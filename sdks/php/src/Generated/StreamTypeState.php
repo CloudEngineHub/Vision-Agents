@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whether a Stream app holds a type the router needs. unknown is a type Stream could not be
- * asked about.
+ * The state of a type that the router needs in a Stream app. With present, the type exists.
+ * With missing, the type does not exist. With unsafe, the grants of the type are not safe.
+ * With unknown, the router could not get the state from Stream.
  */
 enum StreamTypeState: string
 {

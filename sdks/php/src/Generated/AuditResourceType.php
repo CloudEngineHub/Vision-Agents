@@ -7,15 +7,13 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What the change was made to. All of them are configuration: what an agent does while it runs
- * is traffic, and is read from the sessions and the logs instead. price_list and organization
- * belong to the deployment, changed through the management API, and are never listed for an
- * app. end_user is one of the app's end users whose id was forgotten in the usage records,
- * named by the id that replaced it. limit is one of the organization's spend limits, named by
- * its id, a reset of one, named reset:<id>, or a grant, named grant:<id>; a change staff made
- * through the management API is kept under the organization's id. provider_key is a key the
- * app keeps for its own account at a vendor, named <provider>/<region>; its changes show the
- * key's last four characters at most, never the key.
+ * The kind of resource that changed. With price_list or organization, the price list or an
+ * organization of the deployment changed. An app never gets entries of these kinds. With
+ * end_user, the router removed the ID of an end user from the usage records. The resource ID
+ * is the new ID. With limit, a spend limit of the organization changed. The resource ID is the
+ * ID of the limit, reset:<id> for a reset or grant:<id> for a grant. With provider_key, a key
+ * of the app for its own account at a vendor changed. The resource ID is <provider>/<region>.
+ * The changes show only the last four characters of the key.
  */
 enum AuditResourceType: string
 {

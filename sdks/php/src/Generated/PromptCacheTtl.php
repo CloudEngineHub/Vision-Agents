@@ -7,10 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * How long the model keeps the agent's tools and instructions cached between requests, on
- * providers that let a request choose. 1h suits an agent with a long shared prefix whose
- * sessions or turns are minutes apart; its cache writes bill at a higher rate (at Anthropic,
- * twice the input rate rather than 1.25 times) and are metered as cache_write_1h_input_tokens.
+ * The time that the provider stores the tools and instructions of the agent in its cache, if
+ * the provider lets a request set it. Use 1h for an agent with a long shared prefix and turns
+ * that are minutes apart. Cache writes cost more with 1h. The router meters these writes as
+ * cache_write_1h_input_tokens.
  */
 enum PromptCacheTtl: string
 {

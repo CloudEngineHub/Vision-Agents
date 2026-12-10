@@ -53,7 +53,7 @@ func (s *Session) Search(ctx context.Context, query search.Query) (search.Result
 	}
 	next, found, fallbackErr := s.fallback(ctx, query, config, err)
 	if fallbackErr != nil {
-		return search.Result{}, stack.Wrap(routing.Join(fmt.Errorf("%s: %w", config.Name(), err), fallbackErr))
+		return search.Result{}, stack.Wrap(routing.Join(fmt.Errorf("for the model %q, %w", config.Name(), err), fallbackErr))
 	}
 	s.moveTo(config, next)
 	return found, nil

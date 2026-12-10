@@ -112,21 +112,19 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[BranchMessagePage | ErrorResponse]:
-    """The messages of a hidden branch, to show in place of the conversation's
+    """Get the messages of a hidden branch
 
-     A regenerate or an edit hides the conversation from that point on in Stream Chat and keeps what it
-    hid as a branch. This reads a branch back: its messages from where it leaves the conversation down
-    to the newest response under the one named, oldest first, shaped as Chat messages so a client
-    renders them the same way. Nothing is written to Chat and the model is not told.
-    A response on the conversation is shown by the channel itself, so it answers active: true and no
-    items. A branch whose copies were deleted, as a memory truncate deletes them, is a 410
-    branch_unavailable.
+     Gets the messages of a hidden branch, oldest first, in the format of Stream Chat messages. A
+    regenerate or an edit hides the later part of the conversation in Stream Chat. The router stores
+    this part as a branch. This operation does not change the conversation. If the response is on the
+    conversation, active is true and the list is empty. If the messages of the branch were deleted, the
+    response is a 410 branch_unavailable. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): A response of the branch, as listResponseSiblings names it.
-        limit (int | Unset): Up to 200. Omitted is 100.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str): The ID of a response of the branch, from listResponseSiblings.
+        limit (int | Unset): The maximum number of messages on the page. Defaults to 100.
+        cursor (str | Unset): The next_cursor value of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -158,21 +156,19 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> BranchMessagePage | ErrorResponse | None:
-    """The messages of a hidden branch, to show in place of the conversation's
+    """Get the messages of a hidden branch
 
-     A regenerate or an edit hides the conversation from that point on in Stream Chat and keeps what it
-    hid as a branch. This reads a branch back: its messages from where it leaves the conversation down
-    to the newest response under the one named, oldest first, shaped as Chat messages so a client
-    renders them the same way. Nothing is written to Chat and the model is not told.
-    A response on the conversation is shown by the channel itself, so it answers active: true and no
-    items. A branch whose copies were deleted, as a memory truncate deletes them, is a 410
-    branch_unavailable.
+     Gets the messages of a hidden branch, oldest first, in the format of Stream Chat messages. A
+    regenerate or an edit hides the later part of the conversation in Stream Chat. The router stores
+    this part as a branch. This operation does not change the conversation. If the response is on the
+    conversation, active is true and the list is empty. If the messages of the branch were deleted, the
+    response is a 410 branch_unavailable. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): A response of the branch, as listResponseSiblings names it.
-        limit (int | Unset): Up to 200. Omitted is 100.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str): The ID of a response of the branch, from listResponseSiblings.
+        limit (int | Unset): The maximum number of messages on the page. Defaults to 100.
+        cursor (str | Unset): The next_cursor value of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -199,21 +195,19 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[BranchMessagePage | ErrorResponse]:
-    """The messages of a hidden branch, to show in place of the conversation's
+    """Get the messages of a hidden branch
 
-     A regenerate or an edit hides the conversation from that point on in Stream Chat and keeps what it
-    hid as a branch. This reads a branch back: its messages from where it leaves the conversation down
-    to the newest response under the one named, oldest first, shaped as Chat messages so a client
-    renders them the same way. Nothing is written to Chat and the model is not told.
-    A response on the conversation is shown by the channel itself, so it answers active: true and no
-    items. A branch whose copies were deleted, as a memory truncate deletes them, is a 410
-    branch_unavailable.
+     Gets the messages of a hidden branch, oldest first, in the format of Stream Chat messages. A
+    regenerate or an edit hides the later part of the conversation in Stream Chat. The router stores
+    this part as a branch. This operation does not change the conversation. If the response is on the
+    conversation, active is true and the list is empty. If the messages of the branch were deleted, the
+    response is a 410 branch_unavailable. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): A response of the branch, as listResponseSiblings names it.
-        limit (int | Unset): Up to 200. Omitted is 100.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str): The ID of a response of the branch, from listResponseSiblings.
+        limit (int | Unset): The maximum number of messages on the page. Defaults to 100.
+        cursor (str | Unset): The next_cursor value of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -243,21 +237,19 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> BranchMessagePage | ErrorResponse | None:
-    """The messages of a hidden branch, to show in place of the conversation's
+    """Get the messages of a hidden branch
 
-     A regenerate or an edit hides the conversation from that point on in Stream Chat and keeps what it
-    hid as a branch. This reads a branch back: its messages from where it leaves the conversation down
-    to the newest response under the one named, oldest first, shaped as Chat messages so a client
-    renders them the same way. Nothing is written to Chat and the model is not told.
-    A response on the conversation is shown by the channel itself, so it answers active: true and no
-    items. A branch whose copies were deleted, as a memory truncate deletes them, is a 410
-    branch_unavailable.
+     Gets the messages of a hidden branch, oldest first, in the format of Stream Chat messages. A
+    regenerate or an edit hides the later part of the conversation in Stream Chat. The router stores
+    this part as a branch. This operation does not change the conversation. If the response is on the
+    conversation, active is true and the list is empty. If the messages of the branch were deleted, the
+    response is a 410 branch_unavailable. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): A response of the branch, as listResponseSiblings names it.
-        limit (int | Unset): Up to 200. Omitted is 100.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str): The ID of a response of the branch, from listResponseSiblings.
+        limit (int | Unset): The maximum number of messages on the page. Defaults to 100.
+        cursor (str | Unset): The next_cursor value of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

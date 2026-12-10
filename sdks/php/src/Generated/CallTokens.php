@@ -9,28 +9,27 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What a call's models read and wrote, summed over every request, with what their prompts were
- * made of.
+ * The tokens that the models of a call or a session used, with the parts of their prompts.
  */
 final readonly class CallTokens
 {
     public function __construct(
-        // The part of the prompts a provider served from its own cache.
+        // The input tokens that the providers read from their cache.
         public int $cachedInputTokens,
-        // Millionths of a dollar, priced from the providers' configured rates.
+        // The cost in millionths of a dollar, from the configured prices of the providers.
         public int $costMicros,
-        // Where the cost came from, the costliest first. Sources that cost nothing are left out.
+        // The sources of the cost. The most expensive source is first. A source with no cost is not in the list.
         /** @var list<CostSource> */
         public array $costSources,
         public InputParts $inputParts,
-        // Every prompt the models read, the cached part included.
+        // All input tokens of the models, with the cached input tokens.
         public int $inputTokens,
-        // Each model the call used, the busiest first. One billed by audio or characters reads zero tokens.
+        // The models that the call used. The model with the most tokens is first. A model that the provider bills by...
         /** @var list<ModelTokens> */
         public array $models,
-        // Everything the models generated, reasoning included.
+        // All output tokens of the models, with the reasoning tokens.
         public int $outputTokens,
-        // How many calls to those models it took.
+        // The number of requests to the models.
         public int $requests,
     ) {
     }

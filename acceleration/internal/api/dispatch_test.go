@@ -285,7 +285,7 @@ func (s *DispatchSuite) TestAFrameThatIsNotJSONEndsTheWorkerWithPolicyViolation(
 	s.Require().Len(read, 1)
 	s.Equal(frame{
 		"type": "error", "error": errUnreadableFrame.Message,
-		"code": errUnreadableFrame.Code, "error_type": string(errUnreadableFrame.Type), "doc_url": errUnreadableFrame.DocURL(),
+		"code": errUnreadableFrame.Code, "error_type": string(errUnreadableFrame.Type), "doc_url": "",
 	}, read[0])
 	s.Equal(errUnreadableFrame.Message, s.closedWith(ended, websocket.ClosePolicyViolation).Text)
 	s.Require().Eventually(func() bool {
@@ -417,7 +417,7 @@ func (s *DispatchSuite) failsItsCall(opening, closing string) {
 	s.Equal(frame{
 		"type": "error", "error": "a frame on this socket is at most 5 MiB",
 		"code": "payload_too_large", "error_type": "payload_too_large",
-		"doc_url": "https://getstream.io/agents/docs/api/errors/#payload_too_large",
+		"doc_url": "",
 	}, s.next(worker))
 	s.Require().NoError(worker.WriteJSON(frame{"type": "tool_result", "id": "call-2", "output": "done"}))
 	got := s.hostedAnswer(other)
@@ -601,7 +601,7 @@ func (s *DispatchSuite) TestHostedToolsForAnAgentTheAppDoesNotHaveAreRefused() {
 	refused := s.next(worker)
 	s.Equal("hosting_refused", refused["type"])
 	s.Equal("stream-suport", refused["agent_id"])
-	s.Contains(refused["reason"], "there is no agent called stream-suport")
+	s.Contains(refused["reason"], `the agent config "stream-suport" does not exist`)
 	tools, _ := s.dispatch.HostedTools(s.customerID(), "stream-suport")
 	s.Empty(tools, "a misspelled agent hosts nothing")
 }

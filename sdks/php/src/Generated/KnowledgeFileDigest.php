@@ -9,15 +9,15 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A file an agent directory holds in knowledge/ that is uploaded to be read, named by its
- * source and the digest of its content.
+ * A file in knowledge/ of an agent directory that the client uploads for the router to read,
+ * with its source and the digest of its content.
  */
 final readonly class KnowledgeFileDigest
 {
     public function __construct(
-        // The hex SHA-256 of the file's content.
+        // The SHA-256 of the content of the file, in hex.
         public string $sha256,
-        // The file's path under knowledge/, which the upload is keyed by.
+        // The path of the file in knowledge/. The upload of the file uses the same source.
         public string $source,
     ) {
     }

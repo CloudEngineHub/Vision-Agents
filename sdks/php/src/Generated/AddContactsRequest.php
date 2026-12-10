@@ -11,10 +11,10 @@ use GetStream\VisionAgents\Json;
 final readonly class AddContactsRequest
 {
     public function __construct(
-        // Up to 1,000.
+        // The contacts to add.
         /** @var list<ContactInput> */
         public array $contacts,
-        // The region, as ISO 3166-1 alpha-2, a number without a country code is read in. Omitted is the campaign's de...
+        // The ISO 3166-1 alpha-2 code of the country for numbers without a country code. By default, the router uses...
         public ?string $defaultCountry = null,
     ) {
     }

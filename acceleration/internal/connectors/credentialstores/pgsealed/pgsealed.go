@@ -25,7 +25,7 @@ import (
 // that sealed them is gone, or the blob is not this row's at this revision. Either way only a
 // reconnect gives the connection credentials again (core.CredentialState.LastError says what
 // to do).
-const unreadableError = "The stored credential could not be opened; reconnect the account"
+const unreadableError = "the router cannot open the stored credential: reconnect the account, or replace a static credential with PUT /v1/agents/connections/{id}/credentials"
 
 // errRevisionIsTheStores says fn moved CredentialState.Revision. The credential store
 // advances it, by one, whenever the StoredCredentials change, so the revision a blob is

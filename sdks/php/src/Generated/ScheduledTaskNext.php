@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class ScheduledTaskNext
 {
     public function __construct(
-        // The next occurrence as the user's clock reads it, in the task's zone.
+        // The local date and time of the next occurrence, in the timezone of the task. Set exactly one of at and in.
         public ?string $at = null,
-        // How long from now instead, an ISO 8601 duration: PT15M.
+        // The time from now to the next occurrence, as an ISO 8601 duration, such as "PT15M".
         public ?string $in = null,
     ) {
     }

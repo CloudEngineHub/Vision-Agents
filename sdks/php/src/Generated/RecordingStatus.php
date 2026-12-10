@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Where a job has got to. A failed job carries the reason in `error`, and a completed one
- * carries its result.
+ * The status of a job. With queued, the job waits or runs. With completed, the job has its
+ * result. With failed, error has the reason.
  */
 enum RecordingStatus: string
 {

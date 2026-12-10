@@ -115,7 +115,7 @@ func (s *GeminiSuite) TestAnEffortTheModelDroppedIsRefusedBeforeItIsSent() {
 	// middle of a turn somebody is waiting through.
 	_, err := New(Options{APIKey: "k", Model: "gemini-3.8-flash", ReasoningEffort: minimalEffort})
 
-	s.ErrorContains(err, `reasoning effort "minimal" is not one of low, medium, high`)
+	s.ErrorContains(err, `reasoning_effort "minimal" must be one of ["low" "medium" "high"]`)
 }
 
 func (s *GeminiSuite) TestArgonThinksAtHighWhenNoneIsNamed() {
@@ -136,7 +136,7 @@ func (s *GeminiSuite) TestMinimalIsRefusedOnArgonBeforeItIsSent() {
 	// Google answer minimal on Argon with a 400, as they do on 3.8 Flash.
 	_, err := New(Options{APIKey: "k", Model: "gemini-4-argon", ReasoningEffort: minimalEffort})
 
-	s.ErrorContains(err, `reasoning effort "minimal" is not one of low, medium, high`)
+	s.ErrorContains(err, `reasoning_effort "minimal" must be one of ["low" "medium" "high"]`)
 }
 
 func (s *GeminiSuite) TestHydrogenCanBeAskedForXhigh() {
@@ -156,14 +156,14 @@ func (s *GeminiSuite) TestXhighIsRefusedOnArgonBeforeItIsSent() {
 	// xhigh came with Hydrogen; Argon still stops at high.
 	_, err := New(Options{APIKey: "k", Model: "gemini-4-argon", ReasoningEffort: "xhigh"})
 
-	s.ErrorContains(err, `reasoning effort "xhigh" is not one of low, medium, high`)
+	s.ErrorContains(err, `reasoning_effort "xhigh" must be one of ["low" "medium" "high"]`)
 }
 
 func (s *GeminiSuite) TestXhighIsRefusedOnCarbonBeforeItIsSent() {
 	// Carbon came after Hydrogen and Neon but takes only Argon's three levels.
 	_, err := New(Options{APIKey: "k", Model: "gemini-4-carbon", ReasoningEffort: "xhigh"})
 
-	s.ErrorContains(err, `reasoning effort "xhigh" is not one of low, medium, high`)
+	s.ErrorContains(err, `reasoning_effort "xhigh" must be one of ["low" "medium" "high"]`)
 }
 
 func (s *GeminiSuite) TestHydrogenAcceptsImages() {

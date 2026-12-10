@@ -11,11 +11,11 @@ T = TypeVar("T", bound="SessionCall")
 
 @_attrs_define
 class SessionCall:
-    """An existing Stream call for the agent to join, by its type and id.
+    """An existing Stream call, by its type and ID.
 
     Attributes:
-        id (str): The call id.
-        type_ (str): The call type, such as default.
+        id (str): The ID of the call.
+        type_ (str): The call type, for example default.
     """
 
     id: str

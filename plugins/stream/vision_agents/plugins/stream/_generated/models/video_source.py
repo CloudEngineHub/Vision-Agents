@@ -15,10 +15,11 @@ T = TypeVar("T", bound="VideoSource")
 class VideoSource:
     """
     Attributes:
-        url (str): Public HTTPS URL or base64 video data URI, such as data:video/mp4;base64,.... An MP4, MOV, 3GP, MKV
-            or WebM file, at most 50 MB either way. The router fetches a URL itself, and refuses one that resolves to a
-            private or loopback address.
-        max_frames (int | Unset): How many frames to sample, evenly spaced across the clip. Default 8.
+        url (str): The clip, as a public HTTP or HTTPS URL or a base64 data URI, for example data:video/mp4;base64,....
+            The clip must be an MP4, MOV, 3GP, MKV or WebM file of 50 MiB or smaller. The URL must resolve to a public
+            address.
+        max_frames (int | Unset): The maximum number of frames that the router takes from the clip, at equal intervals.
+            Defaults to 8.
     """
 
     url: str

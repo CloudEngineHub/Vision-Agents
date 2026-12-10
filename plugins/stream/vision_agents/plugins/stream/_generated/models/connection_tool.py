@@ -20,16 +20,14 @@ class ConnectionTool:
     """
     Attributes:
         description (str):
-        input_schema (ConnectionToolInputSchema): The JSON Schema of its arguments.
-        name (str): The tool's name at the provider. An agent config grants it by this name.
-        read_only (bool): Whether the tool only reads, as the connector's latest revision says: every source of the
-            connector lists it in read_only_tools or says outbound: false (a grant by name does not say which source a tool
-            comes from). False too when the connector is gone. A binding may grant such a tool by name beside a sensitive
-            connector without require_approval; any other tool there needs require_approval.
-        schema_digest (str): The SHA-256 of its name, description and input schema. A grant pins it, so a tool whose
-            schema changes is not offered until it is granted again.
-        needs_scopes (list[str] | None | Unset): The scopes a call of the tool needs, as the connector says. Absent when
-            it says none.
+        input_schema (ConnectionToolInputSchema): The JSON Schema of the arguments.
+        name (str): The name of the tool at the provider. An agent config grants the tool by this name.
+        read_only (bool): If true, the latest revision of the connector declares that the tool only reads data. An agent
+            config can grant such a tool of a sensitive connector by name without require_approval.
+        schema_digest (str): The SHA-256 digest of the tool definition. If an agent config grants the tool without a
+            schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until
+            you approve it again.
+        needs_scopes (list[str] | None | Unset): The scopes that the connector declares for a call of the tool.
     """
 
     description: str

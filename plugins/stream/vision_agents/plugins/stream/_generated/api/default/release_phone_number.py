@@ -93,14 +93,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Give a number back, which stops its monthly charge
+    """Release a phone number
 
-     A vendor still setting up a number bought in the last minute may refuse to give it back: that is a
-    409 `phone_number_settling`, and the same release goes through once it has. Any other vendor failure
-    is a 503 `phone_vendor_failed`.
+     Gives the number back to the vendor. The monthly charge of the number stops. If the vendor still
+    sets up a number that you bought less than a minute ago, the response is a 409 with the code
+    phone_number_settling. Release the number again later. If the vendor fails for another reason, the
+    response is a 503 with the code phone_vendor_failed. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -126,14 +127,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Give a number back, which stops its monthly charge
+    """Release a phone number
 
-     A vendor still setting up a number bought in the last minute may refuse to give it back: that is a
-    409 `phone_number_settling`, and the same release goes through once it has. Any other vendor failure
-    is a 503 `phone_vendor_failed`.
+     Gives the number back to the vendor. The monthly charge of the number stops. If the vendor still
+    sets up a number that you bought less than a minute ago, the response is a 409 with the code
+    phone_number_settling. Release the number again later. If the vendor fails for another reason, the
+    response is a 503 with the code phone_vendor_failed. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -154,14 +156,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Give a number back, which stops its monthly charge
+    """Release a phone number
 
-     A vendor still setting up a number bought in the last minute may refuse to give it back: that is a
-    409 `phone_number_settling`, and the same release goes through once it has. Any other vendor failure
-    is a 503 `phone_vendor_failed`.
+     Gives the number back to the vendor. The monthly charge of the number stops. If the vendor still
+    sets up a number that you bought less than a minute ago, the response is a 409 with the code
+    phone_number_settling. Release the number again later. If the vendor fails for another reason, the
+    response is a 503 with the code phone_vendor_failed. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -185,14 +188,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Give a number back, which stops its monthly charge
+    """Release a phone number
 
-     A vendor still setting up a number bought in the last minute may refuse to give it back: that is a
-    409 `phone_number_settling`, and the same release goes through once it has. Any other vendor failure
-    is a 503 `phone_vendor_failed`.
+     Gives the number back to the vendor. The monthly charge of the number stops. If the vendor still
+    sets up a number that you bought less than a minute ago, the response is a 409 with the code
+    phone_number_settling. Release the number again later. If the vendor fails for another reason, the
+    response is a 503 with the code phone_vendor_failed. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

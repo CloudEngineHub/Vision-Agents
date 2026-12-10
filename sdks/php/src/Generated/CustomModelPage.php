@@ -14,7 +14,7 @@ final readonly class CustomModelPage
         public bool $hasMore,
         /** @var list<CustomModel> */
         public array $items,
-        // Pass as `cursor` for the next page. Absent on the last one.
+        // The cursor of the next page. Set it in `cursor`. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

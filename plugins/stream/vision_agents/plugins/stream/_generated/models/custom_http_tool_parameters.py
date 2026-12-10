@@ -15,9 +15,9 @@ T = TypeVar("T", bound="CustomHTTPToolParameters")
 
 @_attrs_define
 class CustomHTTPToolParameters:
-    """The values the model gives, by name, up to 64. A parameter not in the path goes into the query of a GET, HEAD or
-    DELETE and into a JSON body otherwise. A name a client reads as a method override, such as _method or X-HTTP-Method-
-    Override, is refused.
+    """The parameters that the model sets, by name. A parameter that is not in the path goes into the query of a GET, HEAD
+    or DELETE request. For other methods, it goes into a JSON body. A parameter name must not be a method override, for
+    example _method or X-HTTP-Method-Override.
 
     """
 

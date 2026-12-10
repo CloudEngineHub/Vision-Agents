@@ -17,6 +17,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerfailure"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts"
 )
@@ -248,7 +249,7 @@ func recordingFormat(name string) (fileFormat, error) {
 	if name == "" {
 		name = DefaultRecordingFormat
 	}
-	refused := stack.Wrap(fmt.Errorf("%w: %s", ErrFormat, name))
+	refused := stack.Wrap(marked{err: fmt.Errorf("the format %q is not available for this model", quote.Value(name)), mark: ErrFormat})
 	parts := strings.Split(name, "_")
 	format, known := recordingEncodings[parts[0]]
 	if !known || len(parts) < 2 {

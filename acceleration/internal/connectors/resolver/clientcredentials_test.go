@@ -73,10 +73,10 @@ func (s *ResolverSuite) TestARenewalWhoseEndpointIsRefusedTellsItsCallerOneSente
 		_, err := s.f.router(s.f.srv.Client()).Resolve(s.f.ctx, ref, core.CredentialRequest{})
 
 		s.f.endpointRefused = nil
-		s.Require().ErrorContains(err, "is not an https URL of a public host that resolves")
+		s.Require().ErrorContains(err, "must be an https URL of a public host that has a DNS record")
 		s.ErrorIs(err, reason)
 		s.NotContains(err.Error(), "the test's reason")
-		s.Contains(s.f.logs.String(), "is not an https URL of a public host that resolves: the test's reason for "+ref.ConnectionID)
+		s.Contains(s.f.logs.String(), "must be an https URL of a public host that has a DNS record: the test's reason for "+ref.ConnectionID)
 	}
 }
 

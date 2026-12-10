@@ -14,22 +14,22 @@ final readonly class KnowledgeUrl
         public \DateTimeImmutable $createdAt,
         public string $id,
         public string $namespace,
-        // How many passages the page was last cut into.
+        // The number of passages from the last read.
         public int $passages,
         public KnowledgeUrlState|string $state,
         public \DateTimeImmutable $updatedAt,
         public string $url,
-        // What the page was subscribed as being. Empty unless it was given one.
+        // The description of the page from the request.
         public ?string $description = null,
-        // Why the last read failed. Empty otherwise.
+        // Why the last read failed. It is absent after a successful read.
         public ?string $error = null,
-        // When it was last read successfully. Absent means never, which is what separates a page that has never worke...
+        // The time of the last successful read. It is absent if no read was successful.
         public ?\DateTimeImmutable $lastIndexedAt = null,
-        // How often the page is read again on its own, in hours. Absent means never.
+        // The interval of automatic reads of the page, in hours. After a read that fails with unavailable, the router...
         public ?int $refreshHours = null,
-        // What the page is called: the title it was subscribed with, or what it called itself when it was last read.
+        // The title of the page: the title from the request, or else the title of the page from the last read.
         public ?string $title = null,
-        // The code of the error. A caller can use it to select an action. It is a code of the error envelope, for exa...
+        // The code of the error, so that a caller can select an action. It is a code of the error envelope, for examp...
         public ?string $errorCode = null,
     ) {
     }

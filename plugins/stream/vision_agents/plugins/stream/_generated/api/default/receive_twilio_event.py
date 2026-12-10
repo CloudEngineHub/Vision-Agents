@@ -66,17 +66,12 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a Twilio account event
 
-     The Twilio account sends its Monitor alerts (the Debugger webhook) to this path as form posts. It
-    also sends the callbacks of its usage triggers to this path. The operation has no authentication
-    because Twilio is not a customer. The router checks X-Twilio-Signature on each event. Twilio makes
-    this signature with the Auth Token of the account, over ROUTER_PUBLIC_URL and this path.
+     Receives the Monitor alerts (the Debugger webhook) and the usage trigger callbacks of the Twilio
+    account, as form posts. The operation has no authentication. The router checks the X-Twilio-
+    Signature header on each event, as for a Twilio call.
 
-    The router logs the event. It counts the event in vendor_account_events_total by its error code or
-    usage category and level. The router can get an alert with a Sid that it counted in the last hour.
-    It answers 204 to that alert. It does not count the alert again.
-
-    On a deployment without a Twilio webhook token or a public URL, the router answers 400. A request
-    without a valid signature cannot increase the count.
+    The router logs and counts each event. If the router counted an alert with the same Sid in the last
+    hour, it does not count the alert again. Only Twilio calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -101,17 +96,12 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Receive a Twilio account event
 
-     The Twilio account sends its Monitor alerts (the Debugger webhook) to this path as form posts. It
-    also sends the callbacks of its usage triggers to this path. The operation has no authentication
-    because Twilio is not a customer. The router checks X-Twilio-Signature on each event. Twilio makes
-    this signature with the Auth Token of the account, over ROUTER_PUBLIC_URL and this path.
+     Receives the Monitor alerts (the Debugger webhook) and the usage trigger callbacks of the Twilio
+    account, as form posts. The operation has no authentication. The router checks the X-Twilio-
+    Signature header on each event, as for a Twilio call.
 
-    The router logs the event. It counts the event in vendor_account_events_total by its error code or
-    usage category and level. The router can get an alert with a Sid that it counted in the last hour.
-    It answers 204 to that alert. It does not count the alert again.
-
-    On a deployment without a Twilio webhook token or a public URL, the router answers 400. A request
-    without a valid signature cannot increase the count.
+    The router logs and counts each event. If the router counted an alert with the same Sid in the last
+    hour, it does not count the alert again. Only Twilio calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -132,17 +122,12 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a Twilio account event
 
-     The Twilio account sends its Monitor alerts (the Debugger webhook) to this path as form posts. It
-    also sends the callbacks of its usage triggers to this path. The operation has no authentication
-    because Twilio is not a customer. The router checks X-Twilio-Signature on each event. Twilio makes
-    this signature with the Auth Token of the account, over ROUTER_PUBLIC_URL and this path.
+     Receives the Monitor alerts (the Debugger webhook) and the usage trigger callbacks of the Twilio
+    account, as form posts. The operation has no authentication. The router checks the X-Twilio-
+    Signature header on each event, as for a Twilio call.
 
-    The router logs the event. It counts the event in vendor_account_events_total by its error code or
-    usage category and level. The router can get an alert with a Sid that it counted in the last hour.
-    It answers 204 to that alert. It does not count the alert again.
-
-    On a deployment without a Twilio webhook token or a public URL, the router answers 400. A request
-    without a valid signature cannot increase the count.
+    The router logs and counts each event. If the router counted an alert with the same Sid in the last
+    hour, it does not count the alert again. Only Twilio calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -165,17 +150,12 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Receive a Twilio account event
 
-     The Twilio account sends its Monitor alerts (the Debugger webhook) to this path as form posts. It
-    also sends the callbacks of its usage triggers to this path. The operation has no authentication
-    because Twilio is not a customer. The router checks X-Twilio-Signature on each event. Twilio makes
-    this signature with the Auth Token of the account, over ROUTER_PUBLIC_URL and this path.
+     Receives the Monitor alerts (the Debugger webhook) and the usage trigger callbacks of the Twilio
+    account, as form posts. The operation has no authentication. The router checks the X-Twilio-
+    Signature header on each event, as for a Twilio call.
 
-    The router logs the event. It counts the event in vendor_account_events_total by its error code or
-    usage category and level. The router can get an alert with a Sid that it counted in the last hour.
-    It answers 204 to that alert. It does not count the alert again.
-
-    On a deployment without a Twilio webhook token or a public URL, the router answers 400. A request
-    without a valid signature cannot increase the count.
+    The router logs and counts each event. If the router counted an alert with the same Sid in the last
+    hour, it does not count the alert again. Only Twilio calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -102,13 +102,10 @@ def sync_detailed(
 ) -> Response[ErrorResponse | Voice]:
     """Add a recording to a voice
 
-     The audio is stored in the deployment's object bucket and the voice keeps a reference to it, so
-    recordings can be re-sent to a provider that is added later without asking the customer for them
-    again. Adding a recording does not re-prepare the voice.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds a recording to the voice. It does not prepare the voice again. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoiceSampleRequest):
 
     Raises:
@@ -139,13 +136,10 @@ def sync(
 ) -> ErrorResponse | Voice | None:
     """Add a recording to a voice
 
-     The audio is stored in the deployment's object bucket and the voice keeps a reference to it, so
-    recordings can be re-sent to a provider that is added later without asking the customer for them
-    again. Adding a recording does not re-prepare the voice.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds a recording to the voice. It does not prepare the voice again. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoiceSampleRequest):
 
     Raises:
@@ -171,13 +165,10 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | Voice]:
     """Add a recording to a voice
 
-     The audio is stored in the deployment's object bucket and the voice keeps a reference to it, so
-    recordings can be re-sent to a provider that is added later without asking the customer for them
-    again. Adding a recording does not re-prepare the voice.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds a recording to the voice. It does not prepare the voice again. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoiceSampleRequest):
 
     Raises:
@@ -206,13 +197,10 @@ async def asyncio(
 ) -> ErrorResponse | Voice | None:
     """Add a recording to a voice
 
-     The audio is stored in the deployment's object bucket and the voice keeps a reference to it, so
-    recordings can be re-sent to a provider that is added later without asking the customer for them
-    again. Adding a recording does not re-prepare the voice.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds a recording to the voice. It does not prepare the voice again. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoiceSampleRequest):
 
     Raises:

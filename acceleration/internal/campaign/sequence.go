@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 const (
@@ -143,7 +145,7 @@ func ParseSequence(raw []byte) (Sequence, error) {
 // Validate checks the shape, which is what a PATCH may store.
 func (s Sequence) Validate() error {
 	if len(s.Steps) != 1 {
-		return errors.New("a sequence has exactly one step for now")
+		return errors.New("steps must have exactly one item")
 	}
 	return s.Steps[0].validate()
 }
@@ -155,20 +157,20 @@ func (s Sequence) Ready() error {
 	}
 	step := s.First()
 	if step.ConfigID == "" {
-		return errors.New("the step needs an agent config before the campaign can launch")
+		return errors.New("the step of the sequence has no agent config: set config_id first")
 	}
 	if strings.TrimSpace(step.Goal) == "" {
-		return errors.New("the conversation needs a goal before the campaign can launch")
+		return errors.New("the step of the sequence has no goal: set goal first")
 	}
 	if step.Voicemail.Action == VoicemailLeaveMessage && strings.TrimSpace(step.Voicemail.Message) == "" {
-		return errors.New("the voicemail needs a message to leave before the campaign can launch")
+		return errors.New("the voicemail of the step has no message: set voicemail.message first")
 	}
 	for _, o := range step.Outcomes {
 		if o.Name == "" {
-			return fmt.Errorf("the outcome %q needs a name before the campaign can launch", o.ID)
+			return fmt.Errorf("the outcome %q has no name: set its name first", quote.Value(o.ID))
 		}
 		if o.Description == "" {
-			return fmt.Errorf("the outcome %q needs a description before the campaign can launch", o.ID)
+			return fmt.Errorf("the outcome %q has no description: set its description first", quote.Value(o.ID))
 		}
 	}
 	return nil
@@ -207,68 +209,69 @@ func doNotCall() Outcome {
 
 func (st Step) validate() error {
 	if st.ID != stepOne {
-		return fmt.Errorf("the step must be called %s", stepOne)
+		return fmt.Errorf("id of the step must be %q", stepOne)
 	}
 	if utf8.RuneCountInString(st.Goal) > MaxGoal {
-		return fmt.Errorf("the goal is longer than %d characters", MaxGoal)
+		return fmt.Errorf("goal must have %d characters or fewer", MaxGoal)
 	}
 	if n := len(st.Attempts); n < 1 || n > maxAttempts {
-		return fmt.Errorf("a step needs between 1 and %d attempts", maxAttempts)
+		return fmt.Errorf("attempts must have 1 to %d items", maxAttempts)
 	}
 	for i, a := range st.Attempts {
 		if i == 0 && a.DelayMinutes != 0 {
-			return errors.New("the first attempt must have a delay of 0 minutes")
+			return errors.New("delay_minutes of the first attempt must be 0")
 		}
 		if i > 0 && a.DelayMinutes < 1 {
-			return fmt.Errorf("attempt %d needs a delay of at least 1 minute", i+1)
+			return fmt.Errorf("delay_minutes of attempt %d must be 1 or higher", i+1)
 		}
 		if a.DelayMinutes > MaxDelayMinutes {
-			return fmt.Errorf("attempt %d has a delay over %d minutes (30 days)", i+1, MaxDelayMinutes)
+			return fmt.Errorf("delay_minutes of attempt %d must be %d or lower", i+1, MaxDelayMinutes)
 		}
 	}
 	switch st.Voicemail.Action {
 	case "", VoicemailOff, VoicemailHangUp, VoicemailLeaveMessage:
 	default:
-		return fmt.Errorf("the voicemail action must be %q, %q or %q", VoicemailOff, VoicemailHangUp, VoicemailLeaveMessage)
+		return fmt.Errorf("voicemail.action must be %q, %q or %q", VoicemailOff, VoicemailHangUp, VoicemailLeaveMessage)
 	}
 	if utf8.RuneCountInString(st.Voicemail.Message) > MaxVoicemail {
-		return fmt.Errorf("the voicemail message is longer than %d characters", MaxVoicemail)
+		return fmt.Errorf("voicemail.message must have %d characters or fewer", MaxVoicemail)
 	}
 	seen := map[string]bool{}
 	for _, o := range st.Outcomes {
 		switch o.ID {
 		case OutcomeDoNotCall, OutcomeOther, OutcomeNoResponse:
-			return fmt.Errorf("the outcome id %q is built in and cannot be used", o.ID)
+			return fmt.Errorf("the outcome ID %q is reserved: use another ID", o.ID)
 		}
 		if !outcomeID.MatchString(o.ID) {
-			return fmt.Errorf("the outcome id %q must start with a lowercase letter and use only lowercase letters, digits and underscores, up to 64 characters", o.ID)
+			return fmt.Errorf("the outcome ID %q must start with a lowercase letter, have only lowercase letters, digits and underscores, "+
+				"and have 64 characters or fewer", quote.Value(o.ID))
 		}
 		if seen[o.ID] {
-			return fmt.Errorf("the outcome id %q is used twice", o.ID)
+			return fmt.Errorf("the outcome ID %q is not unique", o.ID)
 		}
 		seen[o.ID] = true
 		if err := o.Next.validate(fmt.Sprintf("the outcome %q", o.ID)); err != nil {
 			return err
 		}
 	}
-	if err := st.Other.Next.validate("the route for other answers"); err != nil {
+	if err := st.Other.Next.validate("the route other"); err != nil {
 		return err
 	}
-	if err := st.NoResponse.Next.validate("the no response route"); err != nil {
+	if err := st.NoResponse.Next.validate("the route no_response"); err != nil {
 		return err
 	}
 	if st.NoResponse.Next.End != EndUnsuccessful {
-		return errors.New("the no response route must end unsuccessfully")
+		return fmt.Errorf("next.end of the route no_response must be %q", EndUnsuccessful)
 	}
 	return nil
 }
 
 func (n Next) validate(what string) error {
 	if n.Step != "" {
-		return fmt.Errorf("%s cannot go to another step: branching is not supported yet", what)
+		return fmt.Errorf("next.step of %s must be empty", what)
 	}
 	if n.End != EndSuccessful && n.End != EndUnsuccessful {
-		return fmt.Errorf("%s must end as %q or %q", what, EndSuccessful, EndUnsuccessful)
+		return fmt.Errorf("next.end of %s must be %q or %q", what, EndSuccessful, EndUnsuccessful)
 	}
 	return nil
 }

@@ -61,7 +61,7 @@ func (s *SequenceSuite) TestADelayIsAtMostThirtyDays() {
 	s.NoError(seq.Validate())
 
 	seq.Steps[0].Attempts[1].DelayMinutes = 43201
-	s.ErrorContains(seq.Validate(), "attempt 2 has a delay over 43200 minutes")
+	s.ErrorContains(seq.Validate(), "delay_minutes of attempt 2 must be 43200 or lower")
 }
 
 func (s *SequenceSuite) TestAStepNeedsAFirstAttemptRightAwayAndLaterOnesAfterADelay() {
@@ -82,7 +82,7 @@ func (s *SequenceSuite) TestBranchingToAnotherStepIsRefusedForNow() {
 	seq := DefaultSequence("cfg")
 	seq.Steps[0].Outcomes[0].Next = Next{Step: "step_2"}
 
-	s.ErrorContains(seq.Validate(), "branching")
+	s.ErrorContains(seq.Validate(), "next.step")
 }
 
 func (s *SequenceSuite) TestEveryRouteMustEndSomewhere() {
@@ -127,7 +127,7 @@ func (s *SequenceSuite) TestOtherAndNoResponseCannotBeCustomOutcomes() {
 func (s *SequenceSuite) TestOutcomeIDsMustBeUniqueAndWellFormed() {
 	seq := DefaultSequence("cfg")
 	seq.Steps[0].Outcomes = append(seq.Steps[0].Outcomes, seq.Steps[0].Outcomes[0])
-	s.ErrorContains(seq.Validate(), "twice")
+	s.ErrorContains(seq.Validate(), "not unique")
 
 	for _, bad := range []string{"", "Won", "1won", "has space", "a-b"} {
 		seq = DefaultSequence("cfg")
@@ -140,7 +140,7 @@ func (s *SequenceSuite) TestNoResponseCannotEndSuccessfully() {
 	seq := DefaultSequence("cfg")
 	seq.Steps[0].NoResponse.Next = Next{End: EndSuccessful}
 
-	s.ErrorContains(seq.Validate(), "no response")
+	s.ErrorContains(seq.Validate(), "no_response")
 }
 
 func (s *SequenceSuite) TestASequenceHasExactlyOneStepCalledStepOne() {

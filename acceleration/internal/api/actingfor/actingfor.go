@@ -15,7 +15,7 @@ import (
 const actingForField = "user_id"
 
 // refusal is what a backend reads when its token names a user id Stream keeps for itself.
-const refusal = `The user_id in your token starts with "!", which Stream keeps for its own users. Use a user ID that does not start with "!".`
+const refusal = `the user_id in your token starts with "!", which Stream uses for its own users: use a user ID that does not start with "!"`
 
 // Switch turns on refusing a reserved user id in the places CHA-7277 added: the
 // acting-for id, a guest's id and a call id that becomes the agent id. Off, such a request is

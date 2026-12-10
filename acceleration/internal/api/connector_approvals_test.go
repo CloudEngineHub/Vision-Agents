@@ -45,7 +45,7 @@ func (s *ConfigsSuite) TestApprovalForAToolTheBindingDoesNotGrantIsRefused() {
 		map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "inbox" requires approval for "serach", which matches no tool it grants`)
+	s.Contains(failure, `the require_approval entry "serach" of the connector binding "inbox" matches no tool of the binding`)
 }
 
 func (s *ConfigsSuite) TestAnApprovalPatternThatCannotBeReadIsRefused() {
@@ -56,7 +56,7 @@ func (s *ConfigsSuite) TestAnApprovalPatternThatCannotBeReadIsRefused() {
 		map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "has a require_approval entry that is not a tool name or pattern")
+	s.Contains(failure, `the connector binding "inbox" has an incorrect tool name or pattern in require_approval`)
 }
 
 // TestApprovalWithSandboxIsRefused: sandbox code calls the connector's API without the
@@ -70,7 +70,7 @@ func (s *ConfigsSuite) TestApprovalWithSandboxIsRefused() {
 		map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "sets require_approval and sandbox")
+	s.Contains(failure, `the connector binding "inbox" has require_approval and sandbox: set only one of them`)
 }
 
 // TestApprovalOnAPatternBindingMatchesItsPatterns: linear_create_issue is a tool linear_*
@@ -88,7 +88,7 @@ func (s *ConfigsSuite) TestApprovalOnAPatternBindingMatchesItsPatterns() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
 		map[string]any{"name": "patterned", "connectors": []map[string]any{binding}})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `requires approval for "search"`)
+	s.Contains(failure, `the require_approval entry "search" of the connector binding`)
 }
 
 func (s *ConfigsSuite) TestMoreThan128ApprovalEntriesAreRefused() {

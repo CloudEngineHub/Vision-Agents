@@ -108,21 +108,20 @@ def sync_detailed(
     cursor: str | Unset = UNSET,
     region: str | Unset = UNSET,
 ) -> Response[ConnectionInvocationPage | ErrorResponse]:
-    """List a connection's tool calls
+    """List the tool calls of a connection
 
-     Every tool call sessions ran through the connection, newest first: the binding, the tool, the
-    latency and how it failed. What a call was asked and answered is never kept, except the start of the
-    provider's error for a call that failed, and an incognito session's calls name no session. Who may
-    read them is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the tool calls that sessions made through the connection, newest first, with the binding, the
+    tool, the latency and the failure. The response does not contain the argument values or the results
+    of the calls. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
-        region (str | Unset): The region whose calls to list, as X-Shard or a session's region
-            names it. Each region keeps the calls it ran. Omitted is the region answering.
+        id (str): The ID of the connection.
+        limit (int | Unset): The maximum number of calls on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
+        region (str | Unset): The region of the calls. Each region stores the calls of the
+            sessions that ran in it. Use the value of the X-Shard header or the region of a session.
+            By default, the router uses its own region.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -154,21 +153,20 @@ def sync(
     cursor: str | Unset = UNSET,
     region: str | Unset = UNSET,
 ) -> ConnectionInvocationPage | ErrorResponse | None:
-    """List a connection's tool calls
+    """List the tool calls of a connection
 
-     Every tool call sessions ran through the connection, newest first: the binding, the tool, the
-    latency and how it failed. What a call was asked and answered is never kept, except the start of the
-    provider's error for a call that failed, and an incognito session's calls name no session. Who may
-    read them is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the tool calls that sessions made through the connection, newest first, with the binding, the
+    tool, the latency and the failure. The response does not contain the argument values or the results
+    of the calls. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
-        region (str | Unset): The region whose calls to list, as X-Shard or a session's region
-            names it. Each region keeps the calls it ran. Omitted is the region answering.
+        id (str): The ID of the connection.
+        limit (int | Unset): The maximum number of calls on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
+        region (str | Unset): The region of the calls. Each region stores the calls of the
+            sessions that ran in it. Use the value of the X-Shard header or the region of a session.
+            By default, the router uses its own region.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -195,21 +193,20 @@ async def asyncio_detailed(
     cursor: str | Unset = UNSET,
     region: str | Unset = UNSET,
 ) -> Response[ConnectionInvocationPage | ErrorResponse]:
-    """List a connection's tool calls
+    """List the tool calls of a connection
 
-     Every tool call sessions ran through the connection, newest first: the binding, the tool, the
-    latency and how it failed. What a call was asked and answered is never kept, except the start of the
-    provider's error for a call that failed, and an incognito session's calls name no session. Who may
-    read them is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the tool calls that sessions made through the connection, newest first, with the binding, the
+    tool, the latency and the failure. The response does not contain the argument values or the results
+    of the calls. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
-        region (str | Unset): The region whose calls to list, as X-Shard or a session's region
-            names it. Each region keeps the calls it ran. Omitted is the region answering.
+        id (str): The ID of the connection.
+        limit (int | Unset): The maximum number of calls on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
+        region (str | Unset): The region of the calls. Each region stores the calls of the
+            sessions that ran in it. Use the value of the X-Shard header or the region of a session.
+            By default, the router uses its own region.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -239,21 +236,20 @@ async def asyncio(
     cursor: str | Unset = UNSET,
     region: str | Unset = UNSET,
 ) -> ConnectionInvocationPage | ErrorResponse | None:
-    """List a connection's tool calls
+    """List the tool calls of a connection
 
-     Every tool call sessions ran through the connection, newest first: the binding, the tool, the
-    latency and how it failed. What a call was asked and answered is never kept, except the start of the
-    provider's error for a call that failed, and an incognito session's calls name no session. Who may
-    read them is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the tool calls that sessions made through the connection, newest first, with the binding, the
+    tool, the latency and the failure. The response does not contain the argument values or the results
+    of the calls. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
-        region (str | Unset): The region whose calls to list, as X-Shard or a session's region
-            names it. Each region keeps the calls it ran. Omitted is the region answering.
+        id (str): The ID of the connection.
+        limit (int | Unset): The maximum number of calls on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
+        region (str | Unset): The region of the calls. Each region stores the calls of the
+            sessions that ran in it. Use the value of the X-Shard header or the region of a session.
+            By default, the router uses its own region.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

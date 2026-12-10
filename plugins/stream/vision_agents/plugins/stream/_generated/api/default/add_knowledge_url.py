@@ -90,20 +90,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: KnowledgeUrlRequest,
 ) -> Response[ErrorResponse | KnowledgeUrl]:
-    """Keep a knowledge base filled from a page
+    """Add a web page to a knowledge base
 
-     Posting a document is a thing that happens once; a url is a subscription, because the page behind it
-    changes and nobody re-posts it. The page is fetched, turned into markdown, cut into passages the
-    same way a document is, and written under the url so a later read replaces it rather than adding a
-    second copy.
-    The fetch is queued rather than done before this answers, since a live crawl takes seconds: the page
-    comes back pending, and indexed or failed once it has been read. A read that fails is tried again a
-    few times first. A page that could not be read is still stored, in the failed state with the reason
-    on it, rather than refused and forgotten.
-    Adding a page a knowledge base already has is a re-read of it rather than a second copy: the
-    subscription is the url, so a declaration of what an agent reads can be applied again without being
-    diffed first.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds a web page to a knowledge base. The router reads the page in the background, converts it to
+    Markdown and splits it into passages. For a new page, the response has the state pending. After the
+    read, the state is indexed or failed. The router tries a failed read again. If all attempts fail,
+    the page gets the state failed with the reason in error. If the knowledge base already has the page,
+    the router updates the page and reads it again. A client device cannot call it.
 
     Args:
         body (KnowledgeUrlRequest):
@@ -132,20 +125,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: KnowledgeUrlRequest,
 ) -> ErrorResponse | KnowledgeUrl | None:
-    """Keep a knowledge base filled from a page
+    """Add a web page to a knowledge base
 
-     Posting a document is a thing that happens once; a url is a subscription, because the page behind it
-    changes and nobody re-posts it. The page is fetched, turned into markdown, cut into passages the
-    same way a document is, and written under the url so a later read replaces it rather than adding a
-    second copy.
-    The fetch is queued rather than done before this answers, since a live crawl takes seconds: the page
-    comes back pending, and indexed or failed once it has been read. A read that fails is tried again a
-    few times first. A page that could not be read is still stored, in the failed state with the reason
-    on it, rather than refused and forgotten.
-    Adding a page a knowledge base already has is a re-read of it rather than a second copy: the
-    subscription is the url, so a declaration of what an agent reads can be applied again without being
-    diffed first.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds a web page to a knowledge base. The router reads the page in the background, converts it to
+    Markdown and splits it into passages. For a new page, the response has the state pending. After the
+    read, the state is indexed or failed. The router tries a failed read again. If all attempts fail,
+    the page gets the state failed with the reason in error. If the knowledge base already has the page,
+    the router updates the page and reads it again. A client device cannot call it.
 
     Args:
         body (KnowledgeUrlRequest):
@@ -169,20 +155,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: KnowledgeUrlRequest,
 ) -> Response[ErrorResponse | KnowledgeUrl]:
-    """Keep a knowledge base filled from a page
+    """Add a web page to a knowledge base
 
-     Posting a document is a thing that happens once; a url is a subscription, because the page behind it
-    changes and nobody re-posts it. The page is fetched, turned into markdown, cut into passages the
-    same way a document is, and written under the url so a later read replaces it rather than adding a
-    second copy.
-    The fetch is queued rather than done before this answers, since a live crawl takes seconds: the page
-    comes back pending, and indexed or failed once it has been read. A read that fails is tried again a
-    few times first. A page that could not be read is still stored, in the failed state with the reason
-    on it, rather than refused and forgotten.
-    Adding a page a knowledge base already has is a re-read of it rather than a second copy: the
-    subscription is the url, so a declaration of what an agent reads can be applied again without being
-    diffed first.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds a web page to a knowledge base. The router reads the page in the background, converts it to
+    Markdown and splits it into passages. For a new page, the response has the state pending. After the
+    read, the state is indexed or failed. The router tries a failed read again. If all attempts fail,
+    the page gets the state failed with the reason in error. If the knowledge base already has the page,
+    the router updates the page and reads it again. A client device cannot call it.
 
     Args:
         body (KnowledgeUrlRequest):
@@ -209,20 +188,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: KnowledgeUrlRequest,
 ) -> ErrorResponse | KnowledgeUrl | None:
-    """Keep a knowledge base filled from a page
+    """Add a web page to a knowledge base
 
-     Posting a document is a thing that happens once; a url is a subscription, because the page behind it
-    changes and nobody re-posts it. The page is fetched, turned into markdown, cut into passages the
-    same way a document is, and written under the url so a later read replaces it rather than adding a
-    second copy.
-    The fetch is queued rather than done before this answers, since a live crawl takes seconds: the page
-    comes back pending, and indexed or failed once it has been read. A read that fails is tried again a
-    few times first. A page that could not be read is still stored, in the failed state with the reason
-    on it, rather than refused and forgotten.
-    Adding a page a knowledge base already has is a re-read of it rather than a second copy: the
-    subscription is the url, so a declaration of what an agent reads can be applied again without being
-    diffed first.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds a web page to a knowledge base. The router reads the page in the background, converts it to
+    Markdown and splits it into passages. For a new page, the response has the state pending. After the
+    read, the state is indexed or failed. The router tries a failed read again. If all attempts fail,
+    the page gets the state failed with the reason in error. If the knowledge base already has the page,
+    the router updates the page and reads it again. A client device cannot call it.
 
     Args:
         body (KnowledgeUrlRequest):

@@ -9,33 +9,32 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How the sandbox is built, what it may reach and how long code may run in it. Only meaningful
- * with a sandbox. Omit it for the provider's own Python sandbox, no network and a 30 second
- * run.
+ * The image, resources, network access and run time of the sandbox. They apply only if sandbox
+ * is set.
  */
 final readonly class SandboxOptions
 {
     public function __construct(
-        // Domains code in the sandbox may reach, such as api.example.com. Set, nothing else is reachable, even with n...
+        // The domains that code in the sandbox can connect to, for example api.example.com. If you set it, the sandbo...
         /** @var list<string>|null */
         public ?array $allowedDomains = null,
-        // CPUs for the sandbox. Zero is the provider's default.
+        // The number of CPUs of the sandbox. The value 0 means the default of the provider.
         public ?int $cpu = null,
-        // Disk for the sandbox, in GiB. Zero is the provider's default.
+        // The disk size of the sandbox, in GiB. The value 0 means the default of the provider.
         public ?int $diskGb = null,
-        // The container image to build on, which must have Python, such as python:3.13-slim-bookworm. Empty with anyt...
+        // The container image of the sandbox, for example python:3.13-slim-bookworm. It must have Python. If you set...
         public ?string $image = null,
-        // Memory for the sandbox, in GiB. Zero is the provider's default.
+        // The memory of the sandbox, in GiB. The value 0 means the default of the provider.
         public ?int $memoryGb = null,
-        // Whether code in the sandbox may reach the internet. Off by default, and then every outbound connection is b...
+        // If true, code in the sandbox can connect to any host, unless you set allowed_domains or network_allow_list....
         public ?bool $network = null,
-        // CIDR ranges code in the sandbox may reach, such as 10.0.0.0/8. Set, nothing else is reachable, even with ne...
+        // The CIDR ranges that code in the sandbox can connect to, for example 10.0.0.0/8. If you set it, the sandbox...
         /** @var list<string>|null */
         public ?array $networkAllowList = null,
-        // Shell commands run once on top of the image when it is built, such as installing packages. The provider kee...
+        // Shell commands that run once on the image when the provider builds it, for example to install packages. The...
         /** @var list<string>|null */
         public ?array $setup = null,
-        // How long one run of code may take, at most 30 minutes. Zero is 30 seconds. A run is still bounded by the de...
+        // The maximum time of one run of code, in milliseconds. Defaults to 30000. The value 0 means 30000. For code...
         public ?int $timeoutMs = null,
     ) {
     }

@@ -95,14 +95,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[KnowledgePassage]]:
-    """What a document was cut into, in order
+    """List the passages of a knowledge document
 
-     The passages as the agent finds them, which is what shows what a lookup can answer out of this
-    document.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the passages of a knowledge document in order. These are the passages that the agent finds in
+    a lookup. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,14 +127,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[KnowledgePassage] | None:
-    """What a document was cut into, in order
+    """List the passages of a knowledge document
 
-     The passages as the agent finds them, which is what shows what a lookup can answer out of this
-    document.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the passages of a knowledge document in order. These are the passages that the agent finds in
+    a lookup. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,14 +154,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[KnowledgePassage]]:
-    """What a document was cut into, in order
+    """List the passages of a knowledge document
 
-     The passages as the agent finds them, which is what shows what a lookup can answer out of this
-    document.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the passages of a knowledge document in order. These are the passages that the agent finds in
+    a lookup. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -187,14 +184,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[KnowledgePassage] | None:
-    """What a document was cut into, in order
+    """List the passages of a knowledge document
 
-     The passages as the agent finds them, which is what shows what a lookup can answer out of this
-    document.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the passages of a knowledge document in order. These are the passages that the agent finds in
+    a lookup. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

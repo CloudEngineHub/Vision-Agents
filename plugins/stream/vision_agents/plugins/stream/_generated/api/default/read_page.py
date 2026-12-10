@@ -95,18 +95,14 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: OcrRequest,
 ) -> Response[ErrorResponse | OcrResult]:
-    """Read the text of one page, and return it as Markdown
+    """Read a page
 
-     Routed like detection: a target or a priority list picks the model, failover and billing work as
-    they do everywhere else, and one page is one stat row. ocr-default asks Mistral OCR and fails over
-    to vision language models that transcribe the page, and to nothing that cannot read one; ocr-vision
-    asks only those. With figures set, charts, diagrams and pictures are summarised too, which only a
-    vision model can do; ocr-figures asks the ones that do it best. Mistral OCR is billed per page and a
-    vision model by the tokens it took.
-    A candidate that fails, or takes longer than 45 seconds, hands the page to the next one. A reading
-    that got as far as a provider answers 200 whether it read anything or not: a failed one carries
-    status failed, an error_code and the error, and costs nothing. A page with no text on it is
-    completed with empty markdown. Nothing is stored, so the id cannot be fetched again.
+     Reads the text of one page and returns it as Markdown. The router selects the model from
+    options.target or options.providers. If a model fails or takes more than 45 seconds, the router
+    tries the next model. With ocr-default, an OCR model reads the page, with vision language models as
+    fallbacks. With ocr-vision, only vision language models read the page. With ocr-figures, the models
+    that summarize figures best read the page. If the reading fails, the response is a 200 with the
+    status failed. The router does not store the result. A client device cannot call it.
 
     Args:
         body (OcrRequest):
@@ -135,18 +131,14 @@ def sync(
     client: AuthenticatedClient | Client,
     body: OcrRequest,
 ) -> ErrorResponse | OcrResult | None:
-    """Read the text of one page, and return it as Markdown
+    """Read a page
 
-     Routed like detection: a target or a priority list picks the model, failover and billing work as
-    they do everywhere else, and one page is one stat row. ocr-default asks Mistral OCR and fails over
-    to vision language models that transcribe the page, and to nothing that cannot read one; ocr-vision
-    asks only those. With figures set, charts, diagrams and pictures are summarised too, which only a
-    vision model can do; ocr-figures asks the ones that do it best. Mistral OCR is billed per page and a
-    vision model by the tokens it took.
-    A candidate that fails, or takes longer than 45 seconds, hands the page to the next one. A reading
-    that got as far as a provider answers 200 whether it read anything or not: a failed one carries
-    status failed, an error_code and the error, and costs nothing. A page with no text on it is
-    completed with empty markdown. Nothing is stored, so the id cannot be fetched again.
+     Reads the text of one page and returns it as Markdown. The router selects the model from
+    options.target or options.providers. If a model fails or takes more than 45 seconds, the router
+    tries the next model. With ocr-default, an OCR model reads the page, with vision language models as
+    fallbacks. With ocr-vision, only vision language models read the page. With ocr-figures, the models
+    that summarize figures best read the page. If the reading fails, the response is a 200 with the
+    status failed. The router does not store the result. A client device cannot call it.
 
     Args:
         body (OcrRequest):
@@ -170,18 +162,14 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: OcrRequest,
 ) -> Response[ErrorResponse | OcrResult]:
-    """Read the text of one page, and return it as Markdown
+    """Read a page
 
-     Routed like detection: a target or a priority list picks the model, failover and billing work as
-    they do everywhere else, and one page is one stat row. ocr-default asks Mistral OCR and fails over
-    to vision language models that transcribe the page, and to nothing that cannot read one; ocr-vision
-    asks only those. With figures set, charts, diagrams and pictures are summarised too, which only a
-    vision model can do; ocr-figures asks the ones that do it best. Mistral OCR is billed per page and a
-    vision model by the tokens it took.
-    A candidate that fails, or takes longer than 45 seconds, hands the page to the next one. A reading
-    that got as far as a provider answers 200 whether it read anything or not: a failed one carries
-    status failed, an error_code and the error, and costs nothing. A page with no text on it is
-    completed with empty markdown. Nothing is stored, so the id cannot be fetched again.
+     Reads the text of one page and returns it as Markdown. The router selects the model from
+    options.target or options.providers. If a model fails or takes more than 45 seconds, the router
+    tries the next model. With ocr-default, an OCR model reads the page, with vision language models as
+    fallbacks. With ocr-vision, only vision language models read the page. With ocr-figures, the models
+    that summarize figures best read the page. If the reading fails, the response is a 200 with the
+    status failed. The router does not store the result. A client device cannot call it.
 
     Args:
         body (OcrRequest):
@@ -208,18 +196,14 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: OcrRequest,
 ) -> ErrorResponse | OcrResult | None:
-    """Read the text of one page, and return it as Markdown
+    """Read a page
 
-     Routed like detection: a target or a priority list picks the model, failover and billing work as
-    they do everywhere else, and one page is one stat row. ocr-default asks Mistral OCR and fails over
-    to vision language models that transcribe the page, and to nothing that cannot read one; ocr-vision
-    asks only those. With figures set, charts, diagrams and pictures are summarised too, which only a
-    vision model can do; ocr-figures asks the ones that do it best. Mistral OCR is billed per page and a
-    vision model by the tokens it took.
-    A candidate that fails, or takes longer than 45 seconds, hands the page to the next one. A reading
-    that got as far as a provider answers 200 whether it read anything or not: a failed one carries
-    status failed, an error_code and the error, and costs nothing. A page with no text on it is
-    completed with empty markdown. Nothing is stored, so the id cannot be fetched again.
+     Reads the text of one page and returns it as Markdown. The router selects the model from
+    options.target or options.providers. If a model fails or takes more than 45 seconds, the router
+    tries the next model. With ocr-default, an OCR model reads the page, with vision language models as
+    fallbacks. With ocr-vision, only vision language models read the page. With ocr-figures, the models
+    that summarize figures best read the page. If the reading fails, the response is a 200 with the
+    status failed. The router does not store the result. A client device cannot call it.
 
     Args:
         body (OcrRequest):

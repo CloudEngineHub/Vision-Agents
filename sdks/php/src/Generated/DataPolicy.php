@@ -9,20 +9,18 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What a caller requires of what happens to what they send: the audio they had transcribed, or
- * the text they had spoken and the voice speaking it, and the region it is done in. This is a
- * requirement rather than a description: a request naming one is only routed to a model whose
- * declared handling meets it, and if none does the request is refused rather than sent
- * somewhere that does not.
+ * The data rules of a request. The router sends the request only to a model whose declared
+ * data handling meets these rules and the rules of your organization and app. Otherwise, it
+ * refuses the request.
  */
 final readonly class DataPolicy
 {
     public function __construct(
-        // False requires a provider that has said it does not train on what it is sent. Omitting this asks nothing. A...
+        // If false, the router uses only models whose declared data handling says that the provider does not train on...
         public ?bool $allowTraining = null,
-        // Where this call's work is done: us or eu for now. Only a model instance running in that region serves the r...
+        // The region where the router does the work. Available regions: "us", "eu". Only a model in this region serve...
         public ?string $region = null,
-        // The longest a provider may keep this audio - none, or a duration such as 30d or 24h. Omitting it asks nothing.
+        // The maximum time that a provider can store the data: none, or a duration such as 30d or 24h. By default, th...
         public ?string $retention = null,
     ) {
     }

@@ -9,12 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What the agent says as it joins, before anyone speaks.
+ * The first words of the agent when it joins, before a person speaks.
  */
 final readonly class Greeting
 {
     public function __construct(
-        // What the agent says on joining. Empty means the agent waits to be spoken to.
+        // The first words of the agent when it joins. If it is empty, the agent waits for a person to speak.
         public string $text,
         public GreetingMode|string|null $mode = null,
     ) {

@@ -9,37 +9,36 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A spend limit: what one subject may spend in each window of its interval. Billable work for
- * a subject with no room left under any of its limits is refused, 402 spend_limit_reached, or
- * 429 user_limit_reached with Retry-After for an end user's. A subject is also held to every
- * subject that contains it, so an app's work is refused once its organization's limit is
- * spent.
+ * A spend limit: the maximum spend of one subject in each window of its interval. The limits
+ * of all subjects that contain a subject also apply to it. If a subject has no room under a
+ * limit and no live grant, the router refuses its billable work with a 402
+ * spend_limit_reached. For an end user, it is a 429 user_limit_reached with Retry-After.
  */
 final readonly class Limit
 {
     public function __construct(
         public \DateTimeImmutable $createdAt,
-        // The lowest of limit_micros and the limits, in the same interval, of every subject that contains this one: w...
+        // The lowest of limit_micros and the limits in the same interval of all subjects that contain this subject.
         public int $effectiveLimitMicros,
         public int $id,
         public LimitInterval|string $interval,
         public LimitLevel|string $level,
-        // What the subject may spend in each window, in millionths of a dollar.
+        // The maximum spend of the subject in each window, in millionths of a dollar.
         public int $limitMicros,
         public LimitSubject|string $subject,
         public \DateTimeImmutable $updatedAt,
-        // Who last wrote it, as the audit log names them.
+        // The actor of the last change, as in the audit log.
         public string $updatedBy,
-        // The key, for a limit at api_key level.
+        // The key, for a limit at the level api_key.
         public ?string $apiKey = null,
-        // The app, for a limit at app, api_key or user level, or on an app's category or team.
+        // The ID of the app, for a limit at the level app, api_key or user, and for a limit on app_category or app_team.
         public ?string $appId = null,
-        // The usage category, for a category's limit.
+        // The usage category, for a limit on category or app_category.
         public ?string $category = null,
         public ?string $note = null,
-        // The team, for a team's limit.
+        // The team, for a limit on team or app_team.
         public ?string $team = null,
-        // The end user, for a limit at user level.
+        // The ID of the end user, for a limit at the level user.
         public ?string $userId = null,
     ) {
     }

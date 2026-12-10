@@ -73,7 +73,7 @@ func (s *AppModeSessionsSuite) TestAPersistedTextSessionWithoutAnIdentityIsRefus
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", textSession(nil))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "call through the gateway with this app's own Stream keys")
+	s.Contains(failure, "call through the gateway with Stream keys that belong to the app")
 }
 
 func (s *AppModeSessionsSuite) TestAPersistedTextSessionIntoAnAppRefusingItsKeysIsNotTheDeploymentsToFix() {
@@ -90,8 +90,8 @@ func (s *AppModeSessionsSuite) TestAPersistedTextSessionIntoAnAppRefusingItsKeys
 
 	s.Equal(http.StatusBadRequest, status, string(payload))
 	s.Equal("invalid_request", answered.Error.Code)
-	s.Contains(answered.Error.Message, "Stream refused this app's Stream app keys")
-	s.Contains(answered.Error.Message, "incognito: true")
+	s.Equal("Stream does not accept the Stream keys of the app: "+
+		"correct the keys in the gateway, or set incognito to true", answered.Error.Message)
 	s.NotContains(answered.Error.Message, "STREAM_API_KEY")
 	s.NotContains(string(payload), "api_key not valid", "Stream's own words stay in the log")
 }
@@ -118,7 +118,8 @@ func (s *AppModeSessionsSuite) TestAPersistedTextSessionIntoAnUnsafeAppIsRefused
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", textSession(nil))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "restrict the channel type's grants")
+	s.Equal(`the grants of the channel type "agent" let clients create, change or join channels, `+
+		"or read channels that they are not members of: restrict the grants", failure)
 	s.Equal(1.0, s.endsOf("create_no_channel_type")-ended, "the refusal is an end for the customer's setup")
 }
 
@@ -130,7 +131,7 @@ func (s *AppModeSessionsSuite) TestAPersistedTextSessionIntoAnAppWithoutTheChann
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", textSession(nil))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no agent channel type")
+	s.Equal(`the Stream app of the app has no channel type "agent"`, failure)
 	s.Equal(1.0, s.endsOf("create_no_channel_type")-ended, "the refusal is an end for the customer's setup")
 }
 
@@ -207,7 +208,7 @@ func (s *AppModeSessionsSuite) TestAResumedLegacyConversationAsksForAFork() {
 		"/v1/agents/sessions/"+created.Id+"/respond", SayRequest{Text: "still there?"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "can only be read there: fork it")
+	s.Contains(failure, "is read-only: fork a session of the conversation to continue it")
 }
 
 func (s *AppModeSessionsSuite) TestAVoiceSessionForAnUnregisteredAppNeedsNoAgentCallType() {

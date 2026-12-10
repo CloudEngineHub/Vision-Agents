@@ -105,7 +105,7 @@ func TestAServerErrorIsLoggedWhereItEnteredAndAnsweredWithTheRequestIDAlone(t *t
 
 	require.Equal(t, http.StatusInternalServerError, response.Code)
 	require.JSONEq(t, `{"error":{"message":"something went wrong","type":"internal","code":"internal_error",
-		"doc_url":"https://getstream.io/agents/docs/api/errors/#internal_error"}}`, response.Body.String())
+		"doc_url":""}}`, response.Body.String())
 	require.NotContains(t, response.Body.String(), "10.0.0.7", "the caller is not told what the database said")
 
 	line := logged.String()
@@ -131,7 +131,7 @@ func TestADatabaseFailureIsAnsweredAsInternalWithNothingOfTheDatabase(t *testing
 
 	require.Equal(t, http.StatusInternalServerError, response.Code)
 	require.JSONEq(t, `{"error":{"message":"something went wrong","type":"internal","code":"internal_error",
-		"doc_url":"https://getstream.io/agents/docs/api/errors/#internal_error"}}`, response.Body.String())
+		"doc_url":""}}`, response.Body.String())
 	for _, detail := range []string{"127.0.0.1", ":1", "agents_prod", "router_app", "hunter2", "dial", "store:"} {
 		require.NotContains(t, response.Body.String(), detail)
 	}

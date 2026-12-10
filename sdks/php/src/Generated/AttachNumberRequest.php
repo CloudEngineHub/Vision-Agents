@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class AttachNumberRequest
 {
     public function __construct(
-        // The vendor's signalling addresses, as IPs or CIDR blocks.
+        // The signaling addresses of the vendor, as IP addresses or CIDR blocks.
         /** @var list<string>|null */
         public ?array $allowedIps = null,
     ) {

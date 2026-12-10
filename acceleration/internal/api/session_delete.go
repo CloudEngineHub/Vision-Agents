@@ -9,7 +9,7 @@ import (
 )
 
 type deleteSessionRequest struct {
-	ID string `path:"id" doc:"The session, as returned when it was created."`
+	ID string `path:"id" doc:"The ID of the session."`
 }
 
 func (s *Server) registerSessionDelete(route *apirouting.Router) {
@@ -17,13 +17,10 @@ func (s *Server) registerSessionDelete(route *apirouting.Router) {
 		OperationID:   "deleteSession",
 		Summary:       "Delete a session",
 		DefaultStatus: http.StatusNoContent,
-		Description: "Deletes the session, running or stopped: it is stopped first if it is " +
-			"running, then its turns and their items are deleted, and so is everything it " +
-			"taught the memory store. Memories other sessions learned about the same user are " +
-			"kept. The transcript a conversation in writing kept in Stream Chat is not deleted.\n\n" +
-			"If the memory store fails, the answer is a 503 memory_unavailable and the " +
-			"session is kept, stopped: deleting it again later deletes the rest.\n\n" +
-			"To end a call and keep the conversation, stop the session instead.",
+		Description: "Stops the session if it runs, then deletes its turns, their items and the memories " +
+			"that it added. The router does not delete the memories from other sessions or the Stream Chat transcript. If the memory " +
+			"store fails, the request fails with a 503 memory_unavailable, and the session stays stopped. " +
+			"Send the delete request again. A client device can call it.",
 		Responses:  map[string]*huma.Response{"204": {Description: "The session is deleted"}},
 		Errors:     []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
 		Extensions: map[string]any{clientAccessibleExtension: true},

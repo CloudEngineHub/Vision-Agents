@@ -9,27 +9,25 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The tokens a grant event left, or on grant_revoked the tokens that ended, each named by its
- * fingerprint: the first 4 bytes of the token's SHA-256, as 8 lowercase hex characters. Two
- * equal fingerprints are the same token, so a refresh shows whether the provider rotated the
- * refresh token. No token, and no character of one, is shown.
+ * The token fingerprints of a grant event. A fingerprint is the first 4 bytes of the SHA-256
+ * of the token, as 8 lowercase hex characters. Two equal fingerprints are the same token.
  */
 final readonly class ConnectorAuditCredential
 {
     public function __construct(
-        // The refresh token the connection already had was replaced, as a provider that rotates refresh tokens does o...
+        // If true, the event replaced the refresh token that the connection had.
         public bool $rotated,
-        // When the access token expires. Absent when the provider did not say.
+        // The expiry time of the access token. It is absent if the provider gave no expiry time.
         public ?\DateTimeImmutable $accessExpiresAt = null,
-        // The access token the grant left, by fingerprint. On grant_revoked, the one that ended.
+        // The fingerprint of the access token after the grant event. For grant_revoked, of the access token that ended.
         public ?string $accessFingerprint = null,
-        // The access token before it, by fingerprint. Absent for a first grant.
+        // The fingerprint of the access token before the event. It is absent for a first grant.
         public ?string $previousAccessFingerprint = null,
-        // The refresh token before it, by fingerprint. Absent for a first grant, or when there was none.
+        // The fingerprint of the refresh token before the event. It is absent for a first grant, and if there was no...
         public ?string $previousRefreshFingerprint = null,
-        // When the refresh token expires, by the connector's refresh_ttl. Absent when it does not say.
+        // The expiry time of the refresh token, from refresh_ttl of the connector. It is absent if the connector has...
         public ?\DateTimeImmutable $refreshExpiresAt = null,
-        // The refresh token the grant left, by fingerprint. On grant_revoked, the one that ended. Absent when there i...
+        // The fingerprint of the refresh token after the grant event. For grant_revoked, of the refresh token that en...
         public ?string $refreshFingerprint = null,
     ) {
     }

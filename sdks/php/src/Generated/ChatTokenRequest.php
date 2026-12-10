@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class ChatTokenRequest
 {
     public function __construct(
-        // Whose conversation to read. This is the session's agent id, which is what names the channel it is written to.
+        // The agent ID of the session. The conversation is in the channel with this ID.
         public string $agentId,
-        // Who the browser reads as. Somebody watching is not the agent, so this defaults to a reader of its own rathe...
+        // The user ID of the reader. By default, all your readers use one reader user. In a Stream app that other cus...
         public ?string $userId = null,
-        // The name shown against anything they write. Defaults to the user id.
+        // The name of the reader on its messages. Defaults to user_id.
         public ?string $userName = null,
     ) {
     }

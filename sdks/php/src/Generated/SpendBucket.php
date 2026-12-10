@@ -12,12 +12,12 @@ final readonly class SpendBucket
 {
     public function __construct(
         public \DateTimeImmutable $bucket,
-        // Millionths of a dollar, priced from the configured rates.
+        // The cost, in millionths of a US dollar.
         public int $costMicrosTotal,
         public int $requestCount,
-        // The modality or label value this row is for. "other" with other true is everything outside the biggest few,...
+        // The value of the group_by grouping for the row, for example a modality or a label value. The empty string i...
         public string $value,
-        // True on the row that is everything outside the biggest few, summed. Its value is "other", which a label can...
+        // If true, the row adds up all values that have no series of their own, and its value is "other". It is not s...
         public ?bool $other = null,
     ) {
     }

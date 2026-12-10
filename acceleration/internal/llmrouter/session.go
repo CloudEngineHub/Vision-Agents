@@ -673,7 +673,7 @@ func (s *Session) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 	}
 	alternate, fallbackErr := s.fallback(ctx, params)
 	if fallbackErr != nil {
-		return nil, stack.Wrap(routing.Join(err, fallbackErr))
+		return nil, stack.Wrap(routing.Join(fmt.Errorf("for the model %q, %w", s.config.Name(), err), fallbackErr))
 	}
 	routing.CountHandover(routing.LLM, s.config, err)
 	handed = true

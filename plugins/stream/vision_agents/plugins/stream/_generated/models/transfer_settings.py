@@ -19,9 +19,10 @@ T = TypeVar("T", bound="TransferSettings")
 class TransferSettings:
     """
     Attributes:
-        destinations (list[TransferDestination] | None | Unset): The numbers the agent may transfer to, by name. Names
-            are unique ignoring case and surrounding spaces.
-        enabled (bool | Unset): Offer the tool. Omitted is on.
+        destinations (list[TransferDestination] | None | Unset): The numbers that the agent can transfer the call to,
+            each with a name. The names must be unique. The router compares them without letter case and without spaces at
+            the start and the end.
+        enabled (bool | Unset): If true, the agent gets the tool. Defaults to true.
     """
 
     destinations: list[TransferDestination] | None | Unset = UNSET

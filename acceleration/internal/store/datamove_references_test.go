@@ -146,9 +146,9 @@ func (s *DataMoveSuite) nameOf(destination *Store, n namingRow) string {
 func (s *DataMoveSuite) assertNamesNoRow(err error, n namingRow) {
 	s.Require().ErrorIs(err, ErrInvalidImport, n.table)
 	s.Require().ErrorIs(err, ErrNamesNoRow, n.table)
-	s.ErrorContains(err, n.table+`:{`, n.table)
+	s.ErrorContains(err, `in the table "`+n.table+`"`, n.table)
 	s.ErrorContains(err, `"`+n.key()+`":"`+n.id+`"`, n.table)
-	s.ErrorContains(err, "a row names a row that neither the export nor this app holds", n.table)
+	s.ErrorContains(err, "it refers to a row that is not in the export or in this app", n.table)
 	if n.table != "agent_branch_messages" { // whose key names its session
 		s.NotContains(err.Error(), n.named, "the row it names is not named back")
 	}
@@ -681,7 +681,7 @@ func (s *DataMoveSuite) TestARunOfATaskNotHereIsRefusedByItsKey() {
 
 	s.ErrorIs(err, ErrInvalidImport)
 	s.ErrorIs(err, ErrNamesNoRow)
-	s.EqualError(err, `store: import scheduled_task_runs:{"id":"run"}: a row names a row that neither the export nor this app holds`)
+	s.EqualError(err, `store: the row with the key {"id":"run"} in the table "scheduled_task_runs" cannot be imported: it refers to a row that is not in the export or in this app`)
 }
 
 func (s *DataMoveSuite) TestAUniqueValueIsNotRefusedAsNamingNoRow() {
@@ -693,7 +693,7 @@ func (s *DataMoveSuite) TestAUniqueValueIsNotRefusedAsNamingNoRow() {
 
 	s.Require().ErrorIs(err, ErrInvalidImport)
 	s.NotErrorIs(err, ErrNamesNoRow)
-	s.EqualError(err, "store: import campaign_contacts: a row holds a value, such as a name, that another row here already holds")
+	s.EqualError(err, `store: a row in the table "campaign_contacts" has a value, such as a name, that another row has`)
 }
 
 func (s *DataMoveSuite) TestADeleteOfATrunkWithANumberIsRefused() {
@@ -704,7 +704,7 @@ func (s *DataMoveSuite) TestADeleteOfATrunkWithANumberIsRefused() {
 
 	s.Require().ErrorIs(err, ErrInvalidImport)
 	s.NotErrorIs(err, ErrNamesNoRow)
-	s.EqualError(err, "store: delete sip_trunks: another row here still names this row")
+	s.EqualError(err, `store: a row in the table "sip_trunks" cannot be deleted: another row refers to it`)
 	s.True(isViolation(err, foreignKeyViolation))
 }
 
@@ -712,7 +712,7 @@ func (s *DataMoveSuite) TestADeleteWhoseKeyDoesNotReadIsNotRefusedAsNamed() {
 	err := s.destination.ApplyChanges(s.ctx, "acme", []DataChange{{Table: "phone_numbers", Op: ChangeDelete, Key: []byte(`{"id": "not a number"}`)}})
 
 	s.Require().ErrorIs(err, ErrInvalidImport)
-	s.EqualError(err, "store: import phone_numbers: a row holds a value its column cannot take")
+	s.EqualError(err, `store: a row in the table "phone_numbers" has a value that its column cannot store`)
 }
 
 func (s *DataMoveSuite) TestAnImportOfARowThatNamesAnotherIsTwoQueries() {

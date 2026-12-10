@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * connector_not_found: the app has no connector by the id agent.yaml names, such as one that
- * was deleted. connection_not_found: the connector exists, and the app has no connection of it
- * by the id or label agent.yaml names.
+ * The reason why the client did not add a connector to the sync. With connector_not_found, the
+ * app has no connector with the ID in agent.yaml, for example because someone deleted it. With
+ * connection_not_found, the app has the connector but no connection of it with the ID or label
+ * in agent.yaml.
  */
 enum LeftOutReason: string
 {

@@ -9,21 +9,20 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What to change about one session. A field left out is left as it is. Title, description,
- * custom and pinned can change on a session that ended, and are all an end user's device may
- * change; everything else needs the session running and a server-side caller.
+ * The fields to change in a session. If you do not set a field, its stored value does not
+ * change.
  */
 final readonly class UpdateSessionRequest
 {
     public function __construct(
-        // Replaces the caller's labels whole. An empty object clears them.
+        // Your own data about the session. It replaces all stored data. With an empty object, the session has no cust...
         /** @var array<string, mixed>|null */
         public ?array $custom = null,
         public ?string $description = null,
-        // The conversation model, a provider/model or a capability shortcut.
+        // The LLM, as provider/model or a capability shortcut.
         public ?string $llm = null,
         public ?int $maxOutputTokens = null,
-        // A speech-to-speech target, which makes the session native. Empty makes it a cascade again.
+        // The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the a...
         public ?string $sts = null,
         public ?string $stt = null,
         public ?float $temperature = null,
@@ -31,9 +30,9 @@ final readonly class UpdateSessionRequest
         public ?string $title = null,
         public ?string $tts = null,
         public ?string $verbosity = null,
-        // The voice to speak in: a provider's own voice id, or one of your voices by id or by the name you gave it. P...
+        // The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the pr...
         public ?string $voice = null,
-        // true pins the session and false unpins it. Pinning one that is already pinned keeps the time it was first p...
+        // The pin state of the session: true pins it, and false unpins it. A second pin does not change the time of t...
         public ?bool $pinned = null,
     ) {
     }

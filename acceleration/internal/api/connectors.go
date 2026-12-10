@@ -27,11 +27,13 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
-var errNoConnectors = notConfigured("connectors", "connector definitions are not available: no database configured")
+var errNoConnectors = notConfigured("connectors", "this deployment cannot store connectors")
 
-// errNoCustomConnector answers a delete of an id the app has no custom connector under. A
+// customConnectorNotFound answers a delete of an id the app has no custom connector under. A
 // built-in is answered the same, since an app cannot delete one.
-var errNoCustomConnector = notFound("the app has no custom connector with this id; a built-in cannot be deleted")
+func customConnectorNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the custom connector with ID %q does not exist", quote.Value(id)))
+}
 
 // usesNamed is how many connections and how many bindings a refused delete names, the rest
 // counted. Ten keeps the message a line a person reads; it is not measured.
@@ -43,44 +45,44 @@ const usesNamed = 10
 // protections the app set, so a client can send them back: read_only and read_only_tools come
 // back on its tool source, the others at the top level.
 type Connector struct {
-	ID          string                      `json:"id" doc:"Unique among the built-ins and the app's own. A custom definition's starts with custom_, and a built-in's never does."`
-	Revision    int                         `json:"revision" readOnly:"true" doc:"The manifest's revision. A connection is created from the newest one and keeps reading it until it is reconnected."`
+	ID          string                      `json:"id" doc:"The ID of the connector. The ID of a custom connector starts with custom_. The ID of a built-in connector does not."`
+	Revision    int                         `json:"revision" readOnly:"true" doc:"The revision of the connector. A new connection uses the latest revision."`
 	Name        string                      `json:"name"`
 	Category    string                      `json:"category,omitempty"`
 	Description string                      `json:"description,omitempty"`
-	Custom      bool                        `json:"custom" readOnly:"true" doc:"The app's own definition rather than a built-in."`
-	Schemes     []string                    `json:"schemes" doc:"How a connection may authenticate, such as oauth2_code."`
-	Inputs      []ConnectorInput            `json:"inputs" doc:"What a connection is created with, such as a region or a shop."`
-	Scopes      []string                    `json:"scopes" doc:"The scopes a consent asks for."`
-	ToolSources []ConnectorSource           `json:"tool_sources" required:"false" nullable:"false" doc:"How the connector's tools are reached, one entry per source, by kind only: never a URL, a path or a credential. A custom connector made from an endpoint is mcp, one made from http is http."`
-	Sources     []ConnectorSource           `json:"sources" nullable:"false" deprecated:"true" doc:"Deprecated: use tool_sources, which has the same value. This old name will be removed."`
+	Custom      bool                        `json:"custom" readOnly:"true" doc:"If true, the connector is one of your custom connectors."`
+	Schemes     []string                    `json:"schemes" doc:"The auth schemes that a connection can use, for example oauth2_code."`
+	Inputs      []ConnectorInput            `json:"inputs" doc:"The inputs that you set when you create a connection, for example a region or a shop."`
+	Scopes      []string                    `json:"scopes" doc:"The scopes that a consent requests."`
+	ToolSources []ConnectorSource           `json:"tool_sources" required:"false" nullable:"false" doc:"The sources of the tools of the connector. Each item shows only the kind of the source. A custom connector with endpoint has a source of the kind mcp. A custom connector with http has a source of the kind http."`
+	Sources     []ConnectorSource           `json:"sources" nullable:"false" deprecated:"true" doc:"Deprecated: use tool_sources."`
 	Client      ConnectorClient             `json:"client"`
-	Setup       *ConnectorSetup             `json:"setup,omitempty" doc:"What a person does at the provider before the first consent, such as registering an OAuth client. Absent when the manifest says nothing."`
-	RedirectURI string                      `json:"redirect_uri,omitempty" readOnly:"true" format:"uri" doc:"The redirect URI an OAuth client registered for this connector has to list: where every consent of this deployment sends the browser back to, ROUTER_PUBLIC_URL followed by /v1/agents/connectors/oauth/callback. Only on a connector that connects with oauth2_code, and absent when ROUTER_PUBLIC_URL is not set, since no consent can start then."`
-	Channel     bool                        `json:"channel" readOnly:"true" doc:"The connector is an inbound channel: its manifest reads messages a provider delivers to the router, which agents answer. A block that reads only signals, such as Slack with a user token, is not one. A dashboard warns on it before a delete that would end those replies."`
-	Sandbox     *ConnectorSandbox           `json:"sandbox,omitempty" readOnly:"true" doc:"How code in an agent's sandbox calls the provider's API with a connection's credential without holding it. Absent when the connector offers no such access."`
-	ProviderApp *ConnectorProviderAppFields `json:"provider_app,omitempty" readOnly:"true" doc:"The customer's own provider app, which signs this channel's events. Put its id and signing secret on the connector's OAuth client as provider_app_id and signing_secret, then point the provider at events_url_prefix followed by the id. Absent when the connector is not a channel, or when its events are signed with the operator's secret."`
-	SyncHash    string                      `json:"sync_hash,omitempty" readOnly:"true" doc:"The fingerprint of the file the CLI last synced onto this connector. Absent on a built-in, and on a connector that was never synced or was written since by anything that is not a sync."`
-	CreatedAt   time.Time                   `json:"created_at" readOnly:"true" doc:"When this revision was stored."`
-	BoundBy     *[]ConnectorBindingUse      `json:"bound_by,omitempty" readOnly:"true" maxItems:"100" doc:"The bindings of the app's agent configs that name this connector, by config name and then alias, at most 100. A forced delete leaves them in place, naming a connector that no longer exists, so read them before one. Only on a get of one connector, never in the list. Absent when no config binds it."`
+	Setup       *ConnectorSetup             `json:"setup,omitempty" doc:"The setup at the provider before the first consent, for example the registration of an OAuth client."`
+	RedirectURI string                      `json:"redirect_uri,omitempty" readOnly:"true" format:"uri" doc:"The redirect URI to register in the OAuth client at the provider. After a consent, the provider sends the browser to this URI. Only a connector with the scheme oauth2_code has it. It is absent if this deployment has no public URL."`
+	Channel     bool                        `json:"channel" readOnly:"true" doc:"If true, the connector is an inbound channel. The provider sends messages to the router, and agents answer them."`
+	Sandbox     *ConnectorSandbox           `json:"sandbox,omitempty" readOnly:"true" doc:"Access to the API of the provider from the sandbox of an agent. The code in the sandbox does not get the credential of the connection. It is absent if the connector gives no access from a sandbox."`
+	ProviderApp *ConnectorProviderAppFields `json:"provider_app,omitempty" readOnly:"true" doc:"The provider app of the customer that signs the events of this channel. Set its ID and secret as provider_app_id and signing_secret in the OAuth client of the connector. At the provider, set the events URL to events_url_prefix and the ID. It is absent if the connector is not a channel, or if the operator secret signs the events."`
+	SyncHash    string                      `json:"sync_hash,omitempty" readOnly:"true" doc:"The fingerprint of the file of the last CLI sync of the connector. It is absent for a built-in connector, and if the last write of the connector was not a sync."`
+	CreatedAt   time.Time                   `json:"created_at" readOnly:"true" doc:"The time when the router stored this revision."`
+	BoundBy     *[]ConnectorBindingUse      `json:"bound_by,omitempty" readOnly:"true" maxItems:"100" doc:"The bindings of the agent configs of the app that name this connector, sorted by config name and then alias. A forced delete does not change them, so read them before a forced delete. Only a get of one connector returns it, not the list. It is absent if no agent config binds the connector."`
 
-	Sensitive         bool                    `json:"sensitive,omitempty" doc:"If true, the connector's tools read private data. Shown only on a custom connector."`
-	OwnerEmail        bool                    `json:"owner_email,omitempty" doc:"If true, a user's first consent must sign in with the email you gave for that user. Shown only on a custom connector."`
-	Identity          []string                `json:"identity,omitempty" nullable:"false" doc:"The claims of the id_token that make the account id, in order. Shown only on a custom connector."`
-	RevokeOnDelete    bool                    `json:"revoke_on_delete,omitempty" doc:"If true, deleting a connection revokes its grant at the provider. Shown only on a custom connector."`
-	RefreshTTLSeconds int                     `json:"refresh_ttl_seconds,omitempty" doc:"How long a refresh token lives, in seconds. Shown only on a custom connector."`
-	RateLimitPer      ConnectorRateLimitScope `json:"rate_limit_per,omitempty" doc:"The calls that pause after the provider answers 429. app pauses every connection of the app, tenant every connection with the same first identity claim, and user every connection to the same account. Without identity, tenant and user pause only the connection that got the 429. Shown only on a custom connector."`
+	Sensitive         bool                    `json:"sensitive,omitempty" doc:"If true, the tools of the connector read private data. It is present only for a custom connector."`
+	OwnerEmail        bool                    `json:"owner_email,omitempty" doc:"If true, the first consent of a user must sign in with the email that you gave for that user. It is present only for a custom connector."`
+	Identity          []string                `json:"identity,omitempty" nullable:"false" doc:"The claims of the id_token that make the account ID, in order. It is present only for a custom connector."`
+	RevokeOnDelete    bool                    `json:"revoke_on_delete,omitempty" doc:"If true, the router revokes the grant at the provider when it deletes a connection. It is present only for a custom connector."`
+	RefreshTTLSeconds int                     `json:"refresh_ttl_seconds,omitempty" doc:"The lifetime of a refresh token, in seconds. It is present only for a custom connector."`
+	RateLimitPer      ConnectorRateLimitScope `json:"rate_limit_per,omitempty" doc:"The connections that pause together after the provider answers 429. It is present only for a custom connector."`
 }
 
 // ConnectorBindingUse is one binding of an agent config that names a connector.
 type ConnectorBindingUse struct {
-	ConfigId   string `json:"config_id" doc:"The agent config's id."`
-	ConfigName string `json:"config_name" doc:"The agent config's name."`
-	Name       string `json:"name" doc:"The alias the config binds the connector under."`
+	ConfigId   string `json:"config_id" doc:"The ID of the agent config."`
+	ConfigName string `json:"config_name" doc:"The name of the agent config."`
+	Name       string `json:"name" doc:"The alias of the connector binding in the agent config."`
 }
 
 func (*ConnectorBindingUse) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A binding of an agent config that names a connector."
+	schema.Description = "A connector binding of an agent config that uses the connector."
 	return schema
 }
 
@@ -90,13 +92,13 @@ const boundByLimit = 100
 // ConnectorSource is one source of a connector's tools, as the catalog shows it.
 type ConnectorSource struct {
 	Kind          ConnectorSourceKind `json:"kind"`
-	ReadOnly      bool                `json:"read_only,omitempty" doc:"If true, the router treats every tool the source lists, now and later, as one that only reads. Shown only on a custom connector."`
-	ReadOnlyTools []string            `json:"read_only_tools,omitempty" nullable:"false" doc:"The tools of the source that only read, by name. Shown only on a custom connector."`
+	ReadOnly      bool                `json:"read_only,omitempty" doc:"If true, the router treats each tool that the source lists, now and later, as a tool that only reads. It is present only for a custom connector."`
+	ReadOnlyTools []string            `json:"read_only_tools,omitempty" nullable:"false" doc:"The names of the tools of the source that only read. It is present only for a custom connector."`
 }
 
 func (*ConnectorSource) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One way a connector's tools are reached: its kind, and on a custom connector which tools only read. " +
-		"Never a URL, a path or a credential."
+	schema.Description = "A source of the tools of a connector: its kind and, for a custom connector, the tools that only read. " +
+		"It has no URL, path or credential."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -107,7 +109,7 @@ type ConnectorSourceKind string
 
 func (ConnectorSourceKind) Schema(registry huma.Registry) *huma.Schema {
 	ref := namedEnum(registry, "ConnectorSourceKind",
-		"mcp is an MCP server that lists the tools, http an HTTP API whose tools the manifest lists.",
+		"The kind of a tool source. With mcp, an MCP server lists the tools. With http, the connector lists the tools of an HTTP API.",
 		core.SourceKindMCP, core.SourceKindHTTP)
 	// Named, so a later enum with mcp or http in it renames nothing in the Go SDK, as
 	// ConnectionOwnerType's constants are.
@@ -123,9 +125,9 @@ type ConnectorRateLimitScope string
 func (ConnectorRateLimitScope) Schema(registry huma.Registry) *huma.Schema {
 	const name = "ConnectorRateLimitScope"
 	ref := namedEnum(registry, name,
-		"Which connections pause together after the provider answers 429. app is every connection of the app, "+
-			"tenant every connection with the same first identity claim, and user every connection to the same account. "+
-			"Without identity, tenant and user pause only the connection that got the 429.",
+		"The connections that pause together after the provider answers 429. With app, all connections of the app pause. "+
+			"With tenant, all connections with the same first identity claim pause. With user, all connections to the same "+
+			"account pause. Without identity, tenant and user pause only the connection that got the 429.",
 		string(core.RateLimitPerApp), string(core.RateLimitPerTenant), string(core.RateLimitPerUser))
 	// Named so the Go SDK does not rename the constants of this enum and of ConnectionOwnerType,
 	// which both have app and user.
@@ -137,12 +139,12 @@ func (ConnectorRateLimitScope) Schema(registry huma.Registry) *huma.Schema {
 
 // ConnectorSandbox is the manifest's sandbox block as the catalog shows it.
 type ConnectorSandbox struct {
-	Env   string   `json:"env" doc:"The env var code in the sandbox reads, such as GITHUB_TOKEN. Its value is a placeholder: the sandbox's egress puts the connection's credential in its place, only in a request header and only to one of hosts."`
-	Hosts []string `json:"hosts" nullable:"false" doc:"The hosts a request may carry the credential to: an exact host, or *. and a domain for the domain and every name under it."`
+	Env   string   `json:"env" doc:"The environment variable for the code in the sandbox, for example GITHUB_TOKEN. Its value is a placeholder. The egress of the sandbox replaces the placeholder with the credential of the connection. It does this only in a request header and only in a request to one of the hosts."`
+	Hosts []string `json:"hosts" nullable:"false" doc:"The hosts that can get the credential. Each item is a host, or *. followed by a domain. The second form matches the domain and all names under it."`
 }
 
 func (*ConnectorSandbox) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "How code in an agent's sandbox reaches the provider's API with a connection's credential."
+	schema.Description = "Access to the API of the provider from the sandbox of an agent, with the credential of a connection."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -154,16 +156,16 @@ func (*ConnectorSandbox) TransformSchema(_ huma.Registry, schema *huma.Schema) *
 // client appends the id the person typed. The id needs no escaping, since it is one path
 // segment of RFC 3986 unreserved characters (the pattern of ConnectorOAuthClientRequest).
 type ConnectorProviderAppFields struct {
-	EventsURLPrefix   string `json:"events_url_prefix,omitempty" format:"uri" doc:"The URL your provider app delivers events to, without the app's id: ROUTER_PUBLIC_URL followed by /v1/connectors/events/{id}/, where {id} is the connector id. Add your provider_app_id at the end. For a Meta app this is the webhook Callback URL. Absent when ROUTER_PUBLIC_URL is not set."`
-	VerifyToken       bool   `json:"verify_token" doc:"True when the provider checks the events URL with a verify token before it delivers events, as Meta does for a webhook. Enter your provider_app_id as the token."`
-	IDLabel           string `json:"id_label,omitempty" doc:"How the provider names the app's id, such as Meta App ID. Absent when the manifest says nothing."`
-	IDDescription     string `json:"id_description,omitempty" doc:"Where a person finds the app's id at the provider. Absent when the manifest says nothing."`
-	SecretLabel       string `json:"secret_label,omitempty" doc:"How the provider names the secret it signs the app's events with, such as Meta App Secret. Absent when the manifest says nothing."`
-	SecretDescription string `json:"secret_description,omitempty" doc:"Where a person finds that secret at the provider. Absent when the manifest says nothing."`
+	EventsURLPrefix   string `json:"events_url_prefix,omitempty" format:"uri" doc:"The URL where your provider app sends events, without the ID of the app: ROUTER_PUBLIC_URL followed by /v1/connectors/events/{id}/, where {id} is the ID of the connector. Add your provider_app_id at the end. For a Meta app, it is the Callback URL of the webhook. It is absent if ROUTER_PUBLIC_URL is not set."`
+	VerifyToken       bool   `json:"verify_token" doc:"If true, the provider checks the events URL with a verify token before it sends events, as Meta does for a webhook. Use your provider_app_id as the token."`
+	IDLabel           string `json:"id_label,omitempty" doc:"The name of the app ID at the provider, for example Meta App ID. It is absent if the manifest does not give it."`
+	IDDescription     string `json:"id_description,omitempty" doc:"Where a person finds the app ID at the provider. It is absent if the manifest does not give it."`
+	SecretLabel       string `json:"secret_label,omitempty" doc:"The name at the provider of the secret that signs the events of the app, for example Meta App Secret. It is absent if the manifest does not give it."`
+	SecretDescription string `json:"secret_description,omitempty" doc:"Where a person finds that secret at the provider. It is absent if the manifest does not give it."`
 }
 
 func (*ConnectorProviderAppFields) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The customer's own provider app a channel's events are verified with."
+	schema.Description = "The provider app of the customer that the router uses to verify the events of a channel."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -171,12 +173,12 @@ func (*ConnectorProviderAppFields) TransformSchema(_ huma.Registry, schema *huma
 // ConnectorSetup is a provider's setup page and the steps a person takes there, as a dashboard
 // shows them beside the form a client is pasted into.
 type ConnectorSetup struct {
-	URL   string               `json:"url,omitempty" format:"uri" doc:"Where the steps start, a page of the provider's."`
-	Steps []ConnectorSetupStep `json:"steps" nullable:"false" doc:"In order."`
+	URL   string               `json:"url,omitempty" format:"uri" doc:"The page of the provider where the steps start."`
+	Steps []ConnectorSetupStep `json:"steps" nullable:"false" doc:"The steps, in order."`
 }
 
 func (*ConnectorSetup) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What a person does at the provider before the first consent."
+	schema.Description = "The setup at the provider before the first consent."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -188,41 +190,40 @@ type ConnectorSetupStep struct {
 }
 
 func (*ConnectorSetupStep) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One step of a provider's setup."
+	schema.Description = "A step of the setup at the provider."
 	schema.AdditionalProperties = false
 	return schema
 }
 
 func (*Connector) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A connector: an account elsewhere an agent may reach, built in or the " +
-		"app's own. Only what a caller chooses between is shown. Endpoints, how an account is " +
-		"recognised, refresh and rate limits stay with the router."
+	schema.Description = "A provider that agents can reach through a connection. " +
+		"It is a built-in connector or one of your custom connectors."
 	return schema
 }
 
 // ConnectorInput is one value a connection is created with.
 type ConnectorInput struct {
 	Name        string   `json:"name"`
-	Label       string   `json:"label,omitempty" doc:"How a form names the input, such as Phone number ID. Absent when the manifest says nothing: then name is shown."`
-	Description string   `json:"description,omitempty" doc:"Where a person finds the value at the provider. Absent when the manifest says nothing."`
-	Enum        []string `json:"enum,omitempty" doc:"The values it may take. Absent when a pattern decides."`
-	Pattern     string   `json:"pattern,omitempty" doc:"A regular expression the whole value must match."`
-	Default     string   `json:"default,omitempty" doc:"Used when the connection gives no value. An input without a default is required, unless optional is true."`
-	Optional    bool     `json:"optional,omitempty" doc:"If true, a connection can be created without this input. Such a connection has no value for it."`
+	Label       string   `json:"label,omitempty" doc:"The name of the input to show in a form, for example Phone number ID. It is absent if the manifest does not give it. If it is absent, show name."`
+	Description string   `json:"description,omitempty" doc:"Where a person finds the value at the provider. It is absent if the manifest does not give it."`
+	Enum        []string `json:"enum,omitempty" doc:"The allowed values."`
+	Pattern     string   `json:"pattern,omitempty" doc:"A regular expression. The full value must match it."`
+	Default     string   `json:"default,omitempty" doc:"The value for a connection that does not set the input. If an input has no default and optional is false, you must set it."`
+	Optional    bool     `json:"optional,omitempty" doc:"If true, you can create a connection without this input. Then the connection has no value for the input."`
 }
 
 // ConnectorClient is how the OAuth client a connection uses is registered, and how that client
 // authenticates.
 type ConnectorClient struct {
-	Registration []ConnectorClientRegistrationMethod `json:"registration,omitempty" uniqueItems:"true" doc:"The client registration mechanisms the connector allows, tried as the scheme orders them. Empty when the connector needs no OAuth client."`
+	Registration []ConnectorClientRegistrationMethod `json:"registration,omitempty" uniqueItems:"true" doc:"The ways to register the OAuth client that the connector allows. The router tries them in a fixed order."`
 	AuthMethod   ConnectorClientAuthMethod           `json:"auth_method,omitempty"`
 	// The algorithms core.Manifest.Validate accepts (assertionAlgs in
 	// internal/connectors/core/manifest.go).
-	Alg string `json:"alg,omitempty" enum:"RS256,PS256" doc:"How a private_key_jwt assertion is signed, and set only for it."`
+	Alg string `json:"alg,omitempty" enum:"RS256,PS256" doc:"The signing algorithm of a private_key_jwt assertion. If auth_method is private_key_jwt, you must set it. Otherwise, it must be empty."`
 }
 
 func (*ConnectorClient) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "How the OAuth client a connection uses is registered, and how the client " +
+	schema.Description = "How the OAuth client of a connection is registered, and how the client " +
 		"authenticates at the token endpoint."
 	schema.AdditionalProperties = false
 	return schema
@@ -233,9 +234,10 @@ type ConnectorClientRegistrationMethod string
 
 func (ConnectorClientRegistrationMethod) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ConnectorClientRegistrationMethod",
-		"operator is this deployment's own client, customer one the app registered, managed "+
-			"one the router created for the app (PUT /v1/agents/connectors/{id}/provider-app), "+
-			"dcr one registered on the fly (RFC 7591) and cimd one named by a metadata document.",
+		"How an OAuth client is registered. With operator, the client is the client of this deployment. "+
+			"With customer, you registered the client. With managed, the router created the client for you "+
+			"(PUT /v1/agents/connectors/{id}/provider-app). With dcr, the router registers a client at the "+
+			"consent (RFC 7591). With cimd, a client ID metadata document identifies the client.",
 		string(core.ClientOperator), string(core.ClientCustomer), string(core.ClientManaged), string(core.ClientDCR), string(core.ClientCIMD))
 }
 
@@ -244,8 +246,8 @@ type ConnectorClientAuthMethod string
 
 func (ConnectorClientAuthMethod) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ConnectorClientAuthMethod",
-		"How the OAuth client authenticates at the token endpoint, as the IANA OAuth token "+
-			"endpoint authentication methods registry spells it.",
+		"How the OAuth client authenticates at the token endpoint. The values are the names in the "+
+			"IANA registry of OAuth token endpoint authentication methods.",
 		string(core.AuthNone), string(core.AuthClientSecretPost), string(core.AuthClientSecretBasic),
 		string(core.AuthPrivateKeyJWT), string(core.AuthTLSClientAuth))
 }
@@ -254,7 +256,7 @@ func (ConnectorClientAuthMethod) Schema(registry huma.Registry) *huma.Schema {
 type ConnectorPage struct {
 	Items      []Connector `json:"items"`
 	HasMore    bool        `json:"has_more"`
-	NextCursor *string     `json:"next_cursor,omitempty" doc:"Pass as cursor for the next page, with the same q. Absent on the last one."`
+	NextCursor *string     `json:"next_cursor,omitempty" doc:"The cursor of the next page. Set it as cursor with the same q. It is absent on the last page."`
 }
 
 // CustomConnectorRequest is a custom MCP server or HTTP API for the app's agents to connect to.
@@ -264,32 +266,31 @@ type ConnectorPage struct {
 // ones. The schemes have no count: each must be a registered one and none may repeat, which
 // bounds them.
 type CustomConnectorRequest struct {
-	ID          string           `json:"id" doc:"Starts with custom_, which no built-in does, so a custom definition never stands in for one. Creating an id that exists stores the next revision, unless the newest already says the same."`
+	ID          string           `json:"id" doc:"The ID of the connector. If a connector with this ID exists, the router stores a new revision of it, unless the latest revision has the same definition."`
 	Name        string           `json:"name" minLength:"1"`
 	Category    string           `json:"category,omitempty"`
 	Description string           `json:"description,omitempty"`
-	Endpoint    string           `json:"endpoint,omitempty" doc:"The MCP server, over Streamable HTTP: a public https URL without userinfo, query or fragment. An address on a private network, loopback or link-local is refused. Set this or http, not both."`
-	HTTP        *CustomHTTPAPI   `json:"http,omitempty" doc:"An HTTP API whose tools the connector lists itself, in place of an MCP server. Set this or endpoint, not both."`
-	Schemes     []string         `json:"schemes" minItems:"1" doc:"How a connection may authenticate. Each must be a scheme this deployment has, except oauth2_client_credentials, which a custom connector cannot use: it needs a token endpoint a custom connector cannot set."`
-	Scopes      []string         `json:"scopes,omitempty" uniqueItems:"true" doc:"The scopes a consent asks for, each an RFC 6749 scope token."`
+	Endpoint    string           `json:"endpoint,omitempty" doc:"The URL of the MCP server, over Streamable HTTP. It must be a public https URL with no userinfo, query or fragment. You cannot set both endpoint and http."`
+	HTTP        *CustomHTTPAPI   `json:"http,omitempty" doc:"An HTTP API and its tools, in place of an MCP server. You cannot set both endpoint and http."`
+	Schemes     []string         `json:"schemes" minItems:"1" doc:"The auth schemes that a connection can use. Each scheme must be available on this deployment. The schemes must be unique. A custom connector cannot use oauth2_client_credentials. An http custom connector cannot use oauth2_code. If you set oauth2_code, client.registration must not be empty."`
+	Scopes      []string         `json:"scopes,omitempty" uniqueItems:"true" doc:"The scopes that a consent requests."`
 	Client      *ConnectorClient `json:"client,omitempty"`
-	SyncHash    string           `json:"sync_hash,omitempty" doc:"The fingerprint of the file this definition was synced from, which the connector then carries. Absent for a write that is no sync: the connector then carries none. Sending a definition the newest revision already says with another hash stores no new revision and records the hash on that one."`
+	SyncHash    string           `json:"sync_hash,omitempty" doc:"The fingerprint of the file that the CLI syncs the connector from. The router stores it on the revision. By default, the revision has no sync hash."`
 
-	CheckChanges bool `json:"check_changes,omitempty" doc:"Refuse the create, with unsynced_changes (409), when the newest revision of the id carries no sync_hash, because no sync wrote it, and says something else than this definition: a sync would write over an edit made outside it, in the dashboard, say. The same definition is not refused. Omitted, the create stores the next revision, as a sync that means to write over the edit wants."`
+	CheckChanges bool `json:"check_changes,omitempty" doc:"If true, the router refuses a changed definition if the latest revision has no sync_hash. A revision has no sync_hash if a write that is not a sync stored it, for example in the dashboard. By default, the router stores the next revision."`
 
-	Sensitive         bool                    `json:"sensitive,omitempty" doc:"If true, the connector's tools read private data. An agent config that binds it cannot also grant a tool that may send data out, unless a person approves each call of that tool. A config saved before you turn it on is kept, but opens no session while it breaks this rule. If you do not send it, the connector is not sensitive."`
-	OwnerEmail        bool                    `json:"owner_email,omitempty" doc:"If true, a user's first consent must sign in with the email your backend gave for that user. Any other account is refused and nothing is stored. The check trusts the provider to verify emails: an id_token without email_verified is accepted. Needs oauth2_code in schemes and openid in scopes."`
-	Identity          []string                `json:"identity,omitempty" uniqueItems:"true" doc:"The claims of the id_token that make the account id, in order, such as sub. A reconnect that signs in to another account is refused. Needs oauth2_code in schemes and openid in scopes."`
-	ReadOnly          bool                    `json:"read_only,omitempty" doc:"If true, every tool of the MCP server only reads. Set it for a sensitive connector whose tools never write, so an agent config can grant them. The router trusts every tool the server lists, now and later, so set it only for a server you control. Only with endpoint. If you do not send it, the connector's tools may write."`
-	ReadOnlyTools     []string                `json:"read_only_tools,omitempty" uniqueItems:"true" doc:"The tools of the MCP server that only read, by name, for a server that also has tools that write. Only with endpoint, and not with read_only."`
-	RevokeOnDelete    bool                    `json:"revoke_on_delete,omitempty" doc:"If true, deleting a connection, its user, the app's OAuth client or the connector revokes the grant at the provider's revocation_endpoint (RFC 8414). Needs oauth2_code in schemes."`
-	RefreshTTLSeconds int                     `json:"refresh_ttl_seconds,omitempty" minimum:"1" doc:"How long a refresh token lives, in seconds, counted from each time the provider issues one. Needs oauth2_code in schemes. If you do not send it, a connection does not know when its refresh token expires."`
-	RateLimitPer      ConnectorRateLimitScope `json:"rate_limit_per,omitempty" doc:"The calls that pause after the provider answers 429. app pauses every connection of the app, tenant every connection with the same first identity claim, and user every connection to the same account. Without identity, tenant and user pause only the connection that got the 429. Calls stay paused until the Retry-After time passes. If you do not send it, a 429 pauses no call."`
+	Sensitive         bool                    `json:"sensitive,omitempty" doc:"If true, the tools of the connector read private data. An agent config that binds the connector cannot also grant a tool that can send data out, unless a person approves each call of that tool. By default, the connector is not sensitive."`
+	OwnerEmail        bool                    `json:"owner_email,omitempty" doc:"If true, the first consent of a user must sign in with the email that your backend gave for that user. The router refuses any other account and stores nothing. The router trusts the provider to verify emails, so it accepts an id_token without email_verified. It needs oauth2_code in schemes and openid in scopes."`
+	Identity          []string                `json:"identity,omitempty" uniqueItems:"true" doc:"The claims of the id_token that make the account ID, in order, for example sub. The router refuses a reconnect that signs in to another account. It needs oauth2_code in schemes and openid in scopes."`
+	ReadOnly          bool                    `json:"read_only,omitempty" doc:"If true, each tool of the MCP server only reads. Set it for a sensitive connector whose tools never write, so that an agent config can grant them. The router trusts each tool that the server lists, now and later. Set it only for a server that you control. You can set it only with endpoint. By default, the tools of the connector can write."`
+	ReadOnlyTools     []string                `json:"read_only_tools,omitempty" uniqueItems:"true" doc:"The names of the tools of the MCP server that only read, for a server that also has tools that write. You can set it only with endpoint, and not with read_only."`
+	RevokeOnDelete    bool                    `json:"revoke_on_delete,omitempty" doc:"If true, the router revokes the grant at the revocation_endpoint of the provider (RFC 8414) when it deletes a connection. It does the same when it deletes the user of the connection, the OAuth client of the app or the connector. It needs oauth2_code in schemes."`
+	RefreshTTLSeconds int                     `json:"refresh_ttl_seconds,omitempty" minimum:"1" doc:"The lifetime of a refresh token, in seconds, from each time the provider issues one. It needs oauth2_code in schemes. By default, a connection does not know when its refresh token expires."`
+	RateLimitPer      ConnectorRateLimitScope `json:"rate_limit_per,omitempty" doc:"The connections that pause together after the provider answers 429. The router pauses the calls until the Retry-After time passes. By default, a 429 pauses no call."`
 }
 
 func (*CustomConnectorRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A custom MCP server or HTTP API for the app's agents to connect to. An unknown " +
-		"field is refused rather than ignored."
+	schema.Description = "A custom connector: an MCP server or an HTTP API for your agents."
 	schema.AdditionalProperties = false
 	properties := schema.Properties
 	properties["id"].Pattern, properties["id"].PatternDescription = core.CustomIDPattern, core.CustomIDPatternDescription
@@ -351,12 +352,12 @@ func (r *CustomConnectorRequest) custom() core.CustomConnector {
 // characters fit and bytes do not. The other rules are core's alone (checkHTTPSource), which
 // answer naming the tool.
 type CustomHTTPAPI struct {
-	BaseURL string           `json:"base_url" maxLength:"2048" doc:"The API the tools call, each at its path under it: a public https URL without userinfo, query or fragment. An address on a private network, loopback or link-local is refused. Never shown once stored."`
-	Tools   []CustomHTTPTool `json:"tools" nullable:"false" minItems:"1" maxItems:"128" doc:"At least one and at most 128, each name once."`
+	BaseURL string           `json:"base_url" maxLength:"2048" doc:"The base URL of the API. Each tool calls its path under this URL. It must be a public https URL with no userinfo, query or fragment. The router does not show it after it stores it."`
+	Tools   []CustomHTTPTool `json:"tools" nullable:"false" minItems:"1" maxItems:"128" doc:"The tools of the API. The tool names must be unique."`
 }
 
 func (*CustomHTTPAPI) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "An HTTP API a custom connector calls, and the tools it offers an agent."
+	schema.Description = "An HTTP API that a custom connector calls, and its tools for agents."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -364,16 +365,16 @@ func (*CustomHTTPAPI) TransformSchema(_ huma.Registry, schema *huma.Schema) *hum
 // CustomHTTPTool is one tool of an http connector (core.HTTPTool). Its methods and parameter
 // types are core's (httpMethods and httpParameterTypes in internal/connectors/core/http_tools.go).
 type CustomHTTPTool struct {
-	Name        string                         `json:"name" pattern:"^[A-Za-z0-9_-]{1,63}$" doc:"1 to 63 letters, digits, _ or -. The model is offered it after the binding's name and __."`
-	Description string                         `json:"description" maxLength:"1000" doc:"What the tool does, which the model reads to know when to use it. Up to 1000 bytes."`
+	Name        string                         `json:"name" pattern:"^[A-Za-z0-9_-]{1,63}$" doc:"The name of the tool. The model gets the name of the binding, then __, then this name."`
+	Description string                         `json:"description" maxLength:"1000" doc:"The description of the tool for the model. It must not be empty. It must have 1000 bytes or fewer."`
 	Method      string                         `json:"method" enum:"GET,HEAD,POST,PUT,PATCH,DELETE"`
-	Path        string                         `json:"path" maxLength:"2048" doc:"Under base_url, starting with /, without a query or fragment. Each {name} in it is the parameter of that name, which must be required."`
-	Parameters  map[string]CustomHTTPParameter `json:"parameters,omitempty" maxProperties:"64" doc:"The values the model gives, by name, up to 64. A parameter not in the path goes into the query of a GET, HEAD or DELETE and into a JSON body otherwise. A name a client reads as a method override, such as _method or X-HTTP-Method-Override, is refused."`
-	ReadOnly    bool                           `json:"read_only,omitempty" doc:"The tool only reads. Only a GET or HEAD tool may say so."`
+	Path        string                         `json:"path" maxLength:"2048" doc:"The path under base_url. It must start with / and have no query or fragment. Each {name} in the path must be a required parameter."`
+	Parameters  map[string]CustomHTTPParameter `json:"parameters,omitempty" maxProperties:"64" doc:"The parameters that the model sets, by name. A parameter that is not in the path goes into the query of a GET, HEAD or DELETE request. For other methods, it goes into a JSON body. A parameter name must not be a method override, for example _method or X-HTTP-Method-Override."`
+	ReadOnly    bool                           `json:"read_only,omitempty" doc:"If true, the tool only reads data. Only a GET or HEAD tool can be read-only."`
 }
 
 func (*CustomHTTPTool) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One tool of an http connector: one request, whose method and path are fixed."
+	schema.Description = "A tool of an http custom connector. Each call sends one request with a fixed method and path."
 	schema.AdditionalProperties = false
 	// Named, so the next enum with one of these values does not rename the Go SDK's constants,
 	// as ConnectionOwnerType's are (connections.go).
@@ -387,11 +388,11 @@ func (*CustomHTTPTool) TransformSchema(_ huma.Registry, schema *huma.Schema) *hu
 type CustomHTTPParameter struct {
 	Type        string `json:"type" enum:"string,number,integer,boolean"`
 	Description string `json:"description,omitempty" maxLength:"1000"`
-	Required    bool   `json:"required,omitempty" doc:"The model must give it. A parameter in the path must be required."`
+	Required    bool   `json:"required,omitempty" doc:"If true, the model must set the parameter. A parameter in the path must be required."`
 }
 
 func (*CustomHTTPParameter) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One value the model gives an http tool."
+	schema.Description = "A parameter of an http tool that the model sets."
 	schema.AdditionalProperties = false
 	// InvocationArgumentType has string, number and boolean too: unnamed, oapi-codegen would
 	// prefix both enums' constants (enumsConflict), renaming the Go SDK's String, Number and the rest.
@@ -403,10 +404,10 @@ func (*CustomHTTPParameter) TransformSchema(_ huma.Registry, schema *huma.Schema
 type listConnectorsRequest struct {
 	// 120 is the longest name a custom definition may have, which is what a picker's
 	// search box looks for.
-	Q string `query:"q" maxLength:"120" doc:"Keeps the connectors whose id, name, category or description holds this, ignoring case."`
+	Q string `query:"q" maxLength:"120" doc:"Text to find in the ID, the name, the category or the description of a connector. The search ignores case."`
 	// 200 and 25 are store.ConnectorDefinitionLimit's.
-	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 25."`
-	Cursor string `query:"cursor" doc:"The next_cursor of the previous page. Omitted is the first page."`
+	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of connectors on the page. Defaults to 25."`
+	Cursor string `query:"cursor" doc:"The next_cursor of the previous page. By default, the response is the first page."`
 }
 
 type listConnectorsResponse struct {
@@ -414,12 +415,12 @@ type listConnectorsResponse struct {
 }
 
 type getConnectorRequest struct {
-	ID string `path:"id" doc:"The connector, such as slack or custom_crm."`
+	ID string `path:"id" doc:"The ID of the connector, for example slack or custom_crm."`
 }
 
 type deleteConnectorRequest struct {
-	ID    string `path:"id" doc:"The app's custom connector, such as custom_crm."`
-	Force bool   `query:"force" doc:"Delete it even while connections or agent config bindings use it. Its connections are deleted with it, and the bindings are left in place, naming a connector that no longer exists."`
+	ID    string `path:"id" doc:"The ID of the custom connector, for example custom_crm."`
+	Force bool   `query:"force" doc:"If true, the router deletes the connector even if connections or agent config bindings use it. The router also deletes its connections. The bindings do not change. They refer to a connector that does not exist."`
 }
 
 type createConnectorRequest struct {
@@ -437,64 +438,65 @@ type connectorResponse struct {
 func (s *Server) registerConnectors(route *apirouting.Router) {
 	route.Get("/agents/connectors", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listConnectors",
-		Summary:     "List or search connectors",
-		Description: "The built-ins first, then the app's own, each by id and at its newest " +
-			"revision. `q` keeps the ones whose id, name, category or description holds it.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Summary:     "List connectors",
+		Description: "Lists the built-in connectors, then your custom connectors, in the order of their IDs. " +
+			"Each connector is at its latest revision. Use q to search. A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "A page of connectors"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listConnectors))
 	route.Get("/agents/connectors/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getConnector",
-		Summary:     "Read a connector",
-		Description: "A built-in or one of the app's own, at its newest revision. Another " +
-			"app's custom connector is not found.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Summary:     "Get a connector",
+		Description: "Returns a built-in connector or one of your custom connectors, at its latest revision. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The connector"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getConnector))
 	route.Post("/agents/connectors", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "createConnector",
-		Summary:     "Add a custom connector",
-		Description: "Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an " +
-			"id the app already has stores its next revision; sending the same definition again " +
-			"changes nothing. New sessions read sensitive, read_only and read_only_tools from the " +
-			"new revision at once, and so does the catalog for category and description. A connection " +
-			"reads the other fields when it reconnects. A built-in cannot be changed this way.\n\n" +
-			"An MCP endpoint that is new, on a first revision or a changed one, is tried first: " +
-			"the router opens an MCP session with it, with no credential. A server that does not " +
-			"answer as an MCP server is refused with a 400 and nothing is stored; one that answers " +
-			"401 or 403 is taken. A server that does not answer in time, refuses or closes the " +
-			"connection, or answers 429, 500, 502, 503 or 504 is refused with a 503 unavailable, and the same request can " +
-			"pass later.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"200": {Description: "The connector as stored"}},
+		Summary:     "Create a custom connector",
+		Description: "Stores a custom MCP server, or an HTTP API and its tools, as one of the connectors of the app. " +
+			"If the app has a connector with the ID, the router stores its next revision. If the definition is the " +
+			"same as the latest revision, nothing changes. New sessions use sensitive, read_only and read_only_tools " +
+			"of the new revision at once. The catalog uses category and description of the new revision at once. " +
+			"A connection uses the other fields when it connects again. You cannot change a built-in connector " +
+			"with this operation.\n\n" +
+			"If the latest revision has the same definition and another sync_hash, the router sets the new sync_hash on it. " +
+			"If the definition changed and sync_hash is the same as the sync_hash of the latest revision, the new " +
+			"revision has no sync hash. " +
+			"If check_changes is true, the latest revision has no sync_hash, and the definition changed, the response " +
+			"is a 409 unsynced_changes. The router does not refuse the same definition. " +
+			"A sync that must overwrite a change made outside a sync must not set check_changes.\n\n" +
+			"If you set sensitive on a connector, the router does not change the agent configs that you saved before. " +
+			"An agent config that breaks the rule of sensitive opens no session.\n\n" +
+			"If the MCP endpoint is new, in a first revision or a changed one, the router tries it first. The router " +
+			"opens an MCP session with it, with no credential. If the server does not answer as an MCP server, the " +
+			"response is a 400, and the router stores nothing. The router accepts a server that answers 401 or 403. " +
+			"If the server does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 " +
+			"or 504, the response is a 503 unavailable. The same request can succeed later.\n\n" +
+			"A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The stored connector"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
 	}, s.createConnector))
 	route.Delete("/agents/connectors/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "deleteConnector",
 		Summary:       "Delete a custom connector",
 		DefaultStatus: http.StatusNoContent,
-		Description: "Deletes one of the app's own connectors, every revision of it, with the " +
-			"app's OAuth client for it. A built-in cannot be deleted and is not found. A " +
-			"connector a live connection was made from, or an agent config binds, is refused " +
-			"with a 409 naming them, unless force is set: then its connections are deleted as a " +
-			"forced connection delete deletes one, credentials dropped at once, and the " +
-			"bindings are left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete first revokes " +
-			"each connection's grant at the provider. Every forced delete first reads which " +
-			"grants to revoke. If that read fails, it changes nothing and answers 500, even when " +
-			"no revision sets revoke_on_delete. If it cannot read every grant in time, it " +
-			"changes nothing and answers 503: try again. A connection whose tokens cannot be read " +
-			"blocks it with a 500: delete that connection first, then the connector. That delete " +
-			"revokes nothing, so the provider keeps the grant. If an agent config binds the " +
-			"connection, delete it with force=true. The same id may be created again, from " +
-			"revision 1.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"204": {Description: "The connector is deleted"}},
+		Description: "Deletes a custom connector of the app, with all its revisions and the OAuth client of the app " +
+			"for it. You cannot delete a built-in connector: the response is a 404. If a connection exists for the " +
+			"connector, or an agent config binds it, the response is a 409 that lists them, unless force is true.\n\n" +
+			"With force, the router deletes the connections of the connector as a forced delete of a connection does, " +
+			"and drops their credentials at once. The bindings do not change. Before the delete, bound_by in a get " +
+			"of the connector lists them. With revoke_on_delete, a forced delete " +
+			"first revokes the grant of each connection at the provider. Each forced delete first reads the grants " +
+			"to revoke. If that read fails, nothing changes and the response is a 500, also when no revision sets " +
+			"revoke_on_delete. If the router cannot read all grants in time, nothing changes and the response is a " +
+			"503. Then send the request again. If the router cannot read the tokens of a connection, the response " +
+			"is a 500. Then delete that connection first, and then the connector. That delete revokes nothing, so " +
+			"the grant at the provider does not end. If an agent config binds the connection, delete the connection " +
+			"with force=true.\n\n" +
+			"You can create a connector with the same ID again, from revision 1. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"204": {Description: "The router deleted the connector"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable},
 	}, s.deleteConnector))
@@ -549,7 +551,7 @@ func (s *Server) getConnector(ctx context.Context, request *getConnectorRequest)
 	}
 	definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, request.ID)
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil, notFound("no such connector")
+		return nil, connectorNotFound(request.ID)
 	}
 	if err != nil {
 		return nil, err
@@ -583,7 +585,7 @@ func (s *Server) createConnector(ctx context.Context, request *createConnectorRe
 		return nil, invalidRequest(err.Error())
 	}
 	if manifest.ID == store.StreamSource {
-		return nil, invalidRequest(store.StreamSource + " is the source of the router's own events, which no connector may be named")
+		return nil, invalidRequest(fmt.Sprintf("the ID %q is reserved", store.StreamSource))
 	}
 	if err := s.tryNewEndpoint(ctx, customerID, manifest); err != nil {
 		return nil, err
@@ -653,12 +655,12 @@ func (s *Server) tryNewEndpoint(ctx context.Context, customerID string, manifest
 	// failure of a kind, as customManifest gives for an endpoint egress refuses.
 	recordFailure(ctx, err, "")
 	if why, transient := transientFailure(err, mcpAnswered.failure(), answered.status()); transient {
-		return unavailable(fmt.Sprintf("endpoint %q %s, so %s was not %s: try again",
-			quote.Value(endpoint), why, manifest.ID, outcome)).
+		return unavailable(fmt.Sprintf("the endpoint %q %s, so the connector %q was not %s: try again",
+			quote.Value(endpoint), why, quote.Value(manifest.ID), outcome)).
 			Because("a custom connector's new endpoint failed for a time")
 	}
-	return invalidRequest(fmt.Sprintf("endpoint %q did not answer as an MCP server, so %s was not %s: "+
-		"check the URL", quote.Value(endpoint), manifest.ID, outcome)).
+	return invalidRequest(fmt.Sprintf("the endpoint %q did not answer as an MCP server, so the connector %q was not %s: "+
+		"check the URL", quote.Value(endpoint), quote.Value(manifest.ID), outcome)).
 		Because("a custom connector's new endpoint did not answer as an MCP server")
 }
 
@@ -776,7 +778,7 @@ func (s *Server) forcedDeleteRanOut(ctx, reads context.Context, connector string
 // errForcedDeleteWait is the answer to a forced delete whose reads ran out of time, before it
 // changed anything.
 func errForcedDeleteWait(connector string) APIError {
-	return unavailable(fmt.Sprintf("the connections of the connector with ID %q could not all be read just now: try again", connector))
+	return unavailable(fmt.Sprintf("the router could not read all connections of the connector with ID %q in time: try again", connector))
 }
 
 // deleteConnector deletes one of the caller's own definitions, refused while something uses
@@ -832,7 +834,7 @@ func (s *Server) deleteConnector(ctx context.Context, request *deleteConnectorRe
 		s.markRevoked(ctx, revoked, held)
 	}
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil, errNoCustomConnector
+		return nil, customConnectorNotFound(request.ID)
 	}
 	// 409: the request conflicts with the state of the resource, which the caller can change
 	// and retry (RFC 9110 section 15.5.10), as a bound connection's delete is answered.
@@ -855,7 +857,11 @@ func connectorInUse(id string, uses store.ConnectorUses) APIError {
 	var users []string
 	listed := &apierr.ConnectorUses{}
 	if len(uses.Connections) > 0 {
-		users = append(users, "connections "+namedFew(uses.Connections))
+		connections := make([]string, 0, len(uses.Connections))
+		for _, connection := range uses.Connections {
+			connections = append(connections, fmt.Sprintf("%q", connection))
+		}
+		users = append(users, "the connections "+namedFew(connections))
 	}
 	for _, connection := range uses.Connections {
 		listed.Connections = append(listed.Connections, apierr.ConnectorUseConnection{ID: connection})
@@ -863,13 +869,13 @@ func connectorInUse(id string, uses store.ConnectorUses) APIError {
 	if len(uses.Bindings) > 0 {
 		bindings := make([]string, 0, len(uses.Bindings))
 		for _, binding := range uses.Bindings {
-			bindings = append(bindings, fmt.Sprintf("%q as %s", binding.ConfigName, binding.Binding))
+			bindings = append(bindings, fmt.Sprintf("%q of the agent config %q", binding.Binding, binding.ConfigName))
 			listed.Bindings = append(listed.Bindings, apierr.ConnectorUseBinding{ConfigName: binding.ConfigName, Binding: binding.Binding})
 		}
-		users = append(users, "agent config bindings "+namedFew(bindings))
+		users = append(users, "the bindings "+namedFew(bindings))
 	}
-	failure := conflict(fmt.Sprintf("%s is used by %s: delete or unbind them first, or delete with force=true",
-		id, strings.Join(users, " and by ")))
+	failure := conflict(fmt.Sprintf("the connector with ID %q is in use by %s: remove them first or set force to true",
+		quote.Value(id), strings.Join(users, " and by ")))
 	failure.Uses = listed
 	return failure
 }
@@ -885,16 +891,16 @@ func namedFew(names []string) string {
 // customManifest is the manifest a custom MCP or http definition is stored as, or why it cannot be.
 func (s *Server) customManifest(ctx context.Context, sent CustomConnectorRequest) (core.Manifest, error) {
 	if (sent.Endpoint == "") == (sent.HTTP == nil) {
-		return core.Manifest{}, stack.Wrap(errors.New("a custom connector has an MCP endpoint or an http API, and exactly one of them"))
+		return core.Manifest{}, stack.Wrap(errors.New("you must set exactly one of endpoint and http"))
 	}
 	known := slices.Sorted(maps.Keys(s.connectors.Schemes))
 	for _, scheme := range sent.Schemes {
 		if !slices.Contains(known, scheme) {
 			if len(known) == 0 {
-				return core.Manifest{}, stack.Wrap(fmt.Errorf("scheme %q is not one this deployment has: it has none yet", scheme))
+				return core.Manifest{}, stack.Wrap(errors.New("this deployment has no auth schemes"))
 			}
-			return core.Manifest{}, stack.Wrap(fmt.Errorf("scheme %q is not one this deployment has (%s)",
-				scheme, strings.Join(known, ", ")))
+			return core.Manifest{}, stack.Wrap(fmt.Errorf("the auth scheme %q is not available on this deployment: use one of \"%s\"",
+				quote.Value(scheme), strings.Join(known, `", "`)))
 		}
 	}
 	if sent.HTTP != nil {

@@ -12,15 +12,15 @@ final readonly class SyncAgentResult
 {
     public function __construct(
         public AgentConfig $config,
-        // True when the hash matched and nothing was written.
+        // If true, the sync wrote nothing.
         public bool $unchanged,
-        // What was stored but will not work yet, such as a channel line the app has not connected.
+        // Problems with the stored settings, for example a channel line that the app did not connect.
         /** @var list<string>|null */
         public ?array $warnings = null,
-        // What the sync added, changed or removed, sorted by kind and then name. A first sync adds each part of the d...
+        // The parts of the agent that the sync added, changed or removed, sorted by kind and then by name. The first...
         /** @var list<SyncChange>|null */
         public ?array $changes = null,
-        // Sent when the sync declared knowledge_files: the sources of those the knowledge base does not hold with the...
+        // The sources of the knowledge_files that the knowledge base does not have with the same content. Upload each...
         /** @var list<string>|null */
         public ?array $knowledgeFilesToUpload = null,
     ) {

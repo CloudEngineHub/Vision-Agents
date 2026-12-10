@@ -117,20 +117,22 @@ def sync_detailed(
     stage: ContactStage | Unset = UNSET,
     number: str | Unset = UNSET,
 ) -> Response[ContactPage | ErrorResponse]:
-    """Who a campaign rings, and how far it has got
+    """List the contacts of a campaign
 
-     In the order they are rung.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the contacts of the campaign. The first added contact is first. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
-        stage (ContactStage | Unset): Where a contact is: enrolled while waiting to be rung,
-            in_progress while a call to them happens or is being read, completed once the sequence is
-            done with them, rejected when their number was refused before any call, stopped when they
-            were left unrung, failed when a call could not be made.
-        number (str | Unset): Only the contacts whose number contains this.
+        id (str): The ID of the campaign.
+        limit (int | Unset): The maximum number of contacts on the page. Defaults to 50.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
+        stage (ContactStage | Unset): The stage of a contact. With enrolled, the contact waits for
+            a call. With in_progress, a call to the contact is in progress, or the router selects the
+            outcome of the call. With completed, the sequence ended for the contact. With rejected,
+            the router refused the contact before any call. With stopped, the calls to the contact
+            were stopped. With failed, the router could not make a call.
+        number (str | Unset): Only the contacts with a to_number that contains this text.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -164,20 +166,22 @@ def sync(
     stage: ContactStage | Unset = UNSET,
     number: str | Unset = UNSET,
 ) -> ContactPage | ErrorResponse | None:
-    """Who a campaign rings, and how far it has got
+    """List the contacts of a campaign
 
-     In the order they are rung.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the contacts of the campaign. The first added contact is first. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
-        stage (ContactStage | Unset): Where a contact is: enrolled while waiting to be rung,
-            in_progress while a call to them happens or is being read, completed once the sequence is
-            done with them, rejected when their number was refused before any call, stopped when they
-            were left unrung, failed when a call could not be made.
-        number (str | Unset): Only the contacts whose number contains this.
+        id (str): The ID of the campaign.
+        limit (int | Unset): The maximum number of contacts on the page. Defaults to 50.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
+        stage (ContactStage | Unset): The stage of a contact. With enrolled, the contact waits for
+            a call. With in_progress, a call to the contact is in progress, or the router selects the
+            outcome of the call. With completed, the sequence ended for the contact. With rejected,
+            the router refused the contact before any call. With stopped, the calls to the contact
+            were stopped. With failed, the router could not make a call.
+        number (str | Unset): Only the contacts with a to_number that contains this text.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -206,20 +210,22 @@ async def asyncio_detailed(
     stage: ContactStage | Unset = UNSET,
     number: str | Unset = UNSET,
 ) -> Response[ContactPage | ErrorResponse]:
-    """Who a campaign rings, and how far it has got
+    """List the contacts of a campaign
 
-     In the order they are rung.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the contacts of the campaign. The first added contact is first. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
-        stage (ContactStage | Unset): Where a contact is: enrolled while waiting to be rung,
-            in_progress while a call to them happens or is being read, completed once the sequence is
-            done with them, rejected when their number was refused before any call, stopped when they
-            were left unrung, failed when a call could not be made.
-        number (str | Unset): Only the contacts whose number contains this.
+        id (str): The ID of the campaign.
+        limit (int | Unset): The maximum number of contacts on the page. Defaults to 50.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
+        stage (ContactStage | Unset): The stage of a contact. With enrolled, the contact waits for
+            a call. With in_progress, a call to the contact is in progress, or the router selects the
+            outcome of the call. With completed, the sequence ended for the contact. With rejected,
+            the router refused the contact before any call. With stopped, the calls to the contact
+            were stopped. With failed, the router could not make a call.
+        number (str | Unset): Only the contacts with a to_number that contains this text.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -251,20 +257,22 @@ async def asyncio(
     stage: ContactStage | Unset = UNSET,
     number: str | Unset = UNSET,
 ) -> ContactPage | ErrorResponse | None:
-    """Who a campaign rings, and how far it has got
+    """List the contacts of a campaign
 
-     In the order they are rung.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the contacts of the campaign. The first added contact is first. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
-        stage (ContactStage | Unset): Where a contact is: enrolled while waiting to be rung,
-            in_progress while a call to them happens or is being read, completed once the sequence is
-            done with them, rejected when their number was refused before any call, stopped when they
-            were left unrung, failed when a call could not be made.
-        number (str | Unset): Only the contacts whose number contains this.
+        id (str): The ID of the campaign.
+        limit (int | Unset): The maximum number of contacts on the page. Defaults to 50.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
+        stage (ContactStage | Unset): The stage of a contact. With enrolled, the contact waits for
+            a call. With in_progress, a call to the contact is in progress, or the router selects the
+            outcome of the call. With completed, the sequence ended for the contact. With rejected,
+            the router refused the contact before any call. With stopped, the calls to the contact
+            were stopped. With failed, the router could not make a call.
+        number (str | Unset): Only the contacts with a to_number that contains this text.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

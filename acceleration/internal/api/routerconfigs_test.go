@@ -4,6 +4,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -79,7 +80,7 @@ func (s *RouterConfigsSuite) TestAConfigWhosePriorityListIsTooLongIsRefusedNamin
 			map[string]any{"name": "clinic", block: map[string]any{"providers": tooLong}})
 
 		s.Equal(http.StatusBadRequest, status, block)
-		s.Equal(block+".providers has 17 entries: send at most 16", failure, block)
+		s.Equal(block+".providers must have 16 items or fewer", failure, block)
 	}
 }
 
@@ -137,7 +138,7 @@ func (s *RouterConfigsSuite) TestAConfigWithOverwritesForAVoiceNobodyOffersIsRef
 		}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no voice for")
+	s.Contains(failure, "in tts.overwrites has no voice in this deployment")
 }
 
 func (s *RouterConfigsSuite) TestAConfigWhoseOverwriteVoiceIdIsNotTheVendorsIsRefusedNamingIt() {
@@ -156,7 +157,7 @@ func (s *RouterConfigsSuite) TestAConfigWhoseOverwriteVoiceIdIsNotTheVendorsIsRe
 	// This deployment has no ElevenLabs voice, which is the only thing a voice it hands out
 	// is refused for.
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(`there are overwrites for "elevenlabs", which this deployment has no voice for`, failure)
+	s.Equal(`the provider "elevenlabs" in tts.overwrites has no voice in this deployment`, failure)
 }
 
 func (s *RouterConfigsSuite) TestAConfigAskingAVoiceForARetentionNothingCanBeComparedAgainstIsRefused() {
@@ -192,7 +193,16 @@ func (s *RouterConfigsSuite) TestARouterConfigNobodyHasIsRefusedRatherThanIgnore
 		})
 
 	s.Equal(http.StatusNotFound, status)
-	s.Contains(failure, errUnknownRouterConfig.Message)
+	s.Equal(`the router config with the ID or name "nope" does not exist`, failure)
+}
+
+func (s *RouterConfigsSuite) TestAnUnknownRouterConfigErrorContainsTheConfigID() {
+	missing := s.utils.uuid()
+
+	status, failure := s.serverClient.failure(http.MethodGet, "/v1/router/configs/"+missing, nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(fmt.Sprintf("the router config with ID %q does not exist", missing), failure)
 }
 
 func (s *RouterConfigsSuite) TestAnotherAppsRouterConfigIsNotFound() {

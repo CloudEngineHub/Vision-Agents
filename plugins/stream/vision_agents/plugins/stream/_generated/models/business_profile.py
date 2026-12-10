@@ -20,7 +20,7 @@ T = TypeVar("T", bound="BusinessProfile")
 
 @_attrs_define
 class BusinessProfile:
-    """Who the app is, and the brand a vendor registered it as.
+    """The business profile of an app, with the brand at the vendor.
 
     Attributes:
         created_at (datetime.datetime):
@@ -28,24 +28,30 @@ class BusinessProfile:
         authorized_contact_email (str | Unset):
         authorized_contact_first_name (str | Unset):
         authorized_contact_last_name (str | Unset):
-        authorized_contact_phone (str | Unset): E.164.
+        authorized_contact_phone (str | Unset): The phone number of the authorized contact, in E.164 format.
         authorized_contact_title (str | Unset):
-        brand_id (str | Unset): The brand the vendor registered the app as, once a use case was sent.
-        brand_name (str | Unset): What people know it as, shown to recipients. Omitted is the legal name.
-        brand_status (str | Unset): The vendor's word for where the brand stands, such as VERIFIED.
-        business_registration_country (str | Unset): ISO 3166-1 alpha-2.
-        business_verification_documents (list[str] | None | Unset): URLs of documents a reviewer may ask for, such as
-            articles of incorporation.
-        industry (str | Unset): The registry's vertical, such as technology, healthcare or retail.
-        legal_business_name (str | Unset): The name the business is registered under.
+        brand_id (str | Unset): The ID of the brand at the vendor. It is absent until the router registers the brand.
+        brand_name (str | Unset): The name that people know the business by. If it is empty, the router registers the
+            brand with legal_business_name.
+        brand_status (str | Unset): The status of the brand at the vendor, for example VERIFIED.
+        business_registration_country (str | Unset): The country where the business is registered, as an ISO 3166-1
+            alpha-2 code.
+        business_verification_documents (list[str] | None | Unset): URLs of documents that a reviewer can ask for, for
+            example the articles of incorporation.
+        industry (str | Unset): The vertical of the business in the campaign registry, for example technology,
+            healthcare or retail.
+        legal_business_name (str | Unset): The registered legal name of the business.
         legal_entity_type (BusinessProfileLegalEntityType | Unset):
         organization_type (BusinessProfileOrganizationType | Unset):
         privacy_policy_url (str | Unset):
         registered_address (PostalAddress | Unset):
-        stock_exchange (str | Unset): Where it is listed, such as NASDAQ or NYSE.
-        stock_symbol (str | Unset): A public company's ticker.
-        tax_id (str | Unset): The EIN in the US, or the country's business number. A sole proprietor has none.
-        tax_id_issuing_country (str | Unset): ISO 3166-1 alpha-2. Omitted is the registration country.
+        stock_exchange (str | Unset): The stock exchange of a public company, for example NASDAQ or NYSE.
+        stock_symbol (str | Unset): The stock symbol of a public company. You must set it before you submit a use case
+            if organization_type is "public".
+        tax_id (str | Unset): The tax ID of the business, for example the EIN in the US. If legal_entity_type is not
+            "sole_proprietor", you must set it before you submit a use case.
+        tax_id_issuing_country (str | Unset): The country that issued tax_id, as an ISO 3166-1 alpha-2 code. If it is
+            empty, the router uses business_registration_country.
         terms_and_conditions_url (str | Unset):
         website_url (str | Unset):
     """

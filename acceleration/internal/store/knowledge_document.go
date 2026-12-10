@@ -309,7 +309,7 @@ func (r *KnowledgeDocuments) Select(ctx context.Context, customerID string, filt
 const removalKey = "removing:"
 
 // removalUnfinished is the error of a document whose removal has not finished.
-const removalUnfinished = "Its removal did not finish. Delete it again."
+const removalUnfinished = "the router did not delete the document completely: delete it again"
 
 // waitsForFile is WaitsForFile in SQL.
 const waitsForFile = "object_key <> '' AND object_key NOT LIKE '" + removalKey + "%' AND object_key NOT LIKE '" + postKey + "%'"
@@ -319,10 +319,10 @@ const beingPosted = "(object_key LIKE '" + postKey + "%' AND state = '" + Knowle
 
 // readAgain is the error of a document waiting for its file whose passages another write or a
 // removal may have met since its read began to write them, so the read writes them again.
-const readAgain = "The file could not be read yet, and is tried again."
+const readAgain = "the router tries again to read the file"
 
 // writtenOver is the error of a document whose passages a read of a removed one may have met.
-const writtenOver = "The passages may not all be its own: send the document again or delete it."
+const writtenOver = "some passages can be from a deleted version of the document: send the document again or delete it"
 
 // BeingRemoved is whether a removal holds the document.
 func (k *KnowledgeDocument) BeingRemoved() bool { return strings.HasPrefix(k.ObjectKey, removalKey) }

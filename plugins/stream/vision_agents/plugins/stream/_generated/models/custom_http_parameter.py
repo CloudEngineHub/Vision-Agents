@@ -13,12 +13,12 @@ T = TypeVar("T", bound="CustomHTTPParameter")
 
 @_attrs_define
 class CustomHTTPParameter:
-    """One value the model gives an http tool.
+    """A parameter of an http tool that the model sets.
 
     Attributes:
         type_ (CustomHTTPParameterType):
         description (str | Unset):
-        required (bool | Unset): The model must give it. A parameter in the path must be required.
+        required (bool | Unset): If true, the model must set the parameter. A parameter in the path must be required.
     """
 
     type_: CustomHTTPParameterType

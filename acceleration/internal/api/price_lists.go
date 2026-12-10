@@ -19,6 +19,7 @@ import (
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/prices"
@@ -36,21 +37,23 @@ const maxIdempotencyKeyLength = 255
 const confirmationFactor = 2
 
 var (
-	errNoPriceList         = notConfigured("price_list", "this deployment keeps no price list: it has no database")
-	errPriceChangeNotFound = notFound("there is no price change of that name")
-	errPriceListNotSeeded  = APIError{Type: ErrorTypeUnavailable, Code: codePriceListNotSeeded,
-		Message: "the price list is not seeded yet: the router loads its price files into it when it starts, " +
-			"and keeps trying until it has; try again shortly"}
+	errNoPriceList        = notConfigured("price_list", "this deployment cannot store a price list")
+	errPriceListNotSeeded = APIError{Type: ErrorTypeUnavailable, Code: codePriceListNotSeeded,
+		Message: "the price list is not loaded yet: try again later"}
 	errPriceChangeInForce = APIError{Type: ErrorTypeConflict, Code: codePriceChangeInForce,
-		Message: "only a change made through the API that is not yet in force can be cancelled: write a new change instead"}
+		Message: "only a scheduled price change from the API can be cancelled: create a new price change"}
 	errIdempotencyKeyReused = APIError{Type: ErrorTypeConflict, Code: codeIdempotencyKeyReused,
-		Message: "the " + idempotencyHeader + " already holds another price change: send a new key for a new change"}
+		Message: "the " + idempotencyHeader + " is in use for another price change: set a new key for a new change"}
 	errPriceChangeExists = APIError{Type: ErrorTypeConflict, Code: codePriceChangeExists,
-		Message: "a price change of that name was made this second: send it under another name, or again in a moment"}
-	errPriceChangeInPast = invalidRequest(fmt.Sprintf("effective_at is more than %s ago: a change never "+
-		"rewrites what was already billed. A time up to then is taken as now", store.PriceChangeGrace))
-	errNothingToChange = invalidRequest("a price change sets at least one entry")
+		Message: "a price change with this name was made in the same second: use another name, or try again later"}
+	errPriceChangeInPast = invalidRequest(fmt.Sprintf("effective_at must be %s ago or later", store.PriceChangeGrace))
+	errNothingToChange   = invalidRequest("entries must not be empty")
 )
+
+// priceChangeNotFound is the error for a price change name that no change has.
+func priceChangeNotFound(name string) APIError {
+	return notFound(fmt.Sprintf("the price change with the name %q does not exist", quote.Value(name)))
+}
 
 // priceListBusyRetry is the wait a write refused with price_list_busy is told to take: about
 // as long as it waited for the lock. A choice, not a measurement.
@@ -61,7 +64,7 @@ const priceListBusyRetry = 5 * time.Second
 func priceListBusy() error {
 	seconds := int(priceListBusyRetry.Seconds())
 	return huma.ErrorWithHeaders(APIError{Type: ErrorTypeUnavailable, Code: codePriceListBusy, Message: fmt.Sprintf(
-		"another write to the price list is under way: send this again after %ds", seconds)},
+		"another write to the price list is in progress: send the request again after %ds", seconds)},
 		http.Header{"Retry-After": {strconv.Itoa(seconds)}})
 }
 
@@ -107,67 +110,67 @@ func checkIdempotencyKey(key string, required bool) error {
 		return nil
 	}
 	if n := utf8.RuneCountInString(key); n == 0 || n > maxIdempotencyKeyLength {
-		return invalidRequest(fmt.Sprintf("a price change is made once under its %s: 1 to %d characters",
+		return invalidRequest(fmt.Sprintf("the %s header must have 1 to %d characters",
 			idempotencyHeader, maxIdempotencyKeyLength))
 	}
 	if !utf8.ValidString(key) || strings.ContainsFunc(key, unicode.IsControl) {
-		return invalidRequest("the " + idempotencyHeader + " is not UTF-8 or holds a control character")
+		return invalidRequest("the " + idempotencyHeader + " header must be UTF-8 with no control characters")
 	}
 	return nil
 }
 
 // PriceRate is US dollars for every Per units of a meter.
 type PriceRate struct {
-	USD       float64 `json:"usd" doc:"US dollars for every per units."`
-	Per       int64   `json:"per" doc:"The units the rate is for: 1000000 for a rate per million tokens, 1 for one per image."`
-	Increment int64   `json:"increment,omitempty" doc:"The quantity is rounded up to a multiple of this before it is priced, such as 60 for a call billed by the started minute."`
-	Minimum   int64   `json:"minimum,omitempty" doc:"The least quantity billed once anything is used."`
+	USD       float64 `json:"usd" doc:"The price in US dollars for the number of units in per."`
+	Per       int64   `json:"per" doc:"The number of units of the rate: 1000000 for a rate per million tokens, 1 for a rate per image."`
+	Increment int64   `json:"increment,omitempty" doc:"The rounding step of the quantity. The router rounds the quantity up to a multiple of this value before it prices it, for example 60 for a call billed by the started minute."`
+	Minimum   int64   `json:"minimum,omitempty" doc:"The minimum billed quantity when there is use."`
 }
 
 // PriceTier prices a long prompt at rates of its own.
 type PriceTier struct {
-	AboveInputTokens int64                `json:"above_input_tokens" doc:"A prompt longer than this many input tokens is priced at these rates, for the whole request."`
-	Rates            map[string]PriceRate `json:"rates" doc:"By meter."`
+	AboveInputTokens int64                `json:"above_input_tokens" doc:"The input token threshold. If a prompt has more input tokens than this value, the router prices the full request with these rates."`
+	Rates            map[string]PriceRate `json:"rates" doc:"The rates, by meter."`
 }
 
 // PriceItem is what is priced: a model of a provider in a modality, in a region and with or
 // without the customer's own key, and the attributes that choose between its entries.
 type PriceItem struct {
-	Modality string            `json:"modality" doc:"Such as llm, stt, tts, sms or phone."`
+	Modality string            `json:"modality" doc:"The modality, for example llm, stt, tts, sms or phone."`
 	Provider string            `json:"provider"`
 	Model    string            `json:"model"`
-	Region   string            `json:"region" pattern:"^[a-z][a-z0-9-]{0,31}$" doc:"Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is priced only by an entry of its own region, never another region's."`
-	BYOK     bool              `json:"byok" required:"false" doc:"Work done with the customer's own key, which the vendor bills the customer for: priced only by a BYOK entry, and a BYOK entry prices no other work. Left out of an input, false."`
-	When     map[string]string `json:"when,omitempty" doc:"The item attributes the entry applies to, such as {\"service_tier\": \"flex\"}. Absent is the item's default entry."`
+	Region   string            `json:"region" pattern:"^[a-z][a-z0-9-]{0,31}$" doc:"The region of the work, for example us or eu. The router prices work only with an entry of its own region."`
+	BYOK     bool              `json:"byok" required:"false" doc:"If true, the entry is for work with the customer's own key, which the vendor bills to the customer. Only a BYOK entry prices this work, and a BYOK entry prices no other work."`
+	When     map[string]string `json:"when,omitempty" doc:"The item attributes of the entry, for example {\"service_tier\": \"flex\"}. If it is absent, the entry is the default entry of the item."`
 }
 
 // PriceEntry is one item's entry in force: its SKU, the vendor's cost and its price.
 type PriceEntry struct {
 	PriceItem
-	SKU         string               `json:"sku,omitempty" doc:"The item's SKU, the same across its price changes, which every row it prices records. Absent only on a local model no change prices."`
-	Free        bool                 `json:"free,omitempty" doc:"The vendor charges nothing for it."`
-	Local       bool                 `json:"local,omitempty" doc:"The deployment runs the model itself, as its routing config says. Local work with no price costs nothing."`
-	Rates       map[string]PriceRate `json:"rates,omitempty" doc:"The vendor's cost, by meter, for reference: nothing is charged from it."`
-	Tiers       []PriceTier          `json:"tiers,omitempty" doc:"The vendor's cost for long prompts, for reference."`
-	Prices      map[string]PriceRate `json:"prices,omitempty" doc:"What customers are charged, by the meters of rates."`
-	PriceTiers  []PriceTier          `json:"price_tiers,omitempty" doc:"What customers are charged for long prompts, at the thresholds of tiers."`
-	Version     string               `json:"version,omitempty" doc:"The price change that wrote the entry, which every row it prices names as its price_version."`
-	EffectiveAt *time.Time           `json:"effective_at,omitempty" doc:"When the entry took effect, or takes effect."`
+	SKU         string               `json:"sku,omitempty" doc:"The SKU of the item. It does not change when the price changes, and each row that the entry prices records it. It is absent only on a local model that no price change prices."`
+	Free        bool                 `json:"free,omitempty" doc:"If true, the vendor charges nothing for the item."`
+	Local       bool                 `json:"local,omitempty" doc:"If true, the deployment runs the model itself. The routing config marks the model as local. Local work with no price is free."`
+	Rates       map[string]PriceRate `json:"rates,omitempty" doc:"The cost of the vendor, by meter, for reference. The router charges nothing from it."`
+	Tiers       []PriceTier          `json:"tiers,omitempty" doc:"The cost of the vendor for long prompts, for reference."`
+	Prices      map[string]PriceRate `json:"prices,omitempty" doc:"The charges to customers, by the meters of rates."`
+	PriceTiers  []PriceTier          `json:"price_tiers,omitempty" doc:"The charges to customers for long prompts, at the thresholds of tiers."`
+	Version     string               `json:"version,omitempty" doc:"The price change that wrote the entry. Each row that the entry prices has it as its price_version."`
+	EffectiveAt *time.Time           `json:"effective_at,omitempty" doc:"The time when the entry took effect or takes effect."`
 }
 
 // UpcomingPriceEntry is an entry a scheduled change sets.
 type UpcomingPriceEntry struct {
 	PriceEntry
-	Withdrawn bool   `json:"withdrawn,omitempty" doc:"The item under its when stops being priced at effective_at."`
-	Reason    string `json:"reason" doc:"The change's reason."`
+	Withdrawn bool   `json:"withdrawn,omitempty" doc:"If true, the router stops pricing this item from effective_at. The item is the one with the same modality, provider, model, region, byok and when."`
+	Reason    string `json:"reason" doc:"The reason for the price change."`
 }
 
 // PriceList is the price list in force at a moment.
 type PriceList struct {
-	At       time.Time            `json:"at" doc:"The moment the list is read at."`
+	At       time.Time            `json:"at" doc:"The time of the read."`
 	Entries  []PriceEntry         `json:"entries" nullable:"false"`
-	Unpriced []PriceItem          `json:"unpriced" nullable:"false" doc:"The items the routing config routes whose work is billable and that no entry prices: each records its rows at nothing until a change prices it, or marks it free."`
-	Upcoming []UpcomingPriceEntry `json:"upcoming" nullable:"false" doc:"The entries of the changes not cancelled that take effect after at, soonest first."`
+	Unpriced []PriceItem          `json:"unpriced" nullable:"false" doc:"The routed items with billable work and no entry. The router records their rows at no charge until a price change prices them or marks them free."`
+	Upcoming []UpcomingPriceEntry `json:"upcoming" nullable:"false" doc:"The entries of the price changes that are not cancelled and that take effect after at, soonest first."`
 }
 
 // PriceChangeKind is what wrote a price change.
@@ -175,105 +178,105 @@ type PriceChangeKind string
 
 func (PriceChangeKind) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "PriceChangeKind",
-		"What wrote the change: seed is a database's first load from the router's price files, release the "+
-			"items a release's price files had that the database lacked, and api a change made through the "+
-			"management API.",
+		"The source of a price change. With seed, it is the first load of the database from the price files "+
+			"of the router. With release, it has the items of the price files of a release that the database did "+
+			"not have. With api, it came from the management API.",
 		store.PriceChangeSeed, store.PriceChangeRelease, store.PriceChangeAPI)
 }
 
 // PriceChangeEntry is an entry a change wrote: its SKU, the vendor's cost and its price.
 type PriceChangeEntry struct {
 	PriceItem
-	SKU        string               `json:"sku" doc:"The item's SKU: the one it is priced under, or the one a withdrawal stopped pricing."`
+	SKU        string               `json:"sku" doc:"The SKU of the item: the SKU of its price, or the SKU that a withdrawal stopped pricing."`
 	Free       bool                 `json:"free,omitempty"`
-	Rates      map[string]PriceRate `json:"rates,omitempty" doc:"The vendor's cost, by meter, for reference."`
-	Tiers      []PriceTier          `json:"tiers,omitempty" doc:"The vendor's cost for long prompts, for reference."`
-	Prices     map[string]PriceRate `json:"prices,omitempty" doc:"What customers are charged, by meter."`
-	PriceTiers []PriceTier          `json:"price_tiers,omitempty" doc:"What customers are charged for long prompts."`
-	Withdrawn  bool                 `json:"withdrawn,omitempty" doc:"The change stopped pricing the item under its when."`
+	Rates      map[string]PriceRate `json:"rates,omitempty" doc:"The cost of the vendor, by meter, for reference."`
+	Tiers      []PriceTier          `json:"tiers,omitempty" doc:"The cost of the vendor for long prompts, for reference."`
+	Prices     map[string]PriceRate `json:"prices,omitempty" doc:"The charges to customers, by meter."`
+	PriceTiers []PriceTier          `json:"price_tiers,omitempty" doc:"The charges to customers for long prompts."`
+	Withdrawn  bool                 `json:"withdrawn,omitempty" doc:"If true, the price change stopped pricing this item. The item is the one with the same modality, provider, model, region, byok and when."`
 }
 
 // PriceChange is one write to the price list. None is ever deleted, and none of its entries is
 // ever changed: a correction is a newer change.
 type PriceChange struct {
-	Name         string             `json:"name" doc:"<UTC yyyymmddhhmmss>_<the name it was given>: the price_version of every row its entries price."`
+	Name         string             `json:"name" doc:"The name of the price change: <UTC yyyymmddhhmmss>_<name>. Each row that its entries price has it as its price_version."`
 	Kind         PriceChangeKind    `json:"kind"`
 	Reason       string             `json:"reason"`
 	Source       string             `json:"source"`
 	EffectiveAt  time.Time          `json:"effective_at"`
-	CreatedBy    string             `json:"created_by" doc:"The actor that made it, or the router release that loaded it."`
+	CreatedBy    string             `json:"created_by" doc:"The actor that made the price change, or the router release that loaded it."`
 	CreatedAt    time.Time          `json:"created_at"`
 	CancelledAt  *time.Time         `json:"cancelled_at,omitempty"`
 	CancelledBy  string             `json:"cancelled_by,omitempty"`
 	CancelReason string             `json:"cancel_reason,omitempty"`
-	Entries      []PriceChangeEntry `json:"entries,omitempty" doc:"The entries it wrote. Absent from a list of changes."`
+	Entries      []PriceChangeEntry `json:"entries,omitempty" doc:"The entries of the price change. It is absent in a list of price changes."`
 }
 
 // PriceChangePage is one page of price changes, newest first.
 type PriceChangePage struct {
 	Items      []PriceChange `json:"items" nullable:"false"`
 	HasMore    bool          `json:"has_more"`
-	NextCursor *string       "json:\"next_cursor,omitempty\" doc:\"Pass as `cursor` for the next page. Absent on the last one.\""
+	NextCursor *string       "json:\"next_cursor,omitempty\" doc:\"The cursor of the next page. Set it in `cursor`. It is absent on the last page.\""
 }
 
 // PriceEntryInput is one item's entry as a change writes it, its vendor's cost and its price,
 // or its withdrawal.
 type PriceEntryInput struct {
 	PriceItem
-	SKU        string               `json:"sku,omitempty" maxLength:"255" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"The item's SKU. Absent keeps the one the item has, or gives a new item one made from its modality, provider, model, when, region and byok. A new item may take another item's SKU, as a model its vendor renamed keeps the old name's, only when that item is withdrawn in the same change or is no longer in force: else 400 sku_in_use. An item in force keeps its SKU: another is 400 sku_changed."`
-	Free       bool                 `json:"free,omitempty" doc:"The vendor charges nothing for it. A free entry has no price."`
-	Rates      map[string]PriceRate `json:"rates,omitempty" doc:"The vendor's cost, by meter, kept for reference: input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, characters, audio_ms, images, requests, message_segments, call_seconds and the rest pricing knows. Required unless the entry is free or withdrawn. An unknown meter, and a rate of more than $1000 a unit, are refused."`
-	Tiers      []PriceTier          `json:"tiers,omitempty" doc:"The vendor's cost for long prompts. Each tier rates every meter the entry does."`
-	Prices     map[string]PriceRate `json:"prices,omitempty" doc:"What customers are charged, in the shape of rates: the same meters, or 400 price_meters_mismatch. Required with rates; set outright, never worked out from them, a BYOK entry's fee included. Bounded as a rate is."`
-	PriceTiers []PriceTier          `json:"price_tiers,omitempty" doc:"What customers are charged for long prompts: one tier for each of tiers, at its threshold and with its meters, or 400 price_tiers_mismatch."`
-	Withdrawn  bool                 `json:"withdrawn,omitempty" doc:"Stop pricing the item under its when from effective_at on. Its entries under another when are untouched. A withdrawal carries no rate, price or SKU."`
-	Local      bool                 `json:"local,omitempty" doc:"Refused with invalid_price: a model is local when the routing config says so."`
-	Version    string               `json:"version,omitempty" doc:"Refused with invalid_price: an entry's version is the change that writes it."`
+	SKU        string               `json:"sku,omitempty" maxLength:"255" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"The SKU of the item. By default, the item has the SKU that it has now, or a new item gets a SKU from its modality, provider, model, when, region and byok. A new item can use the SKU of another item, for example when the vendor renamed a model."`
+	Free       bool                 `json:"free,omitempty" doc:"If true, the vendor charges nothing for the item. A free entry must not have prices."`
+	Rates      map[string]PriceRate `json:"rates,omitempty" doc:"The cost of the vendor, by meter, for reference: input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, characters, audio_ms, images, requests, message_segments, call_seconds and the other meters of pricing. It is required if the entry is not free or withdrawn."`
+	Tiers      []PriceTier          `json:"tiers,omitempty" doc:"The cost of the vendor for long prompts. Each tier must have a rate for each meter of the entry."`
+	Prices     map[string]PriceRate `json:"prices,omitempty" doc:"The charges to customers, in the same form as rates. It must have the same meters as rates. Otherwise, the response is a 400 price_meters_mismatch. It is required with rates. The router does not calculate it from rates, including for a BYOK entry in the change. Each price has the same limits as a rate."`
+	PriceTiers []PriceTier          `json:"price_tiers,omitempty" doc:"The charges to customers for long prompts. It must have one tier for each tier of tiers, with its threshold and its meters. If it does not, the response is a 400 price_tiers_mismatch."`
+	Withdrawn  bool                 `json:"withdrawn,omitempty" doc:"If true, the router stops pricing the item from effective_at. The entries of the same item with other when attributes do not change. A withdrawal must not have rates, prices, free or a SKU."`
+	Local      bool                 `json:"local,omitempty" doc:"Do not set it: the response is a 400 invalid_price. A model is local if the routing config marks it as local."`
+	Version    string               `json:"version,omitempty" doc:"Do not set it: the response is a 400 invalid_price. The version of an entry is the price change that writes it."`
 }
 
 // PriceChangeInput is one change to the price list: the entries it writes.
 type PriceChangeInput struct {
-	Name        string            `json:"name" pattern:"^[a-z0-9_]{1,48}$" doc:"1 to 48 characters of a-z, 0-9 and _. The change is named with the UTC time it was made before it."`
-	Reason      string            `json:"reason" minLength:"1" maxLength:"2000" doc:"What changed, from what to what. At least one sentence; trimmed, and refused when blank."`
-	Source      string            `json:"source" minLength:"1" maxLength:"1000" doc:"The vendor's page and the date it was read, or the operator's own decision. Trimmed, and refused when blank."`
-	EffectiveAt *time.Time        `json:"effective_at,omitempty" doc:"When the change takes effect. Absent is now; it may be up to two years ahead, but never more than 5 minutes in the past, and a time up to 5 minutes past is taken as now."`
-	Entries     []PriceEntryInput `json:"entries,omitempty" maxItems:"1000" doc:"Each replaces its item's entry under its when whole: its cost, its price and every tier of both."`
-	Confirm     bool              `json:"confirm,omitempty" doc:"Required when the preview answers confirmation_required."`
+	Name        string            `json:"name" pattern:"^[a-z0-9_]{1,48}$" doc:"The name of the price change. The router adds the UTC time of the change before it."`
+	Reason      string            `json:"reason" minLength:"1" maxLength:"2000" doc:"What the change is, with the old and the new values. The router removes the spaces at the start and the end. It must not be blank."`
+	Source      string            `json:"source" minLength:"1" maxLength:"1000" doc:"The page of the vendor and the date when you read it, or the decision of the operator. The router removes the spaces at the start and the end. It must not be blank."`
+	EffectiveAt *time.Time        `json:"effective_at,omitempty" doc:"The time when the price change takes effect. It must be 2 years from now or earlier, and 5 minutes ago or later. The router uses now for a time in the last 5 minutes. Defaults to now."`
+	Entries     []PriceEntryInput `json:"entries,omitempty" maxItems:"1000" doc:"The entries. Each entry replaces the full entry of its item under its when: its cost, its price and all tiers of both. The list must not be empty."`
+	Confirm     bool              `json:"confirm,omitempty" doc:"Set it to true if the preview returns confirmation_required."`
 }
 
 // PricedEntry is how an item is priced before or after a change.
 type PricedEntry struct {
-	SKU        string               `json:"sku,omitempty" doc:"The SKU it is priced under."`
+	SKU        string               `json:"sku,omitempty" doc:"The SKU of the price."`
 	Free       bool                 `json:"free,omitempty"`
 	Local      bool                 `json:"local,omitempty"`
-	Rates      map[string]PriceRate `json:"rates,omitempty" doc:"The vendor's cost, for reference."`
+	Rates      map[string]PriceRate `json:"rates,omitempty" doc:"The cost of the vendor, for reference."`
 	Tiers      []PriceTier          `json:"tiers,omitempty"`
-	Prices     map[string]PriceRate `json:"prices,omitempty" doc:"What customers are charged."`
+	Prices     map[string]PriceRate `json:"prices,omitempty" doc:"The charges to customers."`
 	PriceTiers []PriceTier          `json:"price_tiers,omitempty"`
-	Version    string               `json:"version,omitempty" doc:"The change that wrote it. Absent for the change previewed."`
+	Version    string               `json:"version,omitempty" doc:"The price change that wrote the entry. It is absent for the previewed price change."`
 }
 
 // PricePreviewItem is one item a change moves.
 type PricePreviewItem struct {
 	PriceItem
-	Before            *PricedEntry       `json:"before,omitempty" doc:"How it is priced before the change. Absent when nothing prices it."`
-	After             *PricedEntry       `json:"after,omitempty" doc:"How it is priced after. Absent when nothing will."`
-	PriceFactors      map[string]float64 `json:"price_factors,omitempty" doc:"By meter, the factor its price moves by. Absent for a meter with no price before or after."`
-	Unpriced          bool               `json:"unpriced,omitempty" doc:"It is priced before the change and billable with no price after."`
+	Before            *PricedEntry       `json:"before,omitempty" doc:"The price before the change. It is absent if no entry prices the item."`
+	After             *PricedEntry       `json:"after,omitempty" doc:"The price after the change. It is absent if no entry will price the item."`
+	PriceFactors      map[string]float64 `json:"price_factors,omitempty" doc:"The factor of the price change, by meter. It is absent for a meter with no price before or after."`
+	Unpriced          bool               `json:"unpriced,omitempty" doc:"If true, the item has a price before the change and is billable with no price after it."`
 	NeedsConfirmation bool               `json:"needs_confirmation,omitempty"`
 }
 
 // PricePreview is what a change would do, written nowhere.
 type PricePreview struct {
-	EffectiveAt          time.Time          `json:"effective_at" doc:"When the change would take effect."`
+	EffectiveAt          time.Time          `json:"effective_at" doc:"The time when the change takes effect if you create it."`
 	Items                []PricePreviewItem `json:"items" nullable:"false"`
-	ConfirmationRequired bool               `json:"confirmation_required" doc:"createPriceChange answers 409 confirmation_required without confirm: true."`
-	NeedsConfirmation    []PriceItem        `json:"needs_confirmation,omitempty" doc:"The items that make it so."`
+	ConfirmationRequired bool               `json:"confirmation_required" doc:"If true, createPriceChange returns a 409 confirmation_required until you set confirm to true."`
+	NeedsConfirmation    []PriceItem        `json:"needs_confirmation,omitempty" doc:"The items that need confirmation."`
 }
 
 // CancelPriceChangeInput says why a change is called off.
 type CancelPriceChangeInput struct {
-	Reason string `json:"reason" minLength:"1" maxLength:"2000" doc:"Why the change is called off."`
+	Reason string `json:"reason" minLength:"1" maxLength:"2000" doc:"The reason for the cancellation. It must not be blank."`
 }
 
 // A field a price body does not know is refused rather than dropped, so a misspelt rate is
@@ -305,7 +308,7 @@ func (*CancelPriceChangeInput) TransformSchema(_ huma.Registry, schema *huma.Sch
 }
 
 type getActivePriceListRequest struct {
-	At string `query:"at" format:"date-time" doc:"The moment to read the list at, RFC 3339. Omitted is now."`
+	At string `query:"at" format:"date-time" doc:"The time of the list, in RFC 3339. Defaults to now."`
 }
 
 type priceListResponse struct {
@@ -313,9 +316,9 @@ type priceListResponse struct {
 }
 
 type listPriceChangesRequest struct {
-	Kind   PriceChangeKind `query:"kind" doc:"Only changes of this kind. Omitted is every kind."`
-	Limit  int             `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 25."`
-	Cursor string          `query:"cursor" doc:"The next_cursor of the previous page, sent with the same kind."`
+	Kind   PriceChangeKind `query:"kind" doc:"Only the price changes of this kind. By default, the list has all kinds."`
+	Limit  int             `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of price changes on a page. Defaults to 25."`
+	Cursor string          `query:"cursor" doc:"The next_cursor of the previous page. Set the same kind as for the previous page."`
 }
 
 type priceChangePageResponse struct {
@@ -323,7 +326,7 @@ type priceChangePageResponse struct {
 }
 
 type priceChangeNameRequest struct {
-	Name string `path:"name" doc:"The change's name."`
+	Name string `path:"name" doc:"The name of the price change."`
 }
 
 type priceChangeResponse struct {
@@ -340,13 +343,13 @@ type pricePreviewResponse struct {
 }
 
 type createPriceChangeRequest struct {
-	IdempotencyKey string `header:"Idempotency-Key" doc:"Required: 1 to 255 characters. The change is written once under it."`
+	IdempotencyKey string `header:"Idempotency-Key" doc:"The idempotency key: 1 to 255 characters. It is required. The router writes the change once for this key."`
 	Body           PriceChangeInput
 }
 
 type cancelPriceChangeRequest struct {
-	Name           string `path:"name" doc:"The change's name."`
-	IdempotencyKey string `header:"Idempotency-Key" doc:"Optional: 1 to 255 characters. A change is cancelled once whatever it says; a cancel sent again changes nothing."`
+	Name           string `path:"name" doc:"The name of the price change."`
+	IdempotencyKey string `header:"Idempotency-Key" doc:"An optional idempotency key: 1 to 255 characters. The router cancels a change only once, so a repeated cancel changes nothing."`
 	Body           CancelPriceChangeInput
 }
 
@@ -378,7 +381,7 @@ func (s *Server) getActivePriceList(ctx context.Context, request *getActivePrice
 	if request.At != "" {
 		parsed, err := time.Parse(time.RFC3339Nano, request.At)
 		if err != nil {
-			return nil, invalidRequest("at is not an RFC 3339 time")
+			return nil, invalidRequest("at must be an RFC 3339 time")
 		}
 		at = parsed
 	}
@@ -446,7 +449,7 @@ func (s *Server) getPriceChange(ctx context.Context, request *priceChangeNameReq
 	}
 	change, rows, err := s.store.PriceChanges.Get(ctx, request.Name)
 	if errors.Is(err, store.ErrNoPriceChange) {
-		return nil, errPriceChangeNotFound
+		return nil, priceChangeNotFound(request.Name)
 	}
 	if err != nil {
 		return nil, err
@@ -551,13 +554,13 @@ func (s *Server) cancelPriceChange(ctx context.Context, request *cancelPriceChan
 	}
 	reason := strings.TrimSpace(request.Body.Reason)
 	if reason == "" {
-		return nil, invalidRequest("a cancel says why: reason is 1 to 2000 characters")
+		return nil, invalidRequest("reason must not be blank")
 	}
 	actor := managedBy(ctx)
 	change, rows, cancelled, err := s.store.PriceChanges.Cancel(ctx, request.Name, reason, actor.ID, actor.Name)
 	switch {
 	case errors.Is(err, store.ErrNoPriceChange):
-		return nil, errPriceChangeNotFound
+		return nil, priceChangeNotFound(request.Name)
 	case errors.Is(err, store.ErrPriceChangeInForce):
 		return nil, errPriceChangeInForce
 	case errors.Is(err, store.ErrPriceListBusy):
@@ -587,8 +590,8 @@ func confirmationRequired(items []PriceItem) APIError {
 		names = append(names, priceItemName(item))
 	}
 	return APIError{Type: ErrorTypeConflict, Code: codeConfirmationRequired, Message: fmt.Sprintf(
-		"the change moves a price by a factor of %d or more, or leaves a routed model unpriced, "+
-			"so it needs confirm: true: %s", confirmationFactor, strings.Join(names, "; "))}
+		"the price change moves a price by a factor of %d or more, or removes the price of a routed model, "+
+			"for %s: set confirm to true", confirmationFactor, strings.Join(names, "; "))}
 }
 
 // maxEffectiveAhead is how far ahead a change may be scheduled: past it, a date is a typo in
@@ -600,11 +603,11 @@ const maxEffectiveAhead = 2 * 365 * 24 * time.Hour
 func normalized(input PriceChangeInput) (PriceChangeInput, error) {
 	input.Reason, input.Source = strings.TrimSpace(input.Reason), strings.TrimSpace(input.Source)
 	if input.Reason == "" || input.Source == "" {
-		return PriceChangeInput{}, invalidRequest("a price change says why, in reason, and from where, in source: neither may be blank")
+		return PriceChangeInput{}, invalidRequest("reason and source must not be blank")
 	}
 	if input.EffectiveAt != nil && input.EffectiveAt.After(time.Now().Add(maxEffectiveAhead)) {
 		return PriceChangeInput{}, APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed,
-			Message: "effective_at is more than two years ahead"}
+			Message: "effective_at must be 2 years from now or earlier"}
 	}
 	return input, nil
 }
@@ -634,17 +637,17 @@ func priceEntryWrites(input PriceChangeInput) ([]store.PriceEntryWrite, error) {
 		}
 		switch {
 		case entry.Local:
-			return nil, at("local", invalidPrice(name+" sets local: a model is local when the routing config says so"))
+			return nil, at("local", invalidPrice(fmt.Sprintf("the entry %q must not have local", quote.Value(name))))
 		case entry.Version != "":
-			return nil, at("version", invalidPrice(name+" sets a version: an entry's version is the change that writes it"))
+			return nil, at("version", invalidPrice(fmt.Sprintf("the entry %q must not have version", quote.Value(name))))
 		case seen[name]:
-			return nil, at("", invalidPrice(name+" is in the change twice"))
+			return nil, at("", invalidPrice(fmt.Sprintf("the entry %q is in the change more than once", quote.Value(name))))
 		case entry.Withdrawn && (entry.Free || priced || entry.SKU != ""):
-			return nil, at("withdrawn", invalidPrice(name+" is withdrawn and priced at once: a withdrawal carries no rate, price or SKU"))
+			return nil, at("withdrawn", invalidPrice(fmt.Sprintf("the withdrawn entry %q must not have free, rates, prices or sku", quote.Value(name))))
 		case entry.Free && (len(entry.Prices) > 0 || len(entry.PriceTiers) > 0):
-			return nil, at("free", invalidPrice(name+" is free and has a price: a free entry carries none"))
+			return nil, at("free", invalidPrice(fmt.Sprintf("the free entry %q must not have prices or price_tiers", quote.Value(name))))
 		case !entry.Free && !entry.Withdrawn && len(entry.Rates) == 0:
-			return nil, at("rates", invalidPrice(name+" has no rates: an entry that is not free sets the vendor's cost in rates and its price in prices"))
+			return nil, at("rates", invalidPrice(fmt.Sprintf("the entry %q has no rates: set rates and prices, or set free", quote.Value(name))))
 		}
 		if !entry.Free && !entry.Withdrawn {
 			if err := pricing.Validate(written); errors.Is(err, pricing.ErrPriceMeters) {
@@ -744,7 +747,7 @@ func (s *Server) buildPricePreview(before store.PriceListAt, writes []store.Pric
 	}
 	afterList, err := pricing.NewList(pricing.ActiveVersion, pricing.WithLocal(next, local), discard)
 	if err != nil {
-		return PricePreview{}, invalidPrice(strings.TrimPrefix(err.Error(), "pricing: "))
+		return PricePreview{}, invalidPrice(err.Error())
 	}
 
 	// The items to show: every one the change writes, and every billed one that becomes
@@ -1043,8 +1046,8 @@ func priceTiers(tiers []pricing.Tier) []PriceTier {
 }
 
 // priceListNote ends every price list operation's description.
-const priceListNote = "\n\nStream staff only: it needs a management JWT with the `manage` scope, which names its actor in the `actor_id` claim. " +
-	"On a deployment with no database it answers 400 `not_configured`."
+const priceListNote = " Only Stream staff can call it, with a management JWT that has the scope `manage`. Set the actor in the " +
+	"`actor_id` claim of the token. If the deployment has no database, the response is a 400 `not_configured`."
 
 // registerPriceLists declares the price list's management operations: reading the list in
 // force and its changes, and changing it, which takes the manage key.
@@ -1053,13 +1056,12 @@ func (s *Server) registerPriceLists(route *apirouting.Router) {
 	writes := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable}
 	route.Get("/price-lists/active", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getActivePriceList",
-		Summary:     "Read the price list in force",
-		Description: "Every entry in force at `at` (default now): its item, `region` and `byok`, its SKU, which " +
-			"every row it prices records, the vendor's cost (`rates`, `tiers`) kept for reference, the price " +
-			"customers are charged (`prices`, `price_tiers`), and the change that wrote it, which is the " +
-			"`price_version` of every row it prices. " +
-			"`unpriced` names the routed items whose work is billable and that no entry prices, and `upcoming` " +
-			"the entries of the changes scheduled after `at`." + priceListNote,
+		Summary:     "Get the price list in force",
+		Description: "Gets all entries in force at `at`. Each entry has its item, `region` and `byok`, its SKU, the " +
+			"cost of the vendor (`rates`, `tiers`) for reference, the charges to customers (`prices`, " +
+			"`price_tiers`) and the price change that wrote it. Each row that the entry prices records the SKU and " +
+			"has the price change as its `price_version`. `unpriced` has the routed items with billable work and no " +
+			"entry. `upcoming` has the entries of the price changes after `at`." + priceListNote,
 		Tags:      []string{staffTag},
 		Security:  manageSecurity,
 		Responses: map[string]*huma.Response{"200": {Description: "The price list in force"}},
@@ -1068,8 +1070,8 @@ func (s *Server) registerPriceLists(route *apirouting.Router) {
 	route.Get("/price-lists/changes", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listPriceChanges",
 		Summary:     "List the price changes",
-		Description: "Every write to the price list, newest first: the first load, each release's new items, and " +
-			"every change made through this API, cancelled ones included." + priceListNote,
+		Description: "Lists all writes to the price list, newest first: the first load, the new items of each " +
+			"release and all price changes from this API, including cancelled changes." + priceListNote,
 		Tags:      []string{staffTag},
 		Security:  manageSecurity,
 		Responses: map[string]*huma.Response{"200": {Description: "A page of price changes"}},
@@ -1077,8 +1079,8 @@ func (s *Server) registerPriceLists(route *apirouting.Router) {
 	}, s.listPriceChanges))
 	route.Get("/price-lists/changes/{name}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getPriceChange",
-		Summary:     "Read a price change",
-		Description: "The change and its entries. A name that no change has is a 404 `not_found`." + priceListNote,
+		Summary:     "Get a price change",
+		Description: "Gets a price change and its entries. If no price change has this name, the response is a 404 `not_found`." + priceListNote,
 		Tags:        []string{staffTag},
 		Security:    manageSecurity,
 		Responses:   map[string]*huma.Response{"200": {Description: "The price change"}},
@@ -1087,64 +1089,71 @@ func (s *Server) registerPriceLists(route *apirouting.Router) {
 	route.Post("/price-lists/changes/preview", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "previewPriceChange",
 		Summary:     "Preview a price change",
-		Description: "What `createPriceChange` would do with the same body, writing nothing: for every item it " +
-			"moves, its SKU, vendor cost and price before and after, the factor each price moves by, and " +
-			"whether it becomes unpriced. `confirmation_required` is true, naming the items, when a price, its " +
-			"`increment` or `minimum`, moves by a factor of 2 or more either way (to or from 0 included), a " +
-			"long-prompt price tier is added or dropped, or a routed model that is not local would become " +
-			"unpriced; the vendor's cost moving asks for none. A body whose entries do not make a price list " +
-			"is a 400 `invalid_price`, one whose prices are not in the shape of their cost a 400 " +
-			"`price_meters_mismatch` or `price_tiers_mismatch`, and one whose SKUs are refused a 400 " +
-			"`sku_in_use` or `sku_changed`, as `createPriceChange` says; a preview never answers 409." + priceListNote,
+		Description: "Shows the result of `createPriceChange` with the same body. It writes nothing. For each item " +
+			"that the change moves, it gives the SKU, the cost of the vendor and the price before and after, the " +
+			"factor of each price change, and if the item loses its price. `confirmation_required` is true and " +
+			"`needs_confirmation` has the items in these cases: a price, its `increment` or its `minimum` changes by a factor of 2 or more in " +
+			"one of the two directions, including to or from 0. A price tier for long prompts is added or removed. A " +
+			"routed model that is not local loses its price. A change of the cost of the vendor needs no " +
+			"confirmation. If the entries do not make a price list, the response is a 400 `invalid_price`, as for " +
+			"`createPriceChange`. If the " +
+			"prices do not have the form of their cost, the response is a 400 `price_meters_mismatch` or " +
+			"`price_tiers_mismatch`. If a SKU is not permitted, the response is a 400 `sku_in_use` or " +
+			"`sku_changed`, as for `createPriceChange`. A preview never returns a 409." + priceListNote,
 		Tags:      []string{staffTag},
 		Security:  manageSecurity,
-		Responses: map[string]*huma.Response{"200": {Description: "What the change would do"}},
+		Responses: map[string]*huma.Response{"200": {Description: "The result of the change"}},
 		Errors:    reads,
 	}, s.previewPriceChange))
 	route.Post("/price-lists/changes", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "createPriceChange",
-		Summary:       "Change the price list",
+		Summary:       "Create a price change",
 		DefaultStatus: http.StatusCreated,
-		Description: "Writes a change, its entries and an audit row in one transaction. Each entry replaces its " +
-			"item's entry under its `when` whole: the vendor's cost in `rates` and `tiers`, for reference, and " +
-			"the price customers are charged in `prices` and `price_tiers`, both set outright: nothing is " +
-			"worked out from the cost, and no markup is added. Every router prices with it from " +
-			"`effective_at`: this one at once, the others within 30 seconds, or at `effective_at` when that is " +
-			"later. Nothing ever changes an entry once written: a correction is a newer change, and a " +
-			"scheduled one can be cancelled.\n\n" +
-			"Every entry names its `region`, such as `us` or `eu`, else the change is a 400 `validation_failed`, " +
-			"and `byok: true` prices work done with the customer's own key, whose vendor bills the customer. " +
-			"Both are matched exactly: an entry prices work of its own region and `byok` only, and an item with " +
-			"no entry of its own is unpriced, never priced by another region's or the other `byok` state's. " +
-			"A new `llm`, `knowledge` or `sandbox` item is written with its `byok` entry beside it, at a fifth " +
-			"of the vendor's rates, unless the change sets that entry itself or one is in force, and a withdrawn " +
-			"one has its `byok` entry withdrawn with it; a renamed item's `byok` entry keeps the old one's SKU.\n\n" +
-			"Every item has one SKU, kept across its price changes, which each row it prices records. An entry " +
-			"without `sku` keeps the item's, or gives a new item one made from its modality, provider, model, " +
-			"`when`, `region` and `byok` (`llm-openai-gpt-6-luna-service-tier-flex-us`, " +
-			"`llm-openai-gpt-6-luna-us-byok`), lowercased with every run of other characters a hyphen and numbered `-2`, `-3` past " +
-			"one another item has had. A new item may take another item's SKU, as a model its vendor renamed " +
-			"keeps the old name's, when that item is withdrawn by the same change or is no longer in force; " +
-			"else, or when a change scheduled later gives it to another item, the change is a 400 " +
-			"`sku_in_use`. An item in force given another SKU is a 400 `sku_changed`.\n\n" +
-			"An entry that is neither free nor withdrawn needs `rates` and `prices` with the same meters, else " +
-			"a 400 `price_meters_mismatch`, and a price tier for each tier, at its threshold and with its " +
-			"meters, else a 400 `price_tiers_mismatch`. An entry setting `local` or `version`, or entries that " +
-			"do not make a price list, are a 400 `invalid_price` naming the item. A change the preview says needs confirming is a 409 " +
-			"`confirmation_required` without `confirm: true`. Before the router's first start has loaded its " +
-			"price files the list is not seeded, and every change is a 503 `price_list_not_seeded`. A change " +
-			"that waits more than 5 seconds for another write to the price list is a 503 `price_list_busy`, to " +
-			"send again after `Retry-After`.\n\n" +
-			"It is made once per `" + idempotencyHeader + "` (required, 1 to 255 characters): the same key and " +
-			"body again answer 200 with the change already written and write nothing; the same key with another " +
-			"body is a 409 `idempotency_key_reused`. A retry sends the same body: the same entries in the same " +
-			"order, since entries listed in another order are another body." + priceListNote,
+		Description: "Writes a price change, its entries and an audit row in one transaction. Each entry replaces " +
+			"the full entry of its item under its `when`: the cost of the vendor in `rates` and `tiers`, for " +
+			"reference, and the charges to customers in `prices` and `price_tiers`. For each entry in the change, you " +
+			"set both. The router does not calculate the prices from the cost and adds no markup. All routers use " +
+			"the change from `effective_at`. This router uses it at once. The other routers use it within 30 " +
+			"seconds, or at `effective_at` if it is later. An entry never changes after the write. To correct an " +
+			"entry, create a newer change. You can cancel a scheduled change.\n\n" +
+			"Each entry must have its `region`, for example `us` or `eu`. Otherwise, the response is a 400 " +
+			"`validation_failed`. With `byok: true`, the entry prices work with the customer's own key, which " +
+			"the vendor bills to the customer. The router matches both exactly: an entry prices only work of its " +
+			"own region and `byok` state. An item with no entry of its own has no price, and the router does not " +
+			"use the price of another region or of the other `byok` state. For a new `llm`, `knowledge` or " +
+			"`sandbox` item, the router also writes its `byok` entry at a fifth of the vendor rates, unless the " +
+			"change sets that entry or that entry is in force. When you withdraw an item, the router also withdraws its " +
+			"`byok` entry. The `byok` entry of a renamed item uses the SKU of the old `byok` entry.\n\n" +
+			"Each item has one SKU, which does not change when its price changes. Each row that the entry prices " +
+			"records it. If an entry has no `sku`, the item has the SKU that it has now, or a new item gets a SKU from its " +
+			"modality, provider, model, `when`, `region` and `byok` (`llm-openai-gpt-6-luna-service-tier-flex-us`, " +
+			"`llm-openai-gpt-6-luna-us-byok`). The SKU is in lowercase. Each run of other characters is a hyphen. " +
+			"If another item had the SKU before, the router adds `-2`, `-3`. A new item can use the SKU of " +
+			"another item, for example when the vendor renamed a model, if the same change withdraws that item or " +
+			"that item is not in force. Otherwise, or if a later scheduled change gives the SKU to another item, " +
+			"the response is a 400 `sku_in_use`. If an item in force gets another SKU, the response is a 400 " +
+			"`sku_changed`.\n\n" +
+			"An entry that is not free or withdrawn must have `rates` and `prices` with the same meters. " +
+			"Otherwise, the response is a 400 `price_meters_mismatch`. It must have a price tier for each tier, " +
+			"with its threshold and its meters. Otherwise, the response is a 400 `price_tiers_mismatch`. If an " +
+			"entry sets `local` or `version`, or the entries do not make a price list, the response is a 400 " +
+			"`invalid_price` with the item. The entries do not make a price list if a meter of `rates` or `prices` " +
+			"is unknown, or if a rate or a price is over $1000 a unit. If the preview shows that the change needs confirmation and you do not " +
+			"set `confirm: true`, the response is a 409 `confirmation_required`. Until a router loads its price " +
+			"files at its first start, the response is a 503 `price_list_not_seeded`. If the change waits more than " +
+			"5 seconds for another write to the price list, the response is a 503 `price_list_busy`: send it again " +
+			"after `Retry-After`.\n\n" +
+			"The router writes the change once for each `" + idempotencyHeader + "` (required, 1 to 255 " +
+			"characters). With the same key and body, the response is a 200 with the written change, and the router " +
+			"writes nothing. With the same key and another body, the response is a 409 `idempotency_key_reused`. " +
+			"For a retry, send the same body with the same entries in the same order: entries in another order " +
+			"make another body." + priceListNote,
 		Tags:     []string{staffTag},
 		Security: manageSecurity,
 		Responses: map[string]*huma.Response{
-			"201": {Description: "The change written"},
+			"201": {Description: "The written change"},
 			"200": {
-				Description: "The change already written under the Idempotency-Key; nothing changed",
+				Description: "The change that the router wrote before for this Idempotency-Key. Nothing changed.",
 				Content:     map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{Ref: "#/components/schemas/PriceChange"}}},
 			},
 		},
@@ -1153,15 +1162,16 @@ func (s *Server) registerPriceLists(route *apirouting.Router) {
 	route.Post("/price-lists/changes/{name}/cancel", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "cancelPriceChange",
 		Summary:     "Cancel a scheduled price change",
-		Description: "Calls off a change made through this API that is not yet in force, with an audit row, and " +
-			"every router stops scheduling it as `createPriceChange` says. A change in force, or one a router's " +
-			"start loaded, is a 409 `price_change_in_force`: write a new change instead. A change already " +
-			"cancelled is answered as it stands, with who cancelled it and why, and nothing is written, so a " +
-			"cancel sent again changes nothing. `" + idempotencyHeader + "` is optional and stores nothing. A " +
-			"cancel that waits more than 5 seconds for another write is a 503 `price_list_busy`." + priceListNote,
+		Description: "Cancels a scheduled price change from this API, with an audit row. All routers stop the " +
+			"scheduled change, with the same timing as for `createPriceChange`. For a change in force, or a " +
+			"change that a router loaded at its start, the response is a 409 `price_change_in_force`: create a new " +
+			"price change. For a change that is already cancelled, the response has the change with the actor and " +
+			"the reason of the cancellation, and the router writes nothing. `" + idempotencyHeader + "` is optional " +
+			"and the router does not store it. If the cancellation waits more than 5 seconds for another write, the " +
+			"response is a 503 `price_list_busy`." + priceListNote,
 		Tags:      []string{staffTag},
 		Security:  manageSecurity,
-		Responses: map[string]*huma.Response{"200": {Description: "The change, cancelled"}},
+		Responses: map[string]*huma.Response{"200": {Description: "The cancelled change"}},
 		Errors:    writes,
 	}, s.cancelPriceChange))
 }

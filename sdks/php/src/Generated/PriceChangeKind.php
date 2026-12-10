@@ -7,9 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What wrote the change: seed is a database's first load from the router's price files,
- * release the items a release's price files had that the database lacked, and api a change
- * made through the management API.
+ * The source of a price change. With seed, it is the first load of the database from the price
+ * files of the router. With release, it has the items of the price files of a release that the
+ * database did not have. With api, it came from the management API.
  */
 enum PriceChangeKind: string
 {

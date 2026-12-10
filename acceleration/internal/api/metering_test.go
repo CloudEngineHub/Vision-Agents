@@ -105,7 +105,7 @@ func (s *VoicesSuite) TestHearingAVoiceIsBilledAndALongLineIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/voices/"+created.Id+"/preview",
 		map[string]any{"provider": "elevenlabs", "text": strings.Repeat("a", voices.MaxLine+1)})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "at most 500 characters")
+	s.Equal("text must have 500 characters or fewer", failure)
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/voices/"+created.Id+"/preview",
 		map[string]any{"provider": "elevenlabs", "text": "Hello there."}, nil))
 

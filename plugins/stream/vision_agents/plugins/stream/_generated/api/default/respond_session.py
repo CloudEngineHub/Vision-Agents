@@ -109,15 +109,18 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: RespondRequest,
 ) -> Response[Any | CommandReceipt | ErrorResponse]:
-    """Answer a piece of text through the model, as though it had been said
+    """Answer a message
 
-     A text session that ended is reopened under the same id, on the config it was opened with: a chat is
-    never over for the person writing in it. A call that ended is not found.
-    A voice note in audio is transcribed before the turn starts, and what was said is the question,
-    after any text. A voice note that cannot be heard is refused and no turn starts.
+     Makes the model answer the text as a message from the user. A session that ended with a Stream Chat
+    conversation opens again in text, with the same ID and the current version of its agent config. For
+    a session that ended with no Stream Chat conversation, the response is a 404. The router transcribes
+    a voice note in audio before the turn starts. With a request_id, the router uploads the photos and
+    the voice note to the message of the person. In a Stream Chat session, with a request_id or with no
+    text, images must be data URIs. The list must then have 8 items or fewer. The request fails if the
+    agent has no vision skill and no LLM that accepts images. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (RespondRequest):
 
     Raises:
@@ -146,15 +149,18 @@ def sync(
     client: AuthenticatedClient | Client,
     body: RespondRequest,
 ) -> Any | CommandReceipt | ErrorResponse | None:
-    """Answer a piece of text through the model, as though it had been said
+    """Answer a message
 
-     A text session that ended is reopened under the same id, on the config it was opened with: a chat is
-    never over for the person writing in it. A call that ended is not found.
-    A voice note in audio is transcribed before the turn starts, and what was said is the question,
-    after any text. A voice note that cannot be heard is refused and no turn starts.
+     Makes the model answer the text as a message from the user. A session that ended with a Stream Chat
+    conversation opens again in text, with the same ID and the current version of its agent config. For
+    a session that ended with no Stream Chat conversation, the response is a 404. The router transcribes
+    a voice note in audio before the turn starts. With a request_id, the router uploads the photos and
+    the voice note to the message of the person. In a Stream Chat session, with a request_id or with no
+    text, images must be data URIs. The list must then have 8 items or fewer. The request fails if the
+    agent has no vision skill and no LLM that accepts images. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (RespondRequest):
 
     Raises:
@@ -178,15 +184,18 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: RespondRequest,
 ) -> Response[Any | CommandReceipt | ErrorResponse]:
-    """Answer a piece of text through the model, as though it had been said
+    """Answer a message
 
-     A text session that ended is reopened under the same id, on the config it was opened with: a chat is
-    never over for the person writing in it. A call that ended is not found.
-    A voice note in audio is transcribed before the turn starts, and what was said is the question,
-    after any text. A voice note that cannot be heard is refused and no turn starts.
+     Makes the model answer the text as a message from the user. A session that ended with a Stream Chat
+    conversation opens again in text, with the same ID and the current version of its agent config. For
+    a session that ended with no Stream Chat conversation, the response is a 404. The router transcribes
+    a voice note in audio before the turn starts. With a request_id, the router uploads the photos and
+    the voice note to the message of the person. In a Stream Chat session, with a request_id or with no
+    text, images must be data URIs. The list must then have 8 items or fewer. The request fails if the
+    agent has no vision skill and no LLM that accepts images. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (RespondRequest):
 
     Raises:
@@ -213,15 +222,18 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: RespondRequest,
 ) -> Any | CommandReceipt | ErrorResponse | None:
-    """Answer a piece of text through the model, as though it had been said
+    """Answer a message
 
-     A text session that ended is reopened under the same id, on the config it was opened with: a chat is
-    never over for the person writing in it. A call that ended is not found.
-    A voice note in audio is transcribed before the turn starts, and what was said is the question,
-    after any text. A voice note that cannot be heard is refused and no turn starts.
+     Makes the model answer the text as a message from the user. A session that ended with a Stream Chat
+    conversation opens again in text, with the same ID and the current version of its agent config. For
+    a session that ended with no Stream Chat conversation, the response is a 404. The router transcribes
+    a voice note in audio before the turn starts. With a request_id, the router uploads the photos and
+    the voice note to the message of the person. In a Stream Chat session, with a request_id or with no
+    text, images must be data URIs. The list must then have 8 items or fewer. The request fails if the
+    agent has no vision skill and no LLM that accepts images. A client device cannot call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (RespondRequest):
 
     Raises:

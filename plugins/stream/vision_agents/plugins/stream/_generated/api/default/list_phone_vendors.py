@@ -79,10 +79,10 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[PhoneVendor]]:
-    """List the telephony vendors and whether they can be used
+    """List the phone vendors
 
-     Every vendor this service knows about. A vendor that is declared but not implemented is listed
-    rather than hidden, so what is missing is visible before a number is bought.
+     Lists all phone vendors in the router, including the vendors that are not implemented. For each
+    vendor, the response shows whether it is ready to use. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -105,10 +105,10 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[PhoneVendor] | None:
-    """List the telephony vendors and whether they can be used
+    """List the phone vendors
 
-     Every vendor this service knows about. A vendor that is declared but not implemented is listed
-    rather than hidden, so what is missing is visible before a number is bought.
+     Lists all phone vendors in the router, including the vendors that are not implemented. For each
+    vendor, the response shows whether it is ready to use. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,10 +127,10 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[PhoneVendor]]:
-    """List the telephony vendors and whether they can be used
+    """List the phone vendors
 
-     Every vendor this service knows about. A vendor that is declared but not implemented is listed
-    rather than hidden, so what is missing is visible before a number is bought.
+     Lists all phone vendors in the router, including the vendors that are not implemented. For each
+    vendor, the response shows whether it is ready to use. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -151,10 +151,10 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[PhoneVendor] | None:
-    """List the telephony vendors and whether they can be used
+    """List the phone vendors
 
-     Every vendor this service knows about. A vendor that is declared but not implemented is listed
-    rather than hidden, so what is missing is visible before a number is bought.
+     Lists all phone vendors in the router, including the vendors that are not implemented. For each
+    vendor, the response shows whether it is ready to use. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

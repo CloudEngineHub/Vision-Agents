@@ -209,7 +209,7 @@ func newWriter(ctx context.Context, format Format) writer {
 func (w *writer) pages() ([]Page, error) {
 	w.flushPage()
 	if errors.Is(w.err, errTableTooLong) {
-		return nil, fail(TooLarge, w.format, fmt.Errorf("the document's tables are longer than the %d bytes of text allowed. Split it into smaller documents", maxDocumentTables))
+		return nil, fail(TooLarge, w.format, fmt.Errorf("the tables of the document have more than the %d bytes of text allowed", maxDocumentTables))
 	}
 	if w.err != nil {
 		return nil, unreadable(w.ctx, w.format, w.err)

@@ -9,15 +9,15 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A file sent with a question. The router reads it as text once, and the agent answers from it
- * on this turn and every turn of the conversation after it.
+ * A file that you send with a question. The router reads the text of the file one time. The
+ * agent can use the text in this turn and in all later turns of the conversation.
  */
 final readonly class FileSource
 {
     public function __construct(
-        // Public HTTP(S) URL or base64 data URI, such as data:application/pdf;base64,.... A PDF or a Word document (D...
+        // The file, as a public HTTP(S) URL or a base64 data URI, for example data:application/pdf;base64,.... It mus...
         public string $url,
-        // What the file is called, shown on the person's message and to the model. Left out, the last part of the URL...
+        // The name of the file. The router shows it on the message of the person and gives it to the model. By defaul...
         public ?string $name = null,
     ) {
     }

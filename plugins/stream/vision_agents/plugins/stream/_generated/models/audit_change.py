@@ -13,14 +13,14 @@ T = TypeVar("T", bound="AuditChange")
 
 @_attrs_define
 class AuditChange:
-    """One field that moved, with what it held before and holds now, each in the shape the resource itself is read in.
+    """A field that changed, with its value before and after the change.
 
     Attributes:
-        field (str): The field as the resource's own schema names it.
-        after (Any | Unset): What it holds now. Absent when it now holds nothing, which is what a deleted resource's
-            fields all do.
-        before (Any | Unset): What it held, in the shape the resource is read in. Absent when it held nothing, which is
-            what a created resource's fields all did.
+        field (str): The name of the field in the schema of the resource.
+        after (Any | Unset): The value after the change, in the format of the resource. It is absent if the field has no
+            value, for example in a deleted resource.
+        before (Any | Unset): The value before the change, in the format of the resource. It is absent if the field had
+            no value, for example in a created resource.
     """
 
     field: str

@@ -11,21 +11,21 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivityMeter
 {
     public function __construct(
-        // Billable audio, transcribed or produced, in milliseconds.
+        // The billable audio, transcribed or made, in milliseconds.
         public int $audioMs,
-        // Billable text, in characters.
+        // The billable text, in characters.
         public int $characters,
-        // What it is charged, in millionths of a dollar.
+        // The charge, in millionths of a dollar.
         public int $costMicros,
-        // How long the work took, in milliseconds: for runtime and sandbox, the time held.
+        // The duration of the work, in milliseconds. For runtime and sandbox, it is the time that the work ran.
         public int $durationMs,
-        // Tokens read, cached ones included.
+        // The number of input tokens, including cached tokens.
         public int $inputTokens,
-        // The modality, such as llm, tts, runtime or sandbox.
+        // The modality, for example llm, tts, runtime or sandbox.
         public string $meter,
-        // Tokens generated.
+        // The number of output tokens.
         public int $outputTokens,
-        // How many requests. Runtime and sandbox are time, not requests, and read 0.
+        // The number of requests. It is 0 for runtime and sandbox.
         public int $requests,
     ) {
     }

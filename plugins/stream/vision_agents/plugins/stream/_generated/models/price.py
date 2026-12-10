@@ -20,31 +20,34 @@ T = TypeVar("T", bound="Price")
 
 @_attrs_define
 class Price:
-    """What one item costs: a model of a provider in a modality, in a region, with the customer's own key (byok) or
-    without, under the attributes in when, at the rates every row of its work is debited at, which X-Stream-Cost-Micros
-    reports. A byok price is a fee: the vendor bills the customer for the work itself.
+    """The price of one item: a model of a provider in a modality and a region, with the customer's own key (byok) or
+    without it, under the attributes in when. The router charges each usage row of the work at these rates. X-Stream-
+    Cost-Micros shows the charge. A byok price is a fee: the vendor bills the customer for the work.
 
         Attributes:
-            free (bool): The work costs nothing.
-            local (bool): The deployment runs the model itself; with no rates it costs nothing.
-            modality (str): Such as llm, stt, tts, sms or phone.
+            free (bool): If true, the work is free.
+            local (bool): If true, the deployment runs the model itself. With no rates, the work is free.
+            modality (str): The modality, for example llm, stt, tts, sms or phone.
             model (str):
             provider (str):
-            region (str): Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is
-                priced only by an entry of its own region, never another region's.
-            byok (bool | Unset): Work done with the customer's own key, which the vendor bills the customer for: priced only
-                by a BYOK entry, and a BYOK entry prices no other work. Left out of an input, false.
-            change (str | Unset): The price change that set it: on an entry in force, the price_version of every row it
-                prices. Absent for a model the deployment runs itself that no change prices.
-            description (str | Unset): In upcoming: why the change is made.
-            effective_at (datetime.datetime | Unset): When it took effect, or takes effect. Absent when no change set it.
-            rates (PriceRates | Unset): What a customer is charged, by meter.
-            sku (str | Unset): The item's SKU, the same across its price changes, which every usage event of its work
-                records. Absent for a model the deployment runs itself that no change prices.
-            tiers (list[PriceTier] | None | Unset): What a customer is charged for long prompts.
-            when (PriceWhen | Unset): The item attributes the entry applies to, such as {"service_tier": "flex"}. Absent is
-                the item's default entry.
-            withdrawn (bool | Unset): In upcoming: the item stops being priced at effective_at.
+            region (str): The region of the work, for example us or eu. The router prices work only with an entry of its own
+                region.
+            byok (bool | Unset): If true, the entry is for work with the customer's own key, which the vendor bills to the
+                customer. Only a BYOK entry prices this work, and a BYOK entry prices no other work.
+            change (str | Unset): The price change that set the price. For an entry in force, it is the price_version of
+                each usage row that it prices. It is absent for a model that the deployment runs itself and that no price change
+                prices.
+            description (str | Unset): It is present only in upcoming. The reason for the price change.
+            effective_at (datetime.datetime | Unset): The time when the price took effect or takes effect. It is absent if
+                no price change set it.
+            rates (PriceRates | Unset): The charges to a customer, by meter.
+            sku (str | Unset): The SKU of the item. It does not change when the price changes, and each usage event of the
+                work records it. It is absent for a model that the deployment runs itself and that no price change prices.
+            tiers (list[PriceTier] | None | Unset): The charges to a customer for long prompts.
+            when (PriceWhen | Unset): The item attributes of the entry, for example {"service_tier": "flex"}. If it is
+                absent, the entry is the default entry of the item.
+            withdrawn (bool | Unset): It is present only in upcoming. If true, the router stops pricing the item from
+                effective_at.
     """
 
     free: bool

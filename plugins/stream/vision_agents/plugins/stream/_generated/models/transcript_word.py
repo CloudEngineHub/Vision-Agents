@@ -19,7 +19,7 @@ class TranscriptWord:
         start_ms (int):
         text (str):
         confidence (float | Unset):
-        speaker (str | Unset): Who said it, when diarization was asked for.
+        speaker (str | Unset): The speaker of the word, if diarization is on.
     """
 
     end_ms: int

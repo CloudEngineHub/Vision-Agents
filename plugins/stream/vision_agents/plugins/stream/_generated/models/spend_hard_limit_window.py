@@ -15,9 +15,9 @@ class SpendHardLimitWindow:
     """
     Attributes:
         limit_micros (int):
-        room_micros (int): What it may still spend in the window: the limit less what it spent and what work in flight
-            holds.
-        spent_micros (int): What the organization spent in the window, as the usage records count it.
+        room_micros (int): The remaining amount that the organization can spend in the window: the limit, less the spend
+            and the amount reserved for work in progress.
+        spent_micros (int): The spend of the organization in the window, from the usage records.
         window_end (datetime.datetime):
     """
 

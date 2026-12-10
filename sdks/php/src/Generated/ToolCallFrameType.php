@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * tool_call.started is the call's first frame, tool_call.progress one while it runs or waits,
- * and tool_call.finished its last.
+ * The kind of change. With tool_call.started, the frame is the first frame of the call. With
+ * tool_call.progress, the call runs or waits. With tool_call.finished, the frame is the last
+ * frame of the call.
  */
 enum ToolCallFrameType: string
 {

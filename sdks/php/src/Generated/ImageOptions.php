@@ -9,29 +9,29 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Where to draw and what the picture should be. A size, shape, seed, negative prompt or format
- * narrows the candidates to the models that declared it, so it is either honoured or the
- * request is refused.
+ * Options for the image generation. If you set size, aspect_ratio, seed, negative_prompt or
+ * output_format, the router uses only models that support it. If no model supports it, the
+ * response has the status failed and the error_code unsupported_option.
  */
 final readonly class ImageOptions
 {
     public function __construct(
-        // The shape, for the models that are asked for one rather than a size.
+        // The aspect ratio of the images.
         public ?string $aspectRatio = null,
-        // How many pictures to draw.
+        // The number of images to generate.
         public ?int $n = null,
-        // What to keep out of the picture.
+        // A description of what the images must not show.
         public ?string $negativePrompt = null,
-        // The encoding, on a model that can be asked for one.
+        // The file format of the images. By default, the format depends on the model.
         public ?string $outputFormat = null,
-        // A priority list of where to try, in the order given, which wins over target when it holds anything. Each en...
+        // Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is...
         /** @var list<string>|null */
         public ?array $providers = null,
-        // Draws the same picture again from the same prompt, on a model that reads one.
+        // The seed of the generation. With the same prompt and seed, the model makes the same images.
         public ?int $seed = null,
-        // Width by height in pixels, for the models that take a size.
+        // The size of the images in pixels, as width x height. Each side must be 1 to 4096 pixels.
         public ?string $size = null,
-        // A provider/model or a capability shortcut. Defaults to image-fast.
+        // The model, as a provider/model or a shortcut. Defaults to image-fast.
         public ?string $target = null,
     ) {
     }

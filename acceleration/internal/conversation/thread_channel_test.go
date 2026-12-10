@@ -281,14 +281,14 @@ func (s *ThreadChannelSuite) TestAReplyInASupportChannelIsNotHandedOver() {
 }
 
 // A conversation id a request names opens no thread channel, as at baseline 646c7ad4, where
-// only support- channels opened: the same "invalid conversation channel".
+// only support- channels opened: the same "the conversation channel is not valid".
 func (s *ThreadChannelSuite) TestAThreadChannelARequestNamesDoesNotOpen() {
 	s.person("U1", "is the build green?")
 
 	_, _, _, err := s.service.Open(context.Background(), "customer", "", s.cid)
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "invalid conversation channel")
+	s.Contains(err.Error(), "the conversation channel is not valid")
 }
 
 // A session may be named thread-...: its own channel carries the session command trigger,
@@ -315,7 +315,7 @@ func (s *ThreadChannelSuite) TestTheRoutersWordForAnotherThreadChannelDoesNotOpe
 	_, _, _, err := s.service.Open(other, "customer", "", s.cid)
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "invalid conversation channel")
+	s.Contains(err.Error(), "the conversation channel is not valid")
 }
 
 // Reading a thread channel's history by a conversation id a request names is refused as
@@ -327,9 +327,9 @@ func (s *ThreadChannelSuite) TestAThreadChannelARequestNamesHasNoHistoryToRead()
 	_, _, contextErr := s.service.ContextForCaller(context.Background(), "customer", "", s.cid, "")
 
 	s.Require().Error(historyErr)
-	s.Contains(historyErr.Error(), "invalid conversation channel")
+	s.Contains(historyErr.Error(), "the conversation channel is not valid")
 	s.Require().Error(contextErr)
-	s.Contains(contextErr.Error(), "invalid conversation channel")
+	s.Contains(contextErr.Error(), "the conversation channel is not valid")
 }
 
 // A channel Chat does not have is refused as a thread channel is, so a request learns

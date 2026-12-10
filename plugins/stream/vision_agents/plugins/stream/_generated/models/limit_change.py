@@ -12,7 +12,7 @@ T = TypeVar("T", bound="LimitChange")
 
 @_attrs_define
 class LimitChange:
-    """What changes about a spend limit: its amount and its note. A field left out keeps what is stored.
+    """The changes to a spend limit: the amount and the note. If you do not set a field, its stored value does not change.
 
     Attributes:
         limit_micros (int | Unset):

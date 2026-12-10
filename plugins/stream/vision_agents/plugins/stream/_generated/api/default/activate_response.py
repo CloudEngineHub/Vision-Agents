@@ -103,23 +103,20 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ActivatedBranch | ErrorResponse]:
-    """Make a hidden branch the conversation again
+    """Activate a hidden branch
 
-     The conversation from where the branch leaves it is hidden in Stream Chat and kept as a branch of
-    its own, and the branch ending at the newest response under the one named is sent again: new
-    messages, with new ids, sent with skip_push and carrying custom.resent_from, the id of the message
-    each copies. The model answers from that branch from then on. Call it before asking anything while a
-    hidden branch is shown.
-    A branch already on the conversation changes nothing and answers already_active, so a retry is safe.
-    rewound_to says where the channel was rewound to, which the acting device prunes its own view from:
-    the message itself is gone too when inclusive.
-    At most 100 messages are sent again; a longer branch is a 409 branch_too_long, and a conversation
-    with no room left for another hidden range a 409 branch_limit_reached.
+     Makes a hidden branch the conversation again. Stream Chat hides the current conversation from the
+    point where the branch starts. The router stores the hidden part as a branch. The router then sends
+    the messages of the branch again as new messages, with skip_push. Each new message has the ID of its
+    original message in custom.resent_from. The model then answers from this branch. If the branch is
+    already the conversation, nothing changes and already_active is true. If the branch has more than
+    100 messages, the response is a 409 branch_too_long. If the conversation has the maximum number of
+    branches, the response is a 409 branch_limit_reached. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): A response of the branch to bring back. The branch ends at the newest
-            response under it.
+        id (str): The ID of the session.
+        response_id (str): The ID of a response of the branch. The branch ends at the newest
+            response that follows it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,23 +144,20 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ActivatedBranch | ErrorResponse | None:
-    """Make a hidden branch the conversation again
+    """Activate a hidden branch
 
-     The conversation from where the branch leaves it is hidden in Stream Chat and kept as a branch of
-    its own, and the branch ending at the newest response under the one named is sent again: new
-    messages, with new ids, sent with skip_push and carrying custom.resent_from, the id of the message
-    each copies. The model answers from that branch from then on. Call it before asking anything while a
-    hidden branch is shown.
-    A branch already on the conversation changes nothing and answers already_active, so a retry is safe.
-    rewound_to says where the channel was rewound to, which the acting device prunes its own view from:
-    the message itself is gone too when inclusive.
-    At most 100 messages are sent again; a longer branch is a 409 branch_too_long, and a conversation
-    with no room left for another hidden range a 409 branch_limit_reached.
+     Makes a hidden branch the conversation again. Stream Chat hides the current conversation from the
+    point where the branch starts. The router stores the hidden part as a branch. The router then sends
+    the messages of the branch again as new messages, with skip_push. Each new message has the ID of its
+    original message in custom.resent_from. The model then answers from this branch. If the branch is
+    already the conversation, nothing changes and already_active is true. If the branch has more than
+    100 messages, the response is a 409 branch_too_long. If the conversation has the maximum number of
+    branches, the response is a 409 branch_limit_reached. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): A response of the branch to bring back. The branch ends at the newest
-            response under it.
+        id (str): The ID of the session.
+        response_id (str): The ID of a response of the branch. The branch ends at the newest
+            response that follows it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -186,23 +180,20 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ActivatedBranch | ErrorResponse]:
-    """Make a hidden branch the conversation again
+    """Activate a hidden branch
 
-     The conversation from where the branch leaves it is hidden in Stream Chat and kept as a branch of
-    its own, and the branch ending at the newest response under the one named is sent again: new
-    messages, with new ids, sent with skip_push and carrying custom.resent_from, the id of the message
-    each copies. The model answers from that branch from then on. Call it before asking anything while a
-    hidden branch is shown.
-    A branch already on the conversation changes nothing and answers already_active, so a retry is safe.
-    rewound_to says where the channel was rewound to, which the acting device prunes its own view from:
-    the message itself is gone too when inclusive.
-    At most 100 messages are sent again; a longer branch is a 409 branch_too_long, and a conversation
-    with no room left for another hidden range a 409 branch_limit_reached.
+     Makes a hidden branch the conversation again. Stream Chat hides the current conversation from the
+    point where the branch starts. The router stores the hidden part as a branch. The router then sends
+    the messages of the branch again as new messages, with skip_push. Each new message has the ID of its
+    original message in custom.resent_from. The model then answers from this branch. If the branch is
+    already the conversation, nothing changes and already_active is true. If the branch has more than
+    100 messages, the response is a 409 branch_too_long. If the conversation has the maximum number of
+    branches, the response is a 409 branch_limit_reached. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): A response of the branch to bring back. The branch ends at the newest
-            response under it.
+        id (str): The ID of the session.
+        response_id (str): The ID of a response of the branch. The branch ends at the newest
+            response that follows it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -228,23 +219,20 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ActivatedBranch | ErrorResponse | None:
-    """Make a hidden branch the conversation again
+    """Activate a hidden branch
 
-     The conversation from where the branch leaves it is hidden in Stream Chat and kept as a branch of
-    its own, and the branch ending at the newest response under the one named is sent again: new
-    messages, with new ids, sent with skip_push and carrying custom.resent_from, the id of the message
-    each copies. The model answers from that branch from then on. Call it before asking anything while a
-    hidden branch is shown.
-    A branch already on the conversation changes nothing and answers already_active, so a retry is safe.
-    rewound_to says where the channel was rewound to, which the acting device prunes its own view from:
-    the message itself is gone too when inclusive.
-    At most 100 messages are sent again; a longer branch is a 409 branch_too_long, and a conversation
-    with no room left for another hidden range a 409 branch_limit_reached.
+     Makes a hidden branch the conversation again. Stream Chat hides the current conversation from the
+    point where the branch starts. The router stores the hidden part as a branch. The router then sends
+    the messages of the branch again as new messages, with skip_push. Each new message has the ID of its
+    original message in custom.resent_from. The model then answers from this branch. If the branch is
+    already the conversation, nothing changes and already_active is true. If the branch has more than
+    100 messages, the response is a 409 branch_too_long. If the conversation has the maximum number of
+    branches, the response is a 409 branch_limit_reached. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): A response of the branch to bring back. The branch ends at the newest
-            response under it.
+        id (str): The ID of the session.
+        response_id (str): The ID of a response of the branch. The branch ends at the newest
+            response that follows it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

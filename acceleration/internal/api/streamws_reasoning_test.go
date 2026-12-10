@@ -78,7 +78,7 @@ func (s *RespondReasoningSuite) TestReasoningOnAUserMessageIsRefused() {
 
 	_, err := decoded.params(options.LLM{})
 
-	s.ErrorContains(err, "reasoning belongs to an assistant message")
+	s.ErrorContains(err, "only a message with the role assistant can have reasoning")
 }
 
 func (s *RespondReasoningSuite) TestCompleteCarriesTheSignedThinking() {

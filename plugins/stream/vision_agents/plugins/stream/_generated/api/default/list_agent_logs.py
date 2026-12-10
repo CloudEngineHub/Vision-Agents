@@ -142,7 +142,11 @@ def sync_detailed(
     cursor: str | Unset = UNSET,
     limit: int | Unset = 250,
 ) -> Response[AgentLogPage | ErrorResponse]:
-    """Latest structured agent logs, with backward cursor pagination
+    """List the agent logs
+
+     Lists the logs of your agents, newest first. The logs in the list have no details: use getAgentLog
+    to get them. To get the logs that the router records after this list, open streamAgentLogs with
+    resume_cursor. A client device cannot call it.
 
     Args:
         config_id (str | Unset):
@@ -201,7 +205,11 @@ def sync(
     cursor: str | Unset = UNSET,
     limit: int | Unset = 250,
 ) -> AgentLogPage | ErrorResponse | None:
-    """Latest structured agent logs, with backward cursor pagination
+    """List the agent logs
+
+     Lists the logs of your agents, newest first. The logs in the list have no details: use getAgentLog
+    to get them. To get the logs that the router records after this list, open streamAgentLogs with
+    resume_cursor. A client device cannot call it.
 
     Args:
         config_id (str | Unset):
@@ -255,7 +263,11 @@ async def asyncio_detailed(
     cursor: str | Unset = UNSET,
     limit: int | Unset = 250,
 ) -> Response[AgentLogPage | ErrorResponse]:
-    """Latest structured agent logs, with backward cursor pagination
+    """List the agent logs
+
+     Lists the logs of your agents, newest first. The logs in the list have no details: use getAgentLog
+    to get them. To get the logs that the router records after this list, open streamAgentLogs with
+    resume_cursor. A client device cannot call it.
 
     Args:
         config_id (str | Unset):
@@ -312,7 +324,11 @@ async def asyncio(
     cursor: str | Unset = UNSET,
     limit: int | Unset = 250,
 ) -> AgentLogPage | ErrorResponse | None:
-    """Latest structured agent logs, with backward cursor pagination
+    """List the agent logs
+
+     Lists the logs of your agents, newest first. The logs in the list have no details: use getAgentLog
+    to get them. To get the logs that the router records after this list, open streamAgentLogs with
+    resume_cursor. A client device cannot call it.
 
     Args:
         config_id (str | Unset):

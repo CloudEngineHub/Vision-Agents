@@ -56,6 +56,10 @@ def _parse_response(
 
         return response_500
 
+    if response.status_code == 503:
+        response_503 = cast(Any, None)
+        return response_503
+
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
     else:
@@ -78,13 +82,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Receive a connection's MCP event
+    """Receive an MCP event of a connection
 
-     Where a connection's MCP server delivers the events an agent config's binding subscribed to, signed
-    with Standard Webhooks (MCP Events, a draft). The path is unauthenticated because the server is not
-    a customer: the token names the subscription, and each delivery is checked against that
-    subscription's own secret, never a provider app's. A verification is answered with its challenge,
-    and an event opens a text conversation from the config.
+     Receives the events that the MCP server of a connection sends for the subscriptions of the connector
+    bindings of an agent config. The server signs each delivery with Standard Webhooks (MCP Events, a
+    draft). The token in the path identifies the subscription. The router checks each delivery with the
+    secret of that subscription. The router answers a verification with its challenge. For each new
+    event, the router opens a text conversation from the agent config. For an event that the router
+    already received, it opens no second conversation. The body must be 256 KiB or smaller. It has no
+    authentication. Only the MCP server calls it.
 
     Args:
         token (str):
@@ -113,13 +119,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Receive a connection's MCP event
+    """Receive an MCP event of a connection
 
-     Where a connection's MCP server delivers the events an agent config's binding subscribed to, signed
-    with Standard Webhooks (MCP Events, a draft). The path is unauthenticated because the server is not
-    a customer: the token names the subscription, and each delivery is checked against that
-    subscription's own secret, never a provider app's. A verification is answered with its challenge,
-    and an event opens a text conversation from the config.
+     Receives the events that the MCP server of a connection sends for the subscriptions of the connector
+    bindings of an agent config. The server signs each delivery with Standard Webhooks (MCP Events, a
+    draft). The token in the path identifies the subscription. The router checks each delivery with the
+    secret of that subscription. The router answers a verification with its challenge. For each new
+    event, the router opens a text conversation from the agent config. For an event that the router
+    already received, it opens no second conversation. The body must be 256 KiB or smaller. It has no
+    authentication. Only the MCP server calls it.
 
     Args:
         token (str):
@@ -143,13 +151,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Receive a connection's MCP event
+    """Receive an MCP event of a connection
 
-     Where a connection's MCP server delivers the events an agent config's binding subscribed to, signed
-    with Standard Webhooks (MCP Events, a draft). The path is unauthenticated because the server is not
-    a customer: the token names the subscription, and each delivery is checked against that
-    subscription's own secret, never a provider app's. A verification is answered with its challenge,
-    and an event opens a text conversation from the config.
+     Receives the events that the MCP server of a connection sends for the subscriptions of the connector
+    bindings of an agent config. The server signs each delivery with Standard Webhooks (MCP Events, a
+    draft). The token in the path identifies the subscription. The router checks each delivery with the
+    secret of that subscription. The router answers a verification with its challenge. For each new
+    event, the router opens a text conversation from the agent config. For an event that the router
+    already received, it opens no second conversation. The body must be 256 KiB or smaller. It has no
+    authentication. Only the MCP server calls it.
 
     Args:
         token (str):
@@ -176,13 +186,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Receive a connection's MCP event
+    """Receive an MCP event of a connection
 
-     Where a connection's MCP server delivers the events an agent config's binding subscribed to, signed
-    with Standard Webhooks (MCP Events, a draft). The path is unauthenticated because the server is not
-    a customer: the token names the subscription, and each delivery is checked against that
-    subscription's own secret, never a provider app's. A verification is answered with its challenge,
-    and an event opens a text conversation from the config.
+     Receives the events that the MCP server of a connection sends for the subscriptions of the connector
+    bindings of an agent config. The server signs each delivery with Standard Webhooks (MCP Events, a
+    draft). The token in the path identifies the subscription. The router checks each delivery with the
+    secret of that subscription. The router answers a verification with its challenge. For each new
+    event, the router opens a text conversation from the agent config. For an event that the router
+    already received, it opens no second conversation. The body must be 256 KiB or smaller. It has no
+    authentication. Only the MCP server calls it.
 
     Args:
         token (str):

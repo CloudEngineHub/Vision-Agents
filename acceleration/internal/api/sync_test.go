@@ -185,7 +185,7 @@ func (s *SyncSuite) TestSyncingADefinitionOfAFunctionTheGroupDoesNotNameIsRefuse
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(map[string]string{"tools.0.definitions.0.name": "must be one of the names in the group's tools"},
+	s.Equal(map[string]string{"tools.0.definitions.0.name": "must be one of the names in the tools of the group"},
 		failure.ExceptionFields)
 	s.Empty(s.configsNamed("concierge"))
 }
@@ -248,7 +248,7 @@ func (s *SyncSuite) TestSyncingParametersThatNestTooDeepIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(map[string]string{"tools.0.definitions.0.parameters": "must nest at most 32 levels"}, failure.ExceptionFields)
+	s.Equal(map[string]string{"tools.0.definitions.0.parameters": "must have 32 levels or fewer"}, failure.ExceptionFields)
 	s.Empty(s.configsNamed("concierge"))
 }
 
@@ -270,7 +270,7 @@ func (s *SyncSuite) TestASyncLeavingToolsOutNamesTheStoredToolGroup() {
 		map[string]any{"name": name, "hash": "v2", "connectors": []map[string]any{workerToolBinding()}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(answered.Message, `"weather_lookup" is a tool of tool group "weather"`)
+	s.Contains(answered.Message, `grant "weather_lookup" in the tool group "weather" under tools`)
 }
 
 func (s *SyncSuite) TestSyncingAnAgentStoresItsScheduling() {
@@ -353,7 +353,7 @@ func (s *SyncSuite) TestASyncPinningABatchTranscriberIsRefused() {
 		map[string]any{"name": "support", "hash": "v1", "stt": "batch/" + batchModel})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "is a batch model for recordings, not live calls")
+	s.Contains(failure, "is a batch model for recordings: for a live call")
 }
 
 func (s *SyncSuite) TestASyncLeavingAStoredBatchTranscriberAsItWasIsStored() {
@@ -383,7 +383,7 @@ func (s *SyncSuite) TestASyncAllowingAnIPAddressAsADomainIsRefused() {
 				"sandbox_options": map[string]any{"allowed_domains": []string{"api.example.com", address}}})
 
 		s.Equal(http.StatusBadRequest, status, address)
-		s.Contains(failure, fmt.Sprintf("sandbox_options.allowed_domains has %q, which is not a domain", address), address)
+		s.Contains(failure, fmt.Sprintf("sandbox_options.allowed_domains has the incorrect domain %q", address), address)
 	}
 }
 
@@ -646,7 +646,7 @@ func (s *SyncSuite) TestASyncDeclaringAPageThatIsNotAFetchablePageIsRefusedInIts
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "mailto:sales@example.com is not a page that can be fetched")
+	s.Contains(failure, `the url "mailto:sales@example.com" must start with http:// or https://`)
 }
 
 func (s *SyncSuite) TestASyncDeclaringAPageWithAUrlLongerThan2048CharactersIsRefused() {
@@ -995,7 +995,7 @@ func (s *SyncSuite) TestSyncingAGuardrailWebhookOnAPrivateAddressIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "guardrail: url must be a public https URL")
+	s.Contains(failure, "the url of the guardrail must be a public https URL")
 
 	public := webhookGuardrail("https://8.8.8.8/check") // public, Google DNS
 	s.Equal(public, value(s.sync(map[string]any{"name": "support", "hash": "v2", "guardrail": public}).Config.Guardrail))
@@ -1167,7 +1167,7 @@ func (s *SyncSuite) TestASkillThatRunsScriptsIsRefusedForAnAgentWithoutASandbox(
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `skill "pdf" runs scripts (scripts/fill.py), so the agent needs a sandbox`)
+	s.Contains(failure, `skill "pdf" runs the scripts "scripts/fill.py": set sandbox to "daytona" in the agent config`)
 	s.Empty(s.configsNamed("forms"), "nothing is written when a skill cannot run")
 }
 
@@ -1224,7 +1224,7 @@ func (s *SyncSuite) TestASkillFileOutsideItsFolderIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not a path inside the skill's folder")
+	s.Contains(failure, "is not in the folder of the skill")
 }
 
 func (s *SyncSuite) TestASyncRefusedForASkillLeavesItsConfigAsItWas() {
@@ -1262,7 +1262,7 @@ func (s *SyncSuite) TestASkillWithScriptsCannotBeAddedToAnAgentWithoutASandbox()
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "needs a sandbox")
+	s.Contains(failure, `skill "pdf" runs the scripts "scripts/fill.py": set sandbox to "daytona" in the agent config`)
 }
 
 func (s *SyncSuite) TestASessionFromAnAgentWhoseSkillRunsScriptsWithoutASandboxDoesNotStart() {
@@ -1281,7 +1281,7 @@ func (s *SyncSuite) TestASessionFromAnAgentWhoseSkillRunsScriptsWithoutASandboxD
 		CreateSessionRequest{ConfigId: &config.ID})
 
 	s.NotEqual(http.StatusCreated, status)
-	s.Contains(string(payload), "needs a sandbox")
+	s.Contains(string(payload), `skill \"pdf\" runs the scripts \"scripts/fill.py\": set sandbox to \"daytona\" in the agent config`)
 }
 
 func (s *SyncSuite) TestASyncedGitHubSandboxBindingIsStored() {
@@ -1302,7 +1302,7 @@ func (s *SyncSuite) TestASyncedSandboxBindingToAConnectorWithoutASandboxBlockIsR
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector "slack" offers no access from a sandbox`)
+	s.Contains(failure, `the connector "slack" of the connector binding "inbox" has no sandbox access`)
 	s.Empty(s.configsNamed("builder"))
 }
 
@@ -1327,7 +1327,7 @@ func (s *SyncSuite) TestASyncedSandboxBindingWithoutASandboxIsRefusedAndStoresNo
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "code" sets sandbox, and the config has no sandbox`)
+	s.Contains(failure, `the agent config has no sandbox for the connector binding "code"`)
 	s.Empty(s.configsNamed("builder"))
 }
 
@@ -1338,7 +1338,7 @@ func (s *SyncSuite) TestTwoSyncedSandboxBindingsGivingTheSandboxOneEnvVarAreRefu
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector bindings "code" and "docs" both set sandbox`)
+	s.Contains(failure, `the connector bindings "code" and "docs" both give the sandbox the variable`)
 	s.Empty(s.configsNamed("builder"))
 }
 

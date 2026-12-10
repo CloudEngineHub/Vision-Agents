@@ -155,14 +155,14 @@ func (s *BandwidthSuite) TestSearchingNothingInParticularIsRejected() {
 	// the account's default happens to be.
 	_, err := s.provider.SearchNumbers(s.ctx, phone.Search{Country: "US"})
 
-	s.ErrorContains(err, "area code, a city or a state")
+	s.ErrorContains(err, "needs area_code, locality or administrative_area")
 	s.ErrorIs(err, phone.ErrInvalid)
 }
 
 func (s *BandwidthSuite) TestSearchingACityNeedsTheStateItIsIn() {
 	_, err := s.provider.SearchNumbers(s.ctx, phone.Search{Country: "US", Locality: "Springfield"})
 
-	s.ErrorContains(err, "needs the state")
+	s.ErrorContains(err, "needs administrative_area with locality")
 	s.ErrorIs(err, phone.ErrInvalid)
 }
 

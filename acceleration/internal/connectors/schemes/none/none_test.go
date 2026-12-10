@@ -50,7 +50,7 @@ func (s *NoneSuite) SetupTest() {
 
 func (s *NoneSuite) TestASuppliedValueIsRefusedRatherThanDropped() {
 	_, _, err := s.scheme.Complete(context.Background(), core.CompleteInput{Supplied: map[string]string{"token": "contract-token"}})
-	s.ErrorContains(err, "takes no supplied values")
+	s.EqualError(err, `values must be empty for the auth scheme "none"`)
 	s.NotContains(err.Error(), "contract-token")
 }
 

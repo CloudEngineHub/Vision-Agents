@@ -11,7 +11,7 @@ T = TypeVar("T", bound="DataChangeRow")
 
 @_attrs_define
 class DataChangeRow:
-    """The row as it now reads, absent for a delete and never carrying a credential."""
+    """The row after the change, with no secrets. It is absent for a delete."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

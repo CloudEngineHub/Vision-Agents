@@ -53,25 +53,25 @@ const telnyxCallLimit = 64 << 10
 func (s *Server) receiveTelnyxCall(w http.ResponseWriter, r *http.Request) {
 	if s.telnyxPublicKey == nil {
 		// Without the key anyone could ask this path for a number's trunk credentials.
-		writeError(w, notConfigured("telnyx", "telnyx calls are not configured"))
+		writeError(w, notConfigured("telnyx", "this deployment cannot receive Telnyx calls"))
 		return
 	}
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, telnyxCallLimit))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeError(w, payloadTooLarge("that call is too large"))
+		writeError(w, payloadTooLarge("the call is too large"))
 		return
 	}
 	if err != nil {
-		writeError(w, invalidRequest("could not read that call"))
+		writeError(w, invalidRequest("the router cannot read the call"))
 		return
 	}
 	err = telnyxsig.Verify(s.telnyxPublicKey,
 		r.Header.Get(telnyxsig.TimestampHeader), r.Header.Get(telnyxsig.SignatureHeader), body, time.Now())
 	if err != nil {
 		s.logger.Warn("refused a telnyx call webhook", "reason", err.Error())
-		writeError(w, unauthenticated("that is not a call from Telnyx"))
+		writeError(w, unauthenticated("the call has no valid Telnyx signature"))
 		return
 	}
 

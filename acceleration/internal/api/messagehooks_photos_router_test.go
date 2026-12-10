@@ -83,7 +83,7 @@ func (s *MessageHooksSuite) TestAnOldWorkersEmptyAnswerToAPhotoSentAloneIsRefuse
 		CreateResponseRequest{Text: handed.Text, RequestId: pointerTo(s.utils.uuid())})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), "there is nothing to answer")
+	s.Contains(string(body), "must have a value if you do not set audio, images or files")
 	s.Never(func() bool { return len(s.vision.requests()) > seen || len(s.inTheChannel()) > 1 }, dropped, 10*time.Millisecond,
 		"an empty answer was asked or written")
 	s.Equal([]string{""}, s.inTheChannel(), "the person's photo is left without a reply")
@@ -110,7 +110,7 @@ func (s *MessageHooksSuite) TestAnOldWorkersEmptySocketRespondToAPhotoSentAloneI
 			refusal = fmt.Sprint(event)
 		}
 	}
-	s.Contains(refusal, "there is nothing to answer")
+	s.Contains(refusal, "the request has no question to answer")
 	s.Never(func() bool { return len(s.vision.requests()) > seen || len(s.inTheChannel()) > 1 }, dropped, 10*time.Millisecond,
 		"an empty answer was asked or written")
 	s.Equal([]string{""}, s.inTheChannel(), "the person's photo is left without a reply")
@@ -136,7 +136,7 @@ func (s *MessageHooksSuite) TestAnOldWorkersEmptySocketRespondWithNoRequestIDToA
 			refusal = fmt.Sprint(event)
 		}
 	}
-	s.Contains(refusal, "there is nothing to answer")
+	s.Contains(refusal, "the request has no question to answer")
 	s.Never(func() bool { return len(s.vision.requests()) > seen || len(s.inTheChannel()) > 1 }, dropped, 10*time.Millisecond,
 		"an empty answer was asked or written")
 	s.Equal([]string{""}, s.inTheChannel(), "the person's photo is left without a reply")

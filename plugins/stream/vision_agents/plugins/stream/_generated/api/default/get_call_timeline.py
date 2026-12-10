@@ -95,14 +95,24 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[TimelineEntry]]:
-    """The call as it unfolded, said and measured together
+    """Get the timeline of a call
 
-     Each exchange with what was said in it and what it cost the caller in waiting: how long the answer
-    took to start, how much the agent spoke, and whether it was talked over. The timings are kept for an
-    hour; GET /v1/turns/stats keeps their percentiles.
+     Returns each turn of the call with what was said and its latencies: the time to the start of the
+    answer, the speech time of the agent, and whether the caller talked over the answer. The router
+    stores the turns for one hour. GET /v1/turns/stats has their percentiles. A floor check made while
+    the agent talked is in the turn of the reply that the agent said. A floor check made with the floor
+    free is in the turn that it selects. If it selects none, it is in the first turn that started after
+    it. The router drops the ruling of a floor check about words that changed, and its acted is false.
+    While the agent talks, the router also drops a ruling on only the echo of the agent or a quiet
+    sound. Then acted is false, and the agent continues to talk. The options of a floor check are absent
+    if the server of the model does not send the probabilities. A model request that ends with cancelled
+    is not a failure of the provider, and its tokens are billed. A superseded flow decision and the
+    slower attempt of a hedged request also end with cancelled. If the first attempt of a hedged request
+    sent no output before the other attempt answered, it ends with timeout. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,14 +138,24 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[TimelineEntry] | None:
-    """The call as it unfolded, said and measured together
+    """Get the timeline of a call
 
-     Each exchange with what was said in it and what it cost the caller in waiting: how long the answer
-    took to start, how much the agent spoke, and whether it was talked over. The timings are kept for an
-    hour; GET /v1/turns/stats keeps their percentiles.
+     Returns each turn of the call with what was said and its latencies: the time to the start of the
+    answer, the speech time of the agent, and whether the caller talked over the answer. The router
+    stores the turns for one hour. GET /v1/turns/stats has their percentiles. A floor check made while
+    the agent talked is in the turn of the reply that the agent said. A floor check made with the floor
+    free is in the turn that it selects. If it selects none, it is in the first turn that started after
+    it. The router drops the ruling of a floor check about words that changed, and its acted is false.
+    While the agent talks, the router also drops a ruling on only the echo of the agent or a quiet
+    sound. Then acted is false, and the agent continues to talk. The options of a floor check are absent
+    if the server of the model does not send the probabilities. A model request that ends with cancelled
+    is not a failure of the provider, and its tokens are billed. A superseded flow decision and the
+    slower attempt of a hedged request also end with cancelled. If the first attempt of a hedged request
+    sent no output before the other attempt answered, it ends with timeout. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,14 +176,24 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[TimelineEntry]]:
-    """The call as it unfolded, said and measured together
+    """Get the timeline of a call
 
-     Each exchange with what was said in it and what it cost the caller in waiting: how long the answer
-    took to start, how much the agent spoke, and whether it was talked over. The timings are kept for an
-    hour; GET /v1/turns/stats keeps their percentiles.
+     Returns each turn of the call with what was said and its latencies: the time to the start of the
+    answer, the speech time of the agent, and whether the caller talked over the answer. The router
+    stores the turns for one hour. GET /v1/turns/stats has their percentiles. A floor check made while
+    the agent talked is in the turn of the reply that the agent said. A floor check made with the floor
+    free is in the turn that it selects. If it selects none, it is in the first turn that started after
+    it. The router drops the ruling of a floor check about words that changed, and its acted is false.
+    While the agent talks, the router also drops a ruling on only the echo of the agent or a quiet
+    sound. Then acted is false, and the agent continues to talk. The options of a floor check are absent
+    if the server of the model does not send the probabilities. A model request that ends with cancelled
+    is not a failure of the provider, and its tokens are billed. A superseded flow decision and the
+    slower attempt of a hedged request also end with cancelled. If the first attempt of a hedged request
+    sent no output before the other attempt answered, it ends with timeout. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -187,14 +217,24 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[TimelineEntry] | None:
-    """The call as it unfolded, said and measured together
+    """Get the timeline of a call
 
-     Each exchange with what was said in it and what it cost the caller in waiting: how long the answer
-    took to start, how much the agent spoke, and whether it was talked over. The timings are kept for an
-    hour; GET /v1/turns/stats keeps their percentiles.
+     Returns each turn of the call with what was said and its latencies: the time to the start of the
+    answer, the speech time of the agent, and whether the caller talked over the answer. The router
+    stores the turns for one hour. GET /v1/turns/stats has their percentiles. A floor check made while
+    the agent talked is in the turn of the reply that the agent said. A floor check made with the floor
+    free is in the turn that it selects. If it selects none, it is in the first turn that started after
+    it. The router drops the ruling of a floor check about words that changed, and its acted is false.
+    While the agent talks, the router also drops a ruling on only the echo of the agent or a quiet
+    sound. Then acted is false, and the agent continues to talk. The options of a floor check are absent
+    if the server of the model does not send the probabilities. A model request that ends with cancelled
+    is not a failure of the provider, and its tokens are billed. A superseded flow decision and the
+    slower attempt of a hedged request also end with cancelled. If the first attempt of a hedged request
+    sent no output before the other attempt answered, it ends with timeout. A client device cannot call
+    it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

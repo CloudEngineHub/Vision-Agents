@@ -94,15 +94,16 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ProviderKeyPage]:
-    """The keys the calling customer keeps for their own accounts at the vendors
+    """List the provider keys
 
-     Each key's provider, region, last four characters and when it was put. A key itself is never
-    returned.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the keys that the calling customer stores for their own accounts at vendors: the provider,
+    region, last four characters and times of each key. The response never contains a key. A client
+    device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of keys on a page. Defaults to 25.
+        cursor (str | Unset): The `next_cursor` of the previous page. By default, the response has
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -130,15 +131,16 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | ProviderKeyPage | None:
-    """The keys the calling customer keeps for their own accounts at the vendors
+    """List the provider keys
 
-     Each key's provider, region, last four characters and when it was put. A key itself is never
-    returned.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the keys that the calling customer stores for their own accounts at vendors: the provider,
+    region, last four characters and times of each key. The response never contains a key. A client
+    device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of keys on a page. Defaults to 25.
+        cursor (str | Unset): The `next_cursor` of the previous page. By default, the response has
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -161,15 +163,16 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ProviderKeyPage]:
-    """The keys the calling customer keeps for their own accounts at the vendors
+    """List the provider keys
 
-     Each key's provider, region, last four characters and when it was put. A key itself is never
-    returned.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the keys that the calling customer stores for their own accounts at vendors: the provider,
+    region, last four characters and times of each key. The response never contains a key. A client
+    device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of keys on a page. Defaults to 25.
+        cursor (str | Unset): The `next_cursor` of the previous page. By default, the response has
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -195,15 +198,16 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | ProviderKeyPage | None:
-    """The keys the calling customer keeps for their own accounts at the vendors
+    """List the provider keys
 
-     Each key's provider, region, last four characters and when it was put. A key itself is never
-    returned.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the keys that the calling customer stores for their own accounts at vendors: the provider,
+    region, last four characters and times of each key. The response never contains a key. A client
+    device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page. Omitted is the first page.
+        limit (int | Unset): The maximum number of keys on a page. Defaults to 25.
+        cursor (str | Unset): The `next_cursor` of the previous page. By default, the response has
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

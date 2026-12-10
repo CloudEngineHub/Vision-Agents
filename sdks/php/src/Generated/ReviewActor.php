@@ -7,7 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Who moved a use case: the app, Stream staff or the vendor.
+ * Who changed the status of a use case. With app, the app changed it. With staff, Stream staff
+ * changed it. With vendor, the vendor changed it.
  */
 enum ReviewActor: string
 {

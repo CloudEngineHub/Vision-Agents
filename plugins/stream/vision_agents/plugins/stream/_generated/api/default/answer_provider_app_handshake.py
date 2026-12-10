@@ -87,16 +87,16 @@ def sync_detailed(
     hub_verify_token: str | Unset = UNSET,
     hub_challenge: str | Unset = UNSET,
 ) -> Response[Any | ErrorResponse | str]:
-    """Answer a provider app's handshake
+    """Answer the handshake of a provider app
 
-     Where a provider checks a provider app's events URL before it delivers to it: Meta's Verify Token
-    check of a customer's WhatsApp webhook, for one. Unauthenticated because the provider is not a
-    customer. Only a connector whose manifest declares channel.handshake answers it; the verify token is
-    the provider app's id, the one in the URL, so nothing is stored for it, and every delivery is still
-    verified with the app's own secret. With hub.mode subscribe, hub.verify_token the provider app's id
-    and hub.challenge digits only, the challenge is echoed as text/plain. Any other connector, an
-    unknown provider app, or a deployment without connectors answers 405 as for any method a route does
-    not serve. No SDK wraps it: only a provider calls it.
+     Answers the check that a provider does on the events URL of a provider app before it sends events,
+    for example the Verify Token check of Meta for the WhatsApp webhook of a customer. Only a connector
+    whose manifest declares channel.handshake answers it. The verify token is the ID of the provider app
+    in the URL. The router still checks each event with the secret of the app. If hub.mode is subscribe,
+    hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the response is
+    the challenge as text/plain. For another connector, a provider app that does not exist, or a
+    deployment without connectors, the response is a 405. It has no authentication. Only the provider
+    calls it.
 
     Args:
         connector_id (str):
@@ -137,16 +137,16 @@ def sync(
     hub_verify_token: str | Unset = UNSET,
     hub_challenge: str | Unset = UNSET,
 ) -> Any | ErrorResponse | str | None:
-    """Answer a provider app's handshake
+    """Answer the handshake of a provider app
 
-     Where a provider checks a provider app's events URL before it delivers to it: Meta's Verify Token
-    check of a customer's WhatsApp webhook, for one. Unauthenticated because the provider is not a
-    customer. Only a connector whose manifest declares channel.handshake answers it; the verify token is
-    the provider app's id, the one in the URL, so nothing is stored for it, and every delivery is still
-    verified with the app's own secret. With hub.mode subscribe, hub.verify_token the provider app's id
-    and hub.challenge digits only, the challenge is echoed as text/plain. Any other connector, an
-    unknown provider app, or a deployment without connectors answers 405 as for any method a route does
-    not serve. No SDK wraps it: only a provider calls it.
+     Answers the check that a provider does on the events URL of a provider app before it sends events,
+    for example the Verify Token check of Meta for the WhatsApp webhook of a customer. Only a connector
+    whose manifest declares channel.handshake answers it. The verify token is the ID of the provider app
+    in the URL. The router still checks each event with the secret of the app. If hub.mode is subscribe,
+    hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the response is
+    the challenge as text/plain. For another connector, a provider app that does not exist, or a
+    deployment without connectors, the response is a 405. It has no authentication. Only the provider
+    calls it.
 
     Args:
         connector_id (str):
@@ -182,16 +182,16 @@ async def asyncio_detailed(
     hub_verify_token: str | Unset = UNSET,
     hub_challenge: str | Unset = UNSET,
 ) -> Response[Any | ErrorResponse | str]:
-    """Answer a provider app's handshake
+    """Answer the handshake of a provider app
 
-     Where a provider checks a provider app's events URL before it delivers to it: Meta's Verify Token
-    check of a customer's WhatsApp webhook, for one. Unauthenticated because the provider is not a
-    customer. Only a connector whose manifest declares channel.handshake answers it; the verify token is
-    the provider app's id, the one in the URL, so nothing is stored for it, and every delivery is still
-    verified with the app's own secret. With hub.mode subscribe, hub.verify_token the provider app's id
-    and hub.challenge digits only, the challenge is echoed as text/plain. Any other connector, an
-    unknown provider app, or a deployment without connectors answers 405 as for any method a route does
-    not serve. No SDK wraps it: only a provider calls it.
+     Answers the check that a provider does on the events URL of a provider app before it sends events,
+    for example the Verify Token check of Meta for the WhatsApp webhook of a customer. Only a connector
+    whose manifest declares channel.handshake answers it. The verify token is the ID of the provider app
+    in the URL. The router still checks each event with the secret of the app. If hub.mode is subscribe,
+    hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the response is
+    the challenge as text/plain. For another connector, a provider app that does not exist, or a
+    deployment without connectors, the response is a 405. It has no authentication. Only the provider
+    calls it.
 
     Args:
         connector_id (str):
@@ -230,16 +230,16 @@ async def asyncio(
     hub_verify_token: str | Unset = UNSET,
     hub_challenge: str | Unset = UNSET,
 ) -> Any | ErrorResponse | str | None:
-    """Answer a provider app's handshake
+    """Answer the handshake of a provider app
 
-     Where a provider checks a provider app's events URL before it delivers to it: Meta's Verify Token
-    check of a customer's WhatsApp webhook, for one. Unauthenticated because the provider is not a
-    customer. Only a connector whose manifest declares channel.handshake answers it; the verify token is
-    the provider app's id, the one in the URL, so nothing is stored for it, and every delivery is still
-    verified with the app's own secret. With hub.mode subscribe, hub.verify_token the provider app's id
-    and hub.challenge digits only, the challenge is echoed as text/plain. Any other connector, an
-    unknown provider app, or a deployment without connectors answers 405 as for any method a route does
-    not serve. No SDK wraps it: only a provider calls it.
+     Answers the check that a provider does on the events URL of a provider app before it sends events,
+    for example the Verify Token check of Meta for the WhatsApp webhook of a customer. Only a connector
+    whose manifest declares channel.handshake answers it. The verify token is the ID of the provider app
+    in the URL. The router still checks each event with the secret of the app. If hub.mode is subscribe,
+    hub.verify_token is the ID of the provider app, and hub.challenge has only digits, the response is
+    the challenge as text/plain. For another connector, a provider app that does not exist, or a
+    deployment without connectors, the response is a 405. It has no authentication. Only the provider
+    calls it.
 
     Args:
         connector_id (str):

@@ -57,7 +57,7 @@ func (s *DispatchedChannelSuite) TestWithoutTheRoutersWordTheChannelIsRefused() 
 	_, _, _, err := s.service.Open(context.Background(), "customer", s.channel, s.cid)
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "belongs to another customer or agent")
+	s.Contains(err.Error(), "belongs to another app or agent")
 }
 
 func (s *DispatchedChannelSuite) TestTheRoutersWordForAnotherChannelDoesNotOpenThisOne() {

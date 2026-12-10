@@ -58,7 +58,7 @@ const NumberSettles = time.Minute
 
 // ErrDestinationRefused is a number no call from here may reach, whoever asks: one billed to
 // the caller at a premium rate.
-var ErrDestinationRefused = errors.New("phone: calls to this number are refused")
+var ErrDestinationRefused = errors.New("to must not be a premium-rate number")
 
 // ErrSuspended is an app Stream staff stopped from using the phone. Why stays with Stream.
 var ErrSuspended = errors.New("phone: this app's telephony is suspended; contact Stream support")
@@ -100,11 +100,11 @@ var premiumPrefixes = []string{"+1900", "+1976"}
 // which also keeps short codes such as 911, 112 or 988 from being dialled as they are.
 func Dialable(to string) error {
 	if !store.IsE164(to) {
-		return stack.Wrap(notDialable{fmt.Errorf("phone: %q is not a full number in E.164 form, such as +15125550123", to)})
+		return stack.Wrap(notDialable{errors.New("to must be a phone number in E.164 format, for example +15125550123")})
 	}
 	for _, prefix := range premiumPrefixes {
 		if strings.HasPrefix(to, prefix) {
-			return stack.Wrap(notDialable{fmt.Errorf("%w: %s is a premium-rate number", ErrDestinationRefused, to)})
+			return stack.Wrap(notDialable{ErrDestinationRefused})
 		}
 	}
 	return nil
@@ -628,7 +628,7 @@ func (o Outbound) Unsupported(provider Provider) []CallFeature {
 // Validate reports whether the call can be placed as described.
 func (o Outbound) Validate() error {
 	if o.From == "" || o.To == "" {
-		return stack.Wrap(Invalid(errors.New("phone: a call needs a from and a to")))
+		return stack.Wrap(Invalid(errors.New("from and to must not be empty")))
 	}
 	if err := Dialable(o.To); err != nil {
 		return err
@@ -637,15 +637,14 @@ func (o Outbound) Validate() error {
 		return err
 	}
 	if o.RingTimeout < 0 {
-		return stack.Wrap(Invalid(errors.New("phone: a call cannot ring for less than no time")))
+		return stack.Wrap(Invalid(errors.New("ring_timeout_seconds must be 0 or higher")))
 	}
 	if o.InitialDigits != "" {
 		if err := ValidateDigits(o.InitialDigits); err != nil {
 			return err
 		}
 		if len(o.InitialDigits) > maxInitialDigits {
-			return stack.Wrap(Invalid(fmt.Errorf("phone: %d digits is more than the %d every vendor takes on answer",
-				len(o.InitialDigits), maxInitialDigits)))
+			return stack.Wrap(Invalid(fmt.Errorf("initial_digits must have %d characters or fewer", maxInitialDigits)))
 		}
 	}
 	return nil
@@ -769,14 +768,15 @@ func (n *notImplemented) err() error {
 // silent no-op on the call.
 func ValidateDigits(digits string) error {
 	if digits == "" {
-		return stack.Wrap(Invalid(errors.New("phone: pressing needs digits to press")))
+		return stack.Wrap(Invalid(errors.New("digits must not be empty")))
 	}
 	for _, key := range digits {
 		switch {
 		case key >= '0' && key <= '9', key >= 'A' && key <= 'D',
 			key == '*', key == '#', key == 'w', key == 'W':
 		default:
-			return stack.Wrap(Invalid(fmt.Errorf("phone: %q is not something a keypad can press", string(key))))
+			return stack.Wrap(Invalid(fmt.Errorf("the digits contain the incorrect key %q: use only 0-9, A-D, *, #, w and W",
+				string(key))))
 		}
 	}
 	return nil

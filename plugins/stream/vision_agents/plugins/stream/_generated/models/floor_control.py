@@ -12,21 +12,19 @@ T = TypeVar("T", bound="FloorControl")
 
 @_attrs_define
 class FloorControl:
-    """The model that controls an agent's floor, and how long a caller may wait once they stop. Left out or null, the
-    stored choice stays; an empty object is no choice again, which the router's default rules: the flow controller, or
-    stream/chorus-asr at the server's default point where the router defaults every agent to it; {model: flow-
-    controller} keeps the flow controller whatever the router's default; anything else replaces the stored choice whole.
+    """The model that controls the floor of an agent, and the maximum wait after the caller stops. With an empty object,
+    the router uses its default rules. In an update, if you do not set it or set it to null, the stored value does not
+    change. Any other value replaces the whole stored value.
 
         Attributes:
-            max_wait_ms (int | Unset): The most a caller who has finished may wait for the answer, in milliseconds. It
-                chooses the point of the model's measured trade-off with the fewest cut-ins whose measured p90 wait is within
-                it, and is refused (400) when it is shorter than every point's. Left out, the server's default point. It is
-                stream/chorus-asr's: with flow-controller it is refused (400). Example: 800.
-            model (str | Unset): The model that controls the floor, hearing the caller's audio: when they have finished, and
-                what to do about speech over the agent. stream/chorus-asr is the one model there is; flow-controller keeps the
-                flow controller, which rules the floor where no model does, whatever the router defaults an agent that chose
-                none to. Required, unless floor_control is empty. stream/chorus-asr on a router without a chorus-asr server is
-                refused (400 not_configured). Example: stream/chorus-asr.
+            max_wait_ms (int | Unset): The longest time in milliseconds that a caller waits for the answer after they stop
+                speaking. The router selects the setting with the fewest interruptions of the caller whose measured p90 wait is
+                within this value. It must be at least the lowest p90 wait of the settings. You cannot set it with flow-
+                controller. By default, the model uses its default setting. Example: 800.
+            model (str | Unset): The model that decides when the agent speaks (the floor). It hears the caller, finds the
+                end of each turn and handles speech over the agent. With flow-controller, the flow controller does this, even if
+                the router default is a model. If you set max_wait_ms, you must set model. If this deployment has no server for
+                stream/chorus-asr, the router refuses that model with a 400 not_configured. Example: stream/chorus-asr.
     """
 
     max_wait_ms: int | Unset = UNSET

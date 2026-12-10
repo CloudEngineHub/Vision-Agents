@@ -170,7 +170,7 @@ func (s *SlackAppsSuite) TestMoreThanTenIPRangesAreRefused() {
 
 	_, err := slackapps.ManifestFor(s.connector(), slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, AllowedIPAddressRanges: ranges})
 
-	s.ErrorContains(err, "at most 10")
+	s.ErrorContains(err, "must have 10 items or fewer")
 }
 
 func (s *SlackAppsSuite) TestAnIPRangeThatIsNotOneIsRefused() {

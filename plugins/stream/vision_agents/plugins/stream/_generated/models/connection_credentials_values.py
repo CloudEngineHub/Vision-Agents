@@ -11,11 +11,9 @@ T = TypeVar("T", bound="ConnectionCredentialsValues")
 
 @_attrs_define
 class ConnectionCredentialsValues:
-    """What the connection's auth_scheme takes, write-only. api_key: api_key and header. bearer: token. none: nothing,
-    which activates the connection. oauth2_client_credentials: client_id and client_secret, which are tried at the token
-    endpoint at once. oauth2_code: a grant the provider already issued, as access_token, refresh_token (optional),
-    expires_at (RFC 3339) and scope (the granted scopes joined as the connector's scopes are); its endpoints and client
-    are the connector's, never the caller's.
+    """The credentials for the auth_scheme of the connection. No response contains them. For api_key, set api_key and
+    header. For bearer, set token. For none, set no values. For oauth2_client_credentials, set client_id and
+    client_secret. For oauth2_code, set access_token, refresh_token, expires_at and scope.
 
     """
 

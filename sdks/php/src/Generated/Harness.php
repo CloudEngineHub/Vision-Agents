@@ -7,9 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Which harness the agent's sessions run: what hands work to the subagent, loads skills,
- * compacts the conversation and starts the sandbox. Set on the agent, never on a session. Omit
- * it for the default, the only one there is.
+ * The harness of the sessions of the agent. It gives work to the subagent, loads skills,
+ * compacts the conversation and starts the sandbox. Defaults to default.
  */
 enum Harness: string
 {

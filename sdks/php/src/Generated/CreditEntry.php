@@ -11,12 +11,12 @@ use GetStream\VisionAgents\Json;
 final readonly class CreditEntry
 {
     public function __construct(
-        // Signed: what the entry added to the credit, in millionths of a dollar.
+        // The change to the credit, in millionths of a dollar. A negative value decreases the credit.
         public int $amountMicros,
         public \DateTimeImmutable $createdAt,
         public int $id,
         public string $kind,
-        // The payment's own reference, such as a top-up's payment id. Absent on entries Stream's staff wrote.
+        // The reference of the payment, for example the payment ID of a top-up. It is absent on entries from Stream s...
         public ?string $reference = null,
     ) {
     }

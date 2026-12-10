@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class PrepareVoiceRequest
 {
     public function __construct(
-        // Which providers to teach the voice to. Empty means every provider this deployment can clone with.
+        // The providers to prepare the voice with. By default, or with an empty list, the router uses all providers t...
         /** @var list<string>|null */
         public ?array $providers = null,
     ) {

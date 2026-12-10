@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * An HTTP API a custom connector calls, and the tools it offers an agent.
+ * An HTTP API that a custom connector calls, and its tools for agents.
  */
 final readonly class CustomHTTPAPI
 {
     public function __construct(
-        // The API the tools call, each at its path under it: a public https URL without userinfo, query or fragment....
+        // The base URL of the API. Each tool calls its path under this URL. It must be a public https URL with no use...
         public string $baseUrl,
-        // At least one and at most 128, each name once.
+        // The tools of the API. The tool names must be unique.
         /** @var list<CustomHTTPTool> */
         public array $tools,
     ) {

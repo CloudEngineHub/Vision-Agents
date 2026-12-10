@@ -21,15 +21,15 @@ class SyncAgentResult:
     """
     Attributes:
         config (AgentConfig):
-        unchanged (bool): True when the hash matched and nothing was written.
-        warnings (list[str] | None | Unset): What was stored but will not work yet, such as a channel line the app has
-            not connected.
-        changes (list[SyncChange] | Unset): What the sync added, changed or removed, sorted by kind and then name. A
-            first sync adds each part of the directory. Empty when unchanged is true.
-        knowledge_files_to_upload (list[str] | Unset): Sent when the sync declared knowledge_files: the sources of those
-            the knowledge base does not hold with the declared content, to upload with POST /v1/agents/knowledge/files under
-            the same source. Until they are uploaded the sync is not recorded as done, so the next one with the same hash is
-            not answered unchanged.
+        unchanged (bool): If true, the sync wrote nothing.
+        warnings (list[str] | None | Unset): Problems with the stored settings, for example a channel line that the app
+            did not connect.
+        changes (list[SyncChange] | Unset): The parts of the agent that the sync added, changed or removed, sorted by
+            kind and then by name. The first sync adds each part of the directory. It is empty if unchanged is true.
+        knowledge_files_to_upload (list[str] | Unset): The sources of the knowledge_files that the knowledge base does
+            not have with the same content. Upload each file with POST /v1/agents/knowledge/files, with the same source. It
+            is present only if the sync sets knowledge_files. Until you upload the files, a sync with the same hash does not
+            get unchanged true.
     """
 
     config: AgentConfig

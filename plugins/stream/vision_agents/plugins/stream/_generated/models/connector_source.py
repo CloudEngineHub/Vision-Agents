@@ -13,16 +13,16 @@ T = TypeVar("T", bound="ConnectorSource")
 
 @_attrs_define
 class ConnectorSource:
-    """One way a connector's tools are reached: its kind, and on a custom connector which tools only read. Never a URL, a
-    path or a credential.
+    """A source of the tools of a connector: its kind and, for a custom connector, the tools that only read. It has no URL,
+    path or credential.
 
         Attributes:
-            kind (ConnectorSourceKind): mcp is an MCP server that lists the tools, http an HTTP API whose tools the manifest
-                lists.
-            read_only (bool | Unset): If true, the router treats every tool the source lists, now and later, as one that
-                only reads. Shown only on a custom connector.
-            read_only_tools (list[str] | Unset): The tools of the source that only read, by name. Shown only on a custom
-                connector.
+            kind (ConnectorSourceKind): The kind of a tool source. With mcp, an MCP server lists the tools. With http, the
+                connector lists the tools of an HTTP API.
+            read_only (bool | Unset): If true, the router treats each tool that the source lists, now and later, as a tool
+                that only reads. It is present only for a custom connector.
+            read_only_tools (list[str] | Unset): The names of the tools of the source that only read. It is present only for
+                a custom connector.
     """
 
     kind: ConnectorSourceKind

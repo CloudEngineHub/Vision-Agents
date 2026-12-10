@@ -9,18 +9,17 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The app the router creates and keeps in the customer's workspace. An unknown field is
- * refused rather than ignored.
+ * The app that the router creates and manages in your workspace.
  */
 final readonly class ConnectorProviderAppRequest
 {
     public function __construct(
-        // The app's name in the customer's workspace.
+        // The name of the app in your workspace.
         public string $name,
-        // IP addresses or CIDR ranges the app's tokens work from, at most 10. Left out, they work from anywhere.
+        // The IP addresses or CIDR ranges from which the tokens of the app work. By default, the tokens work from all...
         /** @var list<string>|null */
         public ?array $allowedIpAddressRanges = null,
-        // The refresh token of an app configuration token a workspace admin generated in Slack's app settings. Requir...
+        // The refresh token of an app configuration token from the app settings of Slack. You must set it in the firs...
         public ?string $configRefreshToken = null,
     ) {
     }

@@ -9,12 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One end user's own policy, which holds a quota only.
+ * An end user's own policy. It has only a quota.
  */
 final readonly class UserPolicyInput
 {
     public function __construct(
-        // The user's own quota. Left out, null, or setting neither number, removes the user's own and the defaults ap...
+        // The user's own quota. If you do not set it, set it to null, or set neither value in it, the router removes...
         public ?Quota $quota = null,
     ) {
     }

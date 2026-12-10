@@ -119,7 +119,7 @@ func (s *Server) watchSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if cursor := r.URL.Query().Get("cursor"); cursor != "" {
 		if err := session.CheckCursor(cursor); err != nil {
-			writeError(w, invalidRequest(err.Error()))
+			writeError(w, errBadSocketCursor)
 			return
 		}
 	}
@@ -139,7 +139,7 @@ func (s *Server) watchSession(w http.ResponseWriter, r *http.Request) {
 	}
 	sent()
 	if !canReadSession(r.Context(), found.Spec()) {
-		writeError(w, errUnknownSession)
+		writeError(w, sessionNotFound(id))
 		return
 	}
 
@@ -151,7 +151,7 @@ func (s *Server) watchSession(w http.ResponseWriter, r *http.Request) {
 	if resuming.resumable {
 		var err error
 		if events, detach, err = found.WatchFrom(seat, resuming.cursor, resuming.requestID); err != nil {
-			writeError(w, invalidRequest(err.Error()))
+			writeError(w, errBadSocketCursor)
 			return
 		}
 	} else {
@@ -436,27 +436,27 @@ func (s *Server) closesSession(found *session.Session, owner session.Owner) bool
 }
 
 // errNoApprovalWaits answers a tool_approval no call waits for.
-var errNoApprovalWaits = errors.New("tool_approval reached no call waiting for it: the call was already " +
-	"answered or stopped, or its tool_call_id, request_id or turn_id names none")
+var errNoApprovalWaits = errors.New("no call waits for this tool_approval: check tool_call_id, request_id and turn_id")
 
 // errApprovalNeedsTurn answers a tool_approval with a request_id and no turn_id for a call of a
 // durable command, whose answer must repeat both.
-var errApprovalNeedsTurn = errors.New("tool_approval reached no call: the call of a durable command " +
-	"needs the turn_id of its tool_call with the request_id")
+var errApprovalNeedsTurn = errors.New("the tool_approval for a durable command has request_id and has no turn_id: " +
+	"set turn_id to the turn_id of the tool_call")
 
 // errDeviceSay answers a say sent by an end user's device.
 var errDeviceSay = APIError{
 	Type: ErrorTypePermission, Code: codeServerSideOnly,
-	Message: "say is server-side only: an end user's device cannot make the agent say words the model did not choose. Send say from your backend instead",
+	Message: "a client device cannot send say: send it from your backend",
 }
 
 // errToolResultNeedsCall answers a tool_result that names no call.
-var errToolResultNeedsCall = invalidRequest("tool_result needs tool_call_id: the id of the tool_call it answers")
+var errToolResultNeedsCall = invalidRequest("the tool_result has no tool_call_id: set it to the ID of the tool_call")
 
 // errNoResultWaits answers a tool_result no call waits for.
-var errNoResultWaits = errors.New("tool_result reached no call waiting for it: the call was already " +
-	"answered, cancelled or timed out, or its tool_call_id names none, or a call of a durable command " +
-	"was answered without the request_id and turn_id of its tool_call")
+var errNoResultWaits = errors.New("no call waits for this tool_result: check tool_call_id, request_id and turn_id")
+
+// errBadSocketCursor refuses a cursor that is not of the form a session gives.
+var errBadSocketCursor = invalidRequest("the cursor is not valid: use the cursor of an event of this session")
 
 // maxEchoedID is the most of an id a frame repeats back, the length a request_id may have on
 // the HTTP API.
@@ -483,7 +483,7 @@ func echoedCallID(found *session.Session, id string) string {
 }
 
 // errUnreadableFrame ends a socket on a frame that is not JSON of the shape it reads.
-var errUnreadableFrame = invalidRequest("a frame on this socket is not JSON it can read")
+var errUnreadableFrame = invalidRequest("the frame is not a valid frame of this socket")
 
 // refuseUnreadable tells the caller its frame could not be read, then closes with 1008,
 // policy violation, since the frame is the caller's to fix (RFC 6455 section 7.4.1,
@@ -517,7 +517,7 @@ func (s *Server) applyCommand(
 	}
 	check, known := frameChecks[command.Type]
 	if !known {
-		found.Report(invalidRequest(fmt.Sprintf("unknown command %q", echoedID(command.Type))), "command")
+		found.Report(invalidRequest(fmt.Sprintf("the command %q does not exist", echoedID(command.Type))), "command")
 		return true
 	}
 	// The socket opened with watchSession's permissions, so a frame that needs only those is not
@@ -578,7 +578,7 @@ func (s *Server) applyCommand(
 
 	case "tool_approval":
 		if command.Allowed == nil {
-			found.Report(invalidRequest("tool_approval needs allowed"), "tool")
+			found.Report(invalidRequest("the tool_approval has no allowed: set it to true or false"), "tool")
 			return true
 		}
 		// A connector call the router holds for the person's approval is sent only once they
@@ -622,7 +622,7 @@ func (s *Server) applyCommand(
 	case "respond":
 		if leftToDispatch(found, owner.Kind) {
 			if len(command.Images) > 0 {
-				found.Report(invalidRequest("this agent hands what is written to its server, which takes text only"), "dispatch")
+				found.Report(invalidRequest("this agent accepts only text: remove the images from the request"), "dispatch")
 				return true
 			}
 			if _, err := s.dispatchText(ctx, found, dispatch.Message{
@@ -1248,24 +1248,24 @@ func toolStateFrame(changed session.ToolCallChanged) frame {
 // ToolCallState is one change to a tool call's state, sent to every watcher of the session.
 type ToolCallState struct {
 	Type         ToolCallFrameType `json:"type"`
-	ToolCallID   string            `json:"tool_call_id" doc:"The call, as tool_call, tool_started and tool_ran name it."`
+	ToolCallID   string            `json:"tool_call_id" doc:"The ID of the call, as in tool_call, tool_started and tool_ran."`
 	Tool         string            `json:"tool"`
 	TurnID       string            `json:"turn_id"`
 	Status       ToolCallStatus    `json:"status"`
-	DisplayTitle string            `json:"display_title,omitempty" doc:"What the call is doing, in words for the people in the conversation, such as \"Checking the weather\": the display_title its tool was declared with, or \"Searching the web\" for the router's own search. Absent when the tool declared none."`
-	Progress     string            `json:"progress,omitempty" doc:"The last thing said about the call while it runs, such as \"Searching for flights\": a tool_update, the connector binding's pre_speech, or the question it waits on."`
+	DisplayTitle string            `json:"display_title,omitempty" doc:"A short text that tells what the call does, for example \"Checking the weather\". It is the display_title of the tool, or \"Searching the web\" for the search of the router."`
+	Progress     string            `json:"progress,omitempty" doc:"The last progress text of the running call, for example \"Searching for flights\". It comes from a tool_update, from the pre_speech of the connector binding, or from the question that a person must answer before the call continues."`
 	StartedAt    time.Time         `json:"started_at"`
-	DurationMS   int64             `json:"duration_ms" doc:"From started_at to this change; on tool_call.finished, how long the call took."`
-	ApprovedAt   *time.Time        `json:"approved_at,omitempty" doc:"When a person allowed the call."`
-	RejectedAt   *time.Time        `json:"rejected_at,omitempty" doc:"When a person declined the call, or its wait for them passed."`
-	Error        string            `json:"error,omitempty" doc:"Why a failed call failed, or what a declined one shows, such as \"Not allowed in time\"."`
-	Custom       map[string]any    `json:"custom,omitempty" doc:"The data whoever runs the call last sent with a tool_update, such as what a card under the message shows. Each update with custom replaces it whole, and it is kept once the call finishes."`
+	DurationMS   int64             `json:"duration_ms" doc:"The time from started_at to this change, in milliseconds. On tool_call.finished, it is the duration of the call."`
+	ApprovedAt   *time.Time        `json:"approved_at,omitempty" doc:"The time when a person approved the call."`
+	RejectedAt   *time.Time        `json:"rejected_at,omitempty" doc:"The time when a person declined the call, or when the wait for approval ended."`
+	Error        string            `json:"error,omitempty" doc:"The reason that the call failed, or the text that a declined call shows, for example \"Not allowed in time\"."`
+	Custom       map[string]any    `json:"custom,omitempty" doc:"The data from the last tool_update of the call, for example the content of a card under the message. Each update with custom replaces the data. The data stays after the call ends."`
 }
 
 func (*ToolCallState) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One change to a tool call's state. Every watcher is sent tool_call.started once, " +
-		"tool_call.progress for each change while it runs or waits, and tool_call.finished once, carrying " +
-		"the call's whole state each time, so a client keeps the last one it got per tool_call_id."
+	schema.Description = "A frame with the state of a tool call. Every watcher gets tool_call.started one time, " +
+		"tool_call.progress for each change while the call runs or waits, and tool_call.finished one time. " +
+		"Each frame has the full state of the call, so a client needs only the last frame for each tool_call_id."
 	return schema
 }
 
@@ -1274,8 +1274,9 @@ type ToolCallFrameType string
 
 func (ToolCallFrameType) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ToolCallFrameType",
-		"tool_call.started is the call's first frame, tool_call.progress one while it runs or waits, "+
-			"and tool_call.finished its last.",
+		"The kind of change. With tool_call.started, the frame is the first frame of the call. "+
+			"With tool_call.progress, the call runs or waits. "+
+			"With tool_call.finished, the frame is the last frame of the call.",
 		"tool_call.started", "tool_call.progress", "tool_call.finished")
 }
 
@@ -1284,9 +1285,10 @@ type ToolCallStatus string
 
 func (ToolCallStatus) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ToolCallStatus",
-		"in_progress while it runs, waiting while it is held for a person's approval, and success, "+
-			"failed or cancelled once it finished. A call declined, or whose approval nobody gave in "+
-			"time, is cancelled with rejected_at.",
+		"The status of the call. With in_progress, the call runs. With waiting, a person must approve the call. "+
+			"With success, the call ended and succeeded. With failed, the call ended and failed. "+
+			"With cancelled, the call ended without a result. A call that a person declines, or does not "+
+			"approve in time, is cancelled and has rejected_at.",
 		string(session.ToolCallInProgress), string(session.ToolCallWaiting), string(session.ToolCallSuccess),
 		string(session.ToolCallFailed), string(session.ToolCallCancelled))
 }
@@ -1348,11 +1350,11 @@ func socketFailure(err error) APIError {
 	return failure
 }
 
-// errorFrame returns the error frame of failure. The frame has the message, code, type and
-// doc_url of failure, the fields that an HTTP answer to the same failure has. fields adds the
-// fields of the socket.
+// errorFrame returns the error frame of failure. The frame has the message, code and type of
+// failure, and the empty doc_url, the fields that an HTTP answer to the same failure has.
+// fields adds the fields of the socket.
 func errorFrame(failure APIError, fields frame) frame {
-	failed := frame{"type": "error", "error": failure.Message, "code": failure.Code, "error_type": failure.Type, "doc_url": failure.DocURL()}
+	failed := frame{"type": "error", "error": failure.Message, "code": failure.Code, "error_type": failure.Type, "doc_url": ""}
 	maps.Copy(failed, fields)
 	return failed
 }

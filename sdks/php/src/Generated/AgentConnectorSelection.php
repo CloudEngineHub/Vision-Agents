@@ -9,13 +9,13 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Which connection a binding's tools are called through.
+ * The connection that the tools of a binding use.
  */
 final readonly class AgentConnectorSelection
 {
     public function __construct(
         public AgentConnectorSelectionType|string $type,
-        // Required for fixed, and refused for session.
+        // The ID of the connection. If type is fixed, you must set it. If type is session, you must not set it.
         public ?string $connectionId = null,
     ) {
     }

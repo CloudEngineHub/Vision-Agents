@@ -16,11 +16,11 @@ T = TypeVar("T", bound="ConnectorSetup")
 
 @_attrs_define
 class ConnectorSetup:
-    """What a person does at the provider before the first consent.
+    """The setup at the provider before the first consent.
 
     Attributes:
-        steps (list[ConnectorSetupStep]): In order.
-        url (str | Unset): Where the steps start, a page of the provider's.
+        steps (list[ConnectorSetupStep]): The steps, in order.
+        url (str | Unset): The page of the provider where the steps start.
     """
 
     steps: list[ConnectorSetupStep]

@@ -11,17 +11,17 @@ use GetStream\VisionAgents\Json;
 final readonly class ErrorDetail
 {
     public function __construct(
-        // What went wrong, for a program to branch on. Each type has a code with the same name: invalid_request, unau...
+        // The code of the failure, for a program. Each type has a default code: invalid_request, unauthenticated, for...
         public string $code,
-        // Where the code is explained.
+        // Deprecated: always empty.
         public string $docUrl,
-        // What went wrong, for a person to read. Its wording may change; branch on code.
+        // The description of the failure, for a person. The text can change. A program must use code.
         public string $message,
         public ErrorType|string $type,
-        // The fields of the request that the failure is about. It is present with any code when the failure is about...
+        // The fields of the request that caused the failure, with any code. Each key is the path of a field in the re...
         /** @var array<string, string>|null */
         public ?array $exceptionFields = null,
-        // What the code of the failure adds to it. It is present only with the codes that add something. Each field o...
+        // More data about the failure. Only some codes have it. The description of each field gives its code.
         public ?ErrorContext $context = null,
     ) {
     }

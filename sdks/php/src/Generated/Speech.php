@@ -15,20 +15,20 @@ final readonly class Speech
         public string $id,
         public RecordingStatus|string $status,
         public \DateTimeImmutable $updatedAt,
-        // The audio itself, base64, when it was not stored behind a URL.
+        // The audio, base64 encoded.
         public ?string $audio = null,
         public ?int $audioDurationMs = null,
-        // How much text was spoken, which is what it was billed on.
+        // The number of characters that the provider converted to speech.
         public ?int $characters = null,
         public ?\DateTimeImmutable $completedAt = null,
         public ?string $error = null,
-        // What the audio is encoded as, which is what was asked for.
+        // The format of the audio: codec, sample rate and, for a compressed codec, the bitrate.
         public ?string $format = null,
         public ?string $model = null,
         public ?string $provider = null,
-        // Where the finished audio is, on a deployment that stores it. Empty means the audio came back inline instead.
+        // Deprecated: use audio.
         public ?string $url = null,
-        // The voice it was spoken in, as the provider knows it, which is the provider's default when none was asked f...
+        // The voice of the audio, as the voice ID at the provider. If the request sets no voice, it is the default vo...
         public ?string $voice = null,
         // The code of the error. A caller can use it to select an action. It is a code of the error envelope, for exa...
         public ?string $errorCode = null,

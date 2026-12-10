@@ -11,34 +11,34 @@ use GetStream\VisionAgents\Json;
 final readonly class Contact
 {
     public function __construct(
-        // Attempts that placed at least one call.
+        // The number of attempts that placed one call or more.
         public int $attemptsMade,
-        // The attempts the sequence makes at most.
+        // The maximum number of attempts in the sequence.
         public int $attemptsTotal,
-        // They ended successfully.
+        // If true, the contact has a successful end.
         public bool $converted,
         public \DateTimeImmutable $createdAt,
         public string $id,
         public ContactStage|string $stage,
-        // E.164.
+        // The phone number of the contact, in E.164 format.
         public string $toNumber,
-        // Filled into the agent's {{placeholders}} on their calls.
+        // The values for the {{variable}} placeholders on the calls to the contact.
         /** @var array<string, string> */
         public array $variables,
-        // The IANA zone the calling hours are read in for them: the campaign's fixed zone, else their time_zone, else...
+        // The IANA time zone of the calling hours for the contact. With the mode fixed, it is the fixed time zone of...
         public string $zone,
-        // Every dial made to them, oldest first. Only on a contact read alone.
+        // All dials to the contact. The oldest dial is first. Only the operations that return one contact include it.
         /** @var list<ContactAttempt>|null */
         public ?array $attempts = null,
-        // The last call placed to them, which is what the call paths take.
+        // The ID of the last call to the contact. Use it with the call operations.
         public ?string $callId = null,
-        // When they are next rung, while they are waiting to be.
+        // The time of the next attempt, for a contact at the stage enrolled.
         public ?\DateTimeImmutable $nextAttemptAt = null,
-        // The id of the outcome they ended with, once they have.
+        // The ID of the outcome of the contact, after the sequence ends for the contact.
         public ?string $outcome = null,
-        // Why they were rejected, failed or stopped.
+        // The reason for the stage rejected, failed or stopped.
         public ?string $reason = null,
-        // The IANA zone they were added with.
+        // The IANA time zone that was set for the contact.
         public ?string $timeZone = null,
     ) {
     }

@@ -9,17 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One field that moved, with what it held before and holds now, each in the shape the resource
- * itself is read in.
+ * A field that changed, with its value before and after the change.
  */
 final readonly class AuditChange
 {
     public function __construct(
-        // The field as the resource's own schema names it.
+        // The name of the field in the schema of the resource.
         public string $field,
-        // What it holds now. Absent when it now holds nothing, which is what a deleted resource's fields all do.
+        // The value after the change, in the format of the resource. It is absent if the field has no value, for exam...
         public mixed $after = null,
-        // What it held, in the shape the resource is read in. Absent when it held nothing, which is what a created re...
+        // The value before the change, in the format of the resource. It is absent if the field had no value, for exa...
         public mixed $before = null,
     ) {
     }

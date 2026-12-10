@@ -11,9 +11,8 @@ T = TypeVar("T", bound="AgentResponseItemPayload")
 
 @_attrs_define
 class AgentResponseItemPayload:
-    """Whatever the kind carries that text cannot: a tool's arguments, a guardrail's reason, the id that ties a call to its
-    result. A tool item whose output a tool output retention took out has redacted: true, no arguments and no text, and
-    error: redacted in place of an error's wording.
+    """The data of the item that the text field cannot contain, for example the arguments of a tool, the reason of a
+    guardrail, or the ID that connects a tool call to its result.
 
     """
 

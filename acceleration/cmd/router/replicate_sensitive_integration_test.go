@@ -90,7 +90,7 @@ func (s *ReplicateRepeatSuite) TestAFirstCopyIsWeighedWithTheConnectorsItDefines
 	err := s.once("", false)
 
 	s.Require().ErrorIs(err, store.ErrInvalidImport)
-	s.ErrorContains(err, `store: import connector_definitions:{"id":"custom_crm","revision":1}: the agent "parent" binds it: `+
+	s.ErrorContains(err, `store: the agent with ID "`+parent.ID+`" cannot use the connector definition with ID "custom_crm": `+
 		`connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and connector binding "crm" can send data out`)
 	s.notDefined("custom_crm")
 	s.Len(s.copied(parent).Connectors, 2, "the agent was written before the connector was refused")
@@ -107,7 +107,7 @@ func (s *ReplicateRepeatSuite) TestAPageDefiningAConnectorAnEarlierPageBoundIsRe
 	err := s.once("acme", false)
 
 	s.Require().ErrorIs(err, store.ErrInvalidImport)
-	s.ErrorContains(err, `store: import connector_definitions:{"id":"custom_crm","revision":1}: the agent "parent" binds it: `+
+	s.ErrorContains(err, `store: the agent with ID "`+parent.ID+`" cannot use the connector definition with ID "custom_crm": `+
 		`connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, and connector binding "crm" can send data out`)
 	s.notDefined("custom_crm")
 }

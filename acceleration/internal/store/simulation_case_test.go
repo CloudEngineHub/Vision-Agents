@@ -16,7 +16,7 @@ func (s *StoreSuite) TestACasesErrorCodeIsKept() {
 	cases, err := s.store.SimulationCases.Select(s.ctx, run.ID)
 	s.Require().NoError(err)
 	kase := cases[0]
-	kase.State, kase.Error, kase.ErrorCode = SimulationErrored, "simulation: the agent did not answer", errcode.ModelFailed
+	kase.State, kase.Error, kase.ErrorCode = SimulationErrored, "the agent did not answer", errcode.ModelFailed
 
 	s.Require().NoError(s.store.SimulationCases.Finish(s.ctx, kase))
 

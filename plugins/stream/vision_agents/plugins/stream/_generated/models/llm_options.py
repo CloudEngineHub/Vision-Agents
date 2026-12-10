@@ -20,27 +20,26 @@ T = TypeVar("T", bound="LlmOptions")
 
 @_attrs_define
 class LlmOptions:
-    """How this config answers. The names are the response parameters the router already speaks rather than a second
-    vocabulary for the same things. The system prompt is not among them: what the model answers under belongs to the
-    agent asking, not to the config that decides where the asking goes.
+    """Options for the responses of an LLM.
 
-        Attributes:
-            format_ (LlmOptionsFormat | Unset): Whether the answer is prose or a JSON object.
-            max_output_tokens (int | Unset):
-            metadata (LlmOptionsMetadata | Unset): Passed to the provider untouched, for the providers that store it.
-            prompt_cache_key (str | Unset): What a cached prompt prefix is keyed by. Requests sharing a key and a prefix are
-                read from the cache rather than charged in full.
-            providers (list[str] | Unset): A priority list of where to try, in the order given, which wins over target when
-                it holds anything. Each entry is a provider name, a provider/model or a capability shortcut, expanded where it
-                stands. A response that fails is answered by the next entry that will have it.
-            reasoning_effort (LlmOptionsReasoningEffort | Unset): How long the model may think before answering, on the
-                models that think.
-            store (bool | Unset): Keep the response on the provider so a later one can continue from it.
-            target (str | Unset): A provider/model or a capability shortcut. Example: llm-fast.
-            temperature (float | Unset):
-            tool_choice (str | Unset): auto, none, required, or the name of a tool the model must call. Which tools exist is
-                per-request, since they change with the turn.
-            verbosity (LlmOptionsVerbosity | Unset):
+    Attributes:
+        format_ (LlmOptionsFormat | Unset): The format of the answer. With text, the answer is text. With json_object,
+            the answer is one JSON object.
+        max_output_tokens (int | Unset):
+        metadata (LlmOptionsMetadata | Unset): Key-value pairs for the provider. Only some providers get them.
+        prompt_cache_key (str | Unset): The key of the prompt cache. Requests with the same key and the same prompt
+            prefix can use the cache of the provider. Only some providers use it.
+        providers (list[str] | Unset): Models to try in order, if a model fails: provider names, provider/model names or
+            shortcuts. If the list is not empty, the router ignores target. The list must have 16 items or fewer. In a
+            router config, each item must exist in this deployment, except custom/<name> for one of your own models.
+        reasoning_effort (LlmOptionsReasoningEffort | Unset): The reasoning effort of the model before it answers. The
+            model must support reasoning and this value.
+        store (bool | Unset): Deprecated: the router ignores it.
+        target (str | Unset): A provider/model or a capability shortcut. Example: llm-fast.
+        temperature (float | Unset):
+        tool_choice (str | Unset): How the model uses the tools. Available values: "auto", "none", "required". The model
+            must support the value.
+        verbosity (LlmOptionsVerbosity | Unset):
     """
 
     format_: LlmOptionsFormat | Unset = UNSET

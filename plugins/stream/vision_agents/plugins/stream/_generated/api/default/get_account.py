@@ -79,18 +79,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Account | ErrorResponse]:
-    """Read the organization's account
+    """Get the account of the organization
 
-     The balance, credit, spend, status and tier of the organization of the caller. It also gives the
-    warning threshold and the source of that threshold. It gives the limits that Stream sets for the
-    organization. It gives the spend hard limit of Stream on the organization, with the spend of this
-    window. The balance is the value that admission counts, less the work in progress. The balance
-    agrees with X-Stream-Balance-Micros.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Gets the account of the organization of the calling app: the balance, credit, spend, status, tier,
+    balance warning threshold and limits. The balance is the credit, less the spend and the amount
+    reserved for work in progress. If the deployment has no usage service, or the app is in no
+    organization, the response is a 400. A suspended organization can also call it. A client device
+    cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -113,18 +108,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Account | ErrorResponse | None:
-    """Read the organization's account
+    """Get the account of the organization
 
-     The balance, credit, spend, status and tier of the organization of the caller. It also gives the
-    warning threshold and the source of that threshold. It gives the limits that Stream sets for the
-    organization. It gives the spend hard limit of Stream on the organization, with the spend of this
-    window. The balance is the value that admission counts, less the work in progress. The balance
-    agrees with X-Stream-Balance-Micros.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Gets the account of the organization of the calling app: the balance, credit, spend, status, tier,
+    balance warning threshold and limits. The balance is the credit, less the spend and the amount
+    reserved for work in progress. If the deployment has no usage service, or the app is in no
+    organization, the response is a 400. A suspended organization can also call it. A client device
+    cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,18 +133,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Account | ErrorResponse]:
-    """Read the organization's account
+    """Get the account of the organization
 
-     The balance, credit, spend, status and tier of the organization of the caller. It also gives the
-    warning threshold and the source of that threshold. It gives the limits that Stream sets for the
-    organization. It gives the spend hard limit of Stream on the organization, with the spend of this
-    window. The balance is the value that admission counts, less the work in progress. The balance
-    agrees with X-Stream-Balance-Micros.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Gets the account of the organization of the calling app: the balance, credit, spend, status, tier,
+    balance warning threshold and limits. The balance is the credit, less the spend and the amount
+    reserved for work in progress. If the deployment has no usage service, or the app is in no
+    organization, the response is a 400. A suspended organization can also call it. A client device
+    cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -175,18 +160,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Account | ErrorResponse | None:
-    """Read the organization's account
+    """Get the account of the organization
 
-     The balance, credit, spend, status and tier of the organization of the caller. It also gives the
-    warning threshold and the source of that threshold. It gives the limits that Stream sets for the
-    organization. It gives the spend hard limit of Stream on the organization, with the spend of this
-    window. The balance is the value that admission counts, less the work in progress. The balance
-    agrees with X-Stream-Balance-Micros.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Gets the account of the organization of the calling app: the balance, credit, spend, status, tier,
+    balance warning threshold and limits. The balance is the credit, less the spend and the amount
+    reserved for work in progress. If the deployment has no usage service, or the app is in no
+    organization, the response is a 400. A suspended organization can also call it. A client device
+    cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -11,19 +11,19 @@ use GetStream\VisionAgents\Json;
 final readonly class SkillRequest
 {
     public function __construct(
-        // The agent config this skill belongs to. A skill is not shared: two agents that both need one have one each,...
+        // The ID of the agent config of the skill. Each agent config has its own skills.
         public string $configId,
-        // The one line the fast model sees.
+        // The description of the skill. The conversation model gets only the name and the description of the skill.
         public string $description,
-        // The full prompt, which only the subagent sees.
+        // The instructions of the skill. Only the subagent gets them.
         public string $instructions,
-        // How the config names it, which is unique among that config's own skills. At most 255 characters, none of th...
+        // The name of the skill. It must be unique among the skills of the agent config. It must have 255 characters...
         public string $name,
-        // Capture task-scoped visual evidence before reasoning.
+        // If true, the subagent gets frames from the video of the session before it runs the skill.
         public ?bool $captureVideo = null,
-        // How long the work may run before it is abandoned. Zero is the default.
+        // The maximum time in milliseconds that the subagent can work on the skill. Defaults to 30000. The value 0 me...
         public ?int $deadlineMs = null,
-        // The rest of the skill's folder beside SKILL.md, each file's text by its path relative to the folder, such a...
+        // The other files of the skill: the text of each file by its relative path, for example scripts/fill.py. Each...
         /** @var array<string, string>|null */
         public ?array $files = null,
     ) {

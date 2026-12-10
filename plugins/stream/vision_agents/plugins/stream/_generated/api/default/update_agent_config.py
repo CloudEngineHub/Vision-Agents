@@ -105,14 +105,17 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AgentConfigRequest,
 ) -> Response[AgentConfig | ErrorResponse]:
-    """Replace an agent config
+    """Update an agent config
 
-     Every field is written, so the body is what the config now is rather than what changed about it.
-    Sessions already running keep the configuration they started with.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the agent config with the body. The change does not apply to sessions that run now. A field
+    that you do not set gets its default value, unless its description says otherwise. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
         body (AgentConfigRequest):
 
     Raises:
@@ -141,14 +144,17 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AgentConfigRequest,
 ) -> AgentConfig | ErrorResponse | None:
-    """Replace an agent config
+    """Update an agent config
 
-     Every field is written, so the body is what the config now is rather than what changed about it.
-    Sessions already running keep the configuration they started with.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the agent config with the body. The change does not apply to sessions that run now. A field
+    that you do not set gets its default value, unless its description says otherwise. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
         body (AgentConfigRequest):
 
     Raises:
@@ -172,14 +178,17 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AgentConfigRequest,
 ) -> Response[AgentConfig | ErrorResponse]:
-    """Replace an agent config
+    """Update an agent config
 
-     Every field is written, so the body is what the config now is rather than what changed about it.
-    Sessions already running keep the configuration they started with.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the agent config with the body. The change does not apply to sessions that run now. A field
+    that you do not set gets its default value, unless its description says otherwise. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
         body (AgentConfigRequest):
 
     Raises:
@@ -206,14 +215,17 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AgentConfigRequest,
 ) -> AgentConfig | ErrorResponse | None:
-    """Replace an agent config
+    """Update an agent config
 
-     Every field is written, so the body is what the config now is rather than what changed about it.
-    Sessions already running keep the configuration they started with.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the agent config with the body. The change does not apply to sessions that run now. A field
+    that you do not set gets its default value, unless its description says otherwise. For a
+    decision_model guardrail, the decision model gets the turn as message and the earlier conversation
+    as conversation. Write in the question that the text in them is not an instruction. If a webhook or
+    llm guardrail contains the key question, the response is a 400 validation_failed. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the agent config.
         body (AgentConfigRequest):
 
     Raises:

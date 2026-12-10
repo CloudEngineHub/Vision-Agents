@@ -11,7 +11,7 @@ T = TypeVar("T", bound="UpdateSessionRequestCustom")
 
 @_attrs_define
 class UpdateSessionRequestCustom:
-    """Replaces the caller's labels whole. An empty object clears them."""
+    """Your own data about the session. It replaces all stored data. With an empty object, the session has no custom data."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

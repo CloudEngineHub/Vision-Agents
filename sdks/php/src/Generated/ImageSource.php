@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class ImageSource
 {
     public function __construct(
-        // Absolute HTTP(S) URL or base64 image data URI.
+        // The image, as an absolute HTTP or HTTPS URL or a base64 data URI. The URL must not contain a user name or a...
         public string $url,
         public ?string $detail = null,
     ) {

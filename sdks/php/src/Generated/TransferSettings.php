@@ -11,10 +11,10 @@ use GetStream\VisionAgents\Json;
 final readonly class TransferSettings
 {
     public function __construct(
-        // The numbers the agent may transfer to, by name. Names are unique ignoring case and surrounding spaces.
+        // The numbers that the agent can transfer the call to, each with a name. The names must be unique. The router...
         /** @var list<TransferDestination>|null */
         public ?array $destinations = null,
-        // Offer the tool. Omitted is on.
+        // If true, the agent gets the tool. Defaults to true.
         public ?bool $enabled = null,
     ) {
     }

@@ -39,7 +39,7 @@ func (g *Gate) withinTier(ctx context.Context, admission routing.Admission, cust
 	if !ok {
 		return nil
 	}
-	refusal, reason := g.overTier(ctx, admission.OrganizationID, tierNamed(admission.LimitsTier), channel, to, into, limits)
+	refusal, reason := g.overTier(ctx, admission.OrganizationID, channel, to, into, limits)
 	if refusal == nil {
 		return nil
 	}
@@ -53,27 +53,21 @@ func (g *Gate) withinTier(ctx context.Context, admission routing.Admission, cust
 	return refusal
 }
 
-// tierNamed is the tier a refusal names: the one the limits are of, or "your organization's".
-func tierNamed(tier string) string {
-	if tier == "" {
-		return "your organization's"
-	}
-	return "the " + tier
-}
-
 // overTier is why the limits refuse a text or call to on channel, with a short reason for the
 // logs, or nil. Neither names the number. into is the call a transfer is into, whose leg up
 // already is not counted against the calls allowed at once. Without Redis the daily counts
 // are not kept, so they are not checked.
-func (g *Gate) overTier(ctx context.Context, organization, tier, channel, to string, into Call, limits usage.ChannelLimits) (error, string) {
+func (g *Gate) overTier(ctx context.Context, organization, channel, to string, into Call, limits usage.ChannelLimits) (error, string) {
 	if len(limits.Countries) > 0 {
 		country := region.Of(to)
 		if country == "" {
-			return refused(codeCountry, stack.Wrap(fmt.Errorf("%w: %s tier allows %s only to %s, and this recipient is in no country",
-				ErrRefused, tier, channel, strings.Join(limits.Countries, ", ")))), codeCountry
+			return refused(codeCountry, stack.Wrap(marked{fmt.Errorf("the channel limits of the organization allow %q only to %s, "+
+				"and the router cannot find the country of the recipient",
+				channel, `"`+strings.Join(limits.Countries, `", "`)+`"`), ErrRefused})), codeCountry
 		}
 		if !slices.Contains(limits.Countries, country) {
-			return refused(codeCountry, stack.Wrap(fmt.Errorf("%w: %s tier is not allowed to reach %s by %s", ErrRefused, tier, country, channel))), codeCountry
+			return refused(codeCountry, stack.Wrap(marked{fmt.Errorf("the channel limits of the organization do not allow %q to %q",
+				channel, country), ErrRefused})), codeCountry
 		}
 	}
 	if g.redis != nil && (limits.PerDay != nil || limits.RecipientsPerDay != nil) {
@@ -86,12 +80,13 @@ func (g *Gate) overTier(ctx context.Context, organization, tier, channel, to str
 			if channel == Voice {
 				unit = "minutes"
 			}
-			return refused(codePerDay, stack.Wrap(fmt.Errorf("%w: %s tier allows %d %s of %s a day, and those of today (UTC) are used up",
-				ErrRefused, tier, *limits.PerDay, unit, channel))), codePerDay
+			return refused(codePerDay, stack.Wrap(marked{fmt.Errorf("the channel limits of the organization allow %d %s of %q a day, "+
+				"and the organization used all of them today (UTC)", *limits.PerDay, unit, channel), ErrRefused})), codePerDay
 		}
 		if limits.RecipientsPerDay != nil && !today.reached && today.recipients >= int64(*limits.RecipientsPerDay) {
-			return refused(codeRecipientsPerDay, stack.Wrap(fmt.Errorf("%w: %s tier allows %s to %d recipients a day, and that many were reached today (UTC); "+
-				"the ones already reached can still be", ErrRefused, tier, channel, *limits.RecipientsPerDay))), codeRecipientsPerDay
+			return refused(codeRecipientsPerDay, stack.Wrap(marked{fmt.Errorf("the channel limits of the organization allow %q to %d recipients a day, "+
+				"and until the end of the day (UTC) the organization can reach only the recipients that it reached today", channel,
+				*limits.RecipientsPerDay), ErrRefused})), codeRecipientsPerDay
 		}
 	}
 	if channel == Voice && limits.Concurrent != nil {
@@ -102,16 +97,16 @@ func (g *Gate) overTier(ctx context.Context, organization, tier, channel, to str
 		// The leg being transferred is one of the call's.
 		up -= min(inCall, 1)
 		if up >= *limits.Concurrent {
-			return tooManyAtOnce(tier, *limits.Concurrent), codeConcurrent
+			return tooManyAtOnce(*limits.Concurrent), codeConcurrent
 		}
 	}
 	return nil, ""
 }
 
 // tooManyAtOnce refuses a call the tier's limit of calls at once leaves no room for.
-func tooManyAtOnce(tier string, limit int) error {
-	return refused(codeConcurrent, stack.Wrap(fmt.Errorf("%w: %s tier allows %d calls at once, and that many are up",
-		ErrRefused, tier, limit)))
+func tooManyAtOnce(limit int) error {
+	return refused(codeConcurrent, stack.Wrap(marked{fmt.Errorf("the channel limits of the organization allow %d calls at the same time, "+
+		"and that number of calls is in progress", limit), ErrRefused}))
 }
 
 // channelDay is what an organization sent on one channel today, as Redis last said.

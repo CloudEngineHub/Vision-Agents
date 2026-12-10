@@ -180,7 +180,7 @@ func (a *approvals) hold(ctx context.Context, spec Spec, title, unavailable stri
 	}
 	if !asked {
 		return false, approvalText("unavailable", unavailable),
-			failure{kind: store.InvocationDenied, message: "declined: nobody can approve it here"}, nil
+			failure{kind: store.InvocationDenied, message: "no person can approve the call in this session"}, nil
 	}
 	defer func() {
 		a.mu.Lock()
@@ -195,7 +195,7 @@ func (a *approvals) hold(ctx context.Context, spec Spec, title, unavailable stri
 	defer poll.Stop()
 	stopped := func() (bool, []llm.ContentPart, failure, error) {
 		return false, approvalText("stopped", fmt.Sprintf("The reply was stopped before the user allowed %s, so it was "+
-			"not run.", call.Name)), failure{kind: store.InvocationDenied, message: "declined: the reply ended before the person answered"}, nil
+			"not run.", call.Name)), failure{kind: store.InvocationDenied, message: "the reply ended before the person answered"}, nil
 	}
 	for {
 		select {
@@ -213,14 +213,14 @@ func (a *approvals) hold(ctx context.Context, spec Spec, title, unavailable stri
 			}
 			return false, approvalText("declined", fmt.Sprintf("The user declined %s, so it was not "+
 					"run. Do not call it again unless they ask.", call.Name)),
-				failure{kind: store.InvocationDenied, message: "declined by the person"}, nil
+				failure{kind: store.InvocationDenied, message: "the person declined the call"}, nil
 		case <-expiry.C:
 			decided := agent.ToolApprovalDecided{ID: call.ID, TurnID: call.TurnID, Summary: "Not allowed in time"}
 			a.decide(decided)
 			a.tell(decided)
 			return false, approvalText("declined", fmt.Sprintf("Nobody allowed %s in time, so it "+
 					"was declined and not run. Tell the user, and that they can ask again.", call.Name)),
-				failure{kind: store.InvocationDenied, message: "declined by timeout"}, nil
+				failure{kind: store.InvocationDenied, message: "the person did not answer in time"}, nil
 		case <-poll.C:
 			if !a.waits(call.ID) {
 				return stopped()

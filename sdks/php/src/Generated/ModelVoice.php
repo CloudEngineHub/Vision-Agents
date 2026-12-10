@@ -9,20 +9,20 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A built-in voice a native speech model accepts by id.
+ * A built-in voice of a speech-to-speech model.
  */
 final readonly class ModelVoice
 {
     public function __construct(
-        // The voice identifier the provider accepts in its voice field.
+        // The ID of the voice. Set it in voice to select this voice.
         public string $id,
-        // Display name for the voice.
+        // The display name of the voice.
         public string $name,
-        // True when this is the model's default voice.
+        // If true, the model uses this voice by default.
         public ?bool $default = null,
-        // Short description of the voice's tone, style or accent.
+        // A short description of the voice, for example its tone or style.
         public ?string $description = null,
-        // Voice presentation, such as female, male or neutral.
+        // The gender of the voice, for example "female", "male" or "neutral".
         public ?string $gender = null,
     ) {
     }

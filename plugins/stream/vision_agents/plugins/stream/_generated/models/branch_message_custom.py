@@ -11,8 +11,8 @@ T = TypeVar("T", bound="BranchMessageCustom")
 
 @_attrs_define
 class BranchMessageCustom:
-    """The message's custom data, as Stream Chat held it, with support_branch saying where it stands among its alternatives
-    now.
+    """The custom data of the message in Stream Chat. support_branch is the current position of the message among its
+    alternatives.
 
     """
 

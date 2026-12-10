@@ -3,22 +3,26 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/urls"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/danielgtaylor/huma/v2"
 )
 
 // errNoKnowledgeURLs is what these paths say on a deployment that cannot honour a
 // subscription: it takes a database to remember one and a reader to fetch the page.
-var errNoKnowledgeURLs = notConfigured("knowledge_urls", "knowledge urls are not available: no database or no way to read a page configured")
+var errNoKnowledgeURLs = notConfigured("knowledge_urls", "this deployment cannot read web pages into knowledge bases")
 
-// errUnknownKnowledgeURL is what a caller is told about a page that is not theirs, which is
-// the same thing they are told about one that never existed.
-var errUnknownKnowledgeURL = notFound("no such knowledge url")
+// knowledgeURLNotFound is the error for a page that the caller does not own. A page that
+// never existed gets the same error.
+func knowledgeURLNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the knowledge URL with ID %q does not exist", quote.Value(id)))
+}
 
 // listKnowledgeUrls returns the pages the calling customer's knowledge bases are filled
 // from, newest first.
@@ -100,7 +104,7 @@ func (s *Server) getKnowledgeUrl(ctx context.Context, request *getKnowledgeUrlRe
 
 	page, err := s.pages.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoKnowledgeURL, errUnknownKnowledgeURL)
+		return nil, unknownOr(err, store.ErrNoKnowledgeURL, knowledgeURLNotFound(request.Id))
 	}
 	return &getKnowledgeUrlResponse{Body: toKnowledgeURL(page)}, nil
 }
@@ -117,7 +121,7 @@ func (s *Server) listKnowledgeUrlPassages(ctx context.Context, request *listKnow
 
 	page, err := s.pages.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoKnowledgeURL, errUnknownKnowledgeURL)
+		return nil, unknownOr(err, store.ErrNoKnowledgeURL, knowledgeURLNotFound(request.Id))
 	}
 	passages, err := s.knowledgePassages(ctx, customerID, page.Namespace, page.URL, page.Passages)
 	if err != nil {
@@ -140,10 +144,10 @@ func (s *Server) deleteKnowledgeUrl(ctx context.Context, request *deleteKnowledg
 	// Read before it goes, so the entry recording the deletion can say which page it was.
 	existing, err := s.pages.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoKnowledgeURL, errUnknownKnowledgeURL)
+		return nil, unknownOr(err, store.ErrNoKnowledgeURL, knowledgeURLNotFound(request.Id))
 	}
 	if err := s.removeKnowledgeURL(ctx, existing); err != nil {
-		return nil, unknownOr(err, store.ErrNoKnowledgeURL, errUnknownKnowledgeURL)
+		return nil, unknownOr(err, store.ErrNoKnowledgeURL, knowledgeURLNotFound(request.Id))
 	}
 	return nil, nil
 }
@@ -173,7 +177,7 @@ func (s *Server) indexKnowledgeUrl(ctx context.Context, request *indexKnowledgeU
 
 	page, err := s.pages.Reindex(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoKnowledgeURL, errUnknownKnowledgeURL)
+		return nil, unknownOr(err, store.ErrNoKnowledgeURL, knowledgeURLNotFound(request.Id))
 	}
 	return &indexKnowledgeUrlResponse{Body: toKnowledgeURL(page)}, nil
 }
@@ -218,38 +222,31 @@ func toKnowledgeURL(page store.KnowledgeURL) KnowledgeUrl {
 func (s *Server) registerKnowledgeurls(route *apirouting.Router) {
 	route.Get("/agents/knowledge/urls", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listKnowledgeUrls",
-		Summary:     "The pages a knowledge base is kept filled from",
+		Summary:     "List knowledge URLs",
+		Description: "Lists the web pages of the knowledge bases of the app, newest first. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The customer's pages, newest first"},
+			"200": {Description: "The pages, newest first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listKnowledgeUrls))
 	route.Post("/agents/knowledge/urls", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "addKnowledgeUrl",
-		Summary:     "Keep a knowledge base filled from a page",
-		Description: "Posting a document is a thing that happens once; a url is a subscription, because the " +
-			"page behind it changes and nobody re-posts it. The page is fetched, turned into " +
-			"markdown, cut into passages the same way a document is, and written under the url so a " +
-			"later read replaces it rather than adding a second copy.\n" +
-			"The fetch is queued rather than done before this answers, since a live crawl takes " +
-			"seconds: the page comes back pending, and indexed or failed once it has been read. A " +
-			"read that fails is tried again a few times first. A page that could not be read is " +
-			"still stored, in the failed state with the reason on it, rather than refused and " +
-			"forgotten.\n" +
-			"Adding a page a knowledge base already has is a re-read of it rather than a second " +
-			"copy: the subscription is the url, so a declaration of what an agent reads can be " +
-			"applied again without being diffed first.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Add a web page to a knowledge base",
+		Description: "Adds a web page to a knowledge base. The router reads the page in the background, converts it " +
+			"to Markdown and splits it into passages. For a new page, the response has the state pending. After the " +
+			"read, the state is indexed or failed. The router tries a failed read again. If all attempts fail, the " +
+			"page gets the state failed with the reason in error. If the knowledge base already has the page, the router " +
+			"updates the page and reads it again. A client device cannot call it.",
 		DefaultStatus: http.StatusCreated,
 		Responses: map[string]*huma.Response{
-			"201": {Description: "The page was stored and its read queued"},
+			"201": {Description: "The stored page, before the read"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.addKnowledgeUrl))
 	route.Get("/agents/knowledge/urls/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getKnowledgeUrl",
-		Summary:     "One page, and when it was last read",
+		Summary:     "Get a knowledge URL",
+		Description: "Returns a web page of a knowledge base, with the time of its last read. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The page"},
 		},
@@ -257,24 +254,20 @@ func (s *Server) registerKnowledgeurls(route *apirouting.Router) {
 	}, s.getKnowledgeUrl))
 	route.Delete("/agents/knowledge/urls/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "deleteKnowledgeUrl",
-		Summary:     "Stop filling a knowledge base from a page",
-		Description: "The passages the page wrote are removed too. Leaving them would have the agent go on " +
-			"answering out of a page nobody subscribes to any more, which is worse than it saying it " +
-			"does not know.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Delete a knowledge URL",
+		Description: "Deletes a web page and its passages from a knowledge base. The agent then cannot find the " +
+			"passages. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The page and its passages are gone"},
+			"204": {Description: "The page and its passages are deleted"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.deleteKnowledgeUrl))
 	route.Get("/agents/knowledge/urls/{id}/passages", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listKnowledgeUrlPassages",
-		Summary:     "What a page was last read into, in order",
-		Description: "Empty until the page has been read.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "List the passages of a knowledge URL",
+		Description: "Lists the passages from the last read of the page, in order. The list is empty until the " +
+			"router reads the page. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The passages"},
 		},
@@ -282,22 +275,19 @@ func (s *Server) registerKnowledgeurls(route *apirouting.Router) {
 	}, s.listKnowledgeUrlPassages))
 	route.Post("/agents/knowledge/urls/{id}/index", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "indexKnowledgeUrl",
-		Summary:     "Read a page again",
-		Description: "Nothing re-reads a page on its own, so this is what a caller with its own schedule " +
-			"calls. The read is queued, the same as adding the page; last_indexed_at moves once it " +
-			"has happened. Passages past the end of the new version are removed, so a page that got " +
-			"shorter does not leave its old tail behind.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Read a web page again",
+		Description: "Reads the page again in the background. The read has the same steps as the read after you add the page. After a " +
+			"successful read, last_indexed_at changes. The router deletes the old passages that the new version of the page does " +
+			"not have. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The page as it is while the read is queued"},
+			"200": {Description: "The page, before the read"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.indexKnowledgeUrl))
 }
 
 type listKnowledgeUrlsRequest struct {
-	Namespace optionalParam[string] `query:"namespace" doc:"One knowledge base. Omit to list every page the customer has."`
+	Namespace optionalParam[string] `query:"namespace" doc:"The namespace of a knowledge base. By default, the list has the pages of all knowledge bases."`
 }
 
 type listKnowledgeUrlsResponse struct {
@@ -313,7 +303,7 @@ type addKnowledgeUrlResponse struct {
 }
 
 type getKnowledgeUrlRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the knowledge URL."`
 }
 
 type getKnowledgeUrlResponse struct {
@@ -321,11 +311,11 @@ type getKnowledgeUrlResponse struct {
 }
 
 type deleteKnowledgeUrlRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the knowledge URL."`
 }
 
 type listKnowledgeUrlPassagesRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the knowledge URL."`
 }
 
 type listKnowledgeUrlPassagesResponse struct {
@@ -333,7 +323,7 @@ type listKnowledgeUrlPassagesResponse struct {
 }
 
 type indexKnowledgeUrlRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the knowledge URL."`
 }
 
 type indexKnowledgeUrlResponse struct {
@@ -343,16 +333,16 @@ type indexKnowledgeUrlResponse struct {
 // KnowledgeUrl is the KnowledgeUrl schema.
 type KnowledgeUrl struct {
 	CreatedAt     time.Time         `json:"created_at"`
-	Description   *string           `json:"description,omitempty" doc:"What the page was subscribed as being. Empty unless it was given one."`
-	Error         *string           `json:"error,omitempty" doc:"Why the last read failed. Empty otherwise."`
-	ErrorCode     *string           `json:"error_code,omitempty" doc:"The code of the error. A caller can use it to select an action. It is a code of the error envelope, for example document_unreadable, insufficient_credits, invalid_request or unavailable. invalid_request means that the router cannot reach the URL of the page. unavailable means that the router could not read the page. The router tries again. After the last try, the router reads the page again at the next refresh. When refresh_hours is 0, it does not read the page again. The field is absent when error is absent. An older page can have error and no error_code."`
+	Description   *string           `json:"description,omitempty" doc:"The description of the page from the request."`
+	Error         *string           `json:"error,omitempty" doc:"Why the last read failed. It is absent after a successful read."`
+	ErrorCode     *string           `json:"error_code,omitempty" doc:"The code of the error, so that a caller can select an action. It is a code of the error envelope, for example document_unreadable or insufficient_credits. With invalid_request, the router cannot reach the URL of the page. With unavailable, the router could not read the page. It is absent when error is absent. An older page can have error and no error_code."`
 	Id            string            `json:"id"`
-	LastIndexedAt *time.Time        `json:"last_indexed_at,omitempty" doc:"When it was last read successfully. Absent means never, which is what separates a page that has never worked from one that worked and has since broken." nullable:"true"`
+	LastIndexedAt *time.Time        `json:"last_indexed_at,omitempty" doc:"The time of the last successful read. It is absent if no read was successful." nullable:"true"`
 	Namespace     string            `json:"namespace"`
-	Passages      int               `json:"passages" doc:"How many passages the page was last cut into."`
-	RefreshHours  *int              `json:"refresh_hours,omitempty" doc:"How often the page is read again on its own, in hours. Absent means never."`
+	Passages      int               `json:"passages" doc:"The number of passages from the last read."`
+	RefreshHours  *int              `json:"refresh_hours,omitempty" doc:"The interval of automatic reads of the page, in hours. After a read that fails with unavailable, the router tries again. After the last try, it reads the page at the next automatic read. It is absent if the page has no automatic reads."`
 	State         KnowledgeUrlState `json:"state"`
-	Title         *string           `json:"title,omitempty" doc:"What the page is called: the title it was subscribed with, or what it called itself when it was last read."`
+	Title         *string           `json:"title,omitempty" doc:"The title of the page: the title from the request, or else the title of the page from the last read."`
 	UpdatedAt     time.Time         `json:"updated_at"`
 	Url           string            `json:"url"`
 }
@@ -365,11 +355,11 @@ func (*KnowledgeUrl) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma
 
 // KnowledgeUrlRequest is the KnowledgeUrlRequest schema.
 type KnowledgeUrlRequest struct {
-	Description  *string `json:"description,omitempty" doc:"What the page is, for a reader of the subscription. Optional, and kept as written: it says why this page is subscribed to, which a crawler cannot know." example:"What each plan includes and where the limits are."`
-	Namespace    string  `json:"namespace" doc:"The knowledge base to fill, which is what a config's knowledge_namespace names." example:"docs"`
-	RefreshHours *int    `json:"refresh_hours,omitempty" doc:"How often the page is read again on its own, in hours. Omit it, or send zero, and the page is read when it is added and when it is re-indexed, never on a schedule. Adding the page again replaces it." minimum:"0" example:"24"`
-	Title        *string `json:"title,omitempty" doc:"What to call the page, for a reader of the subscription. Optional: a page that is not named here is named by what it called itself when it was last read." example:"Pricing"`
-	Url          string  `json:"url" maxLength:"2048" doc:"The page to read. It must be http or https: this is handed to a crawler and then used to key the passages it becomes." example:"https://example.com/pricing"`
+	Description  *string `json:"description,omitempty" doc:"A description of the page, for people who read the list of pages. The router stores it as you set it." example:"What each plan includes and where the limits are."`
+	Namespace    string  `json:"namespace" doc:"The namespace of the knowledge base. To use the knowledge base, set this value in knowledge_namespace of an agent config." example:"docs"`
+	RefreshHours *int    `json:"refresh_hours,omitempty" doc:"The interval of automatic reads of the page, in hours. With 0, the router reads the page only when you add the page or call indexKnowledgeUrl. The page has no automatic reads by default." minimum:"0" example:"24"`
+	Title        *string `json:"title,omitempty" doc:"The title of the page, for people who read the list of pages. By default, the router uses the title of the page from the last read." example:"Pricing"`
+	Url          string  `json:"url" maxLength:"2048" doc:"The URL of the page. It must start with http:// or https://." example:"https://example.com/pricing"`
 }
 
 func (*KnowledgeUrlRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -402,5 +392,7 @@ func (e KnowledgeUrlState) Valid() bool {
 }
 
 func (KnowledgeUrlState) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "KnowledgeUrlState", "Where the page has got to. Pending means it has been added and its first read is queued or being retried; failed means every attempt failed.", "pending", "indexed", "failed")
+	return namedEnum(registry, "KnowledgeUrlState", "The state of a knowledge URL. With pending, the router waits for "+
+		"a read of the page or tries the read again. With indexed, the agent can find the passages of the page. "+
+		"With failed, all attempts of the last read failed.", "pending", "indexed", "failed")
 }

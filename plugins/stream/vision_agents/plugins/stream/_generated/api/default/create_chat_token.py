@@ -90,12 +90,11 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ChatTokenRequest,
 ) -> Response[ChatToken | ErrorResponse]:
-    """What a browser needs to read an agent's conversation
+    """Create a chat token
 
-     An agent writes what was said into the Stream Chat channel agent:{agent_id}, so a client that can
-    read that channel needs no transcript API. This mints the token to read it with, and adds the reader
-    to the channel, since a conversation they are not a member of is one they cannot watch.
-    The secret stays here, the same as for a call token: the browser is handed something that expires.
+     Creates a Stream user token, so a browser can read the conversation of the agent in the Stream Chat
+    channel agent:{agent_id}. If the channel does not exist, the router creates it. The router adds the
+    user to the channel as a member. The token expires after one hour. A client device cannot call it.
 
     Args:
         body (ChatTokenRequest):
@@ -124,12 +123,11 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ChatTokenRequest,
 ) -> ChatToken | ErrorResponse | None:
-    """What a browser needs to read an agent's conversation
+    """Create a chat token
 
-     An agent writes what was said into the Stream Chat channel agent:{agent_id}, so a client that can
-    read that channel needs no transcript API. This mints the token to read it with, and adds the reader
-    to the channel, since a conversation they are not a member of is one they cannot watch.
-    The secret stays here, the same as for a call token: the browser is handed something that expires.
+     Creates a Stream user token, so a browser can read the conversation of the agent in the Stream Chat
+    channel agent:{agent_id}. If the channel does not exist, the router creates it. The router adds the
+    user to the channel as a member. The token expires after one hour. A client device cannot call it.
 
     Args:
         body (ChatTokenRequest):
@@ -153,12 +151,11 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ChatTokenRequest,
 ) -> Response[ChatToken | ErrorResponse]:
-    """What a browser needs to read an agent's conversation
+    """Create a chat token
 
-     An agent writes what was said into the Stream Chat channel agent:{agent_id}, so a client that can
-    read that channel needs no transcript API. This mints the token to read it with, and adds the reader
-    to the channel, since a conversation they are not a member of is one they cannot watch.
-    The secret stays here, the same as for a call token: the browser is handed something that expires.
+     Creates a Stream user token, so a browser can read the conversation of the agent in the Stream Chat
+    channel agent:{agent_id}. If the channel does not exist, the router creates it. The router adds the
+    user to the channel as a member. The token expires after one hour. A client device cannot call it.
 
     Args:
         body (ChatTokenRequest):
@@ -185,12 +182,11 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ChatTokenRequest,
 ) -> ChatToken | ErrorResponse | None:
-    """What a browser needs to read an agent's conversation
+    """Create a chat token
 
-     An agent writes what was said into the Stream Chat channel agent:{agent_id}, so a client that can
-    read that channel needs no transcript API. This mints the token to read it with, and adds the reader
-    to the channel, since a conversation they are not a member of is one they cannot watch.
-    The secret stays here, the same as for a call token: the browser is handed something that expires.
+     Creates a Stream user token, so a browser can read the conversation of the agent in the Stream Chat
+    channel agent:{agent_id}. If the channel does not exist, the router creates it. The router adds the
+    user to the channel as a member. The token expires after one hour. A client device cannot call it.
 
     Args:
         body (ChatTokenRequest):

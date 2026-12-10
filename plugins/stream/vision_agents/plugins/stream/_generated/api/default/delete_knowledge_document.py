@@ -93,15 +93,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Take a document out of a knowledge base
+    """Delete a knowledge document
 
-     The passages it was cut into are removed too, so the agent stops answering out of it. A document
-    that keeps being written while it is removed is refused with a 409 and listed as failed, so it can
-    be deleted again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a knowledge document and its passages. The agent then cannot find the passages. If the
+    document changes while the router deletes it, the response is a 409 and the document gets the state
+    failed. Delete the document again. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,15 +126,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Take a document out of a knowledge base
+    """Delete a knowledge document
 
-     The passages it was cut into are removed too, so the agent stops answering out of it. A document
-    that keeps being written while it is removed is refused with a 409 and listed as failed, so it can
-    be deleted again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a knowledge document and its passages. The agent then cannot find the passages. If the
+    document changes while the router deletes it, the response is a 409 and the document gets the state
+    failed. Delete the document again. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,15 +154,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Take a document out of a knowledge base
+    """Delete a knowledge document
 
-     The passages it was cut into are removed too, so the agent stops answering out of it. A document
-    that keeps being written while it is removed is refused with a 409 and listed as failed, so it can
-    be deleted again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a knowledge document and its passages. The agent then cannot find the passages. If the
+    document changes while the router deletes it, the response is a 409 and the document gets the state
+    failed. Delete the document again. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -188,15 +185,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Take a document out of a knowledge base
+    """Delete a knowledge document
 
-     The passages it was cut into are removed too, so the agent stops answering out of it. A document
-    that keeps being written while it is removed is refused with a 409 and listed as failed, so it can
-    be deleted again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a knowledge document and its passages. The agent then cannot find the passages. If the
+    document changes while the router deletes it, the response is a 409 and the document gets the state
+    failed. Delete the document again. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge document.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

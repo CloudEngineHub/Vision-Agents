@@ -11,14 +11,15 @@ T = TypeVar("T", bound="CostSource")
 
 @_attrs_define
 class CostSource:
-    """One place a call's cost came from.
+    """A source of the cost of a call.
 
     Attributes:
-        cost_micros (int): Millionths of a dollar. A part of the prompt is given its share of what the prompt cost, by
-            tokens.
-        source (str): For a model billed by tokens, the part of its prompt (instructions, messages, tool_definitions,
-            tool_use, images or video), output for what it wrote, or input for prompt tokens recorded without a breakdown.
-            For any other model, its modality: stt, tts, search and the rest.
+        cost_micros (int): The cost in millionths of a dollar. Each part of the prompt gets a share of the prompt cost
+            by its number of tokens.
+        source (str): The source of the cost. For a model with tokens, it is a part of the prompt ("instructions",
+            "messages", "tool_definitions", "tool_use", "images" or "video"), "output" for the output tokens, or "input" for
+            input tokens with no recorded parts. For a model with no tokens, it is the modality of the model, for example
+            "stt", "tts" or "search".
     """
 
     cost_micros: int

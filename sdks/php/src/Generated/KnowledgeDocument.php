@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class KnowledgeDocument
 {
     public function __construct(
-        // Where the document came from, as a reader would recognise it. Passage ids are keyed by it, so posting the s...
+        // The name of the document, for example a file path. If the knowledge base has a document with the same sourc...
         public string $source,
-        // The document, whole. It is cut into passages here.
+        // The full text of the document. The router cuts it into passages. If the text has only spaces, the router sk...
         public string $text,
     ) {
     }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tasks"
 )
@@ -32,11 +33,11 @@ func (r *Receiver) Accept(ctx context.Context, body io.Reader) (Accepted, error)
 		return Accepted{}, stack.Wrap(fmt.Errorf("shardroute: read a task another router sent: %w", err))
 	}
 	if len(read) > bodyLimit {
-		return Accepted{}, &RefusedError{Message: fmt.Sprintf("the task is larger than %d bytes", bodyLimit)}
+		return Accepted{}, &RefusedError{Message: fmt.Sprintf("the task must have %d bytes or fewer", bodyLimit)}
 	}
 	var req enqueueRequest
 	if err := json.Unmarshal(read, &req); err != nil {
-		return Accepted{}, &RefusedError{Message: "the task is not valid JSON; send a JSON object with at least task_type"}
+		return Accepted{}, &RefusedError{Message: "the task must be a JSON object with task_type"}
 	}
 	req.fillDefaults()
 	opts, err := options(req)
@@ -49,7 +50,7 @@ func (r *Receiver) Accept(ctx context.Context, body io.Reader) (Accepted, error)
 		return Accepted{ID: req.TaskID, Queue: req.Queue, Duplicate: true}, nil
 	}
 	if errors.Is(err, tasks.ErrUnknownTaskType) {
-		return Accepted{}, &RefusedError{Message: fmt.Sprintf("unknown task type %q", req.TaskType)}
+		return Accepted{}, &RefusedError{Message: fmt.Sprintf("the task type %q does not exist", quote.Value(string(req.TaskType)))}
 	}
 	if err != nil {
 		return Accepted{}, stack.Wrap(fmt.Errorf("shardroute: queue task %s on queue %s: %w", req.TaskType, req.Queue, err))
@@ -72,16 +73,16 @@ func (req *enqueueRequest) fillDefaults() {
 // is not allowed.
 func options(req enqueueRequest) (tasks.EnqueueOptions, error) {
 	if req.TaskType == "" {
-		return tasks.EnqueueOptions{}, &RefusedError{Message: "task_type is required"}
+		return tasks.EnqueueOptions{}, &RefusedError{Message: "task_type must not be empty"}
 	}
 	if !tasks.ValidQueue(string(req.Queue)) {
-		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("unknown queue %q", req.Queue)}
+		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("the queue %q does not exist", quote.Value(string(req.Queue)))}
 	}
 	if req.Scope != tasks.ScopeShard && req.Scope != tasks.ScopeGlobal {
-		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("unknown scope %q; use %q or %q", req.Scope, tasks.ScopeShard, tasks.ScopeGlobal)}
+		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("the scope %q does not exist: use %q or %q", quote.Value(string(req.Scope)), tasks.ScopeShard, tasks.ScopeGlobal)}
 	}
 	if !tasks.QueueSupportsScope(req.Queue, req.Scope) {
-		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("queue %q does not support scope %q", req.Queue, req.Scope)}
+		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("the scope %q is not available for the queue %q", req.Scope, req.Queue)}
 	}
 
 	// The defaults tasks.ResolveOptions gives a task that sets none.
@@ -93,25 +94,25 @@ func options(req enqueueRequest) (tasks.EnqueueOptions, error) {
 	}
 	if req.MaxRetry != nil {
 		if *req.MaxRetry < 0 || *req.MaxRetry > maxRetries {
-			return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("max_retry must be between 0 and %d", maxRetries)}
+			return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("max_retry must be 0 or higher and %d or lower", maxRetries)}
 		}
 		opts.MaxRetry = *req.MaxRetry
 		opts.HasRetry = true
 	}
 	if req.TimeoutMs < 0 || req.TimeoutMs > maxTimeout.Milliseconds() {
-		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("timeout_ms must be between 0 and %d", maxTimeout.Milliseconds())}
+		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("timeout_ms must be 0 or higher and %d or lower", maxTimeout.Milliseconds())}
 	}
 	if req.TimeoutMs > 0 {
 		opts.Timeout = time.Duration(req.TimeoutMs) * time.Millisecond
 	}
 	if req.ProcessInMs < 0 || req.ProcessInMs > maxProcessIn.Milliseconds() {
-		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("process_in_ms must be between 0 and %d", maxProcessIn.Milliseconds())}
+		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("process_in_ms must be 0 or higher and %d or lower", maxProcessIn.Milliseconds())}
 	}
 	if req.ProcessInMs > 0 {
 		opts.ProcessIn = time.Duration(req.ProcessInMs) * time.Millisecond
 	}
 	if req.UniqueMs < 0 || req.UniqueMs > maxUniqueTTL.Milliseconds() {
-		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("unique_ms must be between 0 and %d", maxUniqueTTL.Milliseconds())}
+		return tasks.EnqueueOptions{}, &RefusedError{Message: fmt.Sprintf("unique_ms must be 0 or higher and %d or lower", maxUniqueTTL.Milliseconds())}
 	}
 	if req.UniqueMs > 0 {
 		opts.UniqueTTL = time.Duration(req.UniqueMs) * time.Millisecond

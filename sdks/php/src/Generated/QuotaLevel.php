@@ -7,9 +7,11 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Who set a number of a quota: the user's own policy, the app's, the organization's, or the
- * router's default. The router's default counts the user's devices only; every other counts
- * the app's backend acting for the user too.
+ * The level that set a value of a quota. With user, the policy of the user set it. With app,
+ * the app policy set it. With organization, the organization policy set it. With default, it
+ * is the default of the router. For the default of the router, the router counts only the
+ * requests of the devices of the user. For the other levels, it also counts the requests of
+ * the app backend for the user.
  */
 enum QuotaLevel: string
 {

@@ -15,12 +15,12 @@ T = TypeVar("T", bound="RefusedContact")
 class RefusedContact:
     """
     Attributes:
-        index (int): Its place in contacts, from 0.
-        reason (RefusedReason): Why a contact was not added: invalid_number is a number that cannot be read, duplicate
-            one the campaign already holds or the request repeats, invalid_variable more than 50 variables, a variable with
-            a bad name, or a value too long or over more than one line, invalid_time_zone a time zone that is not an IANA
-            one.
-        to_number (str): As it was sent.
+        index (int): The index of the contact in the contacts of the request. The first index is 0.
+        reason (RefusedReason): Why the router did not add a contact. With invalid_number, the router cannot read the
+            number. With duplicate, the campaign or the request already has the number. With invalid_variable, the contact
+            has more than 50 variables, a variable name with an incorrect format, or a value that is too long or has a line
+            break. With invalid_time_zone, the time zone is not an IANA time zone.
+        to_number (str): The number from the request. The router does not change its format.
     """
 
     index: int

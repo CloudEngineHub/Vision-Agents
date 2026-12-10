@@ -82,23 +82,21 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | str]:
-    """Everything this app has, as newline-delimited JSON
+    """Export the data of an app
 
-     One line per row, `{"table": ..., "row": {...}}`, and a last line `{"cursor": ..., "customer": ...,
-    "at": ...}`. The cursor comes last because it is also what says the export finished: a stream that
-    broke halfway has no cursor line, so half a copy cannot be mistaken for a whole one. The rows are
-    read at one moment rather than stitched together, and exporting starts recording changes so that
-    `listDataChanges` carries on from exactly where this left off.
-    Only the calling app's rows are here, and credentials are not: an API key secret, an OAuth access
-    token and an OAuth refresh token stay with the deployment that holds them, so an imported plugin
-    connection has to be authorized again. The audio behind a voice sample and a call recording lives in
-    an object bucket rather than in this database; the rows naming those objects are here, and copying
-    the bucket is yours to do.
-    A router with shards cannot be the source of a move and answers 400 `not_configured`.
-    An app runs one export at a time on a router, and an export ends after an hour, or when one line has
-    taken a minute to write: an export with no cursor line is one to run again.
-    Server-side only, and refused entirely when the router runs with ROUTER_AUTH_MODE=noauth, where an
-    unsigned token that names an app is all it takes to be its backend.
+     Exports the data of the calling app as newline-delimited JSON. Each line is one row: `{"table": ...,
+    "row": {...}}`. The last line is `{"cursor": ..., "customer": ..., "at": ...}`. If the export has no
+    cursor line, it is not complete: run it again.
+    The rows are a snapshot of one moment. The export starts to record the changes of the app, so
+    listDataChanges can continue from the cursor.
+    The export does not contain API keys, provider keys, custom models, OAuth clients or other secrets:
+    add them again on the new deployment. After an import, each connection must be authorized again. The
+    export does not contain audio files, for example call recordings. A voice has no recording after an
+    import: add a recording and prepare the voice again.
+    An app can run one export at a time on a router. A router runs four exports or fewer at a time. An
+    export stops after one hour, or when the client does not read a line for one minute. On a deployment
+    with regions, the response is a 400 not_configured. If the router runs without authentication, the
+    response is a 403. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -121,23 +119,21 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | str | None:
-    """Everything this app has, as newline-delimited JSON
+    """Export the data of an app
 
-     One line per row, `{"table": ..., "row": {...}}`, and a last line `{"cursor": ..., "customer": ...,
-    "at": ...}`. The cursor comes last because it is also what says the export finished: a stream that
-    broke halfway has no cursor line, so half a copy cannot be mistaken for a whole one. The rows are
-    read at one moment rather than stitched together, and exporting starts recording changes so that
-    `listDataChanges` carries on from exactly where this left off.
-    Only the calling app's rows are here, and credentials are not: an API key secret, an OAuth access
-    token and an OAuth refresh token stay with the deployment that holds them, so an imported plugin
-    connection has to be authorized again. The audio behind a voice sample and a call recording lives in
-    an object bucket rather than in this database; the rows naming those objects are here, and copying
-    the bucket is yours to do.
-    A router with shards cannot be the source of a move and answers 400 `not_configured`.
-    An app runs one export at a time on a router, and an export ends after an hour, or when one line has
-    taken a minute to write: an export with no cursor line is one to run again.
-    Server-side only, and refused entirely when the router runs with ROUTER_AUTH_MODE=noauth, where an
-    unsigned token that names an app is all it takes to be its backend.
+     Exports the data of the calling app as newline-delimited JSON. Each line is one row: `{"table": ...,
+    "row": {...}}`. The last line is `{"cursor": ..., "customer": ..., "at": ...}`. If the export has no
+    cursor line, it is not complete: run it again.
+    The rows are a snapshot of one moment. The export starts to record the changes of the app, so
+    listDataChanges can continue from the cursor.
+    The export does not contain API keys, provider keys, custom models, OAuth clients or other secrets:
+    add them again on the new deployment. After an import, each connection must be authorized again. The
+    export does not contain audio files, for example call recordings. A voice has no recording after an
+    import: add a recording and prepare the voice again.
+    An app can run one export at a time on a router. A router runs four exports or fewer at a time. An
+    export stops after one hour, or when the client does not read a line for one minute. On a deployment
+    with regions, the response is a 400 not_configured. If the router runs without authentication, the
+    response is a 403. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,23 +152,21 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | str]:
-    """Everything this app has, as newline-delimited JSON
+    """Export the data of an app
 
-     One line per row, `{"table": ..., "row": {...}}`, and a last line `{"cursor": ..., "customer": ...,
-    "at": ...}`. The cursor comes last because it is also what says the export finished: a stream that
-    broke halfway has no cursor line, so half a copy cannot be mistaken for a whole one. The rows are
-    read at one moment rather than stitched together, and exporting starts recording changes so that
-    `listDataChanges` carries on from exactly where this left off.
-    Only the calling app's rows are here, and credentials are not: an API key secret, an OAuth access
-    token and an OAuth refresh token stay with the deployment that holds them, so an imported plugin
-    connection has to be authorized again. The audio behind a voice sample and a call recording lives in
-    an object bucket rather than in this database; the rows naming those objects are here, and copying
-    the bucket is yours to do.
-    A router with shards cannot be the source of a move and answers 400 `not_configured`.
-    An app runs one export at a time on a router, and an export ends after an hour, or when one line has
-    taken a minute to write: an export with no cursor line is one to run again.
-    Server-side only, and refused entirely when the router runs with ROUTER_AUTH_MODE=noauth, where an
-    unsigned token that names an app is all it takes to be its backend.
+     Exports the data of the calling app as newline-delimited JSON. Each line is one row: `{"table": ...,
+    "row": {...}}`. The last line is `{"cursor": ..., "customer": ..., "at": ...}`. If the export has no
+    cursor line, it is not complete: run it again.
+    The rows are a snapshot of one moment. The export starts to record the changes of the app, so
+    listDataChanges can continue from the cursor.
+    The export does not contain API keys, provider keys, custom models, OAuth clients or other secrets:
+    add them again on the new deployment. After an import, each connection must be authorized again. The
+    export does not contain audio files, for example call recordings. A voice has no recording after an
+    import: add a recording and prepare the voice again.
+    An app can run one export at a time on a router. A router runs four exports or fewer at a time. An
+    export stops after one hour, or when the client does not read a line for one minute. On a deployment
+    with regions, the response is a 400 not_configured. If the router runs without authentication, the
+    response is a 403. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -193,23 +187,21 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | str | None:
-    """Everything this app has, as newline-delimited JSON
+    """Export the data of an app
 
-     One line per row, `{"table": ..., "row": {...}}`, and a last line `{"cursor": ..., "customer": ...,
-    "at": ...}`. The cursor comes last because it is also what says the export finished: a stream that
-    broke halfway has no cursor line, so half a copy cannot be mistaken for a whole one. The rows are
-    read at one moment rather than stitched together, and exporting starts recording changes so that
-    `listDataChanges` carries on from exactly where this left off.
-    Only the calling app's rows are here, and credentials are not: an API key secret, an OAuth access
-    token and an OAuth refresh token stay with the deployment that holds them, so an imported plugin
-    connection has to be authorized again. The audio behind a voice sample and a call recording lives in
-    an object bucket rather than in this database; the rows naming those objects are here, and copying
-    the bucket is yours to do.
-    A router with shards cannot be the source of a move and answers 400 `not_configured`.
-    An app runs one export at a time on a router, and an export ends after an hour, or when one line has
-    taken a minute to write: an export with no cursor line is one to run again.
-    Server-side only, and refused entirely when the router runs with ROUTER_AUTH_MODE=noauth, where an
-    unsigned token that names an app is all it takes to be its backend.
+     Exports the data of the calling app as newline-delimited JSON. Each line is one row: `{"table": ...,
+    "row": {...}}`. The last line is `{"cursor": ..., "customer": ..., "at": ...}`. If the export has no
+    cursor line, it is not complete: run it again.
+    The rows are a snapshot of one moment. The export starts to record the changes of the app, so
+    listDataChanges can continue from the cursor.
+    The export does not contain API keys, provider keys, custom models, OAuth clients or other secrets:
+    add them again on the new deployment. After an import, each connection must be authorized again. The
+    export does not contain audio files, for example call recordings. A voice has no recording after an
+    import: add a recording and prepare the voice again.
+    An app can run one export at a time on a router. A router runs four exports or fewer at a time. An
+    export stops after one hour, or when the client does not read a line for one minute. On a deployment
+    with regions, the response is a 400 not_configured. If the router runs without authentication, the
+    response is a 403. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

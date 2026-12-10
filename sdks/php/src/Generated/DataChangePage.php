@@ -13,9 +13,9 @@ final readonly class DataChangePage
     public function __construct(
         /** @var list<DataChange> */
         public array $changes,
-        // What to pass as `after` next time.
+        // The value of after for the next request.
         public int $cursor,
-        // Nothing else has happened yet, which is when a switchover is safe: point your SDKs at the new deployment, w...
+        // If true, the page has fewer changes than limit, and no more changes exist now. To switch to the new deploym...
         public ?bool $caughtUp = null,
     ) {
     }

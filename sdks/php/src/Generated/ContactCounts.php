@@ -12,9 +12,9 @@ final readonly class ContactCounts
 {
     public function __construct(
         public int $completed,
-        // Contacts that ended successfully.
+        // The number of contacts with a successful end.
         public int $converted,
-        // Contacts with at least one call placed.
+        // The number of contacts that got one call or more.
         public int $dialed,
         public int $enrolled,
         public int $failed,

@@ -90,12 +90,10 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | Limit]:
-    """Read a spend limit
+    """Get a spend limit
 
-     One limit of the caller's organization.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Gets a spend limit of the organization of the caller. A server-side credential of any app of the
+    organization can read and change all limits of the organization. A client device cannot call it.
 
     Args:
         limit_id (int):
@@ -124,12 +122,10 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | Limit | None:
-    """Read a spend limit
+    """Get a spend limit
 
-     One limit of the caller's organization.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Gets a spend limit of the organization of the caller. A server-side credential of any app of the
+    organization can read and change all limits of the organization. A client device cannot call it.
 
     Args:
         limit_id (int):
@@ -153,12 +149,10 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | Limit]:
-    """Read a spend limit
+    """Get a spend limit
 
-     One limit of the caller's organization.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Gets a spend limit of the organization of the caller. A server-side credential of any app of the
+    organization can read and change all limits of the organization. A client device cannot call it.
 
     Args:
         limit_id (int):
@@ -185,12 +179,10 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | Limit | None:
-    """Read a spend limit
+    """Get a spend limit
 
-     One limit of the caller's organization.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Gets a spend limit of the organization of the caller. A server-side credential of any app of the
+    organization can read and change all limits of the organization. A client device cannot call it.
 
     Args:
         limit_id (int):

@@ -9,10 +9,8 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The lines this agent answers on besides its Stream Chat channel. Each names a number the app
- * connected with POST /v1/agents/channels, and only one agent may answer on a number. A
- * message that arrives is answered in the sender's own conversation, so what they say is kept
- * and shown wherever the rest of it is.
+ * The phone lines of the agent, in addition to its Stream Chat channel. Only one agent config
+ * can use a number.
  */
 final readonly class AgentChannels
 {

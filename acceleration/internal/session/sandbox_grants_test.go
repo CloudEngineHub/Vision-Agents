@@ -320,7 +320,7 @@ func (s *SandboxGrantsSuite) TestARequiredBindingSavedBeforeTheSandboxBlockRefus
 
 	_, _, _, err := s.attach(spec)
 
-	s.ErrorContains(err, fmt.Sprintf("required connector %q cannot be used: %s", "crm", unavailableSandbox))
+	s.ErrorContains(err, fmt.Sprintf("required connector binding %q cannot be used (reason %q)", "crm", unavailableSandbox))
 }
 
 // proxyBroker has the manager's sessions use the egress proxy broker, on the suites' Redis.
@@ -527,7 +527,7 @@ func (s *SandboxGrantsSuite) TestARequiredBindingWithADriftedToolSavedBeforeTheS
 
 	_, _, _, err := s.attach(s.spec(s.config(binding), "", nil))
 
-	s.ErrorContains(err, fmt.Sprintf("required connector %q cannot be used: %s", "crm", unavailableSandbox))
+	s.ErrorContains(err, fmt.Sprintf("required connector binding %q cannot be used (reason %q)", "crm", unavailableSandbox))
 }
 
 // boxed is the error of making a daytona session's sandbox of options for a sandbox binding.
@@ -714,12 +714,12 @@ func (s *SandboxGrantsSuite) TestTheProxyBrokerRefusesAConfigItCannotServe() {
 	s.manager.options.SandboxProxy = egress.BrokerOptions{Store: &egress.Store{}, URL: "http://203.0.113.7:8091", CACert: []byte(proxyCA)}
 
 	err := s.boxed(open)
-	s.Require().ErrorContains(err, "sandbox_options.network is true")
+	s.Require().ErrorContains(err, "this deployment does not accept sandbox_options.network true without sandbox_options.allowed_domains")
 	s.NotContains(err.Error(), "proxy", "the caller gets this text, and only the operator chooses the broker")
 	err = s.boxed(ranges)
-	s.Require().ErrorContains(err, "sandbox_options.network_allow_list is set")
+	s.Require().ErrorContains(err, "this deployment does not accept sandbox_options.network_allow_list")
 	s.NotContains(err.Error(), "proxy")
-	s.ErrorContains(s.boxed(sandbox.Config{Network: true, NetworkAllowList: []string{"10.0.0.0/8"}}), "sandbox_options.network_allow_list is set")
+	s.ErrorContains(s.boxed(sandbox.Config{Network: true, NetworkAllowList: []string{"10.0.0.0/8"}}), "this deployment does not accept sandbox_options.network_allow_list")
 	s.NoError(s.boxed(sandbox.Config{Network: true, AllowedDomains: []string{"pypi.org"}}))
 	s.NoError(s.boxed(sandbox.Config{}))
 }
@@ -1360,7 +1360,7 @@ func (s *SandboxGrantsSuite) TestARequiredSessionBindingWithNoConnectionStillRef
 
 	_, _, _, err := s.attach(s.chat(s.config(required(sandboxed(s.chosen("crm", "whoami")))), Consent{}))
 
-	s.ErrorContains(err, fmt.Sprintf("required connector %q cannot be used: %s", "crm", unavailableNoSelection))
+	s.ErrorContains(err, fmt.Sprintf("required connector binding %q cannot be used (reason %q)", "crm", unavailableNoSelection))
 }
 
 // TestASessionWithNoConversationGetsNoLateGrant: a voice session has nowhere to show a

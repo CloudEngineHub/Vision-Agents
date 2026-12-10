@@ -9,26 +9,25 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A reset of one subject's spend for its limits, in the current windows of the intervals
- * named.
+ * A reset of the spend of one subject for its limits, in the current windows of the intervals.
  */
 final readonly class LimitResetInput
 {
     public function __construct(
         public string $reason,
         public LimitSubject|string $subject,
-        // The key: 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
+        // The key. It must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
         public ?string $apiKey = null,
-        // The app. Required at app, api_key and user level, and for an app's category or team.
+        // The ID of the app. It is required at the level app, api_key or user, and for subject app_category or app_team.
         public ?string $appId = null,
-        // The usage category, for subject category or app_category: 1 to 64 characters of A-Z, a-z, 0-9, _ . : and -....
+        // The usage category, for subject category or app_category. It must have 1 to 64 characters of A-Z, a-z, 0-9,...
         public ?string $category = null,
-        // The windows to reset. Left out, every one.
+        // The intervals of the windows to reset. By default, the router resets all intervals.
         /** @var list<LimitInterval|string>|null */
         public ?array $intervals = null,
-        // The team, for subject team or app_team: 1 to 59 characters of A-Z, a-z, 0-9, _ . and -.
+        // The team, for subject team or app_team. It must have 1 to 59 characters of A-Z, a-z, 0-9, "_", "." and "-".
         public ?string $team = null,
-        // The end user, as the app's tokens name them, with Stream Chat's rule for user ids: 1 to 255 characters of A...
+        // The ID of the end user, from the tokens of the app. It must have 1 to 255 characters of A-Z, a-z, 0-9, @, _...
         public ?string $userId = null,
     ) {
     }

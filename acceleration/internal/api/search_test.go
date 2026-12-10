@@ -74,7 +74,7 @@ func (s *SearchSuite) TestAQuestionOfNothingIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/search", SearchRequest{Query: "  "})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "nothing to look for")
+	s.Contains(failure, "must not be empty (body.query")
 }
 
 func (s *SearchSuite) TestATargetNothingAnswersToIsRefused() {
@@ -90,7 +90,7 @@ func (s *SearchSuite) TestATermTheNamedModelDoesNotTakeIsRefused() {
 		Query: "how much does a call cost", Options: &SearchOptions{Target: &target, Category: pointerTo("news")}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "routing: "+target+" does not take category")
+	s.Contains(failure, `the model "`+target+`" does not accept "category"`)
 }
 
 func (s *SearchSuite) TestATermNoListedProviderTakesIsRefused() {
@@ -99,7 +99,7 @@ func (s *SearchSuite) TestATermNoListedProviderTakesIsRefused() {
 			"down/" + failingSearchModels["down"], "broke/" + failingSearchModels["broke"]}}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "routing: no provider can express category")
+	s.Contains(failure, `no model for the request accepts "category"`)
 }
 
 func (s *SearchSuite) TestAVendorThatFailsTheQuestionIsAServerError() {

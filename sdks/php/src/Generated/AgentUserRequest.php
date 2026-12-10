@@ -9,17 +9,17 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Who one of the app's users is, as the app's backend knows it. phone is required: a number,
- * or null for none.
+ * An end user of the app, identified by the app backend. phone is required: a number, or null
+ * for no number.
  */
 final readonly class AgentUserRequest
 {
     public function __construct(
-        // The user's phone number in E.164, with its plus. From then on, their SMS, WhatsApp messages and iMessages f...
+        // The phone number of the user in E.164, with the plus. After the link, the SMS, WhatsApp messages and iMessa...
         public string $phone,
-        // How much of what the number said before this request the user reads. true: all of it, ever. false: none of...
+        // The part of the past of the number before this request that the user reads. With true, the user reads all o...
         public ?bool $includePhoneHistory = null,
-        // The user reads what the number said from this time on, in RFC 3339, such as 2026-11-02T00:00:00Z: a convers...
+        // The time from which the user reads the past of the number, in RFC 3339, for example 2026-11-02T00:00:00Z. T...
         public ?\DateTimeImmutable $phoneHistorySince = null,
     ) {
     }

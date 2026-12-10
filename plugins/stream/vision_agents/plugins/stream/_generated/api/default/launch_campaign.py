@@ -110,17 +110,17 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: LaunchCampaignRequest,
 ) -> Response[Campaign | ErrorResponse]:
-    """Launch a draft
+    """Launch a campaign
 
-     Records the customer's consent and rings the contacts from start_at. A draft missing what it needs
-    (contacts unless it is auto_enroll, one of the app's numbers, an agent config, a ready sequence) is
-    refused with campaign_not_ready, saying what. An organization that may not pay for calls is refused
-    here as a call would be, and a campaign refused midway is paused with paused_reason set. Contacts
-    who opted out of calls are rejected without a call.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Launches a draft campaign. The router records your consent, and the campaign calls its contacts from
+    start_at. If the campaign is not ready, the response is a 400 with the code campaign_not_ready. A
+    standard campaign must have contacts. Each campaign must have from_number, an agent config and a
+    complete sequence. If the organization cannot place calls now, the response has the same error as a
+    call that it cannot place. Contacts that opted out of calls get the stage rejected and get no call.
+    A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (LaunchCampaignRequest):
 
     Raises:
@@ -149,17 +149,17 @@ def sync(
     client: AuthenticatedClient | Client,
     body: LaunchCampaignRequest,
 ) -> Campaign | ErrorResponse | None:
-    """Launch a draft
+    """Launch a campaign
 
-     Records the customer's consent and rings the contacts from start_at. A draft missing what it needs
-    (contacts unless it is auto_enroll, one of the app's numbers, an agent config, a ready sequence) is
-    refused with campaign_not_ready, saying what. An organization that may not pay for calls is refused
-    here as a call would be, and a campaign refused midway is paused with paused_reason set. Contacts
-    who opted out of calls are rejected without a call.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Launches a draft campaign. The router records your consent, and the campaign calls its contacts from
+    start_at. If the campaign is not ready, the response is a 400 with the code campaign_not_ready. A
+    standard campaign must have contacts. Each campaign must have from_number, an agent config and a
+    complete sequence. If the organization cannot place calls now, the response has the same error as a
+    call that it cannot place. Contacts that opted out of calls get the stage rejected and get no call.
+    A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (LaunchCampaignRequest):
 
     Raises:
@@ -183,17 +183,17 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: LaunchCampaignRequest,
 ) -> Response[Campaign | ErrorResponse]:
-    """Launch a draft
+    """Launch a campaign
 
-     Records the customer's consent and rings the contacts from start_at. A draft missing what it needs
-    (contacts unless it is auto_enroll, one of the app's numbers, an agent config, a ready sequence) is
-    refused with campaign_not_ready, saying what. An organization that may not pay for calls is refused
-    here as a call would be, and a campaign refused midway is paused with paused_reason set. Contacts
-    who opted out of calls are rejected without a call.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Launches a draft campaign. The router records your consent, and the campaign calls its contacts from
+    start_at. If the campaign is not ready, the response is a 400 with the code campaign_not_ready. A
+    standard campaign must have contacts. Each campaign must have from_number, an agent config and a
+    complete sequence. If the organization cannot place calls now, the response has the same error as a
+    call that it cannot place. Contacts that opted out of calls get the stage rejected and get no call.
+    A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (LaunchCampaignRequest):
 
     Raises:
@@ -220,17 +220,17 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: LaunchCampaignRequest,
 ) -> Campaign | ErrorResponse | None:
-    """Launch a draft
+    """Launch a campaign
 
-     Records the customer's consent and rings the contacts from start_at. A draft missing what it needs
-    (contacts unless it is auto_enroll, one of the app's numbers, an agent config, a ready sequence) is
-    refused with campaign_not_ready, saying what. An organization that may not pay for calls is refused
-    here as a call would be, and a campaign refused midway is paused with paused_reason set. Contacts
-    who opted out of calls are rejected without a call.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Launches a draft campaign. The router records your consent, and the campaign calls its contacts from
+    start_at. If the campaign is not ready, the response is a 400 with the code campaign_not_ready. A
+    standard campaign must have contacts. Each campaign must have from_number, an agent config and a
+    complete sequence. If the organization cannot place calls now, the response has the same error as a
+    call that it cannot place. Contacts that opted out of calls get the stage rejected and get no call.
+    A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (LaunchCampaignRequest):
 
     Raises:

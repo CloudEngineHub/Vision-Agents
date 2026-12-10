@@ -115,20 +115,22 @@ def sync_detailed(
     from_: datetime.datetime,
     to: datetime.datetime,
 ) -> Response[ErrorResponse | list[TurnStatsBucket]]:
-    """Conversational latency for the calling customer
+    """Get the turn latency
 
-     One row per bucket and agent. A request row measures one provider call; a turn measures what the
-    caller felt, from finishing a sentence to hearing the answer start, with the transcription, model
-    and voice legs kept apart so a slow conversation can be attributed. The percentiles are read off a
-    histogram and are within 5% of the true ones.
+     Returns the latency of the turns of the calling app. The latency of a turn is the time from the
+    final transcript of the user to the first audio of the agent. The response also has separate
+    latencies for the transcriber, the model and the voice. The percentiles come from a histogram and
+    are within 5% of the true values. A client device cannot call it.
 
     Args:
-        agent_id (str | Unset): Narrow to one agent. Omit for every agent the customer runs.
+        agent_id (str | Unset): The ID of an agent. Only its turns count. By default, the turns of
+            all agents count.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -160,20 +162,22 @@ def sync(
     from_: datetime.datetime,
     to: datetime.datetime,
 ) -> ErrorResponse | list[TurnStatsBucket] | None:
-    """Conversational latency for the calling customer
+    """Get the turn latency
 
-     One row per bucket and agent. A request row measures one provider call; a turn measures what the
-    caller felt, from finishing a sentence to hearing the answer start, with the transcription, model
-    and voice legs kept apart so a slow conversation can be attributed. The percentiles are read off a
-    histogram and are within 5% of the true ones.
+     Returns the latency of the turns of the calling app. The latency of a turn is the time from the
+    final transcript of the user to the first audio of the agent. The response also has separate
+    latencies for the transcriber, the model and the voice. The percentiles come from a histogram and
+    are within 5% of the true values. A client device cannot call it.
 
     Args:
-        agent_id (str | Unset): Narrow to one agent. Omit for every agent the customer runs.
+        agent_id (str | Unset): The ID of an agent. Only its turns count. By default, the turns of
+            all agents count.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -200,20 +204,22 @@ async def asyncio_detailed(
     from_: datetime.datetime,
     to: datetime.datetime,
 ) -> Response[ErrorResponse | list[TurnStatsBucket]]:
-    """Conversational latency for the calling customer
+    """Get the turn latency
 
-     One row per bucket and agent. A request row measures one provider call; a turn measures what the
-    caller felt, from finishing a sentence to hearing the answer start, with the transcription, model
-    and voice legs kept apart so a slow conversation can be attributed. The percentiles are read off a
-    histogram and are within 5% of the true ones.
+     Returns the latency of the turns of the calling app. The latency of a turn is the time from the
+    final transcript of the user to the first audio of the agent. The response also has separate
+    latencies for the transcriber, the model and the voice. The percentiles come from a histogram and
+    are within 5% of the true values. A client device cannot call it.
 
     Args:
-        agent_id (str | Unset): Narrow to one agent. Omit for every agent the customer runs.
+        agent_id (str | Unset): The ID of an agent. Only its turns count. By default, the turns of
+            all agents count.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -243,20 +249,22 @@ async def asyncio(
     from_: datetime.datetime,
     to: datetime.datetime,
 ) -> ErrorResponse | list[TurnStatsBucket] | None:
-    """Conversational latency for the calling customer
+    """Get the turn latency
 
-     One row per bucket and agent. A request row measures one provider call; a turn measures what the
-    caller felt, from finishing a sentence to hearing the answer start, with the transcription, model
-    and voice legs kept apart so a slow conversation can be attributed. The percentiles are read off a
-    histogram and are within 5% of the true ones.
+     Returns the latency of the turns of the calling app. The latency of a turn is the time from the
+    final transcript of the user to the first audio of the agent. The response also has separate
+    latencies for the transcriber, the model and the voice. The percentiles come from a histogram and
+    are within 5% of the true values. A client device cannot call it.
 
     Args:
-        agent_id (str | Unset): Narrow to one agent. Omit for every agent the customer runs.
+        agent_id (str | Unset): The ID of an agent. Only its turns count. By default, the turns of
+            all agents count.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

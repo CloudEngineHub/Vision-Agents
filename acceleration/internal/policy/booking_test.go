@@ -33,7 +33,7 @@ func (s *PolicySuite) TestABookingNeedsTheWholeAmountInEveryLimitsMode() {
 			_, err := s.book(enforcer.Enforcer, 1_000_001)
 			s.Require().ErrorIs(err, ErrNoCredits, "a micro short")
 			s.False(Transient(err))
-			s.Contains(err.Error(), "$1.00 of credit to spend")
+			s.Contains(err.Error(), "$1.00 of available credit")
 
 			booked, err := s.book(enforcer.Enforcer, 1_000_000)
 			s.Require().NoError(err, "exactly the credit")

@@ -14,40 +14,40 @@ import (
 )
 
 var (
-	errNoUserLinks = notConfigured("user_phones", "linking a user to a phone number is not available: no database configured")
+	errNoUserLinks = notConfigured("user_phones", "this deployment cannot link users to phone numbers")
 	// errPhoneTaken names neither the number nor the other user: the caller sent the one and
 	// may not learn the other.
 	errPhoneTaken = APIError{Type: ErrorTypeConflict, Code: codePhoneTaken,
-		Message: "the phone number is linked to another user of this app; unlink it from that user first"}
+		Message: "the phone number is linked to another user of this app: unlink it from that user first"}
 )
 
 // AgentUserRequest is what the customer's backend knows about one of its users.
 type AgentUserRequest struct {
-	Phone               *string    `json:"phone" nullable:"true" example:"+15551234567" doc:"The user's phone number in E.164, with its plus. From then on, their SMS, WhatsApp messages and iMessages from it share one omni-channel with their app chat, under each agent of the app: the agent's episode cards of one are read by the other. A call from the number reads only the number's own episode cards, and the app chat reads none of its calls. What the number said before the link is not the user's, unless include_phone_history or phone_history_since says otherwise: the user reads none of its earlier cards, whether the agent had episode_cards on at the link or turns them on later, and a session on the number's SMS, WhatsApp or iMessage thread is handed none of the thread's earlier messages. null unlinks the number the user had, and that number then reads none of the user's cards. A new number takes the place of the old one, which reads none of the user's cards from then on. A number linked to another user of the app is refused (409 phone_taken)."`
-	IncludePhoneHistory *bool      `json:"include_phone_history,omitempty" doc:"How much of what the number said before this request the user reads. true: all of it, ever. false: none of it, from this request on. Left out with phone_history_since left out too: from the link on for a number new to the user, and what was stored for the number the user has. true with phone_history_since is refused (400); false with it, phone_history_since applies."`
-	PhoneHistorySince   *time.Time `json:"phone_history_since,omitempty" doc:"The user reads what the number said from this time on, in RFC 3339, such as 2026-11-02T00:00:00Z: a conversation that started before it is left out whole. A time in the future is refused (400)."`
+	Phone               *string    `json:"phone" nullable:"true" example:"+15551234567" doc:"The phone number of the user in E.164, with the plus. After the link, the SMS, WhatsApp messages and iMessages from this number share one omni-channel with the app chat of the user, for each agent of the app. Set null to unlink the number of the user. A new number replaces the old number."`
+	IncludePhoneHistory *bool      `json:"include_phone_history,omitempty" doc:"The part of the past of the number before this request that the user reads. With true, the user reads all of it. With false, the user reads none of it, from this request on. By default, the user reads the past of a new number from the link on. For the current number of the user, the stored value applies."`
+	PhoneHistorySince   *time.Time `json:"phone_history_since,omitempty" doc:"The time from which the user reads the past of the number, in RFC 3339, for example 2026-11-02T00:00:00Z. The user reads no conversation that started before it. It must not be in the future."`
 }
 
 func (*AgentUserRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "Who one of the app's users is, as the app's backend knows it. phone is required: " +
-		"a number, or null for none."
+	schema.Description = "An end user of the app, identified by the app backend. phone is required: " +
+		"a number, or null for no number."
 	return schema
 }
 
 // AgentUser is what the router holds about one of the app's users.
 type AgentUser struct {
-	UserID              string     `json:"user_id" doc:"The Stream user id, as the app's own token signs it."`
-	Phone               *string    `json:"phone" nullable:"true" example:"+15551234567" doc:"The number linked to the user, in E.164; null when none is."`
-	IncludePhoneHistory *bool      `json:"include_phone_history,omitempty" doc:"true when the user reads all of what the number ever said. Left out otherwise."`
-	PhoneHistorySince   *time.Time `json:"phone_history_since,omitempty" doc:"From when on the user reads what the number said: the link's time, the time of a request with include_phone_history false, or the phone_history_since sent. Left out with include_phone_history true, or with no number."`
+	UserID              string     `json:"user_id" doc:"The Stream user ID, from the token of the app."`
+	Phone               *string    `json:"phone" nullable:"true" example:"+15551234567" doc:"The number of the user, in E.164. It is null if the user has no number."`
+	IncludePhoneHistory *bool      `json:"include_phone_history,omitempty" doc:"If true, the user reads all of the past of the number. It is absent if phone_history_since is set or the user has no number."`
+	PhoneHistorySince   *time.Time `json:"phone_history_since,omitempty" doc:"The time from which the user reads the past of the number: the time of the link, the time of a request with include_phone_history false, or the phone_history_since that you set. It is absent if include_phone_history is true or the user has no number."`
 }
 
 type getUserRequest struct {
-	UserID string `path:"user_id" minLength:"1" doc:"The Stream user id the app chat knows the user by: the id the app's own token signs."`
+	UserID string `path:"user_id" minLength:"1" doc:"The Stream user ID of the user in the app chat, from the token of the app."`
 }
 
 type putUserRequest struct {
-	UserID string `path:"user_id" minLength:"1" doc:"The Stream user id the app chat knows the user by: the id the app's own token signs."`
+	UserID string `path:"user_id" minLength:"1" doc:"The Stream user ID of the user in the app chat, from the token of the app."`
 	Body   AgentUserRequest
 }
 
@@ -59,32 +59,38 @@ func (s *Server) registerUserPhones(route *apirouting.Router) {
 	route.Put("/agents/users/{user_id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "updateUser",
 		Summary:     "Link a user to a phone number",
-		Description: "Says that a user of the app and a phone number are one person, so the person's " +
-			"app chat and what they text and call from that number from then on share one omni-channel " +
-			"with each agent of the app. What the number said before the link stays apart: under an " +
-			"agent with episode_cards record or on when the link is made, the number's earlier conversations, and " +
-			"one still going on, keep the omni-channel they had, and the user's app chat reads none of " +
-			"their cards. Otherwise, where the person already had one of each, both point at the older " +
-			"one, and the user still reads none of the number's cards from before the link once the agent " +
-			"turns episode_cards on. include_phone_history and phone_history_since say how much of the number's " +
-			"past the user reads instead: all of it, or what it said from a time on, in its cards and in the " +
-			"sessions on its threads. No message moves. One number for each user, and one user for each " +
-			"number, within the app: the same user id in another Stream app is another person. Sending the same number " +
-			"again with neither field changes nothing; null unlinks.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"200": {Description: "The user as the router now holds it"}},
+		Description: "Links a user of the app and a phone number as one person. After the link, the app chat of the " +
+			"person and their texts and calls from the number share one omni-channel with each agent of the app. " +
+			"The app chat and the SMS, WhatsApp and iMessage threads of the number each have access to the episode " +
+			"cards of the other. A call from the number " +
+			"has access only to the episode cards of the number. The app chat has no access to the cards of the calls. " +
+			"The past of the number before the link is not part of the omni-channel. If the agent has episode_cards set " +
+			"to record or on at the time of the link, the earlier conversations of the number and a conversation in " +
+			"progress do not move from their omni-channel. The app chat of the user has no access to their cards. " +
+			"Otherwise, if the person already had an omni-channel for each, both use the older one. The user has no " +
+			"access to the earlier cards of the number, including after the agent turns on episode_cards. If the agent " +
+			"has episode_cards set to record or on, a session on the SMS, WhatsApp or iMessage thread of the number " +
+			"gets none of the messages of the thread from before the link. " +
+			"If you set include_phone_history to true, the user reads all of the past of the number. If you set " +
+			"phone_history_since, the user reads the past of the number from that time. The user reads this past in " +
+			"the cards of the number and in the sessions on its threads. No message moves. If you set both " +
+			"include_phone_history true and phone_history_since, the response is a 400. With include_phone_history " +
+			"false and phone_history_since, phone_history_since applies. In an app, a user has one number, and a " +
+			"number has one user. If another user of the app has the number, the response is a 409 phone_taken. " +
+			"The same user ID in another Stream app is another person. If you set the same number again with neither " +
+			"field, nothing changes. A new number replaces the old number, and the old number then has no access to " +
+			"the cards of the user. With null, the router unlinks the number. That number then has no access to the " +
+			"cards of the user. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The user, as the router stores it now"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusConflict},
 	}, s.putUser))
 	route.Get("/agents/users/{user_id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getUser",
-		Summary:     "Get a user's phone link",
-		Description: "The number linked to a user of the app, and how much of what it said before the link " +
-			"the user reads. A user with no number linked has a null phone.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"200": {Description: "The user as the router holds it"}},
+		Summary:     "Get the phone link of a user",
+		Description: "Gets the number of a user of the app, and the part of the past of the number before the link " +
+			"that the user reads. For a user with no number, phone is null. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The user, as the router stores it"}},
 		Errors:    []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, s.getUser))
 }
@@ -136,13 +142,13 @@ func (s *Server) userApp(ctx context.Context, customerID string) (int64, error) 
 func parsePhoneHistory(request AgentUserRequest) (*store.PhoneHistory, error) {
 	include, since := request.IncludePhoneHistory, request.PhoneHistorySince
 	if request.Phone == nil && (include != nil || since != nil) {
-		return nil, invalidRequest("include_phone_history and phone_history_since need a phone")
+		return nil, invalidRequest("if you set include_phone_history or phone_history_since, phone must not be null")
 	}
 	if include != nil && *include && since != nil {
-		return nil, invalidRequest("include_phone_history true and phone_history_since say two things; send one")
+		return nil, invalidRequest("you cannot set both include_phone_history true and phone_history_since")
 	}
 	if since != nil && since.After(time.Now()) {
-		return nil, invalidRequest("phone_history_since is in the future")
+		return nil, invalidRequest("phone_history_since must not be in the future")
 	}
 	switch {
 	case since != nil:
@@ -179,7 +185,7 @@ func (s *Server) putUser(ctx context.Context, request *putUserRequest) (*putUser
 	}
 	person, err := omnichannel.Phone(*request.Body.Phone)
 	if err != nil {
-		return nil, invalidRequest("phone is not a number in E.164, such as +15551234567")
+		return nil, invalidRequest("phone must be a number in E.164, for example +15551234567")
 	}
 	err = s.store.UserPhones.Link(ctx, &store.UserPhone{CustomerID: customerID, StreamAppPK: app,
 		UserID: request.UserID, Phone: person.Address, History: history})

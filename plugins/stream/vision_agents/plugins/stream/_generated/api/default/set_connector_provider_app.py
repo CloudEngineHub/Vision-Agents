@@ -115,23 +115,20 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ConnectorProviderAppRequest,
 ) -> Response[ConnectorProviderApp | ErrorResponse]:
-    """Create or update the app the router keeps at the connector's provider
+    """Create or update a provider app
 
-     Creates the customer's own Slack app in its workspace with Slack's apps.manifest.create, from the
-    connector's scopes and events, the name given and this router's callback and events URLs, with token
-    rotation on. The app's client is what every later consent of the connector's connections uses. It
-    needs an app configuration token's refresh token the first time, which a workspace admin generates
-    in Slack's app settings; the router rotates it before it expires and keeps it sealed. Putting it
-    again changes nothing at Slack but the app's manifest: there is one app per customer and connector,
-    never a second. A connector that does not authorize at Slack, or whose client.registration does not
-    list managed, refuses it. No response carries a token or a secret.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates your Slack app for the connector, or updates the manifest of the app if it exists. The app
+    gets the scopes and the events of the connector, the name, and the callback URL of this deployment.
+    For a connector with a channel, the app also gets the events URL of this deployment. Each later
+    consent of a connection to the connector uses the OAuth client of the app. You must set
+    config_refresh_token in the first request, and in the first request after a delete. If the connector
+    cannot use an app that the router creates, the response is a 400. If you have an OAuth client of
+    another registration for the connector, the response is a 409. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack.
-        body (ConnectorProviderAppRequest): The app the router creates and keeps in the customer's
-            workspace. An unknown field is refused rather than ignored.
+        id (str): The ID of the connector, for example slack_bot.
+        body (ConnectorProviderAppRequest): The app that the router creates and manages in your
+            workspace.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -159,23 +156,20 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ConnectorProviderAppRequest,
 ) -> ConnectorProviderApp | ErrorResponse | None:
-    """Create or update the app the router keeps at the connector's provider
+    """Create or update a provider app
 
-     Creates the customer's own Slack app in its workspace with Slack's apps.manifest.create, from the
-    connector's scopes and events, the name given and this router's callback and events URLs, with token
-    rotation on. The app's client is what every later consent of the connector's connections uses. It
-    needs an app configuration token's refresh token the first time, which a workspace admin generates
-    in Slack's app settings; the router rotates it before it expires and keeps it sealed. Putting it
-    again changes nothing at Slack but the app's manifest: there is one app per customer and connector,
-    never a second. A connector that does not authorize at Slack, or whose client.registration does not
-    list managed, refuses it. No response carries a token or a secret.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates your Slack app for the connector, or updates the manifest of the app if it exists. The app
+    gets the scopes and the events of the connector, the name, and the callback URL of this deployment.
+    For a connector with a channel, the app also gets the events URL of this deployment. Each later
+    consent of a connection to the connector uses the OAuth client of the app. You must set
+    config_refresh_token in the first request, and in the first request after a delete. If the connector
+    cannot use an app that the router creates, the response is a 400. If you have an OAuth client of
+    another registration for the connector, the response is a 409. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack.
-        body (ConnectorProviderAppRequest): The app the router creates and keeps in the customer's
-            workspace. An unknown field is refused rather than ignored.
+        id (str): The ID of the connector, for example slack_bot.
+        body (ConnectorProviderAppRequest): The app that the router creates and manages in your
+            workspace.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -198,23 +192,20 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ConnectorProviderAppRequest,
 ) -> Response[ConnectorProviderApp | ErrorResponse]:
-    """Create or update the app the router keeps at the connector's provider
+    """Create or update a provider app
 
-     Creates the customer's own Slack app in its workspace with Slack's apps.manifest.create, from the
-    connector's scopes and events, the name given and this router's callback and events URLs, with token
-    rotation on. The app's client is what every later consent of the connector's connections uses. It
-    needs an app configuration token's refresh token the first time, which a workspace admin generates
-    in Slack's app settings; the router rotates it before it expires and keeps it sealed. Putting it
-    again changes nothing at Slack but the app's manifest: there is one app per customer and connector,
-    never a second. A connector that does not authorize at Slack, or whose client.registration does not
-    list managed, refuses it. No response carries a token or a secret.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates your Slack app for the connector, or updates the manifest of the app if it exists. The app
+    gets the scopes and the events of the connector, the name, and the callback URL of this deployment.
+    For a connector with a channel, the app also gets the events URL of this deployment. Each later
+    consent of a connection to the connector uses the OAuth client of the app. You must set
+    config_refresh_token in the first request, and in the first request after a delete. If the connector
+    cannot use an app that the router creates, the response is a 400. If you have an OAuth client of
+    another registration for the connector, the response is a 409. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack.
-        body (ConnectorProviderAppRequest): The app the router creates and keeps in the customer's
-            workspace. An unknown field is refused rather than ignored.
+        id (str): The ID of the connector, for example slack_bot.
+        body (ConnectorProviderAppRequest): The app that the router creates and manages in your
+            workspace.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -240,23 +231,20 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ConnectorProviderAppRequest,
 ) -> ConnectorProviderApp | ErrorResponse | None:
-    """Create or update the app the router keeps at the connector's provider
+    """Create or update a provider app
 
-     Creates the customer's own Slack app in its workspace with Slack's apps.manifest.create, from the
-    connector's scopes and events, the name given and this router's callback and events URLs, with token
-    rotation on. The app's client is what every later consent of the connector's connections uses. It
-    needs an app configuration token's refresh token the first time, which a workspace admin generates
-    in Slack's app settings; the router rotates it before it expires and keeps it sealed. Putting it
-    again changes nothing at Slack but the app's manifest: there is one app per customer and connector,
-    never a second. A connector that does not authorize at Slack, or whose client.registration does not
-    list managed, refuses it. No response carries a token or a secret.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates your Slack app for the connector, or updates the manifest of the app if it exists. The app
+    gets the scopes and the events of the connector, the name, and the callback URL of this deployment.
+    For a connector with a channel, the app also gets the events URL of this deployment. Each later
+    consent of a connection to the connector uses the OAuth client of the app. You must set
+    config_refresh_token in the first request, and in the first request after a delete. If the connector
+    cannot use an app that the router creates, the response is a 400. If you have an OAuth client of
+    another registration for the connector, the response is a 409. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as slack.
-        body (ConnectorProviderAppRequest): The app the router creates and keeps in the customer's
-            workspace. An unknown field is refused rather than ignored.
+        id (str): The ID of the connector, for example slack_bot.
+        body (ConnectorProviderAppRequest): The app that the router creates and manages in your
+            workspace.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

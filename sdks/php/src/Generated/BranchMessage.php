@@ -14,15 +14,15 @@ final readonly class BranchMessage
         /** @var list<array<string, mixed>> */
         public array $attachments,
         public \DateTimeImmutable $createdAt,
-        // The message's custom data, as Stream Chat held it, with support_branch saying where it stands among its alt...
+        // The custom data of the message in Stream Chat. support_branch is the current position of the message among...
         /** @var array<string, mixed> */
         public array $custom,
-        // The id the message had in Stream Chat.
+        // The ID of the message in Stream Chat.
         public string $id,
         public string $text,
-        // Who wrote it: the person, or the agent's Stream user.
+        // The ID of the user who wrote the message: the person, or the Stream user of the agent.
         public string $userId,
-        // user or assistant, for a message the router wrote. Absent for one somebody else wrote in the channel.
+        // The role of the message. Available values: "user", "assistant". It is absent for a message that the router...
         public ?string $role = null,
     ) {
     }

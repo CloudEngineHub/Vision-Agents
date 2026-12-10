@@ -842,9 +842,11 @@ public sealed class Agent : IAsyncDisposable
         request.Video = declared.Video is { } video
             ? new SessionVideo { Source = VisionAgentsClient.Blank(video.Source), MaxFrames = video.MaxFrames }
             : null;
+#pragma warning disable CS0612 // The spec marks incoming_call deprecated; this SDK still sends what its caller declared.
         request.Dispatch = declared.Dispatch is { } dispatch
             ? new AgentDispatch { IncomingCall = VisionAgentsClient.Blank(dispatch.IncomingCall), Text = VisionAgentsClient.Blank(dispatch.Text) }
             : null;
+#pragma warning restore CS0612
         // As written, an empty one ({}) included: that is no choice again, which the router's
         // default rules; {model: flow-controller} keeps the flow controller whatever that default.
         // Which models there are is the router's to say.

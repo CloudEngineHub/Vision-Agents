@@ -12,7 +12,7 @@ final readonly class CampaignVoicemail
 {
     public function __construct(
         public CampaignVoicemailAction|string $action,
-        // {{variable}} placeholders are filled from the contact, then it is said word for word once the greeting has...
+        // The message that the agent says word for word after the greeting of the answering machine. Then the call en...
         public ?string $message = null,
     ) {
     }

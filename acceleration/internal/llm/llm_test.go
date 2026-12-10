@@ -680,7 +680,7 @@ func (s *LLMSuite) TestCapabilitiesRefuseAnEffortTheModelDoesNotAccept() {
 	err := model.Validate(ResponseParams{Reasoning: ReasoningParams{Effort: "xhigh"}})
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "none, low, medium", "the caller is told what is valid")
+	s.Contains(err.Error(), `["none" "low" "medium"]`, "the caller is told what is valid")
 	s.NoError(model.Validate(ResponseParams{Reasoning: ReasoningParams{Effort: "low"}}))
 }
 
@@ -711,7 +711,7 @@ func (s *LLMSuite) TestCapabilitiesRefuseAToolChoiceTheModelWouldNotHonour() {
 	err := model.Validate(ResponseParams{ToolChoice: "required"})
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), `"required" is not one of auto`)
+	s.Contains(err.Error(), `tool_choice "required" must be one of ["auto"]`)
 	s.NoError(model.Validate(ResponseParams{ToolChoice: "auto"}))
 	s.NoError(model.Validate(ResponseParams{}))
 	s.NoError(Capabilities{}.Validate(ResponseParams{ToolChoice: "required"}), "a model that lists none honours them all")
@@ -724,7 +724,7 @@ func (s *LLMSuite) TestCapabilitiesRefuseAConversationAndAPreviousResponseTogeth
 	})
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "not both")
+	s.Contains(err.Error(), "you cannot set both conversation and previous_response_id")
 }
 
 func (s *LLMSuite) TestAPreviousResponseIsRefusedByAModelThatKeepsNone() {
@@ -735,7 +735,7 @@ func (s *LLMSuite) TestAPreviousResponseIsRefusedByAModelThatKeepsNone() {
 	})
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "keeps no response")
+	s.Contains(err.Error(), "previous_response_id must not be set for this model")
 	s.NoError(Capabilities{Store: true}.Validate(ResponseParams{PreviousResponseID: "resp_1"}))
 }
 
@@ -746,7 +746,7 @@ func (s *LLMSuite) TestAConversationIsRefusedByAModelThatHoldsNone() {
 	})
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "holds no conversation")
+	s.Contains(err.Error(), "conversation must not be set for this model")
 	s.NoError(Capabilities{Conversations: true}.Validate(ResponseParams{Conversation: "conv_1"}))
 }
 

@@ -36,7 +36,7 @@ func (sarahOnly) Shaped(id string) bool { return (*voices.ElevenLabs)(nil).Shape
 const unknownVoice = "ZZZZnotARealVoice123"
 
 // suggestion is what a refusal of unknownVoice names.
-const suggestion = `the closest in its library is "Sarah - Mature, Reassuring, Confident" (stub-sarah)`
+const suggestion = `use the voice "Sarah - Mature, Reassuring, Confident" with ID "stub-sarah"`
 
 // UnknownVoiceSuite is every way a voice is asked for, the socket, a session's agent and a
 // recording, run against a router whose resolver checks the stub provider's library, as
@@ -67,7 +67,7 @@ func (s *UnknownVoiceSuite) TestASocketOpenedWithAVoiceTheProviderDoesNotHaveIsR
 
 	refused := s.await(speaking, "error")
 
-	s.Contains(refused["error"], `stub has no voice "ZZZZnotARealVoice123"; `+suggestion)
+	s.Contains(refused["error"], `the provider "stub" has no voice with ID "ZZZZnotARealVoice123": `+suggestion)
 	s.await(speaking, "closed")
 }
 

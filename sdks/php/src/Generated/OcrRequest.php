@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class OcrRequest
 {
     public function __construct(
-        // The page, base64. A JPEG or PNG of at most 10 MiB and 10,000 pixels a side; a page drawn at 150 to 200 dpi...
+        // The page, base64 encoded. It must be a JPEG or a PNG of 10 MiB or smaller. Each side must be 10000 pixels o...
         public string $image,
         public ?OcrOptions $options = null,
         /** @var array<string, string>|null */

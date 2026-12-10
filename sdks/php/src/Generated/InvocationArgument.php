@@ -9,17 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One argument a connector tool call was asked with: its name, its JSON type and, for a string
- * or an array, its length, so an empty string shows as length 0. Never its value.
+ * An argument of a connector tool call, without its value.
  */
 final readonly class InvocationArgument
 {
     public function __construct(
-        // The argument's name, when the tool's input schema declares it under properties. The arguments it does not d...
+        // The name of the argument, if the input schema of the tool declares it in properties. All arguments that the...
         public string $name,
-        // The argument's JSON type.
+        // The JSON type of the argument.
         public string $type,
-        // A string's characters (Unicode code points) or an array's elements, or for (undeclared) the number of undec...
+        // For a string, the number of characters (Unicode code points). For an array, the number of items. For "(unde...
         public ?int $length = null,
     ) {
     }

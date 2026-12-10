@@ -79,10 +79,11 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | Policy]:
-    """The calling app's organization's policy
+    """Get the organization policy
 
-     Applies to every app the router has seen the organization name. A request that names no organization
-    is a 400.
+     Gets the policy of the organization of the calling app. It applies to each app that the router saw
+    with this organization. If the request has no organization, the response is a 400. A client device
+    cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -105,10 +106,11 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | Policy | None:
-    """The calling app's organization's policy
+    """Get the organization policy
 
-     Applies to every app the router has seen the organization name. A request that names no organization
-    is a 400.
+     Gets the policy of the organization of the calling app. It applies to each app that the router saw
+    with this organization. If the request has no organization, the response is a 400. A client device
+    cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,10 +129,11 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | Policy]:
-    """The calling app's organization's policy
+    """Get the organization policy
 
-     Applies to every app the router has seen the organization name. A request that names no organization
-    is a 400.
+     Gets the policy of the organization of the calling app. It applies to each app that the router saw
+    with this organization. If the request has no organization, the response is a 400. A client device
+    cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -151,10 +154,11 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | Policy | None:
-    """The calling app's organization's policy
+    """Get the organization policy
 
-     Applies to every app the router has seen the organization name. A request that names no organization
-    is a 400.
+     Gets the policy of the organization of the calling app. It applies to each app that the router saw
+    with this organization. If the request has no organization, the response is a 400. A client device
+    cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

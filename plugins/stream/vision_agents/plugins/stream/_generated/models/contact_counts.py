@@ -14,8 +14,8 @@ class ContactCounts:
     """
     Attributes:
         completed (int):
-        converted (int): Contacts that ended successfully.
-        dialed (int): Contacts with at least one call placed.
+        converted (int): The number of contacts with a successful end.
+        dialed (int): The number of contacts that got one call or more.
         enrolled (int):
         failed (int):
         in_progress (int):

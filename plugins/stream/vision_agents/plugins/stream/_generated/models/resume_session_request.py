@@ -17,15 +17,14 @@ T = TypeVar("T", bound="ResumeSessionRequest")
 
 @_attrs_define
 class ResumeSessionRequest:
-    """What a caller carrying a conversation on says about its tools, over what it ran with.
+    """The tool settings for a conversation that continues.
 
     Attributes:
-        tool_timeout_ms (int | Unset): How long the model waits for the result of a tool the caller or a worker runs, in
-            milliseconds, as on createSession, in place of what the conversation ran with. Omitted keeps that, which a
-            conversation that ended keeps too. Zero is 30 seconds.
-        tools (list[SessionTool] | Unset): The caller's own tools, in place of the ones the conversation was opened
-            with, which it keeps when this is omitted. An empty list offers none. A conversation still running keeps its
-            tools until it ends and is carried on.
+        tool_timeout_ms (int | Unset): The maximum time that the model waits for the result of a tool that the caller or
+            a worker runs, in milliseconds. The value 0 means 30000. By default, the conversation uses its current value.
+        tools (list[SessionTool] | Unset): The tools of the caller. They replace the tools of the conversation. With an
+            empty list, the model gets no tools of the caller. A running conversation ignores this field. To change its
+            tools, resume it again after it ends. By default, the conversation uses its current tools.
     """
 
     tool_timeout_ms: int | Unset = UNSET

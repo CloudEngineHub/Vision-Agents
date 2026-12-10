@@ -7,10 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * How a sender becomes an end user. phone makes each number an end user of its own,
- * phone:+15551234567, so anybody who writes is answered. link answers only a number somebody
- * tied to an end user with a code from POST /v1/agents/channels/links, which is what an agent
- * reading a person's own calendar or orders needs. Omitted is phone.
+ * How the router identifies the sender of a message. With phone, each phone number is an end
+ * user with the user ID phone:<number>. The agent answers all senders. With link, the agent
+ * answers only a number that an end user linked with a code from POST
+ * /v1/agents/channels/links. Defaults to phone.
  */
 enum ChannelIdentity: string
 {

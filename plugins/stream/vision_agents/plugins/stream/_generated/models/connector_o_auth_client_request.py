@@ -13,23 +13,23 @@ T = TypeVar("T", bound="ConnectorOAuthClientRequest")
 
 @_attrs_define
 class ConnectorOAuthClientRequest:
-    """The OAuth client the app registered with the connector's provider. An unknown field is refused rather than ignored.
+    """Your own OAuth client at the provider of the connector. The router refuses an unknown field.
 
     Attributes:
-        auth_method (ConnectorOAuthClientAuthMethod | Unset): How the app's own OAuth client authenticates at the token
-            endpoint (RFC 7591 section 2): none for a public client, which has no secret, client_secret_basic or
-            client_secret_post.
-        client_id (str | Unset): Required, unless the record is only a provider app: provider_app_id and signing_secret
-            without client_secret or auth_method, for a connector whose connections are not consented through oauth2_code,
-            such as linq.
-        client_secret (str | Unset): Sealed at rest and never returned. Left out for a public client (auth_method none).
-        provider_app_id (str | Unset): The provider's id for the app the client belongs to, such as a Slack app id
-            (A012ABCD0A0). The app's events then reach POST /v1/connectors/events/{id}/{provider_app_id}. An app serves one
-            customer: another customer's record naming it is a 409.
-        signing_secret (str | Unset): The secret the provider signs the app's events with, such as a Slack app's signing
-            secret. Needs provider_app_id. Only a connector that receives events from the app's own provider app takes it,
-            such as slack_bot or slack. Sealed at rest and never returned. Putting the client again without it removes it,
-            as it does client_secret.
+        auth_method (ConnectorOAuthClientAuthMethod | Unset): The method that your own OAuth client uses to authenticate
+            at the token endpoint (RFC 7591 section 2). With none, the client is a public client and has no secret. With
+            client_secret_basic, the router sends the client secret in the Authorization header. With client_secret_post,
+            the router sends the client secret in the request body.
+        client_id (str | Unset): The client ID at the provider. For a connector that does not use oauth2_code, you can
+            set only provider_app_id and signing_secret, with no client_id.
+        client_secret (str | Unset): The client secret. The router encrypts it and never returns it. For the auth method
+            none, it must be empty. For client_secret_basic and client_secret_post, it must not be empty.
+        provider_app_id (str | Unset): The ID of the app at the provider, for example a Slack app ID (A012ABCD0A0). The
+            router gets the events of the app at /v1/connectors/events/{id}/{provider_app_id}. It must not be "." or "..".
+            If another app uses the same provider app, the response is a 409.
+        signing_secret (str | Unset): The secret that the provider uses to sign the events of the app, for example the
+            signing secret of a Slack app. If you set it, provider_app_id must not be empty and the connector must get
+            events from your own provider app. The router encrypts it and never returns it.
     """
 
     auth_method: ConnectorOAuthClientAuthMethod | Unset = UNSET

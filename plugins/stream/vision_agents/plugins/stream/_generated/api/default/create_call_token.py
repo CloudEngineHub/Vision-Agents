@@ -101,14 +101,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: CallTokenRequest | Unset = UNSET,
 ) -> Response[CallToken | ErrorResponse]:
-    """What a browser needs to join this call
+    """Create a call token
 
-     Mints a Stream token so a person can join the call from a browser and talk to the agent, and says
-    which call to join with it. The secret stays here: the browser is handed a token that expires, never
-    the key that signs one.
+     Creates a Stream user token, so a person can join the call from a browser and talk to the agent. The
+    token expires after one hour. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
         body (CallTokenRequest | Unset):
 
     Raises:
@@ -137,14 +136,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: CallTokenRequest | Unset = UNSET,
 ) -> CallToken | ErrorResponse | None:
-    """What a browser needs to join this call
+    """Create a call token
 
-     Mints a Stream token so a person can join the call from a browser and talk to the agent, and says
-    which call to join with it. The secret stays here: the browser is handed a token that expires, never
-    the key that signs one.
+     Creates a Stream user token, so a person can join the call from a browser and talk to the agent. The
+    token expires after one hour. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
         body (CallTokenRequest | Unset):
 
     Raises:
@@ -168,14 +166,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: CallTokenRequest | Unset = UNSET,
 ) -> Response[CallToken | ErrorResponse]:
-    """What a browser needs to join this call
+    """Create a call token
 
-     Mints a Stream token so a person can join the call from a browser and talk to the agent, and says
-    which call to join with it. The secret stays here: the browser is handed a token that expires, never
-    the key that signs one.
+     Creates a Stream user token, so a person can join the call from a browser and talk to the agent. The
+    token expires after one hour. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
         body (CallTokenRequest | Unset):
 
     Raises:
@@ -202,14 +199,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: CallTokenRequest | Unset = UNSET,
 ) -> CallToken | ErrorResponse | None:
-    """What a browser needs to join this call
+    """Create a call token
 
-     Mints a Stream token so a person can join the call from a browser and talk to the agent, and says
-    which call to join with it. The secret stays here: the browser is handed a token that expires, never
-    the key that signs one.
+     Creates a Stream user token, so a person can join the call from a browser and talk to the agent. The
+    token expires after one hour. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the call.
         body (CallTokenRequest | Unset):
 
     Raises:

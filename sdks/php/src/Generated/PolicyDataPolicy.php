@@ -9,19 +9,18 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What an organization or an app requires of what happens to what its requests send. It is a
- * floor every routed request is held to, on top of whatever the request asks: a request is
- * only routed to a model whose declared handling meets both, and is refused rather than sent
- * somewhere that does not. It says nothing of where the work is done, which is an agent's own
- * region (agent.yaml's region) or what a direct call's own data_policy.region asks, so region
- * is refused here, as is any other field it does not have.
+ * The data rules of an organization or an app for its requests. They apply to each routed
+ * request with the rules of the request. The router routes a request only to a model whose
+ * declared data handling meets both, and refuses it otherwise. These rules do not set the
+ * region: it comes from the agent or from data_policy.region of a direct call. The object must
+ * not have region or other unknown fields.
  */
 final readonly class PolicyDataPolicy
 {
     public function __construct(
-        // False requires a provider that has said it does not train on what it is sent. Omitting this asks nothing. A...
+        // If false, the router uses only providers that state that they do not train on the data. A provider with no...
         public ?bool $allowTraining = null,
-        // The longest a provider may keep what it is sent - none, or a duration such as 30d or 24h. Omitting it asks...
+        // The maximum time that a provider can store the data: none, or a duration such as 30d or 24h. By default, th...
         public ?string $retention = null,
     ) {
     }

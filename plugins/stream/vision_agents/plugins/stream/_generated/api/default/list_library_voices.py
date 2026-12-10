@@ -90,15 +90,15 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     provider: str | Unset = UNSET,
 ) -> Response[ErrorResponse | LibraryVoices]:
-    """The voices the speech providers offer
+    """List the library voices
 
-     The catalogue each provider publishes, so a voice can be picked by name rather than by pasting an
-    id. Only providers this deployment holds a key for and that publish a library appear; for the others
-    a voice is still whatever the vendor's own terms call one, and has to be typed. A provider that
-    cannot be reached is reported in `unavailable` rather than emptying the list.
+     Lists the voices in the voice library of each provider that has one, so you can find the ID of a
+    voice. A provider whose library the router cannot read now is in `unavailable`. If the router can
+    read no library, the response is a 503. A client device cannot call it.
 
     Args:
-        provider (str | Unset): Only this provider's voices.
+        provider (str | Unset): The provider of the voices to list. By default, the router lists
+            the voices of all providers.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -124,15 +124,15 @@ def sync(
     client: AuthenticatedClient | Client,
     provider: str | Unset = UNSET,
 ) -> ErrorResponse | LibraryVoices | None:
-    """The voices the speech providers offer
+    """List the library voices
 
-     The catalogue each provider publishes, so a voice can be picked by name rather than by pasting an
-    id. Only providers this deployment holds a key for and that publish a library appear; for the others
-    a voice is still whatever the vendor's own terms call one, and has to be typed. A provider that
-    cannot be reached is reported in `unavailable` rather than emptying the list.
+     Lists the voices in the voice library of each provider that has one, so you can find the ID of a
+    voice. A provider whose library the router cannot read now is in `unavailable`. If the router can
+    read no library, the response is a 503. A client device cannot call it.
 
     Args:
-        provider (str | Unset): Only this provider's voices.
+        provider (str | Unset): The provider of the voices to list. By default, the router lists
+            the voices of all providers.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,15 +153,15 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     provider: str | Unset = UNSET,
 ) -> Response[ErrorResponse | LibraryVoices]:
-    """The voices the speech providers offer
+    """List the library voices
 
-     The catalogue each provider publishes, so a voice can be picked by name rather than by pasting an
-    id. Only providers this deployment holds a key for and that publish a library appear; for the others
-    a voice is still whatever the vendor's own terms call one, and has to be typed. A provider that
-    cannot be reached is reported in `unavailable` rather than emptying the list.
+     Lists the voices in the voice library of each provider that has one, so you can find the ID of a
+    voice. A provider whose library the router cannot read now is in `unavailable`. If the router can
+    read no library, the response is a 503. A client device cannot call it.
 
     Args:
-        provider (str | Unset): Only this provider's voices.
+        provider (str | Unset): The provider of the voices to list. By default, the router lists
+            the voices of all providers.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -185,15 +185,15 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     provider: str | Unset = UNSET,
 ) -> ErrorResponse | LibraryVoices | None:
-    """The voices the speech providers offer
+    """List the library voices
 
-     The catalogue each provider publishes, so a voice can be picked by name rather than by pasting an
-    id. Only providers this deployment holds a key for and that publish a library appear; for the others
-    a voice is still whatever the vendor's own terms call one, and has to be typed. A provider that
-    cannot be reached is reported in `unavailable` rather than emptying the list.
+     Lists the voices in the voice library of each provider that has one, so you can find the ID of a
+    voice. A provider whose library the router cannot read now is in `unavailable`. If the router can
+    read no library, the response is a 503. A client device cannot call it.
 
     Args:
-        provider (str | Unset): Only this provider's voices.
+        provider (str | Unset): The provider of the voices to list. By default, the router lists
+            the voices of all providers.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

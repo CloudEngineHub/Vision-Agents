@@ -22,8 +22,8 @@ class Candidate:
         health (ProviderHealth):
         model (str):
         provider (str):
-        can_record (bool | Unset): Whether RecordSpeech can use this candidate. Only set for text to speech: most of its
-            vendors only stream, and a recording passes over them.
+        can_record (bool | Unset): If true, the candidate can record speech. The router sets it only for the modality
+            tts.
     """
 
     health: ProviderHealth

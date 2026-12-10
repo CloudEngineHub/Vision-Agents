@@ -11,8 +11,8 @@ T = TypeVar("T", bound="PolicyTags")
 
 @_attrs_define
 class PolicyTags:
-    """Labels recorded on every row of usage, over whatever the request labelled it with, so spend is attributed whatever a
-    caller sends. Together with the request's own they must fit in 16 tags.
+    """Labels that the router records on each usage row. They override the labels of the request with the same keys. The
+    tags of the request and these tags together must have 16 tags or fewer.
 
         Example:
             {'application': 'support'}

@@ -15,28 +15,25 @@ T = TypeVar("T", bound="ConnectionLastValidation")
 
 @_attrs_define
 class ConnectionLastValidation:
-    """What a connection's last validate found, kept so it is still shown after the validate's answer is gone. A validate
-    whose provider refused a bearer or api_key credential with any 4xx but 429 also moves the connection to
-    needs_reauthorization.
+    """The stored result of the last validation of a connection. If the provider refuses a bearer or api_key credential
+    with a 4xx status other than 429, the validation also moves the connection to needs_reauthorization.
 
         Attributes:
-            checked_at (datetime.datetime): When the validate ran, or the provider refused the consent.
-            status (ConnectionValidationStatus): connected: the credential works and the tools were listed. pending: no
-                credentials yet. needs_reauthorization: the provider no longer takes the credential, so only a reconnect helps,
-                or, with code connector_credential_rejected, saving credentials again. needs_scopes: the tools were listed, and
-                the grant lacks scopes they need; missing_scopes names them, and a consent that asks for them helps.
-                needs_reapproval: the tools were listed, and the provider changed the schema of a tool sessions pinned for the
-                connection's current grant, so sessions leave it out until it is approved again; changed_tools names them, and
-                POST .../tools/approve approves them, as does a reconnect of an OAuth connection, which begins a new grant.
-                failed: the provider could not be reached or listed nothing usable, or the provider refused a consent (code
-                connector_consent_refused); error says why.
-            code (str | Unset): The validate's code (connector_credential_rejected, connector_scope_required,
-                connector_tool_schema_changed) when it had one, or connector_consent_refused when the provider refused a consent
-                with an error other than access_denied. Otherwise, when the provider's last answer was an HTTP error, its
-                status, such as 400 or 503. Absent when neither applies.
-            error (str | Unset): Why the status is not connected, for a person to read: the validate's error with every
-                value the credential is sent as cut out, and cut at 1 KiB. A provider's own error text in it can still hold
-                anything else the provider wrote.
+            checked_at (datetime.datetime): The time of the validation, or of the consent that the provider refused.
+            status (ConnectionValidationStatus): The result of a validate. With connected, the credential works and the
+                router listed the tools. With pending, the connection has no credentials. With needs_reauthorization, the
+                provider does not accept the credential: connect the connection again. If the code is
+                connector_credential_rejected, save the credentials again. With needs_scopes, the grant does not have all the
+                scopes that the tools need: missing_scopes has them. With needs_reapproval, the provider changed the schema of a
+                pinned tool, and sessions do not use the tool until you approve it again: changed_tools has the tools. With
+                failed, the router could not list the tools, or the provider refused a consent (code connector_consent_refused):
+                error has the reason.
+            code (str | Unset): The code of the validation, if it has one: connector_credential_rejected,
+                connector_scope_required or connector_tool_schema_changed. A consent that the provider refused with an error
+                other than access_denied has connector_consent_refused. Otherwise, if the last response of the provider was an
+                HTTP error, it is the status, for example 503.
+            error (str | Unset): The reason for the status, for a person to read. The router removes the credential from the
+                text and cuts the text at 1 KiB. The router does not change other text from the provider.
     """
 
     checked_at: datetime.datetime

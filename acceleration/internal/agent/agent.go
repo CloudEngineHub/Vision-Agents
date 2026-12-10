@@ -1260,7 +1260,7 @@ func (a *Agent) CheckAsked(asked options.LLM) error {
 		return nil
 	}
 	if a.native() {
-		return invalid(errors.New("agent: a speech-to-speech agent takes no reasoning effort or output limit"))
+		return invalid(errors.New("a speech-to-speech agent does not accept reasoning_effort or max_output_tokens"))
 	}
 	a.mu.Lock()
 	model := a.llm
@@ -2057,7 +2057,7 @@ func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) 
 
 	session, err := a.startListener(target)
 	if err != nil {
-		return nil, fmt.Errorf("agent: start stt: %w", err)
+		return nil, fmt.Errorf("the stt model of the session cannot start: %w", err)
 	}
 	// A new transcriber numbers the participant's utterances from one again, so the old
 	// transcriber's utterance numbers are marked as its own before any transcript of the new one

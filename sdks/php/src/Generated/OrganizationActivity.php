@@ -11,31 +11,31 @@ use GetStream\VisionAgents\Json;
 final readonly class OrganizationActivity
 {
     public function __construct(
-        // Every area and client the organization's apps made requests in, by area then client.
+        // The requests of the apps of the organization for each area and client, from since on, by area, then by client.
         /** @var list<ActivityArea> */
         public array $areas,
         public ActivityStep|string $furthestStep,
-        // What the organization's apps' work came to, by modality, from the shards listed in shards.
+        // The work of the apps of the organization for each modality, from since on, from the shards in shards.
         /** @var list<ActivityMeter> */
         public array $meters,
-        // The organization.
+        // The ID of the organization.
         public string $organizationId,
-        // The start of what was read. Areas are kept by UTC day, so they count the whole day it falls on.
+        // The start of the time range. Areas use UTC days, so they include all of the day of since.
         public \DateTimeImmutable $since,
-        // The names of the shards whose requests the meters sum, this one's first. A deployment that sets no shards l...
+        // The names of the shards that the router reads meters and sessions from, this shard first. If the deployment...
         /** @var list<string> */
         public array $shards,
-        // How long the turns of the organization's apps took, every agent summed, one item per leg: stt_latency, llm_...
+        // The latency of the turns of the apps of the organization for all agents, one item for each leg: stt_latency...
         /** @var list<ActivityLatency> */
         public array $latency,
-        // The sessions the organization's apps opened from since on, from the shards listed in shards.
+        // The sessions that the apps of the organization opened from since on, from the shards in shards.
         public ActivitySessions $sessions,
-        // Every step the organization's apps ever had a request answered in, whenever, not only from since on, in fur...
+        // One item for each step that the organization reached, in the order of furthest_step. A step is a stage of t...
         /** @var list<ActivityStepDay> */
         public array $steps,
-        // When the first request of any area arrived, absent when none did.
+        // The time of the first request in any area, from since on. It is absent if there are no requests.
         public ?\DateTimeImmutable $firstSeen = null,
-        // When the last request of any area arrived, absent when none did.
+        // The time of the last request in any area. It is absent if there are no requests.
         public ?\DateTimeImmutable $lastSeen = null,
     ) {
     }

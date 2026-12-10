@@ -18,12 +18,12 @@ class PhoneVendor:
     """
     Attributes:
         capabilities (list[PhoneCapability]):
-        implemented (bool): Whether this service can actually work with the vendor.
-        ready (bool): Implemented and holding every credential it needs.
+        implemented (bool): If true, the router has an implementation for the vendor.
+        ready (bool): If true, the vendor is implemented and has all the credentials that it needs.
         vendor (str):  Example: twilio.
-        missing_credentials (list[str] | Unset): The environment variables the vendor needs and does not have.
-        operations (list[PhoneOperation] | Unset): What this service can do at the vendor. Eight vendors buy numbers and
-            two of those also bridge calls, so a number is not bought from a vendor that cannot answer on it by accident.
+        missing_credentials (list[str] | Unset): The environment variables of the vendor that this deployment does not
+            set.
+        operations (list[PhoneOperation] | Unset): The operations that the router can do with the vendor.
     """
 
     capabilities: list[PhoneCapability]

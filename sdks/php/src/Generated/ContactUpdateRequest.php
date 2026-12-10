@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class ContactUpdateRequest
 {
     public function __construct(
-        // What to say to this person. Empty clears it.
+        // Instructions for the agent for this contact. With an empty value, the router removes the instructions.
         public ?string $instructions = null,
-        // An IANA zone. Empty clears it.
+        // The IANA time zone of the contact. With an empty value, the router removes the time zone.
         public ?string $timeZone = null,
-        // With or without a country code.
+        // The phone number of the contact, with or without a country code.
         public ?string $toNumber = null,
-        // Replace all of the contact's variables. Same rules as on add.
+        // The variables of the contact. They replace all current variables. The rules are the same as in addCampaignC...
         /** @var array<string, string>|null */
         public ?array $variables = null,
     ) {

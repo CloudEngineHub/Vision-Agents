@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channels"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/danielgtaylor/huma/v2"
@@ -23,9 +25,12 @@ import (
 // errNoChannels is what the channel paths say on a deployment that cannot hold the credentials.
 // Sealing them needs a key encryption key, and without one there is nowhere safe to put a
 // WhatsApp token, so the line is refused rather than stored in the clear.
-var errNoChannels = notConfigured("channels", "channels are not available: no key encryption key configured")
+var errNoChannels = notConfigured("channels", "this deployment cannot use channels")
 
-var errUnknownAccount = notFound("no such channel account")
+// channelAccountNotFound is the error for a channel account that the app does not have.
+func channelAccountNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the channel account with ID %q does not exist", quote.Value(id)))
+}
 
 // connectChannel stores an app's credentials for a line and says where its provider should
 // deliver.
@@ -44,7 +49,7 @@ func (s *Server) connectChannel(ctx context.Context, request *connectChannelRequ
 	kind := channels.Kind(body.Kind)
 	number := strings.TrimSpace(body.Number)
 	if !kind.Valid() {
-		return nil, invalidRequest("no channel called " + body.Kind)
+		return nil, invalidRequest(fmt.Sprintf(`the channel kind %q is not valid: use "whatsapp", "sms" or "imessage"`, quote.Value(body.Kind)))
 	}
 	if message, ok := channelCredentialsComplaint(kind, body); !ok {
 		return nil, invalidRequest(message)
@@ -96,8 +101,9 @@ func (s *Server) connectChannel(ctx context.Context, request *connectChannelRequ
 			if _, unreached := errors.AsType[*url.Error](err); unreached {
 				return nil, err
 			}
-			return nil, invalidRequest("stored the credentials, but Telnyx refused to " +
-				"deliver to " + rendered.WebhookUrl + ": " + err.Error())
+			s.logger.WarnContext(ctx, "Telnyx refused the webhook URL of a channel line", "error", err)
+			return nil, invalidRequest(fmt.Sprintf("Telnyx did not set the webhook URL %q of the number: check token and account_id",
+				rendered.WebhookUrl))
 		}
 		rendered.Delivering = true
 	}
@@ -109,7 +115,7 @@ func (s *Server) connectChannel(ctx context.Context, request *connectChannelRequ
 // that line was connected with, so it is that provider or nobody.
 func (s *Server) receiveChannelMessage(w http.ResponseWriter, r *http.Request) {
 	if s.channels == nil {
-		writeError(w, gone("this deployment answers on no channels"))
+		writeError(w, gone("this deployment cannot receive channel messages"))
 		return
 	}
 	token := r.PathValue("token")
@@ -121,11 +127,11 @@ func (s *Server) receiveChannelMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, channels.MaxDeliveryBytes+1))
 	if err != nil {
-		writeError(w, invalidRequest("could not read that delivery"))
+		writeError(w, invalidRequest("the router cannot read the delivery"))
 		return
 	}
 	if len(body) > channels.MaxDeliveryBytes {
-		writeError(w, payloadTooLarge("a delivery is at most 256 KiB"))
+		writeError(w, payloadTooLarge("the delivery must be 256 KiB or smaller"))
 		return
 	}
 	writeChannelAnswer(w, s.channels.Receive(r.Context(), token, r.Header, body))
@@ -159,8 +165,7 @@ func (s *Server) linkChannelNumber(ctx context.Context, request *linkChannelRequ
 		return nil, unknownOr(err, store.ErrNoAgentConfig, errUnknownConfig)
 	}
 	if config.Channels.Lines.Identity != store.ChannelIdentityLink {
-		return nil, invalidRequest(config.Name + " identifies a sender by their number, " +
-			"so there is nothing to link: set channels.identity to link to need a code")
+		return nil, invalidRequest(fmt.Sprintf(`the agent config %q identifies senders by phone number: set channels.identity to "link" first`, config.Name))
 	}
 
 	if failure, refused := refuseReservedUserID("user_id", request.Body.UserId); refused {
@@ -214,29 +219,29 @@ func (s *Server) disconnectChannel(ctx context.Context, request *disconnectChann
 			continue
 		}
 		if err := s.store.ChannelAccounts.Delete(ctx, customerID, account.Kind, account.E164); err != nil {
-			return nil, unknownOr(err, store.ErrUnknownChannelAccount, errUnknownAccount)
+			return nil, unknownOr(err, store.ErrUnknownChannelAccount, channelAccountNotFound(request.Id))
 		}
 		return nil, nil
 	}
-	return nil, errUnknownAccount
+	return nil, channelAccountNotFound(request.Id)
 }
 
 // ownsNumber reports whether a number is one this app bought here.
 func (s *Server) ownsNumber(ctx context.Context, customerID, number string) (string, bool) {
 	held, err := s.store.PhoneNumbers.GetByE164(ctx, customerID, number)
 	if err != nil {
-		return "this app holds no number " + number + ": buy one with POST /v1/phone/numbers", false
+		return fmt.Sprintf("the app has no phone number %q: buy it with POST /v1/phone/numbers first", quote.Value(number)), false
 	}
 	// Text messages are sent through Telnyx, so a line is a number Telnyx holds for the app.
 	if held.Vendor != channels.Vendor(channels.SMS) {
-		return number + " was bought from " + held.Vendor + ", and text lines are Telnyx numbers", false
+		return fmt.Sprintf("the phone number %q is from the provider %q: an sms line must be a Telnyx number", quote.Value(number), held.Vendor), false
 	}
 	for _, capability := range held.Capabilities {
 		if capability == string(phone.SMS) {
 			return "", true
 		}
 	}
-	return number + " cannot carry text messages", false
+	return fmt.Sprintf("the phone number %q cannot send text messages", quote.Value(number)), false
 }
 
 // channelCredentialsComplaint reports what a line is missing, if anything. What each channel
@@ -247,27 +252,27 @@ func channelCredentialsComplaint(kind channels.Kind, body ConnectChannelRequest)
 	case channels.WhatsApp:
 		switch {
 		case value(body.AccountId) == "":
-			return "whatsapp needs account_id: the phone number id from Meta", false
+			return "account_id must be set for a whatsapp line: use the phone number ID from Meta", false
 		case value(body.Token) == "":
-			return "whatsapp needs token: a Meta access token for the WhatsApp Business account", false
+			return "token must be set for a whatsapp line: use a Meta access token of the WhatsApp Business account", false
 		case value(body.Signing) == "":
-			return "whatsapp needs signing: the app secret Meta signs deliveries with", false
+			return "signing must be set for a whatsapp line: use the app secret that Meta signs deliveries with", false
 		case value(body.Challenge) == "":
-			return "whatsapp needs challenge: the verify token Meta's webhook setup echoes back", false
+			return "challenge must be set for a whatsapp line: use the verify token of the Meta webhook setup", false
 		}
 	case channels.IMessage:
 		switch {
 		case value(body.Token) == "":
-			return "imessage needs token: a Linq API key", false
+			return "token must be set for an imessage line: use the API key of the iMessage provider", false
 		case value(body.Signing) == "":
-			return "imessage needs signing: the whsec_ secret Linq signs deliveries with", false
+			return "signing must be set for an imessage line: use the whsec_ secret that the iMessage provider signs deliveries with", false
 		}
 	case channels.SMS:
 		switch {
 		case value(body.Token) == "":
-			return "sms needs token: a Telnyx API key", false
+			return "token must be set for an sms line: use a Telnyx API key", false
 		case value(body.Signing) == "":
-			return "sms needs signing: the Telnyx public key deliveries are signed with", false
+			return "signing must be set for an sms line: use the Telnyx public key for the signatures of deliveries", false
 		}
 	}
 	return "", true
@@ -315,7 +320,7 @@ func (s *Server) channelsWarnings(ctx context.Context, config store.AgentConfig)
 		return nil, "", true, nil
 	}
 	if identity := config.Channels.Lines.Identity; identity != store.ChannelIdentityPhone && identity != store.ChannelIdentityLink {
-		return nil, "channels.identity is phone or link, not " + identity, false, nil
+		return nil, `channels.identity must be "phone" or "link"`, false, nil
 	}
 	var unconnected []string
 	for _, kind := range channels.Kinds {
@@ -324,8 +329,8 @@ func (s *Server) channelsWarnings(ctx context.Context, config store.AgentConfig)
 			continue
 		}
 		if _, err := s.store.ChannelAccounts.GetByNumber(ctx, config.CustomerID, string(kind), number); errors.Is(err, store.ErrUnknownChannelAccount) {
-			unconnected = append(unconnected, "channels."+string(kind)+": this app has not connected "+number+
-				": connect it with POST /v1/agents/channels")
+			unconnected = append(unconnected, fmt.Sprintf("the number %q in channels.%s is not connected: connect it with POST /v1/agents/channels",
+				quote.Value(number), kind))
 		} else if err != nil {
 			return nil, "", false, err
 		}
@@ -334,7 +339,7 @@ func (s *Server) channelsWarnings(ctx context.Context, config store.AgentConfig)
 			return nil, "", false, err
 		}
 		if found && claimed.ID != config.ID {
-			return nil, "channels." + string(kind) + ": " + number + " already answers as " + claimed.Name, false, nil
+			return nil, fmt.Sprintf("the number %q in channels.%s is already in use by the agent config %q", quote.Value(number), kind, claimed.Name), false, nil
 		}
 	}
 	return unconnected, "", true, nil
@@ -399,16 +404,14 @@ type AgentChannels struct {
 }
 
 func (*AgentChannels) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The lines this agent answers on besides its Stream Chat channel. " +
-		"Each names a number the app connected with POST /v1/agents/channels, and only one " +
-		"agent may answer on a number. A message that arrives is answered in the sender's own " +
-		"conversation, so what they say is kept and shown wherever the rest of it is."
+	schema.Description = "The phone lines of the agent, in addition to its Stream Chat channel. " +
+		"Only one agent config can use a number."
 	return schema
 }
 
 // ChannelLineRequest is one line an agent is reachable on.
 type ChannelLineRequest struct {
-	Number string `json:"number" minLength:"2" maxLength:"20" doc:"The number people write to, in E.164. It must be a line this app connected."`
+	Number string `json:"number" minLength:"2" maxLength:"20" doc:"The phone number of the line, in E.164 format. The app must connect the number with POST /v1/agents/channels first. A sync stores a number that is not connected, with a warning. The agent answers on it only after the app connects it."`
 }
 
 // ChannelIdentity is how a sender on a channel becomes an end user.
@@ -416,10 +419,10 @@ type ChannelIdentity string
 
 func (ChannelIdentity) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ChannelIdentity",
-		"How a sender becomes an end user. phone makes each number an end user of its own, "+
-			"phone:+15551234567, so anybody who writes is answered. link answers only a number "+
-			"somebody tied to an end user with a code from POST /v1/agents/channels/links, which "+
-			"is what an agent reading a person's own calendar or orders needs. Omitted is phone.",
+		"How the router identifies the sender of a message. "+
+			"With phone, each phone number is an end user with the user ID phone:<number>. The agent answers all senders. "+
+			"With link, the agent answers only a number that an end user linked with a code from POST /v1/agents/channels/links. "+
+			"Defaults to phone.",
 		store.ChannelIdentityPhone, store.ChannelIdentityLink)
 }
 
@@ -428,7 +431,7 @@ type ChannelKind string
 
 func (ChannelKind) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ChannelKind",
-		"A channel a conversation can be carried over.",
+		"The kind of a phone line.",
 		string(channels.WhatsApp), string(channels.SMS), string(channels.IMessage))
 }
 
@@ -436,39 +439,37 @@ func (ChannelKind) Schema(registry huma.Registry) *huma.Schema {
 type ChannelAccount struct {
 	Id     string      `json:"id"`
 	Kind   ChannelKind `json:"kind"`
-	Number string      `json:"number" doc:"The number people write to, in E.164."`
+	Number string      `json:"number" doc:"The phone number of the line, in E.164 format."`
 	// AccountId is shown because it is the provider's own name for the line, which is what
 	// an operator matches against their dashboard. The credentials are not.
-	AccountId  *string `json:"account_id,omitempty" doc:"The provider's own id for the line, such as WhatsApp's phone number id."`
-	WebhookUrl string  `json:"webhook_url" doc:"Where the provider should deliver. Paste it into Meta's or Linq's webhook setup; a Telnyx number is pointed at it for you."`
+	AccountId  *string `json:"account_id,omitempty" doc:"The ID of the line at the provider, for example the phone number ID of WhatsApp."`
+	WebhookUrl string  `json:"webhook_url" doc:"The URL where the provider must send the messages of the line. For whatsapp and imessage, set it in the webhook setup of the provider. For sms, the router sets it at Telnyx."`
 	// Delivering says the router finished the setup itself, which only Telnyx allows.
-	Delivering bool      `json:"delivering" doc:"True when the provider was pointed at the webhook URL for you, so there is nothing left to paste."`
+	Delivering bool      `json:"delivering" doc:"If true, the router set the webhook URL at the provider. Only the response of connectChannel can have the value true."`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 func (*ChannelAccount) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One line the app answers on: the number people write to and where " +
-		"its provider delivers. The credentials are write-only, so they are never shown here."
+	schema.Description = "A phone line of the app: its number and the URL where its provider sends messages. " +
+		"It does not include the credentials."
 	return schema
 }
 
 // ConnectChannelRequest is the credentials for one line.
 type ConnectChannelRequest struct {
-	Kind   string `json:"kind" minLength:"1" doc:"whatsapp, sms or imessage."`
-	Number string `json:"number" minLength:"2" maxLength:"20" doc:"The number people write to, in E.164. For sms it must be a number this app bought with POST /v1/phone/numbers."`
+	Kind   string `json:"kind" minLength:"1" doc:"The kind of the line. Available kinds: \"whatsapp\", \"sms\", \"imessage\"."`
+	Number string `json:"number" minLength:"2" maxLength:"20" doc:"The phone number of the line, in E.164 format. For sms, it must be a number that the app bought with POST /v1/phone/numbers."`
 	// The credentials are named for what they do, because the three providers need the same
 	// things under their own names.
-	AccountId *string `json:"account_id,omitempty" doc:"The provider's own id for the line. WhatsApp's phone number id; not needed by the others."`
-	Token     *string `json:"token,omitempty" doc:"What authenticates a send: a Meta access token, a Telnyx API key, a Linq API key."`
-	Signing   *string `json:"signing,omitempty" doc:"What the provider signs deliveries with: Meta's app secret, Telnyx's public key, Linq's whsec_ secret."`
-	Challenge *string `json:"challenge,omitempty" doc:"The verify token Meta's webhook setup echoes back. WhatsApp only."`
+	AccountId *string `json:"account_id,omitempty" doc:"The ID of the line at the provider. For whatsapp, it must be set to the phone number ID from Meta."`
+	Token     *string `json:"token,omitempty" doc:"The key that the router uses to send messages: a Meta access token for whatsapp, a Telnyx API key for sms, or the API key of the iMessage provider for imessage. It must be set."`
+	Signing   *string `json:"signing,omitempty" doc:"The secret that the provider signs messages with: the Meta app secret for whatsapp, the Telnyx public key for sms, or the whsec_ secret for imessage. It must be set."`
+	Challenge *string `json:"challenge,omitempty" doc:"The verify token of the Meta webhook setup. It must be set for whatsapp."`
 }
 
 func (*ConnectChannelRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "Credentials for one line, connected once for the app and named by " +
-		"any number of agents under channels in agent.yaml. Sending a line already connected " +
-		"replaces its credentials and keeps its webhook URL."
+	schema.Description = "The credentials of a phone line of the app."
 	return schema
 }
 
@@ -485,7 +486,7 @@ type listChannelAccountsResponse struct {
 }
 
 type disconnectChannelRequest struct {
-	Id string `path:"id" doc:"The account, as the connect answered with."`
+	Id string `path:"id" doc:"The ID of the channel account."`
 }
 
 // registerChannels declares the channel account operations. They are server-side only: they
@@ -494,51 +495,48 @@ func (s *Server) registerChannels(route *apirouting.Router) {
 	route.Post("/agents/channels", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "connectChannel",
 		Summary:     "Connect a channel line",
-		Description: "Stores an app's credentials for a WhatsApp, text or iMessage line and " +
-			"answers with the URL its provider should deliver to. An agent is then reachable " +
-			"there by naming the number under `channels` in its `agent.yaml`.\n\n" +
-			"Sending a line that is already connected replaces its credentials and keeps its " +
-			"webhook URL, so rotating a token does not mean setting the webhook up again.\n\n" +
-			"Server-side only: it carries provider credentials.",
-		Responses: map[string]*huma.Response{"200": {Description: "The line, with where to deliver"}},
+		Description: "Stores the credentials of a WhatsApp, SMS or iMessage line of the app, and returns the URL where the provider must send messages. " +
+			"To make an agent answer on the line, set the number under channels in its agent config. " +
+			"If the line is already connected, the request replaces its credentials. The webhook URL does not change. " +
+			"A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The line and its webhook URL"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.connectChannel))
 	route.Get("/agents/channels", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listChannelAccounts",
 		Summary:     "List channel lines",
-		Description: "The lines this app has connected, oldest first. Credentials are never " +
-			"read back.\n\nServer-side only.",
+		Description: "Lists the connected lines of the app, oldest first. The response does not include the credentials. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The lines"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listChannelAccounts))
 	route.Delete("/agents/channels/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "disconnectChannel",
 		Summary:       "Disconnect a channel line",
-		Description:   "Drops the line's credentials, so nothing is delivered or sent on it again.\n\nServer-side only.",
+		Description:   "Deletes the credentials of a line. The router then does not receive or send messages on the line. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses:     map[string]*huma.Response{"204": {Description: "Disconnected"}},
 		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.disconnectChannel))
 	route.Post("/agents/channels/links", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "linkChannelNumber",
-		Summary:     "Mint a code to claim a number",
-		Description: "Answers with a code to show somebody already signed in. The number that texts " +
-			"it to the agent belongs to that end user from then on, which is what an agent " +
-			"reading a person's own calendar or orders needs before it says a word. Only an " +
-			"agent whose `channels.identity` is `link` has anything to link.\n\nServer-side only.",
-		Responses: map[string]*huma.Response{"200": {Description: "The code and when it stops working"}},
+		Summary:     "Create a link code",
+		Description: "Creates a code that links a phone number to an end user. " +
+			"When the end user sends the code to the agent from a phone number, the number belongs to this end user. " +
+			"The agent config must have channels.identity set to link. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The code and its expiry time"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.linkChannelNumber))
 }
 
 // ChannelLink is a code somebody texts to claim their number.
 type ChannelLink struct {
-	Code      string    `json:"code" doc:"The code to show the end user. They text it to the agent from the number they want answered."`
-	ExpiresAt time.Time `json:"expires_at" doc:"When the code stops working."`
+	Code      string    `json:"code" doc:"The code for the end user. The end user sends it to the agent from the phone number to link."`
+	ExpiresAt time.Time `json:"expires_at" doc:"The time when the code expires."`
 }
 
 func (*ChannelLink) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A code that ties the number texting it to one end user, for one agent."
+	schema.Description = "A code that links a phone number to an end user, for one agent config."
 	return schema
 }
 
@@ -548,8 +546,8 @@ type linkChannelRequest struct {
 
 // LinkChannelRequest asks for a code on behalf of somebody signed in.
 type LinkChannelRequest struct {
-	ConfigId string `json:"config_id" minLength:"1" doc:"The agent whose channels the number is being claimed on."`
-	UserId   string `json:"user_id" minLength:"1" doc:"The end user the number will belong to."`
+	ConfigId string `json:"config_id" minLength:"1" doc:"The ID of the agent config."`
+	UserId   string `json:"user_id" minLength:"1" doc:"The ID of the end user who gets the phone number."`
 }
 
 type channelLinkResponse struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -11,6 +12,7 @@ import (
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/permission"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
@@ -29,7 +31,7 @@ func (s *Server) getConversationMessages(ctx context.Context, req *getConversati
 	}
 	page, err := service.HistoryForCaller(conversation.WithCallerKind(ctx, KindFrom(ctx)), owner, req.AgentId, req.Cid, value(req.Before.ptr()), CallerFrom(ctx).UserID)
 	if errors.Is(err, conversation.ErrNotYours) {
-		return nil, notFound("no such conversation")
+		return nil, notFound(fmt.Sprintf("the conversation with CID %q does not exist", quote.Value(req.Cid)))
 	}
 	if refused, ok := errors.AsType[conversation.RefusedRead](err); ok {
 		return nil, invalidRequest(refused.Error())
@@ -59,11 +61,11 @@ func (s *Server) getConversationCommand(ctx context.Context, req *getConversatio
 	}
 	service, err := s.sessions.Conversations()
 	if err != nil {
-		return nil, errUnknownCommand
+		return nil, commandNotFound(req.RequestId)
 	}
 	receipt, err := service.CommandForCaller(conversation.WithCallerKind(ctx, KindFrom(ctx)), owner, req.AgentId, req.Cid, CallerFrom(ctx).UserID, req.RequestId)
 	if err != nil {
-		return nil, unknownOr(err, conversation.ErrCommandNotFound, errUnknownCommand)
+		return nil, unknownOr(err, conversation.ErrCommandNotFound, commandNotFound(req.RequestId))
 	}
 	return &getConversationCommandResponse{Body: toCommandReceipt(receipt)}, nil
 }

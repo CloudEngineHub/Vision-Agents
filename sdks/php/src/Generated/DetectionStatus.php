@@ -7,7 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whether the image was looked at. A failed detection says why in error_code and error.
+ * The status of the detection. With completed, the detection is done. With failed, error_code
+ * and error contain the reason.
  */
 enum DetectionStatus: string
 {

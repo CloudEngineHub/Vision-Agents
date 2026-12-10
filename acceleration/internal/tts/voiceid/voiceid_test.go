@@ -123,7 +123,7 @@ func (s *VoiceIDSuite) TestACartesiaIdThatIsNotAUuidIsRefused() {
 }
 
 func (s *VoiceIDSuite) TestTheErrorNamesTheProviderAndTheId() {
-	s.EqualError(voiceid.Check(elevenlabs.ProviderName, "a/b"), `voiceid: not a voice id of elevenlabs: "a/b"`)
+	s.EqualError(voiceid.Check(elevenlabs.ProviderName, "a/b"), `voice_id "a/b" is not a voice ID of the provider "elevenlabs"`)
 }
 
 // A provider that puts its voice in a body or an escaped query has no rule: its voices are

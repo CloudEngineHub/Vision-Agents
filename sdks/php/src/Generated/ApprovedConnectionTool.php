@@ -12,9 +12,9 @@ final readonly class ApprovedConnectionTool
 {
     public function __construct(
         public string $name,
-        // The digest the tool is pinned at now.
+        // The digest at which the tool is pinned now.
         public string $schemaDigest,
-        // The digest it was pinned at before. Absent when it was not pinned for the connection's grant.
+        // The digest at which the tool was pinned before. It is absent if the tool had no pin for the current grant o...
         public ?string $previousSchemaDigest = null,
     ) {
     }

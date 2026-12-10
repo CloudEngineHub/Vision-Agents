@@ -7,9 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Where the agent may run code it writes. A text agent runs it itself; a voice agent hands it
- * to the subagent, since running code takes seconds a call has none of. Omit it and the agent
- * works everything out in its head.
+ * Where the agent runs the code that it writes. A text agent runs the code itself, and a voice
+ * agent gives it to the subagent. The agent runs no code by default.
  */
 enum Sandbox: string
 {

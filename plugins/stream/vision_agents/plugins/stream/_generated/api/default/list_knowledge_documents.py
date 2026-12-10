@@ -97,13 +97,15 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     namespace: str | Unset = UNSET,
 ) -> Response[ErrorResponse | list[IndexedKnowledgeDocument]]:
-    """The documents a knowledge base was filled with
+    """List knowledge documents
 
-     What was posted to /v1/agents/knowledge or synced from an agent directory's knowledge folder, one
-    entry per source. Pages are listed at /v1/agents/knowledge/urls.
+     Lists the knowledge documents of the app, with one item for each source. The list includes documents
+    from /v1/agents/knowledge, uploaded files and documents from the knowledge folder of an agent
+    directory. To list web pages, use /v1/agents/knowledge/urls. A client device cannot call it.
 
     Args:
-        namespace (str | Unset): One knowledge base. Omit to list every document the customer has.
+        namespace (str | Unset): The namespace of a knowledge base. By default, the list has the
+            documents of all knowledge bases.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,13 +131,15 @@ def sync(
     client: AuthenticatedClient | Client,
     namespace: str | Unset = UNSET,
 ) -> ErrorResponse | list[IndexedKnowledgeDocument] | None:
-    """The documents a knowledge base was filled with
+    """List knowledge documents
 
-     What was posted to /v1/agents/knowledge or synced from an agent directory's knowledge folder, one
-    entry per source. Pages are listed at /v1/agents/knowledge/urls.
+     Lists the knowledge documents of the app, with one item for each source. The list includes documents
+    from /v1/agents/knowledge, uploaded files and documents from the knowledge folder of an agent
+    directory. To list web pages, use /v1/agents/knowledge/urls. A client device cannot call it.
 
     Args:
-        namespace (str | Unset): One knowledge base. Omit to list every document the customer has.
+        namespace (str | Unset): The namespace of a knowledge base. By default, the list has the
+            documents of all knowledge bases.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,13 +160,15 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     namespace: str | Unset = UNSET,
 ) -> Response[ErrorResponse | list[IndexedKnowledgeDocument]]:
-    """The documents a knowledge base was filled with
+    """List knowledge documents
 
-     What was posted to /v1/agents/knowledge or synced from an agent directory's knowledge folder, one
-    entry per source. Pages are listed at /v1/agents/knowledge/urls.
+     Lists the knowledge documents of the app, with one item for each source. The list includes documents
+    from /v1/agents/knowledge, uploaded files and documents from the knowledge folder of an agent
+    directory. To list web pages, use /v1/agents/knowledge/urls. A client device cannot call it.
 
     Args:
-        namespace (str | Unset): One knowledge base. Omit to list every document the customer has.
+        namespace (str | Unset): The namespace of a knowledge base. By default, the list has the
+            documents of all knowledge bases.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -186,13 +192,15 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     namespace: str | Unset = UNSET,
 ) -> ErrorResponse | list[IndexedKnowledgeDocument] | None:
-    """The documents a knowledge base was filled with
+    """List knowledge documents
 
-     What was posted to /v1/agents/knowledge or synced from an agent directory's knowledge folder, one
-    entry per source. Pages are listed at /v1/agents/knowledge/urls.
+     Lists the knowledge documents of the app, with one item for each source. The list includes documents
+    from /v1/agents/knowledge, uploaded files and documents from the knowledge folder of an agent
+    directory. To list web pages, use /v1/agents/knowledge/urls. A client device cannot call it.
 
     Args:
-        namespace (str | Unset): One knowledge base. Omit to list every document the customer has.
+        namespace (str | Unset): The namespace of a knowledge base. By default, the list has the
+            documents of all knowledge bases.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

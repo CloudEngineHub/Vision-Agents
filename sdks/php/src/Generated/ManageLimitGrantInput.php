@@ -9,28 +9,28 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A one-time grant staff make for an organization, for support. It is the customer's like any
- * other.
+ * A one-time grant that Stream staff create for an organization. It has the same effect as a
+ * grant that the customer creates.
  */
 final readonly class ManageLimitGrantInput
 {
     public function __construct(
         public int $amountMicros,
         public string $organizationId,
-        // Why it is made; more than spaces.
+        // The reason for the grant.
         public string $reason,
         public LimitSubject|string $subject,
-        // The key: 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
+        // The key. It must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
         public ?string $apiKey = null,
-        // The app. Required at app, api_key and user level, and for an app's category or team.
+        // The ID of the app. It is required at the level app, api_key or user, and for subject app_category or app_team.
         public ?string $appId = null,
-        // The usage category, for subject category or app_category: 1 to 64 characters of A-Z, a-z, 0-9, _ . : and -....
+        // The usage category, for subject category or app_category. It must have 1 to 64 characters of A-Z, a-z, 0-9,...
         public ?string $category = null,
-        // When it ends, in the future and at most 366 days away. Left out, it ends when used up or revoked. The next...
+        // The time when the grant expires. It must be in the future and 366 days from now or earlier. The grant has n...
         public ?\DateTimeImmutable $expiresAt = null,
-        // The team, for subject team or app_team: 1 to 59 characters of A-Z, a-z, 0-9, _ . and -.
+        // The team, for subject team or app_team. It must have 1 to 59 characters of A-Z, a-z, 0-9, "_", "." and "-".
         public ?string $team = null,
-        // The end user, as the app's tokens name them, with Stream Chat's rule for user ids: 1 to 255 characters of A...
+        // The ID of the end user, from the tokens of the app. It must have 1 to 255 characters of A-Z, a-z, 0-9, @, _...
         public ?string $userId = null,
     ) {
     }

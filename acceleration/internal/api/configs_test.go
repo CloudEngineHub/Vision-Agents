@@ -637,7 +637,7 @@ func (s *ConfigsSuite) TestADefinitionOfAFunctionTheGroupDoesNotNameIsRefused() 
 
 		s.Equal(http.StatusBadRequest, status, method)
 		s.Equal("validation_failed", failure.Code, method)
-		s.Equal(map[string]string{"tools.0.definitions.0.name": "must be one of the names in the group's tools"},
+		s.Equal(map[string]string{"tools.0.definitions.0.name": "must be one of the names in the tools of the group"},
 			failure.ExceptionFields, method)
 	}
 	s.JSONEq(`[]`, s.readToolGroups(created.Id), "nothing was stored")
@@ -651,7 +651,7 @@ func (s *ConfigsSuite) TestTwoDefinitionsOfOneFunctionAreRefused() {
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("validation_failed", failure.Code)
-	s.Equal(map[string]string{"tools.0.definitions.2.name": "is defined twice in the group: keep one definition"},
+	s.Equal(map[string]string{"tools.0.definitions.2.name": "must have only one definition in the group"},
 		failure.ExceptionFields)
 }
 
@@ -729,7 +729,7 @@ func (s *ConfigsSuite) TestADefinitionOfAFunctionOnlyAnotherGroupNamesIsRefused(
 		}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(map[string]string{"tools.1.definitions.0.name": "must be one of the names in the group's tools"},
+	s.Equal(map[string]string{"tools.1.definitions.0.name": "must be one of the names in the tools of the group"},
 		failure.ExceptionFields)
 }
 
@@ -800,7 +800,7 @@ func (s *ConfigsSuite) TestADefinitionHoldsParametersOf64KiBAndNoMore() {
 			continue
 		}
 		s.Equal(http.StatusBadRequest, status, size)
-		s.Equal("must be at most 65536 bytes as JSON", failure.ExceptionFields["tools.0.definitions.0.parameters"], size)
+		s.Equal("must be 65536 bytes or less as JSON", failure.ExceptionFields["tools.0.definitions.0.parameters"], size)
 	}
 }
 
@@ -816,7 +816,7 @@ func (s *ConfigsSuite) TestADefinitionCountsAngleBracketsAndAmpersandsAsOneByteE
 			continue
 		}
 		s.Equal(http.StatusBadRequest, status, size)
-		s.Equal("must be at most 65536 bytes as JSON", failure.ExceptionFields["tools.0.definitions.0.parameters"], size)
+		s.Equal("must be 65536 bytes or less as JSON", failure.ExceptionFields["tools.0.definitions.0.parameters"], size)
 	}
 }
 
@@ -831,7 +831,7 @@ func (s *ConfigsSuite) TestADefinitionHoldsParametersNested32LevelsAndNoMore() {
 				continue
 			}
 			s.Equal(http.StatusBadRequest, status, "%d arrays %v", depth, arrays)
-			s.Equal("must nest at most 32 levels", failure.ExceptionFields["tools.0.definitions.0.parameters"], "%d arrays %v", depth, arrays)
+			s.Equal("must have 32 levels or fewer", failure.ExceptionFields["tools.0.definitions.0.parameters"], "%d arrays %v", depth, arrays)
 		}
 	}
 }
@@ -845,7 +845,7 @@ func (s *ConfigsSuite) TestAToolInTwoGroupsIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "lookup_booking is already in tool group")
+	s.Contains(failure, `the tool "lookup_booking" in tools[1].tools is already in the tool group "booking"`)
 }
 
 func (s *ConfigsSuite) TestAToolGroupWithALoadingThereIsNoneOfIsRefused() {
@@ -1095,7 +1095,7 @@ func (s *ConfigsSuite) TestDomainsAndCIDRRangesTogetherAreRefused() {
 		}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not both")
+	s.Equal("sandbox_options must not have both allowed_domains and network_allow_list", failure)
 }
 
 func (s *ConfigsSuite) TestANetworkAllowListEntryThatIsNoCIDRIsRefused() {
@@ -1105,7 +1105,7 @@ func (s *ConfigsSuite) TestANetworkAllowListEntryThatIsNoCIDRIsRefused() {
 		map[string]any{"sandbox_options": map[string]any{"network_allow_list": []string{"10.0.0.0"}}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "network_allow_list")
+	s.Equal(`sandbox_options.network_allow_list has the incorrect CIDR range "10.0.0.0"`, failure)
 }
 
 func (s *ConfigsSuite) TestAnAllowedDomainWithACommaIsRefused() {
@@ -1114,7 +1114,7 @@ func (s *ConfigsSuite) TestAnAllowedDomainWithACommaIsRefused() {
 			"sandbox_options": map[string]any{"allowed_domains": []string{"a.com,b.com"}}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "allowed_domains")
+	s.Equal(`sandbox_options.allowed_domains has the incorrect domain "a.com,b.com"`, failure)
 }
 
 // The sandbox's egress proxy refuses every address host, so an address among the allowed
@@ -1127,7 +1127,7 @@ func (s *ConfigsSuite) TestAnAllowedDomainThatIsAnIPAddressIsRefused() {
 				"sandbox_options": map[string]any{"allowed_domains": []string{"api.example.com", address}}})
 
 		s.Equal(http.StatusBadRequest, status, address)
-		s.Contains(failure, fmt.Sprintf("sandbox_options.allowed_domains has %q, which is not a domain", address), address)
+		s.Equal(fmt.Sprintf("sandbox_options.allowed_domains has the incorrect domain %q", address), failure, address)
 	}
 
 	created := s.createConfig(map[string]any{"name": "researcher", "sandbox": "daytona",
@@ -1137,7 +1137,7 @@ func (s *ConfigsSuite) TestAnAllowedDomainThatIsAnIPAddressIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPatch, "/v1/agents/configs/"+created.Id,
 		map[string]any{"sandbox_options": map[string]any{"allowed_domains": []string{"203.0.113.7"}}})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `"203.0.113.7", which is not a domain`)
+	s.Equal(`sandbox_options.allowed_domains has the incorrect domain "203.0.113.7"`, failure)
 }
 
 // webhookGuardrail is a guardrail.md asking the server at url.
@@ -1161,7 +1161,7 @@ var privateWebhookURLs = map[string]string{
 	"https://user:pass@8.8.8.8/check":   "must be a public https URL", // userinfo, which egress never sends
 	"https:///check":                    "must be a public https URL", // no host
 	"https://hooks acme.com/check":      "must be a public https URL", // a host url.Parse refuses
-	"http://8.8.8.8/check":              "not an https url",           // plain http, which egress never sends
+	"http://8.8.8.8/check":              `must start with "https://"`, // plain http, which egress never sends
 }
 
 func (s *ConfigsSuite) TestAGuardrailWebhookOnAPrivateAddressIsRefused() {
@@ -1193,12 +1193,12 @@ func (s *ConfigsSuite) TestReplacingOrPatchingAConfigRefusesAPrivateGuardrailWeb
 	status, failure := s.serverClient.failure(http.MethodPut, "/v1/agents/configs/"+created.Id,
 		map[string]any{"name": "support", "guardrail": policy})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "guardrail: url must be a public https URL")
+	s.Contains(failure, "the url of the guardrail must be a public https URL")
 
 	status, failure = s.serverClient.failure(http.MethodPatch, "/v1/agents/configs/"+created.Id,
 		map[string]any{"guardrail": policy})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "guardrail: url must be a public https URL")
+	s.Contains(failure, "the url of the guardrail must be a public https URL")
 }
 
 func (s *ConfigsSuite) TestAPublicGuardrailWebhookIsKeptAsWritten() {
@@ -1224,7 +1224,7 @@ func (s *ConfigsSuite) TestAVoiceConfigPinnedToABatchTranscriberIsRefused() {
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(raw, &answered), "the error envelope: %s", raw)
 	s.Equal(ErrorTypeInvalidRequest, answered.Error.Type)
-	s.Equal("routing: "+pinned+" is a batch model for recordings, not live calls; for a live call name en-low-latency",
+	s.Equal(`the model "`+pinned+`" is a batch model for recordings: for a live call, use "en-low-latency"`,
 		answered.Error.Message, "the refusal a session start gives, said at the save")
 	var listed []AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs", nil, &listed))
@@ -1254,7 +1254,7 @@ func (s *ConfigsSuite) TestUpdatingAConfigOntoABatchTranscriberIsRefused() {
 		map[string]any{"name": "support", "stt": "batch/" + batchModel})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "is a batch model for recordings, not live calls")
+	s.Contains(failure, "is a batch model for recordings: for a live call")
 	var read AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+created.Id, nil, &read))
 	s.Equal("en-low-latency", value(read.Stt), "the stored config is as it was")
@@ -1267,7 +1267,7 @@ func (s *ConfigsSuite) TestPatchingAConfigOntoABatchTranscriberIsRefused() {
 		map[string]any{"stt": "batch/" + batchModel})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "is a batch model for recordings, not live calls")
+	s.Contains(failure, "is a batch model for recordings: for a live call")
 	var read AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+created.Id, nil, &read))
 	s.Equal("en-low-latency", value(read.Stt), "the stored config is as it was")
@@ -1420,6 +1420,35 @@ func (s *ConfigsSuite) TestADeletedConfigCannotBeUsedAgain() {
 
 	// The name is free again, which is what makes deleting one usable rather than final.
 	s.createConfig(map[string]any{"name": "support"})
+}
+
+func (s *ConfigsSuite) TestAnUnknownAgentConfigErrorContainsTheConfigID() {
+	missing := s.utils.uuid()
+
+	status, failure := s.serverClient.failure(http.MethodGet, "/v1/agents/configs/"+missing, nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(fmt.Sprintf("the agent config with ID %q does not exist", missing), failure)
+}
+
+func (s *ConfigsSuite) TestAnAgentConfigOfAnotherCustomerIsReportedAsMissing() {
+	created := s.createConfig(map[string]any{"name": "support"})
+	s.useApp(s.data.createApp())
+
+	status, failure := s.serverClient.failure(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"instructions": "be brief"})
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(fmt.Sprintf("the agent config with ID %q does not exist", created.Id), failure)
+}
+
+func (s *ConfigsSuite) TestAnUnknownSkillErrorContainsTheSkillID() {
+	missing := s.utils.uuid()
+
+	status, failure := s.serverClient.failure(http.MethodDelete, "/v1/agents/skills/"+missing, nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(fmt.Sprintf("the skill with ID %q does not exist", missing), failure)
 }
 
 func (s *ConfigsSuite) TestAnotherAppsConfigIsNotFound() {
@@ -1628,7 +1657,7 @@ func (s *ConfigsSuite) TestAFixedBindingToAUsersConnectionIsRefused() {
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, `"crm"`)
-	s.Contains(failure, "app's own")
+	s.Contains(failure, "belongs to a user: set connection.type to session")
 }
 
 func (s *ConfigsSuite) TestAFixedBindingToAnotherAppsConnectionIsRefused() {
@@ -1745,7 +1774,7 @@ func (s *ConfigsSuite) TestAToolGrantedTwiceIsRefused() {
 		map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "twice")
+	s.Contains(failure, `has the tool "search" more than once`)
 }
 
 // TestASessionBindingMayGrantAToolByNameAlone: its connection is each person's own, so the
@@ -1770,13 +1799,13 @@ func (s *ConfigsSuite) TestAFixedBindingCannotGrantAToolByNameAlone() {
 		map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `grants "search" with no schema_digest`)
+	s.Contains(failure, `the fixed connector binding "inbox" has the tool "search" with no schema_digest`)
 }
 
 // leftOutSQL is the refusal of a Metabase binding granting execute_sql: revision 2 of
 // providers/metabase.yaml says it needs agent:sql:run, which its scopes.list never asks for.
-const leftOutSQL = `connector binding "metabase" grants "execute_sql", which connector "metabase" leaves out: ` +
-	`it needs agent:sql:run, which the connector never asks for`
+const leftOutSQL = `the connector "metabase" does not request the scopes "agent:sql:run" that the tool "execute_sql" ` +
+	`of the connector binding "metabase" needs`
 
 func (s *ConfigsSuite) TestASessionBindingGrantingAToolItsConnectorLeavesOutIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{
@@ -1828,7 +1857,7 @@ func (s *ConfigsSuite) TestAGrantOfAToolWhoseScopeAnAskedScopeCoversIsStored() {
 	manifest.Scopes.CoveredBy = nil
 	complaint, ok = leftOutGrant(binding, manifest)
 	s.False(ok)
-	s.Contains(complaint, "it needs agent:sql:run, which the connector never asks for")
+	s.Contains(complaint, `does not request the scopes "agent:sql:run"`)
 }
 
 // TestAGrantOnAConnectorWithNoMCPSourceIsStored: linq, slack_bot, whatsapp and telnyx have
@@ -1926,7 +1955,7 @@ func (s *ConfigsSuite) TestPatternsAndToolsTogetherAreRefused() {
 		map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "one or the other")
+	s.Contains(failure, "has tool_patterns and tools: set only one of them")
 }
 
 func (s *ConfigsSuite) TestAToolPatternThatCannotMatchIsRefused() {
@@ -1938,7 +1967,7 @@ func (s *ConfigsSuite) TestAToolPatternThatCannotMatchIsRefused() {
 		map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "inbox" has a tool_patterns entry that is not a tool name or pattern`)
+	s.Contains(failure, `the connector binding "inbox" has an incorrect tool name or pattern in tool_patterns`)
 }
 
 func (s *ConfigsSuite) TestMoreThan128ToolPatternsAreRefused() {
@@ -2122,7 +2151,7 @@ func (s *ConfigsSuite) TestPatchingAFixedBindingToAUsersConnectionIsRefused() {
 		map[string]any{"connectors": []map[string]any{fixedSlack("crm", s.connection(s.utils.uuid()))}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "app's own")
+	s.Contains(failure, "belongs to a user: set connection.type to session")
 	s.Nil(s.read(created.Id).Connectors)
 }
 
@@ -2329,7 +2358,7 @@ func (s *ConfigsSuite) TestASandboxBindingToAConnectorWithoutASandboxBlockIsRefu
 		map[string]any{"name": "builder", "sandbox": "daytona", "connectors": []map[string]any{slack}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector "slack" offers no access from a sandbox`)
+	s.Contains(failure, `the connector "slack" of the connector binding "inbox" has no sandbox access`)
 }
 
 func (s *ConfigsSuite) TestASandboxBindingInAConfigWithoutASandboxIsRefused() {
@@ -2337,7 +2366,7 @@ func (s *ConfigsSuite) TestASandboxBindingInAConfigWithoutASandboxIsRefused() {
 		map[string]any{"name": "builder", "connectors": []map[string]any{sessionGitHub("code", true)}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "code" sets sandbox, and the config has no sandbox`)
+	s.Contains(failure, `the agent config has no sandbox for the connector binding "code"`)
 }
 
 func (s *ConfigsSuite) TestTwoSandboxBindingsGivingTheSandboxOneEnvVarAreRefused() {
@@ -2347,7 +2376,7 @@ func (s *ConfigsSuite) TestTwoSandboxBindingsGivingTheSandboxOneEnvVarAreRefused
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector bindings "code" and "docs" both set sandbox`)
+	s.Contains(failure, `the connector bindings "code" and "docs" both give the sandbox the variable`)
 	s.Contains(failure, "GITHUB_TOKEN")
 }
 
@@ -2371,7 +2400,7 @@ func (s *ConfigsSuite) TestTwoSandboxBindingsToDifferentConnectorsGivingOneEnvVa
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector bindings "code" and "docs" both set sandbox`)
+	s.Contains(failure, `the connector bindings "code" and "docs" both give the sandbox the variable`)
 	s.Contains(failure, "GITHUB_TOKEN")
 }
 
@@ -2392,7 +2421,7 @@ func (s *ConfigsSuite) TestReplacingAConfigWithoutItsSandboxRefusesTheSandboxBin
 		map[string]any{"name": "builder"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "code" sets sandbox, and the config has no sandbox`)
+	s.Contains(failure, `the agent config has no sandbox for the connector binding "code"`)
 	s.Equal(Daytona, value(s.read(created.Id).Sandbox))
 }
 
@@ -2403,7 +2432,7 @@ func (s *ConfigsSuite) TestPatchingASandboxBindingOntoAConfigWithoutASandboxIsRe
 		map[string]any{"connectors": []map[string]any{sessionGitHub("code", true)}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "code" sets sandbox, and the config has no sandbox`)
+	s.Contains(failure, `the agent config has no sandbox for the connector binding "code"`)
 	s.Nil(s.read(created.Id).Connectors)
 }
 
@@ -3448,8 +3477,8 @@ func (s *ConfigsSuite) TestAResidencyPolicyOfAGeographyWithNoShardIsRefusedAtThe
 				map[string]any{"name": "resident-" + s.utils.uuid(), "routing_policy": refused.policy})
 
 			message := s.refusedAt("routing_policy", writeAnswer{write: write.method, status: status, body: body})
-			reason := "routing_policy " + refused.policy + " keeps work in " + refused.place +
-				", and this deployment has no region there: choose another routing_policy"
+			reason := "this deployment has no region in " + refused.place + `, where the routing_policy "` + refused.policy +
+				`" keeps the work: set a different routing_policy`
 			s.Contains(message, reason, label)
 			s.Contains(message, "(body.routing_policy: "+refused.policy+")", label)
 			s.NotContains(message, "shard_routing", label)

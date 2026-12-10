@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What a finished transcript is rendered as. json carries the words and speakers; srt and vtt
- * are subtitle files. Recording only.
+ * The format of a finished transcript. With json, the transcript has the words and the
+ * speakers. With srt or vtt, the transcript is a subtitle file. It applies only to a
+ * recording.
  */
 enum TranscriptFormat: string
 {

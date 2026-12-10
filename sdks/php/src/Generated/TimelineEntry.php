@@ -13,47 +13,47 @@ final readonly class TimelineEntry
     public function __construct(
         public \DateTimeImmutable $startedAt,
         public string $turnId,
-        // How much the agent spoke.
+        // The speech time of the agent.
         public ?float $audioOutMs = null,
-        // Last transcript revision to a stable turn ready for the flow controller.
+        // The time from the last change of the transcript to the complete turn that goes to the flow controller, the...
         public ?float $cadenceMs = null,
-        // Stable turn to the main model request, including flow and queueing.
+        // The time from the complete turn to the request to the main model, with the decision of the flow controller...
         public ?float $decisionMs = null,
-        // Last transcript revision to the outgoing track taking the first frame of the reply that was not silence, wh...
+        // The time from the last transcript revision to the first frame of the reply that is not silence on the outgo...
         public ?float $firstAudibleFrameMs = null,
-        // Last transcript revision to the first frame of the reply being queued for the outgoing track. Absent where...
+        // The time from the last transcript revision to the first frame of the reply in the queue of the outgoing tra...
         public ?float $firstFrameQueuedMs = null,
-        // What the caller said, when it can be matched to this exchange.
+        // What the caller said, if the router can match it to this turn.
         public ?string $heard = null,
-        // Whether the caller talked over the answer.
+        // If true, the caller talked over the answer.
         public ?bool $interrupted = null,
-        // The wait between asking the model and its first token.
+        // The time from the request to the model to its first token.
         public ?float $llmTtftMs = null,
-        // Individual model requests for this turn, including flow and delegated work.
+        // The model requests of this turn, with the flow decisions and the work of the subagent.
         /** @var list<ModelCallTiming>|null */
         public ?array $modelCalls = null,
-        // Main model request to the first text delta admitted to the voice pipeline.
+        // The time from the main model request to the first text delta in the voice pipeline.
         public ?float $modelToFirstTextMs = null,
-        // Last transcript revision to first audio published; includes cadence settling.
+        // The time from the last transcript revision to the first published audio. It includes cadence_ms.
         public ?float $roundtripMs = null,
-        // What the agent answered.
+        // The answer of the agent.
         public ?string $said = null,
-        // Last input audio to the outgoing track taking the first frame of the reply that was not silence, estimated...
+        // The time from the last input audio to the first frame of the reply that is not silence on the outgoing trac...
         public ?float $speechEndToAudibleMs = null,
-        // Last input audio to first output audio, estimated using provider STT processing time plus roundtrip. It exc...
+        // The time from the last input audio to the first output audio. The router estimates it from the STT processi...
         public ?float $speechEndToAudioMs = null,
-        // The provider's decode time for the transcript that settled the turn.
+        // The decode time of the provider for the transcript that completed the turn.
         public ?float $sttLatencyMs = null,
-        // First text delta to the first TTS request.
+        // The time from the first text delta to the first TTS request.
         public ?float $textToTtsMs = null,
-        // First TTS request to the first audio chunk published to the edge.
+        // The time from the first TTS request to the first audio chunk published to the edge.
         public ?float $ttsToAudioMs = null,
-        // The wait between sending the first sentence and the first audio.
+        // The time from the first sentence sent to the TTS provider to the first audio.
         public ?float $ttsTtfbMs = null,
-        // The chorus-asr model's floor-control checks about this turn, the latest 40 by when they were asked, oldest...
+        // The chorus-asr floor-control checks of this turn: the latest 40, with the oldest check first. It is absent...
         /** @var list<FloorCheck>|null */
         public ?array $floorChecks = null,
-        // The guardrail's check of this turn, allowed or refused. Absent when no check ran: an agent with no guardrai...
+        // The guardrail check of this turn. It is absent if no check ran: for an agent with no guardrail, or for a re...
         public ?GuardrailCheck $guardrail = null,
     ) {
     }

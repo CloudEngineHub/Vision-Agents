@@ -150,7 +150,7 @@ func TestAPeerTaskTheRouterRefusesIsAnsweredInvalidRequestWithItsReason(t *testi
 	var env apierr.ErrorResponse
 	require.NoError(t, json.Unmarshal(resp.Body, &env))
 	require.Equal(t, "invalid_request", env.Error.Code)
-	require.Contains(t, env.Error.Message, `unknown queue "nope"`)
+	require.Contains(t, env.Error.Message, `the queue "nope" does not exist`)
 }
 
 func TestAPeerTaskTheBrokerCannotTakeIsAnsweredUnavailableWithNothingOfTheCause(t *testing.T) {

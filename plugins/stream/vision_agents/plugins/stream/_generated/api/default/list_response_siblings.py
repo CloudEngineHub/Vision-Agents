@@ -116,24 +116,21 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ResponseSiblingPage]:
-    """The alternatives to one response: its regenerations, or the edits of its question
+    """List the alternatives of a response
 
-     What a ‹ i/n › control pages through. of=reply lists every answer to the response's question, the
-    response's own included; of=question lists the questions asked at the same point of the
-    conversation, the original and its edits, each as the first response that answered it. Oldest first,
-    which is the order of their index.
-    active marks the one the conversation goes through now. Reading a sibling's messages is
-    getResponseBranch, and making it the conversation is activateResponse. A response whose messages
-    carry no branch mark, such as a turn spoken on a call, has no siblings but itself.
+     Lists the alternatives of a response, oldest first: the regenerates of its answer or the edits of
+    its question. To get the messages of an alternative, use getResponseBranch. To make it the
+    conversation, use activateResponse. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): The response whose alternatives to list, itself among them.
-        of (ListResponseSiblingsOf | Unset): reply lists the answers to the response's question;
-            question lists the questions asked in its place. Omitted is reply.
-        limit (int | Unset): Up to 100. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str): The ID of the response.
+        of (ListResponseSiblingsOf | Unset): The kind of alternatives. With reply, the list has
+            the answers to the question of the response, the response included. With question, the
+            list has the original question and its edits. Defaults to reply.
+        limit (int | Unset): The maximum number of alternatives on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -167,24 +164,21 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | ResponseSiblingPage | None:
-    """The alternatives to one response: its regenerations, or the edits of its question
+    """List the alternatives of a response
 
-     What a ‹ i/n › control pages through. of=reply lists every answer to the response's question, the
-    response's own included; of=question lists the questions asked at the same point of the
-    conversation, the original and its edits, each as the first response that answered it. Oldest first,
-    which is the order of their index.
-    active marks the one the conversation goes through now. Reading a sibling's messages is
-    getResponseBranch, and making it the conversation is activateResponse. A response whose messages
-    carry no branch mark, such as a turn spoken on a call, has no siblings but itself.
+     Lists the alternatives of a response, oldest first: the regenerates of its answer or the edits of
+    its question. To get the messages of an alternative, use getResponseBranch. To make it the
+    conversation, use activateResponse. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): The response whose alternatives to list, itself among them.
-        of (ListResponseSiblingsOf | Unset): reply lists the answers to the response's question;
-            question lists the questions asked in its place. Omitted is reply.
-        limit (int | Unset): Up to 100. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str): The ID of the response.
+        of (ListResponseSiblingsOf | Unset): The kind of alternatives. With reply, the list has
+            the answers to the question of the response, the response included. With question, the
+            list has the original question and its edits. Defaults to reply.
+        limit (int | Unset): The maximum number of alternatives on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -213,24 +207,21 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ResponseSiblingPage]:
-    """The alternatives to one response: its regenerations, or the edits of its question
+    """List the alternatives of a response
 
-     What a ‹ i/n › control pages through. of=reply lists every answer to the response's question, the
-    response's own included; of=question lists the questions asked at the same point of the
-    conversation, the original and its edits, each as the first response that answered it. Oldest first,
-    which is the order of their index.
-    active marks the one the conversation goes through now. Reading a sibling's messages is
-    getResponseBranch, and making it the conversation is activateResponse. A response whose messages
-    carry no branch mark, such as a turn spoken on a call, has no siblings but itself.
+     Lists the alternatives of a response, oldest first: the regenerates of its answer or the edits of
+    its question. To get the messages of an alternative, use getResponseBranch. To make it the
+    conversation, use activateResponse. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): The response whose alternatives to list, itself among them.
-        of (ListResponseSiblingsOf | Unset): reply lists the answers to the response's question;
-            question lists the questions asked in its place. Omitted is reply.
-        limit (int | Unset): Up to 100. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str): The ID of the response.
+        of (ListResponseSiblingsOf | Unset): The kind of alternatives. With reply, the list has
+            the answers to the question of the response, the response included. With question, the
+            list has the original question and its edits. Defaults to reply.
+        limit (int | Unset): The maximum number of alternatives on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -262,24 +253,21 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | ResponseSiblingPage | None:
-    """The alternatives to one response: its regenerations, or the edits of its question
+    """List the alternatives of a response
 
-     What a ‹ i/n › control pages through. of=reply lists every answer to the response's question, the
-    response's own included; of=question lists the questions asked at the same point of the
-    conversation, the original and its edits, each as the first response that answered it. Oldest first,
-    which is the order of their index.
-    active marks the one the conversation goes through now. Reading a sibling's messages is
-    getResponseBranch, and making it the conversation is activateResponse. A response whose messages
-    carry no branch mark, such as a turn spoken on a call, has no siblings but itself.
+     Lists the alternatives of a response, oldest first: the regenerates of its answer or the edits of
+    its question. To get the messages of an alternative, use getResponseBranch. To make it the
+    conversation, use activateResponse. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        response_id (str): The response whose alternatives to list, itself among them.
-        of (ListResponseSiblingsOf | Unset): reply lists the answers to the response's question;
-            question lists the questions asked in its place. Omitted is reply.
-        limit (int | Unset): Up to 100. Omitted is 25.
-        cursor (str | Unset): The `next_cursor` of the previous page, sent with the same filters.
-            Omitted is the first page.
+        id (str): The ID of the session.
+        response_id (str): The ID of the response.
+        of (ListResponseSiblingsOf | Unset): The kind of alternatives. With reply, the list has
+            the answers to the question of the response, the response included. With question, the
+            list has the original question and its edits. Defaults to reply.
+        limit (int | Unset): The maximum number of alternatives on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor value of the previous page. Set the same filters as
+            for the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

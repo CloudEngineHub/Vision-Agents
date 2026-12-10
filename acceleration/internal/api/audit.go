@@ -15,18 +15,17 @@ import (
 
 // errNoAudit is what the audit paths say on a deployment without a database. The log is
 // rows; there is nothing to serve without somewhere to keep them.
-var errNoAudit = notConfigured("audit", "the audit log is not available: no database configured")
+var errNoAudit = notConfigured("audit", "this deployment cannot store the audit log")
 
 // AuditChange is one field that moved.
 type AuditChange struct {
-	Field  string `json:"field" doc:"The field as the resource's own schema names it."`
-	Before any    `json:"before,omitempty" doc:"What it held, in the shape the resource is read in. Absent when it held nothing, which is what a created resource's fields all did."`
-	After  any    `json:"after,omitempty" doc:"What it holds now. Absent when it now holds nothing, which is what a deleted resource's fields all do."`
+	Field  string `json:"field" doc:"The name of the field in the schema of the resource."`
+	Before any    `json:"before,omitempty" doc:"The value before the change, in the format of the resource. It is absent if the field had no value, for example in a created resource."`
+	After  any    `json:"after,omitempty" doc:"The value after the change, in the format of the resource. It is absent if the field has no value, for example in a deleted resource."`
 }
 
 func (*AuditChange) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One field that moved, with what it held before and holds now, each " +
-		"in the shape the resource itself is read in."
+	schema.Description = "A field that changed, with its value before and after the change."
 	return schema
 }
 
@@ -34,23 +33,21 @@ func (*AuditChange) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.
 type AuditEntry struct {
 	ID           string            `json:"id"`
 	ResourceType AuditResourceType `json:"resource_type"`
-	ResourceID   string            `json:"resource_id" doc:"The resource, which may since have been deleted."`
-	ResourceName string            `json:"resource_name,omitempty" doc:"What it was called when it changed, for a resource that has a name."`
-	AgentID      string            `json:"agent_id,omitempty" doc:"The agent the change was to or under. Absent for a resource that belongs to no agent, such as a router."`
+	ResourceID   string            `json:"resource_id" doc:"The ID of the resource. The resource can be deleted after the change."`
+	ResourceName string            `json:"resource_name,omitempty" doc:"The name of the resource at the time of the change, for a resource that has a name."`
+	AgentID      string            `json:"agent_id,omitempty" doc:"The ID of the agent config that the change applies to, or that the resource belongs to. It is absent for a resource that belongs to no agent, for example a router config."`
 	Action       AuditAction       `json:"action"`
 	Source       AuditSource       `json:"source"`
-	ActorID      string            `json:"actor_id,omitempty" doc:"Who made it, as their client named them. Absent for a change nobody signed, such as a process syncing on startup."`
-	ActorName    string            `json:"actor_name,omitempty" doc:"Their name, as their client named them. Never an email address: the only one the router keeps is the one a backend supplies when starting an OAuth authorization, which no audit entry names."`
-	RequestID    string            `json:"request_id,omitempty" doc:"The X-Request-Id of the request that made it."`
-	Changes      []AuditChange     `json:"changes" nullable:"false" doc:"Every field that moved. A write that moved nothing is not recorded at all, so this is empty only on a synced entry, which marks the moment a directory and an agent agreed whether or not anything moved."`
+	ActorID      string            `json:"actor_id,omitempty" doc:"The ID of the person who made the change, from the X-Stream-Actor-Id header of a server-side request. For a change through the management API, it is the actor_id claim of the management JWT. It is absent if the request did not set it."`
+	ActorName    string            `json:"actor_name,omitempty" doc:"The name of the person who made the change, from the X-Stream-Actor-Name header of a server-side request. For a change through the management API, it is the actor_name claim of the management JWT."`
+	RequestID    string            `json:"request_id,omitempty" doc:"The X-Request-Id of the request that made the change."`
+	Changes      []AuditChange     `json:"changes" nullable:"false" doc:"The fields that changed. A synced entry can have no changes."`
 	CreatedAt    time.Time         `json:"created_at"`
 }
 
 func (*AuditEntry) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One change somebody made to the app's configuration: what changed, " +
-		"who changed it, which client they used, and the before and after of every field that " +
-		"moved. Only configuration is recorded -- agents, skills, knowledge, routers, plugins " +
-		"and policies -- never what an agent did while it ran."
+	schema.Description = "A change to the configuration of the app: what changed, who changed it, from which " +
+		"client, and the values before and after the change."
 	return schema
 }
 
@@ -59,15 +56,14 @@ type AuditResourceType string
 
 func (AuditResourceType) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "AuditResourceType",
-		"What the change was made to. All of them are configuration: what an agent does while "+
-			"it runs is traffic, and is read from the sessions and the logs instead. price_list "+
-			"and organization belong to the deployment, changed through the management API, and are "+
-			"never listed for an app. end_user is one of the app's end users whose id was forgotten in the "+
-			"usage records, named by the id that replaced it. limit is one of the organization's "+
-			"spend limits, named by its id, a reset of one, named reset:<id>, or a grant, named grant:<id>; a change staff "+
-			"made through the management API is kept under the organization's id. provider_key is a key the app keeps "+
-			"for its own account at a vendor, named <provider>/<region>; its changes show the key's last four "+
-			"characters at most, never the key.",
+		"The kind of resource that changed. "+
+			"With price_list or organization, the price list or an organization of the deployment changed. "+
+			"An app never gets entries of these kinds. "+
+			"With end_user, the router removed the ID of an end user from the usage records. The resource ID is the new ID. "+
+			"With limit, a spend limit of the organization changed. The resource ID is the ID of the limit, "+
+			"reset:<id> for a reset or grant:<id> for a grant. "+
+			"With provider_key, a key of the app for its own account at a vendor changed. The resource ID is "+
+			"<provider>/<region>. The changes show only the last four characters of the key.",
 		store.AuditAgentConfig, store.AuditSkill, store.AuditKnowledge, store.AuditKnowledgeURL,
 		store.AuditRouterConfig, store.AuditPlugin, store.AuditPolicy, store.AuditResourcePriceList,
 		store.AuditEndUser, store.AuditSpendLimit, store.AuditProviderKey, store.AuditOrganization, store.AuditApp)
@@ -78,9 +74,8 @@ type AuditAction string
 
 func (AuditAction) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "AuditAction",
-		"created, updated or deleted for a change somebody made one at a time. synced is a "+
-			"whole agent directory written at once by POST /v1/agents/sync, and is what a later "+
-			"sync measures the edits made since against.",
+		"What happened to the resource. With created, updated or deleted, one request changed the resource. With synced, POST /v1/agents/sync wrote an agent directory. "+
+			"A later sync with check_changes compares the changes after this entry with the directory.",
 		store.AuditCreated, store.AuditUpdated, store.AuditDeleted, store.AuditSynced)
 }
 
@@ -89,9 +84,9 @@ type AuditSource string
 
 func (AuditSource) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "AuditSource",
-		"Which client made it, from the X-Stream-Client header. api is a caller that named no "+
-			"client: it reached the API directly, which is all that can be said about it. manage "+
-			"is the management API, called with the manage key, which no header can claim.",
+		"The client that made the change, from the X-Stream-Client header of a server-side request. "+
+			"With api, the request set api, or did not set a known client. "+
+			"With manage, the change came from the management API. A header cannot set manage.",
 		store.AuditSourceDashboard, store.AuditSourceCLI, store.AuditSourceSDK, store.AuditSourceAPI,
 		store.AuditSourceManage)
 }
@@ -99,8 +94,8 @@ func (AuditSource) Schema(registry huma.Registry) *huma.Schema {
 // AuditQuery is which of the app's changes to list.
 type AuditQuery struct {
 	Filter *AuditFilter `json:"filter,omitempty"`
-	Limit  int          `json:"limit,omitempty" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 25."`
-	Cursor string       `json:"cursor,omitempty" doc:"The next_cursor of the previous page, sent with the same filter. Omitted is the first page."`
+	Limit  int          `json:"limit,omitempty" minimum:"1" maximum:"200" doc:"The maximum number of entries on the page. Defaults to 25."`
+	Cursor string       `json:"cursor,omitempty" doc:"The next_cursor of the previous page. Set the same filter as for the previous page. By default, the response is the first page."`
 }
 
 func (*AuditQuery) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -111,14 +106,14 @@ func (*AuditQuery) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.S
 // AuditFilter narrows an audit query. Fields are ANDed.
 type AuditFilter struct {
 	ResourceType *AuditResourceType `json:"resource_type,omitempty"`
-	ResourceID   *string            `json:"resource_id,omitempty" doc:"One resource's own history."`
-	AgentID      *string            `json:"agent_id,omitempty" doc:"One agent's history: changes to the agent itself and to the skills and knowledge under it."`
+	ResourceID   *string            `json:"resource_id,omitempty" doc:"Only the changes of the resource with this ID."`
+	AgentID      *string            `json:"agent_id,omitempty" doc:"Only the changes of the agent config with this ID, of its skills and of its knowledge."`
 	Source       *AuditSource       `json:"source,omitempty"`
 	Action       *AuditAction       `json:"action,omitempty"`
 }
 
 func (*AuditFilter) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "Which changes to list. A field not listed here is refused rather than ignored."
+	schema.Description = "The changes to list. An entry must match all fields that you set. The filter must not have other fields."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -127,20 +122,19 @@ func (*AuditFilter) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.
 type AuditPage struct {
 	Items      []AuditEntry `json:"items" nullable:"false"`
 	HasMore    bool         `json:"has_more"`
-	NextCursor *string      `json:"next_cursor,omitempty" doc:"Pass as cursor for the next page, with the same filter. Absent on the last one."`
+	NextCursor *string      `json:"next_cursor,omitempty" doc:"The cursor of the next page. Set it as cursor, with the same filter. It is absent on the last page."`
 }
 
 // AgentChanges is what was changed about an agent since the last sync of its directory.
 type AgentChanges struct {
-	Items []AuditEntry `json:"items" nullable:"false" doc:"The changes made since the last sync, newest first, at most 200. Empty when the agent has not been touched since."`
+	Items []AuditEntry `json:"items" nullable:"false" doc:"The changes to the agent config, its skills and its knowledge after the last sync, newest first. The list has the 200 newest changes or fewer."`
 	// LastChange is what a sync hands back as base_change to say it has seen these.
-	LastChange *string    `json:"last_change,omitempty" doc:"The newest change's id. Send it as base_change on a sync to say these have been seen, and that sync will not be refused for them."`
-	SyncedAt   *time.Time `json:"synced_at,omitempty" doc:"When the directory was last synced onto this agent. Absent for an agent no directory has ever been synced onto."`
+	LastChange *string    `json:"last_change,omitempty" doc:"The ID of the newest change. If you set it as base_change in a sync, the sync does not fail with unsynced_changes for these changes."`
+	SyncedAt   *time.Time `json:"synced_at,omitempty" doc:"The time of the last sync of the agent. It is absent if no sync wrote the agent."`
 }
 
 func (*AgentChanges) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What was changed about an agent since its directory was last synced: " +
-		"the edits a sync of that directory would write over."
+	schema.Description = "The changes to an agent after the last sync of its directory."
 	return schema
 }
 
@@ -153,7 +147,7 @@ type queryAuditResponse struct {
 }
 
 type agentChangesRequest struct {
-	Id string `path:"id" doc:"The agent config, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the agent config."`
 }
 
 type agentChangesResponse struct {
@@ -168,33 +162,22 @@ type agentChangesResponse struct {
 func (s *Server) registerAudit(route *apirouting.Router) {
 	route.Post("/audit/query", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "queryAudit",
-		Summary:     "List the changes made to the app's configuration",
-		Description: "Every change somebody made to the app's configuration, newest first: the " +
-			"agents, their skills, the knowledge they read, the routers, the plugin logins and " +
-			"the policies. Each entry names what changed, who changed it, which client they " +
-			"used, and the before and after of every field that moved.\n\n" +
-			"What an agent does while it runs is not here: a session, a call and a simulation " +
-			"run are traffic rather than configuration, and are read from their own endpoints. " +
-			"`resource_type`, `resource_id`, `agent_id`, `source` and `action` narrow the list; " +
-			"a deleted resource's entries stay, and its deletion is one of them.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Summary:     "List the changes to the app configuration",
+		Description: "Lists the changes to the configuration of the app, newest first, for example to agent configs, " +
+			"skills, knowledge, router configs and policies. Each entry shows the resource, the person who made the change, " +
+			"the client, and the values before and after the change. The router does not delete the entries of a deleted resource from the log. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "A page of changes"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.queryAudit))
 	route.Get("/agents/configs/{id}/changes", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getAgentChanges",
-		Summary:     "What was changed about an agent since its directory was last synced",
-		Description: "The edits a sync of the agent's directory would write over: everything " +
-			"changed about the agent, its skills and its knowledge since the last sync, newest " +
-			"first. An agent nobody has touched since answers with an empty list.\n\n" +
-			"This is what a sync refused with `unsynced_changes` is asking about. Show the " +
-			"changes, let the person decide, and sync again with `base_change` set to " +
-			"`last_change` to say they have been seen -- having either written them into the " +
-			"directory first, or chosen to write over them.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"200": {Description: "The changes since the last sync"}},
+		Summary:     "List the changes after the last sync",
+		Description: "Lists the changes to an agent config, its skills and its knowledge after the last sync of its " +
+			"directory, newest first. A sync with check_changes fails with a 409 unsynced_changes if it would " +
+			"replace one of these changes. To continue, sync again with base_change set to last_change. " +
+			"If the agent config does not exist, the response is a 404. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The changes after the last sync"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getAgentChanges))
 }
@@ -253,7 +236,7 @@ func (s *Server) getAgentChanges(ctx context.Context, request *agentChangesReque
 	}
 	config, err := s.store.AgentConfigs.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoAgentConfig, errUnknownConfig)
+		return nil, unknownOr(err, store.ErrNoAgentConfig, agentConfigNotFound(request.Id))
 	}
 
 	changes, syncedAt, err := s.unsyncedChanges(ctx, customerID, config.ID, "")

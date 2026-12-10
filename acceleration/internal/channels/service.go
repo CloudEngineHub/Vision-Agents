@@ -167,7 +167,7 @@ func webhookCheck(line Account, query url.Values) Answer {
 	rule := core.ChannelRule{Handshake: core.HandshakeHubChallenge}
 	challenge, agreed := rule.AnswerHandshake(query, line.Challenge)
 	if line.Kind != WhatsApp || !agreed {
-		return Answer{Status: http.StatusForbidden, Body: failure("this line does not agree to that webhook check")}
+		return Answer{Status: http.StatusForbidden, Body: failure("the line does not accept this webhook check")}
 	}
 	return Answer{Status: http.StatusOK, Text: challenge}
 }
@@ -182,7 +182,7 @@ func (s *Service) Receive(ctx context.Context, token string, header http.Header,
 	}
 	provider, ok := For(line.Kind, s.transport)
 	if !ok {
-		return Answer{Status: http.StatusGone, Body: failure("no channel called " + string(line.Kind))}
+		return Answer{Status: http.StatusGone, Body: failure(fmt.Sprintf("the channel kind %q is not available", line.Kind))}
 	}
 	if err := provider.Verify(line, header, body, time.Now()); err != nil {
 		return Answer{Status: http.StatusUnauthorized, Body: failure(err.Error())}
@@ -606,8 +606,8 @@ func (s *Service) openAccount(ctx context.Context, account store.ChannelAccount)
 const somethingWentWrong = "something went wrong"
 
 var (
-	errNoLine   = errors.New("no line is connected at this address")
-	errUnopened = errors.New("this line's credentials cannot be opened: connect it again")
+	errNoLine   = errors.New("no line is connected at this webhook URL")
+	errUnopened = errors.New("the router cannot read the credentials of the line: connect the line again")
 	// errKeysUnavailable is a line under the app's data key that could not be opened because KMS
 	// failed or this router has no data keys. The credentials are fine, so the line is not gone.
 	errKeysUnavailable = errors.New("channels: this line's credentials cannot be opened right now")

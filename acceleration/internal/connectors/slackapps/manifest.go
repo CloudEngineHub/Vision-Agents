@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -174,7 +175,7 @@ func ManifestFor(connector core.Manifest, template Template) (Manifest, error) {
 // would refuse is refused before any call.
 func checkTemplate(template Template) error {
 	if template.Name == "" || utf8.RuneCountInString(template.Name) > maxNameLength {
-		return stack.Wrap(fmt.Errorf("slackapps: the app's name is 1 to %d characters", maxNameLength))
+		return stack.Wrap(fmt.Errorf("name must have 1 to %d characters", maxNameLength))
 	}
 	// settings.event_subscriptions.request_url is «the full https URL», and a redirect URL
 	// is where an https consent returns to (RFC 6749 section 3.1.2.1).
@@ -189,14 +190,14 @@ func checkTemplate(template Template) error {
 		}
 	}
 	if len(template.AllowedIPAddressRanges) > maxAllowedIPAddressRanges {
-		return stack.Wrap(fmt.Errorf("slackapps: at most %d allowed IP address ranges", maxAllowedIPAddressRanges))
+		return stack.Wrap(fmt.Errorf("allowed_ip_address_ranges must have %d items or fewer", maxAllowedIPAddressRanges))
 	}
 	for _, allowed := range template.AllowedIPAddressRanges {
 		if _, err := netip.ParsePrefix(allowed); err == nil {
 			continue
 		}
 		if _, err := netip.ParseAddr(allowed); err != nil {
-			return stack.Wrap(fmt.Errorf("slackapps: %q is not an IP address or a CIDR range", allowed))
+			return stack.Wrap(fmt.Errorf("the value %q in allowed_ip_address_ranges is not an IP address or a CIDR range", quote.Value(allowed)))
 		}
 	}
 	return nil

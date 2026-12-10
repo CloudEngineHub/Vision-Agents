@@ -26,9 +26,8 @@ var ErrStreamKeysRejected = errors.New("session: Stream refused this deployment'
 // ErrAppStreamKeysRejected is a conversation that is not incognito, asked in app mode of an app
 // whose own Stream app keys Stream refuses: the keys are the customer's to change, not the
 // deployment's.
-var ErrAppStreamKeysRejected = errors.New("session: Stream refused this app's Stream app keys, and a " +
-	"session that is not incognito is kept in that Stream app: give this app Stream keys that Stream " +
-	"accepts, or open the session with incognito: true")
+var ErrAppStreamKeysRejected = errors.New("Stream does not accept the Stream keys of the app: " +
+	"correct the keys in the gateway, or set incognito to true")
 
 // Stream's error codes for a request its keys do not authenticate, from the Chat backend's
 // lib/core/errors: an api key it does not know, and a token not signed with that key's secret.

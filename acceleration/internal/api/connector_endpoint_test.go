@@ -137,7 +137,7 @@ func (s *ConnectorEndpointSuite) TestANewEndpointThatIsNoMCPServerIsRefusedAndTh
 	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("invalid_request", answered.Error.Code)
-	s.Equal(`endpoint "https://8.8.8.8/not-mcp" did not answer as an MCP server, so `+id+` was not changed: check the URL`,
+	s.Equal(`the endpoint "https://8.8.8.8/not-mcp" did not answer as an MCP server, so the connector "`+id+`" was not changed: check the URL`,
 		answered.Error.Message)
 	s.Equal(1, s.revision(id))
 }
@@ -183,7 +183,7 @@ func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointIsNoMCPServerIsRe
 	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("invalid_request", answered.Error.Code)
-	s.Equal(`endpoint "https://8.8.8.8/not-mcp" did not answer as an MCP server, so `+id+` was not created: check the URL`,
+	s.Equal(`the endpoint "https://8.8.8.8/not-mcp" did not answer as an MCP server, so the connector "`+id+`" was not created: check the URL`,
 		answered.Error.Message)
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
 }
@@ -214,7 +214,7 @@ func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointAnswers503IsToldT
 
 	s.Equal(http.StatusServiceUnavailable, status)
 	s.Equal("unavailable", answered.Code)
-	s.Equal(`endpoint "https://8.8.8.8/busy" answered 503, so `+id+` was not created: try again`, answered.Message)
+	s.Equal(`the endpoint "https://8.8.8.8/busy" answered 503, so the connector "`+id+`" was not created: try again`, answered.Message)
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
 }
 
@@ -226,7 +226,7 @@ func (s *ConnectorEndpointSuite) TestAMovedEndpointThatAnswers429IsToldToTryAgai
 
 	s.Equal(http.StatusServiceUnavailable, status)
 	s.Equal("unavailable", answered.Code)
-	s.Equal(`endpoint "https://8.8.8.8/throttled" answered 429, so `+id+` was not changed: try again`, answered.Message)
+	s.Equal(`the endpoint "https://8.8.8.8/throttled" answered 429, so the connector "`+id+`" was not changed: try again`, answered.Message)
 	s.Equal(1, s.revision(id))
 }
 
@@ -239,7 +239,7 @@ func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointHangsUpIsToldToTr
 
 	s.Equal(http.StatusServiceUnavailable, status)
 	s.Equal("unavailable", answered.Code)
-	s.Equal(`endpoint "https://8.8.8.8/hangs-up" closed the connection before it answered, so `+id+` was not created: try again`,
+	s.Equal(`the endpoint "https://8.8.8.8/hangs-up" closed the connection before it answered, so the connector "`+id+`" was not created: try again`,
 		answered.Message)
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
 }
@@ -253,7 +253,7 @@ func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointHangsUpAfterARefu
 
 	s.Equal(http.StatusServiceUnavailable, status)
 	s.Equal("unavailable", answered.Code)
-	s.Equal(`endpoint "https://8.8.8.8/refuses-then-hangs-up" closed the connection before it answered, so `+id+` was not created: try again`,
+	s.Equal(`the endpoint "https://8.8.8.8/refuses-then-hangs-up" closed the connection before it answered, so the connector "`+id+`" was not created: try again`,
 		answered.Message)
 }
 
@@ -266,7 +266,7 @@ func (s *ConnectorEndpointSuite) TestANewConnectorWhoseEndpointNeverAnswersIsTol
 
 	s.Equal(http.StatusServiceUnavailable, status)
 	s.Equal("unavailable", answered.Code)
-	s.Equal(`endpoint "https://8.8.8.8/never-answers" did not answer in time, so `+id+` was not created: try again`,
+	s.Equal(`the endpoint "https://8.8.8.8/never-answers" did not answer in time, so the connector "`+id+`" was not created: try again`,
 		answered.Message)
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
 }

@@ -6,7 +6,6 @@ import (
 	"math"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
@@ -30,7 +29,7 @@ import (
 func MoneyError(err error) (apierr.APIError, bool) {
 	for _, refusal := range moneyRefusals {
 		if found := wrapRefusal(err, refusal.kind); found != nil {
-			return refusal.answer(strings.TrimPrefix(found.Error(), "policy: ")), true
+			return refusal.answer(found.Error()), true
 		}
 	}
 	return apierr.APIError{}, false
@@ -136,7 +135,7 @@ func RefusedRequest(err error) error {
 	case errors.Is(err, agent.ErrNoVideo):
 		return errNoVideo
 	case session.CallerMistake(err):
-		return apierr.InvalidRequest(err.Error())
+		return apierr.InvalidRequest(session.CallerText(err))
 	}
 	return err
 }
@@ -170,12 +169,11 @@ func wrapRefusal(err, kind error) error {
 // ErrUnkept is the answer for a session that is not incognito, on a deployment whose Stream app
 // is missing or refuses its keys. The keys are the operator's, so the caller is not told which
 // of the two it is, and the router logs which.
-var ErrUnkept = apierr.NotConfigured("incognito", "a session that is not incognito cannot be opened on this deployment: "+
-	"open the session with incognito: true")
+var ErrUnkept = apierr.NotConfigured("incognito", "this deployment cannot store a session: set incognito to true")
 
 // ErrSessionNotConfigured is the answer for session.ErrNotConfigured, whose text names a
 // setting of the deployment, so the router logs it and the caller does not read it.
-var ErrSessionNotConfigured = apierr.NotConfigured("sessions", "this deployment is not set up for this session")
+var ErrSessionNotConfigured = apierr.NotConfigured("sessions", "this deployment cannot run this session")
 
 // errNoVideo is the error when Stream does not let the agent join the call. Stream Video is not
 // enabled for the account or for the server of the Stream app of the call. The caller gets this
@@ -197,14 +195,14 @@ func unkeptAnswer(err error) (apierr.APIError, bool) {
 
 // errConnectorSetupRefused is what a device is told when the agent config's connector bindings
 // refuse its session. The full reason names the app's bindings and connectors.
-var errConnectorSetupRefused = apierr.InvalidRequest("This agent's setup does not allow this session. " +
-	"Your app's developer can see the reason by creating the session from the app's server.")
+var errConnectorSetupRefused = apierr.InvalidRequest("the setup of the agent does not allow this session: " +
+	"create the session from your backend to see the reason")
 
 // errConnectorAccountRefused is what a device is told when the session needs one of the end
 // user's own accounts, and that account is not connected or has to be connected again. The
 // full reason names the app's binding.
-var errConnectorAccountRefused = apierr.InvalidRequest("This agent uses an account you have not connected, or one you need to connect again. " +
-	"Connect or reconnect the account, then start the session again.")
+var errConnectorAccountRefused = apierr.InvalidRequest("the agent uses an account that is not connected or needs a new connection: " +
+	"connect the account, then start the session again")
 
 // RefusalFor hides the reason a connector binding refused a session from an end user's device,
 // since it names the app's bindings and connectors. A device whose own account needs connecting
@@ -223,6 +221,6 @@ func RefusalFor(serverSide bool, err error) error {
 
 // ErrNoAgentCallType refuses a call in a Stream app of the customer's own that has no agent
 // call type, which Stream would refuse the agent's call for.
-var ErrNoAgentCallType = apierr.NotConfigured("agent_call_type", "this app's Stream app has no "+streamapp.AgentCallType+
-	" call type, so the agent has no call to join: create it with "+
+var ErrNoAgentCallType = apierr.NotConfigured("agent_call_type", `the Stream app has no "`+streamapp.AgentCallType+
+	`" call type: create it with `+
 	`getstream api CreateCallType --request '{"name":"`+streamapp.AgentCallType+`"}'`)

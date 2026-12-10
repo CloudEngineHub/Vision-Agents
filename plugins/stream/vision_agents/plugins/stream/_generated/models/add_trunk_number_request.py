@@ -19,9 +19,9 @@ T = TypeVar("T", bound="AddTrunkNumberRequest")
 class AddTrunkNumberRequest:
     """
     Attributes:
-        country (str | Unset): Required. ISO 3166-1 alpha-2 country code.
-        e164 (str | Unset): Required. The number in +15551234567 form.
-        tags (AddTrunkNumberRequestTags | Unset): The customer's own cost labels.
+        country (str | Unset): The ISO 3166-1 alpha-2 code of the country of the number. You must set it.
+        e164 (str | Unset): The phone number in E.164 format, for example +15551234567. You must set it.
+        tags (AddTrunkNumberRequestTags | Unset): Your cost labels for the number.
     """
 
     country: str | Unset = UNSET

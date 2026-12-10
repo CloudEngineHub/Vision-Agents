@@ -3,7 +3,6 @@ package apierr
 import (
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 )
@@ -86,7 +85,7 @@ func NotConfigured(feature, message string) APIError {
 // none of the config's tool groups names.
 func ToolNotConfigured(err error) APIError {
 	return APIError{Type: ErrorTypeInvalidRequest, Code: errcode.ToolNotConfigured,
-		Message: strings.TrimPrefix(err.Error(), "session: ") + ": name it in a tool group under tools in agent.yaml or the agent config"}
+		Message: err.Error() + ": add them to a tool group under tools in the agent config"}
 }
 
 // InvalidTimezone is a zone a request named that nobody knows.

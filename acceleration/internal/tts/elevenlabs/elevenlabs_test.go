@@ -225,10 +225,10 @@ func (s *ElevenLabsSuite) TestNewRejectsASampleRateTheOutputFormatCannotCarry() 
 func (s *ElevenLabsSuite) TestASpeedOutsideTheVendorsRangeIsRefused() {
 	_, err := New(Options{APIKey: "k", Speed: 1.5})
 	s.ErrorIs(err, ErrRefused, "the caller's mistake, not the provider's fault")
-	s.ErrorContains(err, "speed 1.5 is outside 0.7 to 1.2")
+	s.EqualError(err, "speed must be 0.7 or higher and 1.2 or lower")
 
 	_, err = New(Options{APIKey: "k", Speed: 0.5})
-	s.ErrorContains(err, "speed 0.5 is outside 0.7 to 1.2")
+	s.EqualError(err, "speed must be 0.7 or higher and 1.2 or lower")
 }
 
 func (s *ElevenLabsSuite) TestEveryContextIsOpenedAtTheSpeedAskedFor() {
@@ -304,10 +304,10 @@ func (s *ElevenLabsSuite) TestAVoiceSettingOutsideZeroToOneIsRefused() {
 
 	_, err := New(Options{APIKey: "k", Stability: &above})
 	s.ErrorIs(err, ErrRefused, "the caller's mistake, not the provider's fault")
-	s.ErrorContains(err, "stability 1.5 is outside 0 to 1")
+	s.EqualError(err, "stability must be 0 or higher and 1 or lower")
 
 	_, err = New(Options{APIKey: "k", Similarity: &below})
-	s.ErrorContains(err, "similarity -0.2 is outside 0 to 1")
+	s.EqualError(err, "similarity must be 0 or higher and 1 or lower")
 }
 
 func (s *ElevenLabsSuite) TestEveryContextIsOpenedWithTheStyleAskedFor() {
@@ -341,10 +341,10 @@ func (s *ElevenLabsSuite) TestAStyleOutsideZeroToOneIsRefused() {
 	_, err := New(Options{APIKey: "k", Style: &above})
 	s.ErrorIs(err, ErrStyle, "a refused style is told apart from the other refusals")
 	s.ErrorIs(err, ErrRefused, "the caller's mistake, not the provider's fault")
-	s.ErrorContains(err, "style 1.5 is outside 0 to 1")
+	s.EqualError(err, "overwrites.elevenlabs.voice_settings.style must be 0 or higher and 1 or lower")
 
 	_, err = New(Options{APIKey: "k", Style: &below})
-	s.ErrorContains(err, "style -0.2 is outside 0 to 1")
+	s.EqualError(err, "overwrites.elevenlabs.voice_settings.style must be 0 or higher and 1 or lower")
 }
 
 func (s *ElevenLabsSuite) TestTheEndpointCarriesTheVoiceModelAndFormat() {

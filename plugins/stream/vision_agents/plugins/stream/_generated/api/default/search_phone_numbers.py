@@ -139,29 +139,28 @@ def sync_detailed(
     number_type: PhoneNumberType | Unset = UNSET,
     features: list[PhoneCapability] | Unset = UNSET,
 ) -> Response[ErrorResponse | NumberSearchResult]:
-    """Search for numbers to buy, at one vendor or all of them
+    """Search phone numbers
 
-     Naming a vendor searches only that one. Leaving it out asks every vendor that has its credentials,
-    at once, and merges what they offer cheapest first. Vendors do not agree on how a search can be
-    narrowed, so one whose API cannot express a filter is reported in `skipped` rather than asked
-    without it, which would answer a search for one place with numbers from another.
+     Searches the phone numbers that the vendors sell. If you set vendor, the router searches only that
+    vendor. Otherwise, the router searches all vendors that have credentials, and the cheapest number is
+    first. In a search of all vendors, skipped has each vendor that cannot apply a filter or that
+    failed. A client device cannot call it.
 
     Args:
         limit (int | Unset):  Default: 10.
-        vendor (str | Unset): One vendor to search. Absent searches every usable vendor.
-        country (str): ISO 3166-1 alpha-2 country code. Numbers are sold only in the US (US) and
-            Canada (CA); any other country is refused.
+        vendor (str | Unset): The vendor to search. By default, the router searches all vendors
+            that have credentials.
+        country (str): The ISO 3166-1 alpha-2 code of the country. Available countries: "US",
+            "CA".
         area_code (str | Unset):
-        contains (str | Unset): Digits the number must contain, anywhere in it.
-        prefix (str | Unset): Digits the number must start with, matched after the country dial
-            code. This differs from `contains` in where the digits have to fall.
-        locality (str | Unset): A city, region or rate centre.
-        administrative_area (str | Unset): A US state or Canadian province.
-        number_type (PhoneNumberType | Unset): What kind of number it is, which decides who pays
-            for the call.
-        features (list[PhoneCapability] | Unset): Capabilities every number must have. Repeat the
-            parameter to require several. A vendor that cannot filter on one still reports what its
-            numbers carry, so these are checked on the results either way.
+        contains (str | Unset): Digits that the number must contain at any position.
+        prefix (str | Unset): Digits that the number must start with, after the country calling
+            code.
+        locality (str | Unset): A city, a region or a rate center.
+        administrative_area (str | Unset): A US state or a Canadian province.
+        number_type (PhoneNumberType | Unset): The type of a phone number.
+        features (list[PhoneCapability] | Unset): The capabilities that each number must have. To
+            set more than one, repeat the parameter. Each number always has voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -205,29 +204,28 @@ def sync(
     number_type: PhoneNumberType | Unset = UNSET,
     features: list[PhoneCapability] | Unset = UNSET,
 ) -> ErrorResponse | NumberSearchResult | None:
-    """Search for numbers to buy, at one vendor or all of them
+    """Search phone numbers
 
-     Naming a vendor searches only that one. Leaving it out asks every vendor that has its credentials,
-    at once, and merges what they offer cheapest first. Vendors do not agree on how a search can be
-    narrowed, so one whose API cannot express a filter is reported in `skipped` rather than asked
-    without it, which would answer a search for one place with numbers from another.
+     Searches the phone numbers that the vendors sell. If you set vendor, the router searches only that
+    vendor. Otherwise, the router searches all vendors that have credentials, and the cheapest number is
+    first. In a search of all vendors, skipped has each vendor that cannot apply a filter or that
+    failed. A client device cannot call it.
 
     Args:
         limit (int | Unset):  Default: 10.
-        vendor (str | Unset): One vendor to search. Absent searches every usable vendor.
-        country (str): ISO 3166-1 alpha-2 country code. Numbers are sold only in the US (US) and
-            Canada (CA); any other country is refused.
+        vendor (str | Unset): The vendor to search. By default, the router searches all vendors
+            that have credentials.
+        country (str): The ISO 3166-1 alpha-2 code of the country. Available countries: "US",
+            "CA".
         area_code (str | Unset):
-        contains (str | Unset): Digits the number must contain, anywhere in it.
-        prefix (str | Unset): Digits the number must start with, matched after the country dial
-            code. This differs from `contains` in where the digits have to fall.
-        locality (str | Unset): A city, region or rate centre.
-        administrative_area (str | Unset): A US state or Canadian province.
-        number_type (PhoneNumberType | Unset): What kind of number it is, which decides who pays
-            for the call.
-        features (list[PhoneCapability] | Unset): Capabilities every number must have. Repeat the
-            parameter to require several. A vendor that cannot filter on one still reports what its
-            numbers carry, so these are checked on the results either way.
+        contains (str | Unset): Digits that the number must contain at any position.
+        prefix (str | Unset): Digits that the number must start with, after the country calling
+            code.
+        locality (str | Unset): A city, a region or a rate center.
+        administrative_area (str | Unset): A US state or a Canadian province.
+        number_type (PhoneNumberType | Unset): The type of a phone number.
+        features (list[PhoneCapability] | Unset): The capabilities that each number must have. To
+            set more than one, repeat the parameter. Each number always has voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -266,29 +264,28 @@ async def asyncio_detailed(
     number_type: PhoneNumberType | Unset = UNSET,
     features: list[PhoneCapability] | Unset = UNSET,
 ) -> Response[ErrorResponse | NumberSearchResult]:
-    """Search for numbers to buy, at one vendor or all of them
+    """Search phone numbers
 
-     Naming a vendor searches only that one. Leaving it out asks every vendor that has its credentials,
-    at once, and merges what they offer cheapest first. Vendors do not agree on how a search can be
-    narrowed, so one whose API cannot express a filter is reported in `skipped` rather than asked
-    without it, which would answer a search for one place with numbers from another.
+     Searches the phone numbers that the vendors sell. If you set vendor, the router searches only that
+    vendor. Otherwise, the router searches all vendors that have credentials, and the cheapest number is
+    first. In a search of all vendors, skipped has each vendor that cannot apply a filter or that
+    failed. A client device cannot call it.
 
     Args:
         limit (int | Unset):  Default: 10.
-        vendor (str | Unset): One vendor to search. Absent searches every usable vendor.
-        country (str): ISO 3166-1 alpha-2 country code. Numbers are sold only in the US (US) and
-            Canada (CA); any other country is refused.
+        vendor (str | Unset): The vendor to search. By default, the router searches all vendors
+            that have credentials.
+        country (str): The ISO 3166-1 alpha-2 code of the country. Available countries: "US",
+            "CA".
         area_code (str | Unset):
-        contains (str | Unset): Digits the number must contain, anywhere in it.
-        prefix (str | Unset): Digits the number must start with, matched after the country dial
-            code. This differs from `contains` in where the digits have to fall.
-        locality (str | Unset): A city, region or rate centre.
-        administrative_area (str | Unset): A US state or Canadian province.
-        number_type (PhoneNumberType | Unset): What kind of number it is, which decides who pays
-            for the call.
-        features (list[PhoneCapability] | Unset): Capabilities every number must have. Repeat the
-            parameter to require several. A vendor that cannot filter on one still reports what its
-            numbers carry, so these are checked on the results either way.
+        contains (str | Unset): Digits that the number must contain at any position.
+        prefix (str | Unset): Digits that the number must start with, after the country calling
+            code.
+        locality (str | Unset): A city, a region or a rate center.
+        administrative_area (str | Unset): A US state or a Canadian province.
+        number_type (PhoneNumberType | Unset): The type of a phone number.
+        features (list[PhoneCapability] | Unset): The capabilities that each number must have. To
+            set more than one, repeat the parameter. Each number always has voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -330,29 +327,28 @@ async def asyncio(
     number_type: PhoneNumberType | Unset = UNSET,
     features: list[PhoneCapability] | Unset = UNSET,
 ) -> ErrorResponse | NumberSearchResult | None:
-    """Search for numbers to buy, at one vendor or all of them
+    """Search phone numbers
 
-     Naming a vendor searches only that one. Leaving it out asks every vendor that has its credentials,
-    at once, and merges what they offer cheapest first. Vendors do not agree on how a search can be
-    narrowed, so one whose API cannot express a filter is reported in `skipped` rather than asked
-    without it, which would answer a search for one place with numbers from another.
+     Searches the phone numbers that the vendors sell. If you set vendor, the router searches only that
+    vendor. Otherwise, the router searches all vendors that have credentials, and the cheapest number is
+    first. In a search of all vendors, skipped has each vendor that cannot apply a filter or that
+    failed. A client device cannot call it.
 
     Args:
         limit (int | Unset):  Default: 10.
-        vendor (str | Unset): One vendor to search. Absent searches every usable vendor.
-        country (str): ISO 3166-1 alpha-2 country code. Numbers are sold only in the US (US) and
-            Canada (CA); any other country is refused.
+        vendor (str | Unset): The vendor to search. By default, the router searches all vendors
+            that have credentials.
+        country (str): The ISO 3166-1 alpha-2 code of the country. Available countries: "US",
+            "CA".
         area_code (str | Unset):
-        contains (str | Unset): Digits the number must contain, anywhere in it.
-        prefix (str | Unset): Digits the number must start with, matched after the country dial
-            code. This differs from `contains` in where the digits have to fall.
-        locality (str | Unset): A city, region or rate centre.
-        administrative_area (str | Unset): A US state or Canadian province.
-        number_type (PhoneNumberType | Unset): What kind of number it is, which decides who pays
-            for the call.
-        features (list[PhoneCapability] | Unset): Capabilities every number must have. Repeat the
-            parameter to require several. A vendor that cannot filter on one still reports what its
-            numbers carry, so these are checked on the results either way.
+        contains (str | Unset): Digits that the number must contain at any position.
+        prefix (str | Unset): Digits that the number must start with, after the country calling
+            code.
+        locality (str | Unset): A city, a region or a rate center.
+        administrative_area (str | Unset): A US state or a Canadian province.
+        number_type (PhoneNumberType | Unset): The type of a phone number.
+        features (list[PhoneCapability] | Unset): The capabilities that each number must have. To
+            set more than one, repeat the parameter. Each number always has voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

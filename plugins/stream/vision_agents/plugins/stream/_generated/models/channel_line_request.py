@@ -13,7 +13,9 @@ T = TypeVar("T", bound="ChannelLineRequest")
 class ChannelLineRequest:
     """
     Attributes:
-        number (str): The number people write to, in E.164. It must be a line this app connected.
+        number (str): The phone number of the line, in E.164 format. The app must connect the number with POST
+            /v1/agents/channels first. A sync stores a number that is not connected, with a warning. The agent answers on it
+            only after the app connects it.
     """
 
     number: str

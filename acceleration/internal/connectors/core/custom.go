@@ -269,19 +269,19 @@ func CustomManifest(c CustomConnector) (Manifest, error) {
 	// An operator client is the deployment's own, read from the variables a built-in's
 	// client.env names, and the deployment has none registered with an app's own server.
 	if slices.Contains(c.Client.Registration, ClientOperator) {
-		return Manifest{}, stack.Wrap(errors.New("client.registration cannot be operator for a custom connector: this deployment has no client registered with it"))
+		return Manifest{}, stack.Wrap(errors.New(`client.registration must not contain "operator" for a custom connector`))
 	}
 	// oauth2_code tries only the mechanisms client.registration names and fails with ErrNoClient when it
 	// names none (pickClient in internal/connectors/schemes/oauth2code/client.go), so such a
 	// definition could be stored and never connected.
 	if slices.Contains(c.Schemes, customOAuthScheme) && len(c.Client.Registration) == 0 {
-		return Manifest{}, stack.Wrap(errors.New("client.registration is required with oauth2_code: name how the OAuth client is registered (customer, cimd or dcr)"))
+		return Manifest{}, stack.Wrap(errors.New(`client.registration must not be empty if schemes contains "oauth2_code": set "customer", "cimd" or "dcr"`))
 	}
 	// oauth2_client_credentials gets its token URL from endpoints.token (tokenEndpoint in
 	// internal/connectors/schemes/oauth2cc/scheme.go), and a custom connector sets only the MCP endpoint or
 	// the http base URL, so such a definition could be stored and never connected.
 	if slices.Contains(c.Schemes, "oauth2_client_credentials") {
-		return Manifest{}, stack.Wrap(errors.New("oauth2_client_credentials is not available for a custom connector: it needs a token endpoint a custom connector cannot set"))
+		return Manifest{}, stack.Wrap(errors.New(`schemes must not contain "oauth2_client_credentials" for a custom connector`))
 	}
 	if errs := c.ProtectionErrors(); len(errs) > 0 {
 		return Manifest{}, stack.Wrap(errs[0])
@@ -312,26 +312,47 @@ func CustomManifest(c CustomConnector) (Manifest, error) {
 	}
 	if c.BaseURL != "" || len(c.Tools) > 0 {
 		if c.Endpoint != "" {
-			return Manifest{}, stack.Wrap(errors.New("a custom connector has an MCP endpoint or an http base_url and tools, not both"))
+			return Manifest{}, stack.Wrap(errors.New("a custom connector cannot have both an MCP endpoint and an http base_url or tools"))
 		}
 		// An http source offers only the tools it lists, so one with none could be stored and
 		// never offer a tool.
 		if len(c.Tools) == 0 {
-			return Manifest{}, stack.Wrap(errors.New("an http custom connector needs at least one tool"))
+			return Manifest{}, stack.Wrap(errors.New("an http custom connector must have 1 tool or more"))
 		}
 		// oauth2_code finds the authorization server from the manifest's issuer, authorize and token
 		// endpoints, which a custom connector cannot set, or from its MCP endpoint, which an http
 		// one has none of (discover in internal/connectors/schemes/oauth2code/discovery.go).
 		if slices.Contains(c.Schemes, customOAuthScheme) {
-			return Manifest{}, stack.Wrap(errors.New("oauth2_code is not available for an http custom connector: it needs authorization server endpoints an http connector cannot set"))
+			return Manifest{}, stack.Wrap(errors.New(`schemes must not contain "oauth2_code" for an http custom connector, because it cannot set the endpoints of an authorization server`))
 		}
 		manifest.Endpoints = map[string]string{SourceKindHTTP: c.BaseURL}
 		manifest.ToolSources = []SourceRule{{Kind: SourceKindHTTP, Endpoint: SourceKindHTTP, HTTPTools: c.Tools}}
 	}
-	if err := manifest.Validate(); err != nil {
-		return Manifest{}, err
+	// The caller sent the id. Validate adds the id as a prefix to each problem. These problems
+	// have no prefix. Each problem has the field name that the request uses.
+	if err := manifest.problems(); err != nil {
+		var told []string
+		for _, each := range err.(interface{ Unwrap() []error }).Unwrap() {
+			found, _ := errors.AsType[problem](each)
+			field := found.field
+			for _, renamed := range customFields {
+				if rest, ok := strings.CutPrefix(field, renamed.manifest); ok {
+					field = renamed.request + rest
+					break
+				}
+			}
+			told = append(told, field+" "+found.text)
+		}
+		return Manifest{}, stack.Wrap(errors.New(strings.Join(told, "; ")))
 	}
 	return manifest, nil
+}
+
+// customFields are the manifest fields whose name in a custom connector's request is not the same.
+var customFields = []struct{ manifest, request string }{
+	{"tool_sources[0].http_tools", "http.tools"},
+	{"endpoints." + SourceKindMCP, "endpoint"},
+	{"endpoints." + SourceKindHTTP, "http.base_url"},
 }
 
 // AsCustom is m as a custom connector's manifest under id, or why it cannot be one: m rebuilt by

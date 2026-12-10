@@ -26,24 +26,24 @@ import (
 // ErrBudgetSpent is billable work past one of the customer's own spend limits on any subject
 // but an end user: the organization, an app, a key, a category or a team. The message names
 // which limit and when it resets.
-var ErrBudgetSpent = errors.New("policy: the spend limit is reached")
+var ErrBudgetSpent = errors.New("a spend limit is reached")
 
 // ErrNoCredits is billable work asked for by an organization whose prepaid balance is spent, or
 // whose balance could not be read for long enough that its tier refuses work it cannot bill.
-var ErrNoCredits = errors.New("policy: no credit left")
+var ErrNoCredits = errors.New("the organization has no credit left")
 
 // ErrTopUpRequired is a purchase, such as a number or a 10DLC registration, asked for by an
 // organization whose only credit is trial credit: Stream pays a vendor for it on the
 // organization's behalf, which takes a top-up or credit from Stream's staff first.
-var ErrTopUpRequired = errors.New("policy: a top-up is required first")
+var ErrTopUpRequired = errors.New("the organization has only trial credit: add credit first")
 
 // ErrSuspended is any work asked for by an organization the operator has suspended. Why stays
 // with the operator, as for a telephony suspension (internal/phone/phone.go).
-var ErrSuspended = errors.New("policy: this organization is suspended; contact support")
+var ErrSuspended = errors.New("the organization is suspended: contact support")
 
 // ErrSystemLimit is billable work asked for by an organization that has spent its spend hard
 // limit for the day or the month (usage.Limits.SpendHardLimit), whatever its credit.
-var ErrSystemLimit = errors.New("policy: the organization's spend hard limit is reached")
+var ErrSystemLimit = errors.New("the organization reached its spend hard limit")
 
 // Code is the short code a refusal of money is known by, as the API answers it and a campaign
 // records it, or "" for any other error.
@@ -74,7 +74,7 @@ func Refusal(code string, unchecked bool) error {
 	for _, kind := range []error{ErrSuspended, ErrNoCredits, ErrTopUpRequired, ErrSystemLimit, ErrBudgetSpent, ErrUserLimit,
 		ErrSpendCheckUnavailable} {
 		if Code(kind) == code {
-			return &refused{kind: kind, message: strings.TrimPrefix(kind.Error(), "policy: "), unchecked: unchecked}
+			return &refused{kind: kind, message: kind.Error(), unchecked: unchecked}
 		}
 	}
 	return nil
@@ -117,11 +117,10 @@ func Transient(err error) bool {
 
 // errUnreadable is the refusal of billable work for an organization whose tier fails closed
 // and whose balance has not been read for MaxStale.
-var errUnreadable = uncheckedWith(ErrNoCredits, "the organization's balance could not be read, so work that costs money "+
-	"is refused until it can be; try again shortly")
+var errUnreadable = uncheckedWith(ErrNoCredits, "the router cannot read the balance of the organization: try again later")
 
 // errNoBalance is the refusal of billable work for an organization with no credit left.
-var errNoBalance = refusedWith(ErrNoCredits, "the organization has no credit left; add credit to use models that cost money")
+var errNoBalance = refusedWith(ErrNoCredits, "the organization has no credit left: add credit first")
 
 const (
 	// standingsChunk is how many organizations one standings call asks about.
@@ -808,8 +807,8 @@ func (m *money) refusal(acct *account, key string, owner routing.Owner, decided 
 	// admitting, since a limit is written to the Postgres it cannot read; and with no usage
 	// service there is no tier, and every account admits.
 	if acct.limited && m.settings.Usage != nil && m.limitsStale(acct, refs, now) && m.failsClosed(acct, decided.organization) {
-		return nil, uncheckedWith(ErrBudgetSpent, "the %s's spend limits could not be read, so work that costs money "+
-			"is refused until they can be; try again shortly", noun(key)), reasonLimitsRead, nil
+		return nil, uncheckedWith(ErrBudgetSpent, "the router cannot read the spend limits of the %s: try again later",
+			noun(key)), reasonLimitsRead, nil
 	}
 	verdict := acct.overLimits(refs, clock, spent)
 	*grants = verdict.grants
@@ -981,7 +980,7 @@ func overHardLimit(standing usage.Standing, interval usage.Interval, pending int
 	if limit-spent-pending > 0 {
 		return nil
 	}
-	return refusedWith(ErrSystemLimit, "the organization's %s spend hard limit of %s is reached; it resets at %s",
+	return refusedWith(ErrSystemLimit, "the organization reached its %s spend hard limit of %s, and the limit resets at %s",
 		interval, dollars(limit), end.UTC().Format(time.RFC3339))
 }
 

@@ -11,26 +11,26 @@ use GetStream\VisionAgents\Json;
 final readonly class ToolStats
 {
     public function __construct(
-        // From the call starting to its result. Null when none was timed.
+        // The average time from the start of a call to its result, in milliseconds. It is null if no call has a time.
         public float $avgMs,
-        // What a call put in front of the model, its arguments and its result, estimated at four characters a token.
+        // The average size of the arguments and the result of a call, in tokens. The size is an estimate.
         public float $avgTokens,
         public int $calls,
-        // Calls that ended in an error.
+        // The number of calls that ended with an error.
         public int $failed,
         public float $p99Ms,
         public string $tool,
-        // Turns a session took before its first call, on average: 0 is a call on the first turn. Null on the row over...
+        // The average number of turns of a session before its first call of the tool. The value 0 is a call on the fi...
         public float $avgTurnsBeforeUse,
-        // What the tool's whole definition, its name, description and schema, costs every turn that carries it, estim...
+        // The size of the full definition of the tool in each turn that has it, in tokens: the name, the description...
         public int $definitionTokens,
-        // How the latest call had the tool offered: full, summary or deferred. Empty when no call recorded it, as cal...
+        // How the model got the tool in the latest call: full, summary or deferred. It is empty if no call recorded i...
         public string $loading,
-        // Sessions that called it, out of the window's sessions, from 0 to 1. Null when no session took a turn.
+        // The share of the sessions of the window that called the tool, from 0 to 1. It is null if no session had a t...
         public float $sessionShare,
-        // Sessions that called it at least once.
+        // The number of sessions that called the tool at least once.
         public int $sessions,
-        // What its definition costs offered as a summary. Null unless its loading is summary.
+        // The size of the definition as a summary, in tokens. It is null if loading is not summary.
         public int $summaryTokens,
     ) {
     }

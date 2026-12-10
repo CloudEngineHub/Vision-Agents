@@ -14,10 +14,10 @@ T = TypeVar("T", bound="CampaignDialDay")
 class CampaignDialDay:
     """
     Attributes:
-        answered (int): Calls a person picked up and spoke on.
-        date (datetime.date): YYYY-MM-DD, in UTC.
-        dials (int): Calls placed, answering machines included.
-        voicemail (int): Calls an answering machine took.
+        answered (int): The number of calls that a person answered and spoke in.
+        date (datetime.date): The day, in UTC, in the format YYYY-MM-DD.
+        dials (int): The number of placed calls, including calls that an answering machine took.
+        voicemail (int): The number of calls that an answering machine took.
     """
 
     answered: int

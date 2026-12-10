@@ -17,13 +17,13 @@ T = TypeVar("T", bound="ActivitySession")
 class ActivitySession:
     """
     Attributes:
-        agent_name (str): The name of the agent config it was opened with.
-        app_id (str): The app it was opened in.
-        created_at (datetime.datetime): When it was opened.
-        id (str): The session.
-        modality (str): text, voice or video.
-        closed_at (datetime.datetime | Unset): When it ended. Absent while it runs.
-        end_reason (SessionEndReason | Unset): Why the session ended, with whose fault it was and the stage it came at:
+        agent_name (str): The name of the agent config of the session.
+        app_id (str): The ID of the app of the session.
+        created_at (datetime.datetime): The time when the session opened.
+        id (str): The ID of the session.
+        modality (str): The modality of the session. Available values: "text", "voice", "video".
+        closed_at (datetime.datetime | Unset): The time when the session ended. It is absent while the session runs.
+        end_reason (SessionEndReason | Unset): The reason why the session ended. Each reason has a fault and a stage:
             agent_hangup, the agent hung up (fault none, stage conversation); transferred, the agent handed the caller to a
             person (fault none, stage conversation); hangup, the caller left (fault caller, stage conversation); start,
             nobody joined the phone call in time (fault carrier, stage ringing); unanswered, the call placed was never

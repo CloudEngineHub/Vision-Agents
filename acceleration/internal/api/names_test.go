@@ -114,10 +114,10 @@ func (s *NamesSuite) TestARouterCannotTakeANameAnotherHas() {
 		map[string]any{"name": "cheap"}, &cheap))
 
 	status, failure := s.refused(http.MethodPost, "/v1/router/configs", map[string]any{"name": "fast"})
-	s.taken(status, failure, "a router with this name already exists")
+	s.taken(status, failure, "a router config with this name already exists")
 
 	status, failure = s.refused(http.MethodPut, "/v1/router/configs/"+cheap.Id, map[string]any{"name": "fast"})
-	s.taken(status, failure, "a router with this name already exists")
+	s.taken(status, failure, "a router config with this name already exists")
 }
 
 func (s *NamesSuite) TestAVoiceCannotTakeANameAnotherHas() {
@@ -168,17 +168,17 @@ func (s *NamesSuite) TestASkillCannotBeGivenANameItsFolderCouldNotHave() {
 	for _, name := range notAFolder {
 		status, failure := s.skill(config.Id, name)
 		s.Equal(http.StatusBadRequest, status, name)
-		s.Contains(failure.Message, "is not a folder's name", name)
+		s.Contains(failure.Message, "is not a correct folder name", name)
 		s.Less(len(failure.Message), 300)
 
 		status, failure = s.skillWith(http.MethodPut, "/v1/agents/skills/"+named.Id, config.Id, name, nil)
 		s.Equal(http.StatusBadRequest, status, name)
-		s.Contains(failure.Message, "is not a folder's name", name)
+		s.Contains(failure.Message, "is not a correct folder name", name)
 
 		status, failure = s.refused(http.MethodPost, "/v1/agents/sync", map[string]any{"name": "synced", "hash": "v1",
 			"skills": []map[string]any{{"config_id": "", "name": name, "description": "d", "instructions": "i"}}})
 		s.Equal(http.StatusBadRequest, status, name)
-		s.Contains(failure.Message, "is not a folder's name", name)
+		s.Contains(failure.Message, "is not a correct folder name", name)
 	}
 	var kept []AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs?name=synced", nil, &kept))
@@ -199,11 +199,11 @@ func (s *NamesSuite) TestASkillMayHaveAnyNameItsFolderCanHave() {
 
 	status, failure := s.skill(config.Id, "   ")
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "a skill needs a name")
+	s.Contains(failure.Message, "must not be empty (body.name")
 	status, failure = s.refused(http.MethodPost, "/v1/agents/sync", map[string]any{"name": "support", "hash": "v1",
 		"skills": []map[string]any{{"config_id": "", "name": " ", "description": "d", "instructions": "i"}}})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "a skill needs a name")
+	s.Contains(failure.Message, "must not be empty (body.skills[0].name")
 }
 
 func (s *NamesSuite) TestASkillStoredUnderAnotherNameStaysUsable() {
@@ -252,7 +252,7 @@ func (s *NamesSuite) TestASkillsFileIsAPathInsideItsFolder() {
 	for _, key := range []string{"", ".", "..", "../a.py", "/a.py", "a/", "a//b", "a/../b", `a\b`, "a\x00b"} {
 		status, failure := s.skillWith(http.MethodPost, "/v1/agents/skills", config.Id, "pdf", map[string]string{key: "x"})
 		s.Equal(http.StatusBadRequest, status, key)
-		s.Contains(failure.Message, "is not a path inside the skill's folder", key)
+		s.Contains(failure.Message, "is not in the folder of the skill", key)
 	}
 	_, failure := s.skillWith(http.MethodPost, "/v1/agents/skills", config.Id, "pdf", map[string]string{"../" + strings.Repeat("a", 500): "x"})
 	s.Less(len(failure.Message), 300)

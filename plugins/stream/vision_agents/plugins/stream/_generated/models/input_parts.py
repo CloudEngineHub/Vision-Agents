@@ -11,17 +11,17 @@ T = TypeVar("T", bound="InputParts")
 
 @_attrs_define
 class InputParts:
-    """What prompts were made of, in tokens. Estimated from each request and scaled to what the provider counted, so the
-    parts sum to the input tokens and only the split between them is a guess. Requests recorded before the split was
-    kept read zero throughout.
+    """The parts of the prompts, in tokens. The router estimates the parts of each request and scales them to the input
+    tokens that the provider counted. The parts are an estimate, but their sum is equal to the input tokens. A request
+    with no recorded parts has 0 for each part.
 
         Attributes:
-            images (int): Pictures, attached or returned by a tool.
-            instructions (int): The system prompt: the agent's instructions, skills and connector guidance.
-            messages (int): The conversation's words, from either side.
-            tool_definitions (int): The tools the model was offered: their names, descriptions and schemas.
-            tool_use (int): The tools the model called, and what they returned.
-            video (int): Frames of a video, from the call's camera or an attached clip.
+            images (int): Images, attached or returned by a tool.
+            instructions (int): The system prompt: the instructions, skills and connector guidance of the agent.
+            messages (int): The messages of the conversation, from both sides.
+            tool_definitions (int): The tools that the model got: their names, descriptions and schemas.
+            tool_use (int): The tool calls of the model and their results.
+            video (int): Video frames, from the camera of the call or an attached video.
     """
 
     images: int

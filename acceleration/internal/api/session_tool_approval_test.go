@@ -89,8 +89,8 @@ func (s *SessionEventsSuite) TestAnApprovalWithoutAllowedIsRefusedAsOnBase() {
 
 	s.Require().NoError(watching.WriteJSON(map[string]any{"type": "tool_approval", "tool_call_id": "call-1"}))
 
-	s.Equal(frame{"type": "error", "context": "tool", "error": "tool_approval needs allowed",
-		"code": "invalid_request", "error_type": "invalid_request", "doc_url": "https://getstream.io/agents/docs/api/errors/#invalid_request"},
+	s.Equal(frame{"type": "error", "context": "tool", "error": "the tool_approval has no allowed: set it to true or false",
+		"code": "invalid_request", "error_type": "invalid_request", "doc_url": ""},
 		frame(s.await(watching, "error")))
 }
 
@@ -101,7 +101,7 @@ func (s *SessionEventsSuite) TestAnApprovalWhoseAllowedIsNullIsAnsweredAsOneWith
 	s.Require().NoError(watching.WriteMessage(websocket.TextMessage,
 		[]byte(`{"type":"tool_approval","tool_call_id":"call-1","allowed":null}`)))
 
-	s.Equal("tool_approval needs allowed", s.await(watching, "error")["error"])
+	s.Equal("the tool_approval has no allowed: set it to true or false", s.await(watching, "error")["error"])
 }
 
 // An approval naming no call at all is answered with no tool_call_id: the frame names a call

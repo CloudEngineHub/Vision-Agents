@@ -105,13 +105,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: DuplicateCampaignRequest,
 ) -> Response[Campaign | ErrorResponse]:
-    """Make a draft with a campaign's settings
+    """Duplicate a campaign
 
-     Its contacts are copied as asked, starting over with no attempts.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a draft campaign with the settings of the campaign. Set contacts to select the contacts that
+    the new campaign gets. The copied contacts have no attempts. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (DuplicateCampaignRequest):
 
     Raises:
@@ -140,13 +140,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: DuplicateCampaignRequest,
 ) -> Campaign | ErrorResponse | None:
-    """Make a draft with a campaign's settings
+    """Duplicate a campaign
 
-     Its contacts are copied as asked, starting over with no attempts.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a draft campaign with the settings of the campaign. Set contacts to select the contacts that
+    the new campaign gets. The copied contacts have no attempts. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (DuplicateCampaignRequest):
 
     Raises:
@@ -170,13 +170,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: DuplicateCampaignRequest,
 ) -> Response[Campaign | ErrorResponse]:
-    """Make a draft with a campaign's settings
+    """Duplicate a campaign
 
-     Its contacts are copied as asked, starting over with no attempts.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a draft campaign with the settings of the campaign. Set contacts to select the contacts that
+    the new campaign gets. The copied contacts have no attempts. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (DuplicateCampaignRequest):
 
     Raises:
@@ -203,13 +203,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: DuplicateCampaignRequest,
 ) -> Campaign | ErrorResponse | None:
-    """Make a draft with a campaign's settings
+    """Duplicate a campaign
 
-     Its contacts are copied as asked, starting over with no attempts.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a draft campaign with the settings of the campaign. Set contacts to select the contacts that
+    the new campaign gets. The copied contacts have no attempts. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (DuplicateCampaignRequest):
 
     Raises:

@@ -13,9 +13,9 @@ T = TypeVar("T", bound="IngestedKnowledge")
 class IngestedKnowledge:
     """
     Attributes:
-        documents (int): How many documents were read.
+        documents (int): The number of documents that the router read.
         namespace (str):
-        passages (int): How many passages they were cut into and written as.
+        passages (int): The number of passages from the documents.
     """
 
     documents: int

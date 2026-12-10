@@ -9,21 +9,20 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A connection to create, pending until an account is connected. An unknown field is refused
- * rather than ignored.
+ * A connection to create.
  */
 final readonly class ConnectionRequest
 {
     public function __construct(
-        // A built-in, such as slack, or one of the app's own.
+        // The ID of the connector: a built-in connector, for example slack, or a custom connector of the app.
         public string $connectorId,
         public ConnectionOwner $owner,
-        // One of the connector's schemes. Omitted is its only one, or else its only one that is not a static token or...
+        // The auth scheme. It must be a scheme of the connector. If the connector has one scheme, it is the default....
         public ?string $authScheme = null,
-        // Values for the connector's inputs, such as a region. An input without a default is required, unless the con...
+        // Values for the inputs of the connector, for example a region. You must set each input that has no default v...
         /** @var array<string, string>|null */
         public ?array $inputs = null,
-        // A name to tell connections apart by.
+        // A name for the connection, for your own use.
         public ?string $label = null,
     ) {
     }

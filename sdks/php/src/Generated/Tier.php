@@ -7,7 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What the model optimises for.
+ * The tier of the model. With low-latency, the model answers fast. With high-quality, the
+ * model gives better answers more slowly.
  */
 enum Tier: string
 {

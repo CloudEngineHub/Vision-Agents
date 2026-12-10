@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * How the session hears and speaks: a transcriber, a conversation model and a voice; one
- * speech-to-speech model; or in writing.
+ * How the session hears and speaks. With cascade, it uses a transcriber, an LLM and a voice.
+ * With native, it uses one speech-to-speech model. With text, the conversation is in text.
  */
 enum SessionMode: string
 {

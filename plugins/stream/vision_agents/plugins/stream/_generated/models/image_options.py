@@ -14,20 +14,22 @@ T = TypeVar("T", bound="ImageOptions")
 
 @_attrs_define
 class ImageOptions:
-    """Where to draw and what the picture should be. A size, shape, seed, negative prompt or format narrows the candidates
-    to the models that declared it, so it is either honoured or the request is refused.
+    """Options for the image generation. If you set size, aspect_ratio, seed, negative_prompt or output_format, the router
+    uses only models that support it. If no model supports it, the response has the status failed and the error_code
+    unsupported_option.
 
         Attributes:
-            aspect_ratio (str | Unset): The shape, for the models that are asked for one rather than a size. Example: 1:1.
-            n (int | Unset): How many pictures to draw. Default: 1.
-            negative_prompt (str | Unset): What to keep out of the picture.
-            output_format (ImageOptionsOutputFormat | Unset): The encoding, on a model that can be asked for one.
-            providers (list[str] | Unset): A priority list of where to try, in the order given, which wins over target when
-                it holds anything. Each entry is a provider name, a provider/model or a capability shortcut, expanded where it
-                stands.
-            seed (int | Unset): Draws the same picture again from the same prompt, on a model that reads one.
-            size (str | Unset): Width by height in pixels, for the models that take a size. Example: 1024x1024.
-            target (str | Unset): A provider/model or a capability shortcut. Defaults to image-fast. Example: image-fast.
+            aspect_ratio (str | Unset): The aspect ratio of the images. Example: 1:1.
+            n (int | Unset): The number of images to generate. Default: 1.
+            negative_prompt (str | Unset): A description of what the images must not show.
+            output_format (ImageOptionsOutputFormat | Unset): The file format of the images. By default, the format depends
+                on the model.
+            providers (list[str] | Unset): Models to try, in order. Each item is a provider name, a provider/model name or a
+                shortcut. If the list is not empty, the router ignores target. The list must have 16 items or fewer.
+            seed (int | Unset): The seed of the generation. With the same prompt and seed, the model makes the same images.
+            size (str | Unset): The size of the images in pixels, as width x height. Each side must be 1 to 4096 pixels.
+                Example: 1024x1024.
+            target (str | Unset): The model, as a provider/model or a shortcut. Defaults to image-fast. Example: image-fast.
     """
 
     aspect_ratio: str | Unset = UNSET

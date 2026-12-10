@@ -74,41 +74,61 @@ const unsavedMost = 1000
 const (
 	// lostRefresh is what the checkpoint commits before a refresh, and what stays when its
 	// answer is lost: the provider may have rotated the refresh token, and only a reconnect is
-	// sure to work (runtime.go:98).
+	// sure to work (runtime.go:98). Revoke finds a checkpointed connection by this stored text,
+	// so the text is a key that every router version in a deploy must read: the router writes
+	// the text that earlier releases write and read, and reads lostRefreshNext too.
 	lostRefresh = "A credential refresh did not finish durably; reconnect the account"
+	// lostRefreshNext is the text that replaces lostRefresh in a later release. The router only
+	// reads it, so a checkpoint that a router of that release writes, during a rolling deploy or
+	// before a rollback, is still found by Revoke here.
+	lostRefreshNext = "the router cannot confirm that the credential was renewed: reconnect the account"
 	// rejectedGrant is the provider refusing the grant (runtime.go:106).
-	rejectedGrant = "The provider rejected the grant; reconnect the account"
+	rejectedGrant = "the provider rejected the grant: reconnect the account"
 	// rejectedStatic is the provider refusing a core.Static scheme's token or key. New
 	// wording (AI-990): nothing renews it and nobody consents to it, so a reconnect cannot
 	// help; only new credentials can.
-	rejectedStatic = "The provider rejected the stored token or key; replace it with PUT /v1/agents/connections/{id}/credentials"
+	rejectedStatic = "the provider rejected the stored token or key: replace it with PUT /v1/agents/connections/{id}/credentials"
 	// missingScope is the provider asking for access the grant does not have. New wording:
 	// the prototype had no such outcome; a reconnect with the wider scopes is what helps.
-	missingScope = "The provider asks for access the grant does not have; reconnect the account to grant it"
+	missingScope = "the grant does not have the access that the provider requires: reconnect the account"
 	// temporarilyUnavailable is a refresh that failed in a way a later call may not; the
 	// connection stays connected (runtime.go:115).
-	temporarilyUnavailable = "The provider could not renew the credential just now; the next call tries again"
+	temporarilyUnavailable = "the provider could not renew the credential: try again later"
 )
 
 // revokedErrors is what LastError says after Revoke, one for each signal kind. New wording,
 // like missingScope: the prototype read no provider events. Each says what the provider said
 // and that a reconnect is what helps.
 var revokedErrors = map[core.SignalKind]string{
-	core.SignalRevoked:     "The provider says the grant was revoked; reconnect the account",
-	core.SignalUninstalled: "The provider says its app was uninstalled from the account; reconnect the account",
-	core.SignalRotated:     "The provider says the account's credentials changed; reconnect the account",
+	core.SignalRevoked:     "the grant was revoked at the provider: reconnect the account",
+	core.SignalUninstalled: "the provider removed its app from the account: reconnect the account",
+	core.SignalRotated:     "the credentials of the account changed at the provider: reconnect the account",
 }
 
 // ErrNotConnected says the connection's status is not connected: it is pending a consent, it
 // needs a reconnect, or it was disconnected. Or it is connected on a definition revision a
 // later one marked broken (store.ConnectorBrokenRevisions.Get). Only the person who owns it can fix
 // that.
-var ErrNotConnected = errors.New("resolver: the connection is not connected")
+var ErrNotConnected = errors.New("the connection is not connected")
+
+// brokenRevisionError is ErrNotConnected for a connection whose connector revision was later
+// marked broken. The text is for the person who reconnects, so it gives no reason from the
+// manifest.
+type brokenRevisionError struct {
+	connector string
+	revision  int
+}
+
+func (e *brokenRevisionError) Error() string {
+	return fmt.Sprintf("revision %d of the connector %q is broken: reconnect the connection", e.revision, e.connector)
+}
+
+func (e *brokenRevisionError) Is(target error) bool { return target == ErrNotConnected }
 
 // ErrTemporarilyUnavailable says the provider failed to renew an expired credential in a way
 // a later call may not. The connection stays connected; the *core.OutcomeError it wraps
 // carries the provider's Retry-After, if it sent one.
-var ErrTemporarilyUnavailable = errors.New("resolver: the provider could not renew the credential just now")
+var ErrTemporarilyUnavailable = errors.New("the provider could not renew the credential")
 
 // errMovedSinceCheckpoint says a retried save found the connection other than its checkpoint
 // left it: a reconnect, new credentials or a delete came first, and the renewal must not
@@ -306,7 +326,8 @@ func (r *Resolver) Revoke(ctx context.Context, ref core.ConnectionRef, why core.
 	moved, revision := false, 0
 	var ended core.CredentialChange
 	err := r.credentials.Update(ctx, ref, func(state *core.CredentialState, _ func() error) (bool, error) {
-		checkpointed := state.Status == store.ConnectionNeedsReauthorization && state.LastError == lostRefresh
+		checkpointed := state.Status == store.ConnectionNeedsReauthorization &&
+			(state.LastError == lostRefresh || state.LastError == lostRefreshNext)
 		if state.Status != store.ConnectionConnected && !checkpointed {
 			return false, nil
 		}
@@ -373,13 +394,12 @@ func (r *Resolver) retrieve(ctx context.Context, ref core.ConnectionRef, connect
 		// A revision a later one marked broken gets no credential, as a connection that needs
 		// a reconnect does: the person logs in again, and that consent runs on the latest
 		// revision. Nothing is written, so the status stays what the provider last said.
-		reason, broken, err := r.store.ConnectorBrokenRevisions.Get(ctx, connection.ConnectorID, state.DefinitionRevision)
+		_, broken, err := r.store.ConnectorBrokenRevisions.Get(ctx, connection.ConnectorID, state.DefinitionRevision)
 		if err != nil {
 			return false, err
 		}
 		if broken {
-			failure = stack.Wrap(fmt.Errorf("%w: revision %d of %s is broken (%s); reconnect it",
-				ErrNotConnected, state.DefinitionRevision, connection.ConnectorID, reason))
+			failure = stack.Wrap(&brokenRevisionError{connector: connection.ConnectorID, revision: state.DefinitionRevision})
 			return false, nil
 		}
 		manifest, err := definition.Resolve(connection.AuthScheme, connection.Inputs, state.Metadata)

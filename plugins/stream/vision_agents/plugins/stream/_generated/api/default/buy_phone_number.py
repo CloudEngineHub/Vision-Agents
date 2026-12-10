@@ -90,10 +90,10 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: BuyNumberRequest,
 ) -> Response[ErrorResponse | PhoneNumber]:
-    """Buy a number, which starts its monthly charge
+    """Buy a phone number
 
-     Numbers are sold only in the US and Canada. A number in any other country is refused, whatever
-    `country` says: +1 is also the dial code of Jamaica, Puerto Rico and others.
+     Buys a phone number from a vendor. The monthly charge of the number starts. The number must be in
+    the US or Canada, even if you set country. A client device cannot call it.
 
     Args:
         body (BuyNumberRequest):
@@ -122,10 +122,10 @@ def sync(
     client: AuthenticatedClient | Client,
     body: BuyNumberRequest,
 ) -> ErrorResponse | PhoneNumber | None:
-    """Buy a number, which starts its monthly charge
+    """Buy a phone number
 
-     Numbers are sold only in the US and Canada. A number in any other country is refused, whatever
-    `country` says: +1 is also the dial code of Jamaica, Puerto Rico and others.
+     Buys a phone number from a vendor. The monthly charge of the number starts. The number must be in
+    the US or Canada, even if you set country. A client device cannot call it.
 
     Args:
         body (BuyNumberRequest):
@@ -149,10 +149,10 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: BuyNumberRequest,
 ) -> Response[ErrorResponse | PhoneNumber]:
-    """Buy a number, which starts its monthly charge
+    """Buy a phone number
 
-     Numbers are sold only in the US and Canada. A number in any other country is refused, whatever
-    `country` says: +1 is also the dial code of Jamaica, Puerto Rico and others.
+     Buys a phone number from a vendor. The monthly charge of the number starts. The number must be in
+    the US or Canada, even if you set country. A client device cannot call it.
 
     Args:
         body (BuyNumberRequest):
@@ -179,10 +179,10 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: BuyNumberRequest,
 ) -> ErrorResponse | PhoneNumber | None:
-    """Buy a number, which starts its monthly charge
+    """Buy a phone number
 
-     Numbers are sold only in the US and Canada. A number in any other country is refused, whatever
-    `country` says: +1 is also the dial code of Jamaica, Puerto Rico and others.
+     Buys a phone number from a vendor. The monthly charge of the number starts. The number must be in
+    the US or Canada, even if you set country. A client device cannot call it.
 
     Args:
         body (BuyNumberRequest):

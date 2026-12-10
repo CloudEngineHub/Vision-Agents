@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * cancel stops waiting for the call when the turn is interrupted, and tells the provider to
- * stop it unless cancellable is false. wait lets the call finish, up to the binding's timeout,
- * and its result goes into the conversation for the next turn.
+ * With cancel, the router stops the wait for the call when the turn is interrupted. It tells
+ * the provider to stop the call if cancellable is true. With wait, the router lets the call
+ * finish, up to the timeout of the binding, and adds its result to the conversation for the
+ * next turn.
  */
 enum ConnectorOnInterrupt: string
 {

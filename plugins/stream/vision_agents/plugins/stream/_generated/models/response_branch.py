@@ -15,10 +15,10 @@ T = TypeVar("T", bound="ResponseBranch")
 class ResponseBranch:
     """
     Attributes:
-        count (int): How many there are.
-        index (int): Its place, from 1, oldest first.
-        of (ResponseBranchOf): reply counts the answers to one question, a regenerate's; question the questions asked at
-            one point, an edit's.
+        count (int): The number of alternatives.
+        index (int): The position of the response among the alternatives, from 1, oldest first.
+        of (ResponseBranchOf): The kind of alternatives. With reply, they are the answers to one question, from
+            regenerates. With question, they are the questions at one point of the conversation, from edits.
     """
 
     count: int

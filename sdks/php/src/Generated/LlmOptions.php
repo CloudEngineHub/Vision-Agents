@@ -9,33 +9,30 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How this config answers. The names are the response parameters the router already speaks
- * rather than a second vocabulary for the same things. The system prompt is not among them:
- * what the model answers under belongs to the agent asking, not to the config that decides
- * where the asking goes.
+ * Options for the responses of an LLM.
  */
 final readonly class LlmOptions
 {
     public function __construct(
-        // Whether the answer is prose or a JSON object.
+        // The format of the answer. With text, the answer is text. With json_object, the answer is one JSON object.
         public ?string $format = null,
         public ?int $maxOutputTokens = null,
-        // Passed to the provider untouched, for the providers that store it.
+        // Key-value pairs for the provider. Only some providers get them.
         /** @var array<string, string>|null */
         public ?array $metadata = null,
-        // What a cached prompt prefix is keyed by. Requests sharing a key and a prefix are read from the cache rather...
+        // The key of the prompt cache. Requests with the same key and the same prompt prefix can use the cache of the...
         public ?string $promptCacheKey = null,
-        // A priority list of where to try, in the order given, which wins over target when it holds anything. Each en...
+        // Models to try in order, if a model fails: provider names, provider/model names or shortcuts. If the list is...
         /** @var list<string>|null */
         public ?array $providers = null,
-        // How long the model may think before answering, on the models that think.
+        // The reasoning effort of the model before it answers. The model must support reasoning and this value.
         public ?string $reasoningEffort = null,
-        // Keep the response on the provider so a later one can continue from it.
+        // Deprecated: the router ignores it.
         public ?bool $store = null,
         // A provider/model or a capability shortcut.
         public ?string $target = null,
         public ?float $temperature = null,
-        // auto, none, required, or the name of a tool the model must call. Which tools exist is per-request, since th...
+        // How the model uses the tools. Available values: "auto", "none", "required". The model must support the value.
         public ?string $toolChoice = null,
         public ?string $verbosity = null,
     ) {

@@ -12,7 +12,7 @@ import (
 )
 
 // ErrIDSpoken refuses an utterance under the id of one still being spoken.
-var ErrIDSpoken = errors.New("give the next utterance an id of its own")
+var ErrIDSpoken = errors.New("use a different ID for the next utterance")
 
 // InOrder makes a provider that takes each sentence as its own request speak them in the
 // order they were asked for.
@@ -95,7 +95,7 @@ func (o *inOrder) Synthesize(request Request) error {
 		entry := o.entries[idx]
 		if entry.state != entryHeadStreaming && entry.state != entryQueuedStreaming {
 			o.mu.Unlock()
-			return stack.Wrap(fmt.Errorf("tts: %q is still being spoken; %w", request.ID, ErrIDSpoken))
+			return stack.Wrap(fmt.Errorf("the utterance with ID %q is still in progress: %w", request.ID, ErrIDSpoken))
 		}
 		existed = true
 		gen = entry.generation

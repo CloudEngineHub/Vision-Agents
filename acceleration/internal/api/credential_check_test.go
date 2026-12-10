@@ -153,7 +153,7 @@ func (s *CredentialCheckSuite) TestAnAnswerThatSaysNothingOfTheTokenLeavesItConn
 
 			s.Equal(validationFailed, string(validation.Status), "%s %d", line.connector, status)
 			s.NotEqual(codeCredentialRejected, validation.Code, "%s %d", line.connector, status)
-			s.Equal("the provider answered "+strconv.Itoa(status)+" to the read that checks the credential", validation.Error,
+			s.Equal("the provider sent the HTTP status "+strconv.Itoa(status)+" to the credential check", validation.Error,
 				"%s %d", line.connector, status)
 			s.Equal(ConnectionStatus(store.ConnectionConnected), s.connectionStatus(id), "%s %d", line.connector, status)
 		}

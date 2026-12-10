@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -12,7 +13,7 @@ import (
 // reported then and not in every conversation that later tries to run it.
 func complaint(ctx context.Context, stored *store.Store, customerID string, simulation store.Simulation) error {
 	if _, err := stored.AgentConfigs.Get(ctx, customerID, simulation.ConfigID); err != nil {
-		return apierr.UnknownOr(err, store.ErrNoAgentConfig, apierr.ErrUnknownConfig)
+		return apierr.UnknownOr(err, store.ErrNoAgentConfig, apierr.AgentConfigNotFound(quote.Value(simulation.ConfigID)))
 	}
 	return nil
 }

@@ -15,8 +15,9 @@ T = TypeVar("T", bound="VoiceRequest")
 class VoiceRequest:
     """
     Attributes:
-        name (str): What an agent config names the voice by, which is unique among the customer's own voices.
-        description (str | Unset): A note for whoever reads the voice back, and for the provider's dashboard.
+        name (str): The name that an agent config uses to select the voice. It must be unique among your voices.
+        description (str | Unset): A note about the voice. The router sends the note to the providers when it prepares
+            the voice. By default, the voice has no note.
     """
 
     name: str

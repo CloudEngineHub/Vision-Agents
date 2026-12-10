@@ -90,10 +90,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | SimulationRun]:
-    """One run, with the conversations it had
+    """Get a simulation run
+
+     Returns a simulation run with its conversations. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation run.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -119,10 +121,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | SimulationRun | None:
-    """One run, with the conversations it had
+    """Get a simulation run
+
+     Returns a simulation run with its conversations. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation run.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -143,10 +147,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | SimulationRun]:
-    """One run, with the conversations it had
+    """Get a simulation run
+
+     Returns a simulation run with its conversations. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation run.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -170,10 +176,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | SimulationRun | None:
-    """One run, with the conversations it had
+    """Get a simulation run
+
+     Returns a simulation run with its conversations. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation run.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class CampaignSequence
 {
     public function __construct(
-        // Ring again at once when the first call of an attempt is not answered.
+        // If true, the router calls again immediately when nobody answers the first call of an attempt.
         public bool $doubleDial,
-        // Exactly one step for now.
+        // The steps of the sequence. The list must have exactly one step.
         /** @var list<CampaignStep> */
         public array $steps,
     ) {

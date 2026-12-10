@@ -86,7 +86,7 @@ func (s *RelayedSessionSuite) TestADeviceOnTheOtherNodeCannotMakeTheAgentSpeak()
 
 	refused := s.await(watching, "error")
 	s.Equal("command", refused["context"])
-	s.Contains(refused["error"], "server-side only")
+	s.Contains(refused["error"], "a client device cannot send say")
 }
 
 // A guest the router minted holds a token of kind authenticated. The node running the session must
@@ -230,21 +230,21 @@ func (s *RelayedSessionSuite) TestABinaryFrameThatIsNotJSONIsRefusedWithPolicyVi
 func (s *RelayedSessionSuite) TestACommandOfAnUnknownTypeIsReportedAndTheSocketStaysOpen() {
 	watching := s.watchFromTheOtherNode(s.inWriting(CreateSessionRequest{}).Id)
 
-	s.unknownCommandLeavesTheSocketOpen(watching, websocket.TextMessage, `{"type":"nope"}`, `unknown command "nope"`)
+	s.unknownCommandLeavesTheSocketOpen(watching, websocket.TextMessage, `{"type":"nope"}`, `the command "nope" does not exist`)
 }
 
 // A command in a binary frame is read as one in a text frame.
 func (s *RelayedSessionSuite) TestACommandInABinaryFrameIsReportedAndTheSocketStaysOpen() {
 	watching := s.watchFromTheOtherNode(s.inWriting(CreateSessionRequest{}).Id)
 
-	s.unknownCommandLeavesTheSocketOpen(watching, websocket.BinaryMessage, `{"type":"nope"}`, `unknown command "nope"`)
+	s.unknownCommandLeavesTheSocketOpen(watching, websocket.BinaryMessage, `{"type":"nope"}`, `the command "nope" does not exist`)
 }
 
 // An object with no type is a command of no type: reported, not refused.
 func (s *RelayedSessionSuite) TestAnObjectWithNoTypeIsReportedAndTheSocketStaysOpen() {
 	watching := s.watchFromTheOtherNode(s.inWriting(CreateSessionRequest{}).Id)
 
-	s.unknownCommandLeavesTheSocketOpen(watching, websocket.TextMessage, `{}`, `unknown command ""`)
+	s.unknownCommandLeavesTheSocketOpen(watching, websocket.TextMessage, `{}`, `the command "" does not exist`)
 }
 
 // An object whose type is not a string cannot be read as a command and is refused.

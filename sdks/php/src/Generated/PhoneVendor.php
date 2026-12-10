@@ -13,15 +13,15 @@ final readonly class PhoneVendor
     public function __construct(
         /** @var list<PhoneCapability|string> */
         public array $capabilities,
-        // Whether this service can actually work with the vendor.
+        // If true, the router has an implementation for the vendor.
         public bool $implemented,
-        // Implemented and holding every credential it needs.
+        // If true, the vendor is implemented and has all the credentials that it needs.
         public bool $ready,
         public string $vendor,
-        // The environment variables the vendor needs and does not have.
+        // The environment variables of the vendor that this deployment does not set.
         /** @var list<string>|null */
         public ?array $missingCredentials = null,
-        // What this service can do at the vendor. Eight vendors buy numbers and two of those also bridge calls, so a...
+        // The operations that the router can do with the vendor.
         /** @var list<PhoneOperation|string>|null */
         public ?array $operations = null,
     ) {

@@ -14,7 +14,7 @@ final readonly class ContactPage
         public bool $hasMore,
         /** @var list<Contact> */
         public array $items,
-        // Pass as cursor for the next page. Absent on the last.
+        // The value to set as cursor for the next page. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

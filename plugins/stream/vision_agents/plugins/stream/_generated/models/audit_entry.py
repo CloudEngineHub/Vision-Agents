@@ -21,39 +21,35 @@ T = TypeVar("T", bound="AuditEntry")
 
 @_attrs_define
 class AuditEntry:
-    """One change somebody made to the app's configuration: what changed, who changed it, which client they used, and the
-    before and after of every field that moved. Only configuration is recorded -- agents, skills, knowledge, routers,
-    plugins and policies -- never what an agent did while it ran.
+    """A change to the configuration of the app: what changed, who changed it, from which client, and the values before and
+    after the change.
 
         Attributes:
-            action (AuditAction): created, updated or deleted for a change somebody made one at a time. synced is a whole
-                agent directory written at once by POST /v1/agents/sync, and is what a later sync measures the edits made since
-                against.
-            changes (list[AuditChange]): Every field that moved. A write that moved nothing is not recorded at all, so this
-                is empty only on a synced entry, which marks the moment a directory and an agent agreed whether or not anything
-                moved.
+            action (AuditAction): What happened to the resource. With created, updated or deleted, one request changed the
+                resource. With synced, POST /v1/agents/sync wrote an agent directory. A later sync with check_changes compares
+                the changes after this entry with the directory.
+            changes (list[AuditChange]): The fields that changed. A synced entry can have no changes.
             created_at (datetime.datetime):
             id (str):
-            resource_id (str): The resource, which may since have been deleted.
-            resource_type (AuditResourceType): What the change was made to. All of them are configuration: what an agent
-                does while it runs is traffic, and is read from the sessions and the logs instead. price_list and organization
-                belong to the deployment, changed through the management API, and are never listed for an app. end_user is one
-                of the app's end users whose id was forgotten in the usage records, named by the id that replaced it. limit is
-                one of the organization's spend limits, named by its id, a reset of one, named reset:<id>, or a grant, named
-                grant:<id>; a change staff made through the management API is kept under the organization's id. provider_key is
-                a key the app keeps for its own account at a vendor, named <provider>/<region>; its changes show the key's last
-                four characters at most, never the key.
-            source (AuditSource): Which client made it, from the X-Stream-Client header. api is a caller that named no
-                client: it reached the API directly, which is all that can be said about it. manage is the management API,
-                called with the manage key, which no header can claim.
-            actor_id (str | Unset): Who made it, as their client named them. Absent for a change nobody signed, such as a
-                process syncing on startup.
-            actor_name (str | Unset): Their name, as their client named them. Never an email address: the only one the
-                router keeps is the one a backend supplies when starting an OAuth authorization, which no audit entry names.
-            agent_id (str | Unset): The agent the change was to or under. Absent for a resource that belongs to no agent,
-                such as a router.
-            request_id (str | Unset): The X-Request-Id of the request that made it.
-            resource_name (str | Unset): What it was called when it changed, for a resource that has a name.
+            resource_id (str): The ID of the resource. The resource can be deleted after the change.
+            resource_type (AuditResourceType): The kind of resource that changed. With price_list or organization, the price
+                list or an organization of the deployment changed. An app never gets entries of these kinds. With end_user, the
+                router removed the ID of an end user from the usage records. The resource ID is the new ID. With limit, a spend
+                limit of the organization changed. The resource ID is the ID of the limit, reset:<id> for a reset or grant:<id>
+                for a grant. With provider_key, a key of the app for its own account at a vendor changed. The resource ID is
+                <provider>/<region>. The changes show only the last four characters of the key.
+            source (AuditSource): The client that made the change, from the X-Stream-Client header of a server-side request.
+                With api, the request set api, or did not set a known client. With manage, the change came from the management
+                API. A header cannot set manage.
+            actor_id (str | Unset): The ID of the person who made the change, from the X-Stream-Actor-Id header of a server-
+                side request. For a change through the management API, it is the actor_id claim of the management JWT. It is
+                absent if the request did not set it.
+            actor_name (str | Unset): The name of the person who made the change, from the X-Stream-Actor-Name header of a
+                server-side request. For a change through the management API, it is the actor_name claim of the management JWT.
+            agent_id (str | Unset): The ID of the agent config that the change applies to, or that the resource belongs to.
+                It is absent for a resource that belongs to no agent, for example a router config.
+            request_id (str | Unset): The X-Request-Id of the request that made the change.
+            resource_name (str | Unset): The name of the resource at the time of the change, for a resource that has a name.
     """
 
     action: AuditAction

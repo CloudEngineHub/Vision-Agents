@@ -11,14 +11,14 @@ use GetStream\VisionAgents\Json;
 final readonly class ResponseSibling
 {
     public function __construct(
-        // Whether the conversation goes through this sibling now: for a question, through any answer to it.
+        // If true, the conversation uses this alternative now. For a question, the conversation uses one of its answers.
         public bool $active,
         public \DateTimeImmutable $createdAt,
-        // The response, which getResponseBranch reads and activateResponse brings back.
+        // The ID of the response.
         public string $id,
-        // Its place among the siblings, from 1, oldest first: the i of ‹ i/n ›.
+        // The position among the alternatives, from 1, oldest first.
         public int $index,
-        // The question the response answers.
+        // The question of the response.
         public ?string $said = null,
     ) {
     }

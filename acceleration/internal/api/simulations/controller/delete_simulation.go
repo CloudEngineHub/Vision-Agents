@@ -19,14 +19,11 @@ var _ endpoint.Controller[*payload.DeleteSimulationInput, *payload.DeleteSimulat
 
 func (DeleteSimulation) Spec() endpoint.Spec {
 	return endpoint.Spec{
-		Name:    "deleteSimulation",
-		Summary: "Delete a simulation",
-		Description: "The runs that named it are kept, so the simulation stops being runnable rather than " +
-			"stops having existed.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Name:              "deleteSimulation",
+		Summary:           "Delete a simulation",
+		Description:       "Deletes a simulation. The router does not delete the runs of the simulation. A client device cannot call it.",
 		Status:            http.StatusNoContent,
-		StatusDescription: "The simulation is gone",
+		StatusDescription: "The simulation was deleted",
 		Errors: map[int]string{
 			http.StatusBadRequest:   "",
 			http.StatusUnauthorized: "",
@@ -43,7 +40,7 @@ func (c DeleteSimulation) Handle(ctx context.Context, in *payload.DeleteSimulati
 	}
 
 	if err := c.Deps.Store().Simulations.Delete(ctx, identity.AppID, in.Id); err != nil {
-		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, ErrUnknownSimulation)
+		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, simulationNotFound(in.Id))
 	}
 	return nil, nil
 }

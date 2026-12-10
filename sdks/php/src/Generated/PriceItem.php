@@ -11,15 +11,15 @@ use GetStream\VisionAgents\Json;
 final readonly class PriceItem
 {
     public function __construct(
-        // Such as llm, stt, tts, sms or phone.
+        // The modality, for example llm, stt, tts, sms or phone.
         public string $modality,
         public string $model,
         public string $provider,
-        // Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is priced only b...
+        // The region of the work, for example us or eu. The router prices work only with an entry of its own region.
         public string $region,
-        // Work done with the customer's own key, which the vendor bills the customer for: priced only by a BYOK entry...
+        // If true, the entry is for work with the customer's own key, which the vendor bills to the customer. Only a...
         public ?bool $byok = null,
-        // The item attributes the entry applies to, such as {"service_tier": "flex"}. Absent is the item's default en...
+        // The item attributes of the entry, for example {"service_tier": "flex"}. If it is absent, the entry is the d...
         /** @var array<string, string>|null */
         public ?array $when = null,
     ) {

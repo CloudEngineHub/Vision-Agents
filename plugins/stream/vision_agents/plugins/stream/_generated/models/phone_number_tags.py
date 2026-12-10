@@ -11,7 +11,7 @@ T = TypeVar("T", bound="PhoneNumberTags")
 
 @_attrs_define
 class PhoneNumberTags:
-    """The customer's own cost labels."""
+    """Your cost labels for the number."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

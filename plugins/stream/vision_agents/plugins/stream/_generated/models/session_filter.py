@@ -23,27 +23,27 @@ T = TypeVar("T", bound="SessionFilter")
 
 @_attrs_define
 class SessionFilter:
-    """Which sessions to list. The keys of one object are ANDed. $and and $or each take 1 to 10 filters and nest up to 3
-    deep; a whole filter holds at most 30 field conditions. An empty filter lists every session the caller may see. Any
-    other key, and any other operator, is refused with a 400 that names it and lists the fields that can be filtered.
+    """The sessions to list. All keys of one object must match. $and and $or each have 1 to 10 filters and must nest 3
+    levels or fewer. A filter must have 30 field conditions or fewer. With an empty filter, the list has all sessions
+    that the caller can see.
 
         Attributes:
-            agent (EqualsType1 | str | Unset): Matches one value exactly: "value" is short for {"$eq": "value"}.
-            project_id (EqualsOrInType1 | str | Unset): Matches one value exactly, written "value" or {"$eq": "value"}, or
-                any of up to 50 values, written {"$in": ["a", "b"]}. An object holds one of $eq and $in.
-            text (TextMatch | Unset): A full-text match, Stream's $q.
-            user_id (EqualsType1 | str | Unset): Matches one value exactly: "value" is short for {"$eq": "value"}.
-            and_ (list[SessionFilter] | Unset): Every one of these filters holds.
-            or_ (list[SessionFilter] | Unset): At least one of these filters holds. It chooses among the sessions the caller
-                may see and never adds to them. text and user_id are refused inside it.
-            review_score (int | ReviewScoreMatchType1 | Unset): Matches a review score from 1 to 5: a number, which is short
-                for $eq, or an object of $eq, $gt, $gte, $lt and $lte, every one of which has to hold.
-            config_id (EqualsType1 | str | Unset): Matches one value exactly: "value" is short for {"$eq": "value"}.
-            created_at (TimeWindow | Unset): A window of time: $gte is its start, which it holds, and $lt its end, which it
-                does not. Either may be left out, and $gte is before $lt.
-            custom (SessionFilterCustom | Unset): Labels the session's custom object holds, every one of them: {"origin":
-                "test"} matches a session whose custom has origin set to the string "test".
-            state (SessionState | SessionStateEqualsType1 | Unset): Matches live or ended: "live" is short for {"$eq":
+            agent (EqualsType1 | str | Unset): Matches one value exactly. "value" is short for {"$eq": "value"}.
+            project_id (EqualsOrInType1 | str | Unset): Matches one value exactly, as "value" or {"$eq": "value"}, or one of
+                50 values or fewer, as {"$in": ["a", "b"]}. You cannot set both $eq and $in.
+            text (TextMatch | Unset): A full-text match, as with $q in Stream.
+            user_id (EqualsType1 | str | Unset): Matches one value exactly. "value" is short for {"$eq": "value"}.
+            and_ (list[SessionFilter] | Unset): All of these filters must match.
+            or_ (list[SessionFilter] | Unset): One or more of these filters must match. A session that the caller cannot see
+                is never in the result. It must not contain text or user_id.
+            review_score (int | ReviewScoreMatchType1 | Unset): Matches a review score from 1 to 5: a number for $eq, or an
+                object of $eq, $gt, $gte, $lt and $lte. All conditions of the object must match.
+            config_id (EqualsType1 | str | Unset): Matches one value exactly. "value" is short for {"$eq": "value"}.
+            created_at (TimeWindow | Unset): A time window. $gte is its start, included, and $lt is its end, excluded. You
+                can set one or both. $gte must be before $lt.
+            custom (SessionFilterCustom | Unset): Labels in the custom object of the session. All of them must match.
+                {"origin": "test"} matches a session whose custom has origin set to the string "test".
+            state (SessionState | SessionStateEqualsType1 | Unset): Matches "live" or "ended". "live" is short for {"$eq":
                 "live"}.
     """
 

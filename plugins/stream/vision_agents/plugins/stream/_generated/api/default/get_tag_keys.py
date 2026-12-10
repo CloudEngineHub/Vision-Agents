@@ -110,20 +110,17 @@ def sync_detailed(
     to: datetime.datetime,
     tag: list[str] | Unset = UNSET,
 ) -> Response[ErrorResponse | list[TagKeySummary]]:
-    """Which cost labels the calling customer's spend carries
+    """List the cost label keys
 
-     Cost labels are the customer's own, so nothing here knows in advance whether spend is broken down by
-    product, by environment or by the end customer it was incurred for. This reports the keys in use and
-    what each covers, so a reader can be shown the breakdown that means something rather than a list to
-    guess from.
-    A key every request carries with a single value -- environment: production and nothing else -- is
-    context rather than a breakdown, and value_count says so.
+     Lists the cost label keys on the requests of the calling app in the window, with the spend and the
+    largest values of each key. Use value_count to find a key that has only one value. A client device
+    cannot call it.
 
     Args:
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
-        tag (list[str] | Unset): Only consider requests carrying every one of these cost labels,
-            each written "key:value". Repeat for several.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,20 +150,17 @@ def sync(
     to: datetime.datetime,
     tag: list[str] | Unset = UNSET,
 ) -> ErrorResponse | list[TagKeySummary] | None:
-    """Which cost labels the calling customer's spend carries
+    """List the cost label keys
 
-     Cost labels are the customer's own, so nothing here knows in advance whether spend is broken down by
-    product, by environment or by the end customer it was incurred for. This reports the keys in use and
-    what each covers, so a reader can be shown the breakdown that means something rather than a list to
-    guess from.
-    A key every request carries with a single value -- environment: production and nothing else -- is
-    context rather than a breakdown, and value_count says so.
+     Lists the cost label keys on the requests of the calling app in the window, with the spend and the
+    largest values of each key. Use value_count to find a key that has only one value. A client device
+    cannot call it.
 
     Args:
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
-        tag (list[str] | Unset): Only consider requests carrying every one of these cost labels,
-            each written "key:value". Repeat for several.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -191,20 +185,17 @@ async def asyncio_detailed(
     to: datetime.datetime,
     tag: list[str] | Unset = UNSET,
 ) -> Response[ErrorResponse | list[TagKeySummary]]:
-    """Which cost labels the calling customer's spend carries
+    """List the cost label keys
 
-     Cost labels are the customer's own, so nothing here knows in advance whether spend is broken down by
-    product, by environment or by the end customer it was incurred for. This reports the keys in use and
-    what each covers, so a reader can be shown the breakdown that means something rather than a list to
-    guess from.
-    A key every request carries with a single value -- environment: production and nothing else -- is
-    context rather than a breakdown, and value_count says so.
+     Lists the cost label keys on the requests of the calling app in the window, with the spend and the
+    largest values of each key. Use value_count to find a key that has only one value. A client device
+    cannot call it.
 
     Args:
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
-        tag (list[str] | Unset): Only consider requests carrying every one of these cost labels,
-            each written "key:value". Repeat for several.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -232,20 +223,17 @@ async def asyncio(
     to: datetime.datetime,
     tag: list[str] | Unset = UNSET,
 ) -> ErrorResponse | list[TagKeySummary] | None:
-    """Which cost labels the calling customer's spend carries
+    """List the cost label keys
 
-     Cost labels are the customer's own, so nothing here knows in advance whether spend is broken down by
-    product, by environment or by the end customer it was incurred for. This reports the keys in use and
-    what each covers, so a reader can be shown the breakdown that means something rather than a list to
-    guess from.
-    A key every request carries with a single value -- environment: production and nothing else -- is
-    context rather than a breakdown, and value_count says so.
+     Lists the cost label keys on the requests of the calling app in the window, with the spend and the
+    largest values of each key. Use value_count to find a key that has only one value. A client device
+    cannot call it.
 
     Args:
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
-        tag (list[str] | Unset): Only consider requests carrying every one of these cost labels,
-            each written "key:value". Repeat for several.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

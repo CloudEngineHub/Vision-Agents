@@ -32,7 +32,7 @@ type wordStyle struct {
 func readDOCX(ctx context.Context, data []byte) (Document, error) {
 	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return Document{}, fail(Corrupt, DOCX, fmt.Errorf("the archive cannot be opened: %w", err))
+		return Document{}, fail(Corrupt, DOCX, fmt.Errorf("the router cannot open the archive: %w", err))
 	}
 	body, err := zipFile(archive, "word/document.xml")
 	if err != nil {

@@ -9,46 +9,46 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One account at one connector, owned by the app or by one of its users. Credentials are never
- * shown.
+ * An account at a connector, owned by the app or by one of its users. The response does not
+ * contain the credentials.
  */
 final readonly class Connection
 {
     public function __construct(
-        // How the connection authenticates, one of its connector's schemes.
+        // The auth scheme of the connection, one of the schemes of the connector.
         public string $authScheme,
         public string $connectorId,
         public \DateTimeImmutable $createdAt,
-        // The connector's revision the connection reads: the one its grant was made on. Every consent runs on the con...
+        // The revision of the connector that the connection uses. A consent that connects the connection moves it to...
         public int $definitionRevision,
         public ConnectionDefinitionStatus|string $definitionStatus,
         /** @var list<string> */
         public array $grantedScopes,
         public string $id,
-        // What the connection was created with, the connector's defaults filled in.
+        // The inputs of the connection. An input that is not optional and that you did not set has its default value.
         /** @var array<string, string> */
         public array $inputs,
-        // What the provider said about the account when it was connected, such as a workspace id. Empty until then.
+        // Data about the account from the provider, for example a workspace ID. It is empty until the account connects.
         /** @var array<string, string> */
         public array $metadata,
         public ConnectionOwner $owner,
-        // Advances with every new credential, starting at 1.
+        // The revision of the credentials. It starts at 1 and increases by 1 with each new credential.
         public int $revision,
         public ConnectionStatus|string $status,
         public \DateTimeImmutable $updatedAt,
-        // The agent config bindings that name this connection as their fixed connection, which deleting it would brea...
+        // The bindings of agent configs that use this connection as their fixed connection. A binding that uses the c...
         /** @var list<ConnectionUse> */
         public array $usedBy,
-        // The provider account, known once it is connected.
+        // The ID of the account at the provider. The router sets it when the account connects, if the provider gives it.
         public ?string $accountId = null,
-        // The OAuth client the connection's grant was issued to. Absent for a scheme without one, before the first co...
+        // The OAuth client that the grant of the connection was issued to. It is absent if the auth scheme uses no OA...
         public ?ConnectionClient $client = null,
-        // Why the connector marked definition_revision broken. Present only when definition_status is broken.
+        // The reason why the connector marks definition_revision as broken. It is set only if definition_status is br...
         public ?string $definitionBrokenReason = null,
-        // When the current credential expires. Absent when there is none or it does not.
+        // The expiry time of the current credential. It is absent if the connection has no credential or the credenti...
         public ?\DateTimeImmutable $expiresAt = null,
         public ?string $label = null,
-        // What the last validate (POST .../validate) of the connection's current credentials found, or, for a connect...
+        // The result of the last validation of the current credentials (validateConnection). For a connection that is...
         public ?ConnectionLastValidation $lastValidation = null,
     ) {
     }

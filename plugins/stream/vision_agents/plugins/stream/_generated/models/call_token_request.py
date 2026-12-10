@@ -15,9 +15,9 @@ T = TypeVar("T", bound="CallTokenRequest")
 class CallTokenRequest:
     """
     Attributes:
-        user_id (str | Unset): Who the browser joins as. Somebody watching a call is not the agent, so this defaults to
-            a listener of its own rather than to the agent's user.
-        user_name (str | Unset): The name the other participants see. Defaults to the user id.
+        user_id (str | Unset): The user ID of the browser in the call. Defaults to "listener-" and the ID of the call.
+            In a Stream app that other customers share, it must be a guest user that the router made for you.
+        user_name (str | Unset): The name that the other participants see. Defaults to user_id.
     """
 
     user_id: str | Unset = UNSET

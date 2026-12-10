@@ -18,16 +18,12 @@ var _ endpoint.Controller[*payload.CreateSimulationInput, *payload.CreateSimulat
 func (CreateSimulation) Spec() endpoint.Spec {
 	return endpoint.Spec{
 		Name:    "createSimulation",
-		Summary: "Write down a conversation to have with an agent",
-		Description: "A simulation is a scenario to put an agent through and something that has to be true at " +
-			"the end of it. The scenario is a brief rather than a script: it is given to a model " +
-			"that plays the caller, reads what the agent says back and decides what to say next, so " +
-			"a scenario can say to change your mind once the order is handled. Nothing is run until " +
-			"it is.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary: "Create a simulation",
+		Description: "Creates a simulation: a scenario for a conversation with an agent, and an assertion that must be true at the end. " +
+			"A model plays the caller from the scenario and replies to what the agent says. " +
+			"This operation does not start a run. A client device cannot call it.",
 		Status:            http.StatusCreated,
-		StatusDescription: "The simulation was stored",
+		StatusDescription: "The simulation",
 		Errors: map[int]string{
 			http.StatusBadRequest:   "",
 			http.StatusUnauthorized: "",

@@ -11,18 +11,18 @@ use GetStream\VisionAgents\Json;
 final readonly class AgentStats
 {
     public function __construct(
-        // When that peak was first reached. Null when no session was open in the window.
+        // The time when the number of open sessions first reached the peak. It is null if no session was open in the...
         public \DateTimeImmutable $peakAt,
-        // The most sessions open at the same time, each one an agent running. A session still open counts up to now.
+        // The maximum number of sessions that were open at the same time. A session that is still open counts until now.
         public int $peakConcurrentSessions,
-        // Every tool call in the window, as one. Its tool is empty.
+        // The totals of all tool calls in the window. On this row, tool is empty.
         public ToolStats $toolCalls,
-        // One row per tool, most called first.
+        // One row for each tool. The tool with the most calls is first.
         /** @var list<ToolStats> */
         public array $tools,
-        // Turns a session took in the window, on average. A turn is a reply that was not rewound, delegated work that...
+        // The average number of turns of a session in the window. A turn is a reply that was not rewound. Delegated w...
         public float $avgTurns,
-        // Sessions that took a turn in the window: what a tool's session_share is out of.
+        // The number of sessions with a turn in the window. The session_share of a tool is a share of this number.
         public int $sessions,
     ) {
     }

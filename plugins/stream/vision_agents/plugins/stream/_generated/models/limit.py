@@ -17,34 +17,40 @@ T = TypeVar("T", bound="Limit")
 
 @_attrs_define
 class Limit:
-    """A spend limit: what one subject may spend in each window of its interval. Billable work for a subject with no room
-    left under any of its limits is refused, 402 spend_limit_reached, or 429 user_limit_reached with Retry-After for an
-    end user's. A subject is also held to every subject that contains it, so an app's work is refused once its
-    organization's limit is spent.
+    """A spend limit: the maximum spend of one subject in each window of its interval. The limits of all subjects that
+    contain a subject also apply to it. If a subject has no room under a limit and no live grant, the router refuses its
+    billable work with a 402 spend_limit_reached. For an end user, it is a 429 user_limit_reached with Retry-After.
 
         Attributes:
             created_at (datetime.datetime):
-            effective_limit_micros (int): The lowest of limit_micros and the limits, in the same interval, of every subject
-                that contains this one: what the subject can spend before something refuses it.
+            effective_limit_micros (int): The lowest of limit_micros and the limits in the same interval of all subjects
+                that contain this subject.
             id (int):
-            interval (LimitInterval): The window a limit counts spend over, in UTC: the day, the week from Monday, 14 days
-                counted from Monday 2024-01-01, or the calendar month.
-            level (LimitLevel): Whose ids a limit names. A key's or a user's limit at organization or app level is a default
-                for every key or user there, each counted on its own; at api_key or user level it names one. The most specific
-                level wins. Every other subject has one level: the organization, a category and a team are organization level;
-                an app, and a category or team within one, app level.
-            limit_micros (int): What the subject may spend in each window, in millionths of a dollar.
-            subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an end user of an app, a
-                usage category across the organization or within one app, or a team across the organization or within one app. A
-                team is the user's team, as its token names it.
+            interval (LimitInterval): The window of a limit, in UTC. With daily, it is the day. With weekly, it is the week
+                from Monday. With biweekly, it is 14 days, counted from Monday 2024-01-01. With monthly, it is the calendar
+                month.
+            level (LimitLevel): The level of the IDs of a limit. With organization, a limit on api_key or user is a default
+                for each key or user of the organization. With app, a limit on api_key or user is a default for each key or user
+                of the app. For a default, the router counts the spend of each key or user separately. With api_key, the limit
+                is for one key. With user, the limit is for one user. The most specific level applies. The subjects
+                organization, category and team have only the level organization. The subjects app, app_category and app_team
+                have only the level app.
+            limit_micros (int): The maximum spend of the subject in each window, in millionths of a dollar.
+            subject (LimitSubject): The subject of a limit: the spend that the limit counts. With organization, it is the
+                spend of the organization. With app, it is the spend of one app. With api_key, it is the spend of a key. With
+                user, it is the spend of an end user of an app. With category, it is the spend of a usage category in the
+                organization. With app_category, it is the spend of a usage category in one app. With team, it is the spend of a
+                team in the organization. With app_team, it is the spend of a team in one app. The token of a user contains the
+                team.
             updated_at (datetime.datetime):
-            updated_by (str): Who last wrote it, as the audit log names them.
-            api_key (str | Unset): The key, for a limit at api_key level.
-            app_id (str | Unset): The app, for a limit at app, api_key or user level, or on an app's category or team.
-            category (str | Unset): The usage category, for a category's limit.
+            updated_by (str): The actor of the last change, as in the audit log.
+            api_key (str | Unset): The key, for a limit at the level api_key.
+            app_id (str | Unset): The ID of the app, for a limit at the level app, api_key or user, and for a limit on
+                app_category or app_team.
+            category (str | Unset): The usage category, for a limit on category or app_category.
             note (str | Unset):
-            team (str | Unset): The team, for a team's limit.
-            user_id (str | Unset): The end user, for a limit at user level.
+            team (str | Unset): The team, for a limit on team or app_team.
+            user_id (str | Unset): The ID of the end user, for a limit at the level user.
     """
 
     created_at: datetime.datetime

@@ -79,5 +79,5 @@ func (s *SearchRouterSuite) TestASearchEveryModelRefusedIsRefusedWithTheirTexts(
 	})
 
 	s.ErrorIs(err, routing.ErrRequest)
-	s.Equal(names[0]+"/fast: the query is too long\n"+names[1]+"/fast: the query is too long\nsearchrouter: no fallback provider available", err.Error())
+	s.Equal(`for the model "`+names[0]+`/fast", the query is too long; for the model "`+names[1]+`/fast", the query is too long`, err.Error())
 }

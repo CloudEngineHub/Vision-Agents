@@ -296,7 +296,7 @@ type EndpointError struct {
 }
 
 func (e *EndpointError) Error() string {
-	return fmt.Sprintf("endpoint %q is not an https URL of a public host that resolves", e.Endpoint)
+	return fmt.Sprintf("the endpoint %q must be an https URL of a public host that has a DNS record", e.Endpoint)
 }
 
 func (e *EndpointError) Unwrap() error {

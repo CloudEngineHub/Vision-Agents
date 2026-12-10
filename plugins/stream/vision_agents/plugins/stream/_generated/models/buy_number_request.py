@@ -21,10 +21,9 @@ class BuyNumberRequest:
     Attributes:
         e164 (str):  Example: +15125551234.
         vendor (str):  Example: twilio.
-        country (str | Unset): The country the number was offered from, as the search reported it. Most vendors buy by
-            number alone; the few that buy out of a country's inventory need this, and it cannot be guessed back out of the
-            number. Example: US.
-        tags (BuyNumberRequestTags | Unset): Cost labels carried onto the purchase's request row.
+        country (str | Unset): The country of the number, from the search result. Some vendors need it to buy the
+            number. Available countries: "US", "CA". Example: US.
+        tags (BuyNumberRequestTags | Unset): Your cost labels for the purchase.
     """
 
     e164: str

@@ -96,14 +96,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Remove one contact of a draft
+    """Delete a contact of a campaign
 
-     Once the campaign has launched, 409 campaign_locked: stop the contact instead.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the contact from a draft campaign. If the campaign is not a draft, the response is a 409
+    with the code campaign_locked: stop the contact instead. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -131,14 +131,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Remove one contact of a draft
+    """Delete a contact of a campaign
 
-     Once the campaign has launched, 409 campaign_locked: stop the contact instead.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the contact from a draft campaign. If the campaign is not a draft, the response is a 409
+    with the code campaign_locked: stop the contact instead. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -161,14 +161,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Remove one contact of a draft
+    """Delete a contact of a campaign
 
-     Once the campaign has launched, 409 campaign_locked: stop the contact instead.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the contact from a draft campaign. If the campaign is not a draft, the response is a 409
+    with the code campaign_locked: stop the contact instead. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -194,14 +194,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Remove one contact of a draft
+    """Delete a contact of a campaign
 
-     Once the campaign has launched, 409 campaign_locked: stop the contact instead.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the contact from a draft campaign. If the campaign is not a draft, the response is a 409
+    with the code campaign_locked: stop the contact instead. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

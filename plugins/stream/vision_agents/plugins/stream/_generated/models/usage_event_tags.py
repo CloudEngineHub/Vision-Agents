@@ -11,7 +11,7 @@ T = TypeVar("T", bound="UsageEventTags")
 
 @_attrs_define
 class UsageEventTags:
-    """The cost labels the request carried."""
+    """The cost labels of the request."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

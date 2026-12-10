@@ -9,22 +9,23 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One tool of an http connector: one request, whose method and path are fixed.
+ * A tool of an http custom connector. Each call sends one request with a fixed method and
+ * path.
  */
 final readonly class CustomHTTPTool
 {
     public function __construct(
-        // What the tool does, which the model reads to know when to use it. Up to 1000 bytes.
+        // The description of the tool for the model. It must not be empty. It must have 1000 bytes or fewer.
         public string $description,
         public string $method,
-        // 1 to 63 letters, digits, _ or -. The model is offered it after the binding's name and __.
+        // The name of the tool. The model gets the name of the binding, then __, then this name.
         public string $name,
-        // Under base_url, starting with /, without a query or fragment. Each {name} in it is the parameter of that na...
+        // The path under base_url. It must start with / and have no query or fragment. Each {name} in the path must b...
         public string $path,
-        // The values the model gives, by name, up to 64. A parameter not in the path goes into the query of a GET, HE...
+        // The parameters that the model sets, by name. A parameter that is not in the path goes into the query of a G...
         /** @var array<string, mixed>|null */
         public ?array $parameters = null,
-        // The tool only reads. Only a GET or HEAD tool may say so.
+        // If true, the tool only reads data. Only a GET or HEAD tool can be read-only.
         public ?bool $readOnly = null,
     ) {
     }

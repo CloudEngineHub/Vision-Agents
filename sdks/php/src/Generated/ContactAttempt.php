@@ -11,18 +11,18 @@ use GetStream\VisionAgents\Json;
 final readonly class ContactAttempt
 {
     public function __construct(
-        // Which attempt of the sequence, from 1.
+        // The number of the attempt in the sequence. The first attempt is 1.
         public int $attempt,
-        // 1, or 2 for the second call of a double dial.
+        // The number of the call in the attempt. It is 2 for the second call of a double dial.
         public int $dial,
-        // Why the dial placed no call: invalid_number, refused, deferred, paused, not_placed (the router stopped befo...
+        // The result of the dial. With invalid_number, refused, deferred or paused, the router placed no call. With n...
         public string $result,
         public \DateTimeImmutable $startedAt,
         public ?string $callId = null,
-        // How the call the dial placed ended, as the phone says. Absent while it is happening and for a dial that pla...
+        // How the call of the dial ended. It is absent while the call is in progress and for a dial with no call.
         public CallOutcome|string|null $callOutcome = null,
         public ?\DateTimeImmutable $endedAt = null,
-        // The outcome an answered call was read as: no_response when nobody but the agent spoke.
+        // The outcome of an answered call. With no_response, only the agent spoke.
         public ?string $outcome = null,
     ) {
     }

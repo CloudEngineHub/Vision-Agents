@@ -9,26 +9,27 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Whether a connection's credential works, found by asking the provider for its tools.
+ * The result of a validate of a connection. The router asks the provider for the tools with
+ * the credential of the connection.
  */
 final readonly class ConnectionValidation
 {
     public function __construct(
         public string $connectionId,
         public ConnectionValidationStatus|string $status,
-        // With needs_reapproval: the names of the tools whose schema at the provider differs from the one the connect...
+        // The names of the pinned tools whose schema at the provider changed, sorted. It is present only with needs_r...
         /** @var list<string>|null */
         public ?array $changedTools = null,
-        // When the tools were listed. Absent until a validate listed them.
+        // The time when the router listed the tools. It is absent if the validate did not list the tools.
         public ?\DateTimeImmutable $checkedAt = null,
-        // What a program branches on when the status is not connected: connector_scope_required with needs_scopes; co...
+        // The code for a status other than connected. With needs_scopes, the code is connector_scope_required. With n...
         public ?string $code = null,
-        // Why the status is not connected, for a person to read.
+        // The reason for a status other than connected, for a person to read.
         public ?string $error = null,
-        // With needs_scopes: the scopes the checked tools need that the grant lacks, sorted.
+        // The scopes that the checked tools need and that the grant does not have, sorted. Only with needs_scopes.
         /** @var list<string>|null */
         public ?array $missingScopes = null,
-        // The digest of the tools the connection offers, as GET .../tools shows them. Absent until a validate listed...
+        // The digest of the tool list in GET .../tools. It is absent if the validate did not list the tools.
         public ?string $toolsDigest = null,
     ) {
     }

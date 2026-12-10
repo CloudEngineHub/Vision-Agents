@@ -9,35 +9,36 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How this config finds out today's answers.
+ * The options of a web search.
  */
 final readonly class SearchOptions
 {
     public function __construct(
-        // The kind of source to prefer - news, papers, company, github - for the providers that classify their index.
+        // The category of the sources to prefer, for example news, papers, company or github. The router uses only a...
         public ?string $category = null,
-        // What to return alongside each hit.
+        // The content to return with each result. The router uses only a model that supports it.
         /** @var list<string>|null */
         public ?array $contents = null,
         public SearchDepth|string|null $depth = null,
+        // Domains to exclude from the results. The router uses only a model that supports domains.
         /** @var list<string>|null */
         public ?array $excludeDomains = null,
-        // Only answer from these domains.
+        // Domains for the results. The results come only from these domains. The router uses only a model that suppor...
         /** @var list<string>|null */
         public ?array $includeDomains = null,
-        // Country or region to answer from, for queries whose answer depends on where.
+        // The country of the search, as a two-letter country code. The router uses only a model that supports it.
         public ?string $location = null,
-        // How stale a cached page may be. Zero forces a live crawl, which is slower and costs more.
+        // Maximum age of a result since it was published, in hours. The value 0 sets no age limit. The router uses on...
         public ?int $maxAgeHours = null,
-        // A JSON schema the answer must fit, for the providers that can be asked to structure what they found.
+        // A JSON schema for the answer. The router uses only a model that supports it.
         /** @var array<string, mixed>|null */
         public ?array $outputSchema = null,
-        // A priority list of where to try, in the order given, which wins over target and depth when it holds anythin...
+        // Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is...
         /** @var list<string>|null */
         public ?array $providers = null,
-        // How many hits to return.
+        // Maximum number of results.
         public ?int $results = null,
-        // A provider/model or a capability shortcut.
+        // A provider/model name or a shortcut. If you do not set it, depth selects the shortcut.
         public ?string $target = null,
     ) {
     }

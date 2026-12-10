@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class SimulationLine
 {
     public function __construct(
-        // True when the simulated caller said it rather than the agent.
+        // If true, the simulated caller said the line.
         public bool $caller,
         public string $text,
         public ?\DateTimeImmutable $at = null,
-        // What the agent meant to say, where that differs from what the caller heard. Only an audio simulation has bo...
+        // The text that the agent wrote for the line. It can differ from text, which is the text that the simulated c...
         public ?string $intended = null,
     ) {
     }

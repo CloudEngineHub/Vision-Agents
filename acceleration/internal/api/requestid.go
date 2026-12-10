@@ -142,7 +142,7 @@ func answerFailure(ctx huma.Context, status int, message string, errs ...error) 
 	var invalid *store.ValidationError
 	if errors.As(errors.Join(errs...), &invalid) {
 		recordFailure(ctx.Context(), invalid, "")
-		failure := invalidRequest(invalid.Error())
+		failure := invalidRequest(invalid.Field + " " + invalid.Reason)
 		failure.Code = codeValidationFailed
 		return failure
 	}

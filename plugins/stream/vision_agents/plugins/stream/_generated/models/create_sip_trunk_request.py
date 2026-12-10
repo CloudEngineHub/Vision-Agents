@@ -15,14 +15,17 @@ T = TypeVar("T", bound="CreateSipTrunkRequest")
 class CreateSipTrunkRequest:
     """
     Attributes:
-        codecs (list[str] | Unset): PCMU, PCMA or G722, in order of preference. Omit for PCMU then PCMA.
-        host (str | Unset): Required. The trunk's hostname, without sip: or a port, e.g. example.pstn.twilio.com.
-        late_offer (bool | Unset): The trunk accepts an INVITE without SDP. Omit for false.
-        name (str | Unset): Required.
-        password (str | Unset): Required. Stored sealed and never returned.
-        port (int | Unset): Omit for 5060.
-        transport (str | Unset): udp, tcp or tls. Omit for tcp.
-        username (str | Unset): Required.
+        codecs (list[str] | Unset): The audio codecs, in order of preference. Available codecs: "PCMU", "PCMA", "G722".
+            Defaults to ["PCMU", "PCMA"].
+        host (str | Unset): The hostname of the trunk, without "sip:" or a port, for example example.pstn.twilio.com. An
+            IP address must be public. You must set it.
+        late_offer (bool | Unset): If true, the trunk accepts an INVITE without SDP.
+        name (str | Unset): The name of the trunk. You must set it.
+        password (str | Unset): The password of the trunk. The router stores it encrypted and does not return it. You
+            must set it.
+        port (int | Unset): The SIP port of the trunk. It must be 1 or higher and 65535 or lower. Defaults to 5060.
+        transport (str | Unset): The SIP transport. Available transports: "udp", "tcp", "tls". Defaults to "tcp".
+        username (str | Unset): The username of the trunk. You must set it.
     """
 
     codecs: list[str] | Unset = UNSET

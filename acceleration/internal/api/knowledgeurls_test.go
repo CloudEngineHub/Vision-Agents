@@ -117,7 +117,7 @@ func (s *KnowledgeUrlsSuite) TestAPageThatIsNotPublicIsRefusedAndNotStored() {
 			map[string]any{"namespace": "docs", "url": page})
 
 		s.Equal(http.StatusBadRequest, status, page)
-		s.Contains(failure, page+" is not a public page that can be fetched")
+		s.Equal("url must be a public page", failure, page)
 	}
 	var listed []KnowledgeUrl
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet,

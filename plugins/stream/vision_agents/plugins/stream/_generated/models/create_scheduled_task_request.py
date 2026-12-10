@@ -23,22 +23,25 @@ T = TypeVar("T", bound="CreateScheduledTaskRequest")
 class CreateScheduledTaskRequest:
     """
     Attributes:
-        instructions (str): What the agent is told when the task comes due. Read back by the owner and by the customer's
-            backend, so put nothing in it a user must not read.
+        instructions (str): The instructions that the agent gets when the task is due. The user of the task can read
+            them. They must not contain only spaces.
         schedule (ScheduledTaskSchedule):
-        title (str): A short name the user will recognise. Example: Dentist tomorrow.
-        agent (str | Unset): The agent config by name, as session create names it. config_id or this, or session_id.
-        config_id (str | Unset): The agent config by id. agent or this, or session_id.
-        custom (CreateScheduledTaskRequestCustom | Unset): The caller's own labels, handed back untouched.
-        deliver_to (list[str] | None | Unset): Where an occurrence is delivered, in order, the first that lands:
-            conversation, sms, whatsapp, imessage or phone. The agent's reply is written in its conversation either way; a
-            channel carries the same words out, and phone rings the user and speaks them. Left out or empty is the
-            conversation alone.
-        id (str | Unset): The task's id, chosen by the caller as a session id can be: up to 64 letters, digits, - and _.
-            Left out, the router generates one. Sending one that is used answers 409. Example: booking-4821-reminder.
+        title (str): A short name of the task for the user. It must not contain only spaces. Example: Dentist tomorrow.
+        agent (str | Unset): The name of the agent config. Set agent, config_id or session_id. You cannot set both agent
+            and config_id.
+        config_id (str | Unset): The ID of the agent config. Set agent, config_id or session_id. You cannot set both
+            agent and config_id.
+        custom (CreateScheduledTaskRequestCustom | Unset): Your own data for the task. The router returns it with no
+            change.
+        deliver_to (list[str] | None | Unset): The channels for each occurrence, in order. The router uses the first
+            channel that delivers. Available channels: "conversation", "sms", "whatsapp", "imessage", "phone". The reply of
+            the agent is always in its conversation. With phone, the agent calls the user. Defaults to ["conversation"].
+        id (str | Unset): The ID of the task. By default, the router makes an ID. If a task with this ID exists, the
+            response is a 409. Example: booking-4821-reminder.
         quiet_hours (ScheduledTaskQuietHours | Unset):
-        session_id (str | Unset): The named user's own session whose conversation the follow-up lands in; its config is
-            the task's. Left out, the first occurrence opens a session.
+        session_id (str | Unset): The ID of a session of the user. The task follows up in the conversation of this
+            session and uses its agent config. If you set it, the router ignores agent and config_id. By default, the first
+            occurrence opens a new session.
     """
 
     instructions: str

@@ -16,24 +16,26 @@ T = TypeVar("T", bound="CustomModelRequest")
 class CustomModelRequest:
     """
     Attributes:
-        base_url (str): The endpoint root, up to and including /v1, that chat completions are posted under. Example:
-            https://model-abc123.api.baseten.co/environments/production/sync/v1.
-        model (str): The id the endpoint serves the weights under. Example: Qwen/Qwen3.8-27B.
-        name (str): What a config names the model by, as `custom/<name>`. Unique among the customer's models. Example:
-            support-qwen.
-        api_key (str | Unset): Sent as a bearer token. Stored sealed and never returned. Left out of an update keeps the
-            one stored; empty removes it.
-        context_window (int | Unset): Tokens the model accepts, so the router can refuse a conversation that would not
-            fit and keep its default reply cap within it. Omitted is unknown.
-        input_modalities (list[str] | Unset): Input kinds beyond text the model accepts, e.g. image.
-        per_million_input_tokens (float | Unset): What the host bills per million input tokens in USD, so usage can say
-            what a conversation cost. Omitted is free.
-        per_million_output_tokens (float | Unset): What the host bills per million output tokens in USD. Omitted is
-            free.
-        retention (str | Unset): How long the host keeps what it is sent: none, or a duration such as 30d or 24h.
-            Example: none.
-        trains_on_data (CustomModelRequestTrainsOnData | Unset): Whether the host trains on what it is sent. Declared
-            with retention, or a session with a data policy is never routed here.
+        base_url (str): The root of the endpoint, up to and including /v1. The router posts chat completions under it.
+            Example: https://model-abc123.api.baseten.co/environments/production/sync/v1.
+        model (str): The model ID at the endpoint. Example: Qwen/Qwen3.8-27B.
+        name (str): The name of the model. A config uses it as `custom/<name>`. It must be unique among the models of
+            the customer. Example: support-qwen.
+        api_key (str | Unset): The key that the router sends as a bearer token. The router stores it encrypted and never
+            returns it. If you do not set it in an update, the stored value does not change. With an empty string, the
+            router removes the stored key.
+        context_window (int | Unset): The number of tokens that the model accepts. The router uses it to compact the
+            conversation. It also uses it to limit the text of the files in the conversation and to keep the default reply
+            limit of the model inside the context window. It is unknown by default.
+        input_modalities (list[str] | Unset): The input types other than text that the model accepts, for example image.
+        per_million_input_tokens (float | Unset): The price of the host for one million input tokens, in USD. Usage uses
+            it to show the cost of a conversation. Defaults to 0.
+        per_million_output_tokens (float | Unset): The price of the host for one million output tokens, in USD. Defaults
+            to 0.
+        retention (str | Unset): The time that the host stores the data: none, or a duration such as 30d or 24h. Set it
+            together with trains_on_data. Example: none.
+        trains_on_data (CustomModelRequestTrainsOnData | Unset): Whether the host trains on the data. Set it together
+            with retention. If you set neither, the router never routes a session with a data policy to this model.
     """
 
     base_url: str

@@ -7,13 +7,11 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Where the document has got to. Pending is an uploaded file waiting to be read or being read,
- * or posted text whose passages are being written; text that stays pending was cut off and is
- * fixed by posting it again. Failed is a file that could not be read, posted text whose write
- * stopped part way, a document whose removal did not finish, or one whose passages a read of a
- * removed document of its source may have written over, and error says why: the passages still
- * stored can be looked up, and posting or uploading the document again or deleting it fixes
- * it.
+ * The state of a knowledge document. With pending, the router waits to read the uploaded file,
+ * reads it, or writes the passages of added text. If added text does not leave pending, the
+ * write stopped: add the text again. With indexed, the agent can find the passages of the
+ * document. With failed, error has the reason. The agent can still find the stored passages.
+ * To fix a failed document, add or upload it again, or delete it.
  */
 enum KnowledgeDocumentState: string
 {

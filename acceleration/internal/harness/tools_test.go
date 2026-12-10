@@ -170,7 +170,7 @@ func (s *ToolsSuite) TestARefusalRepeatsOnlyTheStartOfALongToolName() {
 	} {
 		err := Tools{Tools: tools}.Validate()
 
-		s.ErrorContains(err, "tool "+long[:quote.Limit]+" ", label)
+		s.ErrorContains(err, `"`+long[:quote.Limit]+`"`, label)
 		s.Less(len(err.Error()), 400, label)
 	}
 }
@@ -188,7 +188,7 @@ func (s *ToolsSuite) TestTwoToolsWithOneNameAreRefused() {
 		{Name: "transfer", Description: "another way"},
 	}}.Validate()
 
-	s.ErrorContains(err, "twice")
+	s.ErrorContains(err, `two tools have the name "transfer"`)
 }
 
 func (s *ToolsSuite) TestAnEmptySetOffersNothingRatherThanAnEmptyList() {

@@ -21,42 +21,47 @@ T = TypeVar("T", bound="UseCaseForReview")
 
 @_attrs_define
 class UseCaseForReview:
-    """A use case with the app it is for and the profile it was submitted on.
+    """A use case with the ID of its app and the current business profile of the app.
 
     Attributes:
         created_at (datetime.datetime):
-        customer_id (str): The app the use case is for.
+        customer_id (str): The ID of the app of the use case.
         id (str):
         name (str):
-        status (UseCaseStatus): Where a use case stands. draft, changes_requested and vendor_rejected can be edited and
-            submitted; submitted waits on Stream's review; vendor_pending on the vendor's; approved numbers may send.
-            rejected is final.
+        status (UseCaseStatus): The status of a use case. With draft, changes_requested or vendor_rejected, you can edit
+            and submit the use case. With submitted, the use case waits for the review of Stream. With vendor_pending, the
+            use case waits for the vendor. With approved, the registration is complete. With rejected, you cannot edit or
+            submit the use case.
         updated_at (datetime.datetime):
         age_gated (bool | Unset):
         approved_at (datetime.datetime | Unset):
-        business_profile (BusinessProfile | Unset): Who the app is, and the brand a vendor registered it as.
+        business_profile (BusinessProfile | Unset): The business profile of an app, with the brand at the vendor.
         channels (UseCaseChannels | Unset):
-        description (str | Unset): What the messages are for, in at least 40 characters.
+        description (str | Unset): The purpose of the messages. To submit the use case, it must have 40 or more
+            characters.
         direct_lending (bool | Unset):
         embedded_links (bool | Unset):
         embedded_phone (bool | Unset):
-        help_message (str | Unset): The answer to HELP: who you are and how to reach support.
-        is_default (bool | Unset): Send as this use case from every number assigned to no other one. An app's first use
-            case is its default.
-        message_flow (str | Unset): How a recipient opts in, and where a reviewer can see it, in at least 40 characters.
-        message_samples (list[str] | None | Unset): Two to five messages as they will be sent.
-        numbers (list[str] | None | Unset): The app's numbers that send as this use case, in E.164. Omitted on an update
-            leaves them as they are; empty unassigns them all.
-        opt_in_message (str | Unset): The answer to START, and the first message after opting in.
-        opt_out_message (str | Unset): The answer to STOP.
-        reviews (list[UseCaseReview] | None | Unset): What happened to it so far, oldest first. Only on a single use
-            case.
+        help_message (str | Unset): The reply to HELP: who you are and how to get support.
+        is_default (bool | Unset): If true, the router uses this use case for each number that has no other use case.
+            The first use case of an app becomes its default.
+        message_flow (str | Unset): How a recipient opts in, and where a reviewer can see it. To submit the use case, it
+            must have 40 or more characters.
+        message_samples (list[str] | None | Unset): Samples of the messages that the app sends. To submit the use case,
+            the list must have 2 or more items, each with 20 or more characters.
+        numbers (list[str] | None | Unset): The phone numbers of the app that are assigned to this use case, in E.164
+            format. With an empty list, the use case has no assigned numbers. If you do not set it in an update, the stored
+            value does not change.
+        opt_in_message (str | Unset): The reply to START. If it is empty, the router sends a default reply.
+        opt_out_message (str | Unset): The reply to STOP.
+        reviews (list[UseCaseReview] | None | Unset): The status changes of the use case, oldest first. It has 200 items
+            or fewer. A list of use cases does not include it.
         submitted_at (datetime.datetime | Unset):
-        use_case_type (str | Unset): The campaign registry's use case, such as CUSTOMER_CARE, ACCOUNT_NOTIFICATION, 2FA,
-            MARKETING or MIXED.
-        vendor (str | Unset): Who registers the campaign, once Stream approved it.
+        use_case_type (str | Unset): The use case type in the campaign registry, for example CUSTOMER_CARE,
+            ACCOUNT_NOTIFICATION, 2FA, MARKETING or MIXED.
+        vendor (str | Unset): The vendor that registers the campaign. It is absent before Stream approves the use case.
         vendor_campaign_id (str | Unset):
-        vendor_status (str | Unset): The vendor's word for where the campaign stands, such as TCR_ACCEPTED.
+        vendor_status (str | Unset): The status of the campaign at the vendor, for example TCR_ACCEPTED.
     """
 
     created_at: datetime.datetime

@@ -16,10 +16,11 @@ T = TypeVar("T", bound="CampaignTimeZone")
 class CampaignTimeZone:
     """
     Attributes:
-        fallback (str): An IANA zone, used by contact mode.
-        mode (CampaignTimeZoneMode): contact reads the hours where each contact is: their time_zone, else their
-            number's, else fallback. fixed reads them in fixed.
-        fixed (str | Unset): An IANA zone, used by fixed mode.
+        fallback (str): The IANA time zone for the mode contact. With the mode contact, it must not be empty.
+        mode (CampaignTimeZoneMode): How the router selects the time zone of the calling hours. With contact, the router
+            uses the time_zone of the contact, then the time zone of the phone number, then fallback. With fixed, the router
+            uses fixed.
+        fixed (str | Unset): The IANA time zone for the mode fixed. With the mode fixed, it must not be empty.
     """
 
     fallback: str

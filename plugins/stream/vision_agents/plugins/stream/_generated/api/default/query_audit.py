@@ -91,18 +91,12 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AuditQuery | Unset = UNSET,
 ) -> Response[AuditPage | ErrorResponse]:
-    """List the changes made to the app's configuration
+    """List the changes to the app configuration
 
-     Every change somebody made to the app's configuration, newest first: the agents, their skills, the
-    knowledge they read, the routers, the plugin logins and the policies. Each entry names what changed,
-    who changed it, which client they used, and the before and after of every field that moved.
-
-    What an agent does while it runs is not here: a session, a call and a simulation run are traffic
-    rather than configuration, and are read from their own endpoints. `resource_type`, `resource_id`,
-    `agent_id`, `source` and `action` narrow the list; a deleted resource's entries stay, and its
-    deletion is one of them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the changes to the configuration of the app, newest first, for example to agent configs,
+    skills, knowledge, router configs and policies. Each entry shows the resource, the person who made
+    the change, the client, and the values before and after the change. The router does not delete the
+    entries of a deleted resource from the log. A client device cannot call it.
 
     Args:
         body (AuditQuery | Unset):
@@ -131,18 +125,12 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AuditQuery | Unset = UNSET,
 ) -> AuditPage | ErrorResponse | None:
-    """List the changes made to the app's configuration
+    """List the changes to the app configuration
 
-     Every change somebody made to the app's configuration, newest first: the agents, their skills, the
-    knowledge they read, the routers, the plugin logins and the policies. Each entry names what changed,
-    who changed it, which client they used, and the before and after of every field that moved.
-
-    What an agent does while it runs is not here: a session, a call and a simulation run are traffic
-    rather than configuration, and are read from their own endpoints. `resource_type`, `resource_id`,
-    `agent_id`, `source` and `action` narrow the list; a deleted resource's entries stay, and its
-    deletion is one of them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the changes to the configuration of the app, newest first, for example to agent configs,
+    skills, knowledge, router configs and policies. Each entry shows the resource, the person who made
+    the change, the client, and the values before and after the change. The router does not delete the
+    entries of a deleted resource from the log. A client device cannot call it.
 
     Args:
         body (AuditQuery | Unset):
@@ -166,18 +154,12 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AuditQuery | Unset = UNSET,
 ) -> Response[AuditPage | ErrorResponse]:
-    """List the changes made to the app's configuration
+    """List the changes to the app configuration
 
-     Every change somebody made to the app's configuration, newest first: the agents, their skills, the
-    knowledge they read, the routers, the plugin logins and the policies. Each entry names what changed,
-    who changed it, which client they used, and the before and after of every field that moved.
-
-    What an agent does while it runs is not here: a session, a call and a simulation run are traffic
-    rather than configuration, and are read from their own endpoints. `resource_type`, `resource_id`,
-    `agent_id`, `source` and `action` narrow the list; a deleted resource's entries stay, and its
-    deletion is one of them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the changes to the configuration of the app, newest first, for example to agent configs,
+    skills, knowledge, router configs and policies. Each entry shows the resource, the person who made
+    the change, the client, and the values before and after the change. The router does not delete the
+    entries of a deleted resource from the log. A client device cannot call it.
 
     Args:
         body (AuditQuery | Unset):
@@ -204,18 +186,12 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AuditQuery | Unset = UNSET,
 ) -> AuditPage | ErrorResponse | None:
-    """List the changes made to the app's configuration
+    """List the changes to the app configuration
 
-     Every change somebody made to the app's configuration, newest first: the agents, their skills, the
-    knowledge they read, the routers, the plugin logins and the policies. Each entry names what changed,
-    who changed it, which client they used, and the before and after of every field that moved.
-
-    What an agent does while it runs is not here: a session, a call and a simulation run are traffic
-    rather than configuration, and are read from their own endpoints. `resource_type`, `resource_id`,
-    `agent_id`, `source` and `action` narrow the list; a deleted resource's entries stay, and its
-    deletion is one of them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the changes to the configuration of the app, newest first, for example to agent configs,
+    skills, knowledge, router configs and policies. Each entry shows the resource, the person who made
+    the change, the client, and the values before and after the change. The router does not delete the
+    entries of a deleted resource from the log. A client device cannot call it.
 
     Args:
         body (AuditQuery | Unset):

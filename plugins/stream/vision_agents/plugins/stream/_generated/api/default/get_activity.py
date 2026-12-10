@@ -111,20 +111,17 @@ def sync_detailed(
     from_: datetime.datetime,
     to: datetime.datetime,
 ) -> Response[ErrorResponse | list[ActivityBucket]]:
-    """Who used the calling customer's agents, and how much
+    """Get the activity
 
-     Sessions opened, responses produced and calls held, counted per bucket, alongside how many distinct
-    people were behind them.
-    Distinct users are counted rather than summed, which is why the granularity here is days or months
-    rather than the hours the spend paths take: a month's active users are the people who came back, not
-    the sum of its days, so a month has to be asked for as a month.
+     Returns the activity of the agents of the calling app for each bucket: the sessions, the responses,
+    the calls and the active users. The active users of a month are the distinct users in the month, so
+    they are not the sum of the days. A client device cannot call it.
 
     Args:
-        granularity (ActivityGranularity | Unset): Separate from Granularity, and coarser, because
-            distinct users cannot be summed: a month of them is who came back rather than the sum of
-            its days.
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
+        granularity (ActivityGranularity | Unset): The length of an activity bucket. With daily, a
+            bucket is one day. With monthly, a bucket is one month.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -154,20 +151,17 @@ def sync(
     from_: datetime.datetime,
     to: datetime.datetime,
 ) -> ErrorResponse | list[ActivityBucket] | None:
-    """Who used the calling customer's agents, and how much
+    """Get the activity
 
-     Sessions opened, responses produced and calls held, counted per bucket, alongside how many distinct
-    people were behind them.
-    Distinct users are counted rather than summed, which is why the granularity here is days or months
-    rather than the hours the spend paths take: a month's active users are the people who came back, not
-    the sum of its days, so a month has to be asked for as a month.
+     Returns the activity of the agents of the calling app for each bucket: the sessions, the responses,
+    the calls and the active users. The active users of a month are the distinct users in the month, so
+    they are not the sum of the days. A client device cannot call it.
 
     Args:
-        granularity (ActivityGranularity | Unset): Separate from Granularity, and coarser, because
-            distinct users cannot be summed: a month of them is who came back rather than the sum of
-            its days.
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
+        granularity (ActivityGranularity | Unset): The length of an activity bucket. With daily, a
+            bucket is one day. With monthly, a bucket is one month.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -192,20 +186,17 @@ async def asyncio_detailed(
     from_: datetime.datetime,
     to: datetime.datetime,
 ) -> Response[ErrorResponse | list[ActivityBucket]]:
-    """Who used the calling customer's agents, and how much
+    """Get the activity
 
-     Sessions opened, responses produced and calls held, counted per bucket, alongside how many distinct
-    people were behind them.
-    Distinct users are counted rather than summed, which is why the granularity here is days or months
-    rather than the hours the spend paths take: a month's active users are the people who came back, not
-    the sum of its days, so a month has to be asked for as a month.
+     Returns the activity of the agents of the calling app for each bucket: the sessions, the responses,
+    the calls and the active users. The active users of a month are the distinct users in the month, so
+    they are not the sum of the days. A client device cannot call it.
 
     Args:
-        granularity (ActivityGranularity | Unset): Separate from Granularity, and coarser, because
-            distinct users cannot be summed: a month of them is who came back rather than the sum of
-            its days.
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
+        granularity (ActivityGranularity | Unset): The length of an activity bucket. With daily, a
+            bucket is one day. With monthly, a bucket is one month.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -233,20 +224,17 @@ async def asyncio(
     from_: datetime.datetime,
     to: datetime.datetime,
 ) -> ErrorResponse | list[ActivityBucket] | None:
-    """Who used the calling customer's agents, and how much
+    """Get the activity
 
-     Sessions opened, responses produced and calls held, counted per bucket, alongside how many distinct
-    people were behind them.
-    Distinct users are counted rather than summed, which is why the granularity here is days or months
-    rather than the hours the spend paths take: a month's active users are the people who came back, not
-    the sum of its days, so a month has to be asked for as a month.
+     Returns the activity of the agents of the calling app for each bucket: the sessions, the responses,
+    the calls and the active users. The active users of a month are the distinct users in the month, so
+    they are not the sum of the days. A client device cannot call it.
 
     Args:
-        granularity (ActivityGranularity | Unset): Separate from Granularity, and coarser, because
-            distinct users cannot be summed: a month of them is who came back rather than the sum of
-            its days.
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive.
+        granularity (ActivityGranularity | Unset): The length of an activity bucket. With daily, a
+            bucket is one day. With monthly, a bucket is one month.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -9,17 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Who an agent config's agent is in Stream Chat, set by the app's backend. An unknown field is
- * refused rather than ignored.
+ * The Stream Chat identity of the agent of an agent config.
  */
 final readonly class AgentIdentity
 {
     public function __construct(
-        // The agent id a new conversation is kept under, as a session's agent_id. A text conversation's replies are w...
+        // The agent ID of a new conversation, as the agent_id of a session. The router writes the replies of a text c...
         public ?string $agentId = null,
-        // The Stream user the agent joins a call and writes Chat messages as, as a session's user_id. Up to 128 lette...
+        // The Stream user that the agent uses to join a call and write Chat messages, as the user_id of a session. It...
         public ?string $userId = null,
-        // That user's display name, as a session's user_name, and the name the router gives the agent_id's Chat user...
+        // The display name of the user, as the user_name of a session. The router also gives this name to the Chat us...
         public ?string $userName = null,
     ) {
     }

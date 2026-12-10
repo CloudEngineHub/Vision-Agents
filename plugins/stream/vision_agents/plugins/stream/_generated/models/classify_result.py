@@ -19,10 +19,10 @@ class ClassifyResult:
     """
     Attributes:
         answers (ClassifyResultAnswers):
-        model (str): The version that answered, which is worth recording when the target was an alias.
+        model (str): The version of the model that answered.
         provider (str):
-        usage (ClassifyUsage): What the request read and wrote. The state's tokens are counted once however many
-            questions shared them.
+        usage (ClassifyUsage): The token usage and the cost of a classification. The tokens of state count once for all
+            questions.
     """
 
     answers: ClassifyResultAnswers

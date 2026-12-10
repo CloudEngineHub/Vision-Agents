@@ -12,18 +12,18 @@ final readonly class ConnectorInput
 {
     public function __construct(
         public string $name,
-        // Used when the connection gives no value. An input without a default is required, unless optional is true.
+        // The value for a connection that does not set the input. If an input has no default and optional is false, y...
         public ?string $default = null,
-        // Where a person finds the value at the provider. Absent when the manifest says nothing.
+        // Where a person finds the value at the provider. It is absent if the manifest does not give it.
         public ?string $description = null,
-        // The values it may take. Absent when a pattern decides.
+        // The allowed values.
         /** @var list<string>|null */
         public ?array $enum = null,
-        // How a form names the input, such as Phone number ID. Absent when the manifest says nothing: then name is sh...
+        // The name of the input to show in a form, for example Phone number ID. It is absent if the manifest does not...
         public ?string $label = null,
-        // A regular expression the whole value must match.
+        // A regular expression. The full value must match it.
         public ?string $pattern = null,
-        // If true, a connection can be created without this input. Such a connection has no value for it.
+        // If true, you can create a connection without this input. Then the connection has no value for the input.
         public ?bool $optional = null,
     ) {
     }

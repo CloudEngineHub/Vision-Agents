@@ -7,8 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * How the app's own OAuth client authenticates at the token endpoint (RFC 7591 section 2):
- * none for a public client, which has no secret, client_secret_basic or client_secret_post.
+ * The method that your own OAuth client uses to authenticate at the token endpoint (RFC 7591
+ * section 2). With none, the client is a public client and has no secret. With
+ * client_secret_basic, the router sends the client secret in the Authorization header. With
+ * client_secret_post, the router sends the client secret in the request body.
  */
 enum ConnectorOAuthClientAuthMethod: string
 {

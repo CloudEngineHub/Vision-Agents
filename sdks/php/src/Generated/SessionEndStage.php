@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * How far a session had got when it ended: ringing, before a person was on the line of a phone
- * call; conversation, once the session was open.
+ * The stage of a session when it ended. With ringing, no person was on the line of the phone
+ * call yet. With conversation, the session was open.
  */
 enum SessionEndStage: string
 {

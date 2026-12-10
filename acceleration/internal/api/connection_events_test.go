@@ -332,7 +332,7 @@ func (s *ConnectionEventsSuite) TestAnEventWithNoNameIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "crm" declares an event with no name`)
+	s.Contains(failure, `the connector binding "crm" has an event with no name`)
 }
 
 // TestAStoredEventWithNoNameDoesNotFailTheValidate: a config whose event has no name, stored
@@ -364,7 +364,7 @@ func (s *ConnectionEventsSuite) TestASessionBindingCannotDeclareEvents() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "crm" declares events, and only a fixed binding may`)
+	s.Contains(failure, `the connector binding "crm" is not fixed and must not have events`)
 }
 
 func (s *ConnectionEventsSuite) TestABindingsEventsAreReadBackAsWritten() {

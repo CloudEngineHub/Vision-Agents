@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 )
 
@@ -16,13 +18,13 @@ import (
 type UpdateSessionRequest struct {
 	Title           *string         `json:"title,omitempty"`
 	Description     *string         `json:"description,omitempty"`
-	Custom          *map[string]any `json:"custom,omitempty" doc:"Replaces the caller's labels whole. An empty object clears them."`
-	Pinned          *bool           `json:"pinned,omitempty" doc:"true pins the session and false unpins it. Pinning one that is already pinned keeps the time it was first pinned. A pin changes nothing else about the session, its place in a last_message_at sort included."`
-	Llm             *string         `json:"llm,omitempty" doc:"The conversation model, a provider/model or a capability shortcut." serverside:"true"`
+	Custom          *map[string]any `json:"custom,omitempty" doc:"Your own data about the session. It replaces all stored data. With an empty object, the session has no custom data."`
+	Pinned          *bool           `json:"pinned,omitempty" doc:"The pin state of the session: true pins it, and false unpins it. A second pin does not change the time of the first pin. A pin does not change the place of the session in a last_message_at sort. An incognito session cannot be pinned."`
+	Llm             *string         `json:"llm,omitempty" doc:"The LLM, as provider/model or a capability shortcut." serverside:"true"`
 	Stt             *string         `json:"stt,omitempty" serverside:"true"`
 	Tts             *string         `json:"tts,omitempty" serverside:"true"`
-	Sts             *string         `json:"sts,omitempty" doc:"A speech-to-speech target, which makes the session native. Empty makes it a cascade again." serverside:"true"`
-	Voice           *string         `json:"voice,omitempty" doc:"The voice to speak in: a provider's own voice id, or one of your voices by id or by the name you gave it. Prefix it with custom: to mean only the latter: without the prefix a name that is not one of yours is passed through to the provider's library, and with it a name that is not one of yours is refused. A native session (sts) takes the vendor's own voice name instead, such as marin at OpenAI. Empty returns to the provider's default." serverside:"true"`
+	Sts             *string         `json:"sts,omitempty" doc:"The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them. With an empty string, the session uses stt, llm and tts again." serverside:"true"`
+	Voice           *string         `json:"voice,omitempty" doc:"The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix \"custom:\" to use only your own voices. A speech-to-speech session uses the voice name of the vendor, for example marin at OpenAI. With an empty string, the session uses the default voice of the provider." serverside:"true"`
 	Thinking        *string         `json:"thinking,omitempty" enum:"none,minimal,low,medium,high" serverside:"true"`
 	Temperature     *float64        `json:"temperature,omitempty" serverside:"true"`
 	MaxOutputTokens *int            `json:"max_output_tokens,omitempty" serverside:"true"`
@@ -30,16 +32,14 @@ type UpdateSessionRequest struct {
 }
 
 func (*UpdateSessionRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What to change about one session. A field left out is left as it is. " +
-		"Title, description, custom and pinned can change on a session that ended, and are all an end " +
-		"user's device may change; everything else needs the session running and a server-side caller."
+	schema.Description = "The fields to change in a session. If you do not set a field, its stored value does not change."
 	// Rendered as a plain integer, as it was always declared, so the clients keep the type they had.
 	schema.Properties["max_output_tokens"].Format = ""
 	return schema
 }
 
 type updateSessionRequest struct {
-	ID   string `path:"id" doc:"The session, as returned when it was created."`
+	ID   string `path:"id" doc:"The ID of the session."`
 	Body UpdateSessionRequest
 }
 
@@ -50,29 +50,16 @@ type sessionResponse struct {
 func (s *Server) registerSessionUpdate(route *apirouting.Router) {
 	route.Patch("/agents/sessions/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "updateSession",
-		Summary:     "Change a session",
-		Description: "Renames a session, relabels it or moves it onto other models, for this session " +
-			"only: the agent config it started from is untouched. A field left out is left as it is. " +
-			"The id, the call, incognito and the instructions are what the session is, so they cannot " +
-			"change: the instructions are the agent config's, and forking is how to get a session that " +
-			"differs in the rest.\n\n" +
-			"An end user's device may change a session's title, description and custom, and pin or " +
-			"unpin it, so a person can tidy up their own conversations. `pinned` sets the session's " +
-			"`pinned_at`, which a query sorted by `pinned` lists first; it moves nothing else, and " +
-			"an incognito session, which nothing records, cannot be pinned: 400. " +
-			"Models and voice are the backend's " +
-			"to change, and a device asking for them is refused with a 403.\n\n" +
-			"A session that ended can still be renamed and relabelled. Models only " +
-			"mean something to a session that is running, so asking to change them on one that " +
-			"ended is refused.\n\n" +
-			"Model changes are opened before anything changes, so a target that does not route is " +
-			"refused and the session carries on as it was. Models take over from " +
-			"the next turn; a reply being spoken finishes on what it started with. Naming sts makes " +
-			"the session native, and an empty sts makes it a cascade again. A session that started " +
-			"with the person's episode cards cannot be moved onto a speech-to-speech model: 400, " +
-			"carded_session_to_native. A title or description " +
-			"given here stops the router naming the conversation for what was said.",
-		Responses: map[string]*huma.Response{"200": {Description: "The session as it now is"}},
+		Summary:     "Update a session",
+		Description: "Changes the title, description, custom data, pinned state, models or voice of the session. " +
+			"The agent config does not change. For a session that ended, and for a client device, only title, " +
+			"description, custom and pinned can change. If a client device sets models or voice, the response " +
+			"is a 403. New models apply from the next turn. If a new model does not route, " +
+			"the request fails and nothing changes. If the session has episode cards and you set a " +
+			"speech-to-speech model, the response is a 400 carded_session_to_native. If you set title or description, the router " +
+			"does not make a title for the conversation. With the prefix \"custom:\" in voice, the router refuses a name that is not one of your voices. " +
+			"Without the prefix, the router passes such a name to the voice library of the provider. A client device can call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The updated session"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound},
 		Extensions: map[string]any{clientAccessibleExtension: true},
@@ -84,7 +71,7 @@ func (s *Server) registerSessionUpdate(route *apirouting.Router) {
 func (s *Server) updateSession(ctx context.Context, request *updateSessionRequest) (*sessionResponse, error) {
 	found, failure := s.storedOrLiveSession(ctx, request.ID)
 	if failure == nil && found.Live != nil && !canReadSession(ctx, found.Live.Spec()) {
-		failure = errUnknownSession
+		failure = sessionNotFound(request.ID)
 	}
 	if failure != nil {
 		return nil, failure
@@ -100,8 +87,8 @@ func (s *Server) updateSession(ctx context.Context, request *updateSessionReques
 
 	if found.Live == nil {
 		if moving {
-			return nil, invalidRequest(
-				"the session has ended, so only its title, description and custom can change")
+			return nil, invalidRequest(fmt.Sprintf(
+				"the session with ID %q ended: change only title, description, custom and pinned", quote.Value(request.ID)))
 		}
 		row := *found.Stored
 		// A pin alone is not a change to the conversation, so it leaves the row's
@@ -156,7 +143,7 @@ func (s *Server) updateSession(ctx context.Context, request *updateSessionReques
 
 // errUnrecordedPin refuses to pin a session nothing records: a pin is kept on the session's
 // row, and an incognito session has none.
-var errUnrecordedPin = invalidRequest("an incognito session is not recorded, so it cannot be pinned")
+var errUnrecordedPin = invalidRequest("a session that is not stored cannot be pinned")
 
 // livePinnedAt is when a running session was pinned, nil for one that is not. A pin is kept
 // on the session's row, which a running session does not carry, so it is read from there. A

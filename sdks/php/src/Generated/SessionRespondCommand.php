@@ -15,7 +15,7 @@ final readonly class SessionRespondCommand
         public string $type,
         /** @var list<ImageSource>|null */
         public ?array $images = null,
-        // Generated and sent by the SDKs, one per question, so a retry is answered once. Required for personal persis...
+        // A unique ID for each question. The SDKs make it. A retry with the same ID and content starts no new turn. Y...
         public ?string $requestId = null,
     ) {
     }

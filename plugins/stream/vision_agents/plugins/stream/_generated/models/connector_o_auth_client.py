@@ -18,22 +18,23 @@ T = TypeVar("T", bound="ConnectorOAuthClient")
 
 @_attrs_define
 class ConnectorOAuthClient:
-    """The OAuth client the app registered with a connector's provider itself. The client secret and the signing secret are
-    write-only: no response carries them.
+    """Your own OAuth client at the provider of a connector.
 
-        Attributes:
-            client_id (str): Empty for a provider app put without an OAuth client, such as a Linq account.
-            connector_id (str):
-            created_at (datetime.datetime):
-            registration (ConnectorClientRegistrationMethod): operator is this deployment's own client, customer one the app
-                registered, managed one the router created for the app (PUT /v1/agents/connectors/{id}/provider-app), dcr one
-                registered on the fly (RFC 7591) and cimd one named by a metadata document.
-            updated_at (datetime.datetime): When the client, its secrets or its method last changed.
-            auth_method (ConnectorOAuthClientAuthMethod | Unset): How the app's own OAuth client authenticates at the token
-                endpoint (RFC 7591 section 2): none for a public client, which has no secret, client_secret_basic or
-                client_secret_post.
-            provider_app_id (str | Unset): The provider's id for the app the client belongs to, as put. Absent when none was
-                put.
+    Attributes:
+        client_id (str): The client ID at the provider. It is empty for a provider app with no OAuth client, for example
+            a Linq account.
+        connector_id (str):
+        created_at (datetime.datetime):
+        registration (ConnectorClientRegistrationMethod): How an OAuth client is registered. With operator, the client
+            is the client of this deployment. With customer, you registered the client. With managed, the router created the
+            client for you (PUT /v1/agents/connectors/{id}/provider-app). With dcr, the router registers a client at the
+            consent (RFC 7591). With cimd, a client ID metadata document identifies the client.
+        updated_at (datetime.datetime): When the client was last set.
+        auth_method (ConnectorOAuthClientAuthMethod | Unset): The method that your own OAuth client uses to authenticate
+            at the token endpoint (RFC 7591 section 2). With none, the client is a public client and has no secret. With
+            client_secret_basic, the router sends the client secret in the Authorization header. With client_secret_post,
+            the router sends the client secret in the request body.
+        provider_app_id (str | Unset): The ID of the app at the provider.
     """
 
     client_id: str

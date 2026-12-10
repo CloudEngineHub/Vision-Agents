@@ -16,23 +16,23 @@ T = TypeVar("T", bound="StatsBucket")
 class StatsBucket:
     """
     Attributes:
-        audio_ms_total (int): Billable audio, transcribed or produced.
+        audio_ms_total (int): The billable audio, transcribed or made, in milliseconds.
         bucket (datetime.datetime):
-        cached_input_tokens_total (int): The part of the prompt served from the provider's cache.
-        characters_total (int): Billable text. Zero for providers that bill by audio.
-        cost_micros_total (int): Millionths of a dollar, priced from the configured rates.
+        cached_input_tokens_total (int): The part of the input tokens that came from the cache of the provider.
+        characters_total (int): The billable characters of text. It is 0 for providers that bill by audio.
+        cost_micros_total (int): The cost, in millionths of a US dollar.
         error_count (int):
-        images_total (int): Pictures drawn. Zero outside image.
-        input_tokens_total (int): Prompt tokens read, cached ones included. Zero outside llm.
+        images_total (int): The number of billable images.
+        input_tokens_total (int): The number of input tokens, with the cached tokens.
         model (str):
-        output_tokens_total (int): Generated tokens, reasoning included. Zero outside llm.
+        output_tokens_total (int): The number of output tokens, with the reasoning tokens.
         provider (str):
         request_count (int):
         latency_p50_ms (float | None | Unset):
         latency_p95_ms (float | None | Unset):
-        uptime (float | None | Unset): Successes over total requests in the bucket.
-        label (str | Unset): The name to show in place of provider and model, for a model that the router selects for
-            its own checks: guardrails, the prompt injection screen and turn-taking. Absent for a model that the agent uses.
+        uptime (float | None | Unset): The share of the requests in the bucket that succeeded.
+        label (str | Unset): The name to show in place of provider and model. Only the model that the router selects for
+            its own checks has it: guardrails, the prompt injection screen and turn-taking.
     """
 
     audio_ms_total: int

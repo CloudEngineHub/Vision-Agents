@@ -185,21 +185,21 @@ const EveryAgent = ""
 // own customer: this is the pool, not the gate.
 func (p *Pool) Host(worker *Worker, agentID string, tools []Tool, timeout time.Duration) error {
 	if len(tools) == 0 {
-		return errors.New("dispatch: hosting no tools is not hosting")
+		return errors.New("the list of hosted tools must not be empty")
 	}
 	if timeout <= 0 {
 		timeout = defaultHostedTimeout
 	}
 	for _, tool := range tools {
 		if tool.Timeout < 0 {
-			return fmt.Errorf("dispatch: %s cannot have a negative timeout", tool.Name)
+			return fmt.Errorf("the timeout of the tool %q must be 0 or higher", tool.Name)
 		}
 	}
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.registered(worker) {
-		return errors.New("dispatch: that worker has already gone")
+		return errors.New("the worker is not connected")
 	}
 	byAgent := p.hosted[worker.CustomerID]
 	if byAgent == nil {

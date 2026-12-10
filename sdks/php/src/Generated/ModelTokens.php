@@ -9,7 +9,7 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What one model read and wrote over a call.
+ * The tokens that one model used on a call.
  */
 final readonly class ModelTokens
 {
@@ -18,13 +18,13 @@ final readonly class ModelTokens
         public int $costMicros,
         public InputParts $inputParts,
         public int $inputTokens,
-        // What the model does: llm for a language model, sts for speech-to-speech, and so on.
+        // The modality of the model, for example "llm" for a language model or "sts" for a speech-to-speech model.
         public string $modality,
         public string $model,
         public int $outputTokens,
         public string $provider,
         public int $requests,
-        // The name to show in place of provider and model, for a model that the router selects for its own checks: gu...
+        // The name to show in place of provider and model. Only the model that the router selects for its own checks...
         public ?string $label = null,
     ) {
     }

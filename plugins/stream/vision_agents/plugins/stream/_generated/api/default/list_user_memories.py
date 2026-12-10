@@ -99,20 +99,19 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | MemoryPage]:
-    """What is remembered about one user
+    """List the memories of a user
 
-     Lists the memories about the user, whichever session and agent learned them and whatever memory
-    filter they were written under, with when each was learned. Only the calling app's memories are
-    listed. A memory is listed once the memory store has extracted it, which can take a few seconds
-    after the turn it came from.
+     Lists the memories of the user in this app, from all sessions and agents. After a turn, the memory
+    store can need a few seconds before the list has the new memories.
 
-    A device lists only its own signed-in user's memories; a guest's are listed with a server-side
-    token.
+    A client device can call it only for its signed-in user. For another user or a guest, call it from
+    your server.
 
     Args:
-        user_id (str): The memory user id sessions were opened with, memory.user_id on a session.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        user_id (str): The memory user ID, as set in memory.user_id of a session.
+        limit (int | Unset): The maximum number of memories on a page. Defaults to 50. With a
+            cursor, it must be the same as the limit of the previous page.
+        cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -142,20 +141,19 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | MemoryPage | None:
-    """What is remembered about one user
+    """List the memories of a user
 
-     Lists the memories about the user, whichever session and agent learned them and whatever memory
-    filter they were written under, with when each was learned. Only the calling app's memories are
-    listed. A memory is listed once the memory store has extracted it, which can take a few seconds
-    after the turn it came from.
+     Lists the memories of the user in this app, from all sessions and agents. After a turn, the memory
+    store can need a few seconds before the list has the new memories.
 
-    A device lists only its own signed-in user's memories; a guest's are listed with a server-side
-    token.
+    A client device can call it only for its signed-in user. For another user or a guest, call it from
+    your server.
 
     Args:
-        user_id (str): The memory user id sessions were opened with, memory.user_id on a session.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        user_id (str): The memory user ID, as set in memory.user_id of a session.
+        limit (int | Unset): The maximum number of memories on a page. Defaults to 50. With a
+            cursor, it must be the same as the limit of the previous page.
+        cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -180,20 +178,19 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | MemoryPage]:
-    """What is remembered about one user
+    """List the memories of a user
 
-     Lists the memories about the user, whichever session and agent learned them and whatever memory
-    filter they were written under, with when each was learned. Only the calling app's memories are
-    listed. A memory is listed once the memory store has extracted it, which can take a few seconds
-    after the turn it came from.
+     Lists the memories of the user in this app, from all sessions and agents. After a turn, the memory
+    store can need a few seconds before the list has the new memories.
 
-    A device lists only its own signed-in user's memories; a guest's are listed with a server-side
-    token.
+    A client device can call it only for its signed-in user. For another user or a guest, call it from
+    your server.
 
     Args:
-        user_id (str): The memory user id sessions were opened with, memory.user_id on a session.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        user_id (str): The memory user ID, as set in memory.user_id of a session.
+        limit (int | Unset): The maximum number of memories on a page. Defaults to 50. With a
+            cursor, it must be the same as the limit of the previous page.
+        cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -221,20 +218,19 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | MemoryPage | None:
-    """What is remembered about one user
+    """List the memories of a user
 
-     Lists the memories about the user, whichever session and agent learned them and whatever memory
-    filter they were written under, with when each was learned. Only the calling app's memories are
-    listed. A memory is listed once the memory store has extracted it, which can take a few seconds
-    after the turn it came from.
+     Lists the memories of the user in this app, from all sessions and agents. After a turn, the memory
+    store can need a few seconds before the list has the new memories.
 
-    A device lists only its own signed-in user's memories; a guest's are listed with a server-side
-    token.
+    A client device can call it only for its signed-in user. For another user or a guest, call it from
+    your server.
 
     Args:
-        user_id (str): The memory user id sessions were opened with, memory.user_id on a session.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        user_id (str): The memory user ID, as set in memory.user_id of a session.
+        limit (int | Unset): The maximum number of memories on a page. Defaults to 50. With a
+            cursor, it must be the same as the limit of the previous page.
+        cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

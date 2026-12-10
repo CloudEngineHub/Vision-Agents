@@ -1350,7 +1350,7 @@ func (s *DLCSuite) TestARefusedReportIsAnsweredWithoutTheReason() {
 	s.Equal(http.StatusUnauthorized, response.StatusCode)
 	var failure ErrorResponse
 	s.Require().NoError(json.Unmarshal(answered, &failure), string(answered))
-	s.Equal("that is not a report from the registrar", failure.Error.Message)
+	s.Equal("the router cannot verify that the report is from the registrar", failure.Error.Message)
 	s.NotContains(string(answered), "dlc:")
 	s.Contains(s.logged.String()[before:], "dlc: refused", "the operator still learns why")
 }
@@ -1366,7 +1366,7 @@ func (s *DLCSuite) TestAUseCaseNamingANumberTheAppDoesNotHoldIsRefusedNamingIt()
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/phone/use-cases", request)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, stranger+" is not a number this app holds")
+	s.Contains(failure, fmt.Sprintf("the phone number %q is not a number of this app", stranger))
 	s.NotContains(failure, "store:")
 	s.Empty(s.useCases(), "a refused create leaves no use case")
 }

@@ -16,23 +16,28 @@ import (
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/campaign"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 var (
-	errUnknownContact   = notFound("no such contact")
 	errDuplicateContact = APIError{
 		Type: ErrorTypeConflict, Code: codeContactDuplicate,
-		Message: "another contact of the campaign has this number",
+		Message: "another contact of the campaign has the same to_number",
 	}.WithExceptionFields(map[string]string{"to_number": "another contact of the campaign has this number"})
 	// errContactsFixed is a change to one contact once the campaign has launched, when calls may
 	// already have been made to them.
 	errContactsFixed = APIError{
 		Type: ErrorTypeConflict, Code: codeCampaignLocked,
-		Message: "a contact can only be changed or removed while the campaign is a draft: stop them instead",
+		Message: "the campaign is not a draft: stop the contact instead",
 	}
 )
+
+// contactNotFound is the error for a contact that the campaign does not have.
+func contactNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the contact with ID %q does not exist", quote.Value(id)))
+}
 
 const (
 	defaultContactPage = 50
@@ -86,7 +91,7 @@ func (s *Server) addCampaignContacts(ctx context.Context, request *addCampaignCo
 	}
 	country := strings.ToUpper(cmp.Or(value(request.Body.DefaultCountry), current.DefaultCountry, "US"))
 	if phonenumbers.GetCountryCodeForRegion(country) == 0 {
-		return nil, invalidRequest(country + " is not a region a number can be read in: send an ISO 3166-1 alpha-2 code such as US")
+		return nil, invalidRequest(fmt.Sprintf(`the country code %q is not a known ISO 3166-1 alpha-2 code: use a code such as "US"`, quote.Value(country)))
 	}
 
 	sent := request.Body.Contacts
@@ -115,7 +120,8 @@ func (s *Server) addCampaignContacts(ctx context.Context, request *addCampaignCo
 			return nil, errCampaignLocked
 		}
 		if errors.Is(err, store.ErrTooManyContacts) {
-			return nil, invalidRequest(fmt.Sprintf("a campaign holds at most %d contacts, and these would take it past that", store.MaxCampaignContacts))
+			return nil, invalidRequest(fmt.Sprintf("the campaign with ID %q must have %d contacts or fewer",
+				quote.Value(current.ID), store.MaxCampaignContacts))
 		}
 		if err != nil {
 			return nil, err
@@ -192,7 +198,8 @@ func (s *Server) updateCampaignContact(ctx context.Context, request *updateCampa
 		}
 		contact, reason := contactFrom(input, country)
 		if reason != "" {
-			message := "the contact was not changed: " + string(reason)
+			message := fmt.Sprintf("the change to the contact with ID %q has the error %q",
+				quote.Value(request.ContactId), string(reason))
 			return store.Contact{}, invalidRequest(message).WithExceptionFields(map[string]string{refusedFields[reason]: message})
 		}
 		return contact, nil
@@ -206,7 +213,7 @@ func (s *Server) updateCampaignContact(ctx context.Context, request *updateCampa
 	case errors.Is(err, store.ErrCampaignLocked):
 		return nil, errContactsFixed
 	case errors.Is(err, store.ErrNoCampaignContact):
-		return nil, errUnknownContact
+		return nil, contactNotFound(request.ContactId)
 	case err != nil:
 		return nil, err
 	}
@@ -225,7 +232,7 @@ func (s *Server) deleteCampaignContact(ctx context.Context, request *campaignCon
 	err = s.store.CampaignContacts.Delete(ctx, current.ID, request.ContactId)
 	switch {
 	case errors.Is(err, store.ErrNoCampaignContact):
-		return nil, errUnknownContact
+		return nil, contactNotFound(request.ContactId)
 	case errors.Is(err, store.ErrCampaignLocked):
 		return nil, errContactsFixed
 	case err != nil:
@@ -267,7 +274,7 @@ func (s *Server) stopCampaignContact(ctx context.Context, request *campaignConta
 	}
 	err = s.store.CampaignContacts.Stop(ctx, current.ID, request.ContactId)
 	if errors.Is(err, store.ErrNoCampaignContact) {
-		return nil, errUnknownContact
+		return nil, contactNotFound(request.ContactId)
 	}
 	if err != nil {
 		return nil, err
@@ -279,7 +286,7 @@ func (s *Server) stopCampaignContact(ctx context.Context, request *campaignConta
 func (s *Server) contactAnswer(ctx context.Context, current store.Campaign, contactID string) (*campaignContactResponse, error) {
 	contact, attempts, err := s.store.CampaignContacts.Get(ctx, current.ID, contactID)
 	if errors.Is(err, store.ErrNoCampaignContact) {
-		return nil, errUnknownContact
+		return nil, contactNotFound(contactID)
 	}
 	if err != nil {
 		return nil, err
@@ -370,33 +377,35 @@ func (s *Server) registerCampaignContacts(route *apirouting.Router) {
 	failures := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
 	route.Get("/agents/campaigns/{id}/contacts", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listCampaignContacts",
-		Summary:     "Who a campaign rings, and how far it has got",
-		Description: "In the order they are rung.\n" + serverSideOnly,
+		Summary:     "List the contacts of a campaign",
+		Description: "Lists the contacts of the campaign. The first added contact is first. " + serverSideOnly,
 		Responses: map[string]*huma.Response{
-			"200": {Description: "A page of the campaign's contacts"},
+			"200": {Description: "A page of contacts"},
 		},
 		Errors: failures,
 	}, s.listCampaignContacts))
 	route.Post("/agents/campaigns/{id}/contacts", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "addCampaignContacts",
-		Summary:     "Add people to ring",
-		Description: "A draft, or an auto_enroll campaign that is scheduled, running or paused: there they " +
-			"start on the first step at the next calling hours, or at start_at when it has not come. Any " +
-			"other campaign is refused with 409 campaign_locked. Contacts who opted out of calls are added " +
-			"as rejected, without a call, once the campaign has launched. Up to 1,000 a " +
-			"request. Each number is stored in E.164, read in default_country when it has no country code. " +
-			"A row that cannot be rung, or repeats a number the campaign holds, is refused and the rest " +
-			"are added: refused says which and why.\n" + serverSideOnly,
+		Summary:     "Add contacts to a campaign",
+		Description: "Adds contacts to a draft campaign, or to an auto_enroll campaign that is scheduled, running or paused. " +
+			"For other campaigns, the response is a 409 with the code campaign_locked. " +
+			"If the campaign is not a draft, a new contact starts on the first step at the next calling hours, " +
+			"or at start_at if start_at is in the future. Contacts that opted out of calls then get the stage rejected and get no call. " +
+			"The router stores each number in E.164 format. A number without a country code uses default_country. " +
+			"The router does not add a contact with an incorrect value or with a number that the campaign already has. " +
+			"It adds the other contacts. The refused field contains the contacts that the router did not add, and the reason for each. " +
+			"A campaign must have 100000 contacts or fewer. " + serverSideOnly,
 		DefaultStatus: http.StatusCreated,
 		Responses: map[string]*huma.Response{
-			"201": {Description: "How many were added, and which were refused"},
+			"201": {Description: "The number of added contacts, and the refused contacts"},
 		},
 		Errors: append(failures, http.StatusConflict),
 	}, s.addCampaignContacts))
 	route.Delete("/agents/campaigns/{id}/contacts", apirouting.LegacyHumaController(huma.Operation{
-		OperationID:   "deleteCampaignContacts",
-		Summary:       "Remove every contact of a draft",
-		Description:   "A draft only: once launched, the list is fixed (409 campaign_locked).\n" + serverSideOnly,
+		OperationID: "deleteCampaignContacts",
+		Summary:     "Delete all contacts of a campaign",
+		Description: "Deletes all contacts of a draft campaign. " +
+			"If the campaign is not a draft, the response is a 409 with the code campaign_locked. " + serverSideOnly,
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
 			"204": {Description: "The campaign has no contacts"},
@@ -405,8 +414,8 @@ func (s *Server) registerCampaignContacts(route *apirouting.Router) {
 	}, s.deleteCampaignContacts))
 	route.Get("/agents/campaigns/{id}/contacts/{contact_id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getCampaignContact",
-		Summary:     "One contact, with every dial made to them",
-		Description: serverSideOnly,
+		Summary:     "Get a contact of a campaign",
+		Description: "Returns the contact with all its dials. " + serverSideOnly,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The contact"},
 		},
@@ -414,32 +423,36 @@ func (s *Server) registerCampaignContacts(route *apirouting.Router) {
 	}, s.getCampaignContact))
 	route.Patch("/agents/campaigns/{id}/contacts/{contact_id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "updateCampaignContact",
-		Summary:     "Change one contact of a draft",
-		Description: "A field left out keeps its value; variables, when sent, replace them all, and an empty " +
-			"time_zone or instructions clears it. A number without a country code is read in the campaign's " +
-			"default_country. A value that would be refused on add is refused with 400, saying the reason. " +
-			"A number another contact of the campaign has is refused with 409 contact_duplicate. Once the " +
-			"campaign has launched, 409 campaign_locked: stop the contact instead.\n" + serverSideOnly,
+		Summary:     "Update a contact of a campaign",
+		Description: "Updates only the fields that you set. A number without a country code uses the default_country of the campaign. " +
+			"If a value is incorrect, the response is a 400. " +
+			"If another contact of the campaign has the same number, the response is a 409 with the code contact_duplicate. " +
+			"If the campaign is not a draft, the response is a 409 with the code campaign_locked: stop the contact instead. " +
+			serverSideOnly,
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The contact"},
+			"200": {Description: "The updated contact"},
 		},
 		Errors: append(failures, http.StatusConflict),
 	}, s.updateCampaignContact))
 	route.Delete("/agents/campaigns/{id}/contacts/{contact_id}", apirouting.LegacyHumaController(huma.Operation{
-		OperationID:   "deleteCampaignContact",
-		Summary:       "Remove one contact of a draft",
-		Description:   "Once the campaign has launched, 409 campaign_locked: stop the contact instead.\n" + serverSideOnly,
+		OperationID: "deleteCampaignContact",
+		Summary:     "Delete a contact of a campaign",
+		Description: "Deletes the contact from a draft campaign. " +
+			"If the campaign is not a draft, the response is a 409 with the code campaign_locked: stop the contact instead. " +
+			serverSideOnly,
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The contact is gone"},
+			"204": {Description: "The contact was deleted"},
 		},
 		Errors: append(failures, http.StatusConflict),
 	}, s.deleteCampaignContact))
 	route.Post("/agents/campaigns/{id}/contacts/{contact_id}/stop", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "stopCampaignContact",
-		Summary:     "Ring a contact no more",
-		Description: "One waiting for their next attempt is stopped now. One on a call is not cut off: they " +
-			"are stopped when the call ends. One the sequence is done with is left as it is.\n" + serverSideOnly,
+		Summary:     "Stop a contact of a campaign",
+		Description: "Stops the calls to the contact. A contact that waits for the next attempt gets the stage stopped now. " +
+			"If a call to the contact is in progress, the call continues. " +
+			"After the call, the contact gets the stage stopped, unless the call ended the sequence for the contact. " +
+			"A contact with a finished sequence does not change. " + serverSideOnly,
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The contact"},
 		},
@@ -448,11 +461,11 @@ func (s *Server) registerCampaignContacts(route *apirouting.Router) {
 }
 
 type listCampaignContactsRequest struct {
-	Id     string       `path:"id" doc:"The resource, as returned when it was created."`
-	Limit  int          `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 50."`
-	Cursor string       `query:"cursor" doc:"The next_cursor of the previous page, sent with the same filters."`
+	Id     string       `path:"id" doc:"The ID of the campaign."`
+	Limit  int          `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of contacts on the page. Defaults to 50."`
+	Cursor string       `query:"cursor" doc:"The next_cursor value of the previous page. Set the same filters as for the previous page."`
 	Stage  ContactStage `query:"stage" doc:"Only the contacts at this stage."`
-	Number string       `query:"number" doc:"Only the contacts whose number contains this."`
+	Number string       `query:"number" doc:"Only the contacts with a to_number that contains this text."`
 }
 
 type listCampaignContactsResponse struct {
@@ -460,7 +473,7 @@ type listCampaignContactsResponse struct {
 }
 
 type addCampaignContactsRequest struct {
-	Id   string `path:"id" doc:"The resource, as returned when it was created."`
+	Id   string `path:"id" doc:"The ID of the campaign."`
 	Body AddContactsRequest
 }
 
@@ -469,22 +482,22 @@ type addCampaignContactsResponse struct {
 }
 
 type campaignContactRequest struct {
-	Id        string `path:"id" doc:"The campaign."`
-	ContactId string `path:"contact_id" doc:"The contact, as the campaign's contacts list it."`
+	Id        string `path:"id" doc:"The ID of the campaign."`
+	ContactId string `path:"contact_id" doc:"The ID of the contact."`
 }
 
 type updateCampaignContactRequest struct {
-	Id        string `path:"id" doc:"The campaign."`
-	ContactId string `path:"contact_id" doc:"The contact, as the campaign's contacts list it."`
+	Id        string `path:"id" doc:"The ID of the campaign."`
+	ContactId string `path:"contact_id" doc:"The ID of the contact."`
 	Body      ContactUpdateRequest
 }
 
 // ContactUpdateRequest is what changes about one contact. A field left out keeps its value.
 type ContactUpdateRequest struct {
-	ToNumber     *string           `json:"to_number,omitempty" doc:"With or without a country code."`
-	Variables    map[string]string `json:"variables,omitempty" doc:"Replace all of the contact's variables. Same rules as on add."`
-	TimeZone     *string           `json:"time_zone,omitempty" doc:"An IANA zone. Empty clears it."`
-	Instructions *string           `json:"instructions,omitempty" maxLength:"2000" doc:"What to say to this person. Empty clears it."`
+	ToNumber     *string           `json:"to_number,omitempty" doc:"The phone number of the contact, with or without a country code."`
+	Variables    map[string]string `json:"variables,omitempty" doc:"The variables of the contact. They replace all current variables. The rules are the same as in addCampaignContacts."`
+	TimeZone     *string           `json:"time_zone,omitempty" doc:"The IANA time zone of the contact. With an empty value, the router removes the time zone."`
+	Instructions *string           `json:"instructions,omitempty" maxLength:"2000" doc:"Instructions for the agent for this contact. With an empty value, the router removes the instructions."`
 }
 
 type campaignContactResponse struct {
@@ -494,20 +507,20 @@ type campaignContactResponse struct {
 // Contact is one person a campaign rings, and how far it has got with them.
 type Contact struct {
 	Id            string            `json:"id"`
-	ToNumber      string            `json:"to_number" doc:"E.164."`
-	Variables     map[string]string `json:"variables" nullable:"false" doc:"Filled into the agent's {{placeholders}} on their calls."`
-	TimeZone      *string           `json:"time_zone,omitempty" doc:"The IANA zone they were added with."`
-	Zone          string            `json:"zone" doc:"The IANA zone the calling hours are read in for them: the campaign's fixed zone, else their time_zone, else their number's, else the campaign's fallback."`
+	ToNumber      string            `json:"to_number" doc:"The phone number of the contact, in E.164 format."`
+	Variables     map[string]string `json:"variables" nullable:"false" doc:"The values for the {{variable}} placeholders on the calls to the contact."`
+	TimeZone      *string           `json:"time_zone,omitempty" doc:"The IANA time zone that was set for the contact."`
+	Zone          string            `json:"zone" doc:"The IANA time zone of the calling hours for the contact. With the mode fixed, it is the fixed time zone of the campaign. With the mode contact, the router selects the first time zone that is set, in this order: time_zone, the time zone of the phone number, the fallback time zone of the campaign."`
 	Stage         ContactStage      `json:"stage"`
-	AttemptsMade  int               `json:"attempts_made" doc:"Attempts that placed at least one call."`
-	AttemptsTotal int               `json:"attempts_total" doc:"The attempts the sequence makes at most."`
-	NextAttemptAt *time.Time        `json:"next_attempt_at,omitempty" doc:"When they are next rung, while they are waiting to be."`
-	Outcome       *string           `json:"outcome,omitempty" doc:"The id of the outcome they ended with, once they have."`
-	Converted     bool              `json:"converted" doc:"They ended successfully."`
-	Reason        *string           `json:"reason,omitempty" doc:"Why they were rejected, failed or stopped."`
-	CallId        *string           `json:"call_id,omitempty" doc:"The last call placed to them, which is what the call paths take."`
+	AttemptsMade  int               `json:"attempts_made" doc:"The number of attempts that placed one call or more."`
+	AttemptsTotal int               `json:"attempts_total" doc:"The maximum number of attempts in the sequence."`
+	NextAttemptAt *time.Time        `json:"next_attempt_at,omitempty" doc:"The time of the next attempt, for a contact at the stage enrolled."`
+	Outcome       *string           `json:"outcome,omitempty" doc:"The ID of the outcome of the contact, after the sequence ends for the contact."`
+	Converted     bool              `json:"converted" doc:"If true, the contact has a successful end."`
+	Reason        *string           `json:"reason,omitempty" doc:"The reason for the stage rejected, failed or stopped."`
+	CallId        *string           `json:"call_id,omitempty" doc:"The ID of the last call to the contact. Use it with the call operations."`
 	CreatedAt     time.Time         `json:"created_at"`
-	Attempts      []ContactAttempt  `json:"attempts,omitempty" doc:"Every dial made to them, oldest first. Only on a contact read alone."`
+	Attempts      []ContactAttempt  `json:"attempts,omitempty" doc:"All dials to the contact. The oldest dial is first. Only the operations that return one contact include it."`
 }
 
 func (*Contact) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -518,12 +531,12 @@ func (*Contact) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Sche
 
 // ContactAttempt is one dial made to a contact.
 type ContactAttempt struct {
-	Attempt     int          `json:"attempt" doc:"Which attempt of the sequence, from 1."`
-	Dial        int          `json:"dial" doc:"1, or 2 for the second call of a double dial."`
+	Attempt     int          `json:"attempt" doc:"The number of the attempt in the sequence. The first attempt is 1."`
+	Dial        int          `json:"dial" doc:"The number of the call in the attempt. It is 2 for the second call of a double dial."`
 	CallId      *string      `json:"call_id,omitempty"`
-	Result      string       `json:"result" doc:"Why the dial placed no call: invalid_number, refused, deferred, paused, not_placed (the router stopped before the call went out) or dial_failed (it failed before anything rang, and is tried again shortly). voicemail for a call an answering machine took. Empty for any other call, whose end call_outcome says."`
-	CallOutcome *CallOutcome `json:"call_outcome,omitempty" doc:"How the call the dial placed ended, as the phone says. Absent while it is happening and for a dial that placed none."`
-	Outcome     *string      `json:"outcome,omitempty" doc:"The outcome an answered call was read as: no_response when nobody but the agent spoke."`
+	Result      string       `json:"result" doc:"The result of the dial. With invalid_number, refused, deferred or paused, the router placed no call. With not_placed, the router stopped before it placed the call. With dial_failed, the dial failed before the phone rang, and the router tries again soon. With voicemail, an answering machine took the call. For other calls, it is empty. The call_outcome field shows how the call ended."`
+	CallOutcome *CallOutcome `json:"call_outcome,omitempty" doc:"How the call of the dial ended. It is absent while the call is in progress and for a dial with no call."`
+	Outcome     *string      `json:"outcome,omitempty" doc:"The outcome of an answered call. With no_response, only the agent spoke."`
 	StartedAt   time.Time    `json:"started_at"`
 	EndedAt     *time.Time   `json:"ended_at,omitempty"`
 }
@@ -547,10 +560,13 @@ const (
 )
 
 func (ContactStage) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "ContactStage", "Where a contact is: enrolled while waiting to be rung, "+
-		"in_progress while a call to them happens or is being read, completed once the sequence is done "+
-		"with them, rejected when their number was refused before any call, stopped when they were left "+
-		"unrung, failed when a call could not be made.",
+	return namedEnum(registry, "ContactStage", "The stage of a contact. "+
+		"With enrolled, the contact waits for a call. "+
+		"With in_progress, a call to the contact is in progress, or the router selects the outcome of the call. "+
+		"With completed, the sequence ended for the contact. "+
+		"With rejected, the router refused the contact before any call. "+
+		"With stopped, the calls to the contact were stopped. "+
+		"With failed, the router could not make a call.",
 		string(ContactStageEnrolled), string(ContactStageInProgress), string(ContactStageCompleted),
 		string(ContactStageRejected), string(ContactStageStopped), string(ContactStageFailed))
 }
@@ -559,27 +575,27 @@ func (ContactStage) Schema(registry huma.Registry) *huma.Schema {
 type ContactPage struct {
 	Items      []Contact `json:"items" nullable:"false"`
 	HasMore    bool      `json:"has_more"`
-	NextCursor *string   `json:"next_cursor,omitempty" doc:"Pass as cursor for the next page. Absent on the last."`
+	NextCursor *string   `json:"next_cursor,omitempty" doc:"The value to set as cursor for the next page. It is absent on the last page."`
 }
 
 // AddContactsRequest is people to add to a draft.
 type AddContactsRequest struct {
-	DefaultCountry *string        `json:"default_country,omitempty" doc:"The region, as ISO 3166-1 alpha-2, a number without a country code is read in. Omitted is the campaign's default_country, else US."`
-	Contacts       []ContactInput `json:"contacts" nullable:"false" minItems:"1" maxItems:"1000" doc:"Up to 1,000."`
+	DefaultCountry *string        `json:"default_country,omitempty" doc:"The ISO 3166-1 alpha-2 code of the country for numbers without a country code. By default, the router uses the default_country of the campaign, or \"US\" if it is empty."`
+	Contacts       []ContactInput `json:"contacts" nullable:"false" minItems:"1" maxItems:"1000" doc:"The contacts to add."`
 }
 
 // ContactInput is one person to ring.
 type ContactInput struct {
-	ToNumber     string            `json:"to_number" doc:"With or without a country code."`
-	Variables    map[string]string `json:"variables,omitempty" doc:"Filled into the agent's {{placeholders}}. Names are lowercase letters, digits and underscores, starting with a letter; up to 50, each value up to 1,000 characters on one line."`
-	TimeZone     *string           `json:"time_zone,omitempty" doc:"An IANA zone, which a campaign reading its hours where each contact is goes by before the number's."`
-	Instructions *string           `json:"instructions,omitempty" maxLength:"2000" doc:"What to say to this person, added to whatever the config already says. Up to 2,000 characters; longer fails the whole request with 400."`
+	ToNumber     string            `json:"to_number" doc:"The phone number of the contact, with or without a country code."`
+	Variables    map[string]string `json:"variables,omitempty" doc:"The values for the {{variable}} placeholders. A name must start with a lowercase letter, have only lowercase letters, digits and underscores, and have 64 characters or fewer. The map must have 50 items or fewer. Each value must have 1000 characters or fewer and no line breaks."`
+	TimeZone     *string           `json:"time_zone,omitempty" doc:"The IANA time zone of the contact. With the time zone mode contact, the router uses it before the time zone of the phone number."`
+	Instructions *string           `json:"instructions,omitempty" maxLength:"2000" doc:"Instructions for the agent for this contact, added to the instructions of the agent config. If one value has more than 2000 characters, the response is a 400. The router adds no contacts."`
 }
 
 // AddContactsResponse is how many people were added, and which were not.
 type AddContactsResponse struct {
 	Added   int              `json:"added"`
-	Refused []RefusedContact `json:"refused" nullable:"false" doc:"In the order sent."`
+	Refused []RefusedContact `json:"refused" nullable:"false" doc:"The contacts that the router did not add, in the order of the request."`
 }
 
 func (*AddContactsResponse) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -589,8 +605,8 @@ func (*AddContactsResponse) TransformSchema(_ huma.Registry, schema *huma.Schema
 
 // RefusedContact is a row that was not added, and why.
 type RefusedContact struct {
-	Index    int           `json:"index" doc:"Its place in contacts, from 0."`
-	ToNumber string        `json:"to_number" doc:"As it was sent."`
+	Index    int           `json:"index" doc:"The index of the contact in the contacts of the request. The first index is 0."`
+	ToNumber string        `json:"to_number" doc:"The number from the request. The router does not change its format."`
 	Reason   RefusedReason `json:"reason"`
 }
 
@@ -618,10 +634,12 @@ var refusedFields = map[RefusedReason]string{
 }
 
 func (RefusedReason) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "RefusedReason", "Why a contact was not added: invalid_number is a number "+
-		"that cannot be read, duplicate one the campaign already holds or the request repeats, "+
-		"invalid_variable more than 50 variables, a variable with a bad name, or a value too long or over more than one line, "+
-		"invalid_time_zone a time zone that is not an IANA one.",
+	return namedEnum(registry, "RefusedReason", "Why the router did not add a contact. "+
+		"With invalid_number, the router cannot read the number. "+
+		"With duplicate, the campaign or the request already has the number. "+
+		"With invalid_variable, the contact has more than 50 variables, a variable name with an incorrect format, "+
+		"or a value that is too long or has a line break. "+
+		"With invalid_time_zone, the time zone is not an IANA time zone.",
 		string(RefusedReasonInvalidNumber), string(RefusedReasonDuplicate),
 		string(RefusedReasonInvalidVariable), string(RefusedReasonInvalidTimeZone))
 }

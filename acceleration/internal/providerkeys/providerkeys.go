@@ -54,13 +54,13 @@ const MaxKeyLength = 1024
 
 // KeyShape says what a key may look like, in the words a refused request is told. Valid
 // checks it; every message about a refused key is built from this text.
-var KeyShape = fmt.Sprintf("up to %d characters, with no space, comma or control character", MaxKeyLength)
+var KeyShape = fmt.Sprintf("%d characters or fewer, with no spaces, commas or control characters", MaxKeyLength)
 
 // ErrMalformedKey is a key with no character, one longer than MaxKeyLength, or one holding a
 // space, a comma or a control character, which no vendor issues. A comma is refused because a
 // vendor's client reads a list of keys out of one string, and a key that is only commas reads
 // as none, which some clients answer with the deployment's own.
-var ErrMalformedKey = errors.New("providerkeys: a key is " + KeyShape)
+var ErrMalformedKey = errors.New("providerkeys: a key must have " + KeyShape)
 
 // AAD binds a sealed key to its row, so a key copied to another customer's, vendor's or region's
 // row does not open. Each string is length-prefixed, so no two rows split the same bytes two

@@ -18,14 +18,14 @@ final readonly class PhoneNumber
         public int $monthlyCostMicros,
         public \DateTimeImmutable $purchasedAt,
         public string $vendor,
-        // The agent config that answers the number's calls. Absent, its calls are dispatched to a worker.
+        // The ID of the agent config that answers the calls to the number. It is absent if the router dispatches the...
         public ?string $agentConfigId = null,
         public ?\DateTimeImmutable $releasedAt = null,
-        // The customer's own SIP trunk calls from this number are dialled through. Present only for vendor sip_trunk.
+        // The ID of your own SIP trunk that outbound calls from the number go through. It is absent if the vendor is...
         public ?string $sipTrunkId = null,
-        // The SIP trunk calls to this number arrive on. Absent until attached.
+        // The ID of the Stream SIP trunk that calls to the number arrive on. It is absent if the number is not attached.
         public ?string $streamTrunkId = null,
-        // The customer's own cost labels.
+        // Your cost labels for the number.
         /** @var array<string, string>|null */
         public ?array $tags = null,
     ) {

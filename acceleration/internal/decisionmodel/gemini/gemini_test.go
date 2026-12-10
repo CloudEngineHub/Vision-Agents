@@ -183,7 +183,7 @@ func (s *GeminiSuite) TestNothingIsSentForAnEmptyState() {
 func (s *GeminiSuite) TestARequestWithNoQuestionsIsNotSent() {
 	_, err := s.ask("hello?", map[string]decisionmodel.Question{})
 
-	s.ErrorContains(err, "at least one question")
+	s.ErrorContains(err, "questions must have 1 item or more")
 	s.Empty(s.path)
 }
 

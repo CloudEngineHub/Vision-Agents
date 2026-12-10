@@ -13,11 +13,11 @@ T = TypeVar("T", bound="ConnectionInstructions")
 class ConnectionInstructions:
     """
     Attributes:
-        digest (str): The SHA-256 of the text. When the server changes its instructions, validate reports
-            needs_reapproval with (instructions) in changed_tools. Approve the new text with POST .../tools/approve, sending
-            the name (instructions) and this digest.
-        text (str): The instructions, as the server sent them, without leading or trailing whitespace. Empty when it
-            sent none.
+        digest (str): The digest of the instructions. If the server changes its instructions, a validate gives
+            needs_reapproval with (instructions) in changed_tools. To approve the new text, set the name (instructions) and
+            this digest in POST .../tools/approve.
+        text (str): The instructions from the server, without leading or trailing white space. It is empty if the server
+            sent no instructions.
     """
 
     digest: str

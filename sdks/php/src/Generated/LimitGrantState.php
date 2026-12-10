@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Where a grant stands: live (it is drawn once a limit of its subject is spent), used (it paid
- * for its amount), expired (past expires_at) or revoked.
+ * The state of a grant. With live, the router uses the grant when a limit of its subject is
+ * spent. With used, the grant has no amount left. With expired, the expires_at time is in the
+ * past. With revoked, somebody revoked the grant.
  */
 enum LimitGrantState: string
 {

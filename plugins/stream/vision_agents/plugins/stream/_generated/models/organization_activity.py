@@ -25,30 +25,31 @@ T = TypeVar("T", bound="OrganizationActivity")
 class OrganizationActivity:
     """
     Attributes:
-        areas (list[ActivityArea] | None): Every area and client the organization's apps made requests in, by area then
-            client.
-        furthest_step (ActivityStep): The furthest an organization got: none, dashboard_reads, agent_setup, workers,
-            conversations, voice_video, phone_sms, then steady_use, which is conversations or model calls answered on three
-            UTC days or more. A step counts only answered requests: an area whose every request was refused was tried, not
-            reached.
-        meters (list[ActivityMeter] | None): What the organization's apps' work came to, by modality, from the shards
-            listed in shards.
-        organization_id (str): The organization.
-        since (datetime.datetime): The start of what was read. Areas are kept by UTC day, so they count the whole day it
-            falls on.
-        shards (list[str] | None): The names of the shards whose requests the meters sum, this one's first. A deployment
-            that sets no shards lists only its own shard, named by a digest, and its meters cover that shard alone. Areas
-            are read from the database every shard shares and cover all of them.
-        latency (list[ActivityLatency] | None): How long the turns of the organization's apps took, every agent summed,
-            one item per leg: stt_latency, llm_ttft, tts_ttfb, then roundtrip. Turns are kept by the hour they started in,
-            so they count the whole hour since falls in. The percentiles are read off bins 5% wide, so they are within 5% of
-            the true ones.
+        areas (list[ActivityArea] | None): The requests of the apps of the organization for each area and client, from
+            since on, by area, then by client.
+        furthest_step (ActivityStep): The furthest step of an organization from since on. The steps in order: none,
+            dashboard_reads, agent_setup, workers, conversations, voice_video, phone_sms, steady_use. With steady_use, the
+            router answered conversations or model calls of the organization on 3 UTC days or more. A step counts only
+            answered requests.
+        meters (list[ActivityMeter] | None): The work of the apps of the organization for each modality, from since on,
+            from the shards in shards.
+        organization_id (str): The ID of the organization.
+        since (datetime.datetime): The start of the time range. Areas use UTC days, so they include all of the day of
+            since.
+        shards (list[str] | None): The names of the shards that the router reads meters and sessions from, this shard
+            first. If the deployment sets no shards, the list has only this shard, with a digest as its name. The router
+            reads areas from all shards.
+        latency (list[ActivityLatency] | None): The latency of the turns of the apps of the organization for all agents,
+            one item for each leg: stt_latency, llm_ttft, tts_ttfb, then roundtrip. The router groups turns by the hour when
+            they started, so the list includes all of the hour of since. The percentiles have an error of 5% or lower.
         sessions (ActivitySessions):
-        steps (list[ActivityStepDay] | None): Every step the organization's apps ever had a request answered in,
-            whenever, not only from since on, in furthest_step's order, with the day of the first. A step skipped, such as
-            voice_video by an organization that only texts, is absent, and so is one whose every request was refused.
-        first_seen (datetime.datetime | Unset): When the first request of any area arrived, absent when none did.
-        last_seen (datetime.datetime | Unset): When the last request of any area arrived, absent when none did.
+        steps (list[ActivityStepDay] | None): One item for each step that the organization reached, in the order of
+            furthest_step. A step is a stage of the use of Agents, and the organization reaches it with an answered request
+            in the API area of the same name. Each item has the day of the first such request, also from before since.
+        first_seen (datetime.datetime | Unset): The time of the first request in any area, from since on. It is absent
+            if there are no requests.
+        last_seen (datetime.datetime | Unset): The time of the last request in any area. It is absent if there are no
+            requests.
     """
 
     areas: list[ActivityArea] | None

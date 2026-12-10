@@ -11,21 +11,23 @@ use GetStream\VisionAgents\Json;
 final readonly class SimulationRun
 {
     public function __construct(
-        // How many conversations this run is having.
+        // The number of conversations in the run.
         public int $cases,
         public int $failed,
         public string $id,
         public int $passed,
         public string $simulationId,
         public \DateTimeImmutable $startedAt,
-        // A run passed only if every one of its conversations did. A conversation that never got as far as a ruling l...
+        // The state of the run. With running, the run is in progress. With passed, all conversations passed. With fai...
         public string $state,
-        // What was asked of this run, copied when it started. Editing a simulation does not rewrite what an old run t...
+        // The assertion of the simulation when the run started. An update of the simulation does not change it.
         public ?string $assertion = null,
+        // The ID of the agent config that the run tests.
         public ?string $configId = null,
-        // The conversations this run had. Present when one run is asked for, and left out of a list so that reading t...
+        // The conversations of the run. Only getSimulationRun returns them.
         /** @var list<SimulationCase>|null */
         public ?array $conversations = null,
+        // The error that stopped the run.
         public ?string $error = null,
         public ?\DateTimeImmutable $finishedAt = null,
         public ?string $judgeTarget = null,

@@ -302,7 +302,7 @@ func (s *TwilioEventsSuite) TestABodyThatIsNoFormIsRefused() {
 	status, answer := s.post("Sid=NO1&Payload=%zz", "", "")
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(answer, "that is not a form")
+	s.Contains(answer, "the body is not a URL-encoded form")
 }
 
 // The 1 MiB the spec names, written out rather than read from the constant, so a raised limit
@@ -471,7 +471,7 @@ func (s *TwilioEventsSuite) TestWithoutAPublicURLNoEventIsCounted() {
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(answer, `"code":"not_configured"`)
-	s.Contains(answer, "Twilio events are not configured")
+	s.Contains(answer, "this deployment cannot receive Twilio events")
 	s.Zero(accountEvents("twilio", "error.10001", "page") - before)
 }
 
@@ -604,7 +604,7 @@ func (s *TwilioEventsUnconfiguredSuite) TestWithoutATokenNoEventIsCounted() {
 	s.Equal(http.StatusBadRequest, unsigned)
 	s.Equal(http.StatusBadRequest, signed)
 	s.Contains(answer, `"code":"not_configured"`)
-	s.Contains(answer, "Twilio events are not configured")
+	s.Contains(answer, "this deployment cannot receive Twilio events")
 	s.Zero(accountEvents("twilio", "error.20003", "warn") - before)
 }
 

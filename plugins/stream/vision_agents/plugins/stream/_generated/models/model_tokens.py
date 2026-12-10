@@ -17,22 +17,23 @@ T = TypeVar("T", bound="ModelTokens")
 
 @_attrs_define
 class ModelTokens:
-    """What one model read and wrote over a call.
+    """The tokens that one model used on a call.
 
     Attributes:
         cached_input_tokens (int):
         cost_micros (int):
-        input_parts (InputParts): What prompts were made of, in tokens. Estimated from each request and scaled to what
-            the provider counted, so the parts sum to the input tokens and only the split between them is a guess. Requests
-            recorded before the split was kept read zero throughout.
+        input_parts (InputParts): The parts of the prompts, in tokens. The router estimates the parts of each request
+            and scales them to the input tokens that the provider counted. The parts are an estimate, but their sum is equal
+            to the input tokens. A request with no recorded parts has 0 for each part.
         input_tokens (int):
-        modality (str): What the model does: llm for a language model, sts for speech-to-speech, and so on.
+        modality (str): The modality of the model, for example "llm" for a language model or "sts" for a speech-to-
+            speech model.
         model (str):
         output_tokens (int):
         provider (str):
         requests (int):
-        label (str | Unset): The name to show in place of provider and model, for a model that the router selects for
-            its own checks: guardrails, the prompt injection screen and turn-taking. Absent for a model that the agent uses.
+        label (str | Unset): The name to show in place of provider and model. Only the model that the router selects for
+            its own checks has it: guardrails, the prompt injection screen and turn-taking.
     """
 
     cached_input_tokens: int

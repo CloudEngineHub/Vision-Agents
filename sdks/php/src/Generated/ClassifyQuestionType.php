@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * noul is yes or no, answered as the probability of yes. choice picks one of named options.
- * score places the state along ordered levels.
+ * The type of a question. With noul, the question is a yes or no question, and the answer is
+ * the probability of yes. With choice, the answer is one of the options. With score, the
+ * answer is a position on the levels. The position can be between two levels.
  */
 enum ClassifyQuestionType: string
 {

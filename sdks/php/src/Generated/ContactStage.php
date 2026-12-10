@@ -7,10 +7,11 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Where a contact is: enrolled while waiting to be rung, in_progress while a call to them
- * happens or is being read, completed once the sequence is done with them, rejected when their
- * number was refused before any call, stopped when they were left unrung, failed when a call
- * could not be made.
+ * The stage of a contact. With enrolled, the contact waits for a call. With in_progress, a
+ * call to the contact is in progress, or the router selects the outcome of the call. With
+ * completed, the sequence ended for the contact. With rejected, the router refused the contact
+ * before any call. With stopped, the calls to the contact were stopped. With failed, the
+ * router could not make a call.
  */
 enum ContactStage: string
 {

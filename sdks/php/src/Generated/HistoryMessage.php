@@ -13,9 +13,9 @@ final readonly class HistoryMessage
     public function __construct(
         public HistoryRole|string $role,
         public string $text,
-        // When it was said. The model is shown it beside a person's message, so it can tell an hour ago from just now.
+        // The time of the message. The model gets it next to the message of a person.
         public ?\DateTimeImmutable $createdAt = null,
-        // Who said it, when several people share the thread. The model is shown it as a label, never as who is asking...
+        // The name of the author, if several people share the thread. The model gets it as a label.
         public ?string $name = null,
     ) {
     }

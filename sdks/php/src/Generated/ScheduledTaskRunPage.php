@@ -14,7 +14,7 @@ final readonly class ScheduledTaskRunPage
         public bool $hasMore,
         /** @var list<ScheduledTaskRun> */
         public array $items,
-        // Pass as cursor for the next page. Absent on the last one.
+        // The value of cursor for the next page. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

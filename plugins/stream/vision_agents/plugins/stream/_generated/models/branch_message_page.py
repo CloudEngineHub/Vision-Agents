@@ -19,10 +19,10 @@ T = TypeVar("T", bound="BranchMessagePage")
 class BranchMessagePage:
     """
     Attributes:
-        active (bool): The response is on the conversation, which the channel shows: there are no items.
+        active (bool): If true, the response is on the conversation and the list is empty.
         has_more (bool):
         items (list[BranchMessage]):
-        next_cursor (str | Unset): Pass as `cursor` for the next page. Absent on the last one.
+        next_cursor (str | Unset): The value to set as cursor for the next page. It is absent on the last page.
     """
 
     active: bool

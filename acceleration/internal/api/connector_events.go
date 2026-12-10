@@ -286,11 +286,11 @@ func readConnectorEvent(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxConnectorEventBytes))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeError(w, payloadTooLarge("an event is at most 256 KiB"))
+		writeError(w, payloadTooLarge("the event must be 256 KiB or smaller"))
 		return nil, false
 	}
 	if err != nil {
-		writeError(w, invalidRequest("the event could not be read"))
+		writeError(w, invalidRequest("the router cannot read the event"))
 		return nil, false
 	}
 	return body, true

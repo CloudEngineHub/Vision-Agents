@@ -122,7 +122,7 @@ var graphWrites = []graphWrite{
 	{name: "a child gaining agents of its own", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
 		s.calls(s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}}), written)
 		writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{sessionGitHubGranting("code", "create_issue")}})
-		return map[string]any{"agents": []ChildAgent{{Config: writer.Name, Tool: "ask"}}}, []string{"agents are one level deep"}
+		return map[string]any{"agents": []ChildAgent{{Config: writer.Name, Tool: "ask"}}}, []string{"a child agent cannot have agents"}
 	}},
 	// The false-positive side: a tool a person must allow first sends nothing out unasked. A
 	// child the parent still names but that is gone runs nothing, so it is left out.
@@ -184,8 +184,8 @@ func (s *ChildAgentsSuite) TestAWriteIsHeldToTheSensitiveConnectorRuleOverTheAge
 				for _, said := range says {
 					s.Contains(s.failureMessage(answered), said)
 				}
-				if !strings.Contains(says[0], "one level deep") {
-					s.Contains(s.failureMessage(answered), "change them first and save this one after")
+				if !strings.Contains(says[0], "a child agent cannot have agents") {
+					s.Contains(s.failureMessage(answered), "the router checks the other agents in agents as they are stored, so change them first")
 				}
 			})
 		}
@@ -218,7 +218,7 @@ func (s *ChildAgentsSuite) TestAChildWithTwoParentsNamesTheOlderOne() {
 	status, payload := s.serverClient.call(http.MethodDelete, "/v1/agents/configs/"+child.Id, nil)
 
 	s.Equal(http.StatusConflict, status, string(payload))
-	s.Contains(s.failureMessage(string(payload)), strconv.Quote(older.Name)+" hands work to this agent")
+	s.Contains(s.failureMessage(string(payload)), "is in the agents of the agent config "+strconv.Quote(older.Name))
 }
 
 // calls makes parent hand work to each of children by name, past the API's checks, as a set

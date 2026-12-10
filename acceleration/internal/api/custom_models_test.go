@@ -189,7 +189,7 @@ func (s *CustomModelsSuite) TestAKeyLongerThanAProviderKeyIsRefused() {
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(payload, &answered))
 	s.Equal("validation_failed", answered.Error.Code)
-	s.Equal("validation failed: must be up to 1024 characters, with no space, comma or control character (body.api_key)",
+	s.Equal("validation failed: must have 1024 characters or fewer, with no spaces, commas or control characters (body.api_key)",
 		answered.Error.Message)
 	s.NotContains(string(payload), "sk-aaaa")
 	var page CustomModelPage
@@ -207,7 +207,7 @@ func (s *CustomModelsSuite) TestAKeyWithASpaceACommaOrAControlCharacterIsRefused
 		var answered ErrorResponse
 		s.Require().NoError(json.Unmarshal(payload, &answered), "%q", key)
 		s.Equal("validation_failed", answered.Error.Code, "%q", key)
-		s.Contains(answered.Error.Message, "no space, comma or control character", "%q", key)
+		s.Contains(answered.Error.Message, "with no spaces, commas or control characters", "%q", key)
 		s.NotContains(string(payload), "sk-one", "%q", key)
 	}
 }
@@ -228,7 +228,7 @@ func (s *CustomModelsSuite) TestAnUpdateWithAKeyNoVendorIssuesKeepsTheStoredOne(
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no space, comma or control character")
+	s.Contains(failure, "with no spaces, commas or control characters")
 	s.Equal("sk-kept", s.storedKey(created.Id))
 }
 

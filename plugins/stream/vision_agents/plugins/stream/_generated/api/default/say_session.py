@@ -98,13 +98,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SayRequest,
 ) -> Response[Any | ErrorResponse]:
-    """Speak a piece of text without going through the model
+    """Speak a text
 
-     For when the caller already knows what should be said, such as a greeting. A model would only add
-    latency and cost to words that were never in question.
+     Makes the agent speak the text without the LLM, for example a greeting. A client device cannot call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (SayRequest):
 
     Raises:
@@ -133,13 +133,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SayRequest,
 ) -> Any | ErrorResponse | None:
-    """Speak a piece of text without going through the model
+    """Speak a text
 
-     For when the caller already knows what should be said, such as a greeting. A model would only add
-    latency and cost to words that were never in question.
+     Makes the agent speak the text without the LLM, for example a greeting. A client device cannot call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (SayRequest):
 
     Raises:
@@ -163,13 +163,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SayRequest,
 ) -> Response[Any | ErrorResponse]:
-    """Speak a piece of text without going through the model
+    """Speak a text
 
-     For when the caller already knows what should be said, such as a greeting. A model would only add
-    latency and cost to words that were never in question.
+     Makes the agent speak the text without the LLM, for example a greeting. A client device cannot call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (SayRequest):
 
     Raises:
@@ -196,13 +196,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SayRequest,
 ) -> Any | ErrorResponse | None:
-    """Speak a piece of text without going through the model
+    """Speak a text
 
-     For when the caller already knows what should be said, such as a greeting. A model would only add
-    latency and cost to words that were never in question.
+     Makes the agent speak the text without the LLM, for example a greeting. A client device cannot call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
         body (SayRequest):
 
     Raises:

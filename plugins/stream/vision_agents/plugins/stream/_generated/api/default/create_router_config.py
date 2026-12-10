@@ -95,11 +95,10 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: RouterConfigRequest,
 ) -> Response[ErrorResponse | RouterConfig]:
-    """Store a named set of per-modality routing options
+    """Create a router config
 
-     A modality block that names no target falls back to what a session falls back to, so a config only
-    has to say what it wants changed.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a router config. A modality with no target uses the default routing of the router. A client
+    device cannot call it.
 
     Args:
         body (RouterConfigRequest):
@@ -128,11 +127,10 @@ def sync(
     client: AuthenticatedClient | Client,
     body: RouterConfigRequest,
 ) -> ErrorResponse | RouterConfig | None:
-    """Store a named set of per-modality routing options
+    """Create a router config
 
-     A modality block that names no target falls back to what a session falls back to, so a config only
-    has to say what it wants changed.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a router config. A modality with no target uses the default routing of the router. A client
+    device cannot call it.
 
     Args:
         body (RouterConfigRequest):
@@ -156,11 +154,10 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: RouterConfigRequest,
 ) -> Response[ErrorResponse | RouterConfig]:
-    """Store a named set of per-modality routing options
+    """Create a router config
 
-     A modality block that names no target falls back to what a session falls back to, so a config only
-    has to say what it wants changed.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a router config. A modality with no target uses the default routing of the router. A client
+    device cannot call it.
 
     Args:
         body (RouterConfigRequest):
@@ -187,11 +184,10 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: RouterConfigRequest,
 ) -> ErrorResponse | RouterConfig | None:
-    """Store a named set of per-modality routing options
+    """Create a router config
 
-     A modality block that names no target falls back to what a session falls back to, so a config only
-    has to say what it wants changed.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a router config. A modality with no target uses the default routing of the router. A client
+    device cannot call it.
 
     Args:
         body (RouterConfigRequest):

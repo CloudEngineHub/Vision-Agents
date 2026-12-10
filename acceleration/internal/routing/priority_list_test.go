@@ -46,7 +46,7 @@ func (s *RoutingSuite) TestAPriorityListLongerThanTheLimitIsRefusedBeforeAnyEntr
 
 	s.Require().Error(err)
 	s.ErrorIs(err, ErrRequest)
-	s.Equal("providers has 17 entries: send at most 16", err.Error())
+	s.Equal("providers must have 16 items or fewer", err.Error())
 	s.Zero(lookups.Load())
 
 	_, err = router.Candidates(s.ctx, Request{CustomerID: "acme", Providers: providers})

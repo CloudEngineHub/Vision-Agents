@@ -15,32 +15,25 @@ T = TypeVar("T", bound="ConnectorEventDestination")
 
 @_attrs_define
 class ConnectorEventDestination:
-    """A URL of the app's own that a connector's raw provider events are forwarded to, such as Slack's block_actions or
-    reaction_added. Each forward is a POST of the provider's body as it came, with the provider's own Content-Type,
-    signature and timestamp headers, signed on top in the Standard Webhooks shape (webhook-id, webhook-timestamp,
-    webhook-signature) with the destination's own secret. A 2xx answer is taken; a 5xx, a 429 or no answer is sent again
-    after 5 s, 5 min, 30 min and 2 h; any other answer is not sent again. The provider's signature headers come only
-    while the provider's own check would pass them: for Slack, until X-Slack-Request-Timestamp is 5 minutes old, the age
-    Slack Bolt refuses after. A forward sent later, such as the retries after 5 min, 30 min and 2 h, carries Content-
-    Type alone of them: verify it with webhook-signature. webhook-id is the same for every delivery of one provider
-    event (Slack's event_id, or trigger_id for an interaction), and a digest of the body for one that names no id.
+    """A URL of your app that gets the raw provider events of a connector, for example the Slack events block_actions or
+    reaction_added. The router sends each event as a POST, and signs it with the secret of the destination in the
+    Standard Webhooks format.
 
         Attributes:
             connector_id (str):
             created_at (datetime.datetime):
-            forward (ConnectorEventForward): Which deliveries a destination is sent. unhandled: the ones the router acts on
-                in no way, such as a Slack button click, a reaction or a modal submission, and a message no agent of the app
-                answers: the app's own code next to the router's agent. all: every verified delivery, messages and grant events
-                included, but the provider's URL handshake: the app runs its own agent. Either way a message an agent of the app
-                answers is still answered there. A Slack reply that does not mention the bot, in a thread the agent is not in
-                yet, is unhandled when it arrives. If the mention that starts the thread arrives within 10 minutes, as when
-                Slack retries the mention, the agent answers the reply too. The forward is not taken back, and no event says
-                that the agent answered it.
+            forward (ConnectorEventForward): The deliveries that the destination gets. With unhandled, the destination gets
+                the deliveries that the router does not act on, for example a Slack button click, a reaction, a modal submission
+                or a message that no agent of the app answers. Use it if your own code runs next to the agent of the router.
+                With all, the destination gets all verified deliveries, including messages and grant events. It gets no URL
+                handshake of the provider. Use it if your app runs its own agent. With each value, an agent of the app answers
+                its messages.
             id (str):
-            updated_at (datetime.datetime): When the secret was last rotated, or the destination made.
+            updated_at (datetime.datetime): When the secret was last rotated. Before the first rotation, it is the creation
+                time.
             url (str):
-            previous_secret_until (datetime.datetime | Unset): Until when the secret the last rotation replaced still signs
-                beside the current one. Absent when only one secret signs.
+            previous_secret_until (datetime.datetime | Unset): The end of the period in which the router also signs with the
+                previous secret after a rotation. It is absent if the router signs only with the current secret.
     """
 
     connector_id: str

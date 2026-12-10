@@ -20,11 +20,11 @@ class IngestKnowledgeRequest:
     """
     Attributes:
         documents (list[KnowledgeDocument]):
-        namespace (str): The knowledge base to write into, which is what a config's knowledge_namespace names. Knowledge
-            is never shared, so there is no default. Example: docs.
-        chunk_size (int | Unset): Characters per passage. Zero is the default, which is small enough that several
-            passages fit in front of a model and large enough that one still answers the question on its own. A size under
-            the router's minimum, 500 by default, is raised to it.
+        namespace (str): The namespace of the knowledge base. To use the knowledge base, set this value in
+            knowledge_namespace of an agent config. Example: docs.
+        chunk_size (int | Unset): The maximum size of a passage, in bytes. A longer code block or line stays in one
+            passage. Defaults to 1200. The value 0 means 1200. A value lower than the minimum of the router (500 by default)
+            becomes the minimum.
     """
 
     documents: list[KnowledgeDocument]

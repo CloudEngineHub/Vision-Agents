@@ -9,27 +9,26 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Which fields carry the answer depends on the type. A noul fills yes alone. A choice fills
- * chosen, probabilities and confidence. A score fills level, legend, probabilities and
- * confidence.
+ * An answer to one question. A noul answer has yes. A choice answer has chosen, probabilities
+ * and confidence. A score answer has level, legend, probabilities and confidence.
  */
 final readonly class ClassifyAnswer
 {
     public function __construct(
         public ClassifyQuestionType|string $type,
-        // The likeliest option of a choice.
+        // The most probable option of a choice question.
         public ?string $chosen = null,
-        // How peaked the distribution is, not whether acting on it is safe.
+        // How strongly the probabilities point to one answer.
         public ?float $confidence = null,
-        // A score's levels by index, as decimal strings.
+        // The levels of a score question, keyed by their index as a decimal string.
         /** @var array<string, string>|null */
         public ?array $legend = null,
-        // Where a score landed, which may be between two of its levels.
+        // The position of the answer on the levels of a score question. It can be between two levels.
         public ?float $level = null,
-        // The distribution the answer came from: options for a choice, level indices for a score. They sum to one.
+        // The probabilities of the possible answers. For a choice question, the keys are the options. For a score que...
         /** @var array<string, mixed>|null */
         public ?array $probabilities = null,
-        // The probability a noul is true, from 0 to 1.
+        // The probability, from 0 to 1, that the answer is yes. Only an answer of type noul (a yes or no question) ha...
         public ?float $yes = null,
     ) {
     }

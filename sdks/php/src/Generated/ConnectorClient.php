@@ -9,16 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How the OAuth client a connection uses is registered, and how the client authenticates at
- * the token endpoint.
+ * How the OAuth client of a connection is registered, and how the client authenticates at the
+ * token endpoint.
  */
 final readonly class ConnectorClient
 {
     public function __construct(
-        // How a private_key_jwt assertion is signed, and set only for it.
+        // The signing algorithm of a private_key_jwt assertion. If auth_method is private_key_jwt, you must set it. O...
         public ?string $alg = null,
         public ConnectorClientAuthMethod|string|null $authMethod = null,
-        // The client registration mechanisms the connector allows, tried as the scheme orders them. Empty when the co...
+        // The ways to register the OAuth client that the connector allows. The router tries them in a fixed order.
         /** @var list<ConnectorClientRegistrationMethod|string>|null */
         public ?array $registration = null,
     ) {

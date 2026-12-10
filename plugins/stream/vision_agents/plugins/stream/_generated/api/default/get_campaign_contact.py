@@ -93,13 +93,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Contact | ErrorResponse]:
-    """One contact, with every dial made to them
+    """Get a contact of a campaign
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the contact with all its dials. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,13 +127,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Contact | ErrorResponse | None:
-    """One contact, with every dial made to them
+    """Get a contact of a campaign
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the contact with all its dials. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,13 +156,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Contact | ErrorResponse]:
-    """One contact, with every dial made to them
+    """Get a contact of a campaign
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the contact with all its dials. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -188,13 +188,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Contact | ErrorResponse | None:
-    """One contact, with every dial made to them
+    """Get a contact of a campaign
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the contact with all its dials. A client device cannot call it.
 
     Args:
-        id (str): The campaign.
-        contact_id (str): The contact, as the campaign's contacts list it.
+        id (str): The ID of the campaign.
+        contact_id (str): The ID of the contact.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

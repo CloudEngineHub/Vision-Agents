@@ -7,10 +7,11 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whose doing a session's end was: none, the agent or the app ended it; caller, the person on
- * the call; router, the router itself; vendor, a model vendor; carrier, the phone carrier;
- * customer_config, the app's configuration or its own key; customer_credit, the organization's
- * credit or spend limits.
+ * The party that caused the end of a session. With none, the agent or the app ended it. With
+ * caller, the person on the call caused the end. With router, the router caused the end. With
+ * vendor, a model vendor caused the end. With carrier, the phone carrier caused the end. With
+ * customer_config, the configuration or the key of the app caused the end. With
+ * customer_credit, the credit or the spend limits of the organization caused the end.
  */
 enum SessionEndFault: string
 {

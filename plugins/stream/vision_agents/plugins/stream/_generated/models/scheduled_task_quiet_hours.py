@@ -13,9 +13,10 @@ T = TypeVar("T", bound="ScheduledTaskQuietHours")
 class ScheduledTaskQuietHours:
     """
     Attributes:
-        end (str): When the hold ends. It may read before the start: 22:00 to 07:00 holds the night. Example: 07:00.
-        start (str): When the hold begins, as the user's clock reads it. Both boundaries empty is no hold, which is also
-            how an update clears one. Example: 22:00.
+        end (str): The local time when the quiet hours end, such as "07:00". It must be different from start. If it is
+            earlier than start, the quiet hours end on the next day, for example from "22:00" to "07:00". Example: 07:00.
+        start (str): The local time when the quiet hours start, such as "22:00". If start and end are both empty, the
+            task has no quiet hours. Example: 22:00.
     """
 
     end: str

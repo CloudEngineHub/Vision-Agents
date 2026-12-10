@@ -85,16 +85,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | UserPolicy]:
-    """Read one end user's quota
+    """Get the quota of a user
 
-     The user's own quota, if they have one, the quota they are held to and who set each number of it,
-    and what they spent today toward a quota the customer set. Any user id may be read, with a policy of
-    their own or not.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets an end user's own quota, the quota that applies with the level of each value, and the use today
+    toward a quota from a policy. You can get any user ID, including a user with no policy of their own.
+    A client device cannot call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
+        user_id (str): The ID of the end user, from the tokens of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -120,16 +118,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | UserPolicy | None:
-    """Read one end user's quota
+    """Get the quota of a user
 
-     The user's own quota, if they have one, the quota they are held to and who set each number of it,
-    and what they spent today toward a quota the customer set. Any user id may be read, with a policy of
-    their own or not.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets an end user's own quota, the quota that applies with the level of each value, and the use today
+    toward a quota from a policy. You can get any user ID, including a user with no policy of their own.
+    A client device cannot call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
+        user_id (str): The ID of the end user, from the tokens of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -150,16 +146,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | UserPolicy]:
-    """Read one end user's quota
+    """Get the quota of a user
 
-     The user's own quota, if they have one, the quota they are held to and who set each number of it,
-    and what they spent today toward a quota the customer set. Any user id may be read, with a policy of
-    their own or not.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets an end user's own quota, the quota that applies with the level of each value, and the use today
+    toward a quota from a policy. You can get any user ID, including a user with no policy of their own.
+    A client device cannot call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
+        user_id (str): The ID of the end user, from the tokens of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -183,16 +177,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | UserPolicy | None:
-    """Read one end user's quota
+    """Get the quota of a user
 
-     The user's own quota, if they have one, the quota they are held to and who set each number of it,
-    and what they spent today toward a quota the customer set. Any user id may be read, with a policy of
-    their own or not.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets an end user's own quota, the quota that applies with the level of each value, and the use today
+    toward a quota from a policy. You can get any user ID, including a user with no policy of their own.
+    A client device cannot call it.
 
     Args:
-        user_id (str): The end user, by the id the app's tokens name them with.
+        user_id (str): The ID of the end user, from the tokens of the app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

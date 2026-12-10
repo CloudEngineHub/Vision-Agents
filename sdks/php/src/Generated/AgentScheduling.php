@@ -9,16 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Whether the agent may schedule tasks for its users, and the defaults those tasks take.
+ * The settings that let the agent schedule tasks for its users.
  */
 final readonly class AgentScheduling
 {
     public function __construct(
-        // The IANA zone a scheduled task takes when neither the user nor their session has ever named one, such as Am...
+        // The IANA time zone of a scheduled task if the user and the session did not set one, for example America/New...
         public ?string $defaultTimezone = null,
-        // Offer the agent the scheduling tools (schedule_task, list_scheduled_tasks, update_scheduled_task, cancel_sc...
+        // If true, the agent gets the tools schedule_task, list_scheduled_tasks, update_scheduled_task and cancel_sch...
         public ?bool $enabled = null,
-        // How many active scheduled tasks one user may hold. Omitted is 25.
+        // The maximum number of active scheduled tasks of one user. Defaults to 25.
         public ?int $maxTasksPerUser = null,
     ) {
     }

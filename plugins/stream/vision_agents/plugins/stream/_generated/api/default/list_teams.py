@@ -95,18 +95,16 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     app_id: str | Unset = UNSET,
 ) -> Response[ErrorResponse | list[Team]]:
-    """List the organization's teams
+    """List the teams of the organization
 
-     Every team a spend limit names or this month's work carried, by name, with the apps that carried it
-    this month, what it spent in each current window and its limits, each with what it can spend once
-    its parents are counted. A team has no members: a user's token names its team. With app_id, only
-    what happened within that app. Spend is the usage service's, or with none the request rows summed.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the teams of the organization by name: each team that has a spend limit or work in this month.
+    For each team, the list gives the apps with its work in this month, its spend in each current window
+    and its spend limits. A team has no members: the token of a user contains the team. A client device
+    cannot call it.
 
     Args:
-        app_id (str | Unset): Only what happened within this app: each team's spend and limits
-            there, and only the teams it saw.
+        app_id (str | Unset): The ID of an app. If you set it, the list has only the teams with
+            work or limits in this app, with their spend and limits in this app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -132,18 +130,16 @@ def sync(
     client: AuthenticatedClient | Client,
     app_id: str | Unset = UNSET,
 ) -> ErrorResponse | list[Team] | None:
-    """List the organization's teams
+    """List the teams of the organization
 
-     Every team a spend limit names or this month's work carried, by name, with the apps that carried it
-    this month, what it spent in each current window and its limits, each with what it can spend once
-    its parents are counted. A team has no members: a user's token names its team. With app_id, only
-    what happened within that app. Spend is the usage service's, or with none the request rows summed.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the teams of the organization by name: each team that has a spend limit or work in this month.
+    For each team, the list gives the apps with its work in this month, its spend in each current window
+    and its spend limits. A team has no members: the token of a user contains the team. A client device
+    cannot call it.
 
     Args:
-        app_id (str | Unset): Only what happened within this app: each team's spend and limits
-            there, and only the teams it saw.
+        app_id (str | Unset): The ID of an app. If you set it, the list has only the teams with
+            work or limits in this app, with their spend and limits in this app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -164,18 +160,16 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     app_id: str | Unset = UNSET,
 ) -> Response[ErrorResponse | list[Team]]:
-    """List the organization's teams
+    """List the teams of the organization
 
-     Every team a spend limit names or this month's work carried, by name, with the apps that carried it
-    this month, what it spent in each current window and its limits, each with what it can spend once
-    its parents are counted. A team has no members: a user's token names its team. With app_id, only
-    what happened within that app. Spend is the usage service's, or with none the request rows summed.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the teams of the organization by name: each team that has a spend limit or work in this month.
+    For each team, the list gives the apps with its work in this month, its spend in each current window
+    and its spend limits. A team has no members: the token of a user contains the team. A client device
+    cannot call it.
 
     Args:
-        app_id (str | Unset): Only what happened within this app: each team's spend and limits
-            there, and only the teams it saw.
+        app_id (str | Unset): The ID of an app. If you set it, the list has only the teams with
+            work or limits in this app, with their spend and limits in this app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -199,18 +193,16 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     app_id: str | Unset = UNSET,
 ) -> ErrorResponse | list[Team] | None:
-    """List the organization's teams
+    """List the teams of the organization
 
-     Every team a spend limit names or this month's work carried, by name, with the apps that carried it
-    this month, what it spent in each current window and its limits, each with what it can spend once
-    its parents are counted. A team has no members: a user's token names its team. With app_id, only
-    what happened within that app. Spend is the usage service's, or with none the request rows summed.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the teams of the organization by name: each team that has a spend limit or work in this month.
+    For each team, the list gives the apps with its work in this month, its spend in each current window
+    and its spend limits. A team has no members: the token of a user contains the team. A client device
+    cannot call it.
 
     Args:
-        app_id (str | Unset): Only what happened within this app: each team's spend and limits
-            there, and only the teams it saw.
+        app_id (str | Unset): The ID of an app. If you set it, the list has only the teams with
+            work or limits in this app, with their spend and limits in this app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

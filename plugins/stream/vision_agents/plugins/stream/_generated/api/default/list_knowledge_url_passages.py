@@ -95,13 +95,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[KnowledgePassage]]:
-    """What a page was last read into, in order
+    """List the passages of a knowledge URL
 
-     Empty until the page has been read.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the passages from the last read of the page, in order. The list is empty until the router
+    reads the page. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,13 +127,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[KnowledgePassage] | None:
-    """What a page was last read into, in order
+    """List the passages of a knowledge URL
 
-     Empty until the page has been read.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the passages from the last read of the page, in order. The list is empty until the router
+    reads the page. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -154,13 +154,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[KnowledgePassage]]:
-    """What a page was last read into, in order
+    """List the passages of a knowledge URL
 
-     Empty until the page has been read.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the passages from the last read of the page, in order. The list is empty until the router
+    reads the page. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -184,13 +184,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[KnowledgePassage] | None:
-    """What a page was last read into, in order
+    """List the passages of a knowledge URL
 
-     Empty until the page has been read.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the passages from the last read of the page, in order. The list is empty until the router
+    reads the page. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the knowledge URL.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

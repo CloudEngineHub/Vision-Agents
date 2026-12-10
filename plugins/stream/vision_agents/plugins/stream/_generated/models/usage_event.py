@@ -21,42 +21,41 @@ T = TypeVar("T", bound="UsageEvent")
 
 @_attrs_define
 class UsageEvent:
-    """One unit of work recorded for the organization: who it was for, what it was, how much of it there was and what it
-    cost. What Stream pays for it is Stream's, and is not here.
+    """A unit of work that the router recorded for the organization.
 
-        Attributes:
-            app_id (str): The app the work was for.
-            billable (bool): Whether cost_micros counts against the organization's credit and limits.
-            cost_micros (int): What the organization is charged for the work, in millionths of a dollar.
-            meter (str): The kind of work: a modality such as llm, stt, tts, sts, search, image, detection, decision_model,
-                memory, knowledge or phone, or runtime or sandbox. More may be added.
-            occurred_at (datetime.datetime): When the work happened.
-            origin (str): Who started the work: the public API key it was started with, or the origin of work no key
-                started, such as hook:chat, phone:inbound or job:<name>.
-            quantities (UsageEventQuantities): How much work was done, by what it is priced by: input_tokens, output_tokens,
-                audio_ms, seconds, bytes and the like.
-            success (bool): Whether the work succeeded.
-            usage_categories (list[str]): The usage categories the token named, its team among them as team:<name>.
-            usage_id (UUID): The event's id: the unit of work is recorded once under it.
-            agent_id (str | Unset): The agent the work was done for.
-            attributes (UsageEventAttributes | Unset): What chose the price or explains the work, such as country or
-                direction.
-            call_id (str | Unset): The call the work was done in.
-            error_code (str | Unset): Why it failed, when it did. key_refused is the vendor refusing the key the app keeps
-                for it (BYOK).
-            model (str | Unset): The model that did it.
-            provider (str | Unset): Who did the work, such as openai.
-            purpose (str | Unset): What within the request the work was for, such as subagent.
-            session_id (str | Unset): The session the work was done in.
-            sku (str | Unset): The SKU of the item the work was priced as, as getPrices lists it: the same across its price
-                changes. Absent for work no entry priced, and for work recorded before SKUs were.
-            tags (UsageEventTags | Unset): The cost labels the request carried.
-            team (str | Unset): The team the user's token named, the name of the team:<name> category among
-                usage_categories. Absent with none.
-            user_id (str | Unset): The end user the work was for, by the id the app's tokens name them with; only unique
-                within the app. Absent when there was none, or the caller was anonymous.
-            label (str | Unset): The name to show in place of provider and model, for a model that the router selects for
-                its own checks: guardrails, the prompt injection screen and turn-taking. Absent for a model that the agent uses.
+    Attributes:
+        app_id (str): The ID of the app of the work.
+        billable (bool): If true, cost_micros counts against the credit and the limits of the organization.
+        cost_micros (int): The charge to the organization for the work, in millionths of a dollar.
+        meter (str): The type of work: a modality such as llm, stt, tts, sts, search, image, detection, decision_model,
+            memory, knowledge or phone, or runtime or sandbox. More values can be added.
+        occurred_at (datetime.datetime): The time of the work.
+        origin (str): The origin of the work: the public API key that started it, or an origin such as hook:chat,
+            phone:inbound or job:<name> for work that no key started.
+        quantities (UsageEventQuantities): The quantities of the work, by price unit, for example input_tokens,
+            output_tokens, audio_ms, seconds or bytes.
+        success (bool): If true, the work succeeded.
+        usage_categories (list[str]): The usage categories in the token. The team is one of them, as team:<name>.
+        usage_id (UUID): The ID of the usage event. The router records each unit of work once, with this ID.
+        agent_id (str | Unset): The ID of the agent of the work.
+        attributes (UsageEventAttributes | Unset): The attributes that select the price or describe the work, for
+            example country or direction.
+        call_id (str | Unset): The ID of the call of the work.
+        error_code (str | Unset): The error code if the work failed. With key_refused, the vendor refused the API key
+            that the app stores for it (BYOK).
+        model (str | Unset): The model of the work.
+        provider (str | Unset): The provider of the work, for example openai.
+        purpose (str | Unset): The purpose of the work in the request, for example subagent.
+        session_id (str | Unset): The ID of the session of the work.
+        sku (str | Unset): The SKU of the price item of the work, as in getPrices. It does not change when the price
+            changes. It is absent for work with no price item and for old work.
+        tags (UsageEventTags | Unset): The cost labels of the request.
+        team (str | Unset): The team in the token of the user: the name in the team:<name> category of usage_categories.
+            It is absent if the token has no team.
+        user_id (str | Unset): The ID of the end user of the work, from the token of the app. It is unique only in the
+            app. It is absent if there was no user or the caller was anonymous.
+        label (str | Unset): The name to show in place of provider and model. Only the model that the router selects for
+            its own checks has it: guardrails, the prompt injection screen and turn-taking.
     """
 
     app_id: str

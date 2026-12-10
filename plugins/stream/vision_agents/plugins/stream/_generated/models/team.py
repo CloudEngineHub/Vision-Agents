@@ -16,14 +16,14 @@ T = TypeVar("T", bound="Team")
 
 @_attrs_define
 class Team:
-    """One of the organization's teams: one a spend limit names, or one this month's work carried. A team has no members:
-    each user's token names its team.
+    """A team of the organization: a team that has a spend limit, or a team with work in this month. A team has no members:
+    the token of each user contains the team.
 
         Attributes:
-            apps (list[str]): The apps whose work carried the team this calendar month (UTC), by id.
-            limits (list[Limit]): The team's spend limits, across the organization and within each app, by id.
+            apps (list[str]): The IDs of the apps with work of the team in this calendar month (UTC).
+            limits (list[Limit]): The spend limits of the team, in the organization and in each app.
             name (str):
-            spent (list[WindowSpend]): What the team spent in the current daily, weekly, biweekly and monthly windows.
+            spent (list[WindowSpend]): The spend of the team in the current daily, weekly, biweekly and monthly windows.
     """
 
     apps: list[str]

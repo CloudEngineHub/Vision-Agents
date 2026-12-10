@@ -9,16 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Where the audio to work on comes from. A URL is what every vendor's batch API takes and what
- * anything longer than a clip should use; inline bytes save a caller with a short local file
- * from having to host it somewhere first.
+ * The audio to transcribe. You must set url or audio.
  */
 final readonly class RecordingSource
 {
     public function __construct(
-        // The file itself, base64. For clips - a long recording belongs behind a URL.
+        // The audio file, base64 encoded. The request body must be 12 MiB or less. Use url for a long recording. You...
         public ?string $audio = null,
-        // A fetchable audio or video file.
+        // The URL of an audio or video file. The provider downloads the file. You cannot set both audio and url.
         public ?string $url = null,
     ) {
     }

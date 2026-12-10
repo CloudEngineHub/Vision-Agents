@@ -684,7 +684,7 @@ func (s *ServerSuite) TestSpendRefusesTheOldGroupByWhoAPIKey() {
 	status, message := s.serverClient.failure(http.MethodGet, path, nil)
 
 	s.Equal(http.StatusBadRequest, status, message)
-	s.Contains(message, "who:api_key is now named who:origin")
+	s.Contains(message, `the group_by value "who:api_key" is not accepted: use "who:origin"`)
 }
 
 func (s *ServerSuite) TestSpendByCategoryCountsARowInEach() {
@@ -722,7 +722,7 @@ func (s *ServerSuite) TestSpendForTheOrganizationIsServerSideOnly() {
 	status, failure := s.client.failure(http.MethodGet, path, nil)
 
 	s.Equal(http.StatusForbidden, status, failure)
-	s.Contains(failure, "server-side only")
+	s.Contains(failure, "only a server-side caller can call this operation")
 }
 
 var statisticsPaths = []string{"/v1/turns/stats?", "/v1/stt/stats?", "/v1/llm/stats/tags?key=project&", "/v1/stats/spend?"}
@@ -739,7 +739,7 @@ func (s *ServerSuite) TestStatisticsRefuseAnHourlyWindowWiderThan31Days() {
 		status, message := s.serverClient.failure(http.MethodGet, path+"granularity=hourly&"+windowQuery(from, s.base), nil)
 
 		s.Equal(http.StatusBadRequest, status, path)
-		s.Contains(message, "hourly statistics cover at most 31 days, and from and to span 32 days", path)
+		s.Contains(message, `the window is 32 days long: with granularity "hourly", it must be 31 days or shorter`, path)
 	}
 }
 
@@ -750,7 +750,7 @@ func (s *ServerSuite) TestStatisticsRefuseADailyWindowWiderThan400Days() {
 		status, message := s.serverClient.failure(http.MethodGet, path+"granularity=daily&"+windowQuery(from, s.base), nil)
 
 		s.Equal(http.StatusBadRequest, status, path)
-		s.Contains(message, "daily statistics cover at most 400 days, and from and to span 401 days", path)
+		s.Contains(message, `the window is 401 days long: with granularity "daily", it must be 400 days or shorter`, path)
 	}
 }
 
@@ -761,7 +761,7 @@ func (s *ServerSuite) TestStatisticsWithoutGranularityGetTheHourlyLimit() {
 		status, message := s.serverClient.failure(http.MethodGet, path+windowQuery(from, s.base), nil)
 
 		s.Equal(http.StatusBadRequest, status, path)
-		s.Contains(message, "hourly statistics cover at most 31 days, and from and to span 32 days", path)
+		s.Contains(message, `the window is 32 days long: with granularity "hourly", it must be 31 days or shorter`, path)
 	}
 }
 
@@ -823,7 +823,7 @@ func (s *ServerSuite) TestStatisticsRefuseAWindowEndingInTheFutureAboveTheirLimi
 			path+"granularity=daily&"+windowQuery(now.Add(-401*day), now.Add(30*day)), nil)
 
 		s.Equal(http.StatusBadRequest, status, path)
-		s.Contains(message, "daily statistics cover at most 400 days", path)
+		s.Contains(message, `with granularity "daily", it must be 400 days or shorter`, path)
 	}
 }
 
@@ -834,7 +834,7 @@ func (s *ServerSuite) TestStatisticsRefuseAWindowFromTheZeroTime() {
 		status, message := s.serverClient.failure(http.MethodGet, path+windowQuery(time.Time{}, s.base), nil)
 
 		s.Equal(http.StatusBadRequest, status, path)
-		s.Regexp(`and from and to span [1-9][0-9]* days`, message, path)
+		s.Regexp(`the window is [1-9][0-9]* days long`, message, path)
 	}
 }
 

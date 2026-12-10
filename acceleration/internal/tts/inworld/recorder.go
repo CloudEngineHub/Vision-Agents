@@ -18,6 +18,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerfailure"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts"
 )
@@ -50,6 +51,13 @@ var ErrFormat = errors.New("inworld: format is not one Inworld records")
 
 // ErrTextTooLong says a recording's text is more than one request to /tts/v1/voice takes.
 var ErrTextTooLong = errors.New("inworld: text is longer than one recording takes")
+
+// marked marks err as mark and does not change its text. The caller receives the text with no
+// prefix.
+type marked struct{ err, mark error }
+
+func (m marked) Error() string   { return m.err.Error() }
+func (m marked) Unwrap() []error { return []error{m.err, m.mark} }
 
 // minRecordingSampleRate and maxRecordingSampleRate bound sampleRateHertz
 // (https://docs.inworld.ai/api-reference/ttsAPI/texttospeech/synthesize-speech, read 2026-10-19).
@@ -161,9 +169,9 @@ func (r *Recorder) Voice() string { return r.options.VoiceID }
 func (r *Recorder) Check(recording tts.Recording) error {
 	// One request is one file, and files are not joined: mp3 and wav cannot be cut
 	// together byte for byte, so a longer text goes to a vendor that takes it.
-	if units := utf16Length(recording.Text); units > MaxRecordingText {
-		return stack.Wrap(fmt.Errorf("%w: %d UTF-16 code units, at most %d",
-			ErrTextTooLong, units, MaxRecordingText))
+	if utf16Length(recording.Text) > MaxRecordingText {
+		return stack.Wrap(marked{err: fmt.Errorf("text must have %d UTF-16 code units or fewer for this model", MaxRecordingText),
+			mark: ErrTextTooLong})
 	}
 	return nil
 }
@@ -282,7 +290,7 @@ func recordingFormat(name string) (audioConfig, error) {
 	if name == "" {
 		name = DefaultRecordingFormat
 	}
-	refused := stack.Wrap(fmt.Errorf("%w: %s", ErrFormat, name))
+	refused := stack.Wrap(marked{err: fmt.Errorf("the format %q is not available for this model", quote.Value(name)), mark: ErrFormat})
 	parts := strings.Split(name, "_")
 	encoding, known := recordingEncodings[parts[0]]
 	if !known || len(parts) < 2 {

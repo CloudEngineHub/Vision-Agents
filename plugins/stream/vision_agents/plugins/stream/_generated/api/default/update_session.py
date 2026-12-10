@@ -100,35 +100,22 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: UpdateSessionRequest,
 ) -> Response[ErrorResponse | Session]:
-    """Change a session
+    """Update a session
 
-     Renames a session, relabels it or moves it onto other models, for this session only: the agent
-    config it started from is untouched. A field left out is left as it is. The id, the call, incognito
-    and the instructions are what the session is, so they cannot change: the instructions are the agent
-    config's, and forking is how to get a session that differs in the rest.
-
-    An end user's device may change a session's title, description and custom, and pin or unpin it, so a
-    person can tidy up their own conversations. `pinned` sets the session's `pinned_at`, which a query
-    sorted by `pinned` lists first; it moves nothing else, and an incognito session, which nothing
-    records, cannot be pinned: 400. Models and voice are the backend's to change, and a device asking
-    for them is refused with a 403.
-
-    A session that ended can still be renamed and relabelled. Models only mean something to a session
-    that is running, so asking to change them on one that ended is refused.
-
-    Model changes are opened before anything changes, so a target that does not route is refused and the
-    session carries on as it was. Models take over from the next turn; a reply being spoken finishes on
-    what it started with. Naming sts makes the session native, and an empty sts makes it a cascade
-    again. A session that started with the person's episode cards cannot be moved onto a speech-to-
-    speech model: 400, carded_session_to_native. A title or description given here stops the router
-    naming the conversation for what was said.
+     Changes the title, description, custom data, pinned state, models or voice of the session. The agent
+    config does not change. For a session that ended, and for a client device, only title, description,
+    custom and pinned can change. If a client device sets models or voice, the response is a 403. New
+    models apply from the next turn. If a new model does not route, the request fails and nothing
+    changes. If the session has episode cards and you set a speech-to-speech model, the response is a
+    400 carded_session_to_native. If you set title or description, the router does not make a title for
+    the conversation. With the prefix "custom:" in voice, the router refuses a name that is not one of
+    your voices. Without the prefix, the router passes such a name to the voice library of the provider.
+    A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (UpdateSessionRequest): What to change about one session. A field left out is left as
-            it is. Title, description, custom and pinned can change on a session that ended, and are
-            all an end user's device may change; everything else needs the session running and a
-            server-side caller.
+        id (str): The ID of the session.
+        body (UpdateSessionRequest): The fields to change in a session. If you do not set a field,
+            its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,35 +143,22 @@ def sync(
     client: AuthenticatedClient | Client,
     body: UpdateSessionRequest,
 ) -> ErrorResponse | Session | None:
-    """Change a session
+    """Update a session
 
-     Renames a session, relabels it or moves it onto other models, for this session only: the agent
-    config it started from is untouched. A field left out is left as it is. The id, the call, incognito
-    and the instructions are what the session is, so they cannot change: the instructions are the agent
-    config's, and forking is how to get a session that differs in the rest.
-
-    An end user's device may change a session's title, description and custom, and pin or unpin it, so a
-    person can tidy up their own conversations. `pinned` sets the session's `pinned_at`, which a query
-    sorted by `pinned` lists first; it moves nothing else, and an incognito session, which nothing
-    records, cannot be pinned: 400. Models and voice are the backend's to change, and a device asking
-    for them is refused with a 403.
-
-    A session that ended can still be renamed and relabelled. Models only mean something to a session
-    that is running, so asking to change them on one that ended is refused.
-
-    Model changes are opened before anything changes, so a target that does not route is refused and the
-    session carries on as it was. Models take over from the next turn; a reply being spoken finishes on
-    what it started with. Naming sts makes the session native, and an empty sts makes it a cascade
-    again. A session that started with the person's episode cards cannot be moved onto a speech-to-
-    speech model: 400, carded_session_to_native. A title or description given here stops the router
-    naming the conversation for what was said.
+     Changes the title, description, custom data, pinned state, models or voice of the session. The agent
+    config does not change. For a session that ended, and for a client device, only title, description,
+    custom and pinned can change. If a client device sets models or voice, the response is a 403. New
+    models apply from the next turn. If a new model does not route, the request fails and nothing
+    changes. If the session has episode cards and you set a speech-to-speech model, the response is a
+    400 carded_session_to_native. If you set title or description, the router does not make a title for
+    the conversation. With the prefix "custom:" in voice, the router refuses a name that is not one of
+    your voices. Without the prefix, the router passes such a name to the voice library of the provider.
+    A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (UpdateSessionRequest): What to change about one session. A field left out is left as
-            it is. Title, description, custom and pinned can change on a session that ended, and are
-            all an end user's device may change; everything else needs the session running and a
-            server-side caller.
+        id (str): The ID of the session.
+        body (UpdateSessionRequest): The fields to change in a session. If you do not set a field,
+            its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -207,35 +181,22 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: UpdateSessionRequest,
 ) -> Response[ErrorResponse | Session]:
-    """Change a session
+    """Update a session
 
-     Renames a session, relabels it or moves it onto other models, for this session only: the agent
-    config it started from is untouched. A field left out is left as it is. The id, the call, incognito
-    and the instructions are what the session is, so they cannot change: the instructions are the agent
-    config's, and forking is how to get a session that differs in the rest.
-
-    An end user's device may change a session's title, description and custom, and pin or unpin it, so a
-    person can tidy up their own conversations. `pinned` sets the session's `pinned_at`, which a query
-    sorted by `pinned` lists first; it moves nothing else, and an incognito session, which nothing
-    records, cannot be pinned: 400. Models and voice are the backend's to change, and a device asking
-    for them is refused with a 403.
-
-    A session that ended can still be renamed and relabelled. Models only mean something to a session
-    that is running, so asking to change them on one that ended is refused.
-
-    Model changes are opened before anything changes, so a target that does not route is refused and the
-    session carries on as it was. Models take over from the next turn; a reply being spoken finishes on
-    what it started with. Naming sts makes the session native, and an empty sts makes it a cascade
-    again. A session that started with the person's episode cards cannot be moved onto a speech-to-
-    speech model: 400, carded_session_to_native. A title or description given here stops the router
-    naming the conversation for what was said.
+     Changes the title, description, custom data, pinned state, models or voice of the session. The agent
+    config does not change. For a session that ended, and for a client device, only title, description,
+    custom and pinned can change. If a client device sets models or voice, the response is a 403. New
+    models apply from the next turn. If a new model does not route, the request fails and nothing
+    changes. If the session has episode cards and you set a speech-to-speech model, the response is a
+    400 carded_session_to_native. If you set title or description, the router does not make a title for
+    the conversation. With the prefix "custom:" in voice, the router refuses a name that is not one of
+    your voices. Without the prefix, the router passes such a name to the voice library of the provider.
+    A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (UpdateSessionRequest): What to change about one session. A field left out is left as
-            it is. Title, description, custom and pinned can change on a session that ended, and are
-            all an end user's device may change; everything else needs the session running and a
-            server-side caller.
+        id (str): The ID of the session.
+        body (UpdateSessionRequest): The fields to change in a session. If you do not set a field,
+            its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -261,35 +222,22 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: UpdateSessionRequest,
 ) -> ErrorResponse | Session | None:
-    """Change a session
+    """Update a session
 
-     Renames a session, relabels it or moves it onto other models, for this session only: the agent
-    config it started from is untouched. A field left out is left as it is. The id, the call, incognito
-    and the instructions are what the session is, so they cannot change: the instructions are the agent
-    config's, and forking is how to get a session that differs in the rest.
-
-    An end user's device may change a session's title, description and custom, and pin or unpin it, so a
-    person can tidy up their own conversations. `pinned` sets the session's `pinned_at`, which a query
-    sorted by `pinned` lists first; it moves nothing else, and an incognito session, which nothing
-    records, cannot be pinned: 400. Models and voice are the backend's to change, and a device asking
-    for them is refused with a 403.
-
-    A session that ended can still be renamed and relabelled. Models only mean something to a session
-    that is running, so asking to change them on one that ended is refused.
-
-    Model changes are opened before anything changes, so a target that does not route is refused and the
-    session carries on as it was. Models take over from the next turn; a reply being spoken finishes on
-    what it started with. Naming sts makes the session native, and an empty sts makes it a cascade
-    again. A session that started with the person's episode cards cannot be moved onto a speech-to-
-    speech model: 400, carded_session_to_native. A title or description given here stops the router
-    naming the conversation for what was said.
+     Changes the title, description, custom data, pinned state, models or voice of the session. The agent
+    config does not change. For a session that ended, and for a client device, only title, description,
+    custom and pinned can change. If a client device sets models or voice, the response is a 403. New
+    models apply from the next turn. If a new model does not route, the request fails and nothing
+    changes. If the session has episode cards and you set a speech-to-speech model, the response is a
+    400 carded_session_to_native. If you set title or description, the router does not make a title for
+    the conversation. With the prefix "custom:" in voice, the router refuses a name that is not one of
+    your voices. Without the prefix, the router passes such a name to the voice library of the provider.
+    A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (UpdateSessionRequest): What to change about one session. A field left out is left as
-            it is. Title, description, custom and pinned can change on a session that ended, and are
-            all an end user's device may change; everything else needs the session running and a
-            server-side caller.
+        id (str): The ID of the session.
+        body (UpdateSessionRequest): The fields to change in a session. If you do not set a field,
+            its stored value does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

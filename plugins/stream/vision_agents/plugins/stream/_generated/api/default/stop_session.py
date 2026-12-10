@@ -88,17 +88,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Stop a running session
+    """Stop a session
 
-     The agent leaves the call and the session stops running. Everything it recorded is kept: it can
-    still be read back, renamed and forked, and what it remembered carries into the next conversation.
-    Deleting a session is what takes those away.
-
-    A conversation in writing has nothing to hang up, so it is usually left running rather than stopped.
-    Stopping is for a call, where the agent is holding a line open.
+     Stops the session. If the agent is on a call, it leaves the call. The records of the session do not
+    change. You can still get, rename and fork the session. The router does not delete the memories of
+    the session. The next conversation can use them. To remove them, delete the session. A client device
+    can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -124,17 +122,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Stop a running session
+    """Stop a session
 
-     The agent leaves the call and the session stops running. Everything it recorded is kept: it can
-    still be read back, renamed and forked, and what it remembered carries into the next conversation.
-    Deleting a session is what takes those away.
-
-    A conversation in writing has nothing to hang up, so it is usually left running rather than stopped.
-    Stopping is for a call, where the agent is holding a line open.
+     Stops the session. If the agent is on a call, it leaves the call. The records of the session do not
+    change. You can still get, rename and fork the session. The router does not delete the memories of
+    the session. The next conversation can use them. To remove them, delete the session. A client device
+    can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,17 +151,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Stop a running session
+    """Stop a session
 
-     The agent leaves the call and the session stops running. Everything it recorded is kept: it can
-    still be read back, renamed and forked, and what it remembered carries into the next conversation.
-    Deleting a session is what takes those away.
-
-    A conversation in writing has nothing to hang up, so it is usually left running rather than stopped.
-    Stopping is for a call, where the agent is holding a line open.
+     Stops the session. If the agent is on a call, it leaves the call. The records of the session do not
+    change. You can still get, rename and fork the session. The router does not delete the memories of
+    the session. The next conversation can use them. To remove them, delete the session. A client device
+    can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -189,17 +183,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Stop a running session
+    """Stop a session
 
-     The agent leaves the call and the session stops running. Everything it recorded is kept: it can
-    still be read back, renamed and forked, and what it remembered carries into the next conversation.
-    Deleting a session is what takes those away.
-
-    A conversation in writing has nothing to hang up, so it is usually left running rather than stopped.
-    Stopping is for a call, where the agent is holding a line open.
+     Stops the session. If the agent is on a call, it leaves the call. The records of the session do not
+    change. You can still get, rename and fork the session. The router does not delete the memories of
+    the session. The next conversation can use them. To remove them, delete the session. A client device
+    can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -9,17 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How a binding's tool calls behave around speech and interruptions. Every field is optional,
- * and a field left out keeps today's behaviour.
+ * How the tool calls of a binding behave during speech and interruptions.
  */
 final readonly class ConnectorBindingPolicy
 {
     public function __construct(
-        // Whether the provider is told to stop a call the session stopped waiting for. Omitted is true. False leaves...
+        // If true, the router tells the provider to stop a call that the session no longer waits for. Set it to false...
         public ?bool $cancellable = null,
-        // What an interruption of the turn does to a call in flight. Omitted, the call goes on and the caller is told...
+        // The behavior of a tool call that runs when the turn is interrupted. By default, the call continues, and the...
         public ConnectorOnInterrupt|string|null $onInterrupt = null,
-        // What the agent says while one of the binding's tools runs, such as "Let me pull up your calendar.", in plac...
+        // The text that the agent says while a tool of the binding runs, for example "Let me pull up your calendar."....
         public ?string $preSpeech = null,
     ) {
     }

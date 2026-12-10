@@ -42,7 +42,7 @@ func (s *AdmissionSuite) TestAnAgentConfigAskingForMoreSandboxThanItsOrganizatio
 		s.Require().Equal(http.StatusBadRequest, status, name)
 		var answered ErrorResponse
 		s.Require().NoError(json.Unmarshal(payload, &answered))
-		s.Contains(answered.Error.Message, "the organization's own sandbox limits", name)
+		s.Contains(answered.Error.Message, "the sandbox limits of the organization allow", name)
 	}
 	var created AgentConfig
 	s.Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", s.sandboxed(SandboxOptions{Cpu: pointerTo(1)}), &created),

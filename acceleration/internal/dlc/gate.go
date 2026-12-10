@@ -175,7 +175,7 @@ func (g *Gate) AllowCall(ctx context.Context, customerID, to string) (CallRoom, 
 	if err != nil {
 		return CallRoom{}, err
 	}
-	room := CallRoom{OrganizationID: admission.OrganizationID, tier: tierNamed(admission.LimitsTier)}
+	room := CallRoom{OrganizationID: admission.OrganizationID}
 	if !g.limiting() || g.mode != config.LimitsEnforce || admission.Limits == nil || admission.OrganizationID == "" {
 		return room, nil
 	}
@@ -191,7 +191,6 @@ type CallRoom struct {
 	OrganizationID string
 	// AtOnce is how many of them may be up at once, nil when that is not enforced.
 	AtOnce *store.CallsAtOnce
-	tier   string
 }
 
 // Refusal is err, the failure of placing a call in the room, as the gate's refusal when it is
@@ -200,7 +199,7 @@ func (r CallRoom) Refusal(err error) error {
 	if r.AtOnce == nil || !errors.Is(err, store.ErrCallsAtOnce) {
 		return err
 	}
-	return tooManyAtOnce(r.tier, r.AtOnce.Limit)
+	return tooManyAtOnce(r.AtOnce.Limit)
 }
 
 func (g *Gate) allow(ctx context.Context, customerID, channel, to string, into Call) error {
@@ -222,7 +221,7 @@ func (g *Gate) allowAdmitted(ctx context.Context, customerID, channel, to string
 		return admission, err
 	}
 	if optedOut {
-		return admission, refused(codeOptedOut, stack.Wrap(fmt.Errorf("%w: %s opted out of %s", ErrRefused, to, channel)))
+		return admission, refused(codeOptedOut, stack.Wrap(marked{fmt.Errorf("the recipient opted out of %q", channel), ErrRefused}))
 	}
 	if err := g.inSandbox(ctx, customerID, channel, to); err != nil {
 		return admission, err
@@ -241,7 +240,8 @@ func (g *Gate) inSandbox(ctx context.Context, customerID, channel, to string) er
 		return err
 	}
 	if !slices.Contains(recipients, to) {
-		return refused(codeSandboxRecipient, stack.Wrap(fmt.Errorf("%w: until a use case is approved, only sandbox recipients can be reached, and %s is not one", ErrRefused, to)))
+		return refused(codeSandboxRecipient, stack.Wrap(marked{
+			errors.New("until a use case of the app is approved, the app can reach only its sandbox recipients"), ErrRefused}))
 	}
 	spent, err := g.spent(ctx, customerID)
 	if err != nil {
@@ -249,12 +249,14 @@ func (g *Gate) inSandbox(ctx context.Context, customerID, channel, to string) er
 	}
 	if channel == Voice {
 		if limit := g.sandbox.AudioMinutesPerDay; limit > 0 && spent.AudioSeconds >= limit*60 {
-			return refused(codeSandboxMinutes, stack.Wrap(fmt.Errorf("%w: the sandbox allows %d minutes of calls a day", ErrRefused, limit)))
+			return refused(codeSandboxMinutes, stack.Wrap(marked{
+				fmt.Errorf("the sandbox allows %d minutes of calls a day, and the app used all of them today (UTC)", limit), ErrRefused}))
 		}
 		return nil
 	}
 	if limit := g.sandbox.MessagesPerDay; limit > 0 && spent.Messages >= limit {
-		return refused(codeSandboxMessages, stack.Wrap(fmt.Errorf("%w: the sandbox allows %d messages a day", ErrRefused, limit)))
+		return refused(codeSandboxMessages, stack.Wrap(marked{
+			fmt.Errorf("the sandbox allows %d messages a day, and the app sent all of them today (UTC)", limit), ErrRefused}))
 	}
 	return nil
 }
@@ -310,7 +312,7 @@ func (g *Gate) Usage(ctx context.Context, customerID string) (Usage, error) {
 // SetRecipients replaces the numbers an app may reach while sandboxed.
 func (g *Gate) SetRecipients(ctx context.Context, customerID string, recipients []string) error {
 	if g.sandbox.Recipients > 0 && len(recipients) > g.sandbox.Recipients {
-		return stack.Wrap(fmt.Errorf("%w: the sandbox allows %d recipients", ErrInvalid, g.sandbox.Recipients))
+		return stack.Wrap(marked{fmt.Errorf("recipients must have %d items or fewer", g.sandbox.Recipients), ErrInvalid})
 	}
 	return g.store.SandboxRecipients.Replace(ctx, customerID, recipients)
 }

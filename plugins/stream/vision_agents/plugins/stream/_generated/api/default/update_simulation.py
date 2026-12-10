@@ -100,15 +100,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SimulationRequest,
 ) -> Response[ErrorResponse | Simulation]:
-    """Replace a simulation
+    """Update a simulation
 
-     Every field is written, so the body is what the simulation now asks rather than what changed about
-    it. The runs it already has keep their own copy of what they tested, so an old result still says
-    what it was a result of.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces all fields of a simulation. A field that you do not set gets its default value. The update
+    does not change the fields of the existing runs. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation.
         body (SimulationRequest):
 
     Raises:
@@ -137,15 +135,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SimulationRequest,
 ) -> ErrorResponse | Simulation | None:
-    """Replace a simulation
+    """Update a simulation
 
-     Every field is written, so the body is what the simulation now asks rather than what changed about
-    it. The runs it already has keep their own copy of what they tested, so an old result still says
-    what it was a result of.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces all fields of a simulation. A field that you do not set gets its default value. The update
+    does not change the fields of the existing runs. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation.
         body (SimulationRequest):
 
     Raises:
@@ -169,15 +165,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SimulationRequest,
 ) -> Response[ErrorResponse | Simulation]:
-    """Replace a simulation
+    """Update a simulation
 
-     Every field is written, so the body is what the simulation now asks rather than what changed about
-    it. The runs it already has keep their own copy of what they tested, so an old result still says
-    what it was a result of.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces all fields of a simulation. A field that you do not set gets its default value. The update
+    does not change the fields of the existing runs. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation.
         body (SimulationRequest):
 
     Raises:
@@ -204,15 +198,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SimulationRequest,
 ) -> ErrorResponse | Simulation | None:
-    """Replace a simulation
+    """Update a simulation
 
-     Every field is written, so the body is what the simulation now asks rather than what changed about
-    it. The runs it already has keep their own copy of what they tested, so an old result still says
-    what it was a result of.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces all fields of a simulation. A field that you do not set gets its default value. The update
+    does not change the fields of the existing runs. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the simulation.
         body (SimulationRequest):
 
     Raises:

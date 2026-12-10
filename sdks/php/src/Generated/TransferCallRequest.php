@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class TransferCallRequest
 {
     public function __construct(
-        // The customer's number the human is dialled from, which is what they see.
+        // One of your phone numbers. The person sees this number.
         public string $from,
-        // The session whose call the caller and the agent are on. The human is brought into it.
+        // The ID of the session. The router adds the person to the Stream call of the session.
         public string $sessionId,
-        // The human being brought onto the call.
+        // The phone number of the person to add to the call.
         public string $to,
         /** @var array<string, string>|null */
         public ?array $tags = null,

@@ -13,6 +13,8 @@ import (
 	_ "time/tzdata"
 
 	"github.com/nyaruka/phonenumbers"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 const (
@@ -96,7 +98,7 @@ func (h CallingHours) Validate() error {
 	windows := 0
 	for day, list := range h.Windows {
 		if !slices.Contains(weekdayNames[:], day) {
-			return fmt.Errorf("%q is not a day of the week: use monday to sunday in lowercase", day)
+			return fmt.Errorf(`the key %q in windows is not a day of the week: use "monday" to "sunday"`, quote.Value(day))
 		}
 		spans, err := parseWindows(day, list)
 		if err != nil {
@@ -105,14 +107,14 @@ func (h CallingHours) Validate() error {
 		windows += len(spans)
 	}
 	if windows == 0 {
-		return errors.New("calling hours need at least one window in the week")
+		return errors.New("the calling hours must have at least one window")
 	}
 	if err := h.TimeZone.validate(); err != nil {
 		return err
 	}
 	for _, d := range h.ExcludedDates {
 		if t, err := time.Parse(excludedDateLayout, d); err != nil || t.Format(excludedDateLayout) != d {
-			return fmt.Errorf("the excluded date %q must be a real date written YYYY-MM-DD", d)
+			return fmt.Errorf("the date %q in excluded_dates must be a calendar date in the format YYYY-MM-DD", quote.Value(d))
 		}
 	}
 	return nil
@@ -197,16 +199,16 @@ func (tz TimeZone) validate() error {
 	case ZoneFixed:
 		return checkZone("fixed", tz.Fixed)
 	}
-	return fmt.Errorf("the time zone mode must be %q or %q", ZoneContact, ZoneFixed)
+	return fmt.Errorf("time_zone.mode must be %q or %q", ZoneContact, ZoneFixed)
 }
 
 func checkZone(field, name string) error {
 	if name == "" {
-		return fmt.Errorf("the %s time zone is required", field)
+		return fmt.Errorf("time_zone.%s must not be empty", field)
 	}
 	// Local is the router's own zone, which says nothing about where the person is.
 	if _, err := time.LoadLocation(name); err != nil || name == "Local" {
-		return fmt.Errorf("the %s time zone %q is not an IANA time zone", field, name)
+		return fmt.Errorf("time_zone.%s %q is not an IANA time zone", field, quote.Value(name))
 	}
 	return nil
 }
@@ -235,41 +237,42 @@ type span struct{ start, end int } // minutes since midnight
 func parseWindows(day string, list []Window) ([]span, error) {
 	spans := make([]span, 0, len(list))
 	for _, w := range list {
-		start, err := parseClock(w.Start)
+		start, err := parseClock(day, w.Start)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", day, err)
+			return nil, err
 		}
-		end, err := parseClock(w.End)
+		end, err := parseClock(day, w.End)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", day, err)
+			return nil, err
 		}
 		if start >= end {
-			return nil, fmt.Errorf("%s: a window must start before it ends and cannot cross midnight (%s to %s)", day, w.Start, w.End)
+			return nil, fmt.Errorf("the window from %q to %q on %s must start before it ends", quote.Value(w.Start), quote.Value(w.End), day)
 		}
 		spans = append(spans, span{start, end})
 	}
 	slices.SortFunc(spans, func(a, b span) int { return a.start - b.start })
 	for i := 1; i < len(spans); i++ {
 		if spans[i].start < spans[i-1].end {
-			return nil, fmt.Errorf("%s: windows overlap", day)
+			return nil, fmt.Errorf("the windows on %s overlap", day)
 		}
 	}
 	return spans, nil
 }
 
-func parseClock(s string) (int, error) {
+// parseClock reads one "HH:MM" of a window. day only names the day in errors.
+func parseClock(day, s string) (int, error) {
 	m := clockTime.FindStringSubmatch(s)
 	if m == nil {
-		return 0, fmt.Errorf("the time %q must be written HH:MM", s)
+		return 0, fmt.Errorf("the time %q on %s must have the format HH:MM", quote.Value(s), day)
 	}
 	h, _ := strconv.Atoi(m[1])
 	min, _ := strconv.Atoi(m[2])
 	if min%windowStepMinutes != 0 || min >= 60 {
-		return 0, fmt.Errorf("the time %q must be on a step of %d minutes", s, windowStepMinutes)
+		return 0, fmt.Errorf("the time %q on %s must be a multiple of %d minutes", s, day, windowStepMinutes)
 	}
 	total := h*60 + min
 	if total > dayMinutes {
-		return 0, fmt.Errorf("the time %q is past 24:00", s)
+		return 0, fmt.Errorf("the time %q on %s must be 24:00 or earlier", s, day)
 	}
 	return total, nil
 }

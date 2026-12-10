@@ -13,8 +13,9 @@ T = TypeVar("T", bound="CallingWindow")
 class CallingWindow:
     """
     Attributes:
-        end (str): HH:MM, up to 24:00. A window does not cross midnight.
-        start (str): HH:MM, on a 15-minute step.
+        end (str): The end time, in the format HH:MM. It must be after start and 24:00 or earlier. The minutes must be a
+            multiple of 15.
+        start (str): The start time, in the format HH:MM. The minutes must be a multiple of 15.
     """
 
     end: str

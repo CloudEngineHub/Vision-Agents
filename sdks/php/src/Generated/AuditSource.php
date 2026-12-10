@@ -7,9 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Which client made it, from the X-Stream-Client header. api is a caller that named no client:
- * it reached the API directly, which is all that can be said about it. manage is the
- * management API, called with the manage key, which no header can claim.
+ * The client that made the change, from the X-Stream-Client header of a server-side request.
+ * With api, the request set api, or did not set a known client. With manage, the change came
+ * from the management API. A header cannot set manage.
  */
 enum AuditSource: string
 {

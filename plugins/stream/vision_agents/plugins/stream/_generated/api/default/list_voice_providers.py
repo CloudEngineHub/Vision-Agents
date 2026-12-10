@@ -79,10 +79,9 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | VoiceProviders]:
-    """The providers a voice can be prepared with
+    """List the voice providers
 
-     Only the providers this deployment holds a key for and knows how to clone with. A voice with no
-    binding for one of them has not been prepared there yet.
+     Lists the providers that this deployment can prepare a voice with. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -105,10 +104,9 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | VoiceProviders | None:
-    """The providers a voice can be prepared with
+    """List the voice providers
 
-     Only the providers this deployment holds a key for and knows how to clone with. A voice with no
-    binding for one of them has not been prepared there yet.
+     Lists the providers that this deployment can prepare a voice with. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -127,10 +125,9 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | VoiceProviders]:
-    """The providers a voice can be prepared with
+    """List the voice providers
 
-     Only the providers this deployment holds a key for and knows how to clone with. A voice with no
-    binding for one of them has not been prepared there yet.
+     Lists the providers that this deployment can prepare a voice with. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -151,10 +148,9 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | VoiceProviders | None:
-    """The providers a voice can be prepared with
+    """List the voice providers
 
-     Only the providers this deployment holds a key for and knows how to clone with. A voice with no
-    binding for one of them has not been prepared there yet.
+     Lists the providers that this deployment can prepare a voice with. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

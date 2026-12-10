@@ -59,7 +59,7 @@ func (s *DLCSuite) TestInvalidFieldsListsTheMissingFieldsOfAProfileAndAUseCase()
 	s.Equal("Enter a value.", fields["business_profile.registered_address.city"])
 	s.Equal("Enter a value.", fields["use_case.use_case_type"])
 	s.Equal("Use 40 characters or more.", fields["use_case.description"])
-	s.Equal("Add two or more samples. Each sample must have 20 characters or more.", fields["use_case.message_samples"])
+	s.Equal("Add 2 or more samples, each with 20 characters or more.", fields["use_case.message_samples"])
 	s.NotContains(fields, "legal_business_name")
 	s.NotContains(fields, "description")
 }

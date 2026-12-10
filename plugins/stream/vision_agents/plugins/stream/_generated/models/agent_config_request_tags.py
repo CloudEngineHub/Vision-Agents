@@ -11,12 +11,9 @@ T = TypeVar("T", bound="AgentConfigRequestTags")
 
 @_attrs_define
 class AgentConfigRequestTags:
-    """Cost labels, carried onto every request a session using it makes. The team tag is also the team those sessions are
-    counted under, its spend limits included, when whoever opens one names none: neither the caller's token nor the
-    session's team field. It is 1 to 59 letters, digits, _ . and -, and a config naming another team tag is refused. A
-    config tagged draft_of, naming the config it copies, is a test copy: it answers no message on a channel connection
-    and subscribes to no event, which stay with the live config, and it may bind a channel connection another config
-    binds.
+    """Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of
+    these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters,
+    digits, _, . and -. A config with the tag draft_of is a test copy of the config with that ID.
 
     """
 

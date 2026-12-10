@@ -228,7 +228,7 @@ func (r *Runner) Start(ctx context.Context, customerID, id string) (store.Simula
 		}, tasks.WithTaskID("simulation:run:"+run.ID)); err != nil &&
 			!errors.Is(err, tasks.ErrTaskIDConflict) && !errors.Is(err, tasks.ErrDuplicateTask) {
 			run.State = store.SimulationErrored
-			run.Error, run.ErrorCode = "could not queue simulation run", errcode.InternalError
+			run.Error, run.ErrorCode = "the router failed to start the run: run the simulation again", errcode.InternalError
 			_ = r.store.SimulationRuns.Finish(context.WithoutCancel(ctx), run)
 			return store.SimulationRun{}, stack.Wrap(err)
 		}
@@ -453,7 +453,7 @@ func (r *Runner) play(
 		Target:     simulation.CallerTarget,
 	}, kase.Scenario)
 	if err != nil {
-		return r.errored(kase, "start the caller", err)
+		return r.errored(kase, "start the simulated caller", err)
 	}
 	defer persona.Close()
 
@@ -655,7 +655,7 @@ func (r *Runner) errored(kase store.SimulationCase, step string, err error) stor
 // its own reason, because the judge's says the agent is not to blame, and it may be.
 func (r *Runner) unjudged(kase store.SimulationCase, err error) store.SimulationCase {
 	stopped := kase.Error != ""
-	judged := r.errored(kase, "get a ruling", err)
+	judged := r.errored(kase, "get a ruling from the judge", err)
 	if stopped {
 		judged.Error, judged.ErrorCode = kase.Error, kase.ErrorCode
 	}
@@ -670,7 +670,7 @@ func (t *told) Error() string { return t.reason }
 
 // errNoAnswer is an agent that said nothing in time. What its turn failed with, if anything,
 // is wrapped after it for the log.
-var errNoAnswer = &told{reason: "simulation: the agent did not answer", code: errcode.ModelFailed}
+var errNoAnswer = &told{reason: "the agent did not answer", code: errcode.ModelFailed}
 
 // failed logs why a conversation stopped. It returns the reason and the code for the case. It
 // returns only the reason of a told error, because any other error can contain the answer of a
@@ -678,7 +678,7 @@ var errNoAnswer = &told{reason: "simulation: the agent did not answer", code: er
 // add credit. Any other error that is not told has the code of its error frame.
 func (r *Runner) failed(kase store.SimulationCase, step string, err error) (reason, code string) {
 	r.logger.Warn("a simulated conversation stopped", "case", kase.ID, "step", step, "error", store.SafeLogText(err.Error()))
-	reason, code = "simulation: could not "+step, session.FailureCode(err)
+	reason, code = "the router failed to "+step, session.FailureCode(err)
 	if told, ok := errors.AsType[*told](err); ok {
 		reason, code = told.reason, told.code
 	}

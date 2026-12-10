@@ -95,15 +95,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Campaign | ErrorResponse]:
-    """Stop ringing anybody new
+    """Pause a campaign
 
-     A running or scheduled campaign only. The calls already happening are left alone: a campaign is
-    paused to stop ringing people, not to hang up on the ones who answered. A scheduled one paused does
-    not start at its start_at, and resuming it before then returns it to scheduled.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Pauses a running or scheduled campaign. The campaign starts no new calls. Calls in progress
+    continue. A paused campaign does not start at start_at. If the campaign is not running or scheduled,
+    the response is a 409. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,15 +128,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Campaign | ErrorResponse | None:
-    """Stop ringing anybody new
+    """Pause a campaign
 
-     A running or scheduled campaign only. The calls already happening are left alone: a campaign is
-    paused to stop ringing people, not to hang up on the ones who answered. A scheduled one paused does
-    not start at its start_at, and resuming it before then returns it to scheduled.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Pauses a running or scheduled campaign. The campaign starts no new calls. Calls in progress
+    continue. A paused campaign does not start at start_at. If the campaign is not running or scheduled,
+    the response is a 409. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -158,15 +156,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Campaign | ErrorResponse]:
-    """Stop ringing anybody new
+    """Pause a campaign
 
-     A running or scheduled campaign only. The calls already happening are left alone: a campaign is
-    paused to stop ringing people, not to hang up on the ones who answered. A scheduled one paused does
-    not start at its start_at, and resuming it before then returns it to scheduled.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Pauses a running or scheduled campaign. The campaign starts no new calls. Calls in progress
+    continue. A paused campaign does not start at start_at. If the campaign is not running or scheduled,
+    the response is a 409. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -190,15 +187,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Campaign | ErrorResponse | None:
-    """Stop ringing anybody new
+    """Pause a campaign
 
-     A running or scheduled campaign only. The calls already happening are left alone: a campaign is
-    paused to stop ringing people, not to hang up on the ones who answered. A scheduled one paused does
-    not start at its start_at, and resuming it before then returns it to scheduled.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Pauses a running or scheduled campaign. The campaign starts no new calls. Calls in progress
+    continue. A paused campaign does not start at start_at. If the campaign is not running or scheduled,
+    the response is a 409. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

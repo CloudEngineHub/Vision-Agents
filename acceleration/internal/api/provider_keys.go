@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,20 +15,26 @@ import (
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/providerkeys"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 // errNoProviderKeys is what the provider key paths say on a deployment without a database.
-var errNoProviderKeys = notConfigured("provider_keys", "provider keys are not available: no database configured")
+var errNoProviderKeys = notConfigured("provider_keys", "this deployment cannot store provider keys")
 
 // errNoProviderKeySealer is a provider key put on a deployment that could only store it in the
 // clear.
-var errNoProviderKeySealer = notConfigured("provider_keys", "a provider key cannot be stored: no key encryption key configured")
+var errNoProviderKeySealer = notConfigured("provider_keys", "this deployment cannot encrypt provider keys")
 
 var errProviderKeyUnavailable = apierr.ErrProviderKeyUnavailable
 
-// errUnknownProviderKey is a delete of a key the customer does not keep.
-var errUnknownProviderKey = notFound("there is no key for that provider in that region")
+// errInvalidKeyRegion is the error for a region that pricing.ValidRegion refuses.
+var errInvalidKeyRegion = invalidRequest("region must have a letter, then up to 31 characters of a-z, 0-9 and hyphens, for example us or eu")
+
+// providerKeyNotFound is the error for a delete of a key that the customer did not store.
+func providerKeyNotFound(provider, region string) APIError {
+	return notFound(fmt.Sprintf("the key of the provider %q in the region %q does not exist", quote.Value(provider), quote.Value(region)))
+}
 
 // listProviderKeys returns a page of the keys the calling customer keeps, by provider and then
 // region. A key itself is never returned, only its last four characters.
@@ -76,13 +83,13 @@ func (s *Server) putProviderKey(ctx context.Context, request *putProviderKeyRequ
 		region = pricing.DefaultRegion
 	}
 	if !pricing.ValidRegion(region) {
-		return nil, invalidRequest("region is a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu")
+		return nil, errInvalidKeyRegion
 	}
 	if failure := s.keyComplaint(sent.Provider); failure != nil {
 		return nil, failure
 	}
 	if !providerkeys.Valid(sent.ApiKey) {
-		return nil, invalidRequest("api_key is " + providerkeys.KeyShape)
+		return nil, invalidRequest("api_key must have " + providerkeys.KeyShape)
 	}
 	if s.secrets == nil {
 		return nil, errNoProviderKeySealer
@@ -123,11 +130,11 @@ func (s *Server) deleteProviderKey(ctx context.Context, request *deleteProviderK
 		region = pricing.DefaultRegion
 	}
 	if !pricing.ValidRegion(region) {
-		return nil, invalidRequest("region is a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu")
+		return nil, errInvalidKeyRegion
 	}
 	deleted, err := s.store.ProviderKeys.Delete(ctx, customerID, request.Provider, region)
 	if errors.Is(err, store.ErrNoProviderKey) {
-		return nil, errUnknownProviderKey
+		return nil, providerKeyNotFound(request.Provider, region)
 	}
 	if err != nil {
 		return nil, err
@@ -147,8 +154,8 @@ func (s *Server) keyComplaint(provider string) error {
 	}
 	return APIError{
 		Type: ErrorTypeInvalidRequest, Code: codeProviderTakesNoKey,
-		Message: "no work is routed on a key of your own at " + provider + " here: a key is kept for one of " +
-			strings.Join(keyed, ", "),
+		Message: fmt.Sprintf("this deployment does not use your own key for the provider %q: use one of %s",
+			quote.Value(provider), strings.Join(keyed, ", ")),
 	}
 }
 
@@ -198,52 +205,52 @@ func toProviderKey(key store.ProviderKey) ProviderKey {
 func (s *Server) registerProviderKeys(route *apirouting.Router) {
 	route.Get("/agents/provider-keys", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listProviderKeys",
-		Summary:     "The keys the calling customer keeps for their own accounts at the vendors",
-		Description: "Each key's provider, region, last four characters and when it was put. A key itself is " +
-			"never returned.\nServer-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
+		Summary:     "List the provider keys",
+		Description: "Lists the keys that the calling customer stores for their own accounts at vendors: the " +
+			"provider, region, last four characters and times of each key. The response never contains a key. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The customer's keys, by provider and then region"},
+			"200": {Description: "The keys of the customer, by provider, then by region"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listProviderKeys))
 	route.Put("/agents/provider-keys", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "putProviderKey",
-		Summary:     "Keep a key for the customer's own account at a vendor",
-		Description: "Bring your own key (BYOK). The key replaces the one kept for the provider in the region, " +
-			"and is stored sealed and never returned. From the next request, each model of that provider in " +
-			"that region is tried on the customer's key first, immediately before the deployment's own instance " +
-			"of it, which is asked next when the customer's fails, as any next candidate is. Work on the " +
-			"customer's key is billed to them by the vendor, and by the router at its BYOK price, a fee of 20% " +
-			"of what the work costs at the vendor's rates. A turbopuffer key keeps the knowledge bases the " +
-			"customer first writes from then on in their own turbopuffer account, and a daytona key makes their " +
-			"sandboxes in their own Daytona organization. A provider whose work is never routed on a customer's " +
-			"key is refused with provider_takes_no_key, naming the ones that are. Only a key is taken, never an " +
-			"endpoint: the deployment's own is used.\nServer-side only: it needs a server-side token, so it " +
-			"cannot be reached from an end user's device.",
+		Summary:     "Store a provider key",
+		Description: "Stores a key for the customer's own account at a vendor (bring your own key, BYOK). The " +
+			"key replaces the stored key for the provider in the region. The router stores it encrypted and never " +
+			"returns it. From the next request, the router tries each model of this provider in this region with " +
+			"the key of the customer first. If that fails, the router tries the instance of the deployment next, as " +
+			"any next candidate. The vendor bills the customer for the work on the key of the customer. The router " +
+			"charges its BYOK price, by default a fee of 20% of the cost at the vendor rates. With a turbopuffer key, " +
+			"the router stores each knowledge base that the customer writes for the first time after this in the " +
+			"turbopuffer account of the customer. With a daytona key, the router makes the sandboxes of the customer in their " +
+			"own Daytona organization. For a provider that takes no keys of customers, the response is a 400 " +
+			"provider_takes_no_key with the providers that do. The customer sets only a key. The router uses the " +
+			"endpoint of the deployment. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The key is kept"},
+			"200": {Description: "The stored key"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.putProviderKey))
 	route.Delete("/agents/provider-keys/{provider}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "deleteProviderKey",
-		Summary:     "Forget a key the customer keeps for a vendor",
-		Description: "Work is routed on the deployment's own keys from the next request. A knowledge base kept " +
-			"in the customer's own turbopuffer account is refused until a key for its region is put back: it " +
-			"is never read from the deployment's account.\nServer-side only: it needs a server-side token, so " +
-			"it cannot be reached from an end user's device.",
+		Summary:     "Delete a provider key",
+		Description: "Deletes the key that the customer stores for a vendor. From the next request, the router " +
+			"uses the keys of the deployment. The router refuses a knowledge base in the customer's own turbopuffer " +
+			"account until the customer stores a key for its region again. The router never reads it from " +
+			"the account of the deployment. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The key is gone"},
+			"204": {Description: "The key is deleted"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.deleteProviderKey))
 }
 
 type listProviderKeysRequest struct {
-	Limit  optionalParam[int]    `query:"limit" doc:"Up to 200. Omitted is 25." minimum:"1" maximum:"200"`
-	Cursor optionalParam[string] "query:\"cursor\" doc:\"The `next_cursor` of the previous page. Omitted is the first page.\""
+	Limit  optionalParam[int]    `query:"limit" doc:"The maximum number of keys on a page. Defaults to 25." minimum:"1" maximum:"200"`
+	Cursor optionalParam[string] "query:\"cursor\" doc:\"The `next_cursor` of the previous page. By default, the response has the first page.\""
 }
 
 type listProviderKeysResponse struct {
@@ -259,29 +266,29 @@ type putProviderKeyResponse struct {
 }
 
 type deleteProviderKeyRequest struct {
-	Provider string                `path:"provider" doc:"The provider the key is for, such as anthropic."`
-	Region   optionalParam[string] `query:"region" doc:"The region the key is kept for. Omitted is us."`
+	Provider string                `path:"provider" doc:"The provider of the key, for example anthropic."`
+	Region   optionalParam[string] `query:"region" doc:"The region of the key. Defaults to us."`
 }
 
 // ProviderKeyRequest is the ProviderKeyRequest schema.
 type ProviderKeyRequest struct {
-	Provider string  `json:"provider" doc:"The vendor the key is for, as the router names it: a language model vendor whose models take a key of their own here (openai, anthropic, gemini, xai, deepseek where routed), turbopuffer or daytona." pattern:"^[a-z0-9][a-z0-9._-]{0,63}$" example:"anthropic"`
-	Region   *string `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu" example:"eu" doc:"The region whose work the key is used for: only the instances running there are tried on it. Omitted is us."`
-	ApiKey   string  `json:"api_key" doc:"The key, as the vendor issued it. Stored sealed and never returned." minLength:"1" maxLength:"1024" writeOnly:"true"`
+	Provider string  `json:"provider" doc:"The provider of the key, for example anthropic. Available providers are the language model providers that take a customer key on this deployment (openai, anthropic, gemini, xai, and deepseek if routed), turbopuffer and daytona." pattern:"^[a-z0-9][a-z0-9._-]{0,63}$" example:"anthropic"`
+	Region   *string `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter, then up to 31 characters of a-z, 0-9 and hyphens, for example us or eu" example:"eu" doc:"The region of the work for this key. The router tries only the instances in this region with the key. Defaults to us."`
+	ApiKey   string  `json:"api_key" doc:"The key from the provider. The router stores it encrypted and never returns it." minLength:"1" maxLength:"1024" writeOnly:"true"`
 }
 
 // ProviderKey is the ProviderKey schema.
 type ProviderKey struct {
 	Provider  string    `json:"provider" example:"anthropic"`
 	Region    string    `json:"region" example:"us"`
-	KeyHint   string    `json:"key_hint" doc:"The key's last four characters, so one key can be told from another; empty for a key under 16 characters. The key itself is never returned." example:"x9Qa"`
-	CreatedAt time.Time `json:"created_at" doc:"When a key for the provider in the region was first put."`
-	UpdatedAt time.Time `json:"updated_at" doc:"When the key now kept was put."`
+	KeyHint   string    `json:"key_hint" doc:"The last four characters of the key, to tell keys apart. It is empty for a key with fewer than 16 characters." example:"x9Qa"`
+	CreatedAt time.Time `json:"created_at" doc:"The time when the customer first stored a key for the provider in the region."`
+	UpdatedAt time.Time `json:"updated_at" doc:"The time when the customer stored the current key."`
 }
 
 // ProviderKeyPage is the ProviderKeyPage schema.
 type ProviderKeyPage struct {
 	HasMore    bool          `json:"has_more"`
 	Items      []ProviderKey `json:"items" nullable:"false"`
-	NextCursor *string       "json:\"next_cursor,omitempty\" doc:\"Pass as `cursor` for the next page. Absent on the last one.\""
+	NextCursor *string       "json:\"next_cursor,omitempty\" doc:\"The cursor of the next page. Set it in `cursor`. It is absent on the last page.\""
 }

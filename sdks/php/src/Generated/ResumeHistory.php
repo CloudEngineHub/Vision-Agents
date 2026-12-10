@@ -9,16 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How a conversation is handed back to the model when a session carries it on.
+ * How the router gives a conversation back to the model when a session continues it.
  */
 final readonly class ResumeHistory
 {
     public function __construct(
-        // Hand each reply back with the tool calls it made and what they returned, as they were recorded, so a resume...
+        // If true, the model gets each reply with its recorded tool calls and results, so the agent does not run its...
         public ?bool $includeTools = null,
-        // How many characters are handed back, tool calls and results included: about four to a token. The whole of i...
+        // The maximum number of characters that the model gets, tool calls and results included, at about four charac...
         public ?int $maxCharacters = null,
-        // How many turns are handed back, newest first. Tool calls and their results are not turns. Omitted is 100.
+        // The maximum number of turns that the model gets, newest first. Tool calls and results are not turns. Defaul...
         public ?int $maxMessages = null,
     ) {
     }

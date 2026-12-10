@@ -19,6 +19,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 // Name is the registry name manifests list under schemes. It is the prototype's AuthBearer
@@ -92,7 +93,7 @@ func (*Scheme) Begin(context.Context, core.BeginInput) (core.BeginOutput, error)
 func (*Scheme) Complete(_ context.Context, in core.CompleteInput) (core.StoredCredentials, core.AccountInfo, error) {
 	for name := range in.Supplied {
 		if name != SuppliedToken {
-			return core.StoredCredentials{}, core.AccountInfo{}, fmt.Errorf("bearer: %q is not a value bearer takes; it takes %s", name, SuppliedToken)
+			return core.StoredCredentials{}, core.AccountInfo{}, fmt.Errorf("values must not contain the key %q: use %q", quote.Value(name), SuppliedToken)
 		}
 	}
 	p := payload{Token: in.Supplied[SuppliedToken]}
@@ -178,9 +179,9 @@ func open(stored core.StoredCredentials) (payload, error) {
 func (p payload) check() error {
 	switch {
 	case p.Token == "":
-		return errors.New("bearer: the token is required")
+		return errors.New("values.token must not be empty")
 	case !b64token.MatchString(p.Token):
-		return errors.New("bearer: the token is not an RFC 6750 b64token: letters, digits and -._~+/ then any = padding")
+		return errors.New(`values.token must have only letters, digits, "-", ".", "_", "~", "+" and "/", and "=" only at the end`)
 	}
 	return nil
 }

@@ -88,16 +88,14 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete what one session remembered
+    """Delete the memories of a session
 
-     Deletes every memory learned in the session, running or ended, and leaves the rest of the user's
-    memories alone. Ending a session keeps its memories, so the next conversation knows what this one
-    established; this is how to take them back.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all memories from the session, running or ended. Other memories of the user do not change.
+    When a session ends, the router does not delete its memories. If the memory store is not available,
+    the response is a 503. A client device cannot call it.
 
     Args:
-        id (str): The session whose memories to delete.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -123,16 +121,14 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete what one session remembered
+    """Delete the memories of a session
 
-     Deletes every memory learned in the session, running or ended, and leaves the rest of the user's
-    memories alone. Ending a session keeps its memories, so the next conversation knows what this one
-    established; this is how to take them back.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all memories from the session, running or ended. Other memories of the user do not change.
+    When a session ends, the router does not delete its memories. If the memory store is not available,
+    the response is a 503. A client device cannot call it.
 
     Args:
-        id (str): The session whose memories to delete.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,16 +149,14 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete what one session remembered
+    """Delete the memories of a session
 
-     Deletes every memory learned in the session, running or ended, and leaves the rest of the user's
-    memories alone. Ending a session keeps its memories, so the next conversation knows what this one
-    established; this is how to take them back.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all memories from the session, running or ended. Other memories of the user do not change.
+    When a session ends, the router does not delete its memories. If the memory store is not available,
+    the response is a 503. A client device cannot call it.
 
     Args:
-        id (str): The session whose memories to delete.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -186,16 +180,14 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete what one session remembered
+    """Delete the memories of a session
 
-     Deletes every memory learned in the session, running or ended, and leaves the rest of the user's
-    memories alone. Ending a session keeps its memories, so the next conversation knows what this one
-    established; this is how to take them back.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes all memories from the session, running or ended. Other memories of the user do not change.
+    When a session ends, the router does not delete its memories. If the memory store is not available,
+    the response is a 503. A client device cannot call it.
 
     Args:
-        id (str): The session whose memories to delete.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

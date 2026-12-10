@@ -11,37 +11,37 @@ use GetStream\VisionAgents\Json;
 final readonly class PriceEntry
 {
     public function __construct(
-        // Such as llm, stt, tts, sms or phone.
+        // The modality, for example llm, stt, tts, sms or phone.
         public string $modality,
         public string $model,
         public string $provider,
-        // Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is priced only b...
+        // The region of the work, for example us or eu. The router prices work only with an entry of its own region.
         public string $region,
-        // Work done with the customer's own key, which the vendor bills the customer for: priced only by a BYOK entry...
+        // If true, the entry is for work with the customer's own key, which the vendor bills to the customer. Only a...
         public ?bool $byok = null,
-        // When the entry took effect, or takes effect.
+        // The time when the entry took effect or takes effect.
         public ?\DateTimeImmutable $effectiveAt = null,
-        // The vendor charges nothing for it.
+        // If true, the vendor charges nothing for the item.
         public ?bool $free = null,
-        // The deployment runs the model itself, as its routing config says. Local work with no price costs nothing.
+        // If true, the deployment runs the model itself. The routing config marks the model as local. Local work with...
         public ?bool $local = null,
-        // What customers are charged for long prompts, at the thresholds of tiers.
+        // The charges to customers for long prompts, at the thresholds of tiers.
         /** @var list<PriceTier>|null */
         public ?array $priceTiers = null,
-        // What customers are charged, by the meters of rates.
+        // The charges to customers, by the meters of rates.
         /** @var array<string, mixed>|null */
         public ?array $prices = null,
-        // The vendor's cost, by meter, for reference: nothing is charged from it.
+        // The cost of the vendor, by meter, for reference. The router charges nothing from it.
         /** @var array<string, mixed>|null */
         public ?array $rates = null,
-        // The item's SKU, the same across its price changes, which every row it prices records. Absent only on a loca...
+        // The SKU of the item. It does not change when the price changes, and each row that the entry prices records...
         public ?string $sku = null,
-        // The vendor's cost for long prompts, for reference.
+        // The cost of the vendor for long prompts, for reference.
         /** @var list<PriceTier>|null */
         public ?array $tiers = null,
-        // The price change that wrote the entry, which every row it prices names as its price_version.
+        // The price change that wrote the entry. Each row that the entry prices has it as its price_version.
         public ?string $version = null,
-        // The item attributes the entry applies to, such as {"service_tier": "flex"}. Absent is the item's default en...
+        // The item attributes of the entry, for example {"service_tier": "flex"}. If it is absent, the entry is the d...
         /** @var array<string, string>|null */
         public ?array $when = null,
     ) {

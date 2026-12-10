@@ -92,10 +92,9 @@ def sync_detailed(
 ) -> Response[ErrorResponse | OptOut]:
     """Record an opt-out
 
-     Stops every text and call to a recipient on a channel, or on all of them. Somebody texting STOP is
-    recorded without this.
-
-    Server-side only.
+     Records an opt-out. The router then sends no message and makes no call to the recipient on the
+    channel. With the channel all, this applies to all channels. When a recipient sends STOP, the router
+    records the opt-out. A client device cannot call it.
 
     Args:
         body (CreateOptOutRequest):
@@ -126,10 +125,9 @@ def sync(
 ) -> ErrorResponse | OptOut | None:
     """Record an opt-out
 
-     Stops every text and call to a recipient on a channel, or on all of them. Somebody texting STOP is
-    recorded without this.
-
-    Server-side only.
+     Records an opt-out. The router then sends no message and makes no call to the recipient on the
+    channel. With the channel all, this applies to all channels. When a recipient sends STOP, the router
+    records the opt-out. A client device cannot call it.
 
     Args:
         body (CreateOptOutRequest):
@@ -155,10 +153,9 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | OptOut]:
     """Record an opt-out
 
-     Stops every text and call to a recipient on a channel, or on all of them. Somebody texting STOP is
-    recorded without this.
-
-    Server-side only.
+     Records an opt-out. The router then sends no message and makes no call to the recipient on the
+    channel. With the channel all, this applies to all channels. When a recipient sends STOP, the router
+    records the opt-out. A client device cannot call it.
 
     Args:
         body (CreateOptOutRequest):
@@ -187,10 +184,9 @@ async def asyncio(
 ) -> ErrorResponse | OptOut | None:
     """Record an opt-out
 
-     Stops every text and call to a recipient on a channel, or on all of them. Somebody texting STOP is
-    recorded without this.
-
-    Server-side only.
+     Records an opt-out. The router then sends no message and makes no call to the recipient on the
+    channel. With the channel all, this applies to all channels. When a recipient sends STOP, the router
+    records the opt-out. A client device cannot call it.
 
     Args:
         body (CreateOptOutRequest):

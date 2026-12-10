@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class ConnectionInstructions
 {
     public function __construct(
-        // The SHA-256 of the text. When the server changes its instructions, validate reports needs_reapproval with (...
+        // The digest of the instructions. If the server changes its instructions, a validate gives needs_reapproval w...
         public string $digest,
-        // The instructions, as the server sent them, without leading or trailing whitespace. Empty when it sent none.
+        // The instructions from the server, without leading or trailing white space. It is empty if the server sent n...
         public string $text,
     ) {
     }

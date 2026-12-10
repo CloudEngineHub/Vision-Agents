@@ -18,7 +18,7 @@ func TestTheAgentsIdentityFieldsHaveNoDefaultAndSayTheyAreServerSide(t *testing.
 		if def, has := field.Tag.Lookup("default"); has {
 			t.Errorf("%s has the schema default %q", name, def)
 		}
-		if !strings.Contains(field.Tag.Get("doc"), "Server-side only") {
+		if !strings.Contains(field.Tag.Get("doc"), "Only a server-side caller can set it.") {
 			t.Errorf("%s's doc does not say it is server-side", name)
 		}
 	}

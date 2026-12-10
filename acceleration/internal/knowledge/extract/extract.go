@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -192,7 +193,11 @@ func ReasonOf(err error) (Reason, bool) {
 }
 
 // PageLimit is the error of a file with more pages than are allowed, among the TooLarge ones.
-type PageLimit struct{ error }
+// Limit is the most pages that are allowed.
+type PageLimit struct {
+	error
+	Limit int
+}
 
 func (p PageLimit) Unwrap() error { return p.error }
 
@@ -317,7 +322,7 @@ func (e *Extractor) Extract(ctx context.Context, name string, data []byte) (Docu
 		return Document{}, err
 	}
 	if len(document.Pages) > e.options.MaxPages {
-		return Document{}, fail(TooLarge, format, PageLimit{fmt.Errorf("%s has %d pages, more than the %d allowed", name, len(document.Pages), e.options.MaxPages)})
+		return Document{}, fail(TooLarge, format, PageLimit{fmt.Errorf("%s has %d pages, more than the %d allowed", name, len(document.Pages), e.options.MaxPages), e.options.MaxPages})
 	}
 	document.Format = format
 	return document, nil
@@ -378,7 +383,7 @@ func Sniff(head []byte) error {
 func detectZip(data []byte) (Format, error) {
 	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return "", fail(Corrupt, "", fmt.Errorf("the zip archive cannot be opened: %w", err))
+		return "", fail(Corrupt, "", fmt.Errorf("the router cannot open the zip archive: %w", err))
 	}
 	for _, file := range archive.File {
 		switch file.Name {
@@ -410,13 +415,13 @@ func readText(data []byte) (Document, error) {
 func readZipFile(file *zip.File) ([]byte, error) {
 	reader, err := file.Open()
 	if err != nil {
-		return nil, fail(Corrupt, "", fmt.Errorf("%s cannot be unpacked: %w", file.Name, err))
+		return nil, fail(Corrupt, "", fmt.Errorf("the router cannot unpack %q: %w", quote.Value(file.Name), err))
 	}
 	defer reader.Close()
 	var b bytes.Buffer
 	n, err := b.ReadFrom(io.LimitReader(reader, maxUnzipped+1))
 	if err != nil {
-		return nil, fail(Corrupt, "", fmt.Errorf("%s cannot be unpacked: %w", file.Name, err))
+		return nil, fail(Corrupt, "", fmt.Errorf("the router cannot unpack %q: %w", quote.Value(file.Name), err))
 	}
 	if n > maxUnzipped {
 		return nil, fail(TooLarge, "", fmt.Errorf("%s unpacks to more than %d bytes", file.Name, maxUnzipped))

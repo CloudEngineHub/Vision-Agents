@@ -108,15 +108,17 @@ def sync_detailed(
     state: ListSimulationRunsState | Unset = UNSET,
     limit: int | Unset = UNSET,
 ) -> Response[ErrorResponse | list[SimulationRun]]:
-    """What the simulations have come to, newest first
+    """List the simulation runs
 
-     Without a simulation named this is the log of everything that has been run lately, which is the same
-    question as what one simulation has come to, asked of all of them.
+     Lists the simulation runs of the customer, the newest first, without their conversations. A client
+    device cannot call it.
 
     Args:
-        simulation_id (str | Unset):
-        state (ListSimulationRunsState | Unset):
-        limit (int | Unset): Up to 500. Omitted is 50.
+        simulation_id (str | Unset): The ID of a simulation. If you set it, the list has only the
+            runs of this simulation.
+        state (ListSimulationRunsState | Unset): If you set it, the list has only the runs in this
+            state.
+        limit (int | Unset): The maximum number of runs in the list. Defaults to 50.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -146,15 +148,17 @@ def sync(
     state: ListSimulationRunsState | Unset = UNSET,
     limit: int | Unset = UNSET,
 ) -> ErrorResponse | list[SimulationRun] | None:
-    """What the simulations have come to, newest first
+    """List the simulation runs
 
-     Without a simulation named this is the log of everything that has been run lately, which is the same
-    question as what one simulation has come to, asked of all of them.
+     Lists the simulation runs of the customer, the newest first, without their conversations. A client
+    device cannot call it.
 
     Args:
-        simulation_id (str | Unset):
-        state (ListSimulationRunsState | Unset):
-        limit (int | Unset): Up to 500. Omitted is 50.
+        simulation_id (str | Unset): The ID of a simulation. If you set it, the list has only the
+            runs of this simulation.
+        state (ListSimulationRunsState | Unset): If you set it, the list has only the runs in this
+            state.
+        limit (int | Unset): The maximum number of runs in the list. Defaults to 50.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -179,15 +183,17 @@ async def asyncio_detailed(
     state: ListSimulationRunsState | Unset = UNSET,
     limit: int | Unset = UNSET,
 ) -> Response[ErrorResponse | list[SimulationRun]]:
-    """What the simulations have come to, newest first
+    """List the simulation runs
 
-     Without a simulation named this is the log of everything that has been run lately, which is the same
-    question as what one simulation has come to, asked of all of them.
+     Lists the simulation runs of the customer, the newest first, without their conversations. A client
+    device cannot call it.
 
     Args:
-        simulation_id (str | Unset):
-        state (ListSimulationRunsState | Unset):
-        limit (int | Unset): Up to 500. Omitted is 50.
+        simulation_id (str | Unset): The ID of a simulation. If you set it, the list has only the
+            runs of this simulation.
+        state (ListSimulationRunsState | Unset): If you set it, the list has only the runs in this
+            state.
+        limit (int | Unset): The maximum number of runs in the list. Defaults to 50.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -215,15 +221,17 @@ async def asyncio(
     state: ListSimulationRunsState | Unset = UNSET,
     limit: int | Unset = UNSET,
 ) -> ErrorResponse | list[SimulationRun] | None:
-    """What the simulations have come to, newest first
+    """List the simulation runs
 
-     Without a simulation named this is the log of everything that has been run lately, which is the same
-    question as what one simulation has come to, asked of all of them.
+     Lists the simulation runs of the customer, the newest first, without their conversations. A client
+    device cannot call it.
 
     Args:
-        simulation_id (str | Unset):
-        state (ListSimulationRunsState | Unset):
-        limit (int | Unset): Up to 500. Omitted is 50.
+        simulation_id (str | Unset): The ID of a simulation. If you set it, the list has only the
+            runs of this simulation.
+        state (ListSimulationRunsState | Unset): If you set it, the list has only the runs in this
+            state.
+        limit (int | Unset): The maximum number of runs in the list. Defaults to 50.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -277,7 +277,7 @@ func (s *ConnectorsSuite) TestAnAppNotMarkedInternalCannotConnectTheInternalConn
 
 		s.Equal(http.StatusBadRequest, status)
 		s.Equal(unknownStatus, status)
-		s.Contains(failure, "no such connector")
+		s.Contains(failure, `the connector with ID "`+internaltest.ID+`" does not exist`)
 		s.Equal(strings.ReplaceAll(unknown, unknownInternalID, internaltest.ID), failure, "the answer for an unknown id")
 		var stored ConnectionPage
 		s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections?limit=200", nil, &stored))
@@ -535,7 +535,7 @@ func (s *ConnectorsSuite) TestClientCredentialsIsRefusedForACustomConnectorAndAn
 	refused["schemes"] = []string{"oauth2_client_credentials"}
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connectors", refused)
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("oauth2_client_credentials is not available for a custom connector: it needs a token endpoint a custom connector cannot set", failure)
+	s.Equal(`schemes must not contain "oauth2_client_credentials" for a custom connector`, failure)
 
 	beside := s.customConnector(s.customID())
 	beside["schemes"] = []string{"api_key", "oauth2_client_credentials"}
@@ -948,7 +948,7 @@ func (s *ConnectorsSuite) TestAnUnknownOrBuiltInConnectorIsNotFoundToDelete() {
 
 	s.Equal(http.StatusNotFound, unknown)
 	s.Equal(http.StatusNotFound, builtin)
-	s.Equal(missing, answered, "one answer for both")
+	s.Equal(strings.ReplaceAll(missing, "custom_nobody", "slack"), answered, "one answer for both")
 	s.Equal("Slack", s.get("slack").Name, "the built-in is untouched")
 }
 
@@ -991,7 +991,7 @@ func (s *ConnectorsSuite) TestAConnectorAConnectionUsesIsRefusedNamingTheConnect
 	s.Require().NoError(json.Unmarshal(raw, &answered), "the error envelope: %s", raw)
 	s.Equal(ErrorTypeConflict, answered.Error.Type)
 	s.Equal("conflict", answered.Error.Code)
-	s.Equal(id+" is used by connections "+connection.ID+": delete or unbind them first, or delete with force=true",
+	s.Equal(`the connector with ID "`+id+`" is in use by the connections "`+connection.ID+`": remove them first or set force to true`,
 		answered.Error.Message)
 	s.Equal(id, s.get(id).ID)
 	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+connection.ID, nil, nil))
@@ -1008,7 +1008,7 @@ func (s *ConnectorsSuite) TestAConnectorAConfigBindsIsRefusedNamingTheBinding() 
 	status, failure := s.serverClient.failure(http.MethodDelete, "/v1/agents/connectors/"+id, nil)
 
 	s.Equal(http.StatusConflict, status)
-	s.Equal(id+` is used by agent config bindings "`+config.Name+`" as crm: delete or unbind them first, or delete with force=true`, failure)
+	s.Equal(`the connector with ID "`+id+`" is in use by the bindings "crm" of the agent config "`+config.Name+`": remove them first or set force to true`, failure)
 }
 
 func (s *ConnectorsSuite) TestADeleteOfAConnectorInUseReturnsEveryConnectionAndBinding() {
@@ -1029,7 +1029,7 @@ func (s *ConnectorsSuite) TestADeleteOfAConnectorInUseReturnsEveryConnectionAndB
 
 	s.Equal(http.StatusConflict, status)
 	s.Equal("conflict", failure.Code)
-	s.Contains(failure.Message, " and 1 more and by agent config bindings")
+	s.Contains(failure.Message, ` and 1 more and by the bindings "crm" of the agent config "`+config.Name+`"`)
 	s.Require().NotNil(failure.Context)
 	s.Require().NotNil(failure.Context.Uses)
 	s.ElementsMatch(connections, failure.Context.Uses.Connections)
@@ -1042,7 +1042,7 @@ func (s *ConnectorsSuite) TestARefusalNamesTenUsersOfEachKindAndCountsTheRest() 
 	for range usesNamed + 2 {
 		var connection Connection
 		s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(id), &connection))
-		ids = append(ids, connection.ID)
+		ids = append(ids, fmt.Sprintf("%q", connection.ID))
 	}
 	var bound []string
 	for i := range usesNamed + 2 {
@@ -1051,15 +1051,15 @@ func (s *ConnectorsSuite) TestARefusalNamesTenUsersOfEachKindAndCountsTheRest() 
 		var config AgentConfig
 		s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs",
 			map[string]any{"name": fmt.Sprintf("support-%02d-%s", i, s.suffix()), "connectors": []map[string]any{binding}}, &config))
-		bound = append(bound, fmt.Sprintf("%q as crm%02d", config.Name, i))
+		bound = append(bound, fmt.Sprintf("\"crm%02d\" of the agent config %q", i, config.Name))
 	}
 
 	status, failure := s.serverClient.failure(http.MethodDelete, "/v1/agents/connectors/"+id, nil)
 
 	s.Equal(http.StatusConflict, status)
-	s.Equal(id+" is used by connections "+strings.Join(ids[:usesNamed], ", ")+
-		" and 2 more and by agent config bindings "+strings.Join(bound[:usesNamed], ", ")+
-		" and 2 more: delete or unbind them first, or delete with force=true", failure)
+	s.Equal(`the connector with ID "`+id+`" is in use by the connections `+strings.Join(ids[:usesNamed], ", ")+
+		" and 2 more and by the bindings "+strings.Join(bound[:usesNamed], ", ")+
+		" and 2 more: remove them first or set force to true", failure)
 }
 
 func (s *ConnectorsSuite) TestAForcedDeleteDeletesTheConnectionsAndLeavesTheBindings() {
@@ -1148,7 +1148,7 @@ func (s *ConnectorsSuite) TestAConnectionToAConnectorDeletedMeanwhileIsRefusedAs
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(`no such connector: "`+id+`"`, failure)
+	s.Equal(`the connector with ID "`+id+`" does not exist`, failure)
 }
 
 func (s *ConnectorsSuite) TestAnOAuthClientForAConnectorDeletedMeanwhileIsNotFound() {
@@ -1162,7 +1162,7 @@ func (s *ConnectorsSuite) TestAnOAuthClientForAConnectorDeletedMeanwhileIsNotFou
 	})
 
 	s.Equal(http.StatusNotFound, status)
-	s.Equal("no such connector", failure)
+	s.Equal(`the connector with ID "`+id+`" does not exist`, failure)
 }
 
 func (s *ConnectorsSuite) TestABindingToAConnectorDeletedMeanwhileIsRefused() {
@@ -1246,7 +1246,7 @@ func (s *ConnectorsSuite) TestAnMCPConnectorIsAnsweredAsBefore() {
 	for endpoint, message := range map[string]string{
 		"https://10.0.0.7/mcp":    `the host "10.0.0.7" of endpoint does not resolve to a public address: check the host name`,
 		"https://8.8.8.8/mcp?x=1": "endpoint must be a public https URL without userinfo, query or fragment",
-		"http://8.8.8.8/mcp":      `manifest "%s": endpoints.mcp: "http://8.8.8.8/mcp" does not start with https:// or a placeholder`,
+		"http://8.8.8.8/mcp":      "endpoint must start with https:// or a {name} placeholder",
 	} {
 		sent := s.customConnector(s.customID())
 		sent["endpoint"] = endpoint
@@ -1254,7 +1254,7 @@ func (s *ConnectorsSuite) TestAnMCPConnectorIsAnsweredAsBefore() {
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connectors", sent)
 
 		s.Equal(http.StatusBadRequest, status, endpoint)
-		s.Equal(strings.ReplaceAll(message, "%s", sent["id"].(string)), failure, endpoint)
+		s.Equal(message, failure, endpoint)
 	}
 }
 
@@ -1323,9 +1323,9 @@ func (s *ConnectorsSuite) TestAConnectionToAnHTTPConnectorListsItsReadOnlyTool()
 	s.Equal(map[string]bool{"get_forecast": true, "add_note": false, "list_notes": false}, readOnly)
 }
 
-// TestAReadOnlyToolThatWritesIsRefusedNamingIt is AC-5 of AI-3669 through the API: a POST or
-// a DELETE tool saying read_only is a 400 naming the tool, and nothing is stored.
-func (s *ConnectorsSuite) TestAReadOnlyToolThatWritesIsRefusedNamingIt() {
+// TestAReadOnlyToolThatWritesIsRefusedNamingItsField is AC-5 of AI-3669 through the API: a POST
+// or a DELETE tool saying read_only is a 400 naming the field of the tool, and nothing is stored.
+func (s *ConnectorsSuite) TestAReadOnlyToolThatWritesIsRefusedNamingItsField() {
 	for _, method := range []string{http.MethodPost, http.MethodDelete} {
 		id := s.customID()
 		sent := s.httpConnector(id)
@@ -1335,7 +1335,7 @@ func (s *ConnectorsSuite) TestAReadOnlyToolThatWritesIsRefusedNamingIt() {
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connectors", sent)
 
 		s.Equal(http.StatusBadRequest, status, method)
-		s.Contains(failure, fmt.Sprintf(`a read-only tool must be GET or HEAD, and "remove_forecast" is %s`, method))
+		s.Equal(fmt.Sprintf(`http.tools[0].read_only must be false if method is %q`, method), failure, method)
 		s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil), method)
 	}
 }
@@ -1440,7 +1440,7 @@ func (s *ConnectorsSuite) TestAConnectorWithBothOrNeitherOfEndpointAndHTTPIsRefu
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connectors", sent)
 
 		s.Equal(http.StatusBadRequest, status, name)
-		s.Equal("a custom connector has an MCP endpoint or an http API, and exactly one of them", failure, name)
+		s.Equal("you must set exactly one of endpoint and http", failure, name)
 		s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+sent["id"].(string), nil, nil), name)
 	}
 }
@@ -1454,10 +1454,10 @@ func (s *ConnectorsSuite) TestAnHTTPConnectorTheManifestRefusesIsRefusedWithItsR
 	}{
 		"oauth2_code": {func(sent, _ map[string]any) {
 			sent["schemes"], sent["client"] = []string{"oauth2_code"}, map[string]any{"registration": []string{"dcr"}}
-		}, "oauth2_code is not available for an http custom connector"},
+		}, `schemes must not contain "oauth2_code" for an http custom connector`},
 		"a method override parameter": {func(_, api map[string]any) {
 			api["tools"].([]map[string]any)[0]["parameters"].(map[string]any)["_method"] = map[string]any{"type": "string"}
-		}, "parameters._method: names a method override"},
+		}, `http.tools[0].parameters must not have the method override "_method"`},
 	} {
 		id := s.customID()
 		sent := s.httpConnector(id)

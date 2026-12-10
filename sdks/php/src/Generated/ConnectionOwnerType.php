@@ -7,7 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * app is the app's own account, user one user's.
+ * The owner type of a connection. With app, the app owns the connection. With user, one user
+ * of the app owns the connection.
  */
 enum ConnectionOwnerType: string
 {

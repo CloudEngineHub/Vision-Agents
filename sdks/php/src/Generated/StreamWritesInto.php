@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Which Stream app the calling app's work is written into: this_app is its own, deployment_app
- * is the router's own app, shared with every app it serves that has none, and nowhere is no
- * app at all, so conversations are not kept and calls cannot be made.
+ * The Stream app where the router writes the work of the calling app. With this_app, it is the
+ * app's own Stream app. With deployment_app, it is the Stream app of the router, shared with
+ * all apps that have no Stream app of their own. With nowhere, the router has no Stream app
+ * that it can use for the app, so it stores no conversations and cannot make calls.
  */
 enum StreamWritesInto: string
 {

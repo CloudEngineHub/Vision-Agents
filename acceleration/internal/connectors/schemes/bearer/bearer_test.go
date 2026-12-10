@@ -68,7 +68,7 @@ func (s *BearerSuite) TestFingerprintsNameTheTokenAndNothingElse() {
 func (s *BearerSuite) TestATokenThatIsNotAB64TokenIsRefused() {
 	for _, value := range []string{"", "=abc", "a b", "a,b", `a"b`, token + "\r\n", "abc=def"} {
 		_, _, err := s.scheme.Complete(context.Background(), core.CompleteInput{Supplied: map[string]string{bearer.SuppliedToken: value}})
-		s.ErrorContains(err, "bearer: the token", "%q", value)
+		s.ErrorContains(err, "values.token must ", "%q", value)
 	}
 }
 
@@ -76,7 +76,7 @@ func (s *BearerSuite) TestASuppliedValueItDoesNotTakeIsRefused() {
 	_, _, err := s.scheme.Complete(context.Background(), core.CompleteInput{Supplied: map[string]string{
 		bearer.SuppliedToken: token, "api_key": token,
 	}})
-	s.ErrorContains(err, `"api_key" is not a value bearer takes`)
+	s.EqualError(err, `values must not contain the key "api_key": use "token"`)
 	s.NotContains(err.Error(), token)
 }
 

@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class SearchRequest
 {
     public function __construct(
-        // The question, in the caller's own words.
+        // The search query.
         public string $query,
-        // A stored router config to take the options from. Anything named here as well overrides that one field of it.
+        // The ID or the name of a router config. The search uses the search options of the config. A field that you s...
         public ?string $configId = null,
         public ?SearchOptions $options = null,
         /** @var array<string, string>|null */

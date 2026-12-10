@@ -13,13 +13,13 @@ T = TypeVar("T", bound="KnowledgeUrlDeclaration")
 
 @_attrs_define
 class KnowledgeUrlDeclaration:
-    """A page an agent directory declares, in the knowledge base named after it.
+    """A web page from knowledge/urls.yaml of an agent directory.
 
     Attributes:
         url (str):  Example: https://example.com/pricing.
         description (str | Unset):
-        refresh_hours (int | Unset): How often the page is read again on its own, in hours. Omit it and the page is read
-            on every sync that changes the directory, never on a schedule. Example: 24.
+        refresh_hours (int | Unset): How often the router reads the page again, in hours. By default, the router reads
+            the page again only when a sync writes the agent. Example: 24.
         title (str | Unset):  Example: Pricing.
     """
 

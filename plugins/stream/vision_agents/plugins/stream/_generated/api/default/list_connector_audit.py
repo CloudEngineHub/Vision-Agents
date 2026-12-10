@@ -100,16 +100,16 @@ def sync_detailed(
 ) -> Response[ConnectorAuditPage | ErrorResponse]:
     """List the connector audit
 
-     Every grant the app's connections got, renewed or lost, newest first, with the request, session and
-    authorization attempt that caused each. A deleted connection's rows stay, and its deletion is one of
-    them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the connector audit events of the app, newest first: grants, token exports, direct calls to
+    providers and tool approvals. The router does not delete the events of a deleted connection from the
+    audit. A client device cannot call it.
 
     Args:
-        connection_id (str | Unset): Keeps one connection's rows, deleted or not.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        connection_id (str | Unset): The ID of a connection. If you set it, the response has only
+            the events of this connection, even if it is deleted.
+        limit (int | Unset): The maximum number of events on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. Use the same connection_id as
+            in the previous request. By default, the response is the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -141,16 +141,16 @@ def sync(
 ) -> ConnectorAuditPage | ErrorResponse | None:
     """List the connector audit
 
-     Every grant the app's connections got, renewed or lost, newest first, with the request, session and
-    authorization attempt that caused each. A deleted connection's rows stay, and its deletion is one of
-    them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the connector audit events of the app, newest first: grants, token exports, direct calls to
+    providers and tool approvals. The router does not delete the events of a deleted connection from the
+    audit. A client device cannot call it.
 
     Args:
-        connection_id (str | Unset): Keeps one connection's rows, deleted or not.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        connection_id (str | Unset): The ID of a connection. If you set it, the response has only
+            the events of this connection, even if it is deleted.
+        limit (int | Unset): The maximum number of events on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. Use the same connection_id as
+            in the previous request. By default, the response is the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,16 +177,16 @@ async def asyncio_detailed(
 ) -> Response[ConnectorAuditPage | ErrorResponse]:
     """List the connector audit
 
-     Every grant the app's connections got, renewed or lost, newest first, with the request, session and
-    authorization attempt that caused each. A deleted connection's rows stay, and its deletion is one of
-    them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the connector audit events of the app, newest first: grants, token exports, direct calls to
+    providers and tool approvals. The router does not delete the events of a deleted connection from the
+    audit. A client device cannot call it.
 
     Args:
-        connection_id (str | Unset): Keeps one connection's rows, deleted or not.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        connection_id (str | Unset): The ID of a connection. If you set it, the response has only
+            the events of this connection, even if it is deleted.
+        limit (int | Unset): The maximum number of events on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. Use the same connection_id as
+            in the previous request. By default, the response is the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -216,16 +216,16 @@ async def asyncio(
 ) -> ConnectorAuditPage | ErrorResponse | None:
     """List the connector audit
 
-     Every grant the app's connections got, renewed or lost, newest first, with the request, session and
-    authorization attempt that caused each. A deleted connection's rows stay, and its deletion is one of
-    them.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the connector audit events of the app, newest first: grants, token exports, direct calls to
+    providers and tool approvals. The router does not delete the events of a deleted connection from the
+    audit. A client device cannot call it.
 
     Args:
-        connection_id (str | Unset): Keeps one connection's rows, deleted or not.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        connection_id (str | Unset): The ID of a connection. If you set it, the response has only
+            the events of this connection, even if it is deleted.
+        limit (int | Unset): The maximum number of events on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. Use the same connection_id as
+            in the previous request. By default, the response is the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

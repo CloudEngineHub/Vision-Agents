@@ -11,7 +11,7 @@ T = TypeVar("T", bound="HealthStatusDependencies")
 
 @_attrs_define
 class HealthStatusDependencies:
-    """Dependency name to "ok" or a failure description.
+    """The status of each dependency, by name: "ok", "not configured", "unavailable" or a description of the failure.
 
     Example:
         {'postgres': 'ok', 'redis': 'ok'}

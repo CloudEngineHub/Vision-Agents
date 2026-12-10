@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class CallingWindow
 {
     public function __construct(
-        // HH:MM, up to 24:00. A window does not cross midnight.
+        // The end time, in the format HH:MM. It must be after start and 24:00 or earlier. The minutes must be a multi...
         public string $end,
-        // HH:MM, on a 15-minute step.
+        // The start time, in the format HH:MM. The minutes must be a multiple of 15.
         public string $start,
     ) {
     }

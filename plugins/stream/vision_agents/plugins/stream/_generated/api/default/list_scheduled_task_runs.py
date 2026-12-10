@@ -104,15 +104,20 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ScheduledTaskRunPage]:
-    """A scheduled task's runs
+    """List the runs of a scheduled task
 
-     Newest first, cursor-paged. Only occurrences that came due, or were run by hand, are recorded;
-    snoozes and pauses write no runs.
+     Lists the runs of the scheduled task: the occurrences that came due and the manual runs. The newest
+    run is first. After a run with the error already_called, the router does not call the user again for
+    that occurrence, and the run does not count as a failure. After tier_limit_reached, the router tries
+    again unless the limit is for a country. After not_in_team, the router does not try again. After a
+    money code, the router tries again only if it could not check the balance or the spend of the
+    organization. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the scheduled task.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -142,15 +147,20 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | ScheduledTaskRunPage | None:
-    """A scheduled task's runs
+    """List the runs of a scheduled task
 
-     Newest first, cursor-paged. Only occurrences that came due, or were run by hand, are recorded;
-    snoozes and pauses write no runs.
+     Lists the runs of the scheduled task: the occurrences that came due and the manual runs. The newest
+    run is first. After a run with the error already_called, the router does not call the user again for
+    that occurrence, and the run does not count as a failure. After tier_limit_reached, the router tries
+    again unless the limit is for a country. After not_in_team, the router does not try again. After a
+    money code, the router tries again only if it could not check the balance or the spend of the
+    organization. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the scheduled task.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -175,15 +185,20 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | ScheduledTaskRunPage]:
-    """A scheduled task's runs
+    """List the runs of a scheduled task
 
-     Newest first, cursor-paged. Only occurrences that came due, or were run by hand, are recorded;
-    snoozes and pauses write no runs.
+     Lists the runs of the scheduled task: the occurrences that came due and the manual runs. The newest
+    run is first. After a run with the error already_called, the router does not call the user again for
+    that occurrence, and the run does not count as a failure. After tier_limit_reached, the router tries
+    again unless the limit is for a country. After not_in_team, the router does not try again. After a
+    money code, the router tries again only if it could not check the balance or the spend of the
+    organization. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the scheduled task.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -211,15 +226,20 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | ScheduledTaskRunPage | None:
-    """A scheduled task's runs
+    """List the runs of a scheduled task
 
-     Newest first, cursor-paged. Only occurrences that came due, or were run by hand, are recorded;
-    snoozes and pauses write no runs.
+     Lists the runs of the scheduled task: the occurrences that came due and the manual runs. The newest
+    run is first. After a run with the error already_called, the router does not call the user again for
+    that occurrence, and the run does not count as a failure. After tier_limit_reached, the router tries
+    again unless the limit is for a country. After not_in_team, the router does not try again. After a
+    money code, the router tries again only if it could not check the balance or the spend of the
+    organization. A client device can call it.
 
     Args:
-        id (str): The task, as returned when it was created.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        id (str): The ID of the scheduled task.
+        limit (int | Unset): The maximum number of items on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

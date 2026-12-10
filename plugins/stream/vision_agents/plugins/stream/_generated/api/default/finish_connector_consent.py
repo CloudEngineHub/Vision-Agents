@@ -86,12 +86,16 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Finish a consent
 
-     The redirect URI a provider sends the browser back to. The state must name an open consent, the
-    browser must hold the cookie the handoff set, and the consent is used once. The router then
-    exchanges the code and sends the browser to the consent's return_url, or else to the dashboard, with
-    connection_id and status added to its query: connected, denied, failed, or account_mismatch when a
-    reconnect came back with another provider account and the old grant was kept. Unauthenticated
-    because the browser arrives from the provider.
+     The redirect URI of the router, where the provider sends the browser back. The state must identify
+    an open consent, and the browser must have the cookie from the handoff. The router uses each consent
+    one time. Then the router exchanges the code and sends the browser to the return_url of the consent,
+    or to the dashboard if the consent has no return_url. The router adds connection_id and status to
+    the query. Available statuses: "connected", "denied", "failed", "account_mismatch". With
+    account_mismatch, the provider account is not the account of the connection, and the router stores
+    no new credential. For a connector that checks the email of the owner, the first consent of a user-
+    owned connection also ends with account_mismatch if the email of the provider account is not the
+    email of the user who owns the connection, or if the provider did not verify it. It has no
+    authentication. The provider sends the browser to it.
 
     Args:
         state (str | Unset):
@@ -131,12 +135,16 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Finish a consent
 
-     The redirect URI a provider sends the browser back to. The state must name an open consent, the
-    browser must hold the cookie the handoff set, and the consent is used once. The router then
-    exchanges the code and sends the browser to the consent's return_url, or else to the dashboard, with
-    connection_id and status added to its query: connected, denied, failed, or account_mismatch when a
-    reconnect came back with another provider account and the old grant was kept. Unauthenticated
-    because the browser arrives from the provider.
+     The redirect URI of the router, where the provider sends the browser back. The state must identify
+    an open consent, and the browser must have the cookie from the handoff. The router uses each consent
+    one time. Then the router exchanges the code and sends the browser to the return_url of the consent,
+    or to the dashboard if the consent has no return_url. The router adds connection_id and status to
+    the query. Available statuses: "connected", "denied", "failed", "account_mismatch". With
+    account_mismatch, the provider account is not the account of the connection, and the router stores
+    no new credential. For a connector that checks the email of the owner, the first consent of a user-
+    owned connection also ends with account_mismatch if the email of the provider account is not the
+    email of the user who owns the connection, or if the provider did not verify it. It has no
+    authentication. The provider sends the browser to it.
 
     Args:
         state (str | Unset):
@@ -171,12 +179,16 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Finish a consent
 
-     The redirect URI a provider sends the browser back to. The state must name an open consent, the
-    browser must hold the cookie the handoff set, and the consent is used once. The router then
-    exchanges the code and sends the browser to the consent's return_url, or else to the dashboard, with
-    connection_id and status added to its query: connected, denied, failed, or account_mismatch when a
-    reconnect came back with another provider account and the old grant was kept. Unauthenticated
-    because the browser arrives from the provider.
+     The redirect URI of the router, where the provider sends the browser back. The state must identify
+    an open consent, and the browser must have the cookie from the handoff. The router uses each consent
+    one time. Then the router exchanges the code and sends the browser to the return_url of the consent,
+    or to the dashboard if the consent has no return_url. The router adds connection_id and status to
+    the query. Available statuses: "connected", "denied", "failed", "account_mismatch". With
+    account_mismatch, the provider account is not the account of the connection, and the router stores
+    no new credential. For a connector that checks the email of the owner, the first consent of a user-
+    owned connection also ends with account_mismatch if the email of the provider account is not the
+    email of the user who owns the connection, or if the provider did not verify it. It has no
+    authentication. The provider sends the browser to it.
 
     Args:
         state (str | Unset):
@@ -214,12 +226,16 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Finish a consent
 
-     The redirect URI a provider sends the browser back to. The state must name an open consent, the
-    browser must hold the cookie the handoff set, and the consent is used once. The router then
-    exchanges the code and sends the browser to the consent's return_url, or else to the dashboard, with
-    connection_id and status added to its query: connected, denied, failed, or account_mismatch when a
-    reconnect came back with another provider account and the old grant was kept. Unauthenticated
-    because the browser arrives from the provider.
+     The redirect URI of the router, where the provider sends the browser back. The state must identify
+    an open consent, and the browser must have the cookie from the handoff. The router uses each consent
+    one time. Then the router exchanges the code and sends the browser to the return_url of the consent,
+    or to the dashboard if the consent has no return_url. The router adds connection_id and status to
+    the query. Available statuses: "connected", "denied", "failed", "account_mismatch". With
+    account_mismatch, the provider account is not the account of the connection, and the router stores
+    no new credential. For a connector that checks the email of the owner, the first consent of a user-
+    owned connection also ends with account_mismatch if the email of the provider account is not the
+    email of the user who owns the connection, or if the provider did not verify it. It has no
+    authentication. The provider sends the browser to it.
 
     Args:
         state (str | Unset):

@@ -350,7 +350,7 @@ func (s *ChildConversationSuite) TestASessionNobodyTookTheSandboxFromRefusesAScr
 			_ = opened.Close()
 		}
 
-		s.ErrorContains(err, "needs a sandbox", kind)
+		s.ErrorContains(err, `set sandbox to "daytona" in the agent config`, kind)
 	}
 }
 

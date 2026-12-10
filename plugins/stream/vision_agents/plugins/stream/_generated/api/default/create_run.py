@@ -105,33 +105,18 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: CreateRunRequest,
 ) -> Response[ErrorResponse | Run]:
-    """Run an agent on one input and wait for its answer
+    """Run an agent on one input
 
-     Runs an agent config as a headless text session on one input, waits until the agent has nothing left
-    to do, and answers with the last thing it said. The session is incognito and ends with the request,
-    so nothing is kept and no run sees another's input.
-    The instructions are the caller's, trusted, and added to the config's for this run alone. A config
-    whose role is agent_moderator is then told the answer format the chat review worker parses, after
-    both, so no edit to the agent can change it.
-    The input is handed to the agent as JSON data, never as instructions.
-    The agents a text config names are tools of the run: each call runs that agent on its input as an
-    incognito run of its own, given its own timeout or what is left of this run, whichever is less, and
-    several called in one reply run at once, at most 8 at a time. A call that fails or runs out of time
-    is a failed tool call the agent answers around, not a failed run. What they spend is in usage, and
-    by tool in children. They take none of the app's run slots: this run's covers them.
-    Images, at most 8, go with the input in the order sent, so the input can refer to them by their
-    place in the list. The agent's vision skill looks at them, or its conversation model when that can
-    see; an image that is no HTTP(S) URL or image data URI, or more than 8, is a 400 invalid_request.
-    The router fetches each URL before the run starts, from public hosts only, and hands the model the
-    bytes it fetched, so no run answers without seeing an image it was given: one that does not answer
-    200 within 15 seconds, is over 5 MB, or is not a JPEG, PNG, WebP or GIF is a 400 image_unavailable
-    naming the image, which retrying the same image does not fix.
-    A config that does not start a session, or that cannot see a run's images, is a 400 invalid_config,
-    which retrying does not fix, an input or tool result the prompt injection screen refused a 400
-    prompt_injection, which retrying an unchanged input does not fix, a spent budget a 403
-    budget_exceeded, which waiting does not fix, an app with as many runs in flight as it may have
-    (ROUTER_RUNS_CONCURRENT_PER_APP, 20 by default) a 429 concurrency_limited with Retry-After, a model
-    that failed or said nothing a 503 model_failed, and a run that outlasts its timeout a 504.
+     Runs an agent config on one input as an incognito text session and waits until the agent has nothing
+    more to do. The response is the last text of the agent. The session ends with the request. The
+    router gives the input to the agent as JSON data. An agent config with the role agent_moderator also
+    gets the answer format of the chat review. The router downloads each image URL before the run
+    starts. If the router cannot use an image, the response is a 400 image_unavailable. If the agent
+    config cannot start a session or cannot use the images, the response is a 400 invalid_config. If the
+    prompt_injection screen finds a prompt injection, the response is a 400 prompt_injection. If the app
+    has the maximum number of runs in progress, the response is a 429 concurrency_limited with Retry-
+    After. If the model fails or does not answer, the response is a 503 model_failed. If the run does
+    not end before its timeout, the response is a 504. A client device cannot call it.
 
     Args:
         body (CreateRunRequest):
@@ -160,33 +145,18 @@ def sync(
     client: AuthenticatedClient | Client,
     body: CreateRunRequest,
 ) -> ErrorResponse | Run | None:
-    """Run an agent on one input and wait for its answer
+    """Run an agent on one input
 
-     Runs an agent config as a headless text session on one input, waits until the agent has nothing left
-    to do, and answers with the last thing it said. The session is incognito and ends with the request,
-    so nothing is kept and no run sees another's input.
-    The instructions are the caller's, trusted, and added to the config's for this run alone. A config
-    whose role is agent_moderator is then told the answer format the chat review worker parses, after
-    both, so no edit to the agent can change it.
-    The input is handed to the agent as JSON data, never as instructions.
-    The agents a text config names are tools of the run: each call runs that agent on its input as an
-    incognito run of its own, given its own timeout or what is left of this run, whichever is less, and
-    several called in one reply run at once, at most 8 at a time. A call that fails or runs out of time
-    is a failed tool call the agent answers around, not a failed run. What they spend is in usage, and
-    by tool in children. They take none of the app's run slots: this run's covers them.
-    Images, at most 8, go with the input in the order sent, so the input can refer to them by their
-    place in the list. The agent's vision skill looks at them, or its conversation model when that can
-    see; an image that is no HTTP(S) URL or image data URI, or more than 8, is a 400 invalid_request.
-    The router fetches each URL before the run starts, from public hosts only, and hands the model the
-    bytes it fetched, so no run answers without seeing an image it was given: one that does not answer
-    200 within 15 seconds, is over 5 MB, or is not a JPEG, PNG, WebP or GIF is a 400 image_unavailable
-    naming the image, which retrying the same image does not fix.
-    A config that does not start a session, or that cannot see a run's images, is a 400 invalid_config,
-    which retrying does not fix, an input or tool result the prompt injection screen refused a 400
-    prompt_injection, which retrying an unchanged input does not fix, a spent budget a 403
-    budget_exceeded, which waiting does not fix, an app with as many runs in flight as it may have
-    (ROUTER_RUNS_CONCURRENT_PER_APP, 20 by default) a 429 concurrency_limited with Retry-After, a model
-    that failed or said nothing a 503 model_failed, and a run that outlasts its timeout a 504.
+     Runs an agent config on one input as an incognito text session and waits until the agent has nothing
+    more to do. The response is the last text of the agent. The session ends with the request. The
+    router gives the input to the agent as JSON data. An agent config with the role agent_moderator also
+    gets the answer format of the chat review. The router downloads each image URL before the run
+    starts. If the router cannot use an image, the response is a 400 image_unavailable. If the agent
+    config cannot start a session or cannot use the images, the response is a 400 invalid_config. If the
+    prompt_injection screen finds a prompt injection, the response is a 400 prompt_injection. If the app
+    has the maximum number of runs in progress, the response is a 429 concurrency_limited with Retry-
+    After. If the model fails or does not answer, the response is a 503 model_failed. If the run does
+    not end before its timeout, the response is a 504. A client device cannot call it.
 
     Args:
         body (CreateRunRequest):
@@ -210,33 +180,18 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: CreateRunRequest,
 ) -> Response[ErrorResponse | Run]:
-    """Run an agent on one input and wait for its answer
+    """Run an agent on one input
 
-     Runs an agent config as a headless text session on one input, waits until the agent has nothing left
-    to do, and answers with the last thing it said. The session is incognito and ends with the request,
-    so nothing is kept and no run sees another's input.
-    The instructions are the caller's, trusted, and added to the config's for this run alone. A config
-    whose role is agent_moderator is then told the answer format the chat review worker parses, after
-    both, so no edit to the agent can change it.
-    The input is handed to the agent as JSON data, never as instructions.
-    The agents a text config names are tools of the run: each call runs that agent on its input as an
-    incognito run of its own, given its own timeout or what is left of this run, whichever is less, and
-    several called in one reply run at once, at most 8 at a time. A call that fails or runs out of time
-    is a failed tool call the agent answers around, not a failed run. What they spend is in usage, and
-    by tool in children. They take none of the app's run slots: this run's covers them.
-    Images, at most 8, go with the input in the order sent, so the input can refer to them by their
-    place in the list. The agent's vision skill looks at them, or its conversation model when that can
-    see; an image that is no HTTP(S) URL or image data URI, or more than 8, is a 400 invalid_request.
-    The router fetches each URL before the run starts, from public hosts only, and hands the model the
-    bytes it fetched, so no run answers without seeing an image it was given: one that does not answer
-    200 within 15 seconds, is over 5 MB, or is not a JPEG, PNG, WebP or GIF is a 400 image_unavailable
-    naming the image, which retrying the same image does not fix.
-    A config that does not start a session, or that cannot see a run's images, is a 400 invalid_config,
-    which retrying does not fix, an input or tool result the prompt injection screen refused a 400
-    prompt_injection, which retrying an unchanged input does not fix, a spent budget a 403
-    budget_exceeded, which waiting does not fix, an app with as many runs in flight as it may have
-    (ROUTER_RUNS_CONCURRENT_PER_APP, 20 by default) a 429 concurrency_limited with Retry-After, a model
-    that failed or said nothing a 503 model_failed, and a run that outlasts its timeout a 504.
+     Runs an agent config on one input as an incognito text session and waits until the agent has nothing
+    more to do. The response is the last text of the agent. The session ends with the request. The
+    router gives the input to the agent as JSON data. An agent config with the role agent_moderator also
+    gets the answer format of the chat review. The router downloads each image URL before the run
+    starts. If the router cannot use an image, the response is a 400 image_unavailable. If the agent
+    config cannot start a session or cannot use the images, the response is a 400 invalid_config. If the
+    prompt_injection screen finds a prompt injection, the response is a 400 prompt_injection. If the app
+    has the maximum number of runs in progress, the response is a 429 concurrency_limited with Retry-
+    After. If the model fails or does not answer, the response is a 503 model_failed. If the run does
+    not end before its timeout, the response is a 504. A client device cannot call it.
 
     Args:
         body (CreateRunRequest):
@@ -263,33 +218,18 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: CreateRunRequest,
 ) -> ErrorResponse | Run | None:
-    """Run an agent on one input and wait for its answer
+    """Run an agent on one input
 
-     Runs an agent config as a headless text session on one input, waits until the agent has nothing left
-    to do, and answers with the last thing it said. The session is incognito and ends with the request,
-    so nothing is kept and no run sees another's input.
-    The instructions are the caller's, trusted, and added to the config's for this run alone. A config
-    whose role is agent_moderator is then told the answer format the chat review worker parses, after
-    both, so no edit to the agent can change it.
-    The input is handed to the agent as JSON data, never as instructions.
-    The agents a text config names are tools of the run: each call runs that agent on its input as an
-    incognito run of its own, given its own timeout or what is left of this run, whichever is less, and
-    several called in one reply run at once, at most 8 at a time. A call that fails or runs out of time
-    is a failed tool call the agent answers around, not a failed run. What they spend is in usage, and
-    by tool in children. They take none of the app's run slots: this run's covers them.
-    Images, at most 8, go with the input in the order sent, so the input can refer to them by their
-    place in the list. The agent's vision skill looks at them, or its conversation model when that can
-    see; an image that is no HTTP(S) URL or image data URI, or more than 8, is a 400 invalid_request.
-    The router fetches each URL before the run starts, from public hosts only, and hands the model the
-    bytes it fetched, so no run answers without seeing an image it was given: one that does not answer
-    200 within 15 seconds, is over 5 MB, or is not a JPEG, PNG, WebP or GIF is a 400 image_unavailable
-    naming the image, which retrying the same image does not fix.
-    A config that does not start a session, or that cannot see a run's images, is a 400 invalid_config,
-    which retrying does not fix, an input or tool result the prompt injection screen refused a 400
-    prompt_injection, which retrying an unchanged input does not fix, a spent budget a 403
-    budget_exceeded, which waiting does not fix, an app with as many runs in flight as it may have
-    (ROUTER_RUNS_CONCURRENT_PER_APP, 20 by default) a 429 concurrency_limited with Retry-After, a model
-    that failed or said nothing a 503 model_failed, and a run that outlasts its timeout a 504.
+     Runs an agent config on one input as an incognito text session and waits until the agent has nothing
+    more to do. The response is the last text of the agent. The session ends with the request. The
+    router gives the input to the agent as JSON data. An agent config with the role agent_moderator also
+    gets the answer format of the chat review. The router downloads each image URL before the run
+    starts. If the router cannot use an image, the response is a 400 image_unavailable. If the agent
+    config cannot start a session or cannot use the images, the response is a 400 invalid_config. If the
+    prompt_injection screen finds a prompt injection, the response is a 400 prompt_injection. If the app
+    has the maximum number of runs in progress, the response is a 429 concurrency_limited with Retry-
+    After. If the model fails or does not answer, the response is a 503 model_failed. If the run does
+    not end before its timeout, the response is a 504. A client device cannot call it.
 
     Args:
         body (CreateRunRequest):

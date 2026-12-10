@@ -9,8 +9,7 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The tools a connection offered when it was last validated, in one piece: the provider's own
- * list, not a page of one.
+ * The tools of a connection, from the last validate that listed them.
  */
 final readonly class ConnectionTools
 {
@@ -18,11 +17,11 @@ final readonly class ConnectionTools
         public string $connectionId,
         /** @var list<ConnectionTool> */
         public array $tools,
-        // When the list was read. Absent until a validate listed it.
+        // The time when a validate last listed the tools. It is absent before a validate lists the tools.
         public ?\DateTimeImmutable $checkedAt = null,
-        // The digest of the whole list. Absent until a validate listed it.
+        // The digest of the tool list. It is absent before a validate lists the tools.
         public ?string $digest = null,
-        // What a custom connector's MCP server says about using its tools. Sessions add it to the agent's instruction...
+        // The instructions of the MCP server of a custom connector for its tools. Sessions add them to the instructio...
         public ?ConnectionInstructions $instructions = null,
     ) {
     }

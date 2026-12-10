@@ -105,14 +105,14 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: CampaignRequest,
 ) -> Response[Campaign | ErrorResponse]:
-    """Change a campaign's settings
+    """Update a campaign
 
-     Sets only what it sends. Once a campaign is launched only its name, number and concurrency change:
-    any other field sent must be what it already is, or the change is refused with 409 campaign_locked.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Updates only the fields that you set. If the campaign is not a draft, only name, from_number and
+    concurrency can change. If you set another field to a different value, the response is a 409. If you
+    set a different type, the response is a 400. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (CampaignRequest):
 
     Raises:
@@ -141,14 +141,14 @@ def sync(
     client: AuthenticatedClient | Client,
     body: CampaignRequest,
 ) -> Campaign | ErrorResponse | None:
-    """Change a campaign's settings
+    """Update a campaign
 
-     Sets only what it sends. Once a campaign is launched only its name, number and concurrency change:
-    any other field sent must be what it already is, or the change is refused with 409 campaign_locked.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Updates only the fields that you set. If the campaign is not a draft, only name, from_number and
+    concurrency can change. If you set another field to a different value, the response is a 409. If you
+    set a different type, the response is a 400. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (CampaignRequest):
 
     Raises:
@@ -172,14 +172,14 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: CampaignRequest,
 ) -> Response[Campaign | ErrorResponse]:
-    """Change a campaign's settings
+    """Update a campaign
 
-     Sets only what it sends. Once a campaign is launched only its name, number and concurrency change:
-    any other field sent must be what it already is, or the change is refused with 409 campaign_locked.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Updates only the fields that you set. If the campaign is not a draft, only name, from_number and
+    concurrency can change. If you set another field to a different value, the response is a 409. If you
+    set a different type, the response is a 400. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (CampaignRequest):
 
     Raises:
@@ -206,14 +206,14 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: CampaignRequest,
 ) -> Campaign | ErrorResponse | None:
-    """Change a campaign's settings
+    """Update a campaign
 
-     Sets only what it sends. Once a campaign is launched only its name, number and concurrency change:
-    any other field sent must be what it already is, or the change is refused with 409 campaign_locked.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Updates only the fields that you set. If the campaign is not a draft, only name, from_number and
+    concurrency can change. If you set another field to a different value, the response is a 409. If you
+    set a different type, the response is a 400. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (CampaignRequest):
 
     Raises:

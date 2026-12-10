@@ -363,7 +363,7 @@ func (s *SessionToolsSuite) TestASessionRefusedForAShortToolNameSaysItWhole() {
 	status, body := s.serverClient.call(http.MethodPost, "/v1/agents/sessions", request)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), "tool book_flight has no description, so the model would never know when to use it")
+	s.Contains(string(body), `"message":"the tool \"book_flight\" has no description"`)
 }
 
 func (s *SessionToolsSuite) TestToolsGivenToARunningSessionAreRefusedWithOnlyTheStartOfALongName() {
@@ -437,7 +437,7 @@ func (s *SessionToolsSuite) TestAShortNameOfAToolTheCallerAlreadyHasIsToldWhole(
 		AddSessionToolsRequest{Tools: []SessionTool{s.lookupOrder()}})
 
 	s.Equal(http.StatusConflict, status)
-	s.Contains(string(body), "the session's caller already has a tool by that name: "+lookupOrder)
+	s.Contains(string(body), `the caller of the session already has the tool \"`+lookupOrder+`\"`)
 }
 
 func (s *SessionToolsSuite) TestAToolNamedAsAWorkersWithALongNameIsRefusedWithOnlyTheStartOfIt() {

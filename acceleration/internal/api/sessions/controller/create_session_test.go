@@ -97,7 +97,7 @@ func (s *CreateSessionControllerSuite) refuses(request payload.CreateSessionRequ
 // its own would.
 func (s *CreateSessionControllerSuite) answers(ctx context.Context, err error, status int, errorType, code, message string) {
 	s.T().Helper()
-	answer, refused := apierr.Of(s.controller().createFailure(ctx, reqctx.Identity{AppID: "app-1", ServerSide: reqctx.ServerSideFrom(ctx)}, fmt.Errorf("outer: %w", err)))
+	answer, refused := apierr.Of(s.controller().createFailure(ctx, reqctx.Identity{AppID: "app-1", ServerSide: reqctx.ServerSideFrom(ctx)}, "s-1", fmt.Errorf("outer: %w", err)))
 	s.Require().True(refused, "%v", err)
 	s.Equal(status, answer.GetStatus())
 	s.EqualValues(errorType, answer.Type)
@@ -107,29 +107,29 @@ func (s *CreateSessionControllerSuite) answers(ctx context.Context, err error, s
 
 // An answer of another status would have a client retry under the same id instead of choosing a new one.
 func (s *CreateSessionControllerSuite) TestAnIDAnotherSessionHasIsAConflict() {
-	s.answers(s.device, session.ErrSessionExists, 409, "conflict", "conflict", "outer: "+session.ErrSessionExists.Error())
+	s.answers(s.device, session.ErrSessionExists, 409, "conflict", "conflict", `the session with ID "s-1" already exists`)
 }
 
 // The session's own text is for the log. A caller is told how to make the call type that is missing.
 func (s *CreateSessionControllerSuite) TestAnAppWithoutTheAgentCallTypeIsNotConfigured() {
 	s.answers(s.device, session.ErrNoAgentCallType, 400, "invalid_request", "not_configured",
-		"this app's Stream app has no agent call type, so the agent has no call to join: create it with "+
+		`the Stream app has no "agent" call type: create it with `+
 			`getstream api CreateCallType --request '{"name":"agent"}'`)
 }
 
 // A client tells a call nobody answered from a taken id by the code, and reads from the message how it ended.
 func (s *CreateSessionControllerSuite) TestACallNobodyAnsweredIsAConflictNamingHowItEnded() {
 	s.answers(s.device, &session.CallUnansweredError{Outcome: outcome.Busy}, 409, "conflict", "call_unanswered",
-		"the call ended without an answer: busy")
+		`the call ended with no answer: the outcome is "busy"`)
 	s.answers(s.device, &session.CallUnansweredError{Outcome: outcome.NoAnswer}, 409, "conflict", "call_unanswered",
-		"the call ended without an answer: no_answer")
+		`the call ended with no answer: the outcome is "no_answer"`)
 }
 
 // The error goes on as it is, because newAPI's error handling knows it and answers it.
 func (s *CreateSessionControllerSuite) TestAnUnknownDeploymentAppGoesOnUnchanged() {
 	err := fmt.Errorf("outer: %w: %w", streamapp.ErrDeploymentAppUnknown, session.ErrNotConfigured)
 
-	s.Same(err, s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true}, err))
+	s.Same(err, s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true}, "s-1", err))
 
 	s.Empty(s.logged.String())
 }
@@ -139,16 +139,15 @@ func (s *CreateSessionControllerSuite) TestOnlyAServerIsToldWhatAConnectorBindin
 	refused := fmt.Errorf("binding crm is not connected: %w: %w", session.ErrInvalid, session.ErrConnectorSetup)
 
 	s.answers(s.device, refused, 400, "invalid_request", "invalid_request",
-		"This agent's setup does not allow this session. "+
-			"Your app's developer can see the reason by creating the session from the app's server.")
-	s.answers(s.server, refused, 400, "invalid_request", "invalid_request", "outer: "+refused.Error())
+		"the setup of the agent does not allow this session: create the session from your backend to see the reason")
+	s.answers(s.server, refused, 400, "invalid_request", "invalid_request", refused.Error())
 }
 
 // The text of an error nobody mapped can name the database, so it must not become an answer.
 func (s *CreateSessionControllerSuite) TestAnyOtherErrorGoesOnUnchanged() {
 	err := errors.New("dial tcp 10.0.0.7")
 
-	s.Same(err, s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true}, err))
+	s.Same(err, s.controller().createFailure(s.server, reqctx.Identity{AppID: "app-1", ServerSide: true}, "s-1", err))
 
 	s.Empty(s.logged.String())
 }
@@ -156,7 +155,7 @@ func (s *CreateSessionControllerSuite) TestAnyOtherErrorGoesOnUnchanged() {
 // Without the log line nobody could tell which setting is missing, since the answer does not say.
 func (s *CreateSessionControllerSuite) TestAMissingSettingIsLoggedAndNotTold() {
 	s.answers(s.device, session.ErrNotConfigured, 400, "invalid_request", "not_configured",
-		"this deployment is not set up for this session")
+		"this deployment cannot run this session")
 
 	s.Equal(`level=WARN msg="a session lacks a setting of this deployment" app_id=app-1 request_id=request-1 `+
 		`error="outer: session: not configured"`+"\n", s.logged.String())
@@ -167,7 +166,7 @@ func (s *CreateSessionControllerSuite) TestAnUnkeptSessionIsLoggedWithWhatStream
 	unkept := &session.UnkeptError{Refusal: session.ErrNoStreamKeys, Cause: fmt.Errorf("no such key: %w", session.ErrNotConfigured)}
 
 	s.answers(s.device, unkept, 400, "invalid_request", "not_configured",
-		"a session that is not incognito cannot be opened on this deployment: open the session with incognito: true")
+		"this deployment cannot store a session: set incognito to true")
 
 	s.Contains(s.logged.String(), `level=WARN msg="a session that is not incognito has no Stream app to be kept in" `+
 		`app_id=app-1 request_id=request-1`)
@@ -188,8 +187,7 @@ func (s *CreateSessionControllerSuite) TestADeviceRefusedOverAConnectorBindingHa
 	refused := fmt.Errorf("binding crm is not connected: %w: %w", session.ErrInvalid, session.ErrConnectorSetup)
 
 	s.answers(s.device, refused, 400, "invalid_request", "invalid_request",
-		"This agent's setup does not allow this session. "+
-			"Your app's developer can see the reason by creating the session from the app's server.")
+		"the setup of the agent does not allow this session: create the session from your backend to see the reason")
 
 	s.Contains(s.logged.String(), `code=invalid_request error="outer: binding crm is not connected: session: invalid request`)
 	s.Equal(1, strings.Count(s.logged.String(), "\n"))
@@ -199,10 +197,10 @@ func (s *CreateSessionControllerSuite) TestADeviceRefusedOverAConnectorBindingHa
 // deployment lacks each have their own answer, and the last has its own line.
 func (s *CreateSessionControllerSuite) TestARefusalThatIsNotTheCallersMistakeIsNotLoggedAsOne() {
 	s.answers(s.server, policy.ErrNoCredits, 402, "payment_required", "insufficient_credits", "outer: "+policy.ErrNoCredits.Error())
-	s.answers(s.server, session.ErrSessionExists, 409, "conflict", "conflict", "outer: "+session.ErrSessionExists.Error())
+	s.answers(s.server, session.ErrSessionExists, 409, "conflict", "conflict", `the session with ID "s-1" already exists`)
 	// A router failure that also wraps a caller's mistake is answered as the failure, not as the mistake.
 	s.answers(s.server, errors.Join(session.ErrInvalid, policy.ErrSpendCheckUnavailable), 503, "unavailable", "spend_check_unavailable",
-		"could not share spend with the other routers; retry shortly")
+		"the router cannot check the spend now: try again later")
 
 	s.Empty(s.logged.String())
 }
@@ -211,7 +209,7 @@ func (s *CreateSessionControllerSuite) TestARefusalThatIsNotTheCallersMistakeIsN
 func (s *CreateSessionControllerSuite) TestALongRefusalIsCutInTheLog() {
 	long := strings.Repeat("a", 512*1024)
 	s.answers(s.server, fmt.Errorf("tool %s: %w", long, session.ErrInvalid), 400, "invalid_request", "invalid_request",
-		"outer: tool "+long+": session: invalid request")
+		"tool "+long+": session: invalid request")
 
 	s.Contains(s.logged.String(), `msg="a session create was refused for a mistake in the request"`)
 	s.Less(len(s.logged.String()), 4096)

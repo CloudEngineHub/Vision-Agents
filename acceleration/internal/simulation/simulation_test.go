@@ -478,7 +478,7 @@ func (s *SimulationSuite) TestARulingTheCapCutOffSaysSo() {
 	s.Require().Error(err)
 	s.NotContains(err.Error(), "decode the ruling")
 	// 4,500 tokens were written, the last 20 of them short of the ruling's end; the rest was thinking.
-	s.Contains(err.Error(), fmt.Sprintf("the ruling stopped early (max_output_tokens) after 4500 output tokens, %d of them thinking",
+	s.Contains(err.Error(), fmt.Sprintf(`the judge could not finish the ruling with the reason "max_output_tokens" after 4500 output tokens, with %d reasoning tokens`,
 		4500-len(ruling)+20))
 }
 
@@ -489,11 +489,11 @@ func (s *SimulationSuite) TestACaseThatErroredKeepsNothingOfAVendorsAnswer() {
 	kase := runner.errored(store.SimulationCase{ID: "case-1"}, "get a ruling", vendor)
 
 	s.Equal(store.SimulationErrored, kase.State)
-	s.Equal("simulation: could not get a ruling", kase.Error)
+	s.Equal("the router failed to get a ruling", kase.Error)
 	s.Equal(errcode.InternalError, kase.ErrorCode)
 
 	silent := runner.errored(store.SimulationCase{ID: "case-2"}, "finish the conversation", fmt.Errorf("%w: %w", errNoAnswer, vendor))
-	s.Equal("simulation: the agent did not answer", silent.Error,
+	s.Equal("the agent did not answer", silent.Error,
 		"the agent's turn failed with the vendor's answer, which stays in the log")
 	s.Equal(errcode.ModelFailed, silent.ErrorCode, "the agent gave no answer, and a run without an answer has the same code")
 }
@@ -506,7 +506,7 @@ func (s *SimulationSuite) TestACaseStoppedForMoneyKeepsTheMoneyCode() {
 	kase := runner.errored(store.SimulationCase{ID: "case-1"}, "start the caller",
 		fmt.Errorf("simulation: %w", policy.Refusal(errcode.InsufficientCredits, false)))
 
-	s.Equal("simulation: could not start the caller", kase.Error)
+	s.Equal("the router failed to start the caller", kase.Error)
 	s.Equal(errcode.InsufficientCredits, kase.ErrorCode)
 }
 
@@ -518,7 +518,7 @@ func (s *SimulationSuite) TestAnAgentThatDidNotAnswerForMoneySaysSoWithTheMoneyC
 	kase := runner.errored(store.SimulationCase{ID: "case-1"}, "finish the conversation",
 		fmt.Errorf("%w: %w", errNoAnswer, policy.Refusal(errcode.InsufficientCredits, false)))
 
-	s.Equal("simulation: the agent did not answer", kase.Error)
+	s.Equal("the agent did not answer", kase.Error)
 	s.Equal(errcode.InsufficientCredits, kase.ErrorCode)
 }
 
@@ -529,7 +529,7 @@ func (s *SimulationSuite) TestACaseWhoseModelFailedIsModelFailed() {
 
 	kase := runner.errored(store.SimulationCase{ID: "case-1"}, "get a ruling", fmt.Errorf("simulation: judge: %w", failed))
 
-	s.Equal("simulation: could not get a ruling", kase.Error)
+	s.Equal("the router failed to get a ruling", kase.Error)
 	s.Equal(errcode.ModelFailed, kase.ErrorCode)
 }
 
@@ -541,7 +541,7 @@ func (s *SimulationSuite) TestACaseThatRoutingRefusedIsInvalidRequest() {
 	kase := runner.errored(store.SimulationCase{ID: "case-1"}, "start the caller",
 		fmt.Errorf("simulation: %w", routing.Refused(errors.New("routing: down/news does not take category"))))
 
-	s.Equal("simulation: could not start the caller", kase.Error)
+	s.Equal("the router failed to start the caller", kase.Error)
 	s.Equal(errcode.InvalidRequest, kase.ErrorCode)
 }
 
@@ -552,7 +552,8 @@ func (s *SimulationSuite) TestACaseThatErroredForAReasonOfOursSaysIt() {
 
 	kase := runner.errored(store.SimulationCase{ID: "case-1"}, "get a ruling", err)
 
-	s.Contains(kase.Error, "the ruling stopped early (max_output_tokens) after 4500 output tokens")
+	s.Equal("the judge could not finish the ruling", kase.Error,
+		"the reason and the token counts stay in the log")
 }
 
 // A ruling that is whole but is not JSON was not cut off, so the cap is not what to blame.
@@ -561,7 +562,7 @@ func (s *SimulationSuite) TestARulingThatIsNotJSONKeepsItsOwnError() {
 
 	s.Require().Error(err)
 	s.Contains(err.Error(), "decode the ruling")
-	s.NotContains(err.Error(), "stopped early")
+	s.NotContains(err.Error(), "could not finish the ruling")
 }
 
 func (s *SimulationSuite) TestAWholeRulingIsReadEvenWhenTheCapCutWhatFollowedIt() {
@@ -610,7 +611,7 @@ func (s *SimulationSuite) TestAJudgeThatDidNotRuleInTimeSaysTheAgentWasNotJudged
 	kase := s.erroredOnRuling(err)
 
 	s.Equal(store.SimulationErrored, kase.State)
-	s.Equal("simulation: the judge did not rule in time, which says nothing about the agent: run the simulation again", kase.Error)
+	s.Equal("the judge did not give a ruling in time: run the simulation again", kase.Error)
 	s.Equal(errcode.Timeout, kase.ErrorCode)
 }
 
@@ -623,7 +624,7 @@ func (s *SimulationSuite) TestAConversationThatUsedUpTheCasesTimeIsNotCalledAJud
 
 	kase := s.erroredOnRuling(err)
 
-	s.Equal("simulation: could not get a ruling", kase.Error)
+	s.Equal("the router failed to get a ruling", kase.Error)
 	s.Equal(errcode.ModelFailed, kase.ErrorCode)
 }
 
@@ -635,7 +636,7 @@ func (s *SimulationSuite) TestAJudgeOfACancelledConversationIsNotCalledUnavailab
 
 	kase := s.erroredOnRuling(err)
 
-	s.Equal("simulation: could not get a ruling", kase.Error)
+	s.Equal("the router failed to get a ruling", kase.Error)
 	s.Equal(errcode.ModelFailed, kase.ErrorCode)
 }
 
@@ -645,7 +646,7 @@ func (s *SimulationSuite) TestAJudgeWhoseModelWasUnavailableSaysTheAgentWasNotJu
 
 	kase := s.erroredOnRuling(err)
 
-	s.Equal("simulation: the judge model was not available, which says nothing about the agent: run the simulation again", kase.Error)
+	s.Equal("the judge model was not available: run the simulation again", kase.Error)
 	s.Equal(errcode.ModelFailed, kase.ErrorCode)
 	s.NotContains(kase.Error, "10.0.3.7")
 }
@@ -656,7 +657,7 @@ func (s *SimulationSuite) TestAJudgeWhoseAnswerCouldNotBeReadSaysTheAgentWasNotJ
 
 	kase := s.erroredOnRuling(err)
 
-	s.Equal("simulation: the judge's answer could not be read, which says nothing about the agent: run the simulation again", kase.Error)
+	s.Equal("the ruling of the judge is not valid: run the simulation again", kase.Error)
 	s.Equal(errcode.ModelFailed, kase.ErrorCode)
 	s.NotContains(kase.Error, "placed the order")
 }
@@ -666,7 +667,7 @@ func (s *SimulationSuite) TestAJudgeThatRuledWithoutAReasonSaysTheAgentWasNotJud
 
 	kase := s.erroredOnRuling(err)
 
-	s.Equal("simulation: the judge's answer could not be read, which says nothing about the agent: run the simulation again", kase.Error)
+	s.Equal("the ruling of the judge is not valid: run the simulation again", kase.Error)
 }
 
 // Running it again does not get past a refusal for money, so the case must not say it does,
@@ -680,7 +681,7 @@ func (s *SimulationSuite) TestAJudgeRefusedForMoneyIsNotToldToRunAgain() {
 
 	kase := s.erroredOnRuling(err)
 
-	s.Equal("simulation: could not get a ruling", kase.Error)
+	s.Equal("the router failed to get a ruling", kase.Error)
 	s.Equal(errcode.InsufficientCredits, kase.ErrorCode)
 }
 
@@ -691,7 +692,7 @@ func (s *SimulationSuite) TestAJudgeThatFailsTheSameWayEveryTimeIsNotToldToRunAg
 
 	kase := s.erroredOnRuling(err)
 
-	s.Equal("simulation: could not get a ruling", kase.Error)
+	s.Equal("the router failed to get a ruling", kase.Error)
 	s.Equal(errcode.ModelFailed, kase.ErrorCode)
 }
 
@@ -707,7 +708,7 @@ func (s *SimulationSuite) TestAConversationThatFailedKeepsItsReasonWhenTheJudgeF
 	unjudged := runner.unjudged(kase, err)
 
 	s.Equal(store.SimulationErrored, unjudged.State)
-	s.Equal("simulation: the agent did not answer", unjudged.Error)
+	s.Equal("the agent did not answer", unjudged.Error)
 	s.Equal(errcode.ModelFailed, unjudged.ErrorCode)
 }
 
@@ -717,6 +718,6 @@ func (s *SimulationSuite) TestAJudgeThatFailedForAnUnknownReasonKeepsTheGeneralR
 
 	kase := s.erroredOnRuling(err)
 
-	s.Equal("simulation: could not get a ruling", kase.Error)
+	s.Equal("the router failed to get a ruling", kase.Error)
 	s.NotContains(kase.Error, "10.0.3.7")
 }

@@ -116,7 +116,7 @@ func (e *Extractor) open(ctx context.Context, data []byte) (*pdfSession, error) 
 		if errors.Is(err, pdfiumerrors.ErrPassword) {
 			return nil, fail(Encrypted, PDF, errors.New("the PDF is protected by a password"))
 		}
-		return nil, fail(Corrupt, PDF, fmt.Errorf("the PDF cannot be opened: %w", err))
+		return nil, fail(Corrupt, PDF, fmt.Errorf("the router cannot open the PDF: %w", err))
 	}
 	return &pdfSession{instance: instance, document: opened.Document, stop: stop}, nil
 }
@@ -407,10 +407,10 @@ func (e *Extractor) readPDF(ctx context.Context, data []byte) (Document, error) 
 		if ctx.Err() != nil {
 			return Document{}, stack.Wrap(fmt.Errorf("extract: count the PDF's pages: %w", ctx.Err()))
 		}
-		return Document{}, fail(Corrupt, PDF, fmt.Errorf("the pages cannot be counted: %w", err))
+		return Document{}, fail(Corrupt, PDF, fmt.Errorf("the router cannot count the pages: %w", err))
 	}
 	if count.PageCount > e.options.MaxPages {
-		return Document{}, fail(TooLarge, PDF, PageLimit{fmt.Errorf("the PDF has %d pages, more than the %d allowed", count.PageCount, e.options.MaxPages)})
+		return Document{}, fail(TooLarge, PDF, PageLimit{fmt.Errorf("the PDF has %d pages, more than the %d allowed", count.PageCount, e.options.MaxPages), e.options.MaxPages})
 	}
 
 	pages := make([]pdfPage, 0, count.PageCount)
@@ -420,7 +420,7 @@ func (e *Extractor) readPDF(ctx context.Context, data []byte) (Document, error) 
 			if ctx.Err() != nil {
 				return Document{}, stack.Wrap(fmt.Errorf("extract: read the PDF: %w", ctx.Err()))
 			}
-			return Document{}, fail(Corrupt, PDF, fmt.Errorf("page %d cannot be read: %w", index+1, err))
+			return Document{}, fail(Corrupt, PDF, fmt.Errorf("the router cannot read page %d: %w", index+1, err))
 		}
 		pages = append(pages, page)
 	}

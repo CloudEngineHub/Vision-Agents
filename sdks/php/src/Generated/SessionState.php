@@ -7,7 +7,7 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whether the agent is still in the call.
+ * Whether the session still runs.
  */
 enum SessionState: string
 {

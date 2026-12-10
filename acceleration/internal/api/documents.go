@@ -32,12 +32,12 @@ import (
 
 // FileSource is a file to answer questions about.
 type FileSource struct {
-	Url  string  `json:"url" doc:"Public HTTP(S) URL or base64 data URI, such as data:application/pdf;base64,.... A PDF or a Word document (DOCX or DOC), told apart by its bytes. At most 20 MiB fetched, or 8 MiB as a data URI. The router fetches a URL itself, and refuses one that resolves to a private or loopback address."`
-	Name *string `json:"name,omitempty" doc:"What the file is called, shown on the person's message and to the model. Left out, the last part of the URL's path, or document for a data URI." maxLength:"255"`
+	Url  string  `json:"url" doc:"The file, as a public HTTP(S) URL or a base64 data URI, for example data:application/pdf;base64,.... It must be a PDF or a Word document (DOCX or DOC). The router detects the format from the bytes. The limit is 20 MiB at a URL and 8 MiB in a data URI. The URL must not resolve to a private or loopback address."`
+	Name *string `json:"name,omitempty" doc:"The name of the file. The router shows it on the message of the person and gives it to the model. By default, the router uses the last part of the URL path, or \"document\" for a data URI." maxLength:"255"`
 }
 
 func (*FileSource) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A file sent with a question. The router reads it as text once, and the agent answers from it on this turn and every turn of the conversation after it."
+	schema.Description = "A file that you send with a question. The router reads the text of the file one time. The agent can use the text in this turn and in all later turns of the conversation."
 	return schema
 }
 
@@ -62,11 +62,11 @@ func NewDocumentReader(options extract.Options) *extract.Extractor {
 
 var (
 	errNoDocuments     = notConfigured("documents", "this deployment does not read files sent with a question")
-	errDocumentNative  = invalidRequest("a speech-to-speech session takes no files: the model hears and speaks for itself and reads nothing")
-	errDocumentShared  = invalidRequest("a file can only be sent in a person's own conversation, not in a thread or a channel others write in")
+	errDocumentNative  = invalidRequest("a speech-to-speech session cannot read files")
+	errDocumentShared  = invalidRequest("a dispatched session or a session in a thread cannot read files")
 	errDocumentRefused = APIError{Type: ErrorTypeInvalidRequest, Code: codePromptInjection,
-		Message: "the file reads as a prompt injection, so the agent did not read it"}
-	errDocumentUnscreened = unavailable("the file could not be screened for prompt injection, so the agent did not read it; try again")
+		Message: "the file has a prompt injection: the agent did not read it"}
+	errDocumentUnscreened = unavailable("the router could not check the file for prompt injection: try again")
 )
 
 func documentTooLarge(message string) APIError {
@@ -128,7 +128,7 @@ func (s *Server) readDocument(ctx context.Context, found *session.Session, sourc
 	mime, accepted := documentFormats[format]
 	if !accepted {
 		return sentDocument{}, newAPIError(ErrorTypeUnsupportedMediaType,
-			fmt.Sprintf("the file is %s: a PDF or a Word document (DOCX or DOC) can be sent", format))
+			fmt.Sprintf("the file is %s: send a PDF or a Word document (DOCX or DOC)", format))
 	}
 	read, err := s.documents.Extract(ctx, name, data)
 	if err != nil {
@@ -138,12 +138,12 @@ func (s *Server) readDocument(ctx context.Context, found *session.Session, sourc
 		return sentDocument{}, failure
 	}
 	if !hasText(read) {
-		return sentDocument{}, documentUnreadable("the file has no text in it")
+		return sentDocument{}, documentUnreadable("the file has no text")
 	}
 	text := withUnreadPages(read)
 	if room, runes := found.DocumentRoom(), utf8.RuneCountInString(text); runes > room {
 		return sentDocument{}, documentTooLarge(fmt.Sprintf(
-			"the file holds %d characters of text, and the conversation has room for %d more", runes, room))
+			"the file has %d characters of text: the conversation has room for %d more characters", runes, room))
 	}
 
 	owner := routing.Owner{CustomerID: spec.CustomerID, AgentID: spec.AgentID, CallID: spec.CallID, Region: spec.Region,
@@ -224,7 +224,7 @@ func (s *Server) readDocumentPictures(ctx context.Context, spec session.Spec, re
 	case err == nil:
 		return nil
 	case errors.As(err, &tooMany):
-		return documentTooLarge(fmt.Sprintf("the file has %d pages that are only a picture, and at most %d are read: send a copy with a text layer",
+		return documentTooLarge(fmt.Sprintf("the file has %d scanned pages, more than the limit of %d: send a copy with a text layer",
 			tooMany.Scanned, tooMany.Limit))
 	}
 	if answer, money := moneyError(err); money {
@@ -239,21 +239,21 @@ func (s *Server) fetchDocument(ctx context.Context, source FileSource) ([]byte, 
 	if strings.HasPrefix(source.Url, "data:") {
 		parsed, err := llm.ParseDataURI(source.Url)
 		if err != nil {
-			return nil, "", invalidRequest("the file is not a base64 data URI with a type")
+			return nil, "", invalidRequest("the url of the file must be a base64 data URI with a media type")
 		}
 		if len(parsed.Data) > maxInlineDocument {
-			return nil, "", documentTooLarge(fmt.Sprintf("a file sent as a data URI is at most %d MiB: send a URL for one up to %d MiB",
+			return nil, "", documentTooLarge(fmt.Sprintf("a file in a data URI must be %d MiB or smaller: use a URL for a file of %d MiB or smaller",
 				maxInlineDocument>>20, maxFetchedDocument>>20))
 		}
 		return parsed.Data, documentName(name, "document"), nil
 	}
 	data, _, err := fetchAtMost(ctx, s.imageHTTP, source.Url, maxFetchedDocument)
 	if errors.As(err, new(fetchTooLargeError)) {
-		return nil, "", documentTooLarge(fmt.Sprintf("a file fetched by URL is at most %d MiB", maxFetchedDocument>>20))
+		return nil, "", documentTooLarge(fmt.Sprintf("a file at a URL must be %d MiB or smaller", maxFetchedDocument>>20))
 	}
 	if err != nil {
 		recordFailure(ctx, withoutURL(err), "")
-		return nil, "", invalidRequest(fmt.Sprintf("the file could not be used: %v", err))
+		return nil, "", invalidRequest(fmt.Sprintf("the router could not get the file: %v", err))
 	}
 	fallback := "document"
 	if parsed, err := url.Parse(source.Url); err == nil {
@@ -281,26 +281,27 @@ func documentName(name, fallback string) string {
 // documentFailure is the answer to a file the reader refused.
 func documentFailure(ctx context.Context, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return documentTooLarge(fmt.Sprintf("the file took longer than the %s a file sent with a question may take to read", documentReadTimeout))
+		return documentTooLarge(fmt.Sprintf("the router could not read the file in %s", documentReadTimeout))
 	}
-	reason, ok := extract.ReasonOf(err)
-	if !ok {
+	// Use the text of the error without the package name and without the reason that Error puts in front.
+	var failed *extract.Error
+	if !errors.As(err, &failed) {
 		return err
 	}
-	switch reason {
+	switch failed.Reason {
 	case extract.TooLarge:
 		var pages extract.PageLimit
 		if errors.As(err, &pages) {
-			return documentTooLarge(fmt.Sprintf("the file is larger than a file sent with a question may be (at most %d pages): %v", maxDocumentPages, err))
+			return documentTooLarge(fmt.Sprintf("the file must have %d pages or fewer", maxDocumentPages))
 		}
-		return documentTooLarge(fmt.Sprintf("the file is too large or too deeply nested for a file sent with a question: %v", err))
+		return documentTooLarge(fmt.Sprintf("the file is too large: %v", failed.Err))
 	case extract.Unsupported:
-		return newAPIError(ErrorTypeUnsupportedMediaType, "the file is no format that can be read: a PDF or a Word document (DOCX or DOC) can be sent")
+		return newAPIError(ErrorTypeUnsupportedMediaType, "the router cannot read the format of the file: send a PDF or a Word document (DOCX or DOC)")
 	case extract.Encrypted:
-		return documentUnreadable("the file needs a password to open")
+		return documentUnreadable("the file has a password: send a copy without the password")
 	default:
 		recordFailure(ctx, err, "")
-		return documentUnreadable("the file could not be read: it is damaged")
+		return documentUnreadable("the file is damaged: export it again and send the new copy")
 	}
 }
 

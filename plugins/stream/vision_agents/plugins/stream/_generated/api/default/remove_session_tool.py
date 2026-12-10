@@ -91,19 +91,18 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Withdraw one of the caller's tools from a running session
+    """Remove a tool from a session
 
-     The model is no longer offered the tool from the next turn. The change waits for the turn in
-    progress and every tool call in flight to finish, as adding does, so once it is answered no call of
-    the tool is in flight and none can be made: a handler for it can go. Do not wait for this from
-    inside a call of one of the session's tools, which it waits for. Only the caller's own tools are
-    withdrawn, whether declared when the session was created or added since, and by the kind of caller
-    that opened the session, as for adding: anyone else is refused with a 403. A name the caller has no
-    tool by, and a session that is not running, are a 404.
+     Removes a tool of the caller from a running session. The change applies from the next turn. After
+    the response, no call of the tool runs. This operation waits for the current turn and all tool calls
+    to end. Do not wait for this operation inside a tool call of this session. Only the kind of caller
+    that opened the session can remove tools. Otherwise, the response is a 403. If the caller has no
+    tool with this name, the response is a 404. If the session does not run, the response is a 404. A
+    client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        name (str): The tool's name, as the caller declared it.
+        id (str): The ID of the session.
+        name (str): The name of the tool, as the caller declared it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -131,19 +130,18 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Withdraw one of the caller's tools from a running session
+    """Remove a tool from a session
 
-     The model is no longer offered the tool from the next turn. The change waits for the turn in
-    progress and every tool call in flight to finish, as adding does, so once it is answered no call of
-    the tool is in flight and none can be made: a handler for it can go. Do not wait for this from
-    inside a call of one of the session's tools, which it waits for. Only the caller's own tools are
-    withdrawn, whether declared when the session was created or added since, and by the kind of caller
-    that opened the session, as for adding: anyone else is refused with a 403. A name the caller has no
-    tool by, and a session that is not running, are a 404.
+     Removes a tool of the caller from a running session. The change applies from the next turn. After
+    the response, no call of the tool runs. This operation waits for the current turn and all tool calls
+    to end. Do not wait for this operation inside a tool call of this session. Only the kind of caller
+    that opened the session can remove tools. Otherwise, the response is a 403. If the caller has no
+    tool with this name, the response is a 404. If the session does not run, the response is a 404. A
+    client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        name (str): The tool's name, as the caller declared it.
+        id (str): The ID of the session.
+        name (str): The name of the tool, as the caller declared it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -166,19 +164,18 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Withdraw one of the caller's tools from a running session
+    """Remove a tool from a session
 
-     The model is no longer offered the tool from the next turn. The change waits for the turn in
-    progress and every tool call in flight to finish, as adding does, so once it is answered no call of
-    the tool is in flight and none can be made: a handler for it can go. Do not wait for this from
-    inside a call of one of the session's tools, which it waits for. Only the caller's own tools are
-    withdrawn, whether declared when the session was created or added since, and by the kind of caller
-    that opened the session, as for adding: anyone else is refused with a 403. A name the caller has no
-    tool by, and a session that is not running, are a 404.
+     Removes a tool of the caller from a running session. The change applies from the next turn. After
+    the response, no call of the tool runs. This operation waits for the current turn and all tool calls
+    to end. Do not wait for this operation inside a tool call of this session. Only the kind of caller
+    that opened the session can remove tools. Otherwise, the response is a 403. If the caller has no
+    tool with this name, the response is a 404. If the session does not run, the response is a 404. A
+    client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        name (str): The tool's name, as the caller declared it.
+        id (str): The ID of the session.
+        name (str): The name of the tool, as the caller declared it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -204,19 +201,18 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Withdraw one of the caller's tools from a running session
+    """Remove a tool from a session
 
-     The model is no longer offered the tool from the next turn. The change waits for the turn in
-    progress and every tool call in flight to finish, as adding does, so once it is answered no call of
-    the tool is in flight and none can be made: a handler for it can go. Do not wait for this from
-    inside a call of one of the session's tools, which it waits for. Only the caller's own tools are
-    withdrawn, whether declared when the session was created or added since, and by the kind of caller
-    that opened the session, as for adding: anyone else is refused with a 403. A name the caller has no
-    tool by, and a session that is not running, are a 404.
+     Removes a tool of the caller from a running session. The change applies from the next turn. After
+    the response, no call of the tool runs. This operation waits for the current turn and all tool calls
+    to end. Do not wait for this operation inside a tool call of this session. Only the kind of caller
+    that opened the session can remove tools. Otherwise, the response is a 403. If the caller has no
+    tool with this name, the response is a 404. If the session does not run, the response is a 404. A
+    client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        name (str): The tool's name, as the caller declared it.
+        id (str): The ID of the session.
+        name (str): The name of the tool, as the caller declared it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

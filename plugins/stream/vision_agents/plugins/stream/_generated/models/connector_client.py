@@ -17,14 +17,15 @@ T = TypeVar("T", bound="ConnectorClient")
 
 @_attrs_define
 class ConnectorClient:
-    """How the OAuth client a connection uses is registered, and how the client authenticates at the token endpoint.
+    """How the OAuth client of a connection is registered, and how the client authenticates at the token endpoint.
 
     Attributes:
-        alg (ConnectorClientAlg | Unset): How a private_key_jwt assertion is signed, and set only for it.
-        auth_method (ConnectorClientAuthMethod | Unset): How the OAuth client authenticates at the token endpoint, as
-            the IANA OAuth token endpoint authentication methods registry spells it.
-        registration (list[ConnectorClientRegistrationMethod] | None | Unset): The client registration mechanisms the
-            connector allows, tried as the scheme orders them. Empty when the connector needs no OAuth client.
+        alg (ConnectorClientAlg | Unset): The signing algorithm of a private_key_jwt assertion. If auth_method is
+            private_key_jwt, you must set it. Otherwise, it must be empty.
+        auth_method (ConnectorClientAuthMethod | Unset): How the OAuth client authenticates at the token endpoint. The
+            values are the names in the IANA registry of OAuth token endpoint authentication methods.
+        registration (list[ConnectorClientRegistrationMethod] | None | Unset): The ways to register the OAuth client
+            that the connector allows. The router tries them in a fixed order.
     """
 
     alg: ConnectorClientAlg | Unset = UNSET

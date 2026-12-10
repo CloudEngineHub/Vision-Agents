@@ -23,28 +23,29 @@ T = TypeVar("T", bound="PriceEntry")
 class PriceEntry:
     """
     Attributes:
-        modality (str): Such as llm, stt, tts, sms or phone.
+        modality (str): The modality, for example llm, stt, tts, sms or phone.
         model (str):
         provider (str):
-        region (str): Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is
-            priced only by an entry of its own region, never another region's.
-        byok (bool | Unset): Work done with the customer's own key, which the vendor bills the customer for: priced only
-            by a BYOK entry, and a BYOK entry prices no other work. Left out of an input, false.
-        effective_at (datetime.datetime | Unset): When the entry took effect, or takes effect.
-        free (bool | Unset): The vendor charges nothing for it.
-        local (bool | Unset): The deployment runs the model itself, as its routing config says. Local work with no price
-            costs nothing.
-        price_tiers (list[PriceTier] | None | Unset): What customers are charged for long prompts, at the thresholds of
+        region (str): The region of the work, for example us or eu. The router prices work only with an entry of its own
+            region.
+        byok (bool | Unset): If true, the entry is for work with the customer's own key, which the vendor bills to the
+            customer. Only a BYOK entry prices this work, and a BYOK entry prices no other work.
+        effective_at (datetime.datetime | Unset): The time when the entry took effect or takes effect.
+        free (bool | Unset): If true, the vendor charges nothing for the item.
+        local (bool | Unset): If true, the deployment runs the model itself. The routing config marks the model as
+            local. Local work with no price is free.
+        price_tiers (list[PriceTier] | None | Unset): The charges to customers for long prompts, at the thresholds of
             tiers.
-        prices (PriceEntryPrices | Unset): What customers are charged, by the meters of rates.
-        rates (PriceEntryRates | Unset): The vendor's cost, by meter, for reference: nothing is charged from it.
-        sku (str | Unset): The item's SKU, the same across its price changes, which every row it prices records. Absent
-            only on a local model no change prices.
-        tiers (list[PriceTier] | None | Unset): The vendor's cost for long prompts, for reference.
-        version (str | Unset): The price change that wrote the entry, which every row it prices names as its
+        prices (PriceEntryPrices | Unset): The charges to customers, by the meters of rates.
+        rates (PriceEntryRates | Unset): The cost of the vendor, by meter, for reference. The router charges nothing
+            from it.
+        sku (str | Unset): The SKU of the item. It does not change when the price changes, and each row that the entry
+            prices records it. It is absent only on a local model that no price change prices.
+        tiers (list[PriceTier] | None | Unset): The cost of the vendor for long prompts, for reference.
+        version (str | Unset): The price change that wrote the entry. Each row that the entry prices has it as its
             price_version.
-        when (PriceEntryWhen | Unset): The item attributes the entry applies to, such as {"service_tier": "flex"}.
-            Absent is the item's default entry.
+        when (PriceEntryWhen | Unset): The item attributes of the entry, for example {"service_tier": "flex"}. If it is
+            absent, the entry is the default entry of the item.
     """
 
     modality: str

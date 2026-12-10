@@ -90,25 +90,37 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: CustomConnectorRequest,
 ) -> Response[Connector | ErrorResponse]:
-    """Add a custom connector
+    """Create a custom connector
 
-     Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an
-    id the app already has stores its next revision; sending the same definition again changes nothing.
-    New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so
-    does the catalog for category and description. A connection reads the other fields when it
-    reconnects. A built-in cannot be changed this way.
+     Stores a custom MCP server, or an HTTP API and its tools, as one of the connectors of the app. If
+    the app has a connector with the ID, the router stores its next revision. If the definition is the
+    same as the latest revision, nothing changes. New sessions use sensitive, read_only and
+    read_only_tools of the new revision at once. The catalog uses category and description of the new
+    revision at once. A connection uses the other fields when it connects again. You cannot change a
+    built-in connector with this operation.
 
-    An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens
-    an MCP session with it, with no credential. A server that does not answer as an MCP server is
-    refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does
-    not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is
-    refused with a 503 unavailable, and the same request can pass later.
+    If the latest revision has the same definition and another sync_hash, the router sets the new
+    sync_hash on it. If the definition changed and sync_hash is the same as the sync_hash of the latest
+    revision, the new revision has no sync hash. If check_changes is true, the latest revision has no
+    sync_hash, and the definition changed, the response is a 409 unsynced_changes. The router does not
+    refuse the same definition. A sync that must overwrite a change made outside a sync must not set
+    check_changes.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    If you set sensitive on a connector, the router does not change the agent configs that you saved
+    before. An agent config that breaks the rule of sensitive opens no session.
+
+    If the MCP endpoint is new, in a first revision or a changed one, the router tries it first. The
+    router opens an MCP session with it, with no credential. If the server does not answer as an MCP
+    server, the response is a 400, and the router stores nothing. The router accepts a server that
+    answers 401 or 403. If the server does not answer in time, refuses or closes the connection, or
+    answers 429, 500, 502, 503 or 504, the response is a 503 unavailable. The same request can succeed
+    later.
+
+    A client device cannot call it.
 
     Args:
-        body (CustomConnectorRequest): A custom MCP server or HTTP API for the app's agents to
-            connect to. An unknown field is refused rather than ignored.
+        body (CustomConnectorRequest): A custom connector: an MCP server or an HTTP API for your
+            agents.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -134,25 +146,37 @@ def sync(
     client: AuthenticatedClient | Client,
     body: CustomConnectorRequest,
 ) -> Connector | ErrorResponse | None:
-    """Add a custom connector
+    """Create a custom connector
 
-     Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an
-    id the app already has stores its next revision; sending the same definition again changes nothing.
-    New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so
-    does the catalog for category and description. A connection reads the other fields when it
-    reconnects. A built-in cannot be changed this way.
+     Stores a custom MCP server, or an HTTP API and its tools, as one of the connectors of the app. If
+    the app has a connector with the ID, the router stores its next revision. If the definition is the
+    same as the latest revision, nothing changes. New sessions use sensitive, read_only and
+    read_only_tools of the new revision at once. The catalog uses category and description of the new
+    revision at once. A connection uses the other fields when it connects again. You cannot change a
+    built-in connector with this operation.
 
-    An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens
-    an MCP session with it, with no credential. A server that does not answer as an MCP server is
-    refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does
-    not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is
-    refused with a 503 unavailable, and the same request can pass later.
+    If the latest revision has the same definition and another sync_hash, the router sets the new
+    sync_hash on it. If the definition changed and sync_hash is the same as the sync_hash of the latest
+    revision, the new revision has no sync hash. If check_changes is true, the latest revision has no
+    sync_hash, and the definition changed, the response is a 409 unsynced_changes. The router does not
+    refuse the same definition. A sync that must overwrite a change made outside a sync must not set
+    check_changes.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    If you set sensitive on a connector, the router does not change the agent configs that you saved
+    before. An agent config that breaks the rule of sensitive opens no session.
+
+    If the MCP endpoint is new, in a first revision or a changed one, the router tries it first. The
+    router opens an MCP session with it, with no credential. If the server does not answer as an MCP
+    server, the response is a 400, and the router stores nothing. The router accepts a server that
+    answers 401 or 403. If the server does not answer in time, refuses or closes the connection, or
+    answers 429, 500, 502, 503 or 504, the response is a 503 unavailable. The same request can succeed
+    later.
+
+    A client device cannot call it.
 
     Args:
-        body (CustomConnectorRequest): A custom MCP server or HTTP API for the app's agents to
-            connect to. An unknown field is refused rather than ignored.
+        body (CustomConnectorRequest): A custom connector: an MCP server or an HTTP API for your
+            agents.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -173,25 +197,37 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: CustomConnectorRequest,
 ) -> Response[Connector | ErrorResponse]:
-    """Add a custom connector
+    """Create a custom connector
 
-     Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an
-    id the app already has stores its next revision; sending the same definition again changes nothing.
-    New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so
-    does the catalog for category and description. A connection reads the other fields when it
-    reconnects. A built-in cannot be changed this way.
+     Stores a custom MCP server, or an HTTP API and its tools, as one of the connectors of the app. If
+    the app has a connector with the ID, the router stores its next revision. If the definition is the
+    same as the latest revision, nothing changes. New sessions use sensitive, read_only and
+    read_only_tools of the new revision at once. The catalog uses category and description of the new
+    revision at once. A connection uses the other fields when it connects again. You cannot change a
+    built-in connector with this operation.
 
-    An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens
-    an MCP session with it, with no credential. A server that does not answer as an MCP server is
-    refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does
-    not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is
-    refused with a 503 unavailable, and the same request can pass later.
+    If the latest revision has the same definition and another sync_hash, the router sets the new
+    sync_hash on it. If the definition changed and sync_hash is the same as the sync_hash of the latest
+    revision, the new revision has no sync hash. If check_changes is true, the latest revision has no
+    sync_hash, and the definition changed, the response is a 409 unsynced_changes. The router does not
+    refuse the same definition. A sync that must overwrite a change made outside a sync must not set
+    check_changes.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    If you set sensitive on a connector, the router does not change the agent configs that you saved
+    before. An agent config that breaks the rule of sensitive opens no session.
+
+    If the MCP endpoint is new, in a first revision or a changed one, the router tries it first. The
+    router opens an MCP session with it, with no credential. If the server does not answer as an MCP
+    server, the response is a 400, and the router stores nothing. The router accepts a server that
+    answers 401 or 403. If the server does not answer in time, refuses or closes the connection, or
+    answers 429, 500, 502, 503 or 504, the response is a 503 unavailable. The same request can succeed
+    later.
+
+    A client device cannot call it.
 
     Args:
-        body (CustomConnectorRequest): A custom MCP server or HTTP API for the app's agents to
-            connect to. An unknown field is refused rather than ignored.
+        body (CustomConnectorRequest): A custom connector: an MCP server or an HTTP API for your
+            agents.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -215,25 +251,37 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: CustomConnectorRequest,
 ) -> Connector | ErrorResponse | None:
-    """Add a custom connector
+    """Create a custom connector
 
-     Stores a custom MCP server, or an HTTP API and its tools, as one of the app's connectors. Sending an
-    id the app already has stores its next revision; sending the same definition again changes nothing.
-    New sessions read sensitive, read_only and read_only_tools from the new revision at once, and so
-    does the catalog for category and description. A connection reads the other fields when it
-    reconnects. A built-in cannot be changed this way.
+     Stores a custom MCP server, or an HTTP API and its tools, as one of the connectors of the app. If
+    the app has a connector with the ID, the router stores its next revision. If the definition is the
+    same as the latest revision, nothing changes. New sessions use sensitive, read_only and
+    read_only_tools of the new revision at once. The catalog uses category and description of the new
+    revision at once. A connection uses the other fields when it connects again. You cannot change a
+    built-in connector with this operation.
 
-    An MCP endpoint that is new, on a first revision or a changed one, is tried first: the router opens
-    an MCP session with it, with no credential. A server that does not answer as an MCP server is
-    refused with a 400 and nothing is stored; one that answers 401 or 403 is taken. A server that does
-    not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504 is
-    refused with a 503 unavailable, and the same request can pass later.
+    If the latest revision has the same definition and another sync_hash, the router sets the new
+    sync_hash on it. If the definition changed and sync_hash is the same as the sync_hash of the latest
+    revision, the new revision has no sync hash. If check_changes is true, the latest revision has no
+    sync_hash, and the definition changed, the response is a 409 unsynced_changes. The router does not
+    refuse the same definition. A sync that must overwrite a change made outside a sync must not set
+    check_changes.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    If you set sensitive on a connector, the router does not change the agent configs that you saved
+    before. An agent config that breaks the rule of sensitive opens no session.
+
+    If the MCP endpoint is new, in a first revision or a changed one, the router tries it first. The
+    router opens an MCP session with it, with no credential. If the server does not answer as an MCP
+    server, the response is a 400, and the router stores nothing. The router accepts a server that
+    answers 401 or 403. If the server does not answer in time, refuses or closes the connection, or
+    answers 429, 500, 502, 503 or 504, the response is a 503 unavailable. The same request can succeed
+    later.
+
+    A client device cannot call it.
 
     Args:
-        body (CustomConnectorRequest): A custom MCP server or HTTP API for the app's agents to
-            connect to. An unknown field is refused rather than ignored.
+        body (CustomConnectorRequest): A custom connector: an MCP server or an HTTP API for your
+            agents.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

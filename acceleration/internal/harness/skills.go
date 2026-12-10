@@ -93,8 +93,12 @@ func NeedsSandbox(name string, paths []string, sandboxed bool) error {
 	if sandboxed || len(scripts) == 0 {
 		return nil
 	}
-	return fmt.Errorf("skill %q runs scripts (%s), so the agent needs a sandbox: set sandbox: daytona in agent.yaml",
-		name, strings.Join(scripts, ", "))
+	quoted := make([]string, len(scripts))
+	for i, script := range scripts {
+		quoted[i] = fmt.Sprintf("%q", script)
+	}
+	return fmt.Errorf(`the skill %q runs the scripts %s: set sandbox to "daytona" in the agent config`,
+		name, strings.Join(quoted, ", "))
 }
 
 // Lookup returns a skill by name.
@@ -152,17 +156,16 @@ func (s Skills) Validate() error {
 	seen := map[string]struct{}{}
 	for _, skill := range s.Skills {
 		if skill.Name == "" {
-			return stack.Wrap(errors.New("harness: every skill needs a name"))
+			return stack.Wrap(errors.New("each skill must have a name"))
 		}
 		if skill.Description == "" {
-			return stack.Wrap(fmt.Errorf("harness: skill %s has no description, so the model "+
-				"would never know when to ask for it", skill.Name))
+			return stack.Wrap(fmt.Errorf("the skill %q has no description", skill.Name))
 		}
 		if skill.Instructions == "" && s.Load == nil {
-			return stack.Wrap(fmt.Errorf("harness: skill %s has no instructions", skill.Name))
+			return stack.Wrap(fmt.Errorf("the skill %q has no instructions", skill.Name))
 		}
 		if _, duplicate := seen[skill.Name]; duplicate {
-			return stack.Wrap(fmt.Errorf("harness: skill %s is declared twice", skill.Name))
+			return stack.Wrap(fmt.Errorf("two skills have the name %q", skill.Name))
 		}
 		seen[skill.Name] = struct{}{}
 	}

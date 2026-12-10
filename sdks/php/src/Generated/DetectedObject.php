@@ -12,10 +12,10 @@ final readonly class DetectedObject
 {
     public function __construct(
         public DetectionBox $box,
-        // The model's score from 0 to 1. A model that scores nothing, such as Moondream, reports 1.
+        // The confidence of the model, from 0 to 1. It is 1 for a model that returns no confidence.
         public float $confidence,
         public string $label,
-        // A vector describing what is in the box. Present only when embeddings was asked for.
+        // An embedding of the object in the box. It is present only if embeddings is true in the request.
         /** @var list<mixed>|null */
         public ?array $embedding = null,
     ) {

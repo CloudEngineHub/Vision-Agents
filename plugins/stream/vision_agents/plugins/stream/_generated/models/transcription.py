@@ -24,21 +24,23 @@ class Transcription:
     Attributes:
         created_at (datetime.datetime):
         id (str):
-        status (RecordingStatus): Where a job has got to. A failed job carries the reason in `error`, and a completed
-            one carries its result.
+        status (RecordingStatus): The status of a job. With queued, the job waits or runs. With completed, the job has
+            its result. With failed, error has the reason.
         updated_at (datetime.datetime):
-        audio_duration_ms (int | Unset): How long the recording was, which is what it was billed on.
+        audio_duration_ms (int | Unset): The duration of the recording, in milliseconds. The router bills by this
+            duration.
         completed_at (datetime.datetime | Unset):
         entities (list[TranscriptEntity] | Unset):
-        error (str | Unset): Why the job failed, if it did.
-        language (str | Unset): What was spoken, whether it was asked for or detected.
+        error (str | Unset): Why the job failed.
+        language (str | Unset): The language of the speech, from the request or detected by the provider.
         model (str | Unset):
         provider (str | Unset):
-        speakers (list[str] | Unset): The speakers diarization found, in the order they first spoke.
-        subtitles (str | Unset): The transcript as an SRT or VTT file, when one of those was asked for.
+        speakers (list[str] | Unset): The speakers that diarization found, in the order of their first speech.
+        subtitles (str | Unset): The transcript as an SRT or VTT file, if options.output is srt or vtt.
         summary (str | Unset):
-        text (str | Unset): The whole transcript as prose.
-        words (list[TranscriptWord] | Unset): Present when word-level timestamps were asked for.
+        text (str | Unset): The full transcript as plain text.
+        words (list[TranscriptWord] | Unset): The words with their times, if options.words is true or options.output is
+            srt or vtt.
         error_code (str | Unset): The code of the error. A caller can use it to select an action. It is a code of the
             error envelope, for example invalid_request, model_failed or insufficient_credits. invalid_request means that
             the request has an error. The caller can correct the request. The field is absent when error is absent. An older

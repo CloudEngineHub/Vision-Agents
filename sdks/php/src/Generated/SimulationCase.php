@@ -12,27 +12,28 @@ final readonly class SimulationCase
 {
     public function __construct(
         public string $id,
-        // The wording this conversation used.
+        // The wording of the scenario in this conversation.
         public string $scenario,
         public \DateTimeImmutable $startedAt,
         public string $state,
-        // How many times the caller spoke.
+        // The number of times that the simulated caller spoke.
         public int $turns,
-        // Which way of asking this was, and the order they are listed in.
+        // The index of the wording of the scenario. The first index is 0. The conversations of a run are sorted by th...
         public int $variation,
-        // The session that held it, which is what the call and transcript paths take. It is written as soon as it exi...
+        // The ID of the session of the conversation. The router sets it when the session starts, so you can watch a c...
         public ?string $callId = null,
-        // Why the conversation stopped.
+        // Why the conversation stopped. With complete, the simulated caller asked all that it had to ask. With turns,...
         public ?string $ended = null,
+        // The error that stopped the conversation or the ruling.
         public ?string $error = null,
         public ?\DateTimeImmutable $finishedAt = null,
-        // The judge's ruling. Absent when it never got as far as ruling, which is not the same as having ruled against.
+        // The ruling of the judge. It is absent if the judge gave no ruling.
         public ?bool $passed = null,
-        // How sure the judge was, from 1 to 5.
+        // The confidence of the judge in the ruling, from 1 to 5.
         public ?int $score = null,
         /** @var list<SimulationLine>|null */
         public ?array $transcript = null,
-        // What in the conversation decided it.
+        // The reason of the judge for the ruling.
         public ?string $verdict = null,
         // The code of the error. A caller can use it to select an action. It is a code of the error envelope, for exa...
         public ?string $errorCode = null,

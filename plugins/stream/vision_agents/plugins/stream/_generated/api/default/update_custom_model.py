@@ -110,14 +110,14 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: CustomModelRequest,
 ) -> Response[CustomModel | ErrorResponse]:
-    """Replace a model
+    """Replace a custom model
 
-     Everything is replaced but the api key, which is kept when left out and removed when sent empty.
-    Renaming a model breaks every config that names it by its old name.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces a custom model. A field that you do not set gets its default value, unless its description
+    says otherwise. After a rename, the configs that use the old name cannot use the model. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
         body (CustomModelRequest):
 
     Raises:
@@ -146,14 +146,14 @@ def sync(
     client: AuthenticatedClient | Client,
     body: CustomModelRequest,
 ) -> CustomModel | ErrorResponse | None:
-    """Replace a model
+    """Replace a custom model
 
-     Everything is replaced but the api key, which is kept when left out and removed when sent empty.
-    Renaming a model breaks every config that names it by its old name.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces a custom model. A field that you do not set gets its default value, unless its description
+    says otherwise. After a rename, the configs that use the old name cannot use the model. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
         body (CustomModelRequest):
 
     Raises:
@@ -177,14 +177,14 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: CustomModelRequest,
 ) -> Response[CustomModel | ErrorResponse]:
-    """Replace a model
+    """Replace a custom model
 
-     Everything is replaced but the api key, which is kept when left out and removed when sent empty.
-    Renaming a model breaks every config that names it by its old name.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces a custom model. A field that you do not set gets its default value, unless its description
+    says otherwise. After a rename, the configs that use the old name cannot use the model. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
         body (CustomModelRequest):
 
     Raises:
@@ -211,14 +211,14 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: CustomModelRequest,
 ) -> CustomModel | ErrorResponse | None:
-    """Replace a model
+    """Replace a custom model
 
-     Everything is replaced but the api key, which is kept when left out and removed when sent empty.
-    Renaming a model breaks every config that names it by its old name.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces a custom model. A field that you do not set gets its default value, unless its description
+    says otherwise. After a rename, the configs that use the old name cannot use the model. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
         body (CustomModelRequest):
 
     Raises:

@@ -9,14 +9,15 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How code in an agent's sandbox reaches the provider's API with a connection's credential.
+ * Access to the API of the provider from the sandbox of an agent, with the credential of a
+ * connection.
  */
 final readonly class ConnectorSandbox
 {
     public function __construct(
-        // The env var code in the sandbox reads, such as GITHUB_TOKEN. Its value is a placeholder: the sandbox's egre...
+        // The environment variable for the code in the sandbox, for example GITHUB_TOKEN. Its value is a placeholder....
         public string $env,
-        // The hosts a request may carry the credential to: an exact host, or *. and a domain for the domain and every...
+        // The hosts that can get the credential. Each item is a host, or *. followed by a domain. The second form mat...
         /** @var list<string> */
         public array $hosts,
     ) {

@@ -7,7 +7,7 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * A channel a conversation can be carried over.
+ * The kind of a phone line.
  */
 enum ChannelKind: string
 {

@@ -122,7 +122,7 @@ func (a *Agent) SetSettings(ctx context.Context, next Settings) error {
 	a.mu.Lock()
 	if !a.joined || a.closed || a.pipe == nil {
 		a.mu.Unlock()
-		return stack.Wrap(errors.New("agent: not joined"))
+		return stack.Wrap(fmt.Errorf("the session with ID %q is not running", a.options.SessionID))
 	}
 	current := a.settingsLocked()
 	wasNative := a.pipe.native
@@ -202,7 +202,7 @@ func (a *Agent) SetTools(ctx context.Context, tools harness.Tools, changed func(
 	closed, joined := a.closed, a.joined
 	a.mu.Unlock()
 	if closed {
-		return stack.Wrap(errors.New("agent: closed"))
+		return stack.Wrap(fmt.Errorf("the session with ID %q is not running", a.options.SessionID))
 	}
 	if joined {
 		if err := a.quiesce(ctx, true); err != nil {
@@ -283,14 +283,14 @@ func (a *Agent) validate(next Settings) error {
 			return stack.Wrap(errors.New("agent: a text agent has no voice, so it cannot run a speech-to-speech model"))
 		}
 		if a.options.STS == nil {
-			return stack.Wrap(errors.New("agent: this deployment has no speech-to-speech models"))
+			return stack.Wrap(errors.New("this deployment has no speech-to-speech models"))
 		}
 	} else {
 		if a.options.LLM == nil {
 			return stack.Wrap(errors.New("agent: an llm router is required"))
 		}
 		if !a.options.Text && (a.options.STT == nil || a.options.TTS == nil) {
-			return stack.Wrap(errors.New("agent: this deployment cannot run a cascade"))
+			return stack.Wrap(errors.New("this deployment cannot run stt and tts models"))
 		}
 	}
 	if next.SubagentTarget != "" && a.options.LLM == nil {
@@ -333,7 +333,7 @@ func (a *Agent) prepare(current, next Settings, native, restart bool) (*prepared
 	} else {
 		if next.LLMTarget != current.LLMTarget || !slices.Equal(next.LLMFallbacks, current.LLMFallbacks) {
 			if prep.llm, err = a.startLLM(next.LLMTarget, next.LLMFallbacks); err != nil {
-				return fail(fmt.Errorf("agent: start llm: %w", err))
+				return fail(cannotStart("llm", err))
 			}
 			if err = answers(a.ctx, prep.llm); err != nil {
 				return fail(&CannotAnswerError{Target: next.LLMTarget, Err: err})
@@ -342,12 +342,12 @@ func (a *Agent) prepare(current, next Settings, native, restart bool) (*prepared
 		// A text session has no floor to control, so it never opens a flow controller.
 		if !a.options.Text && next.controller() != current.controller() {
 			if prep.controller, err = a.startLLM(next.controller(), nil); err != nil {
-				return fail(fmt.Errorf("agent: start flow controller: %w", err))
+				return fail(cannotStart("floor_control", err))
 			}
 		}
 		if !a.options.Text && (next.TTSTarget != current.TTSTarget || next.Voice != current.Voice) {
 			if prep.tts, err = a.startVoice(next, nil); err != nil {
-				return fail(fmt.Errorf("agent: start tts: %w", err))
+				return fail(cannotStart("tts", err))
 			}
 		}
 		// A transcriber opens per participant on first hearing them, so the new target is
@@ -355,14 +355,14 @@ func (a *Agent) prepare(current, next Settings, native, restart bool) (*prepared
 		if !a.options.Text && next.STTTarget != current.STTTarget {
 			probe, err := a.startListener(next.STTTarget)
 			if err != nil {
-				return fail(fmt.Errorf("agent: start stt: %w", err))
+				return fail(cannotStart("stt", err))
 			}
 			_ = probe.Close()
 		}
 	}
 	if next.SubagentTarget != "" && next.SubagentTarget != current.SubagentTarget {
 		if prep.subagent, err = a.openSubagent(next.SubagentTarget)(a.ctx); err != nil {
-			return fail(fmt.Errorf("agent: start subagent: %w", err))
+			return fail(cannotStart("subagent", err))
 		}
 	}
 	return prep, nil
@@ -381,7 +381,7 @@ func (a *Agent) quiesce(ctx context.Context, toolsDone bool) error {
 		a.mu.Lock()
 		if a.closed {
 			a.mu.Unlock()
-			return stack.Wrap(errors.New("agent: closed"))
+			return stack.Wrap(fmt.Errorf("the session with ID %q is not running", a.options.SessionID))
 		}
 		// A session that ended mid-reply leaves the reply generating until recoverNative,
 		// which waits for the swap this holds, replaces the session.
@@ -681,13 +681,13 @@ func (a *Agent) openCascade(s Settings) (*prepared, error) {
 	// could never start on is refused here, once, rather than on every frame of the call.
 	if !a.options.Text {
 		if err := a.options.STT.Live(sttrouter.Request{Target: s.STTTarget}); err != nil {
-			return nil, stack.Wrap(fmt.Errorf("agent: start stt: %w", err))
+			return nil, stack.Wrap(cannotStart("stt", err))
 		}
 	}
 	prep := &prepared{}
 	var err error
 	if prep.llm, err = a.startLLM(s.LLMTarget, s.LLMFallbacks); err != nil {
-		return nil, stack.Wrap(fmt.Errorf("agent: start llm: %w", err))
+		return nil, stack.Wrap(cannotStart("llm", err))
 	}
 	// Flow decisions use their own fast-model session so deciding whether speech is
 	// complete never competes with the reply being streamed to the voice. It routes to a
@@ -714,7 +714,7 @@ func (a *Agent) openCascade(s Settings) (*prepared, error) {
 			}
 		} else if prep.controller, err = a.startLLM(s.controller(), nil); err != nil {
 			prep.close()
-			return nil, stack.Wrap(fmt.Errorf("agent: start flow controller: %w", err))
+			return nil, stack.Wrap(cannotStart("floor_control", err))
 		}
 	}
 	prep.harness, err = harness.New(harness.Options{
@@ -747,7 +747,7 @@ func (a *Agent) openCascade(s Settings) (*prepared, error) {
 	if !a.options.Text {
 		if prep.tts, err = a.startVoice(s, nil); err != nil {
 			prep.close()
-			return nil, stack.Wrap(fmt.Errorf("agent: start tts: %w", err))
+			return nil, stack.Wrap(cannotStart("tts", err))
 		}
 	}
 	return prep, nil
@@ -812,7 +812,7 @@ func (a *Agent) openSpeech(ctx context.Context, s Settings, delegating bool, fai
 		},
 	})
 	if err != nil {
-		return nil, stack.Wrap(fmt.Errorf("agent: start sts: %w", err))
+		return nil, stack.Wrap(cannotStart("sts", err))
 	}
 	return session, nil
 }
@@ -1280,6 +1280,18 @@ func (a *Agent) unsay(held *heldReply) {
 		a.resumePlayout()
 		a.lostWith(held.turnID, current, true, cutShort{})
 	}
+}
+
+// cannotStart wraps the error from the start of the model that the session field model selects,
+// for example "stt". If the error was a refusal of the request, cannotStart marks it as a refusal
+// again. The text that the caller reads (session.CallerText) then starts with this message and
+// has the name of the model.
+func cannotStart(model string, err error) error {
+	err = fmt.Errorf("the %s model of the session cannot start: %w", model, err)
+	if errors.Is(err, routing.ErrRequest) {
+		return marked{err, routing.ErrRequest}
+	}
+	return err
 }
 
 func (a *Agent) startListener(target string) (*sttrouter.Session, error) {

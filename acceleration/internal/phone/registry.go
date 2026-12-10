@@ -11,6 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -231,7 +232,7 @@ func (r *Registry) Lookup(name string) (Vendor, bool) { return r.config.Lookup(n
 func (r *Registry) Open(name string) (Provider, error) {
 	vendor, declared := r.Lookup(name)
 	if !declared {
-		return nil, stack.Wrap(Invalid(fmt.Errorf("phone: %q is not a known vendor", name)))
+		return nil, stack.Wrap(Invalid(fmt.Errorf("the vendor %q does not exist", quote.Value(name))))
 	}
 
 	r.mu.RLock()

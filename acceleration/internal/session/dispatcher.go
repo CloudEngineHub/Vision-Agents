@@ -221,10 +221,11 @@ func answerOf(exchange *core.Exchange) failure {
 // names the row it wrote.
 //
 // A failed call's row keeps the status, nil when none was answered, and an error_message: the
-// router's own words for a call it held (heldByTheRouter, heldByTheCap), else "the call failed: "
-// and the error type. A caller reads the row, so it keeps nothing of what the provider said: the
-// line has that, under the row's id. Example: a 403 keeps "the call failed: customer_auth"; an
-// MCP isError, which comes in a 200, keeps "the call failed: external_server".
+// router's own words for a call it held (heldByTheRouter, heldByTheCap), else "the call failed
+// with the error_type" and the error type in quotes. A caller reads the row, so it keeps nothing
+// of what the provider said: the line has that, under the row's id. Example: a 403 keeps `the
+// call failed with the error_type "customer_auth"`; an MCP isError, which comes in a 200, keeps
+// `the call failed with the error_type "external_server"`.
 //
 // Every call is also counted, by its connector and how it ended, and timed (metrics.go), and
 // reported to the agent for its own line (agent.ReportTool): the connector, the kind and the
@@ -260,7 +261,7 @@ func (d *dispatcher) record(ctx context.Context, r route, call llm.ToolCall, sta
 	// log line's below, under the invocation's id.
 	row.ErrorMessage = how.message
 	if row.ErrorMessage == "" && how.kind != "" {
-		row.ErrorMessage = "the call failed: " + how.kind
+		row.ErrorMessage = fmt.Sprintf("the call failed with the error_type %q", how.kind)
 	}
 	if how.status != 0 {
 		row.ProviderStatus = &how.status
@@ -565,9 +566,9 @@ func rateLimited(name string, wait time.Duration) string {
 // heldByTheRouter is the error_message, and the log line's provider_message, of a call the
 // limiter held before sending (AI-1244): its error_type stays denied, as on the base, and this
 // says why, with the seconds the model reads. The form is fixed, for a reader to match on:
-// "rate limited by the router: retry after <seconds>s".
+// "the provider limits the rate of calls: try again after <seconds> seconds".
 func heldByTheRouter(wait time.Duration) string {
-	return fmt.Sprintf("rate limited by the router: retry after %ds", retryAfterSeconds(wait))
+	return fmt.Sprintf("the provider limits the rate of calls: try again after %d seconds", retryAfterSeconds(wait))
 }
 
 // busy is what the model reads of a call that waited its whole timeout behind the
@@ -578,10 +579,10 @@ func busy(name string, limit int) string {
 }
 
 // heldByTheCap is the error_message, and the log line's provider_message, of a call busy
-// answered. The form is fixed, for a reader to match on: "held by the router: in-flight
-// limit <limit> reached on the connection".
+// answered. The form is fixed, for a reader to match on: "the number of calls in progress on
+// the connection is at the maximum of <limit>".
 func heldByTheCap(limit int) string {
-	return fmt.Sprintf("held by the router: in-flight limit %d reached on the connection", limit)
+	return fmt.Sprintf("the number of calls in progress on the connection is at the maximum of %d", limit)
 }
 
 // retryAfterSeconds is wait in whole seconds rounded up, as Retry-After's delay-seconds are

@@ -20,17 +20,18 @@ T = TypeVar("T", bound="CreateRunRequest")
 class CreateRunRequest:
     """
     Attributes:
-        config_id (str): The agent config to run.
-        input_ (Any): What the agent works on: a string, or any JSON value. It is handed to the agent as data, never as
-            instructions.
-        images (list[ImageSource] | Unset): Images that go with the input, in order, so the input can refer to them by
-            their place in this list. At most 8. Each URL is fetched before the run, and one that cannot be fetched or is
-            not a JPEG, PNG, WebP or GIF of at most 5 MB is a 400 image_unavailable. An agent with no vision skill and a
-            conversation model that cannot see refuses them with a 400 invalid_config.
-        instructions (str | Unset): What the agent is told for this run alone, added to its config's instructions.
-        tags (CreateRunRequestTags | Unset): Cost labels, carried onto every request the run makes alongside the
-            config's own.
-        timeout_ms (int | Unset): How long the run may take before it is given up as a 504. Two minutes when left out.
+        config_id (str): The ID of the agent config.
+        input_ (Any): The input of the agent: a string or any JSON value. The router gives it to the agent as data. It
+            must not be null or a string with only spaces.
+        images (list[ImageSource] | Unset): Images for the input, in order. The input can refer to an image by its
+            position in the list. The list must have 8 items or fewer. The router downloads each URL before the run. A
+            downloaded image must be a JPEG, PNG, WebP or GIF of 5 MB or less.
+        instructions (str | Unset): Instructions for this run only. The router adds them after the instructions of the
+            agent config.
+        tags (CreateRunRequestTags | Unset): Cost tags for all requests of the run. A tag replaces the tag of the agent
+            config with the same key.
+        timeout_ms (int | Unset): The maximum duration of the run, in milliseconds. Defaults to 120000. If the run does
+            not end before this time, the response is a 504.
     """
 
     config_id: str

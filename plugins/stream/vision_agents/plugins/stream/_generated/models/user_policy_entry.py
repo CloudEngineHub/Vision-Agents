@@ -22,15 +22,14 @@ class UserPolicyEntry:
     Attributes:
         updated_at (datetime.datetime):
         user_id (str):
-        quota (Quota | Unset): What one end user may spend in a UTC day. Each number is the first set of the user's own
-            (/v1/policies/users/{user_id}), the app's, the organization's and the router's default. A quota set here counts
-            everything recorded with the user: what their devices ask for and what the app's backend asks for in their name.
-            (An app's quota counted devices only before; the router's default still does.) A quota set here is counted per
-            user only, never by the address a device calls from, which many users can share; the router's default counts a
-            device by its address as well, an IPv6 address by its /64. A turn is counted on the day of the user who sent it.
-            A request over the limit is a 429 rate_limited with Retry-After, whose message names the quota (user <id>, every
-            user of app <id>, every user of organization <id>), and a counted request carries X-Quota-Limit, X-Quota-
-            Remaining and X-Quota-Reset.
+        quota (Quota | Unset): The maximum use of one end user in a UTC day. For each value, the first level with a
+            value applies: the user policy (/v1/policies/users/{user_id}), the app policy, the organization policy, then the
+            default of the router. A quota in a policy counts only by user, and counts all use of the user: from their
+            devices and from the app backend for the user. The default of the router counts only the requests of devices. It
+            also counts by device IP address, and an IPv6 address by its /64. In a session that the app backend opened, a
+            turn counts toward the quota of its sender, on the UTC day of the turn. A request over the quota gets a 429
+            rate_limited with Retry-After, and its message gives the quota. A counted request has the headers X-Quota-Limit,
+            X-Quota-Remaining and X-Quota-Reset.
     """
 
     updated_at: datetime.datetime

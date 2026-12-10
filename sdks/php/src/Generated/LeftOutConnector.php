@@ -9,20 +9,20 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A connector agent.yaml names that a sync left out, because the app has no connector by the
- * id it names (connector_not_found) or no connection by the id or label it names
+ * A connector in agent.yaml that the client did not add to the sync. The app has no connector
+ * with its ID (connector_not_found), or no connection with its ID or label
  * (connection_not_found).
  */
 final readonly class LeftOutConnector
 {
     public function __construct(
-        // The connector agent.yaml named, or the alias when it named none.
+        // The ID of the connector in agent.yaml. If agent.yaml has no connector ID, it is the alias.
         public string $connectorId,
-        // The alias agent.yaml gave the connector.
+        // The alias of the connector in agent.yaml.
         public string $name,
-        // The connection id or label agent.yaml named, which no connection of the app has. Absent only with reason co...
+        // The connection ID or label in agent.yaml. No connection of the app has this ID or label. It is absent only...
         public ?string $connection = null,
-        // Why the client left the connector out, as it sent it. Absent when it sent none.
+        // The reason why the client did not add the connector. It is absent if the client did not set a reason.
         public LeftOutReason|string|null $reason = null,
     ) {
     }

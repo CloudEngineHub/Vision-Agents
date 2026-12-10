@@ -238,7 +238,7 @@ func (s *UserPhonesSuite) TestANumberIsNotLinkedToAReservedUserID() {
 	status, payload := s.serverClient.call(http.MethodPut, "/v1/agents/users/!anon", `{"phone": "`+s.person+`"}`)
 
 	s.Equal(http.StatusBadRequest, status, string(payload))
-	s.Contains(string(payload), "user_id may not start with !")
+	s.Contains(string(payload), `user_id must not start with \"!\"`)
 	s.Empty(s.links())
 }
 
@@ -430,7 +430,7 @@ func (s *UserPhonesSuite) TestAPhoneHistoryThatSaysNothingSureIsRefused() {
 	}
 	status, payload := s.serverClient.call(http.MethodPut, "/v1/agents/users/"+s.user, `{"phone": null, "include_phone_history": false}`)
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(payload), "need a phone")
+	s.Contains(string(payload), "phone must not be null")
 	for _, body := range []string{`"include_phone_history": "yes"`, `"phone_history_since": "2026-11-02"`, `"phone_history_since": 1762041600`} {
 		status, payload := s.serverClient.call(http.MethodPut, "/v1/agents/users/"+s.user, `{"phone": "`+s.person+`", `+body+`}`)
 		s.Equal(http.StatusBadRequest, status, body)

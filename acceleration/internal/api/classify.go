@@ -11,6 +11,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -26,7 +27,7 @@ func (s *Server) classify(ctx context.Context, request *classifyRequest) (*class
 		return nil, errMissingCustomer
 	}
 	if s.streams == nil || s.streams.DecisionModel == nil {
-		return nil, notConfigured("classification", "this deployment does not route classification")
+		return nil, notConfigured("classification", "this deployment cannot classify text")
 	}
 
 	asked, err := buildDecisionRequest(request.Body)
@@ -81,10 +82,10 @@ func classifyFailed(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, decisionmodel.ErrRateLimited):
 		recordFailure(ctx, err, stack.Trace(err))
-		return rateLimited("the classifier is being asked too often: try again shortly")
+		return rateLimited("the provider of the classifier gets too many requests now: try again later")
 	case errors.Is(err, decisionmodel.ErrUnavailable):
 		recordFailure(ctx, err, stack.Trace(err))
-		return unavailable("the classifier could not answer just now: try again shortly")
+		return unavailable("the provider of the classifier is not available now: try again later")
 	}
 	return refusedRequest(err)
 }
@@ -93,7 +94,7 @@ func classifyFailed(ctx context.Context, err error) error {
 func (r *ClassifyRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 	var state *huma.ErrorDetail
 	if text, ok := r.State.(string); r.State == nil || ok && strings.TrimSpace(text) == "" {
-		state = invalid(prefix, "state", "there is nothing to judge", nil)
+		state = invalid(prefix, "state", "must not be empty", nil)
 	}
 	asked, err := buildDecisionRequest(*r)
 	if err == nil {
@@ -114,17 +115,17 @@ func buildDecisionRequest(body ClassifyRequest) (decisionmodel.Request, error) {
 		case Choice:
 			options := value(question.Options)
 			if len(options) < 2 {
-				return decisionmodel.Request{}, stack.Wrap(fmt.Errorf("question %q is a choice with fewer than two options", id))
+				return decisionmodel.Request{}, stack.Wrap(fmt.Errorf("the choice question %q must have 2 options or more", quote.Value(id)))
 			}
 			questions[id] = decisionmodel.Choice(question.Instructions, options)
 		case Score:
 			levels := value(question.Levels)
 			if len(levels) < 2 {
-				return decisionmodel.Request{}, stack.Wrap(fmt.Errorf("question %q is a score with fewer than two levels", id))
+				return decisionmodel.Request{}, stack.Wrap(fmt.Errorf("the score question %q must have 2 levels or more", quote.Value(id)))
 			}
 			questions[id] = decisionmodel.Score(question.Instructions, levels)
 		default:
-			return decisionmodel.Request{}, stack.Wrap(fmt.Errorf("question %q asks for %q, which is not a question type", id, question.Type))
+			return decisionmodel.Request{}, stack.Wrap(fmt.Errorf(`the type of the question %q must be "noul", "choice" or "score"`, quote.Value(id)))
 		}
 	}
 	return decisionmodel.Request{State: body.State, Questions: questions}, nil
@@ -158,22 +159,16 @@ func toClassifyAnswer(asked decisionmodel.QuestionType, answer decisionmodel.Ans
 func (s *Server) registerClassify(route *apirouting.Router) {
 	route.Post("/classify", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "classify",
-		Summary:     "Ask a classifier typed questions about a piece of text",
-		Description: "The decision_model modality, reachable on its own rather than only inside a guardrail. Every " +
-			"question is put to the decision model at once and each comes back as a typed answer with " +
-			"the distribution behind it: the probability a noul is true, which option of a choice " +
-			"fits, where a score lands. There is no generated text, so there is nothing to stream: " +
-			"routed, failed over and billed like search, one request one stat row.\n" +
-			"Questions are answered independently and share the state's tokens between them, so ask " +
-			"everything that might matter in one request. A question that comes back unanswered " +
-			"fails the request rather than reading as a zero.\n" +
-			"A target nobody routes is a 404. A provider that is rate limiting is a 429 and one that " +
-			"is overloaded or cannot be reached is a 503; both are worth asking again after a wait, " +
-			"and nothing else is.",
+		Summary:     "Classify text",
+		Description: "Sends questions about state to a classifier model and returns a typed answer for each question, with its probabilities. " +
+			"The model gets all questions in one request, and the questions use the tokens of state together. " +
+			"If target is not a known model or shortcut, the response is a 404. " +
+			"If the provider gets too many requests, the response is a 429. If the provider is overloaded or cannot be reached, the response is a 503. " +
+			"After a 429 or a 503, try again later. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The answers, under the ids they were asked under"},
-			"429": errorResponse("The classifier is rate limiting. Ask again after a wait."),
-			"503": errorResponse("The classifier is overloaded or could not be reached. Ask again after a wait."),
+			"200": {Description: "The answers, keyed by the IDs of the questions"},
+			"429": errorResponse("The provider of the classifier gets too many requests. Try again later."),
+			"503": errorResponse("The provider of the classifier is overloaded or cannot be reached. Try again later."),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound},
 	}, s.classify))
@@ -187,46 +182,46 @@ type classifyResponse struct {
 	Body ClassifyResult
 }
 
-// ClassifyAnswer Which fields carry the answer depends on the type. A noul fills yes alone. A choice fills chosen, probabilities and confidence. A score fills level, legend, probabilities and confidence.
+// ClassifyAnswer is an answer to one question. Its fields depend on the type of the question.
 type ClassifyAnswer struct {
-	Chosen        *string              `json:"chosen,omitempty" doc:"The likeliest option of a choice."`
-	Confidence    *float64             `json:"confidence,omitempty" doc:"How peaked the distribution is, not whether acting on it is safe."`
-	Legend        *map[string]string   `json:"legend,omitempty" doc:"A score's levels by index, as decimal strings."`
-	Level         *float64             `json:"level,omitempty" doc:"Where a score landed, which may be between two of its levels."`
-	Probabilities *map[string]float64  `json:"probabilities,omitempty" doc:"The distribution the answer came from: options for a choice, level indices for a score. They sum to one."`
+	Chosen        *string              `json:"chosen,omitempty" doc:"The most probable option of a choice question."`
+	Confidence    *float64             `json:"confidence,omitempty" doc:"How strongly the probabilities point to one answer."`
+	Legend        *map[string]string   `json:"legend,omitempty" doc:"The levels of a score question, keyed by their index as a decimal string."`
+	Level         *float64             `json:"level,omitempty" doc:"The position of the answer on the levels of a score question. It can be between two levels."`
+	Probabilities *map[string]float64  `json:"probabilities,omitempty" doc:"The probabilities of the possible answers. For a choice question, the keys are the options. For a score question, the keys are the level indexes. The sum is 1."`
 	Type          ClassifyQuestionType `json:"type"`
-	Yes           *float64             `json:"yes,omitempty" doc:"The probability a noul is true, from 0 to 1."`
+	Yes           *float64             `json:"yes,omitempty" doc:"The probability, from 0 to 1, that the answer is yes. Only an answer of type noul (a yes or no question) has it."`
 }
 
 func (*ClassifyAnswer) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "Which fields carry the answer depends on the type. A noul fills yes alone. A choice fills chosen, probabilities and confidence. A score fills level, legend, probabilities and confidence."
+	schema.Description = "An answer to one question. A noul answer has yes. A choice answer has chosen, probabilities and confidence. A score answer has level, legend, probabilities and confidence."
 	return schema
 }
 
 // ClassifyRequest is the ClassifyRequest schema.
 type ClassifyRequest struct {
-	Questions map[string]ClassifyQuestion `json:"questions" doc:"Keyed by ids of the caller's own choosing, which is how the answers come back. An id is not part of what is asked, so a question carries its whole meaning in its instructions." nullable:"false"`
-	State     interface{}                 "json:\"state\" doc:\"What the questions are about: a string for plain text, or a JSON object whose parts a question can name, such as `message`.\" example:\"\\\"I was charged twice this month and nobody has answered my email.\\\"\""
+	Questions map[string]ClassifyQuestion `json:"questions" doc:"The questions, keyed by IDs that you set. The answers have the same keys. The model does not get the IDs, so put the full meaning of each question in its instructions." nullable:"false"`
+	State     interface{}                 "json:\"state\" doc:\"The subject of the questions: a string of plain text, or a JSON object. A question can refer to a part of the object, such as `message`.\" example:\"\\\"I was charged twice this month and nobody has answered my email.\\\"\""
 	Tags      *map[string]string          `json:"tags,omitempty"`
-	Target    *string                     `json:"target,omitempty" doc:"A provider/model or a capability shortcut. Empty takes classify-fast." example:"classify-fast"`
+	Target    *string                     `json:"target,omitempty" doc:"A provider/model name or a shortcut. Defaults to classify-fast." example:"classify-fast"`
 }
 
 // ClassifyResult is the ClassifyResult schema.
 type ClassifyResult struct {
 	Answers  map[string]ClassifyAnswer `json:"answers" nullable:"false"`
-	Model    string                    `json:"model" doc:"The version that answered, which is worth recording when the target was an alias."`
+	Model    string                    `json:"model" doc:"The version of the model that answered."`
 	Provider string                    `json:"provider"`
 	Usage    ClassifyUsage             `json:"usage"`
 }
 
-// ClassifyUsage What the request read and wrote. The state's tokens are counted once however many questions shared them.
+// ClassifyUsage is the token usage and the cost of a classification.
 type ClassifyUsage struct {
 	InputTokens  int64  `json:"input_tokens"`
 	OutputTokens int64  `json:"output_tokens"`
-	CostMicros   *int64 `json:"cost_micros,omitempty" doc:"What the request cost, in millionths of a dollar, as X-Stream-Cost-Micros says: absent when it recorded nothing. Only a server-side caller is told."`
+	CostMicros   *int64 `json:"cost_micros,omitempty" doc:"The cost of the request, in millionths of a US dollar. It has the same value as the X-Stream-Cost-Micros header. It is absent if the router recorded no cost. Only a server-side caller gets it."`
 }
 
 func (*ClassifyUsage) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What the request read and wrote. The state's tokens are counted once however many questions shared them."
+	schema.Description = "The token usage and the cost of a classification. The tokens of state count once for all questions."
 	return schema
 }

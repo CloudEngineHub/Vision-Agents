@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One tool a binding allows.
+ * A tool that a binding allows.
  */
 final readonly class ConnectorToolGrant
 {
     public function __construct(
-        // The tool as the connector names it.
+        // The name of the tool in the connector.
         public string $name,
-        // The SHA-256 of the tool's name, description and input schema, as 64 lowercase hex characters. A tool whose...
+        // The SHA-256 of the name, description and input schema of the tool. If the schema changes, the agent no long...
         public ?string $schemaDigest = null,
     ) {
     }

@@ -9,24 +9,25 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What an app may text and call before a 10DLC use case of its is approved.
+ * The sandbox of an app: the limits on messages and calls before a 10DLC use case of the app
+ * is approved, and the usage since 00:00 UTC.
  */
 final readonly class PhoneSandbox
 {
     public function __construct(
         public int $audioMinutesPerDay,
-        // Seconds of outbound calls since midnight UTC.
+        // The duration of the outbound calls of the app in the sandbox since 00:00 UTC, in seconds.
         public int $audioSecondsToday,
-        // Whether this deployment sandboxes apps with no approved use case. Off on a self-hosted router.
+        // If true, the sandbox limits apply to an app with no approved use case.
         public bool $enabled,
         public int $maxRecipients,
         public int $messagesPerDay,
-        // Messages sent since midnight UTC.
+        // The number of messages that the app sent in the sandbox since 00:00 UTC.
         public int $messagesToday,
-        // The only numbers a sandboxed app may text and call.
+        // The only phone numbers that a sandboxed app can send messages to and call.
         /** @var list<string> */
         public array $recipients,
-        // Whether this app is held to the limits below: true until one of its use cases is approved.
+        // If true, the sandbox limits apply to this app. They apply until a use case of the app is approved.
         public bool $sandboxed,
     ) {
     }

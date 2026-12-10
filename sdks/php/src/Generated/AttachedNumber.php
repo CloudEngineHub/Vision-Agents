@@ -12,10 +12,10 @@ final readonly class AttachedNumber
 {
     public function __construct(
         public string $routeId,
-        // Where the vendor sends calls: the Stream trunk with the number as its user part, e.g. sip:+15125551234@sip....
+        // The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user part, for exam...
         public string $sipUri,
         public string $trunkId,
-        // The agent config that answers the number's calls. Present, no call is dispatched to a worker.
+        // The ID of the agent config that answers the calls to the number. It is absent if the router dispatches the...
         public ?string $agentConfigId = null,
     ) {
     }

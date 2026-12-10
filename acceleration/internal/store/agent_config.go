@@ -17,6 +17,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/shardmap"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -251,7 +252,7 @@ func (c *AgentConfig) Validate() error {
 		check(c.RoutingPolicy == "" || shardmap.Policy(c.RoutingPolicy).Valid(), "routing_policy", "is not a routing policy").
 		oneOf("greeting_mode", c.GreetingMode, GreetingExact, GreetingVariation).
 		check(c.Video.MaxFrames >= 1, "video_max_frames", "is below 1").
-		check(len(c.Keyterms) <= stt.MaxKeyterms, "keyterms", fmt.Sprintf("names more than %d terms", stt.MaxKeyterms)).
+		check(len(c.Keyterms) <= stt.MaxKeyterms, "keyterms", fmt.Sprintf("must have %d items or fewer", stt.MaxKeyterms)).
 		oneOf("sandbox_provider", c.Sandbox.Provider, "", SandboxDaytona).
 		oneOf("prompt_cache_ttl", c.PromptCacheTTL, "", "5m", "1h").
 		sandboxOptions(c.Sandbox.Options).
@@ -273,17 +274,17 @@ func (v *validation) sandboxOptions(options sandbox.Config) *validation {
 		check(len(options.AllowedDomains) <= 64, "sandbox_options.allowed_domains", "is more than 64 domains").
 		check(len(options.NetworkAllowList) <= 64, "sandbox_options.network_allow_list", "is more than 64 CIDR ranges").
 		check(len(options.AllowedDomains) == 0 || len(options.NetworkAllowList) == 0, "sandbox_options",
-			"takes allowed_domains or network_allow_list, not both")
+			"must not have both allowed_domains and network_allow_list")
 	for _, command := range options.Setup {
 		v.check(strings.TrimSpace(command) != "" && len(command) <= 2048, "sandbox_options.setup", "has a command that is not between 1 and 2048 characters")
 	}
 	for _, domain := range options.AllowedDomains {
 		v.check(domain != "" && len(domain) <= 253 && !strings.ContainsAny(domain, ", \t\n/") && !isAddress(domain),
-			"sandbox_options.allowed_domains", fmt.Sprintf("has %q, which is not a domain", domain))
+			"sandbox_options.allowed_domains", fmt.Sprintf("has the incorrect domain %q", quote.Value(domain)))
 	}
 	for _, cidr := range options.NetworkAllowList {
 		_, err := netip.ParsePrefix(cidr)
-		v.check(err == nil, "sandbox_options.network_allow_list", fmt.Sprintf("has %q, which is not a CIDR range such as 10.0.0.0/8", cidr))
+		v.check(err == nil, "sandbox_options.network_allow_list", fmt.Sprintf("has the incorrect CIDR range %q", quote.Value(cidr)))
 	}
 	return v
 }
@@ -788,7 +789,7 @@ func refuseUnbindable(missing []string, kept []ConnectorBinding) error {
 		if !slices.ContainsFunc(kept, func(binding ConnectorBinding) bool {
 			return binding.Connection.Type == "fixed" && binding.Connection.ConnectionID == id
 		}) {
-			return stack.Wrap(fmt.Errorf("%w: %s", ErrNoConnectorConnection, id))
+			return stack.Wrap(marked{fmt.Errorf("the connection with ID %q does not exist", quote.Value(id)), ErrNoConnectorConnection})
 		}
 	}
 	return nil
@@ -810,7 +811,7 @@ func boundConnectors(bindings []ConnectorBinding) []string {
 func refuseUndefined(undefined []string, kept []ConnectorBinding) error {
 	for _, id := range undefined {
 		if !slices.ContainsFunc(kept, func(binding ConnectorBinding) bool { return binding.ConnectorID == id }) {
-			return stack.Wrap(fmt.Errorf("%w: %s", ErrNoConnectorDefinition, id))
+			return stack.Wrap(marked{fmt.Errorf("the connector with ID %q does not exist", quote.Value(id)), ErrNoConnectorDefinition})
 		}
 	}
 	return nil

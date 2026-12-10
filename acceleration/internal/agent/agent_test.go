@@ -5704,8 +5704,8 @@ func (s *AgentSuite) TestAnAgentPinnedToABatchTranscriberIsRefusedOnceWhenItJoin
 	err := agent.Join(s.ctx)
 
 	s.Require().ErrorIs(err, routing.ErrRequest, "the caller's to change")
-	s.EqualError(err, "agent: start stt: routing: stub/batch is a batch model for recordings, not live calls; "+
-		"for a live call name stub/stub-model")
+	s.EqualError(err, `the stt model of the session cannot start: the model "stub/batch" is a batch model for recordings: `+
+		`for a live call, use "stub/stub-model"`)
 	s.Zero(built.Load(), "nothing was built, so no vendor was dialled")
 	s.False(s.edge.joined, "the call was never joined, so no frame is heard and refused")
 }

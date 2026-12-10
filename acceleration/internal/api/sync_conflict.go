@@ -18,9 +18,9 @@ import (
 func unsyncedChangesError(lost []string) APIError {
 	return APIError{
 		Type: ErrorTypeConflict, Code: codeUnsyncedChanges,
-		Message: "this would write over changes made since the last sync: " +
+		Message: "the sync would replace changes made after the last sync to " +
 			strings.Join(lost, ", ") +
-			". Read GET /v1/agents/configs/{id}/changes, then sync again with base_change to keep them or to write over them",
+			": get them with GET /v1/agents/configs/{id}/changes, then sync again with base_change",
 	}
 }
 
@@ -30,8 +30,8 @@ func unsyncedChangesError(lost []string) APIError {
 // client handles the refusal of every sync it checks in one place.
 var errChangedOutsideSync = APIError{
 	Type: ErrorTypeConflict, Code: codeUnsyncedChanges,
-	Message: "this would write over a change made since the last sync, outside it: read what is stored, " +
-		"then sync again without check_changes to write over it",
+	Message: "the sync would replace a change made outside a sync: read the stored value, " +
+		"then sync again without check_changes",
 }
 
 // driftedSinceSync reports whether a sync whose hash matches the stored one has anything

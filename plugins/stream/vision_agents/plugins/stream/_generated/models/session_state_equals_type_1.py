@@ -14,7 +14,7 @@ T = TypeVar("T", bound="SessionStateEqualsType1")
 class SessionStateEqualsType1:
     """
     Attributes:
-        eq (SessionState): Whether the agent is still in the call.
+        eq (SessionState): Whether the session still runs.
     """
 
     eq: SessionState

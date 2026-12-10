@@ -14,12 +14,12 @@ T = TypeVar("T", bound="AgentDispatch")
 
 @_attrs_define
 class AgentDispatch:
-    """What the agent leaves to the customer's own server, which waits on /v1/dispatch. Omitted settings are disabled.
+    """The work of the agent that your own dispatch worker does. The worker connects to /v1/dispatch. Each setting is
+    disabled by default. patchAgentConfig changes only the settings that you set.
 
-    Attributes:
-        incoming_call (DispatchSetting | Unset): Whether this kind of work is left to the customer's own dispatch
-            worker.
-        text (DispatchSetting | Unset): Whether this kind of work is left to the customer's own dispatch worker.
+        Attributes:
+            incoming_call (DispatchSetting | Unset): Whether your own dispatch worker does this type of work.
+            text (DispatchSetting | Unset): Whether your own dispatch worker does this type of work.
     """
 
     incoming_call: DispatchSetting | Unset = UNSET

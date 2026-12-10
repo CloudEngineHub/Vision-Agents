@@ -105,18 +105,20 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AddContactsRequest,
 ) -> Response[AddContactsResponse | ErrorResponse]:
-    """Add people to ring
+    """Add contacts to a campaign
 
-     A draft, or an auto_enroll campaign that is scheduled, running or paused: there they start on the
-    first step at the next calling hours, or at start_at when it has not come. Any other campaign is
-    refused with 409 campaign_locked. Contacts who opted out of calls are added as rejected, without a
-    call, once the campaign has launched. Up to 1,000 a request. Each number is stored in E.164, read in
-    default_country when it has no country code. A row that cannot be rung, or repeats a number the
-    campaign holds, is refused and the rest are added: refused says which and why.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds contacts to a draft campaign, or to an auto_enroll campaign that is scheduled, running or
+    paused. For other campaigns, the response is a 409 with the code campaign_locked. If the campaign is
+    not a draft, a new contact starts on the first step at the next calling hours, or at start_at if
+    start_at is in the future. Contacts that opted out of calls then get the stage rejected and get no
+    call. The router stores each number in E.164 format. A number without a country code uses
+    default_country. The router does not add a contact with an incorrect value or with a number that the
+    campaign already has. It adds the other contacts. The refused field contains the contacts that the
+    router did not add, and the reason for each. A campaign must have 100000 contacts or fewer. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (AddContactsRequest):
 
     Raises:
@@ -145,18 +147,20 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AddContactsRequest,
 ) -> AddContactsResponse | ErrorResponse | None:
-    """Add people to ring
+    """Add contacts to a campaign
 
-     A draft, or an auto_enroll campaign that is scheduled, running or paused: there they start on the
-    first step at the next calling hours, or at start_at when it has not come. Any other campaign is
-    refused with 409 campaign_locked. Contacts who opted out of calls are added as rejected, without a
-    call, once the campaign has launched. Up to 1,000 a request. Each number is stored in E.164, read in
-    default_country when it has no country code. A row that cannot be rung, or repeats a number the
-    campaign holds, is refused and the rest are added: refused says which and why.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds contacts to a draft campaign, or to an auto_enroll campaign that is scheduled, running or
+    paused. For other campaigns, the response is a 409 with the code campaign_locked. If the campaign is
+    not a draft, a new contact starts on the first step at the next calling hours, or at start_at if
+    start_at is in the future. Contacts that opted out of calls then get the stage rejected and get no
+    call. The router stores each number in E.164 format. A number without a country code uses
+    default_country. The router does not add a contact with an incorrect value or with a number that the
+    campaign already has. It adds the other contacts. The refused field contains the contacts that the
+    router did not add, and the reason for each. A campaign must have 100000 contacts or fewer. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (AddContactsRequest):
 
     Raises:
@@ -180,18 +184,20 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AddContactsRequest,
 ) -> Response[AddContactsResponse | ErrorResponse]:
-    """Add people to ring
+    """Add contacts to a campaign
 
-     A draft, or an auto_enroll campaign that is scheduled, running or paused: there they start on the
-    first step at the next calling hours, or at start_at when it has not come. Any other campaign is
-    refused with 409 campaign_locked. Contacts who opted out of calls are added as rejected, without a
-    call, once the campaign has launched. Up to 1,000 a request. Each number is stored in E.164, read in
-    default_country when it has no country code. A row that cannot be rung, or repeats a number the
-    campaign holds, is refused and the rest are added: refused says which and why.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds contacts to a draft campaign, or to an auto_enroll campaign that is scheduled, running or
+    paused. For other campaigns, the response is a 409 with the code campaign_locked. If the campaign is
+    not a draft, a new contact starts on the first step at the next calling hours, or at start_at if
+    start_at is in the future. Contacts that opted out of calls then get the stage rejected and get no
+    call. The router stores each number in E.164 format. A number without a country code uses
+    default_country. The router does not add a contact with an incorrect value or with a number that the
+    campaign already has. It adds the other contacts. The refused field contains the contacts that the
+    router did not add, and the reason for each. A campaign must have 100000 contacts or fewer. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (AddContactsRequest):
 
     Raises:
@@ -218,18 +224,20 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AddContactsRequest,
 ) -> AddContactsResponse | ErrorResponse | None:
-    """Add people to ring
+    """Add contacts to a campaign
 
-     A draft, or an auto_enroll campaign that is scheduled, running or paused: there they start on the
-    first step at the next calling hours, or at start_at when it has not come. Any other campaign is
-    refused with 409 campaign_locked. Contacts who opted out of calls are added as rejected, without a
-    call, once the campaign has launched. Up to 1,000 a request. Each number is stored in E.164, read in
-    default_country when it has no country code. A row that cannot be rung, or repeats a number the
-    campaign holds, is refused and the rest are added: refused says which and why.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds contacts to a draft campaign, or to an auto_enroll campaign that is scheduled, running or
+    paused. For other campaigns, the response is a 409 with the code campaign_locked. If the campaign is
+    not a draft, a new contact starts on the first step at the next calling hours, or at start_at if
+    start_at is in the future. Contacts that opted out of calls then get the stage rejected and get no
+    call. The router stores each number in E.164 format. A number without a country code uses
+    default_country. The router does not add a contact with an incorrect value or with a number that the
+    campaign already has. It adds the other contacts. The refused field contains the contacts that the
+    router did not add, and the reason for each. A campaign must have 100000 contacts or fewer. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
         body (AddContactsRequest):
 
     Raises:

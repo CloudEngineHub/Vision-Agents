@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * How the OAuth client authenticates at the token endpoint, as the IANA OAuth token endpoint
- * authentication methods registry spells it.
+ * How the OAuth client authenticates at the token endpoint. The values are the names in the
+ * IANA registry of OAuth token endpoint authentication methods.
  */
 enum ConnectorClientAuthMethod: string
 {

@@ -7,7 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * mcp is an MCP server that lists the tools, http an HTTP API whose tools the manifest lists.
+ * The kind of a tool source. With mcp, an MCP server lists the tools. With http, the connector
+ * lists the tools of an HTTP API.
  */
 enum ConnectorSourceKind: string
 {

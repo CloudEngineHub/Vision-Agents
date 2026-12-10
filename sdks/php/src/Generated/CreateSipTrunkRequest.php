@@ -11,22 +11,22 @@ use GetStream\VisionAgents\Json;
 final readonly class CreateSipTrunkRequest
 {
     public function __construct(
-        // PCMU, PCMA or G722, in order of preference. Omit for PCMU then PCMA.
+        // The audio codecs, in order of preference. Available codecs: "PCMU", "PCMA", "G722". Defaults to ["PCMU", "P...
         /** @var list<string>|null */
         public ?array $codecs = null,
-        // Required. The trunk's hostname, without sip: or a port, e.g. example.pstn.twilio.com.
+        // The hostname of the trunk, without "sip:" or a port, for example example.pstn.twilio.com. An IP address mus...
         public ?string $host = null,
-        // The trunk accepts an INVITE without SDP. Omit for false.
+        // If true, the trunk accepts an INVITE without SDP.
         public ?bool $lateOffer = null,
-        // Required.
+        // The name of the trunk. You must set it.
         public ?string $name = null,
-        // Required. Stored sealed and never returned.
+        // The password of the trunk. The router stores it encrypted and does not return it. You must set it.
         public ?string $password = null,
-        // Omit for 5060.
+        // The SIP port of the trunk. It must be 1 or higher and 65535 or lower. Defaults to 5060.
         public ?int $port = null,
-        // udp, tcp or tls. Omit for tcp.
+        // The SIP transport. Available transports: "udp", "tcp", "tls". Defaults to "tcp".
         public ?string $transport = null,
-        // Required.
+        // The username of the trunk. You must set it.
         public ?string $username = null,
     ) {
     }

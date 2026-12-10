@@ -97,7 +97,7 @@ func (s *ConnectorApprovalSuite) TestADeclinedCallIsNotSentAndTheModelIsTold() {
 	s.Zero(s.provider.calls("primary"))
 	row := s.rows(connection)[0]
 	s.Equal(store.InvocationDenied, row.ErrorType)
-	s.Equal("declined by the person", row.ErrorMessage)
+	s.Equal("the person declined the call", row.ErrorMessage)
 }
 
 // The line of a call the user declined names its connector and says it was refused: the report
@@ -111,7 +111,7 @@ func (s *ConnectorApprovalSuite) TestADeclinedCallIsReportedToTheAgent() {
 	s.NoError(d.answerApproval("call-1", "command-1", anyone, false, "Not now"))
 	s.answerOf(answer)
 
-	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationDenied, Error: "declined by the person", Refused: true}, *report)
+	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationDenied, Error: "the person declined the call", Refused: true}, *report)
 }
 
 // A call allowed after its connector was unbound is refused at the recheck, and its line
@@ -163,7 +163,7 @@ func (s *ConnectorApprovalSuite) TestACallNobodyAllowsInTimeIsDeclined() {
 	s.JSONEq(`{"status":"declined","message":"Nobody allowed crm__whoami in time, so it was declined and not run. Tell the user, and that they can ask again."}`, got.said)
 	s.Equal(agent.ToolApprovalDecided{ID: "call-1", Summary: "Not allowed in time"}, s.settledOf("call-1"))
 	s.Zero(s.provider.calls("primary"))
-	s.Equal("declined by timeout", s.rows(connection)[0].ErrorMessage)
+	s.Equal("the person did not answer in time", s.rows(connection)[0].ErrorMessage)
 }
 
 // A session with no conversation, such as a headless run, has nobody to ask: the call is
@@ -182,7 +182,7 @@ func (s *ConnectorApprovalSuite) TestACallWithNobodyToAskIsRefusedAtOnce() {
 	s.Zero(s.provider.calls("primary"))
 	row := s.rows(connection)[0]
 	s.Equal(store.InvocationDenied, row.ErrorType)
-	s.Equal("declined: nobody can approve it here", row.ErrorMessage)
+	s.Equal("no person can approve the call in this session", row.ErrorMessage)
 }
 
 // The conversation cannot ask the session's user, as in a shared chat or a reply to an MCP
@@ -245,7 +245,7 @@ func (s *ConnectorApprovalSuite) TestAnAllowAfterTheReplyStoppedRunsNothing() {
 
 	s.Contains(got.said, `"status":"stopped"`)
 	s.Zero(s.provider.calls("primary"))
-	s.Equal("declined: the reply ended before the person answered", s.rows(connection)[0].ErrorMessage)
+	s.Equal("the reply ended before the person answered", s.rows(connection)[0].ErrorMessage)
 	s.Empty(s.settledOf("call-1").ID, "the ended reply settles its own step")
 }
 

@@ -14,7 +14,7 @@ final readonly class ConnectorAuditPage
         public bool $hasMore,
         /** @var list<ConnectorAuditEvent> */
         public array $items,
-        // Pass as cursor for the next page, with the same connection_id. Absent on the last one.
+        // The cursor of the next page. Set it as cursor, with the same connection_id. It is absent on the last page.
         public ?string $nextCursor = null,
     ) {
     }

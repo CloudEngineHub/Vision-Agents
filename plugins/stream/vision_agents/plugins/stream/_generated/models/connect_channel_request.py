@@ -13,19 +13,19 @@ T = TypeVar("T", bound="ConnectChannelRequest")
 
 @_attrs_define
 class ConnectChannelRequest:
-    """Credentials for one line, connected once for the app and named by any number of agents under channels in agent.yaml.
-    Sending a line already connected replaces its credentials and keeps its webhook URL.
+    """The credentials of a phone line of the app.
 
-        Attributes:
-            kind (str): whatsapp, sms or imessage.
-            number (str): The number people write to, in E.164. For sms it must be a number this app bought with POST
-                /v1/phone/numbers.
-            account_id (str | Unset): The provider's own id for the line. WhatsApp's phone number id; not needed by the
-                others.
-            challenge (str | Unset): The verify token Meta's webhook setup echoes back. WhatsApp only.
-            signing (str | Unset): What the provider signs deliveries with: Meta's app secret, Telnyx's public key, Linq's
-                whsec_ secret.
-            token (str | Unset): What authenticates a send: a Meta access token, a Telnyx API key, a Linq API key.
+    Attributes:
+        kind (str): The kind of the line. Available kinds: "whatsapp", "sms", "imessage".
+        number (str): The phone number of the line, in E.164 format. For sms, it must be a number that the app bought
+            with POST /v1/phone/numbers.
+        account_id (str | Unset): The ID of the line at the provider. For whatsapp, it must be set to the phone number
+            ID from Meta.
+        challenge (str | Unset): The verify token of the Meta webhook setup. It must be set for whatsapp.
+        signing (str | Unset): The secret that the provider signs messages with: the Meta app secret for whatsapp, the
+            Telnyx public key for sms, or the whsec_ secret for imessage. It must be set.
+        token (str | Unset): The key that the router uses to send messages: a Meta access token for whatsapp, a Telnyx
+            API key for sms, or the API key of the iMessage provider for imessage. It must be set.
     """
 
     kind: str

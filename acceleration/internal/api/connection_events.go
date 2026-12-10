@@ -15,16 +15,16 @@ import (
 // verifies with a provider app's secret.
 func (s *Server) receiveConnectionEvent(w http.ResponseWriter, r *http.Request) {
 	if s.mcpEvents == nil {
-		writeError(w, gone("this deployment subscribes to no MCP events"))
+		writeError(w, gone("this deployment cannot receive MCP events"))
 		return
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, mcpevents.MaxEventBytes+1))
 	if err != nil {
-		writeError(w, invalidRequest("the body could not be read"))
+		writeError(w, invalidRequest("the router cannot read the body of the delivery"))
 		return
 	}
 	if len(body) > mcpevents.MaxEventBytes {
-		writeError(w, payloadTooLarge("a delivery is at most 256 KiB"))
+		writeError(w, payloadTooLarge("the body of the delivery must be 256 KiB or smaller"))
 		return
 	}
 	reply := s.mcpEvents.Receive(r.Context(), r.PathValue("token"), r.Header, body)

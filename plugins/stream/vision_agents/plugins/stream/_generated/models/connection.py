@@ -25,48 +25,48 @@ T = TypeVar("T", bound="Connection")
 
 @_attrs_define
 class Connection:
-    """One account at one connector, owned by the app or by one of its users. Credentials are never shown.
+    """An account at a connector, owned by the app or by one of its users. The response does not contain the credentials.
 
     Attributes:
-        auth_scheme (str): How the connection authenticates, one of its connector's schemes.
+        auth_scheme (str): The auth scheme of the connection, one of the schemes of the connector.
         connector_id (str):
         created_at (datetime.datetime):
-        definition_revision (int): The connector's revision the connection reads: the one its grant was made on. Every
-            consent runs on the connector's latest revision, and one that connects the connection moves it there. Saving a
-            bearer or api_key connection's token or key again, or a none connection's empty credentials (PUT
-            .../credentials), moves it there too, when that revision still takes the connection's scheme and inputs. Until
-            then it keeps this one.
-        definition_status (ConnectionDefinitionStatus): current when the connection reads its connector's latest
-            revision, or an earlier one that differs from it only in what a config is checked against (sensitive, and which
-            tools only read or send data out), outdated when a later one changes what the connection reads, and broken when
-            a later one marked it as not working: the connection is given no credential until it moves to the latest
-            revision, by a consent that connects it again or, for a bearer or api_key connection, by saving its token or key
-            again, and for a none connection by saving its empty credentials again.
+        definition_revision (int): The revision of the connector that the connection uses. A consent that connects the
+            connection moves it to the latest revision. For a bearer, api_key or none connection, a new save of the
+            credentials also moves it to the latest revision, if that revision accepts the auth_scheme and the inputs of the
+            connection.
+        definition_status (ConnectionDefinitionStatus): How the revision of a connection compares with the latest
+            revision of its connector. With current, the connection uses the latest revision, or an earlier revision that
+            differs only in fields that a connection does not use. With outdated, a later revision changes fields that the
+            connection uses. With broken, the revision of the connection is marked as broken, and the connection gets no
+            credential until it moves to the latest revision. A consent that connects the connection again moves it to the
+            latest revision. For a bearer, api_key or none connection, a new save of the credentials also moves it.
         granted_scopes (list[str] | None):
         id (str):
-        inputs (ConnectionInputs): What the connection was created with, the connector's defaults filled in.
-        metadata (ConnectionMetadata): What the provider said about the account when it was connected, such as a
-            workspace id. Empty until then.
-        owner (ConnectionOwner): Whose a connection is: the app's, which any of its agents may be bound to, or one
-            user's.
-        revision (int): Advances with every new credential, starting at 1.
-        status (ConnectionStatus): pending until an account is connected, then connected, needs_reauthorization once the
-            provider stops accepting its credential, and disconnected when it is deleted.
+        inputs (ConnectionInputs): The inputs of the connection. An input that is not optional and that you did not set
+            has its default value.
+        metadata (ConnectionMetadata): Data about the account from the provider, for example a workspace ID. It is empty
+            until the account connects.
+        owner (ConnectionOwner): The owner of a connection: the app or one user of the app.
+        revision (int): The revision of the credentials. It starts at 1 and increases by 1 with each new credential.
+        status (ConnectionStatus): The state of a connection. With pending, no account is connected yet. With connected,
+            an account is connected. With needs_reauthorization, the provider does not accept the credential: connect the
+            account again. With disconnected, the connection is deleted.
         updated_at (datetime.datetime):
-        used_by (list[ConnectionUse] | None): The agent config bindings that name this connection as their fixed
-            connection, which deleting it would break. A binding a session fills with the caller's own connection names
-            none, so it is never listed.
-        account_id (str | Unset): The provider account, known once it is connected.
-        client (ConnectionClient | Unset): Which OAuth client a connection's grant was issued to, so a client the router
-            registered on the fly (RFC 7591) can be found at the provider. Its secret is never shown.
-        definition_broken_reason (str | Unset): Why the connector marked definition_revision broken. Present only when
-            definition_status is broken.
-        expires_at (datetime.datetime | Unset): When the current credential expires. Absent when there is none or it
-            does not.
+        used_by (list[ConnectionUse] | None): The bindings of agent configs that use this connection as their fixed
+            connection. A binding that uses the connection of the session caller is not in the list.
+        account_id (str | Unset): The ID of the account at the provider. The router sets it when the account connects,
+            if the provider gives it.
+        client (ConnectionClient | Unset): The OAuth client that the grant of a connection was issued to. The response
+            does not contain the client secret.
+        definition_broken_reason (str | Unset): The reason why the connector marks definition_revision as broken. It is
+            set only if definition_status is broken.
+        expires_at (datetime.datetime | Unset): The expiry time of the current credential. It is absent if the
+            connection has no credential or the credential does not expire.
         label (str | Unset):
-        last_validation (ConnectionLastValidation | Unset): What a connection's last validate found, kept so it is still
-            shown after the validate's answer is gone. A validate whose provider refused a bearer or api_key credential with
-            any 4xx but 429 also moves the connection to needs_reauthorization.
+        last_validation (ConnectionLastValidation | Unset): The stored result of the last validation of a connection. If
+            the provider refuses a bearer or api_key credential with a 4xx status other than 429, the validation also moves
+            the connection to needs_reauthorization.
     """
 
     auth_scheme: str

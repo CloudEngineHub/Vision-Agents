@@ -11,23 +11,23 @@ use GetStream\VisionAgents\Json;
 final readonly class CampaignStep
 {
     public function __construct(
-        // 1 to 10. The first has a delay of 0.
+        // The attempts to call a contact. The list must have 1 to 10 items.
         /** @var list<CampaignAttempt> */
         public array $attempts,
-        // The agent config the step rings with, the same as the campaign's config_id.
+        // The ID of the agent config for the calls of the step. It is the same as the config_id of the campaign.
         public string $configId,
-        // step_1, for now.
+        // The ID of the step. It must be "step_1".
         public string $id,
-        // Where running out of attempts leads. It ends unsuccessfully.
+        // The route for a contact when no attempt gets an answer. Its next.end must be "unsuccessful".
         public CampaignRoute $noResponse,
-        // Where an answered call none of the outcomes fit leads.
+        // The route for an answered call that matches no outcome.
         public CampaignRoute $other,
-        // What an answered call can end as. do_not_call is built in.
+        // The possible outcomes of an answered call. The outcome do_not_call is always available. The IDs do_not_call...
         /** @var list<CampaignOutcome> */
         public array $outcomes,
-        // What this conversation is for, told to the agent on every call of the step. {{variable}} placeholders are f...
+        // The goal of the conversation. The agent gets it on each call of the step. The router replaces each {{variab...
         public ?string $goal = null,
-        // What the agent does when an answering machine picks up. Absent is off: the agent talks to a machine as to a...
+        // What the agent does when an answering machine answers. If it is absent, the action is off. To leave a messa...
         public ?CampaignVoicemail $voicemail = null,
     ) {
     }

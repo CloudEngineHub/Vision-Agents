@@ -242,6 +242,7 @@ func (s *Service) Upload(ctx context.Context, upload Upload) (store.KnowledgeDoc
 		return store.KnowledgeDocument{}, stack.Wrap(ErrEmpty)
 	}
 	if err := extract.Sniff(head); err != nil {
+		s.logger.InfoContext(ctx, "refused a file for a knowledge base", "source", upload.Source, "error", err)
 		return store.KnowledgeDocument{}, err
 	}
 
@@ -267,7 +268,7 @@ func (s *Service) Upload(ctx context.Context, upload Upload) (store.KnowledgeDoc
 	}
 	if err := s.enqueue(ctx, document); err != nil {
 		_, failErr := s.store.KnowledgeDocuments.Fail(context.WithoutCancel(ctx), document.CustomerID, document.ID, key,
-			"The file could not be queued to be read. Upload it again.", errcode.InternalError, true)
+			"the router could not start to read the file: upload it again", errcode.InternalError, true)
 		return store.KnowledgeDocument{}, errors.Join(err, failErr, s.bucket.Delete(context.WithoutCancel(ctx), key))
 	}
 	return document, nil
@@ -338,7 +339,7 @@ func (u *unpaid) Unwrap() error { return u.err }
 
 // why is the refusal as the customer reads it, without the package that made it, as the API
 // answers it.
-func (u *unpaid) why() string { return strings.TrimPrefix(u.err.Error(), "policy: ") }
+func (u *unpaid) why() string { return u.err.Error() }
 
 // spendRefusals are the refusals of an admission that are the customer's own to read and to
 // fix. A spend check that could not be shared is the router's, and reads as any other error.
@@ -387,18 +388,14 @@ func (s *Service) ProcessRead(ctx context.Context, payload filestasks.ReadFile) 
 	last := errors.As(err, &cannot) || retried >= limit
 	// Only the reasons that are the customer's own are written for them: the rest, a
 	// bucket path or a vendor's answer, stay in the log.
-	reason, code := "The file could not be read yet, and is tried again.", errcode.Unavailable
+	reason, code := "the router tries again to read the file", errcode.Unavailable
 	switch {
 	case cannot != nil:
 		reason, code = cannot.reason, cannot.code
-	case errors.As(err, &refused) && last:
-		reason = "The file was not read, as nothing can be spent now: " + refused.why() + ". Upload it again once it can."
-		code = policy.Code(refused.err)
-	case refused != nil:
-		reason = "The file is not read yet, as nothing can be spent now: " + refused.why() + ". It is tried again."
-		code = policy.Code(refused.err)
+	case errors.As(err, &refused):
+		reason, code = refused.why(), policy.Code(refused.err)
 	case last:
-		reason, code = "The file could not be read. Upload it again.", session.FailureCode(err)
+		reason, code = "the router could not read the file: upload it again", session.FailureCode(err)
 	}
 	s.logger.Warn("could not read a file into a knowledge base",
 		"source", document.Source, "namespace", document.Namespace, "attempt", retried+1, "last", last, "error", err)
@@ -450,7 +447,7 @@ func (s *Service) read(ctx context.Context, owned metered.OwnedKnowledge, payloa
 			if reason == extract.TooLarge {
 				code = errcode.DocumentTooLarge
 			}
-			return &unreadable{reason: refusal(reason, err), code: code}
+			return fmt.Errorf("%w: %w", &unreadable{reason: refusal(reason, err), code: code}, err)
 		}
 		return err
 	}
@@ -461,7 +458,7 @@ func (s *Service) read(ctx context.Context, owned metered.OwnedKnowledge, payloa
 	markdown := read.Markdown()
 	passages := ingest.Split(document.Source, markdown, s.chunkSize, s.limits)
 	if len(passages) == 0 {
-		return &unreadable{reason: "The file has no text in it.", code: errcode.DocumentUnreadable}
+		return &unreadable{reason: "the file has no text", code: errcode.DocumentUnreadable}
 	}
 
 	document.Text = markdown
@@ -575,8 +572,7 @@ func (s *Service) readPictures(ctx context.Context, payload filestasks.ReadFile,
 	scanned := read.Scanned()
 	if s.ocr == nil {
 		if len(scanned) > 0 && len(scanned) == len(read.Pages) {
-			return &unreadable{reason: "The file has no text in it: its pages are scanned pictures, " +
-				"and reading text from pictures is not available here. Upload a copy with a text layer.",
+			return &unreadable{reason: "this deployment cannot read the scanned pages of the file: upload a copy with a text layer",
 				code: errcode.DocumentUnreadable}
 		}
 		return nil
@@ -590,8 +586,8 @@ func (s *Service) readPictures(ctx context.Context, payload filestasks.ReadFile,
 	var tooMany *TooManyScansError
 	switch {
 	case errors.As(err, &tooMany):
-		return &unreadable{reason: fmt.Sprintf("The file has %d scanned pages, more than the %d read from their "+
-			"pictures. Split it, or upload a copy with a text layer.", tooMany.Scanned, tooMany.Limit),
+		return &unreadable{reason: fmt.Sprintf("the file has %d scanned pages, more than the limit of %d: "+
+			"split the file, or upload a copy with a text layer", tooMany.Scanned, tooMany.Limit),
 			code: errcode.DocumentUnreadable}
 	case refusedSpend(err):
 		return &unpaid{err: spentOf(err)}
@@ -620,21 +616,21 @@ func pagesOf(read extract.Document) int {
 
 // refusal is what the sender of a file extract could not read is told.
 func refusal(reason extract.Reason, err error) string {
-	var failed *extract.Error
-	detail := ""
-	if errors.As(err, &failed) && failed.Err != nil {
-		detail = failed.Err.Error()
-	}
-	switch reason {
-	case extract.Encrypted:
-		return "The file is protected with a password. Save a copy without the password and upload that."
-	case extract.Corrupt:
-		return "The file is damaged and cannot be read (" + detail + "). Export it again and upload the new copy."
-	case extract.TooLarge:
-		return "The file is too large to read: " + detail + "."
+	var pages extract.PageLimit
+	switch {
+	case reason == extract.Encrypted:
+		return "the file has a password: upload a copy without the password"
+	case reason == extract.Corrupt:
+		return "the file is damaged: export it again and upload the new copy"
+	case reason == extract.TooLarge && errors.As(err, &pages):
+		return fmt.Sprintf("the file has more than %d pages: split it into smaller files", pages.Limit)
+	case reason == extract.TooLarge:
+		// Use the text of the error without the package name and without the reason that Error puts in front.
+		var failed *extract.Error
+		errors.As(err, &failed)
+		return fmt.Sprintf("the file is too large: %v", failed.Err)
 	default:
-		return "This kind of file cannot be read (" + detail + "). Upload a PDF, a Word document (DOCX or DOC), " +
-			"an Excel workbook (XLSX), an RTF or OpenDocument text file, or Markdown or plain text."
+		return "the router cannot read the format of the file: upload a PDF, DOCX, DOC, XLSX, ODT, RTF, Markdown or text file"
 	}
 }
 
@@ -642,7 +638,7 @@ func refusal(reason extract.Reason, err error) string {
 // returned, and false for an error that is not about the file.
 func Refusal(err error) (string, bool) {
 	if errors.Is(err, ErrEmpty) {
-		return "The file is empty.", true
+		return "the file is empty", true
 	}
 	if reason, ok := extract.ReasonOf(err); ok {
 		return refusal(reason, err), true

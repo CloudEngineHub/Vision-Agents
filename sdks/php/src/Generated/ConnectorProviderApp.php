@@ -9,19 +9,19 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The customer's app at a connector's provider, such as a Slack app. Its client secret and
- * signing secret are kept sealed and never returned.
+ * Your app at the provider of a connector, for example a Slack app. The router does not return
+ * its client secret or its signing secret.
  */
 final readonly class ConnectorProviderApp
 {
     public function __construct(
-        // The app's OAuth client, which every consent of the connector's connections uses.
+        // The ID of the OAuth client of the app. Each consent of a connection to this connector uses this client.
         public string $clientId,
         public string $connectorId,
         public \DateTimeImmutable $createdAt,
-        // The provider's id for the app, such as a Slack app id.
+        // The ID of the app at the provider, for example a Slack app ID.
         public string $providerAppId,
-        // managed: the router created the app in the customer's workspace. operator: Stream's own app, which serves S...
+        // How the app was registered. With managed, the router created the app in your workspace. With operator, the...
         public ConnectorClientRegistrationMethod|string $registration,
         public \DateTimeImmutable $updatedAt,
     ) {

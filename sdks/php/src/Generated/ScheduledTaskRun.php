@@ -12,20 +12,20 @@ final readonly class ScheduledTaskRun
 {
     public function __construct(
         public int $attempts,
-        // Where the follow-up landed: conversation, sms, whatsapp, imessage or phone. Empty until it lands.
+        // The channel that delivered the occurrence: "conversation", "sms", "whatsapp", "imessage" or "phone". It is...
         public string $deliveredTo,
-        // Why it failed, as a short code, when it did: delivery_failed, timed_out, schedule_unreadable, user_on_call,...
+        // The error code of a failed or missed run. It is null for other runs. The router logs the full error. Codes...
         public string $error,
         public \DateTimeImmutable $finishedAt,
         public string $id,
-        // When the occurrence was due, RFC 3339 with the task zone's offset.
+        // When the occurrence was due, in RFC 3339 with the offset of the timezone of the task. For a manual run, it...
         public string $scheduledFor,
         public string $sessionId,
         public \DateTimeImmutable $startedAt,
-        // running (retries included), delivered, failed, or missed (it fell outside the grace period, its call would...
+        // The state of the run. With running, the router tries to deliver the occurrence. With delivered, the router...
         public string $state,
         public string $taskId,
-        // schedule when it came due, manual when it was run by hand.
+        // The start of the run. With schedule, an occurrence came due. With manual, a caller started the run with run...
         public string $trigger,
     ) {
     }

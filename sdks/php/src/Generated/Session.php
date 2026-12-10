@@ -12,76 +12,76 @@ final readonly class Session
 {
     public function __construct(
         public string $agentId,
-        // The call the agent is on while voice is started: the session's id unless a call was named. Empty while the...
+        // The ID of the call while voice runs. It is the session ID, unless the request set call. It is empty while t...
         public string $callId,
         public string $callType,
         public \DateTimeImmutable $createdAt,
         public string $id,
         public SessionModality|string $modality,
         public SessionState|string $state,
-        // The name the agent joined the call as. It is not the owner of the session.
+        // The user ID that the agent used to join the call. This user does not own the session.
         public string $userId,
-        // The name the agent was addressed as. Recorded on the session as well as the config id, so renaming a config...
+        // The name of the agent config that the session started from. It does not change when the config gets a new n...
         public ?string $agent = null,
-        // How the call the router placed for this session ended. Read by a backend only.
+        // How the call that the router placed for the session ended. Only a server-side caller gets it.
         public ?SessionCallOutcome $callOutcome = null,
-        // When the session ended. Absent while it is still running.
+        // The time when the session ended. It is absent while the session runs.
         public ?\DateTimeImmutable $closedAt = null,
-        // The agent config the session ran under, empty for one that spelled itself out.
+        // The ID of the agent config of the session. It is absent for a session with no config.
         public ?string $configId = null,
-        // Older history was omitted from the model context.
+        // If true, the model context does not contain the older history.
         public ?bool $contextTruncated = null,
-        // The Stream Chat channel the conversation is kept in, typed and spoken. Absent for an incognito session.
+        // The Stream Chat channel of the conversation, for text and speech. It is empty for an incognito session.
         public ?string $conversationId = null,
         /** @var array<string, mixed>|null */
         public ?array $custom = null,
         public ?string $description = null,
-        // Whose doing end_reason was. Absent while the session is running.
+        // The party that caused end_reason. It is absent while the session runs.
         public SessionEndFault|string|null $endFault = null,
-        // Why the session ended. Absent while it is running, and for a session that ended before this was kept.
+        // The reason why the session ended. It is absent while the session runs, and for old sessions.
         public SessionEndReason|string|null $endReason = null,
-        // How far the session had got when it ended. Absent while it is running.
+        // The stage of the session when it ended. It is absent while the session runs.
         public SessionEndStage|string|null $endStage = null,
-        // The session this one continued from, empty for one opened fresh.
+        // The ID of the session that this session continues from. It is absent for a new session.
         public ?string $forkedFrom = null,
-        // Nothing about this session was recorded. It is reported so a caller can see that what they asked for is wha...
+        // If true, the router records nothing about the session.
         public ?bool $incognito = null,
-        // What the agent was told, the session's own or its config's. Read by a backend only: a device is never given...
+        // The instructions of the agent: the instructions of the session or of its config. Only a server-side caller...
         public ?string $instructions = null,
-        // When the agent last answered. This is what a most-recently-used ordering of conversations reads, since a se...
+        // The time of the last answer of the agent. Use it to sort conversations by recent use.
         public ?\DateTimeImmutable $lastResponseAt = null,
-        // The provider and model answering, once routing has picked one.
+        // The provider and model of the LLM, after routing selects one.
         public ?string $llm = null,
         public SessionMode|string|null $mode = null,
         public ?ModelOverwrites $modelOverwrites = null,
         public ?string $projectId = null,
-        // Why the review scored the conversation as it did. Read by a backend only.
+        // The reasons for the review score. Only a server-side caller gets it.
         public ?string $reviewNotes = null,
-        // How well the agent handled the conversation, from 1 to 5, written a few seconds after it ended. Read by a b...
+        // The review score of the conversation, from 1 to 5. The router writes it a few seconds after the conversatio...
         public ?int $reviewScore = null,
-        // The provider and model holding a native conversation, once routing has picked one.
+        // The provider and model of a speech-to-speech conversation, after routing selects one.
         public ?string $sts = null,
-        // The provider and model transcribing, once somebody has been heard.
+        // The provider and model of the transcriber, after the agent first hears a person.
         public ?string $stt = null,
-        // The provider and model delegated work runs on.
+        // The provider and model of the subagent.
         public ?string $subagent = null,
-        // What a model made of the conversation, written a few seconds after it ended. A session nobody spoke in has...
+        // A summary of the conversation from a model. The router writes it a few seconds after the conversation ends....
         public ?string $summary = null,
-        // The conversation is held in writing rather than on a call.
+        // If true, the conversation is in text, with no call.
         public ?bool $text = null,
         public ?string $title = null,
-        // The provider and model speaking.
+        // The provider and model of the speech.
         public ?string $tts = null,
-        // What the conversation spent over every model it called, typed and spoken, once it has ended. Read by a back...
+        // The usage of all models of the conversation, for text and speech, after the conversation ends. Only a serve...
         public ?CallUsage $usage = null,
         public ?SessionVideo $video = null,
-        // The voice speaking, in the provider's own terms. It is the provider's default when the session asked for none.
+        // The voice ID of the provider. If the session set no voice, it is the default voice of the provider.
         public ?string $voice = null,
-        // The team the session's usage is counted under: the team the caller's token was signed for, else the one the...
+        // The team that the usage of the session counts against. It is the team of the token. If the token has no tea...
         public ?string $team = null,
-        // When the session was pinned. Absent for one that is not pinned.
+        // The time when the session was pinned. It is absent if the session is not pinned.
         public ?\DateTimeImmutable $pinnedAt = null,
-        // The shard the session is kept in, which answers for its logs. Set on a listed session of a deployment with...
+        // The shard that stores the session and its logs. It is present on a listed session of a deployment with shards.
         public ?string $region = null,
     ) {
     }

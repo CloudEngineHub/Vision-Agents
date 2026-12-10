@@ -16,11 +16,11 @@ T = TypeVar("T", bound="SimulationLine")
 class SimulationLine:
     """
     Attributes:
-        caller (bool): True when the simulated caller said it rather than the agent.
+        caller (bool): If true, the simulated caller said the line.
         text (str):
         at (datetime.datetime | Unset):
-        intended (str | Unset): What the agent meant to say, where that differs from what the caller heard. Only an
-            audio simulation has both, and the difference is what running one is for.
+        intended (str | Unset): The text that the agent wrote for the line. It can differ from text, which is the text
+            that the simulated caller heard. Only an audio simulation has it.
     """
 
     caller: bool

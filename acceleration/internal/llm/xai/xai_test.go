@@ -95,6 +95,6 @@ func TestNoneIsRefusedBeforeItIsSent(t *testing.T) {
 		Reasoning: llm.ReasoningParams{Effort: "none"},
 	})
 
-	require.ErrorContains(t, err, "is not one of")
+	require.ErrorContains(t, err, "must be one of")
 	require.Zero(t, requests.Load())
 }

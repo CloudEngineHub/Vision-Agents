@@ -73,9 +73,9 @@ func (s *SlackChannelSuite) TestASecondAgentBindingTheBotIsRefusedNamingTheFirst
 		s.Equal(http.StatusConflict, status, name)
 		s.Equal(ErrorTypeConflict, failure.Type, name)
 		s.Equal(codeChannelConnectionTaken, failure.Code, name)
-		s.Contains(failure.Message, `agent config "`+s.config.Name+`" (`+s.config.ID+`)`, name)
+		s.Contains(failure.Message, `the agent config "`+s.config.Name+`" with ID "`+s.config.ID+`"`, name)
 		s.Contains(failure.Message, s.bot.ConnectionID, name)
-		s.Contains(failure.Message, `Remove the binding from "`+s.config.Name+`"`, name)
+		s.Contains(failure.Message, "remove the connection from that agent config first", name)
 	}
 	var stored AgentConfig
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/configs/"+unbound, nil, &stored))
@@ -191,7 +191,7 @@ func (s *SlackChannelSuite) TestAThirdAgentIsRefusedNamingTheOldestOfTwoThatShar
 	status, failure := s.refusal(http.MethodPost, "/v1/agents/configs", s.botAgent("third-"+s.utils.uuid(), nil))
 
 	s.Equal(http.StatusConflict, status)
-	s.Contains(failure.Message, `agent config "`+s.config.Name+`" (`+s.config.ID+`)`)
+	s.Contains(failure.Message, `the agent config "`+s.config.Name+`" with ID "`+s.config.ID+`"`)
 	s.NotContains(failure.Message, newer)
 }
 

@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * What decides a turn is over: a long enough pause, or a model reading the words and judging
- * the sentence finished.
+ * How the end of a turn is found. With silence, a pause ends the turn. With semantic, a model
+ * checks the words and decides if the sentence is complete.
  */
 enum Endpointing: string
 {

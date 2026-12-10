@@ -9,16 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A binding of an agent config that names a connector.
+ * A connector binding of an agent config that uses the connector.
  */
 final readonly class ConnectorBindingUse
 {
     public function __construct(
-        // The agent config's id.
+        // The ID of the agent config.
         public string $configId,
-        // The agent config's name.
+        // The name of the agent config.
         public string $configName,
-        // The alias the config binds the connector under.
+        // The alias of the connector binding in the agent config.
         public string $name,
     ) {
     }

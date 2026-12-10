@@ -10,46 +10,46 @@ import (
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 var (
-	errNoPolicies     = notConfigured("policies", "policies are not available: no database configured")
+	errNoPolicies     = notConfigured("policies", "this deployment cannot store policies")
 	errNoOrganization = APIError{
 		Type: ErrorTypeInvalidRequest, Code: codeMissingOrganization,
-		Message: "this request names no organization: use an API key that belongs to one, " +
+		Message: "the request has no organization: use an API key of an organization, " +
 			"or a token with an organization_id claim",
 	}
 
 	// errBudgetMoved answers a policy that still sends a budget.
 	errBudgetMoved = APIError{
 		Type: ErrorTypeInvalidRequest, Code: codeBudgetMoved,
-		Message: "spend limits moved to /v1/spend/limits: a policy has no budget",
+		Message: "budget is not accepted: set spend limits with /v1/spend/limits",
 	}
 )
 
 // Policy is what an organization or an app decided about data handling, prompt injection,
 // which models may be used and how usage is labelled.
 type Policy struct {
-	Budget                    map[string]any    `json:"budget,omitempty" deprecated:"true" doc:"Removed: spend limits are /v1/spend/limits, at every level. A policy that sends budget is refused with 400 budget_moved, and none is read back."`
+	Budget                    map[string]any    `json:"budget,omitempty" deprecated:"true" doc:"Deprecated: use /v1/spend/limits. If you set it, the response is a 400 budget_moved."`
 	Quota                     *Quota            `json:"quota,omitempty"`
 	DataPolicy                *PolicyDataPolicy `json:"data_policy,omitempty"`
-	PromptInjection           *bool             `json:"prompt_injection,omitempty" doc:"Check what each LLM response is about to read for prompt injection: the user's turn and any tool results. The check runs while the model answers, so it adds nothing to time to first token. If the input reads as an injection, the response fails with prompt_injection before its tool calls can be acted on. The check can't read images, so a response whose newest input has an image fails with prompt_injection too. That includes photos, camera and video frames, and screenshots a tool returns, so leave this off for an agent that has to see. A passage a knowledge lookup finds is checked before the model reads it, and a passage that reads as an injection is left out of the lookup's answer."`
-	PromptInjectionFailClosed *bool             `json:"prompt_injection_fail_closed,omitempty" doc:"Refuse a response when the prompt injection screen cannot check it, for example because the decision model is down or too slow. The response then fails with prompt_injection_unchecked (a 503 you can retry), and its tool calls are not acted on. With no decision model on this deployment, every screened response is refused. Left out or false, such a response goes through unchecked. It only applies where prompt_injection is on. True at either scope turns it on, so an app cannot turn its organization's off."`
-	AllowedModels             *[]string         `json:"allowed_models,omitempty" example:"[\"deepseek/DeepSeek-V4-Flash-0731\"]" doc:"The only models requests may be routed to, as provider/model names, in every modality. Left out allows every model, and an empty list allows none. A request that could only go to models not on the list is refused, and a failover never reaches one."`
-	Tags                      map[string]string `json:"tags,omitempty" example:"{\"application\":\"support\"}" doc:"Labels recorded on every row of usage, over whatever the request labelled it with, so spend is attributed whatever a caller sends. Together with the request's own they must fit in 16 tags."`
-	RequireOwnStreamApp       *bool             `json:"require_own_stream_app,omitempty" doc:"Keep the app out of the router's own Stream app: in app mode it is never written there for want of a registered Stream app of its own, and what it wrote there before can only be read. True at either scope requires it, so an app cannot turn its organization's off. An organization's is set by the router's operator and read here; sending it back unchanged is fine, and changing it is refused."`
-	ResumeHistory             *ResumeHistory    `json:"resume_history,omitempty" doc:"How the scope's sessions are handed back a conversation they carry on. The most specific level wins, field by field: a server-side session request, then its agent config, then the app's policy, then the organization's, then the router's default: 100 turns within 60000 characters, as text, with tool calls added for a session that offers tools on a thread channel."`
-	BalanceWarningMicros      *int64            `json:"balance_warning_micros,omitempty" minimum:"0" example:"20000000" doc:"The organization's own warning threshold, in millionths of a dollar: at or below it, every answer to a backend says X-Stream-Balance-Warning: low, and the organization's stream event destinations get one account.balance_low. It wins over the tier's. Left out, the tier's applies. Only an organization's policy has one: an app's that sets it is refused."`
-	ToolOutputRetention       *string           `json:"tool_output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long a session keeps what its tools were given and gave back on the turns it records: a tool's arguments, its result, a search's query and the wording of a tool's error. none records none of it; a duration such as 12h or 30d (at least 1h, at most 3650d) keeps it that long after the call and then takes it out, within minutes. The item stays, with its tool name, its time, its call id and whether it failed, so a session's items read in the same order and tool usage still counts the call. Left out, or empty, it is kept as long as the session. The shortest of the organization's, the app's and the output_retention of the agent config's tool group or connector binding the tool is in applies, so an agent can shorten it and never lengthen it. It applies to tool calls recorded after it is set. Deleting a session deletes all of it at once."`
+	PromptInjection           *bool             `json:"prompt_injection,omitempty" doc:"If true, the router checks the input of each LLM response for prompt injection: the user turn and the tool results. The check runs while the model answers and adds no time to the first token. If it finds an injection, the response fails with prompt_injection before the router acts on its tool calls. The router also removes each knowledge passage that is an injection before the model reads it. The check cannot read images, so a response with an image in its newest input fails with prompt_injection. Images include photos, camera and video frames, and tool screenshots. Do not turn it on for an agent that must see images."`
+	PromptInjectionFailClosed *bool             `json:"prompt_injection_fail_closed,omitempty" doc:"If true, the router refuses a response when the prompt injection check cannot finish, for example because the decision model is not available or too slow. The response fails with prompt_injection_unchecked, a 503, and the router does not act on its tool calls. You can send the request again. On a deployment with no decision model, the router refuses all checked responses. It applies only when prompt_injection is on. A true value in the organization policy or the app policy applies to the app."`
+	AllowedModels             *[]string         `json:"allowed_models,omitempty" example:"[\"deepseek/DeepSeek-V4-Flash-0731\"]" doc:"The models that the router can route requests to, as provider/model, in all modalities. Each model must be available on this deployment or be a custom model. By default, all models are allowed. With an empty list, no model is allowed. The router refuses a request if all of its models are outside the list. A failover never uses such a model."`
+	Tags                      map[string]string `json:"tags,omitempty" example:"{\"application\":\"support\"}" doc:"Labels that the router records on each usage row. They override the labels of the request with the same keys. The tags of the request and these tags together must have 16 tags or fewer."`
+	RequireOwnStreamApp       *bool             `json:"require_own_stream_app,omitempty" doc:"If true, the router never writes the data of the app to the Stream app of the router in app mode, also when the app has no registered Stream app of its own. The app can only read the data that it wrote there before. A true value in the organization policy or the app policy applies to the app. In the organization policy, only the operator of the router can change it. If you do not set it in an update of the organization policy, the stored value does not change."`
+	ResumeHistory             *ResumeHistory    `json:"resume_history,omitempty" doc:"How the sessions of this scope get the history of a conversation that they continue. The most specific level applies, for each field: a server-side session request, then its agent config, then the app policy, then the organization policy, then the default of the router."`
+	BalanceWarningMicros      *int64            `json:"balance_warning_micros,omitempty" minimum:"0" example:"20000000" doc:"The balance warning threshold of the organization, in millionths of a dollar. At or below it, each response to a backend has the header X-Stream-Balance-Warning: low. The stream event destinations of the organization get one account.balance_low event. It overrides the threshold of the tier and the threshold that Stream set for the organization. By default, one of those applies. You can set it only in the organization policy."`
+	ToolOutputRetention       *string           `json:"tool_output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long a session stores the tool data of its recorded turns: the tool arguments and result, the search query and the tool error text. With none, the session stores no tool data. With a duration from 1h to 3650d, such as 12h or 30d, the router removes the data within minutes after that time from the call. The item still has its tool name, time, call ID and failure state, so the item order and the tool usage do not change. By default, or with an empty string, the session stores the data for its full life. The shortest value of the organization policy, the app policy and the output_retention of the tool group or connector binding applies. A change applies to the tool calls that the router records after it. When you delete a session, the router deletes all its data at once."`
 }
 
 func (*Policy) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What an organization or an app decided about data handling, " +
-		"prompt injection, which models may be used and how usage is labelled. Every field " +
-		"is optional, and a field left out is no opinion rather than off. Spend limits are " +
-		"not here: they are /v1/spend/limits."
+	schema.Description = "The policy of an organization or an app: data handling, prompt injection, allowed " +
+		"models and usage labels. If you do not set a field, the policy has no value for it, and the value of " +
+		"the other level applies."
 	return schema
 }
 
@@ -73,17 +73,15 @@ func (p *Policy) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 // PolicyDataPolicy is what a policy requires of what happens to what its requests send. It has
 // no region: where work is done is an agent's own, or a direct call's.
 type PolicyDataPolicy struct {
-	AllowTraining *bool   `json:"allow_training,omitempty" doc:"False requires a provider that has said it does not train on what it is sent. Omitting this asks nothing. A provider that has published nothing either way counts as not having said no."`
-	Retention     *string `json:"retention,omitempty" doc:"The longest a provider may keep what it is sent - none, or a duration such as 30d or 24h. Omitting it asks nothing." example:"none"`
+	AllowTraining *bool   `json:"allow_training,omitempty" doc:"If false, the router uses only providers that state that they do not train on the data. A provider with no published statement counts as a provider that trains on the data. By default, there is no training rule."`
+	Retention     *string `json:"retention,omitempty" doc:"The maximum time that a provider can store the data: none, or a duration such as 30d or 24h. By default, there is no retention rule." example:"none"`
 }
 
 func (*PolicyDataPolicy) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What an organization or an app requires of what happens to what its requests send. " +
-		"It is a floor every routed request is held to, on top of whatever the request asks: a request is " +
-		"only routed to a model whose declared handling meets both, and is refused rather than sent somewhere " +
-		"that does not. It says nothing of where the work is done, which is an agent's own region (agent.yaml's " +
-		"region) or what a direct call's own data_policy.region asks, so region is refused here, as is any " +
-		"other field it does not have."
+	schema.Description = "The data rules of an organization or an app for its requests. They apply to each routed " +
+		"request with the rules of the request. The router routes a request only to a model whose declared data " +
+		"handling meets both, and refuses it otherwise. These rules do not set the region: it comes from the agent " +
+		"or from data_policy.region of a direct call. The object must not have region or other unknown fields."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -109,22 +107,19 @@ type Quota struct {
 	// The maximums only catch a typo: a person who asked for a response every ten seconds
 	// round the clock would still be under 10,000 a day, so 10,000,000 is a thousand of
 	// them, and 10^12 tokens is a thousand times 10,000,000 responses of 100,000 tokens.
-	MessagesPerUserPerDay *int64 `json:"messages_per_user_per_day,omitempty" minimum:"0" maximum:"10000000" example:"20000" doc:"How many responses one end user may ask for in a UTC day. 0 is no cap. Left out, the next level's applies: the app's, then the organization's, then the router's default."`
-	TokensPerUserPerDay   *int64 `json:"tokens_per_user_per_day,omitempty" minimum:"0" maximum:"1000000000000" example:"50000000" doc:"How many tokens, input and output, one end user's responses may cost in a UTC day. 0 is no cap. Left out, the next level's applies, as for messages."`
+	MessagesPerUserPerDay *int64 `json:"messages_per_user_per_day,omitempty" minimum:"0" maximum:"10000000" example:"20000" doc:"The maximum number of responses for one end user in a UTC day. With 0, there is no limit. By default, the value of the next level applies: the app, then the organization, then the default of the router."`
+	TokensPerUserPerDay   *int64 `json:"tokens_per_user_per_day,omitempty" minimum:"0" maximum:"1000000000000" example:"50000000" doc:"The maximum number of input and output tokens of the responses for one end user in a UTC day. With 0, there is no limit. By default, the value of the next level applies, as for messages_per_user_per_day."`
 }
 
 func (*Quota) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "What one end user may spend in a UTC day. Each number is the first set of " +
-		"the user's own (/v1/policies/users/{user_id}), the app's, the organization's and the " +
-		"router's default. A quota set here counts everything recorded with the user: what their " +
-		"devices ask for and what the app's backend asks for in their name. (An app's quota counted " +
-		"devices only before; the router's default still does.) A quota set here is counted per user " +
-		"only, never by the address a device calls from, which many users can share; the router's " +
-		"default counts a device by its address as well, an IPv6 address by its /64. A turn is counted on the day of the user who " +
-		"sent it. A request over the limit is a " +
-		"429 rate_limited with Retry-After, whose message names the quota (user <id>, every user of app " +
-		"<id>, every user of organization <id>), and a counted request carries X-Quota-Limit, " +
-		"X-Quota-Remaining and X-Quota-Reset."
+	schema.Description = "The maximum use of one end user in a UTC day. For each value, the first level with a " +
+		"value applies: the user policy (/v1/policies/users/{user_id}), the app policy, the organization policy, " +
+		"then the default of the router. A quota in a policy counts only by user, and counts all use of the user: " +
+		"from their devices and from the app backend for the user. The default of the router counts only the " +
+		"requests of devices. It also counts by device IP address, and an IPv6 address by its /64. In a session " +
+		"that the app backend opened, a turn counts toward the quota of its sender, on the UTC day of the turn. " +
+		"A request over the quota gets a 429 rate_limited with Retry-After, and its message gives the quota. " +
+		"A counted request has the headers X-Quota-Limit, X-Quota-Remaining and X-Quota-Reset."
 	return schema
 }
 
@@ -140,41 +135,43 @@ func (s *Server) registerPolicies(route *apirouting.Router) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden}
 	route.Get("/policies/app", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getAppPolicy",
-		Summary:     "The calling app's policy",
-		Description: "What the app itself decided. Its organization's policy applies as well, " +
-			"as a floor the app can tighten and cannot loosen: the stricter data policy wins, " +
-			"prompt injection is screened if either turns it on, only a model both allow may be " +
-			"routed to, and the organization's tags win over the app's.",
+		Summary:     "Get the app policy",
+		Description: "Gets the policy of the calling app. The organization policy also applies. For data_policy, " +
+			"prompt_injection, prompt_injection_fail_closed, allowed_models, require_own_stream_app and " +
+			"tool_output_retention, the app can make it stricter. The app cannot make it weaker. The tags of the organization " +
+			"override the tags of the app. The quota and resume_history of the app replace those of the " +
+			"organization, for each value that the app sets. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The app's policy"},
+			"200": {Description: "The app policy"},
 		},
 		Errors: errs,
 	}, s.getAppPolicy))
 	route.Put("/policies/app", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "updateAppPolicy",
-		Summary:     "Replace the calling app's policy",
-		Description: "A field left out is no opinion, so the organization's setting shows " +
-			"through.\n\nServer-side only: it needs a server-side token, so it cannot be " +
-			"reached from an end user's device.",
-		Responses: map[string]*huma.Response{"200": {Description: "The policy was stored"}},
+		Summary:     "Replace the app policy",
+		Description: "Replaces the policy of the calling app. If you do not set a field, the app policy has no " +
+			"value for it, and the value of the organization policy applies. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The stored policy"}},
 		Errors:    errs,
 	}, s.updateAppPolicy))
 	route.Get("/policies/organization", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getOrganizationPolicy",
-		Summary:     "The calling app's organization's policy",
-		Description: "Applies to every app the router has seen the organization name. A " +
-			"request that names no organization is a 400.",
+		Summary:     "Get the organization policy",
+		Description: "Gets the policy of the organization of the calling app. It applies to each app that the " +
+			"router saw with this organization. If the request has no organization, the response is a 400. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The organization's policy"},
+			"200": {Description: "The organization policy"},
 		},
 		Errors: errs,
 	}, s.getOrganizationPolicy))
 	route.Put("/policies/organization", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "updateOrganizationPolicy",
-		Summary:     "Replace the calling app's organization's policy",
-		Description: "Server-side only: it needs a server-side token, so it cannot be reached " +
-			"from an end user's device.",
-		Responses: map[string]*huma.Response{"200": {Description: "The policy was stored"}},
+		Summary:     "Replace the organization policy",
+		Description: "Replaces the policy of the organization of the calling app. If you do not set a field, " +
+			"the policy has no value for it, unless its description says otherwise. If the request has no " +
+			"organization, the response is a 400. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The stored policy"}},
 		Errors:    errs,
 	}, s.updateOrganizationPolicy))
 }
@@ -270,7 +267,7 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 	}
 	// Credit is the organization's, so the balance it is warned at is too.
 	if scope == store.ScopeApp && sent.BalanceWarningMicros != nil {
-		return Policy{}, invalidRequest("an app has no balance warning of its own: set balance_warning_micros on the organization's policy")
+		return Policy{}, invalidRequest("an app policy must not have balance_warning_micros: set it in the organization policy")
 	}
 	// Any app's backend can write its organization's policy, so the one setting that keeps
 	// every app of an organization out of the shared Stream app is the operator's alone. It
@@ -283,14 +280,14 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 				return Policy{}, err
 			}
 			if *sent.RequireOwnStreamApp != value(existing.RequireOwnStreamApp) {
-				return Policy{}, invalidRequest("an organization's require_own_stream_app is set by the router's operator")
+				return Policy{}, invalidRequest("only the operator of the router can change require_own_stream_app of an organization policy")
 			}
 		}
 		document.RequireOwnStreamApp = nil
 	}
 	for _, model := range value(sent.AllowedModels) {
 		if !s.routes(model) {
-			return Policy{}, invalidRequest(fmt.Sprintf("allowed_models names %q, which is not a provider/model this deployment routes", model))
+			return Policy{}, invalidRequest(fmt.Sprintf("the model %q in allowed_models is not available on this deployment", quote.Value(model)))
 		}
 	}
 	// Read before the write, so the entry can say what the setting was.
@@ -344,7 +341,7 @@ func toolOutputRetentionComplaint(field string, retention options.Retention) (st
 	}
 	window, ok := retention.Window()
 	if !ok || window < minToolOutputRetention || window > maxToolOutputRetention {
-		return fmt.Sprintf("%s is none, or a duration from 1h to 3650d such as 30d, not %q", field, retention), false
+		return fmt.Sprintf("%s must be none or a duration from 1h to 3650d, for example 30d", field), false
 	}
 	return "", true
 }

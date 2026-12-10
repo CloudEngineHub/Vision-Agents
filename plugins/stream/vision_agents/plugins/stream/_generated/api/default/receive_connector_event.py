@@ -70,15 +70,18 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse | str]:
-    """Receive a connector's provider event
+    """Receive an event of a built-in connector
 
-     Where a provider delivers the events of a built-in connector: Slack's tokens_revoked and
-    app_uninstalled to the operator's Slack app's Request URL, for one. Unauthenticated because the
-    provider is not a customer: each request is checked by the verifier the connector's manifest names
-    (channel.verifier) against the operator's secret, and an unsigned or stale one changes nothing. A
-    URL verification is answered with its challenge as text/plain. A signal that a grant ended moves the
-    connections of that account that the operator's app issued to needs_reauthorization; a message goes
-    to the channel bridge. The body is at most 256 KiB. No SDK wraps it: only a provider calls it.
+     Receives the events that a provider sends for a built-in connector, for example the tokens_revoked
+    and app_uninstalled events that Slack sends to the Request URL of the Slack app of the operator. The
+    router checks each request with the verifier of the connector manifest (channel.verifier) and the
+    secret of the operator. A request without a valid signature changes nothing. The router answers a
+    URL verification with its challenge as text/plain. If an event ends a grant, the connections of that
+    provider account that the app of the operator connected go to needs_reauthorization, except
+    connections that connected after the event. The router writes each message that an agent answers
+    into the thread channel of its external thread in Stream Chat, and drops a message that the provider
+    sends again. The body must be 256 KiB or smaller. It has no authentication. Only the provider calls
+    it.
 
     Args:
         connector_id (str):
@@ -107,15 +110,18 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | str | None:
-    """Receive a connector's provider event
+    """Receive an event of a built-in connector
 
-     Where a provider delivers the events of a built-in connector: Slack's tokens_revoked and
-    app_uninstalled to the operator's Slack app's Request URL, for one. Unauthenticated because the
-    provider is not a customer: each request is checked by the verifier the connector's manifest names
-    (channel.verifier) against the operator's secret, and an unsigned or stale one changes nothing. A
-    URL verification is answered with its challenge as text/plain. A signal that a grant ended moves the
-    connections of that account that the operator's app issued to needs_reauthorization; a message goes
-    to the channel bridge. The body is at most 256 KiB. No SDK wraps it: only a provider calls it.
+     Receives the events that a provider sends for a built-in connector, for example the tokens_revoked
+    and app_uninstalled events that Slack sends to the Request URL of the Slack app of the operator. The
+    router checks each request with the verifier of the connector manifest (channel.verifier) and the
+    secret of the operator. A request without a valid signature changes nothing. The router answers a
+    URL verification with its challenge as text/plain. If an event ends a grant, the connections of that
+    provider account that the app of the operator connected go to needs_reauthorization, except
+    connections that connected after the event. The router writes each message that an agent answers
+    into the thread channel of its external thread in Stream Chat, and drops a message that the provider
+    sends again. The body must be 256 KiB or smaller. It has no authentication. Only the provider calls
+    it.
 
     Args:
         connector_id (str):
@@ -139,15 +145,18 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse | str]:
-    """Receive a connector's provider event
+    """Receive an event of a built-in connector
 
-     Where a provider delivers the events of a built-in connector: Slack's tokens_revoked and
-    app_uninstalled to the operator's Slack app's Request URL, for one. Unauthenticated because the
-    provider is not a customer: each request is checked by the verifier the connector's manifest names
-    (channel.verifier) against the operator's secret, and an unsigned or stale one changes nothing. A
-    URL verification is answered with its challenge as text/plain. A signal that a grant ended moves the
-    connections of that account that the operator's app issued to needs_reauthorization; a message goes
-    to the channel bridge. The body is at most 256 KiB. No SDK wraps it: only a provider calls it.
+     Receives the events that a provider sends for a built-in connector, for example the tokens_revoked
+    and app_uninstalled events that Slack sends to the Request URL of the Slack app of the operator. The
+    router checks each request with the verifier of the connector manifest (channel.verifier) and the
+    secret of the operator. A request without a valid signature changes nothing. The router answers a
+    URL verification with its challenge as text/plain. If an event ends a grant, the connections of that
+    provider account that the app of the operator connected go to needs_reauthorization, except
+    connections that connected after the event. The router writes each message that an agent answers
+    into the thread channel of its external thread in Stream Chat, and drops a message that the provider
+    sends again. The body must be 256 KiB or smaller. It has no authentication. Only the provider calls
+    it.
 
     Args:
         connector_id (str):
@@ -174,15 +183,18 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | str | None:
-    """Receive a connector's provider event
+    """Receive an event of a built-in connector
 
-     Where a provider delivers the events of a built-in connector: Slack's tokens_revoked and
-    app_uninstalled to the operator's Slack app's Request URL, for one. Unauthenticated because the
-    provider is not a customer: each request is checked by the verifier the connector's manifest names
-    (channel.verifier) against the operator's secret, and an unsigned or stale one changes nothing. A
-    URL verification is answered with its challenge as text/plain. A signal that a grant ended moves the
-    connections of that account that the operator's app issued to needs_reauthorization; a message goes
-    to the channel bridge. The body is at most 256 KiB. No SDK wraps it: only a provider calls it.
+     Receives the events that a provider sends for a built-in connector, for example the tokens_revoked
+    and app_uninstalled events that Slack sends to the Request URL of the Slack app of the operator. The
+    router checks each request with the verifier of the connector manifest (channel.verifier) and the
+    secret of the operator. A request without a valid signature changes nothing. The router answers a
+    URL verification with its challenge as text/plain. If an event ends a grant, the connections of that
+    provider account that the app of the operator connected go to needs_reauthorization, except
+    connections that connected after the event. The router writes each message that an agent answers
+    into the thread channel of its external thread in Stream Chat, and drops a message that the provider
+    sends again. The body must be 256 KiB or smaller. It has no authentication. Only the provider calls
+    it.
 
     Args:
         connector_id (str):

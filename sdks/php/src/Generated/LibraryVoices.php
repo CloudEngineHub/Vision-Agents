@@ -11,12 +11,12 @@ use GetStream\VisionAgents\Json;
 final readonly class LibraryVoices
 {
     public function __construct(
-        // The providers that publish a library, sorted by name.
+        // The providers that have a voice library. The list is in name order.
         /** @var list<string> */
         public array $providers,
         /** @var list<LibraryVoice> */
         public array $voices,
-        // Providers whose library could not be read just now.
+        // The providers whose library the router cannot read now.
         /** @var list<string>|null */
         public ?array $unavailable = null,
     ) {

@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class SessionVideo
 {
     public function __construct(
-        // Number of recent frames captured for a visual task. Default one.
+        // The number of recent frames for a visual task. Defaults to 1.
         public ?int $maxFrames = null,
-        // Track or processor source. Omitted requires one unambiguous available source.
+        // The track or processor that gives the video. By default, the session uses the only available source. If the...
         public ?string $source = null,
     ) {
     }

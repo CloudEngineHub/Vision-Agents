@@ -19,11 +19,12 @@ T = TypeVar("T", bound="DetectedObject")
 class DetectedObject:
     """
     Attributes:
-        box (DetectionBox): A rectangle as fractions of the image: 0,0 is the top left corner and 1,1 the bottom right.
-        confidence (float): The model's score from 0 to 1. A model that scores nothing, such as Moondream, reports 1.
+        box (DetectionBox): A rectangle, in fractions of the image size. The point 0,0 is the top-left corner of the
+            image. The point 1,1 is the bottom-right corner.
+        confidence (float): The confidence of the model, from 0 to 1. It is 1 for a model that returns no confidence.
         label (str):  Example: person.
-        embedding (list[float] | Unset): A vector describing what is in the box. Present only when embeddings was asked
-            for.
+        embedding (list[float] | Unset): An embedding of the object in the box. It is present only if embeddings is true
+            in the request.
     """
 
     box: DetectionBox

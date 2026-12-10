@@ -7,13 +7,13 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * current when the connection reads its connector's latest revision, or an earlier one that
- * differs from it only in what a config is checked against (sensitive, and which tools only
- * read or send data out), outdated when a later one changes what the connection reads, and
- * broken when a later one marked it as not working: the connection is given no credential
- * until it moves to the latest revision, by a consent that connects it again or, for a bearer
- * or api_key connection, by saving its token or key again, and for a none connection by saving
- * its empty credentials again.
+ * How the revision of a connection compares with the latest revision of its connector. With
+ * current, the connection uses the latest revision, or an earlier revision that differs only
+ * in fields that a connection does not use. With outdated, a later revision changes fields
+ * that the connection uses. With broken, the revision of the connection is marked as broken,
+ * and the connection gets no credential until it moves to the latest revision. A consent that
+ * connects the connection again moves it to the latest revision. For a bearer, api_key or none
+ * connection, a new save of the credentials also moves it.
  */
 enum ConnectionDefinitionStatus: string
 {

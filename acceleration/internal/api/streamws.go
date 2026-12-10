@@ -39,7 +39,7 @@ import (
 
 // errNoStreams is what the modality socket says on a deployment that inspects routing without
 // serving it.
-var errNoStreams = notConfigured("streams", "this deployment does not stream")
+var errNoStreams = notConfigured("streams", "this deployment cannot route models over a socket")
 
 // startWait bounds how long a socket waits to be told what it is for. A caller that
 // upgraded and then said nothing is holding a connection and a goroutine for no reason.
@@ -297,8 +297,7 @@ func (s *Server) streamSTT(
 	// The cap a session is held to, counted the same way. Deepgram takes whatever it is
 	// sent, and the providers that do refuse a long list each word it differently.
 	if keyterms := stt.CleanKeyterms(held.Keyterms); len(keyterms) > stt.MaxKeyterms {
-		return startRefused{stack.Wrap(fmt.Errorf("stt: at most %d keyterms may be named, and this asks for %d",
-			stt.MaxKeyterms, len(keyterms)))}
+		return startRefused{stack.Wrap(fmt.Errorf("keyterms must have %d items or fewer", stt.MaxKeyterms))}
 	}
 
 	session, err := s.streams.STT.Start(ctx, sttrouter.Request{
@@ -391,7 +390,7 @@ const maxUtteranceIDLength = maxEchoedID
 
 // errUtteranceIDTooLong answers a speak frame whose id is over maxUtteranceIDLength.
 var errUtteranceIDTooLong = invalidRequest(fmt.Sprintf(
-	"the id of a speak frame is longer than %d bytes: send a shorter id", maxUtteranceIDLength))
+	"the id of the speak frame must have %d bytes or fewer", maxUtteranceIDLength))
 
 // streamTTS speaks what the caller sends and returns the audio as binary frames.
 func (s *Server) streamTTS(
@@ -541,7 +540,7 @@ func (s *Server) streamLLM(
 				continue
 			}
 			if llm.HasImage(params.Input) && !session.Capabilities().Accepts(llm.ModalityImage) {
-				out.failed(invalidRequest(fmt.Sprintf("llm: %s does not accept %s input",
+				out.failed(invalidRequest(fmt.Sprintf("the model %q does not accept %s input",
 					session.Model(), llm.ModalityImage)))
 				continue
 			}
@@ -716,7 +715,7 @@ func (s *Server) streamSTS(
 
 		var command converse
 		if err := json.Unmarshal(payload, &command); err != nil {
-			out.failed(invalidRequest("unreadable frame: " + err.Error()))
+			out.failed(errUnreadableFrame)
 			continue
 		}
 		if err := command.apply(session, updates, out, speaker); err != nil {
@@ -783,7 +782,7 @@ func (c converse) apply(session *stsrouter.Session, updates *callUpdates, out *s
 		var text string
 		for _, part := range parts {
 			if part.Image != nil {
-				return invalidRequest("a speech-to-speech model takes a tool's result as text, not as an image")
+				return invalidRequest("the output of a tool_result for a speech-to-speech model must be text: remove the image")
 			}
 			text += part.Text
 		}
@@ -806,7 +805,7 @@ func (c converse) apply(session *stsrouter.Session, updates *callUpdates, out *s
 	case "interrupt":
 		return session.Interrupt(c.PlayedMs)
 	default:
-		return invalidRequest(fmt.Sprintf("unknown frame %q", c.Type))
+		return invalidRequest(fmt.Sprintf("the frame type %q does not exist", quote.Value(c.Type)))
 	}
 }
 
@@ -1015,13 +1014,13 @@ func replayable(reasoning []wireReasoning, text string, calls int) error {
 	for _, block := range reasoning {
 		switch {
 		case block.AfterToolCalls < 0 || block.AfterToolCalls > calls:
-			return fmt.Errorf("reasoning after_tool_calls %d is not a place in a turn with %d tool calls", block.AfterToolCalls, calls)
+			return fmt.Errorf("reasoning.after_tool_calls must be from 0 to %d", calls)
 		case block.AfterText < 0 || block.AfterText > len(text) || block.AfterText < len(text) && !utf8.RuneStart(text[block.AfterText]):
-			return fmt.Errorf("reasoning after_text %d is not a place in the turn's text", block.AfterText)
+			return fmt.Errorf("reasoning.after_text must be from 0 to %d and at the start of a UTF-8 character", len(text))
 		case block.AfterToolCalls > 0 && block.AfterText != 0:
-			return errors.New("reasoning after a tool call follows all of the text and takes no after_text")
+			return errors.New("reasoning.after_text must be 0 if reasoning.after_tool_calls is more than 0")
 		case block.AfterToolCalls < calledBefore || block.AfterToolCalls == calledBefore && block.AfterText < textBefore:
-			return errors.New("reasoning goes back in the order the model wrote it")
+			return errors.New("the reasoning blocks must be in the order that the model wrote them")
 		}
 		calledBefore, textBefore = block.AfterToolCalls, block.AfterText
 	}
@@ -1077,10 +1076,10 @@ func (r respond) params(held options.LLM) (llm.ResponseParams, error) {
 		}
 		item := llm.Message{Role: llm.Role(message.Role), ToolCallID: message.ToolCallID}
 		if len(message.ToolCalls) > 0 && item.Role != llm.Assistant {
-			return llm.ResponseParams{}, errors.New("tool_calls belong to an assistant message")
+			return llm.ResponseParams{}, errors.New("only a message with the role assistant can have tool_calls")
 		}
 		if len(message.Reasoning) > 0 && item.Role != llm.Assistant {
-			return llm.ResponseParams{}, errors.New("reasoning belongs to an assistant message")
+			return llm.ResponseParams{}, errors.New("only a message with the role assistant can have reasoning")
 		}
 		said := text
 		if len(parts) > 0 {
@@ -1093,14 +1092,14 @@ func (r respond) params(held options.LLM) (llm.ResponseParams, error) {
 			item.ReasoningBlocks = append(item.ReasoningBlocks, block.block())
 		}
 		if item.ToolCallID != "" && item.Role != llm.ToolResult {
-			return llm.ResponseParams{}, errors.New("tool_call_id belongs to a tool message")
+			return llm.ResponseParams{}, errors.New("only a message with the role tool can have tool_call_id")
 		}
 		if item.Role == llm.ToolResult && item.ToolCallID == "" {
-			return llm.ResponseParams{}, errors.New("a tool message requires tool_call_id")
+			return llm.ResponseParams{}, errors.New("a message with the role tool must have tool_call_id")
 		}
 		for _, call := range message.ToolCalls {
 			if call.ID == "" || call.Name == "" || !json.Valid([]byte(call.Arguments)) {
-				return llm.ResponseParams{}, errors.New("a tool call requires id, name and JSON arguments")
+				return llm.ResponseParams{}, errors.New("each tool call must have id, name and arguments that are valid JSON")
 			}
 			item.ToolCalls = append(item.ToolCalls, llm.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments, Signature: call.Signature})
 		}
@@ -1190,7 +1189,7 @@ func readStart(out *socket, modality routing.Modality) (start, error) {
 		return start{}, startRefused{errors.New("the first frame must be a start frame")}
 	}
 	if !opening.names(modality) && opening.ConfigID == "" {
-		return start{}, startRefused{errors.New("routing needs a target, either sent or held in a config")}
+		return start{}, startRefused{fmt.Errorf("the start frame must set target, %s.target or config_id", modality)}
 	}
 	return opening, nil
 }

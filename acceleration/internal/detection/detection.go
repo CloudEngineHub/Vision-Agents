@@ -65,33 +65,30 @@ type Request struct {
 // Validate decodes the image header, fills in its type and size, and checks the rest.
 func (r *Request) Validate() error {
 	if len(r.Image) == 0 {
-		return stack.Wrap(errors.New("detection: there is no image"))
+		return stack.Wrap(errors.New("image must not be empty"))
 	}
 	if len(r.Image) > MaxBytes {
-		return stack.Wrap(fmt.Errorf("detection: the image is larger than %d MB", MaxBytes>>20))
+		return stack.Wrap(fmt.Errorf("image must be %d MiB or smaller", MaxBytes>>20))
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(r.Image))
-	if err != nil {
-		return stack.Wrap(fmt.Errorf("detection: the image does not decode: %w", err))
-	}
-	if format != "jpeg" && format != "png" {
-		return stack.Wrap(fmt.Errorf("detection: the image is %s, not jpeg or png", format))
+	if err != nil || format != "jpeg" && format != "png" {
+		return stack.Wrap(errors.New("image must be a JPEG or a PNG"))
 	}
 	if config.Width < 1 || config.Height < 1 || config.Width > MaxSide || config.Height > MaxSide {
-		return stack.Wrap(fmt.Errorf("detection: the image is %dx%d, and neither side may exceed %d", config.Width, config.Height, MaxSide))
+		return stack.Wrap(fmt.Errorf("each side of image must be %d pixels or fewer", MaxSide))
 	}
 	r.MediaType, r.Width, r.Height = "image/"+format, config.Width, config.Height
 
 	if len(r.Classes) > MaxClasses {
-		return stack.Wrap(fmt.Errorf("detection: at most %d classes", MaxClasses))
+		return stack.Wrap(fmt.Errorf("options.classes must have %d items or fewer", MaxClasses))
 	}
 	for _, class := range r.Classes {
 		if strings.TrimSpace(class) == "" {
-			return stack.Wrap(errors.New("detection: a class cannot be empty"))
+			return stack.Wrap(errors.New("options.classes must not have an empty item"))
 		}
 	}
 	if r.MinConfidence != nil && (*r.MinConfidence < 0 || *r.MinConfidence > 1) {
-		return stack.Wrap(errors.New("detection: min_confidence must be between 0 and 1"))
+		return stack.Wrap(errors.New("options.min_confidence must be 0 or higher and 1 or lower"))
 	}
 	return nil
 }

@@ -196,7 +196,7 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientEndsTheGrantsIssuedToItFi
 	s.putClient(connector, s.provider.ClientSecret)
 	status, exported := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
 	s.Equal(http.StatusConflict, status, string(exported))
-	s.Contains(string(exported), "reconnect")
+	s.Contains(string(exported), "connect the account first")
 	err := s.renew(stored, manifest)
 	var refused *core.OutcomeError
 	s.Require().ErrorAs(err, &refused)

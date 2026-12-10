@@ -14,7 +14,7 @@ final readonly class CustomModel
         public string $baseUrl,
         public int $contextWindow,
         public \DateTimeImmutable $createdAt,
-        // Whether a key is stored. The key itself is never returned.
+        // If true, the model has a stored key. The response never contains the key.
         public bool $hasApiKey,
         public string $id,
         /** @var list<string> */
@@ -23,7 +23,7 @@ final readonly class CustomModel
         public string $name,
         public float $perMillionInputTokens,
         public float $perMillionOutputTokens,
-        // What a router config or session names the model by.
+        // The name that a router config or a session uses for the model.
         public string $target,
         public \DateTimeImmutable $updatedAt,
         public ?string $retention = null,

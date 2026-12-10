@@ -13,7 +13,7 @@ T = TypeVar("T", bound="SkippedVendor")
 class SkippedVendor:
     """
     Attributes:
-        reason (str):  Example: cannot search by administrative_area.
+        reason (str):  Example: the vendor cannot search by administrative_area.
         vendor (str):  Example: twilio.
     """
 

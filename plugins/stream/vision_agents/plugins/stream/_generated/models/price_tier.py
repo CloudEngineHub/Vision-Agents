@@ -16,9 +16,9 @@ T = TypeVar("T", bound="PriceTier")
 class PriceTier:
     """
     Attributes:
-        above_input_tokens (int): A prompt longer than this many input tokens is priced at these rates, for the whole
-            request.
-        rates (PriceTierRates): By meter.
+        above_input_tokens (int): The input token threshold. If a prompt has more input tokens than this value, the
+            router prices the full request with these rates.
+        rates (PriceTierRates): The rates, by meter.
     """
 
     above_input_tokens: int

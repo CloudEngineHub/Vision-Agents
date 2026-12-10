@@ -65,15 +65,15 @@ type Source interface {
 
 var (
 	// ErrNoIdentity is a customer the router has no Stream app to act in for.
-	ErrNoIdentity = errors.New("streamapp: no Stream app is configured for this customer")
+	ErrNoIdentity = errors.New("the router has no Stream app to use for your app")
 	// ErrStreamAppMoved is work pinned to an app the customer no longer acts in. It is
 	// parked rather than delivered anywhere else.
-	ErrStreamAppMoved = errors.New("streamapp: this was written in another Stream app")
+	ErrStreamAppMoved = errors.New("the data is in a Stream app that the router no longer uses for your app")
 	// ErrStreamAppDisconnected is a customer whose app was disconnected or blocked.
-	ErrStreamAppDisconnected = errors.New("streamapp: this customer's Stream app is disconnected")
+	ErrStreamAppDisconnected = errors.New("the Stream app of your app is disconnected")
 	// ErrReadOnly is work kept in the deployment's shared app for a customer that may no
 	// longer write there. It can be read, not added to.
-	ErrReadOnly = errors.New("streamapp: this is kept in the shared app and can only be read")
+	ErrReadOnly = errors.New("the data is in the shared Stream app of the router, and you can only read it")
 	// ErrDeploymentAppUnknown is work pinned to an app while the router does not yet know
 	// which app its own is. It waits rather than guesses.
 	ErrDeploymentAppUnknown = errors.New("streamapp: the deployment's own Stream app is not known yet")

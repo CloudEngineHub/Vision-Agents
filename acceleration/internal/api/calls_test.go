@@ -120,7 +120,7 @@ func (s *CallsSuite) TestAJoinTokenIsNotMintedForAReservedUserID() {
 		"/v1/agents/calls/"+call.ID+"/token", map[string]any{"user_id": "!anon"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "user_id may not start with !")
+	s.Contains(failure, `user_id must not start with "!"`)
 }
 
 // Neither the reader nor the agent a chat token is for may be a user id Stream keeps for itself.
@@ -132,7 +132,7 @@ func (s *CallsSuite) TestAChatTokenIsNotMintedForAReservedUserID() {
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/chat-token", sent)
 
 		s.Equal(http.StatusBadRequest, status, field)
-		s.Contains(failure, field+" may not start with !", field)
+		s.Contains(failure, field+` must not start with "!"`, field)
 		_, made := s.chat.User("!anon")
 		s.False(made, "no reserved user is made")
 	}
@@ -246,7 +246,7 @@ func (s *CallsSuite) TestAGuestImportedAsMintedIsNoGuestTheRouterMinted() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/guests",
 		map[string]any{"id": imported})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "not a guest of this app")
+	s.Contains(failure, `the guest with ID "`+imported+`" does not exist in this app`)
 }
 
 func (s *CallsSuite) TestAChatTokenReadsTheCustomersOwnAndUnstampedChannels() {

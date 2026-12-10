@@ -79,6 +79,19 @@ var ErrRefused = errors.New("elevenlabs: refused")
 // style reaches this provider only in the caller's elevenlabs overwrite.
 var ErrStyle = fmt.Errorf("%w: style", ErrRefused)
 
+// marked marks err as mark and does not change its text. The caller receives the text with no
+// prefix.
+type marked struct{ err, mark error }
+
+func (m marked) Error() string   { return m.err.Error() }
+func (m marked) Unwrap() []error { return []error{m.err, m.mark} }
+
+// refuse is a refusal marked as mark (ErrRefused or ErrStyle). Its text has no prefix, because
+// the router sends it to the caller.
+func refuse(mark error, format string, args ...any) error {
+	return marked{err: fmt.Errorf(format, args...), mark: mark}
+}
+
 // minVoiceSetting and maxVoiceSetting bound stability, similarity_boost and style: 0 to 1 per
 // https://elevenlabs.io/docs/api-reference/text-to-dialogue/ttd-websocket (opened 2026-10-15).
 // Live, 1.5 or -0.2 on the text-to-speech socket closes it with an unexplained 1011. No doc
@@ -394,7 +407,7 @@ func inRange(name string, value *float64) error {
 	if !outside(value) {
 		return nil
 	}
-	return stack.Wrap(fmt.Errorf("%w: %s %g is outside %d to %d", ErrRefused, name, *value, minVoiceSetting, maxVoiceSetting))
+	return stack.Wrap(refuse(ErrRefused, "%s must be %d or higher and %d or lower", name, minVoiceSetting, maxVoiceSetting))
 }
 
 // outside reports whether a voice setting was asked for and is not one ElevenLabs takes.
@@ -408,10 +421,11 @@ func styleFor(model string, style *float64) error {
 		return nil
 	}
 	if outside(style) {
-		return stack.Wrap(fmt.Errorf("%w %g is outside %d to %d", ErrStyle, *style, minVoiceSetting, maxVoiceSetting))
+		return stack.Wrap(refuse(ErrStyle, "overwrites.elevenlabs.voice_settings.style must be %d or higher and %d or lower",
+			minVoiceSetting, maxVoiceSetting))
 	}
 	if !takesStyle(model) {
-		return stack.Wrap(fmt.Errorf("%w is not taken by %s", ErrStyle, model))
+		return stack.Wrap(refuse(ErrStyle, "overwrites.elevenlabs.voice_settings.style is not available for this model"))
 	}
 	return nil
 }
@@ -439,7 +453,7 @@ func New(options Options) (*TTS, error) {
 			"elevenlabs: %s is a dialogue model, open it with NewDialogue", options.Model))
 	}
 	if options.Speed != 0 && (options.Speed < minSpeed || options.Speed > maxSpeed) {
-		return nil, stack.Wrap(fmt.Errorf("%w: speed %g is outside %g to %g", ErrRefused, options.Speed, minSpeed, maxSpeed))
+		return nil, stack.Wrap(refuse(ErrRefused, "speed must be %g or higher and %g or lower", minSpeed, maxSpeed))
 	}
 
 	return &TTS{
@@ -843,7 +857,7 @@ func (t *TTS) url() string {
 // checkVoice refuses a voice id that is not ElevenLabs's, before it is put in a URL.
 func checkVoice(id string) error {
 	if err := voiceid.ElevenLabs(id); err != nil {
-		return stack.Wrap(fmt.Errorf("%w: %w", ErrRefused, err))
+		return stack.Wrap(marked{err: err, mark: ErrRefused})
 	}
 	return nil
 }

@@ -18,7 +18,7 @@ class AddContactsResponse:
     """
     Attributes:
         added (int):
-        refused (list[RefusedContact]): In the order sent.
+        refused (list[RefusedContact]): The contacts that the router did not add, in the order of the request.
     """
 
     added: int

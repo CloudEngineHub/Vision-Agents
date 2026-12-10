@@ -33,7 +33,7 @@ func TestABackendNamesATeamOrTheOneItsTokenWasSignedFor(t *testing.T) {
 
 	failure, refused := refuseSessionRequest(backendAsking("team:sales"), CreateSessionRequest{Team: new("finance")})
 	require.True(t, refused)
-	require.Contains(t, failure.Message, `the team "sales" the token was signed for`)
+	require.Contains(t, failure.Message, `must be the team "sales" of the token`)
 
 	failure, refused = refuseSessionRequest(backendAsking(), CreateSessionRequest{Team: new("fin:ance")})
 	require.True(t, refused)
@@ -67,7 +67,7 @@ func TestAConfigsTeamTagIsATeamsName(t *testing.T) {
 
 	message, ok := teamTagComplaint(map[string]string{"team": "customer support"}, nil)
 	require.False(t, ok)
-	require.Contains(t, message, `tags.team "customer support" is not a team`)
+	require.Contains(t, message, `tags.team "customer support" is not a correct team name`)
 
 	_, ok = teamTagComplaint(map[string]string{"team": "customer support"}, map[string]string{"team": "customer support"})
 	require.True(t, ok, "a tag the config already held is let through")

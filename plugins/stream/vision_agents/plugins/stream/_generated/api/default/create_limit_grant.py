@@ -100,23 +100,22 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: LimitGrantInput,
 ) -> Response[ErrorResponse | LimitGrant]:
-    """Grant a subject a one-time amount past its limits
+    """Create a grant
 
-     When one of the subject's own limits is spent, in any interval, the router admits its work on the
-    grant. The router uses the grant until it has no amount left, expires, or somebody revokes it. Work
-    that fits under each limit does not use the grant. The grant lifts only the subject's own limits. A
-    limit of a parent, the credit and the spend hard limit of the operator still refuse work.
-
-    If the subject has no limit, the router answers 409 no_limit. expires_at must be in the future and
-    at most 366 days away (400 invalid_expiry). An organization has at most 20 live grants (409
-    too_many_grants). A grant that has no amount left does not count. The router that made the grant
-    uses it immediately. The other routers use it within 5 s.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Creates a one-time grant for a subject. When a limit of the subject is spent in any interval, the
+    router admits the work of the subject on the grant. It does this until the grant is used up, expires
+    or is revoked. Work that fits under all limits does not use the grant. The grant applies only to the
+    limits of its subject. The balance, the spend hard limit and the limits of a parent subject still
+    apply. If the subject has no limit, the response is a 409 no_limit. If expires_at is in the past or
+    more than 366 days from now, the response is a 400 invalid_expiry. If the organization already has
+    20 live grants, the response is a 409 too_many_grants. A used-up grant is not live. The router that
+    created the grant uses it immediately. The other routers use it after approximately 5 seconds. A
+    server-side caller of any app of the organization can manage the grants of all subjects of the
+    organization. A client device cannot call it.
 
     Args:
-        body (LimitGrantInput): A one-time grant to one subject, which names the subject's own
-            ids, never a default's.
+        body (LimitGrantInput): A one-time grant to create for one subject. Set all IDs of the
+            subject.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -142,23 +141,22 @@ def sync(
     client: AuthenticatedClient | Client,
     body: LimitGrantInput,
 ) -> ErrorResponse | LimitGrant | None:
-    """Grant a subject a one-time amount past its limits
+    """Create a grant
 
-     When one of the subject's own limits is spent, in any interval, the router admits its work on the
-    grant. The router uses the grant until it has no amount left, expires, or somebody revokes it. Work
-    that fits under each limit does not use the grant. The grant lifts only the subject's own limits. A
-    limit of a parent, the credit and the spend hard limit of the operator still refuse work.
-
-    If the subject has no limit, the router answers 409 no_limit. expires_at must be in the future and
-    at most 366 days away (400 invalid_expiry). An organization has at most 20 live grants (409
-    too_many_grants). A grant that has no amount left does not count. The router that made the grant
-    uses it immediately. The other routers use it within 5 s.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Creates a one-time grant for a subject. When a limit of the subject is spent in any interval, the
+    router admits the work of the subject on the grant. It does this until the grant is used up, expires
+    or is revoked. Work that fits under all limits does not use the grant. The grant applies only to the
+    limits of its subject. The balance, the spend hard limit and the limits of a parent subject still
+    apply. If the subject has no limit, the response is a 409 no_limit. If expires_at is in the past or
+    more than 366 days from now, the response is a 400 invalid_expiry. If the organization already has
+    20 live grants, the response is a 409 too_many_grants. A used-up grant is not live. The router that
+    created the grant uses it immediately. The other routers use it after approximately 5 seconds. A
+    server-side caller of any app of the organization can manage the grants of all subjects of the
+    organization. A client device cannot call it.
 
     Args:
-        body (LimitGrantInput): A one-time grant to one subject, which names the subject's own
-            ids, never a default's.
+        body (LimitGrantInput): A one-time grant to create for one subject. Set all IDs of the
+            subject.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -179,23 +177,22 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: LimitGrantInput,
 ) -> Response[ErrorResponse | LimitGrant]:
-    """Grant a subject a one-time amount past its limits
+    """Create a grant
 
-     When one of the subject's own limits is spent, in any interval, the router admits its work on the
-    grant. The router uses the grant until it has no amount left, expires, or somebody revokes it. Work
-    that fits under each limit does not use the grant. The grant lifts only the subject's own limits. A
-    limit of a parent, the credit and the spend hard limit of the operator still refuse work.
-
-    If the subject has no limit, the router answers 409 no_limit. expires_at must be in the future and
-    at most 366 days away (400 invalid_expiry). An organization has at most 20 live grants (409
-    too_many_grants). A grant that has no amount left does not count. The router that made the grant
-    uses it immediately. The other routers use it within 5 s.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Creates a one-time grant for a subject. When a limit of the subject is spent in any interval, the
+    router admits the work of the subject on the grant. It does this until the grant is used up, expires
+    or is revoked. Work that fits under all limits does not use the grant. The grant applies only to the
+    limits of its subject. The balance, the spend hard limit and the limits of a parent subject still
+    apply. If the subject has no limit, the response is a 409 no_limit. If expires_at is in the past or
+    more than 366 days from now, the response is a 400 invalid_expiry. If the organization already has
+    20 live grants, the response is a 409 too_many_grants. A used-up grant is not live. The router that
+    created the grant uses it immediately. The other routers use it after approximately 5 seconds. A
+    server-side caller of any app of the organization can manage the grants of all subjects of the
+    organization. A client device cannot call it.
 
     Args:
-        body (LimitGrantInput): A one-time grant to one subject, which names the subject's own
-            ids, never a default's.
+        body (LimitGrantInput): A one-time grant to create for one subject. Set all IDs of the
+            subject.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -219,23 +216,22 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: LimitGrantInput,
 ) -> ErrorResponse | LimitGrant | None:
-    """Grant a subject a one-time amount past its limits
+    """Create a grant
 
-     When one of the subject's own limits is spent, in any interval, the router admits its work on the
-    grant. The router uses the grant until it has no amount left, expires, or somebody revokes it. Work
-    that fits under each limit does not use the grant. The grant lifts only the subject's own limits. A
-    limit of a parent, the credit and the spend hard limit of the operator still refuse work.
-
-    If the subject has no limit, the router answers 409 no_limit. expires_at must be in the future and
-    at most 366 days away (400 invalid_expiry). An organization has at most 20 live grants (409
-    too_many_grants). A grant that has no amount left does not count. The router that made the grant
-    uses it immediately. The other routers use it within 5 s.
-
-    Server-side only: one server-side credential of any app grants for any subject of its organization.
+     Creates a one-time grant for a subject. When a limit of the subject is spent in any interval, the
+    router admits the work of the subject on the grant. It does this until the grant is used up, expires
+    or is revoked. Work that fits under all limits does not use the grant. The grant applies only to the
+    limits of its subject. The balance, the spend hard limit and the limits of a parent subject still
+    apply. If the subject has no limit, the response is a 409 no_limit. If expires_at is in the past or
+    more than 366 days from now, the response is a 400 invalid_expiry. If the organization already has
+    20 live grants, the response is a 409 too_many_grants. A used-up grant is not live. The router that
+    created the grant uses it immediately. The other routers use it after approximately 5 seconds. A
+    server-side caller of any app of the organization can manage the grants of all subjects of the
+    organization. A client device cannot call it.
 
     Args:
-        body (LimitGrantInput): A one-time grant to one subject, which names the subject's own
-            ids, never a default's.
+        body (LimitGrantInput): A one-time grant to create for one subject. Set all IDs of the
+            subject.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

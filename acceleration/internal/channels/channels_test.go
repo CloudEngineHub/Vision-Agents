@@ -711,5 +711,5 @@ func (s *ServiceSuite) TestADeliveryToNoLineIsGoneAndSaysSo() {
 	answer := s.service.Receive(context.Background(), "", http.Header{}, []byte(`{}`))
 
 	s.Equal(http.StatusGone, answer.Status)
-	s.Equal(failure("no line is connected at this address"), answer.Body)
+	s.Equal(failure("no line is connected at this webhook URL"), answer.Body)
 }

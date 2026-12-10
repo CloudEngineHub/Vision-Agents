@@ -10,7 +10,7 @@ T = TypeVar("T", bound="ConnectorSetupStep")
 
 @_attrs_define
 class ConnectorSetupStep:
-    """One step of a provider's setup.
+    """A step of the setup at the provider.
 
     Attributes:
         description (str):

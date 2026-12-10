@@ -157,7 +157,7 @@ func (s *GateSuite) TestATextToACountryTheTierDoesNotAllowIsRefused() {
 	err := s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+442079460000")
 
 	s.ErrorIs(err, dlc.ErrRefused)
-	s.ErrorContains(err, "the default tier is not allowed to reach GB by sms")
+	s.ErrorContains(err, `the channel limits of the organization do not allow "sms" to "GB"`)
 	s.NotContains(err.Error(), "+44", "the refusal does not name the number")
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+15125550123"))
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+14165550123"), "Toronto")
@@ -182,7 +182,7 @@ func (s *GateSuite) TestAnUnparseableNumberIsRefusedWhenCountriesAreLimited() {
 	for _, to := range []string{"someone@example.com", "+88200000000", "not a number"} {
 		err := s.gate.Allow(s.ctx, s.app(), dlc.IMessage, to)
 		s.ErrorIs(err, dlc.ErrRefused, to)
-		s.ErrorContains(err, "in no country", to)
+		s.ErrorContains(err, "the router cannot find the country of the recipient", to)
 	}
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.IMessage, "+15125550123"))
 }
@@ -197,7 +197,7 @@ func (s *GateSuite) TestTheDailyMessageLimitRefusesTheNextText() {
 
 	err := s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+15125550123")
 	s.ErrorIs(err, dlc.ErrRefused)
-	s.ErrorContains(err, "allows 2 messages of sms a day")
+	s.ErrorContains(err, `allow 2 messages of "sms" a day`)
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.WhatsApp, "15125550123"), "another channel counts apart")
 }
 
@@ -211,7 +211,7 @@ func (s *GateSuite) TestTheRecipientLimitRefusesANewNumberAndAllowsAKnownOne() {
 	err := s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+15125550003")
 
 	s.ErrorIs(err, dlc.ErrRefused)
-	s.ErrorContains(err, "allows sms to 2 recipients a day")
+	s.ErrorContains(err, `allow "sms" to 2 recipients a day`)
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+15125550001"), "somebody already reached today")
 	s.gate.Sent(s.ctx, s.app(), dlc.SMS, "+15125550001")
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+15125550002"))
@@ -224,7 +224,7 @@ func (s *GateSuite) TestTheConcurrentCallLimitCountsOpenLegs() {
 	up := s.leg(store.Outbound, time.Now(), true)
 	err := s.gate.Allow(s.ctx, s.app(), dlc.Voice, "+15125550123")
 	s.ErrorIs(err, dlc.ErrRefused)
-	s.ErrorContains(err, "allows 1 calls at once")
+	s.ErrorContains(err, "allow 1 calls at the same time")
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+15125550123"), "a text is no call")
 
 	ended, err := s.money.Store.CallLegs.EndCall(s.ctx, store.AppScope{Unpinned: true}, "default", up, time.Now())
@@ -246,7 +246,7 @@ func (s *GateSuite) TestDialsStillRingingCountAgainstTheCallsAtOnce() {
 
 	err := s.gate.Allow(s.ctx, s.app(), dlc.Voice, "+15125550123")
 	s.ErrorIs(err, dlc.ErrRefused, "the dial after the limit, with every leg before it still ringing")
-	s.ErrorContains(err, "allows 3 calls at once")
+	s.ErrorContains(err, "allow 3 calls at the same time")
 }
 
 func (s *GateSuite) TestATransferDoesNotCountTheLegItTransfers() {
@@ -294,7 +294,7 @@ func (s *GateSuite) TestCallMinutesCountRoundedUpAgainstTheDay() {
 	s.Equal(int64(3), s.sent(dlc.Voice), "the organization found by the app")
 	err := s.gate.Allow(s.ctx, s.app(), dlc.Voice, "+15125550123")
 	s.ErrorIs(err, dlc.ErrRefused)
-	s.ErrorContains(err, "allows 3 minutes of voice a day")
+	s.ErrorContains(err, `allow 3 minutes of "voice" a day`)
 }
 
 func (s *GateSuite) TestInboundMinutesDoNotUseUpTheDay() {

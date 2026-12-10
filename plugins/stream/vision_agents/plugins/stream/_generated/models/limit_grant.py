@@ -16,25 +16,28 @@ T = TypeVar("T", bound="LimitGrant")
 
 @_attrs_define
 class LimitGrant:
-    """A one-time amount one subject may spend past its own limits once one of them is spent, until it is used up, expires
-    or is revoked. It is not credit: the organization's balance still pays, and credit, the operator's spend hard limit
-    and the limits of every subject that contains this one still refuse. Work admitted on it draws its whole cost from
-    it, so the last request can take it a little past its amount.
+    """A one-time amount that one subject can spend after one of its own limits is spent. The balance of the organization
+    still pays for the work.
 
         Attributes:
             amount_micros (int):
             created_at (datetime.datetime):
-            created_by (str): Who made it, as the audit log names them.
+            created_by (str): The actor that created the grant, with the same name as in the audit log.
             id (int):
             reason (str):
-            remaining_micros (int): amount_micros less used_micros, never below 0.
-            state (LimitGrantState): Where a grant stands: live (it is drawn once a limit of its subject is spent), used (it
-                paid for its amount), expired (past expires_at) or revoked.
-            subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an end user of an app, a
-                usage category across the organization or within one app, or a team across the organization or within one app. A
-                team is the user's team, as its token names it.
-            used_micros (int): What the work admitted on it has cost: the whole billable cost of every row drawn from it, as
-                the usage records have them.
+            remaining_micros (int): The amount that is left: amount_micros minus used_micros. If used_micros is higher than
+                amount_micros, it is 0.
+            state (LimitGrantState): The state of a grant. With live, the router uses the grant when a limit of its subject
+                is spent. With used, the grant has no amount left. With expired, the expires_at time is in the past. With
+                revoked, somebody revoked the grant.
+            subject (LimitSubject): The subject of a limit: the spend that the limit counts. With organization, it is the
+                spend of the organization. With app, it is the spend of one app. With api_key, it is the spend of a key. With
+                user, it is the spend of an end user of an app. With category, it is the spend of a usage category in the
+                organization. With app_category, it is the spend of a usage category in one app. With team, it is the spend of a
+                team in the organization. With app_team, it is the spend of a team in one app. The token of a user contains the
+                team.
+            used_micros (int): The billable cost of the work that the grant paid for. The last request on the grant can make
+                it higher than amount_micros.
             api_key (str | Unset):
             app_id (str | Unset):
             category (str | Unset):

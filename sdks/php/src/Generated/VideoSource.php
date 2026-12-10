@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class VideoSource
 {
     public function __construct(
-        // Public HTTPS URL or base64 video data URI, such as data:video/mp4;base64,.... An MP4, MOV, 3GP, MKV or WebM...
+        // The clip, as a public HTTP or HTTPS URL or a base64 data URI, for example data:video/mp4;base64,.... The cl...
         public string $url,
-        // How many frames to sample, evenly spaced across the clip. Default 8.
+        // The maximum number of frames that the router takes from the clip, at equal intervals. Defaults to 8.
         public ?int $maxFrames = null,
     ) {
     }

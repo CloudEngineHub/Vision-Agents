@@ -64,7 +64,7 @@ const (
 
 // RecordingFailure is the reason a failed job gives its caller. The failure itself can
 // name hosts, URLs and a provider's body, so it goes only to the log.
-const RecordingFailure = "the recording could not be completed"
+const RecordingFailure = "the router could not complete the job"
 
 // Validate refuses a job with no customer, or for anything but transcribing or speaking.
 func (r *Recording) Validate() error {

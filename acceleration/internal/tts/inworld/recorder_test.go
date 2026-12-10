@@ -209,7 +209,7 @@ func (s *RecorderSuite) TestATextOverTwoThousandUTF16CodeUnitsIsRefusedNamingThe
 	_, err := s.newRecorder(RecorderOptions{}).Record(context.Background(), tts.Recording{Text: text})
 
 	s.ErrorIs(err, ErrTextTooLong)
-	s.ErrorContains(err, "2001 UTF-16 code units, at most 2000")
+	s.EqualError(err, "text must have 2000 UTF-16 code units or fewer for this model")
 	s.False(s.arrived(), "nothing is sent, and no part of it recorded")
 }
 
@@ -242,7 +242,7 @@ func (s *RecorderSuite) TestAudioThatIsNotBase64FailsTheRecording() {
 func (s *RecorderSuite) TestNothingToSayIsRefusedBeforeTheCall() {
 	_, err := s.newRecorder(RecorderOptions{}).Record(context.Background(), tts.Recording{Text: "  "})
 
-	s.ErrorContains(err, "there is nothing to say")
+	s.EqualError(err, "text must not be empty")
 	s.False(s.arrived(), "nothing is sent")
 }
 

@@ -105,14 +105,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: VoiceRequest,
 ) -> Response[ErrorResponse | Voice]:
-    """Rename a voice
+    """Update a voice
 
-     Only what the voice is called changes. The recordings and the provider bindings are what it sounds
-    like, and renaming it does not make it sound different.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes the name and the description of the voice. The recordings and the provider bindings do not
+    change. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoiceRequest):
 
     Raises:
@@ -141,14 +140,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: VoiceRequest,
 ) -> ErrorResponse | Voice | None:
-    """Rename a voice
+    """Update a voice
 
-     Only what the voice is called changes. The recordings and the provider bindings are what it sounds
-    like, and renaming it does not make it sound different.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes the name and the description of the voice. The recordings and the provider bindings do not
+    change. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoiceRequest):
 
     Raises:
@@ -172,14 +170,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: VoiceRequest,
 ) -> Response[ErrorResponse | Voice]:
-    """Rename a voice
+    """Update a voice
 
-     Only what the voice is called changes. The recordings and the provider bindings are what it sounds
-    like, and renaming it does not make it sound different.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes the name and the description of the voice. The recordings and the provider bindings do not
+    change. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoiceRequest):
 
     Raises:
@@ -206,14 +203,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: VoiceRequest,
 ) -> ErrorResponse | Voice | None:
-    """Rename a voice
+    """Update a voice
 
-     Only what the voice is called changes. The recordings and the provider bindings are what it sounds
-    like, and renaming it does not make it sound different.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Changes the name and the description of the voice. The recordings and the provider bindings do not
+    change. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoiceRequest):
 
     Raises:

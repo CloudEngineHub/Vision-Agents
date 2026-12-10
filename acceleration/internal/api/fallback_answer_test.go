@@ -121,6 +121,6 @@ func (s *FallbackAnswerSuite) TestASearchEveryModelRefusedAnswersTheirTexts() {
 
 	refused, ok := apierr.Of(answer)
 	s.Require().True(ok)
-	s.Equal("quick/fast: the query is too long\nspare/fast: the query is too long\nsearchrouter: no fallback provider available",
+	s.Equal(`for the model "quick/fast", the query is too long; for the model "spare/fast", the query is too long`,
 		refused.Message)
 }

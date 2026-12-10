@@ -13,20 +13,19 @@ T = TypeVar("T", bound="DataPolicy")
 
 @_attrs_define
 class DataPolicy:
-    """What a caller requires of what happens to what they send: the audio they had transcribed, or the text they had
-    spoken and the voice speaking it, and the region it is done in. This is a requirement rather than a description: a
-    request naming one is only routed to a model whose declared handling meets it, and if none does the request is
-    refused rather than sent somewhere that does not.
+    """The data rules of a request. The router sends the request only to a model whose declared data handling meets these
+    rules and the rules of your organization and app. Otherwise, it refuses the request.
 
         Attributes:
-            allow_training (bool | Unset): False requires a provider that has said it does not train on what it is sent.
-                Omitting this asks nothing. A provider that has published nothing either way counts as not having said no.
-            region (str | Unset): Where this call's work is done: us or eu for now. Only a model instance running in that
-                region serves the request, and with none there it is refused (400), never served in another region. Omitted, the
-                work is done in us. An agent's work is done in the agent's own region (agent.yaml's region), and a request
-                naming another one for it is refused, naming both. A policy has no region. Example: eu.
-            retention (str | Unset): The longest a provider may keep this audio - none, or a duration such as 30d or 24h.
-                Omitting it asks nothing. Example: none.
+            allow_training (bool | Unset): If false, the router uses only models whose declared data handling says that the
+                provider does not train on the data. A model with no such declaration counts as a model that trains on the data.
+                By default, there is no training rule.
+            region (str | Unset): The region where the router does the work. Available regions: "us", "eu". Only a model in
+                this region serves the request. If no model runs there, the router refuses the request. By default, the router
+                uses the region of the agent, or "us" if there is no agent. For the work of an agent, it must be the region of
+                the agent. Example: eu.
+            retention (str | Unset): The maximum time that a provider can store the data: none, or a duration such as 30d or
+                24h. By default, there is no retention rule. Example: none.
     """
 
     allow_training: bool | Unset = UNSET

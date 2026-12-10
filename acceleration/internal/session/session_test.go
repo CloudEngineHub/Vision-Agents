@@ -1328,7 +1328,7 @@ func (s *SessionSuite) TestATextSessionCannotAlsoJoinACall() {
 
 	_, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend, Text: true, CallID: "call-1", CustomerID: "acme"})
 
-	s.ErrorContains(err, "holds no call")
+	s.ErrorContains(err, "a text session cannot join a call")
 }
 
 // recordedTurns is a conversation's recorded turns held in memory, the way the store holds

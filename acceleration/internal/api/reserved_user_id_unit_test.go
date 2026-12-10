@@ -18,7 +18,7 @@ func TestAUserIdStartingWithTheReservedPrefixIsRefused(t *testing.T) {
 
 	require.True(t, refused)
 	require.Equal(t, ErrorTypeInvalidRequest, failure.Type)
-	require.Contains(t, failure.Message, "user_id may not start with !")
+	require.Contains(t, failure.Message, `user_id must not start with "!"`)
 }
 
 func TestAReservedUserIdIsRefusedThroughLeadingSpace(t *testing.T) {
@@ -44,7 +44,7 @@ func TestABackendNamingAReservedUserIdForASessionIsRefused(t *testing.T) {
 		failure, refused := refuseSessionRequest(backendAsking(), sent)
 
 		require.True(t, refused, field)
-		require.Contains(t, failure.Message, "may not start with !", field)
+		require.Contains(t, failure.Message, `must not start with "!"`, field)
 		require.Contains(t, failure.Message, "(body."+field+": !anon)", field)
 	}
 }
@@ -63,7 +63,7 @@ func actingFor(userID string) context.Context {
 }
 
 // actingForRefusal is what a backend reads when its token names a reserved user id.
-const actingForRefusal = `The user_id in your token starts with "!", which Stream keeps for its own users. Use a user ID that does not start with "!".`
+const actingForRefusal = `the user_id in your token starts with "!", which Stream uses for its own users: use a user ID that does not start with "!"`
 
 func TestABackendActingForAReservedUserIdOpensNoSession(t *testing.T) {
 	t.Setenv(actingfor.Switch.Env, "true")
@@ -99,7 +99,7 @@ func TestABackendsCallIdThatWouldBecomeAReservedAgentIdIsRefused(t *testing.T) {
 	status, answered := sessionCreatedAs(t, backendAsking(), `{"call":{"type":"default","id":"!anon"},"start_voice":true}`)
 
 	require.Equal(t, http.StatusBadRequest, status)
-	require.Contains(t, answered.Error.Message, "may not start with !")
+	require.Contains(t, answered.Error.Message, `must not start with "!"`)
 	require.Contains(t, answered.Error.Message, "(body.call.id: !anon)")
 }
 
@@ -155,7 +155,7 @@ func TestAMemoryFilterNamingTheTurnLabelIsRefused(t *testing.T) {
 
 	require.True(t, refused)
 	require.Equal(t, ErrorTypeInvalidRequest, failure.Type)
-	require.Contains(t, failure.Message, "may not name agent_turn_id")
+	require.Contains(t, failure.Message, `must not have the label "agent_turn_id"`)
 	require.Contains(t, failure.Message, "(body.memory.filter)")
 }
 
@@ -174,6 +174,6 @@ func TestAMemoryFilterNamingTheMovedLabelIsRefused(t *testing.T) {
 
 	require.True(t, refused)
 	require.Equal(t, ErrorTypeInvalidRequest, failure.Type)
-	require.Contains(t, failure.Message, "may not name moved_from")
+	require.Contains(t, failure.Message, `must not have the label "moved_from"`)
 	require.Contains(t, failure.Message, "(body.memory.filter)")
 }

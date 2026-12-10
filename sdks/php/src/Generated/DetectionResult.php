@@ -11,19 +11,19 @@ use GetStream\VisionAgents\Json;
 final readonly class DetectionResult
 {
     public function __construct(
-        // Millionths of a dollar, priced per image the vendor billed. Zero when it failed.
+        // The cost of the detection, in millionths of a US dollar. It is 0 if the detection failed.
         public int $costMicros,
-        // What was found. Empty when nothing was, or when it failed.
+        // The objects found. The list is empty if the model found no objects or the detection failed.
         /** @var list<DetectedObject> */
         public array $detections,
-        // This response's own id, for logs. Nothing is stored under it.
+        // The ID of the response, for your logs. The router does not store the response.
         public string $id,
         public DetectionStatus|string $status,
-        // What went wrong, in words. Absent when the detection completed.
+        // Why the detection failed.
         public ?string $error = null,
         public DetectionErrorCode|string|null $errorCode = null,
         public ?string $model = null,
-        // Who looked, or who failed to. Absent when nothing got as far as a provider.
+        // The provider of the model that did the detection or that failed. It is absent if all models failed.
         public ?string $provider = null,
     ) {
     }

@@ -19,24 +19,21 @@ T = TypeVar("T", bound="OfferedTool")
 
 @_attrs_define
 class OfferedTool:
-    """One tool as the model sees it.
+    """A tool that the model gets.
 
     Attributes:
-        description (str): What the model is told the tool does.
-        name (str): How the model asks for it.
-        tokens (int): Roughly what offering it costs on every request, in tokens: its name, description and schema at
-            four characters a token.
-        parameters (OfferedToolParameters | Unset): The JSON Schema of its arguments.
-        source (OfferedToolSource | Unset): Where the tool came from: session, declared by whoever opened the session;
-            worker, hosted by a worker connected when the session opened; connector, opened by one of the agent's connector
-            bindings; builtin, the router's own. A session's tools are fixed when it opens, so a worker that was not
-            connected then leaves none of its tools here. Absent for a session kept before sources were recorded.
-        loading (ToolLoading | Unset): How a tool is offered to the model. full sends its whole description and input
-            schema from the start. summary sends the first line of its description and its arguments without their
-            descriptions, and the first call returns the full description and schema instead of running it: one more model
-            turn for each tool a conversation uses, for less context on every turn. deferred offers nothing until the model
-            needs it: an agent with a deferred tool is offered search_tool, which finds deferred tools by what they do, and
-            load_tool, which returns their full descriptions and offers them from the model's next step on.
+        description (str): The description of the tool for the model.
+        name (str): The name that the model uses to call the tool.
+        tokens (int): The approximate number of tokens that the tool adds to each request.
+        parameters (OfferedToolParameters | Unset): The JSON Schema of the arguments.
+        source (OfferedToolSource | Unset): The source of the tool. With session, the caller that opened the session
+            declared it. With worker, a worker that was connected when the session opened has it. With connector, a
+            connector binding of the agent gives it. With builtin, the router gives it. It is absent for old sessions.
+        loading (ToolLoading | Unset): How the router gives a tool to the model. With full, the router sends the full
+            description and input schema at the start. With summary, the router sends the first line of the description and
+            the arguments without their descriptions. The first call then returns the full description and schema and does
+            not run the tool. With deferred, the router sends nothing at the start. The model finds the tool with
+            search_tool and gets it with load_tool.
     """
 
     description: str

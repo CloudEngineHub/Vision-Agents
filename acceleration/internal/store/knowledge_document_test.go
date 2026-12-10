@@ -203,7 +203,7 @@ func (s *StoreSuite) TestDeletingAKnowledgeBaseLeavesTheDocumentsItNoLongerHolds
 		listed[document.Source] = document.State + " " + document.Error
 	}
 	s.Equal(map[string]string{"gone.md": "indexed ", "posted.md": "indexed ", "uploaded.md": "indexed ", "read.md": "indexed ",
-		"waiting.md": "pending ", "removed.md": "failed Its removal did not finish. Delete it again."}, listed)
+		"waiting.md": "pending ", "removed.md": "failed the router did not delete the document completely: delete it again"}, listed)
 	for _, document := range []KnowledgeDocument{other, elsewhere} {
 		untouched, err := s.store.KnowledgeDocuments.Get(s.ctx, document.CustomerID, document.ID)
 		s.Require().NoError(err)
@@ -245,10 +245,10 @@ func (s *StoreSuite) TestDeletingAKnowledgeBaseLeavesTheDocumentsItNoLongerHolds
 	s.Require().NoError(err)
 	s.Equal(held, later.ObjectKey, "the removal that took it still holds it")
 	s.Equal(map[string]string{
-		"posted.md": "Its removal did not finish. Delete it again.", "read.md": "Its removal did not finish. Delete it again.",
-		"later.md": "Its removal did not finish. Delete it again.", "failing.md": "Its removal did not finish. Delete it again.",
-		"waiting.md":  "Its removal did not finish. Delete it again.",
-		"uploaded.md": "The file could not be read yet, and is tried again.", "posting.md": "",
+		"posted.md": "the router did not delete the document completely: delete it again", "read.md": "the router did not delete the document completely: delete it again",
+		"later.md": "the router did not delete the document completely: delete it again", "failing.md": "the router did not delete the document completely: delete it again",
+		"waiting.md":  "the router did not delete the document completely: delete it again",
+		"uploaded.md": "the router tries again to read the file", "posting.md": "",
 	}, errs)
 	s.Equal(map[string]string{
 		"posted.md": errcode.InternalError, "read.md": errcode.InternalError, "later.md": errcode.InternalError,
@@ -398,7 +398,7 @@ func (s *StoreSuite) TestOnlyADocumentMadeSinceAReadsWasRemovedIsFailedByTheRead
 	failed, err := s.store.KnowledgeDocuments.Get(s.ctx, "acme-app", mine.ID)
 	s.Require().NoError(err)
 	s.Equal("failed", failed.State)
-	s.Equal("The passages may not all be its own: send the document again or delete it.", failed.Error)
+	s.Equal("some passages can be from a deleted version of the document: send the document again or delete it", failed.Error)
 	s.Equal(errcode.Conflict, failed.ErrorCode)
 	untouched, err := s.store.KnowledgeDocuments.Get(s.ctx, "acme-app", other.ID)
 	s.Require().NoError(err)
@@ -456,7 +456,7 @@ func (s *StoreSuite) TestAFileWhosePassagesWereMetDoesNotFinishUntilTheyAreWritt
 		waiting, err := s.store.KnowledgeDocuments.Get(s.ctx, "acme-app", file.ID)
 		s.Require().NoError(err)
 		s.Equal("pending", waiting.State, name)
-		s.Equal("The file could not be read yet, and is tried again.", waiting.Error, name)
+		s.Equal("the router tries again to read the file", waiting.Error, name)
 		finish := func() bool {
 			finished, err := s.store.KnowledgeDocuments.Finish(s.ctx, &file, "acme-app/one/"+name)
 			s.Require().NoError(err)
@@ -593,7 +593,7 @@ func (s *StoreSuite) TestOnlyTheDocumentWhoseRemovalFailedSaysSo() {
 	s.Require().NoError(err)
 	s.Equal(failed.ObjectKey, again.ObjectKey, "another removal may hold it")
 	s.Equal(KnowledgeDocumentFailed, failed.State)
-	s.Equal("Its removal did not finish. Delete it again.", failed.Error)
+	s.Equal("the router did not delete the document completely: delete it again", failed.Error)
 	s.True(failed.UpdatedAt.After(before.UpdatedAt))
 	untouched, err = s.store.KnowledgeDocuments.Get(s.ctx, "acme-app", other.ID)
 	s.Require().NoError(err)

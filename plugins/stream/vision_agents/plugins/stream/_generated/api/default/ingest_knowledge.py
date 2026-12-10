@@ -95,16 +95,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: IngestKnowledgeRequest,
 ) -> Response[ErrorResponse | IngestedKnowledge]:
-    """Fill a knowledge base with what the business wrote down
+    """Add documents to a knowledge base
 
-     The writing half of the lookup a config's knowledge_namespace gives an agent. Each document is cut
-    into passages here rather than by the caller, so a file read off disk by the command and one posted
-    by an SDK are cut the same way and can replace each other.
-    Passages are keyed by the source and the position they came from, so posting a document again after
-    editing it replaces that document's passages rather than leaving two versions of them to be found. A
-    namespace is never shared between agents, and the caller names it.
-    A document that is removed again and again while it is written is refused with a 409: post it again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds documents to a knowledge base. An agent that has this namespace in knowledge_namespace of its
+    config can look up the passages. The router splits each document into passages. If you add a
+    document with the same source again, its new passages replace its old passages. The router skips a
+    document that has only whitespace. If a document is deleted during the write, the response is a 409:
+    send the request again. A client device cannot call it.
 
     Args:
         body (IngestKnowledgeRequest):
@@ -133,16 +130,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: IngestKnowledgeRequest,
 ) -> ErrorResponse | IngestedKnowledge | None:
-    """Fill a knowledge base with what the business wrote down
+    """Add documents to a knowledge base
 
-     The writing half of the lookup a config's knowledge_namespace gives an agent. Each document is cut
-    into passages here rather than by the caller, so a file read off disk by the command and one posted
-    by an SDK are cut the same way and can replace each other.
-    Passages are keyed by the source and the position they came from, so posting a document again after
-    editing it replaces that document's passages rather than leaving two versions of them to be found. A
-    namespace is never shared between agents, and the caller names it.
-    A document that is removed again and again while it is written is refused with a 409: post it again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds documents to a knowledge base. An agent that has this namespace in knowledge_namespace of its
+    config can look up the passages. The router splits each document into passages. If you add a
+    document with the same source again, its new passages replace its old passages. The router skips a
+    document that has only whitespace. If a document is deleted during the write, the response is a 409:
+    send the request again. A client device cannot call it.
 
     Args:
         body (IngestKnowledgeRequest):
@@ -166,16 +160,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: IngestKnowledgeRequest,
 ) -> Response[ErrorResponse | IngestedKnowledge]:
-    """Fill a knowledge base with what the business wrote down
+    """Add documents to a knowledge base
 
-     The writing half of the lookup a config's knowledge_namespace gives an agent. Each document is cut
-    into passages here rather than by the caller, so a file read off disk by the command and one posted
-    by an SDK are cut the same way and can replace each other.
-    Passages are keyed by the source and the position they came from, so posting a document again after
-    editing it replaces that document's passages rather than leaving two versions of them to be found. A
-    namespace is never shared between agents, and the caller names it.
-    A document that is removed again and again while it is written is refused with a 409: post it again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds documents to a knowledge base. An agent that has this namespace in knowledge_namespace of its
+    config can look up the passages. The router splits each document into passages. If you add a
+    document with the same source again, its new passages replace its old passages. The router skips a
+    document that has only whitespace. If a document is deleted during the write, the response is a 409:
+    send the request again. A client device cannot call it.
 
     Args:
         body (IngestKnowledgeRequest):
@@ -202,16 +193,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: IngestKnowledgeRequest,
 ) -> ErrorResponse | IngestedKnowledge | None:
-    """Fill a knowledge base with what the business wrote down
+    """Add documents to a knowledge base
 
-     The writing half of the lookup a config's knowledge_namespace gives an agent. Each document is cut
-    into passages here rather than by the caller, so a file read off disk by the command and one posted
-    by an SDK are cut the same way and can replace each other.
-    Passages are keyed by the source and the position they came from, so posting a document again after
-    editing it replaces that document's passages rather than leaving two versions of them to be found. A
-    namespace is never shared between agents, and the caller names it.
-    A document that is removed again and again while it is written is refused with a 409: post it again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Adds documents to a knowledge base. An agent that has this namespace in knowledge_namespace of its
+    config can look up the passages. The router splits each document into passages. If you add a
+    document with the same source again, its new passages replace its old passages. The router skips a
+    document that has only whitespace. If a document is deleted during the write, the response is a 409:
+    send the request again. A client device cannot call it.
 
     Args:
         body (IngestKnowledgeRequest):

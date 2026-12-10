@@ -18,10 +18,10 @@ final readonly class Skill
         public string $instructions,
         public string $name,
         public \DateTimeImmutable $updatedAt,
-        // Capture task-scoped visual evidence before reasoning.
+        // If true, the subagent gets frames from the video of the session before it runs the skill.
         public ?bool $captureVideo = null,
         public ?int $deadlineMs = null,
-        // The files the skill came with, by path relative to its folder.
+        // The paths of the files of the skill, relative to the skill folder.
         /** @var list<string>|null */
         public ?array $filePaths = null,
     ) {

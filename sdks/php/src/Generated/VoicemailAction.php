@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * hang_up: end the call at once, saying nothing. leave_message: say message once the greeting
- * has ended or once the call counts as a machine, then hang up.
+ * The action of the agent when an answering machine answers. With hang_up, the agent ends the
+ * call and says nothing. With leave_message, the agent says message after the greeting of the
+ * machine, or when the call counts as a machine. Then the agent ends the call.
  */
 enum VoicemailAction: string
 {

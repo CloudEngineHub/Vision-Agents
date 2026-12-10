@@ -9,12 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Why a grant ends now.
+ * The reason to revoke a grant.
  */
 final readonly class LimitGrantRevocation
 {
     public function __construct(
-        // Why it ends; more than spaces.
+        // The reason to revoke the grant.
         public string $reason,
     ) {
     }

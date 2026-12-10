@@ -88,15 +88,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[CommandReceipt | ErrorResponse]:
-    """What is known about one durable command
+    """Get a command
 
-     Reads a command's receipt without accepting, running or stopping anything. It is how a client whose
-    stop or submission had an unknown outcome reconciles the same request id rather than inventing
-    another one.
+     Returns the receipt of a durable command. It does not accept, run or stop the command. Use it to
+    find the outcome of a command after a request with an unknown outcome. A client device cannot call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        request_id (str): The request id the question was sent with.
+        id (str): The ID of the session.
+        request_id (str): The request_id of the command.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -124,15 +124,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> CommandReceipt | ErrorResponse | None:
-    """What is known about one durable command
+    """Get a command
 
-     Reads a command's receipt without accepting, running or stopping anything. It is how a client whose
-    stop or submission had an unknown outcome reconciles the same request id rather than inventing
-    another one.
+     Returns the receipt of a durable command. It does not accept, run or stop the command. Use it to
+    find the outcome of a command after a request with an unknown outcome. A client device cannot call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        request_id (str): The request id the question was sent with.
+        id (str): The ID of the session.
+        request_id (str): The request_id of the command.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,15 +155,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[CommandReceipt | ErrorResponse]:
-    """What is known about one durable command
+    """Get a command
 
-     Reads a command's receipt without accepting, running or stopping anything. It is how a client whose
-    stop or submission had an unknown outcome reconciles the same request id rather than inventing
-    another one.
+     Returns the receipt of a durable command. It does not accept, run or stop the command. Use it to
+    find the outcome of a command after a request with an unknown outcome. A client device cannot call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        request_id (str): The request id the question was sent with.
+        id (str): The ID of the session.
+        request_id (str): The request_id of the command.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -189,15 +189,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> CommandReceipt | ErrorResponse | None:
-    """What is known about one durable command
+    """Get a command
 
-     Reads a command's receipt without accepting, running or stopping anything. It is how a client whose
-    stop or submission had an unknown outcome reconciles the same request id rather than inventing
-    another one.
+     Returns the receipt of a durable command. It does not accept, run or stop the command. Use it to
+    find the outcome of a command after a request with an unknown outcome. A client device cannot call
+    it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        request_id (str): The request id the question was sent with.
+        id (str): The ID of the session.
+        request_id (str): The request_id of the command.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

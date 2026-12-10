@@ -18,7 +18,7 @@ T = TypeVar("T", bound="ConnectorUses")
 class ConnectorUses:
     """
     Attributes:
-        bindings (list[ConnectorUseBinding]): The bindings of live agent configs that name the connector.
+        bindings (list[ConnectorUseBinding]): The bindings of live agent configs that use the connector.
         connections (list[ConnectorUseConnection]): The live connections to the connector.
     """
 

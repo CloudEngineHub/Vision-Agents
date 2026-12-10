@@ -130,26 +130,29 @@ def sync_detailed(
     to: datetime.datetime,
     tag: list[str] | Unset = UNSET,
 ) -> Response[ErrorResponse | list[StatsBucket]]:
-    """Aggregated usage for the calling customer
+    """Get the usage of a modality
+
+     Returns the usage of the calling app for the modality. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
-        tag (list[str] | Unset): Only count requests carrying every one of these cost labels, each
-            written "key:value". Repeat for several. Filtering reads the request rows rather than the
-            rollups, since a rollup bucket no longer knows which labels its requests carried.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -183,26 +186,29 @@ def sync(
     to: datetime.datetime,
     tag: list[str] | Unset = UNSET,
 ) -> ErrorResponse | list[StatsBucket] | None:
-    """Aggregated usage for the calling customer
+    """Get the usage of a modality
+
+     Returns the usage of the calling app for the modality. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
-        tag (list[str] | Unset): Only count requests carrying every one of these cost labels, each
-            written "key:value". Repeat for several. Filtering reads the request rows rather than the
-            rollups, since a rollup bucket no longer knows which labels its requests carried.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -231,26 +237,29 @@ async def asyncio_detailed(
     to: datetime.datetime,
     tag: list[str] | Unset = UNSET,
 ) -> Response[ErrorResponse | list[StatsBucket]]:
-    """Aggregated usage for the calling customer
+    """Get the usage of a modality
+
+     Returns the usage of the calling app for the modality. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
-        tag (list[str] | Unset): Only count requests carrying every one of these cost labels, each
-            written "key:value". Repeat for several. Filtering reads the request rows rather than the
-            rollups, since a rollup bucket no longer knows which labels its requests carried.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -282,26 +291,29 @@ async def asyncio(
     to: datetime.datetime,
     tag: list[str] | Unset = UNSET,
 ) -> ErrorResponse | list[StatsBucket] | None:
-    """Aggregated usage for the calling customer
+    """Get the usage of a modality
+
+     Returns the usage of the calling app for the modality. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
         granularity (Granularity | Unset):
-        from_ (datetime.datetime): Start of the window, inclusive.
-        to (datetime.datetime): End of the window, exclusive. The window is at most 31 days with
-            granularity hourly, and at most 400 days with daily, counted up to now: an end in the
-            future adds nothing to it.
-        tag (list[str] | Unset): Only count requests carrying every one of these cost labels, each
-            written "key:value". Repeat for several. Filtering reads the request rows rather than the
-            rollups, since a rollup bucket no longer knows which labels its requests carried.
+        from_ (datetime.datetime): The start of the window. The window includes this time.
+        to (datetime.datetime): The end of the window. The window does not include this time. With
+            granularity hourly, the window must be 31 days or shorter. With daily, it must be 400 days
+            or shorter. The part of the window after now does not count toward this limit. If from or
+            to is not at the start of a bucket, the response can include all of that bucket.
+        tag (list[str] | Unset): Cost labels, each in the format key:value. Only requests with all
+            these labels count. Repeat the parameter for each label.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

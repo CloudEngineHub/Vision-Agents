@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class ConnectorUses
 {
     public function __construct(
-        // The bindings of live agent configs that name the connector.
+        // The bindings of live agent configs that use the connector.
         /** @var list<ConnectorUseBinding> */
         public array $bindings,
         // The live connections to the connector.

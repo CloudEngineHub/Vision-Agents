@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -53,7 +54,7 @@ func DefaultRecorderRegistry() *Recorders {
 			Logger:     spec.Logger,
 		})
 		if err != nil {
-			return nil, elevenlabsRefusal(spec.Model, err)
+			return nil, elevenlabsRefusal(err)
 		}
 		return recorder, nil
 	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
@@ -181,34 +182,40 @@ func (r *Recordings) Check(ctx context.Context, recording Recording) error {
 			return nil
 		}
 		// The first error says what else was wrong with the list, such as an unknown name.
-		return routing.Refused(stack.Wrap(fmt.Errorf("%w; a recording keeps only a list's batch models, "+
-			"and these are models for live calls; batch models that record: %s",
-			err, strings.Join(r.recorders(true), ", "))))
+		return routing.Refused(stack.Wrap(fmt.Errorf("%w: use one of the batch models %s",
+			err, r.recorders(true))))
 	}
-	var streamed []string
 	for _, candidate := range candidates {
 		if r.Records(candidate.Config.Provider) {
 			return nil
 		}
-		streamed = append(streamed, candidate.Config.Name())
+	}
+	asked := fmt.Sprintf("the target %q", quote.Value(request.Target))
+	if len(request.Providers) > 0 {
+		names := make([]string, len(request.Providers))
+		for i, name := range request.Providers {
+			names[i] = fmt.Sprintf("%q", quote.Value(name))
+		}
+		asked = "the models in the priority list " + strings.Join(names, ", ")
 	}
 	// A priority list never goes to a live model, so naming one would send the caller
 	// to the refusal above.
-	return routing.Refused(stack.Wrap(fmt.Errorf("routing: %s can only stream speech, not record it; models that record: %s",
-		strings.Join(streamed, ", "), strings.Join(r.recorders(len(request.Providers) > 0), ", "))))
+	return routing.Refused(stack.Wrap(fmt.Errorf("%s cannot record speech: use one of the models %s",
+		asked, r.recorders(len(request.Providers) > 0))))
 }
 
-// recorders names the models that can record, the batch ones alone when batchOnly.
-func (r *Recordings) recorders(batchOnly bool) []string {
+// recorders lists the models that can record. With batchOnly, it lists only the batch models.
+// Each name is in quotes and the names are separated by ", ".
+func (r *Recordings) recorders(batchOnly bool) string {
 	var names []string
 	for _, provider := range r.Config().Providers {
 		if (!batchOnly || !provider.Realtime) && r.Records(provider.Provider) {
-			if name := provider.Name(); !slices.Contains(names, name) {
+			if name := fmt.Sprintf("%q", provider.Name()); !slices.Contains(names, name) {
 				names = append(names, name)
 			}
 		}
 	}
-	return names
+	return strings.Join(names, ", ")
 }
 
 // Record selects a voice and speaks the whole text.
@@ -255,7 +262,7 @@ func (r *Recordings) Record(
 		return tts.Recorded{}, routing.ProviderConfig{}, err
 	}
 	return tts.Recorded{}, routing.ProviderConfig{}, stack.Wrap(fmt.Errorf(
-		"ttsrouter: no candidate recorded the text: %w", err))
+		"no model can record the text: %w", err))
 }
 
 // speak records the text with one started recorder, which it closes, and counts a

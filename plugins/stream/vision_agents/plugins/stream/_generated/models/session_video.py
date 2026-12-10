@@ -15,8 +15,9 @@ T = TypeVar("T", bound="SessionVideo")
 class SessionVideo:
     """
     Attributes:
-        max_frames (int | Unset): Number of recent frames captured for a visual task. Default one.
-        source (str | Unset): Track or processor source. Omitted requires one unambiguous available source.
+        max_frames (int | Unset): The number of recent frames for a visual task. Defaults to 1.
+        source (str | Unset): The track or processor that gives the video. By default, the session uses the only
+            available source. If there are several sources, you must set it.
     """
 
     max_frames: int | Unset = UNSET

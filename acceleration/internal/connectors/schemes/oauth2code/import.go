@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 // The keys of core.CompleteInput.Supplied for a grant imported rather than consented to: a
@@ -40,20 +41,20 @@ func (s *Scheme) importGrant(ctx context.Context, in core.CompleteInput) (core.S
 	allowed := []string{SuppliedAccessToken, SuppliedRefreshToken, SuppliedExpiresAt, SuppliedScope}
 	for name := range in.Supplied {
 		if !slices.Contains(allowed, name) {
-			return core.StoredCredentials{}, core.AccountInfo{}, fmt.Errorf("oauth2code: %q is not a value an imported grant takes; it takes %s", name, strings.Join(allowed, ", "))
+			return core.StoredCredentials{}, core.AccountInfo{}, fmt.Errorf(`values must not contain the key %q: use "access_token", "refresh_token", "expires_at" and "scope"`, quote.Value(name))
 		}
 	}
 	access, refresh := in.Supplied[SuppliedAccessToken], in.Supplied[SuppliedRefreshToken]
 	if access == "" {
-		return core.StoredCredentials{}, core.AccountInfo{}, errors.New("oauth2code: an imported grant needs access_token")
+		return core.StoredCredentials{}, core.AccountInfo{}, errors.New("values.access_token must not be empty")
 	}
 	// RFC 6749 appendix A.12 and A.17: both tokens are 1*VSCHAR, so neither can break a header.
 	if !vschar(access) || (refresh != "" && !vschar(refresh)) {
-		return core.StoredCredentials{}, core.AccountInfo{}, errors.New("oauth2code: access_token and refresh_token may hold only visible ASCII and spaces")
+		return core.StoredCredentials{}, core.AccountInfo{}, errors.New("values.access_token and values.refresh_token must have only visible ASCII characters and spaces")
 	}
 	expires, err := time.Parse(time.RFC3339, in.Supplied[SuppliedExpiresAt])
 	if err != nil {
-		return core.StoredCredentials{}, core.AccountInfo{}, errors.New("oauth2code: an imported grant needs expires_at, an RFC 3339 time")
+		return core.StoredCredentials{}, core.AccountInfo{}, errors.New("values.expires_at must be a time in RFC 3339 format")
 	}
 	scopes, err := importedScopes(in.Manifest, in.Supplied[SuppliedScope])
 	if err != nil {
@@ -104,11 +105,11 @@ func importedScopes(m core.ResolvedManifest, scope string) ([]string, error) {
 		return scopes, nil
 	}
 	if len(scopes) == 0 {
-		return nil, errors.New("oauth2code: an imported grant of this connector needs scope, the scopes it was granted")
+		return nil, errors.New("values.scope must not be empty")
 	}
 	for _, granted := range scopes {
 		if !slices.Contains(m.Scopes.List, granted) {
-			return nil, fmt.Errorf("oauth2code: scope %q is not one this connector asks for", granted)
+			return nil, fmt.Errorf("the scope %q is not a scope of the connector", quote.Value(granted))
 		}
 	}
 	return scopes, nil

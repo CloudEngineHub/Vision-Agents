@@ -12,7 +12,7 @@ final readonly class SessionSort
 {
     public function __construct(
         public SessionSortField|string $field,
-        // -1 is descending and 1 ascending. pinned and relevance only sort descending.
+        // The direction of the sort: -1 for descending and 1 for ascending. For pinned and relevance, it must be -1.
         public ?int $direction = null,
     ) {
     }

@@ -12,14 +12,14 @@ final readonly class GuestUser
 {
     public function __construct(
         public string $id,
-        // A Stream user token for this guest, which is what the chat and video SDKs connect with. It carries role gue...
+        // A Stream user token for the guest, for the chat and video SDKs. The user has the role guest in Stream. If t...
         public string $token,
         /** @var array<string, mixed>|null */
         public ?array $custom = null,
-        // When the token stops working. A guest coming back after it asks for another.
+        // The time when the token expires. After it, a returning guest must get a new token.
         public ?\DateTimeImmutable $expiresAt = null,
         public ?string $name = null,
-        // What this guest sends back, with their id, to be given a fresh token once this one has expired. Keep it whe...
+        // The secret that the guest sends with its ID to get a new token after this token expires. Store it with the...
         public ?string $refreshSecret = null,
     ) {
     }

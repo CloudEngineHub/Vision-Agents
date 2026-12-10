@@ -1168,7 +1168,7 @@ func (s *OpenAICompatSuite) TestAnEffortTheModelDoesNotAcceptIsRefused() {
 	})
 
 	s.Require().Error(err)
-	s.ErrorContains(err, "low, high", "the caller is told what is valid")
+	s.ErrorContains(err, `["low" "high"]`, "the caller is told what is valid")
 }
 
 func (s *OpenAICompatSuite) TestChatCompletionsCannotStoreOrCacheByKey() {

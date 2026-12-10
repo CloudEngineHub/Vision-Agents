@@ -7,9 +7,8 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whether the agent is spoken to or written to. A voice agent joins a call, transcribes what
- * it hears and speaks its replies. A text agent holds the same conversation in writing, so it
- * uses neither speech target and a session created from it needs no call to join.
+ * How a person talks to the agent. With voice, the agent joins a call and talks with speech.
+ * With text, the agent uses written messages and needs no call.
  */
 enum AgentMode: string
 {

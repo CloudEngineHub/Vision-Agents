@@ -194,7 +194,7 @@ func (p *Provider) SearchNumbers(ctx context.Context, search phone.Search) ([]ph
 	}
 	resource, ok := resources[kind]
 	if !ok {
-		return nil, stack.Wrap(phone.Invalid(fmt.Errorf("twilio: does not sell %s numbers", kind)))
+		return nil, stack.Wrap(phone.Invalid(fmt.Errorf("the vendor \"twilio\" does not sell %q numbers", kind)))
 	}
 	path := fmt.Sprintf("/2010-04-01/Accounts/%s/AvailablePhoneNumbers/%s/%s.json",
 		p.accountSID, strings.ToUpper(search.Country), resource)
@@ -460,8 +460,7 @@ func (p *Provider) Dial(ctx context.Context, outbound phone.Outbound) (phone.Dia
 		seconds := int(outbound.RingTimeout.Seconds())
 		if seconds > maxRingSeconds {
 			return phone.Dialed{}, stack.Wrap(phone.Invalid(fmt.Errorf(
-				"twilio: %ds is longer than the %ds twilio will ring for",
-				seconds, maxRingSeconds)))
+				"ring_timeout_seconds must be %d or lower for the vendor \"twilio\"", maxRingSeconds)))
 		}
 		form.Set("Timeout", strconv.Itoa(seconds))
 	}

@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -64,7 +65,7 @@ func (s *SessionCreateSuite) TestAFieldThatValidateRefusesIsInExceptionFields() 
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("validation_failed", failure.Code)
-	s.Equal(map[string]string{"phone.voicemail.message": "is required to leave a message"}, failure.ExceptionFields)
+	s.Equal(map[string]string{"phone.voicemail.message": `must not be empty or only spaces when action is "leave_message"`}, failure.ExceptionFields)
 }
 
 // A router that only routes models would answer with its own failure, since it has no session manager to ask.
@@ -78,7 +79,7 @@ func (s *SessionCreateSuite) TestARouterThatRunsNoSessionsSaysSo() {
 		var answer ErrorResponse
 		s.Require().NoError(json.Unmarshal(body, &answer))
 		s.Equal(ErrorDetail{Message: "this deployment does not run sessions", Type: "invalid_request", Code: "not_configured",
-			DocURL: "https://getstream.io/agents/docs/api/errors/#not_configured", Context: &ErrorContext{Feature: "sessions"}}, answer.Error)
+			DocURL: "", Context: &ErrorContext{Feature: "sessions"}}, answer.Error)
 	}
 }
 
@@ -112,7 +113,7 @@ func (s *SessionCreateSuite) TestASessionNamingAnAgentTheAppDoesNotHaveIsAnswere
 	status, message := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{Agent: &name})
 
 	s.Equal(http.StatusNotFound, status)
-	s.Equal("there is no agent called "+name, message)
+	s.Equal(fmt.Sprintf("the agent config with the name %q does not exist", name), message)
 }
 
 // A read of the config that fails would start a session with no instructions.
@@ -627,8 +628,8 @@ func (s *SessionCreateSuite) TestAPriorityListOfModelsTheCustomerDoesNotHoldIsRe
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", request)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "custom/"+first+`" is not one of this customer's models`)
-	s.Contains(failure, "custom/"+second+`" is not one of this customer's models`)
+	s.Contains(failure, `the custom model "custom/`+first+`" does not exist`)
+	s.Contains(failure, `the custom model "custom/`+second+`" does not exist`)
 }
 
 func (s *SessionCreateSuite) TestARequestRefusedForACallersMistakeIsAnsweredAsBeforeAndLogsWhy() {
@@ -643,7 +644,7 @@ func (s *SessionCreateSuite) TestARequestRefusedForACallersMistakeIsAnsweredAsBe
 	status, failure := s.serverClient.on(node).failure(http.MethodPost, "/v1/agents/sessions", request)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "custom/"+first+`" is not one of this customer's models`)
+	s.Contains(failure, `the custom model "custom/`+first+`" does not exist`)
 	line := ""
 	for _, candidate := range strings.Split(logged.String(), "\n") {
 		if strings.Contains(candidate, `msg="a session create was refused for a mistake in the request"`) {
@@ -727,7 +728,7 @@ func (s *SessionCreateSuite) TestMoreHistoryTextThanASessionReadsBackIsRefused()
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", request)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "history holds 60002 characters")
+	s.Contains(failure, "history must have 60000 characters of text or fewer in total")
 }
 
 func (s *SessionCreateSuite) TestAnAuthorNameLongerThanALabelIsRefused() {
@@ -1313,7 +1314,7 @@ func (s *SessionCreateSuite) TestAnotherAppsConfigIsAnsweredAsOneThatDoesNotExis
 	for _, name := range []string{config.Name, missingName} {
 		status, message := stranger.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{Agent: &name})
 		s.Equal(http.StatusNotFound, status, name)
-		s.Equal("there is no agent called "+name, message)
+		s.Equal(fmt.Sprintf("the agent config with the name %q does not exist", name), message)
 	}
 }
 

@@ -15,9 +15,9 @@ T = TypeVar("T", bound="PriceEntryInputRates")
 
 @_attrs_define
 class PriceEntryInputRates:
-    """The vendor's cost, by meter, kept for reference: input_tokens, cached_input_tokens, cache_write_input_tokens,
-    output_tokens, characters, audio_ms, images, requests, message_segments, call_seconds and the rest pricing knows.
-    Required unless the entry is free or withdrawn. An unknown meter, and a rate of more than $1000 a unit, are refused.
+    """The cost of the vendor, by meter, for reference: input_tokens, cached_input_tokens, cache_write_input_tokens,
+    output_tokens, characters, audio_ms, images, requests, message_segments, call_seconds and the other meters of
+    pricing. It is required if the entry is not free or withdrawn.
 
     """
 

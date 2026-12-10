@@ -15,13 +15,12 @@ T = TypeVar("T", bound="VoiceSampleRequest")
 class VoiceSampleRequest:
     """
     Attributes:
-        audio (str): The recording, base64 encoded. Thirty seconds of clean speech is plenty, and every provider here
-            clones from less.
+        audio (str): The recording, base64 encoded.
         content_type (str | Unset):
-        filename (str | Unset): What to call the file upstream. The extension is how a provider knows what it was given,
-            so send one.
-        transcript (str | Unset): What is said in the recording. Optional, and the providers that use one clone more
-            faithfully with it.
+        filename (str | Unset): The file name of the recording, with an extension. A provider uses the extension to find
+            the audio format. Defaults to sample.wav.
+        transcript (str | Unset): The words that are spoken in the recording. Some providers make a more accurate voice
+            with it.
     """
 
     audio: str

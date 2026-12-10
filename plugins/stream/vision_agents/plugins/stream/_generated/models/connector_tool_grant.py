@@ -13,14 +13,13 @@ T = TypeVar("T", bound="ConnectorToolGrant")
 
 @_attrs_define
 class ConnectorToolGrant:
-    """One tool a binding allows.
+    """A tool that a binding allows.
 
     Attributes:
-        name (str): The tool as the connector names it.
-        schema_digest (str | Unset): The SHA-256 of the tool's name, description and input schema, as 64 lowercase hex
-            characters. A tool whose schema has changed since no longer matches and is not offered. Required on a fixed
-            binding. A session binding may leave it out: the first session that opens a person's connection pins the digest
-            the provider lists then, later sessions offer the tool only while it still matches, and a reconnect pins again.
+        name (str): The name of the tool in the connector.
+        schema_digest (str | Unset): The SHA-256 of the name, description and input schema of the tool. If the schema
+            changes, the agent no longer gets the tool. You must set it in a fixed binding. In a session binding, by
+            default, the first session of each connection pins the current digest.
     """
 
     name: str

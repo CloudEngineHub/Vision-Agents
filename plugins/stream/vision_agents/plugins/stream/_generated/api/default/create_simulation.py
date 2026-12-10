@@ -95,13 +95,11 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SimulationRequest,
 ) -> Response[ErrorResponse | Simulation]:
-    """Write down a conversation to have with an agent
+    """Create a simulation
 
-     A simulation is a scenario to put an agent through and something that has to be true at the end of
-    it. The scenario is a brief rather than a script: it is given to a model that plays the caller,
-    reads what the agent says back and decides what to say next, so a scenario can say to change your
-    mind once the order is handled. Nothing is run until it is.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a simulation: a scenario for a conversation with an agent, and an assertion that must be
+    true at the end. A model plays the caller from the scenario and replies to what the agent says. This
+    operation does not start a run. A client device cannot call it.
 
     Args:
         body (SimulationRequest):
@@ -130,13 +128,11 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SimulationRequest,
 ) -> ErrorResponse | Simulation | None:
-    """Write down a conversation to have with an agent
+    """Create a simulation
 
-     A simulation is a scenario to put an agent through and something that has to be true at the end of
-    it. The scenario is a brief rather than a script: it is given to a model that plays the caller,
-    reads what the agent says back and decides what to say next, so a scenario can say to change your
-    mind once the order is handled. Nothing is run until it is.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a simulation: a scenario for a conversation with an agent, and an assertion that must be
+    true at the end. A model plays the caller from the scenario and replies to what the agent says. This
+    operation does not start a run. A client device cannot call it.
 
     Args:
         body (SimulationRequest):
@@ -160,13 +156,11 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SimulationRequest,
 ) -> Response[ErrorResponse | Simulation]:
-    """Write down a conversation to have with an agent
+    """Create a simulation
 
-     A simulation is a scenario to put an agent through and something that has to be true at the end of
-    it. The scenario is a brief rather than a script: it is given to a model that plays the caller,
-    reads what the agent says back and decides what to say next, so a scenario can say to change your
-    mind once the order is handled. Nothing is run until it is.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a simulation: a scenario for a conversation with an agent, and an assertion that must be
+    true at the end. A model plays the caller from the scenario and replies to what the agent says. This
+    operation does not start a run. A client device cannot call it.
 
     Args:
         body (SimulationRequest):
@@ -193,13 +187,11 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SimulationRequest,
 ) -> ErrorResponse | Simulation | None:
-    """Write down a conversation to have with an agent
+    """Create a simulation
 
-     A simulation is a scenario to put an agent through and something that has to be true at the end of
-    it. The scenario is a brief rather than a script: it is given to a model that plays the caller,
-    reads what the agent says back and decides what to say next, so a scenario can say to change your
-    mind once the order is handled. Nothing is run until it is.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a simulation: a scenario for a conversation with an agent, and an assertion that must be
+    true at the end. A model plays the caller from the scenario and replies to what the agent says. This
+    operation does not start a run. A client device cannot call it.
 
     Args:
         body (SimulationRequest):

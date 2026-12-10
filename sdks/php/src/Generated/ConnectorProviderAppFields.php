@@ -9,22 +9,22 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The customer's own provider app a channel's events are verified with.
+ * The provider app of the customer that the router uses to verify the events of a channel.
  */
 final readonly class ConnectorProviderAppFields
 {
     public function __construct(
-        // True when the provider checks the events URL with a verify token before it delivers events, as Meta does fo...
+        // If true, the provider checks the events URL with a verify token before it sends events, as Meta does for a...
         public bool $verifyToken,
-        // The URL your provider app delivers events to, without the app's id: ROUTER_PUBLIC_URL followed by /v1/conne...
+        // The URL where your provider app sends events, without the ID of the app: ROUTER_PUBLIC_URL followed by /v1/...
         public ?string $eventsUrlPrefix = null,
-        // Where a person finds the app's id at the provider. Absent when the manifest says nothing.
+        // Where a person finds the app ID at the provider. It is absent if the manifest does not give it.
         public ?string $idDescription = null,
-        // How the provider names the app's id, such as Meta App ID. Absent when the manifest says nothing.
+        // The name of the app ID at the provider, for example Meta App ID. It is absent if the manifest does not give...
         public ?string $idLabel = null,
-        // Where a person finds that secret at the provider. Absent when the manifest says nothing.
+        // Where a person finds that secret at the provider. It is absent if the manifest does not give it.
         public ?string $secretDescription = null,
-        // How the provider names the secret it signs the app's events with, such as Meta App Secret. Absent when the...
+        // The name at the provider of the secret that signs the events of the app, for example Meta App Secret. It is...
         public ?string $secretLabel = null,
     ) {
     }

@@ -17,13 +17,14 @@ class TurnStatsBucket:
     """
     Attributes:
         agent_id (str):
-        audio_out_ms_total (float): How much speech the agent published in the bucket.
+        audio_out_ms_total (float): The total speech of the agent in the bucket, in milliseconds.
         bucket (datetime.datetime):
-        interrupted_count (int): Turns a participant talked over before they finished.
+        interrupted_count (int): The number of turns that a participant interrupted before the turn ended.
         turn_count (int):
         llm_ttft_p50_ms (float | None | Unset):
         llm_ttft_p95_ms (float | None | Unset):
-        roundtrip_p50_ms (float | None | Unset): Settled transcript to first audio published.
+        roundtrip_p50_ms (float | None | Unset): The median time from the final transcript to the first audio of the
+            agent, in milliseconds.
         roundtrip_p95_ms (float | None | Unset):
         roundtrip_p99_ms (float | None | Unset):
         stt_latency_p50_ms (float | None | Unset):

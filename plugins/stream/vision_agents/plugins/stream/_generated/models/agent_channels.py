@@ -18,18 +18,16 @@ T = TypeVar("T", bound="AgentChannels")
 
 @_attrs_define
 class AgentChannels:
-    """The lines this agent answers on besides its Stream Chat channel. Each names a number the app connected with POST
-    /v1/agents/channels, and only one agent may answer on a number. A message that arrives is answered in the sender's
-    own conversation, so what they say is kept and shown wherever the rest of it is.
+    """The phone lines of the agent, in addition to its Stream Chat channel. Only one agent config can use a number.
 
-        Attributes:
-            identity (ChannelIdentity | Unset): How a sender becomes an end user. phone makes each number an end user of its
-                own, phone:+15551234567, so anybody who writes is answered. link answers only a number somebody tied to an end
-                user with a code from POST /v1/agents/channels/links, which is what an agent reading a person's own calendar or
-                orders needs. Omitted is phone.
-            imessage (ChannelLineRequest | Unset):
-            sms (ChannelLineRequest | Unset):
-            whatsapp (ChannelLineRequest | Unset):
+    Attributes:
+        identity (ChannelIdentity | Unset): How the router identifies the sender of a message. With phone, each phone
+            number is an end user with the user ID phone:<number>. The agent answers all senders. With link, the agent
+            answers only a number that an end user linked with a code from POST /v1/agents/channels/links. Defaults to
+            phone.
+        imessage (ChannelLineRequest | Unset):
+        sms (ChannelLineRequest | Unset):
+        whatsapp (ChannelLineRequest | Unset):
     """
 
     identity: ChannelIdentity | Unset = UNSET

@@ -253,7 +253,7 @@ func (s *VideoSuite) TestAClipWithoutPictureIsRefused() {
 
 	_, _, err := Frames(s.T().Context(), "data:video/mp4;base64,"+base64.StdEncoding.EncodeToString(clip), 0)
 
-	s.ErrorContains(err, "not a video ffmpeg can read")
+	s.ErrorContains(err, "the file is not a video that the router can read")
 }
 
 // The frame a moment gets is the one showing then, not the next to begin: at 400ms of a
@@ -286,7 +286,7 @@ func (s *VideoSuite) TestAnHLSPlaylistIsRefusedWithoutOpeningWhatItNames() {
 
 	frames, _, err := Frames(s.T().Context(), referenceURI(hlsPlaylist(canary)), 2)
 
-	s.ErrorContains(err, "not a video ffmpeg can read")
+	s.ErrorContains(err, "the file is not a video that the router can read")
 	s.Nil(frames)
 	s.False(opened(), "ffmpeg opened the file the playlist names")
 }
@@ -299,7 +299,7 @@ func (s *VideoSuite) TestAConcatListIsRefusedWithoutOpeningWhatItNames() {
 
 	frames, _, err := Frames(s.T().Context(), referenceURI(concatList("canary.ts")), 2)
 
-	s.ErrorContains(err, "not a video ffmpeg can read")
+	s.ErrorContains(err, "the file is not a video that the router can read")
 	s.Nil(frames)
 	s.False(opened(), "ffmpeg opened the file the list names")
 }
@@ -336,7 +336,7 @@ func (s *VideoSuite) TestTheLengthIsReadOnlyFromAFile() {
 
 	_, err := duration(s.T().Context(), address)
 
-	s.ErrorContains(err, "not a video ffmpeg can read")
+	s.ErrorContains(err, "the file is not a video that the router can read")
 	s.False(hit.Load(), "ffprobe fetched the URL")
 }
 
@@ -355,7 +355,7 @@ func (s *VideoSuite) TestTheFrameTimesAreReadOnlyFromAFile() {
 
 	_, err := frameTimes(s.T().Context(), address)
 
-	s.ErrorContains(err, "not a video ffmpeg can read")
+	s.ErrorContains(err, "the file is not a video that the router can read")
 	s.False(hit.Load(), "ffprobe fetched the URL")
 }
 
@@ -370,7 +370,7 @@ func (s *VideoSuite) TestFfprobeIsReapedWhenItsOutputCannotBeRead() {
 
 	_, err := frameTimes(s.T().Context(), "clip.mp4")
 
-	s.ErrorContains(err, "not a video ffmpeg can read")
+	s.ErrorContains(err, "the file is not a video that the router can read")
 	raw, readErr := os.ReadFile(pidFile)
 	s.Require().NoError(readErr)
 	var pid int
@@ -564,9 +564,9 @@ func (s *PublicOnlySuite) TestAURLTheCallerCanCorrectSaysWhatIsWrongWithIt() {
 	defer server.Close()
 
 	_, err := load(s.T().Context(), server.Client(), server.URL+"/clip.mp4")
-	s.EqualError(err, "video: fetching the clip: 404 Not Found")
+	s.EqualError(err, `the server of the video returned the status "404 Not Found"`)
 	_, err = load(s.T().Context(), server.Client(), "ftp://example.com/clip.mp4")
-	s.EqualError(err, "video: url must be an absolute HTTP(S) URL without credentials, or a data URI")
+	s.EqualError(err, "the url of the video must be an absolute HTTP or HTTPS URL with no credentials, or a data URI")
 }
 
 // A seek is told to ffmpeg to the microsecond: at three decimals the frames of a clip

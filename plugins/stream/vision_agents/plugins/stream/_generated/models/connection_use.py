@@ -13,7 +13,7 @@ T = TypeVar("T", bound="ConnectionUse")
 class ConnectionUse:
     """
     Attributes:
-        binding (str): The alias the config binds the connection under.
+        binding (str): The alias of the binding in the agent config.
         config_id (str):
         config_name (str):
     """

@@ -17,24 +17,23 @@ T = TypeVar("T", bound="GuardrailCheck")
 class GuardrailCheck:
     """
     Attributes:
-        allowed (bool): Whether the turn was answered. True for a check that failed, whose turn is answered anyway.
-        kind (GuardrailCheckKind): How the turn was checked: the guardrail.md's type.
-        latency_ms (float): How long the check took, from asking to the verdict or the failure.
-        mode (GuardrailCheckMode): When the check ran: parallel, beside the model, or blocking, before the model was
-            asked.
-        failed (bool | Unset): True when the check could not be made (the model or the webhook failed or took too long)
-            and the turn was answered anyway. Such a check has no probability. Absent for a check that answered.
-        held_ms (float | Unset): How long a reply the model had begun waited on the verdict, which is what a parallel
-            check costs the caller. Absent when it did not wait, and in blocking mode, where the model is asked only after
-            the verdict.
-        model (str | Unset): The provider and model that answered, as provider/model. Absent for a webhook, for a
-            decision_model check, which has label instead, and for a check that failed.
-        probability (float | Unset): The probability the model put on the turn going against the policy. Absent for a
-            webhook, which answers yes or no, and for a check that failed.
-        threshold (float | Unset): The guardrail.md's threshold: a probability at or above it refuses the turn. Absent
-            for a webhook.
-        label (str | Unset): The name of the check, for a decision_model check, in place of its model. Absent for an llm
-            or webhook check.
+        allowed (bool): If true, the agent answered the turn. It is true for a check that failed, because the agent then
+            answers the turn.
+        kind (GuardrailCheckKind): The type of the check, from the type of guardrail.md.
+        latency_ms (float): The duration of the check, from the request to the result or the failure.
+        mode (GuardrailCheckMode): When the check ran. With parallel, the check ran at the same time as the model. With
+            blocking, the check ran before the request to the model.
+        failed (bool | Unset): If true, the check failed, because the model or the webhook failed or was too slow. The
+            agent answered the turn. A failed check has no probability.
+        held_ms (float | Unset): The time that a reply of the model waited for the result of a parallel check. It is
+            absent if the reply did not wait, and in blocking mode.
+        model (str | Unset): The model that made the check, as provider/model. It is absent for a webhook, for a
+            decision_model check and for a check that failed. A decision_model check has label instead.
+        probability (float | Unset): The probability, from the model, that the turn is against the policy. It is absent
+            for a webhook and for a check that failed.
+        threshold (float | Unset): The threshold of guardrail.md. If the probability is equal to or higher than the
+            threshold, the guardrail refuses the turn. It is absent for a webhook.
+        label (str | Unset): The name of the check to show in place of its model. Only a decision_model check has it.
     """
 
     allowed: bool

@@ -113,7 +113,7 @@ func (s *TenancyGuardSuite) TestACustomerWithNoAppIsWrittenNowhereWhenTheFallbac
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", textSession(nil))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "call through the gateway with this app's own Stream keys")
+	s.Contains(failure, "call through the gateway with Stream keys that belong to the app")
 	s.Len(s.chat.Requests(suiteStreamKey), before, "nothing was asked of the deployment's app on its behalf")
 }
 
@@ -151,5 +151,5 @@ func (s *TenancyGuardSuite) TestAVoiceSessionForACustomerWithNoAppIsRefusedToo()
 		CreateSessionRequest{StartVoice: pointerTo(true)})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "call through the gateway with this app's own Stream keys")
+	s.Contains(failure, "call through the gateway with Stream keys that belong to the app")
 }

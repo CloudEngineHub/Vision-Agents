@@ -11,8 +11,9 @@ T = TypeVar("T", bound="ContactInputVariables")
 
 @_attrs_define
 class ContactInputVariables:
-    """Filled into the agent's {{placeholders}}. Names are lowercase letters, digits and underscores, starting with a
-    letter; up to 50, each value up to 1,000 characters on one line.
+    """The values for the {{variable}} placeholders. A name must start with a lowercase letter, have only lowercase
+    letters, digits and underscores, and have 64 characters or fewer. The map must have 50 items or fewer. Each value
+    must have 1000 characters or fewer and no line breaks.
 
     """
 

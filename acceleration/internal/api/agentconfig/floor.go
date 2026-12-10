@@ -108,8 +108,7 @@ func FloorComplaint(ctx context.Context, audioFloor *audiofloor.Client, logger *
 	policy, err := audioFloor.PolicyNow(asking)
 	if err != nil {
 		logger.Warn("could not check an agent's floor_control.max_wait_ms against the chorus-asr server", "error", err)
-		return "floor_control.max_wait_ms is kept unchecked: the chorus-asr server did not say what it publishes, " +
-			"and a wait shorter than every point it publishes ends turns by its default", "", true
+		return "the router did not check floor_control.max_wait_ms because it could not get the points from the chorus-asr server", "", true
 	}
 	ending, err := policy.Resolve(session.EndOfTurnOf(chosen))
 	if err != nil {
@@ -127,7 +126,7 @@ func guardWarning(ending audiofloor.Ending) string {
 		return ""
 	}
 	m := point.Measured
-	return fmt.Sprintf("floor_control.max_wait_ms chooses the %d ms point, which fails the dictation guard: it ended %d of %d slow counts before their last number, "+
-		"and %s of real pauses inside a dictated number, ID or spelled name; an agent whose callers read those out wants a point that passes",
+	return fmt.Sprintf("the %d ms point of floor_control.max_wait_ms fails the dictation guard because it ends the turn in %d of %d slow counts "+
+		"before the last number and in %s of the real pauses in dictated numbers, IDs and spelled names",
 		point.MaxWaitMs, m.SlowCountsCut, m.SlowCounts, strconv.FormatFloat(100*m.DictationPausesCut, 'f', 1, 64)+"%")
 }

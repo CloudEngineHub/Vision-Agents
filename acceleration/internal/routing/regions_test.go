@@ -154,7 +154,7 @@ func (s *RoutingSuite) TestARegionNoInstanceRunsInIsRefusedNamingIt() {
 		DataPolicy: options.DataPolicy{Region: pricing.RegionEU}})
 
 	s.Require().ErrorIs(err, ErrRequest, "the caller's to change, and no model's health pays for it")
-	s.ErrorContains(err, "no candidate in region eu")
+	s.ErrorContains(err, `no model for the request runs in the region "eu"`)
 }
 
 func (s *RoutingSuite) TestAPriorityListIsNeverServedInAnotherRegion() {
@@ -211,7 +211,7 @@ func (s *RoutingSuite) TestTheWorksRegionAndAnotherAskedByItsDataPolicyAreRefuse
 
 	s.Require().ErrorIs(err, options.ErrRegionConflict)
 	s.ErrorIs(err, ErrRequest)
-	s.ErrorContains(err, "the work is done in eu and its data policy asks for us")
+	s.ErrorContains(err, `the region of the work must be the same as the region of the data policy: the region of the work is "eu" and the region of the data policy is "us"`)
 }
 
 func (s *RoutingSuite) TestTheWorksRegionAndTheSameAskedByItsDataPolicyAreServedThere() {

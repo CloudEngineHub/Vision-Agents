@@ -100,15 +100,16 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: TransferCallRequest,
 ) -> Response[ErrorResponse | PlacedCall]:
-    """Bring a human onto a call that is already happening
+    """Transfer a phone call
 
-     Stream's SIP is inbound only, so a transfer is a second leg rather than a handover: the vendor dials
-    the human and the answered leg is routed into the same Stream call, after which the agent can leave.
-    The caller is never moved, so nothing is lost if nobody answers. A number that the router does not
-    call, for example the number of a person who opted out, is a 403 `call_refused`. A transfer from a
-    sandboxed app that used all its call minutes for the day is a 403 `sandbox_minutes_reached`. A
-    transfer that the vendor did not confirm is a 503 `call_not_confirmed`. The human can still get the
-    call. Do not transfer again at once.
+     Adds a person to the Stream call of a session. The vendor calls the person from one of your phone
+    numbers, and the router routes the answered call into the Stream call of the session. The caller
+    stays in the call, even if the person does not answer. After the person joins, the agent can leave.
+    If the router refuses to call the number, the response is a 403 with the code call_refused. An
+    example is the number of a person who opted out. If a sandboxed app used all its call minutes for
+    the day, the response is a 403 with the code sandbox_minutes_reached. If the vendor did not confirm
+    the transfer, the response is a 503 with the code call_not_confirmed. The person can still get the
+    call. Do not transfer again at once. A client device cannot call it.
 
     Args:
         body (TransferCallRequest):
@@ -137,15 +138,16 @@ def sync(
     client: AuthenticatedClient | Client,
     body: TransferCallRequest,
 ) -> ErrorResponse | PlacedCall | None:
-    """Bring a human onto a call that is already happening
+    """Transfer a phone call
 
-     Stream's SIP is inbound only, so a transfer is a second leg rather than a handover: the vendor dials
-    the human and the answered leg is routed into the same Stream call, after which the agent can leave.
-    The caller is never moved, so nothing is lost if nobody answers. A number that the router does not
-    call, for example the number of a person who opted out, is a 403 `call_refused`. A transfer from a
-    sandboxed app that used all its call minutes for the day is a 403 `sandbox_minutes_reached`. A
-    transfer that the vendor did not confirm is a 503 `call_not_confirmed`. The human can still get the
-    call. Do not transfer again at once.
+     Adds a person to the Stream call of a session. The vendor calls the person from one of your phone
+    numbers, and the router routes the answered call into the Stream call of the session. The caller
+    stays in the call, even if the person does not answer. After the person joins, the agent can leave.
+    If the router refuses to call the number, the response is a 403 with the code call_refused. An
+    example is the number of a person who opted out. If a sandboxed app used all its call minutes for
+    the day, the response is a 403 with the code sandbox_minutes_reached. If the vendor did not confirm
+    the transfer, the response is a 503 with the code call_not_confirmed. The person can still get the
+    call. Do not transfer again at once. A client device cannot call it.
 
     Args:
         body (TransferCallRequest):
@@ -169,15 +171,16 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: TransferCallRequest,
 ) -> Response[ErrorResponse | PlacedCall]:
-    """Bring a human onto a call that is already happening
+    """Transfer a phone call
 
-     Stream's SIP is inbound only, so a transfer is a second leg rather than a handover: the vendor dials
-    the human and the answered leg is routed into the same Stream call, after which the agent can leave.
-    The caller is never moved, so nothing is lost if nobody answers. A number that the router does not
-    call, for example the number of a person who opted out, is a 403 `call_refused`. A transfer from a
-    sandboxed app that used all its call minutes for the day is a 403 `sandbox_minutes_reached`. A
-    transfer that the vendor did not confirm is a 503 `call_not_confirmed`. The human can still get the
-    call. Do not transfer again at once.
+     Adds a person to the Stream call of a session. The vendor calls the person from one of your phone
+    numbers, and the router routes the answered call into the Stream call of the session. The caller
+    stays in the call, even if the person does not answer. After the person joins, the agent can leave.
+    If the router refuses to call the number, the response is a 403 with the code call_refused. An
+    example is the number of a person who opted out. If a sandboxed app used all its call minutes for
+    the day, the response is a 403 with the code sandbox_minutes_reached. If the vendor did not confirm
+    the transfer, the response is a 503 with the code call_not_confirmed. The person can still get the
+    call. Do not transfer again at once. A client device cannot call it.
 
     Args:
         body (TransferCallRequest):
@@ -204,15 +207,16 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: TransferCallRequest,
 ) -> ErrorResponse | PlacedCall | None:
-    """Bring a human onto a call that is already happening
+    """Transfer a phone call
 
-     Stream's SIP is inbound only, so a transfer is a second leg rather than a handover: the vendor dials
-    the human and the answered leg is routed into the same Stream call, after which the agent can leave.
-    The caller is never moved, so nothing is lost if nobody answers. A number that the router does not
-    call, for example the number of a person who opted out, is a 403 `call_refused`. A transfer from a
-    sandboxed app that used all its call minutes for the day is a 403 `sandbox_minutes_reached`. A
-    transfer that the vendor did not confirm is a 503 `call_not_confirmed`. The human can still get the
-    call. Do not transfer again at once.
+     Adds a person to the Stream call of a session. The vendor calls the person from one of your phone
+    numbers, and the router routes the answered call into the Stream call of the session. The caller
+    stays in the call, even if the person does not answer. After the person joins, the agent can leave.
+    If the router refuses to call the number, the response is a 403 with the code call_refused. An
+    example is the number of a person who opted out. If a sandboxed app used all its call minutes for
+    the day, the response is a 403 with the code sandbox_minutes_reached. If the vendor did not confirm
+    the transfer, the response is a 503 with the code call_not_confirmed. The person can still get the
+    call. Do not transfer again at once. A client device cannot call it.
 
     Args:
         body (TransferCallRequest):

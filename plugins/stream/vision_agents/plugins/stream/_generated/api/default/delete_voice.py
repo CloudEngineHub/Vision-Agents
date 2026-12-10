@@ -90,12 +90,11 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a voice
 
-     The voice is taken off every provider it was prepared with, so a deleted voice stops being billed
-    for as well as stops being usable. Calls that spoke in it keep naming it.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the voice. The router also asks each provider that prepared the voice to remove it. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -123,12 +122,11 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a voice
 
-     The voice is taken off every provider it was prepared with, so a deleted voice stops being billed
-    for as well as stops being usable. Calls that spoke in it keep naming it.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the voice. The router also asks each provider that prepared the voice to remove it. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -151,12 +149,11 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a voice
 
-     The voice is taken off every provider it was prepared with, so a deleted voice stops being billed
-    for as well as stops being usable. Calls that spoke in it keep naming it.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the voice. The router also asks each provider that prepared the voice to remove it. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -182,12 +179,11 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a voice
 
-     The voice is taken off every provider it was prepared with, so a deleted voice stops being billed
-    for as well as stops being usable. Calls that spoke in it keep naming it.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes the voice. The router also asks each provider that prepared the voice to remove it. A client
+    device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

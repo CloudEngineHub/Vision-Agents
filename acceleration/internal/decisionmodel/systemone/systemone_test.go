@@ -264,7 +264,7 @@ func (s *SystemOneSuite) TestTheStateReachesTheWireWithItsPartsNamed() {
 func (s *SystemOneSuite) TestARequestWithNoQuestionsIsNotSent() {
 	_, err := s.ask("anything", map[string]decisionmodel.Question{})
 
-	s.ErrorContains(err, "at least one question")
+	s.ErrorContains(err, "questions must have 1 item or more")
 	s.Zero(s.web.calls)
 }
 

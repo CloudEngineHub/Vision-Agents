@@ -95,11 +95,11 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: CampaignRequest,
 ) -> Response[Campaign | ErrorResponse]:
-    """Make a draft campaign
+    """Create a campaign
 
-     A campaign rings a list of people with one agent config. It is made a draft, with the default
-    sequence and calling hours for whatever it leaves out: add the people to ring, then launch it.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a campaign in the state draft. A campaign calls a list of contacts with one agent config. A
+    field that you do not set gets its default value. Add contacts, then launch the campaign. A client
+    device cannot call it.
 
     Args:
         body (CampaignRequest):
@@ -128,11 +128,11 @@ def sync(
     client: AuthenticatedClient | Client,
     body: CampaignRequest,
 ) -> Campaign | ErrorResponse | None:
-    """Make a draft campaign
+    """Create a campaign
 
-     A campaign rings a list of people with one agent config. It is made a draft, with the default
-    sequence and calling hours for whatever it leaves out: add the people to ring, then launch it.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a campaign in the state draft. A campaign calls a list of contacts with one agent config. A
+    field that you do not set gets its default value. Add contacts, then launch the campaign. A client
+    device cannot call it.
 
     Args:
         body (CampaignRequest):
@@ -156,11 +156,11 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: CampaignRequest,
 ) -> Response[Campaign | ErrorResponse]:
-    """Make a draft campaign
+    """Create a campaign
 
-     A campaign rings a list of people with one agent config. It is made a draft, with the default
-    sequence and calling hours for whatever it leaves out: add the people to ring, then launch it.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a campaign in the state draft. A campaign calls a list of contacts with one agent config. A
+    field that you do not set gets its default value. Add contacts, then launch the campaign. A client
+    device cannot call it.
 
     Args:
         body (CampaignRequest):
@@ -187,11 +187,11 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: CampaignRequest,
 ) -> Campaign | ErrorResponse | None:
-    """Make a draft campaign
+    """Create a campaign
 
-     A campaign rings a list of people with one agent config. It is made a draft, with the default
-    sequence and calling hours for whatever it leaves out: add the people to ring, then launch it.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a campaign in the state draft. A campaign calls a list of contacts with one agent config. A
+    field that you do not set gets its default value. Add contacts, then launch the campaign. A client
+    device cannot call it.
 
     Args:
         body (CampaignRequest):

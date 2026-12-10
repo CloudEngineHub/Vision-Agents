@@ -11,18 +11,18 @@ use GetStream\VisionAgents\Json;
 final readonly class LimitWindow
 {
     public function __construct(
-        // What the subject had spent in the window when it was last reset; its limit counts spend past this.
+        // The spend of the subject in the window at the last reset. The limit counts only the spend above this value.
         public int $baselineMicros,
         public LimitInterval|string $interval,
-        // The limit is spent and the subject's work is admitted on one of its grants.
+        // If true, the limit is spent and the router admits the work of the subject on one of its grants.
         public bool $onGrant,
-        // What the subject spent in the window, as the usage records count it.
+        // The spend of the subject in the window, from the usage records.
         public int $spentMicros,
         public \DateTimeImmutable $windowEnd,
         public \DateTimeImmutable $windowStart,
-        // The limit in force, absent when the subject has none in this interval.
+        // The limit that applies. It is absent if the subject has no limit in this interval.
         public ?LimitInForce $limit = null,
-        // What the subject may still spend under its own limit in the window: the limit less what it spent since its...
+        // The remaining amount that the subject can spend under its own limit in the window: the limit, less the spen...
         public ?int $roomMicros = null,
     ) {
     }

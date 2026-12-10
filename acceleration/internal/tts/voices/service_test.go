@@ -271,7 +271,7 @@ func (s *ServiceSuite) TestAnotherCustomersPreparedVoiceIsRefusedByItsProviderID
 
 	_, err := s.resolver.ResolveVoice(s.ctx, "globex", "elevenlabs", "el-1")
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.Contains(err.Error(), "not one of this customer's voices")
+	s.Contains(err.Error(), `the voice "el-1" does not exist`)
 	_, err = s.resolver.ResolveVoice(s.ctx, "", "elevenlabs", "el-1")
 	s.ErrorIs(err, routing.ErrRequest, "a request with no customer is nobody's owner")
 
@@ -292,7 +292,7 @@ func (s *ServiceSuite) TestACartesiaIdInAnotherCaseIsStillAnotherCustomersVoice(
 	for _, asked := range []string{bound, strings.ToUpper(bound), "A0e99841-438c-4a64-b679-aE501e7d6091"} {
 		_, err := s.resolver.ResolveVoice(s.ctx, "globex", "cartesia", asked)
 		s.Require().ErrorIs(err, routing.ErrRequest, asked)
-		s.Contains(err.Error(), "not one of this customer's voices", asked)
+		s.Contains(err.Error(), `the voice "`+bound+`" does not exist`, asked)
 
 		resolved, err := s.resolver.ResolveVoice(s.ctx, "acme", "cartesia", asked)
 		s.Require().NoError(err, asked)
@@ -317,7 +317,7 @@ func (s *ServiceSuite) TestANameThatIsNotTheirsIsRefusedWhenTheProviderDoesNotHa
 	_, err := NewResolver(s.store, catalogue).ResolveVoice(s.ctx, "acme", "elevenlabs", "Sara")
 
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.Contains(err.Error(), "(EXAVITQu4vr4xnSDxMaL)")
+	s.Contains(err.Error(), `with ID "EXAVITQu4vr4xnSDxMaL"`)
 }
 
 func (s *ServiceSuite) TestTheirOwnVoiceIsNeverLookedUpInTheProvidersLibrary() {
@@ -377,7 +377,7 @@ func (s *ServiceSuite) TestAVoiceAskedForAsTheirOwnIsNotPassedToTheProvidersLibr
 	// nothing else it could be, so somebody else's Rachel is the wrong answer.
 	_, err := s.resolver.ResolveVoice(s.ctx, "acme", "elevenlabs", options.OwnVoicePrefix+"Rachel")
 
-	s.ErrorContains(err, "not one of this customer's voices")
+	s.ErrorContains(err, `the voice "Rachel" does not exist`)
 }
 
 func (s *ServiceSuite) TestTheirOwnVoiceStillFailsOverToAProviderThatHasIt() {

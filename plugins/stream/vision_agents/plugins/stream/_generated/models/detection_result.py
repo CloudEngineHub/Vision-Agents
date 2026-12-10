@@ -21,18 +21,20 @@ T = TypeVar("T", bound="DetectionResult")
 class DetectionResult:
     """
     Attributes:
-        cost_micros (int): Millionths of a dollar, priced per image the vendor billed. Zero when it failed.
-        detections (list[DetectedObject]): What was found. Empty when nothing was, or when it failed.
-        id (str): This response's own id, for logs. Nothing is stored under it. Example: det_1b9d6bcd-
+        cost_micros (int): The cost of the detection, in millionths of a US dollar. It is 0 if the detection failed.
+        detections (list[DetectedObject]): The objects found. The list is empty if the model found no objects or the
+            detection failed.
+        id (str): The ID of the response, for your logs. The router does not store the response. Example: det_1b9d6bcd-
             bbfd-4b2d-9b5d-ab8dfbbd4bed.
-        status (DetectionStatus): Whether the image was looked at. A failed detection says why in error_code and error.
-        error (str | Unset): What went wrong, in words. Absent when the detection completed.
-        error_code (DetectionErrorCode | Unset): Why a detection found nothing, absent when it completed.
-            unsupported_option is a class, setting or overwrite no candidate could honour; provider_failed anything else a
-            provider did wrong; timeout the 30 seconds running out; cancelled the caller hanging up.
+        status (DetectionStatus): The status of the detection. With completed, the detection is done. With failed,
+            error_code and error contain the reason.
+        error (str | Unset): Why the detection failed.
+        error_code (DetectionErrorCode | Unset): The reason why a detection failed. With unsupported_option, no model
+            can use the options of the request. With provider_failed, the provider failed. With timeout, the detection did
+            not end in time. A detection has a limit of 30 seconds. With cancelled, the caller stopped the request.
         model (str | Unset):  Example: moondream3-preview.
-        provider (str | Unset): Who looked, or who failed to. Absent when nothing got as far as a provider. Example:
-            moondream.
+        provider (str | Unset): The provider of the model that did the detection or that failed. It is absent if all
+            models failed. Example: moondream.
     """
 
     cost_micros: int

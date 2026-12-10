@@ -30,11 +30,9 @@ import (
 )
 
 const (
-	unkeptText = "a session that is not incognito cannot be opened on this deployment: open the session with incognito: true"
-	setupText  = "This agent's setup does not allow this session. " +
-		"Your app's developer can see the reason by creating the session from the app's server."
-	accountText = "This agent uses an account you have not connected, or one you need to connect again. " +
-		"Connect or reconnect the account, then start the session again."
+	unkeptText  = "this deployment cannot store a session: set incognito to true"
+	setupText   = "the setup of the agent does not allow this session: create the session from your backend to see the reason"
+	accountText = "the agent uses an account that is not connected or needs a new connection: connect the account, then start the session again"
 )
 
 type RefusalSuite struct {
@@ -70,14 +68,14 @@ func (s *RefusalSuite) TestARefusalAboutMoneyKeepsItsAnswer() {
 		status                         int
 		errorType, code, message, wait string
 	}{
-		{policy.ErrSuspended, 403, "permission", "account_suspended", "this organization is suspended; contact support", ""},
-		{policy.ErrNoCredits, 402, "payment_required", "insufficient_credits", "no credit left", ""},
-		{policy.ErrTopUpRequired, 402, "payment_required", "top_up_required", "a top-up is required first", ""},
-		{policy.ErrSystemLimit, 402, "payment_required", "system_limit_reached", "the organization's spend hard limit is reached", ""},
-		{policy.ErrBudgetSpent, 402, "payment_required", "spend_limit_reached", "the spend limit is reached", ""},
-		{policy.ErrUserLimit, 429, "rate_limited", "user_limit_reached", "the user's spend limit is reached", ""},
+		{policy.ErrSuspended, 403, "permission", "account_suspended", "the organization is suspended: contact support", ""},
+		{policy.ErrNoCredits, 402, "payment_required", "insufficient_credits", "the organization has no credit left", ""},
+		{policy.ErrTopUpRequired, 402, "payment_required", "top_up_required", "the organization has only trial credit: add credit first", ""},
+		{policy.ErrSystemLimit, 402, "payment_required", "system_limit_reached", "the organization reached its spend hard limit", ""},
+		{policy.ErrBudgetSpent, 402, "payment_required", "spend_limit_reached", "a spend limit is reached", ""},
+		{policy.ErrUserLimit, 429, "rate_limited", "user_limit_reached", "the spend limit of the user is reached", ""},
 		{policy.ErrSpendCheckUnavailable, 503, "unavailable", "spend_check_unavailable",
-			"could not share spend with the other routers; retry shortly", "5"},
+			"the router cannot check the spend now: try again later", "5"},
 	} {
 		s.answers(RefusedRequest(row.err), row.status, row.errorType, row.code, row.message, row.wait)
 		answer, refused := MoneyError(row.err)
@@ -93,14 +91,14 @@ func (s *RefusalSuite) TestARefusalAboutMoneyReadsAsThePolicyWroteIt() {
 		err     error
 		message string
 	}{
-		{policy.Refusal("insufficient_credits", false), "no credit left"},
-		{fmt.Errorf("open session: %w", policy.Refusal("insufficient_credits", false)), "no credit left"},
-		{fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", policy.Refusal("insufficient_credits", false))), "no credit left"},
-		{fmt.Errorf("%w: %w", session.ErrInvalid, policy.Refusal("insufficient_credits", false)), "no credit left"},
-		{errors.Join(errors.New("first"), policy.ErrNoCredits), "no credit left"},
-		{errors.Join(fmt.Errorf("first: %w", policy.ErrNoCredits), fmt.Errorf("second: %w", policy.ErrNoCredits)), "first: policy: no credit left"},
-		{fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", policy.ErrNoCredits)), "inner: policy: no credit left"},
-		{errors.Join(errors.New("first"), fmt.Errorf("outer: %w", policy.ErrNoCredits)), "outer: policy: no credit left"},
+		{policy.Refusal("insufficient_credits", false), "the organization has no credit left"},
+		{fmt.Errorf("open session: %w", policy.Refusal("insufficient_credits", false)), "the organization has no credit left"},
+		{fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", policy.Refusal("insufficient_credits", false))), "the organization has no credit left"},
+		{fmt.Errorf("%w: %w", session.ErrInvalid, policy.Refusal("insufficient_credits", false)), "the organization has no credit left"},
+		{errors.Join(errors.New("first"), policy.ErrNoCredits), "the organization has no credit left"},
+		{errors.Join(fmt.Errorf("first: %w", policy.ErrNoCredits), fmt.Errorf("second: %w", policy.ErrNoCredits)), "first: the organization has no credit left"},
+		{fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", policy.ErrNoCredits)), "inner: the organization has no credit left"},
+		{errors.Join(errors.New("first"), fmt.Errorf("outer: %w", policy.ErrNoCredits)), "outer: the organization has no credit left"},
 	} {
 		answer, refused := MoneyError(row.err)
 		s.True(refused, "%v", row.err)
@@ -110,7 +108,7 @@ func (s *RefusalSuite) TestARefusalAboutMoneyReadsAsThePolicyWroteIt() {
 
 // An error that only reads like a refusal about money would be answered as one.
 func (s *RefusalSuite) TestAnyOtherErrorIsNotAboutMoney() {
-	for _, err := range []error{nil, errors.New("policy: no credit left"), session.ErrInvalid, policy.ErrSandboxLimit} {
+	for _, err := range []error{nil, errors.New("the organization has no credit left"), session.ErrInvalid, policy.ErrSandboxLimit} {
 		answer, refused := MoneyError(err)
 		s.False(refused, "%v", err)
 		s.Zero(answer)
@@ -139,16 +137,15 @@ func (s *RefusalSuite) TestARefusedRequestKeepsItsAnswer() {
 		{session.ErrNoStreamKeys, 400, "invalid_request", "not_configured", unkeptText},
 		{session.ErrStreamKeysRejected, 400, "invalid_request", "not_configured", unkeptText},
 		{routing.ErrCustomerKeyUnavailable, 503, "unavailable", "unavailable",
-			"Your provider key for this model could not be read because the key that protects it is unavailable. " +
-				"Nothing was sent to the provider. Try again in a few minutes."},
-		{store.ErrCallUnchecked, 503, "unavailable", "unavailable", "could not tell whose call that session id is, try again"},
+			"the router cannot read your provider key for this model now: try again later"},
+		{store.ErrCallUnchecked, 503, "unavailable", "unavailable", "the router cannot check the owner of the call now: try again later"},
 		{session.ErrToolNotConfigured, 400, "invalid_request", "tool_not_configured",
-			"outer: session: no tool group of the agent's config names the tool: " +
-				"name it in a tool group under tools in agent.yaml or the agent config"},
-		{session.ErrNoMemory, 400, "invalid_request", "not_configured", "memory is not available: no memory provider configured"},
-		{session.ErrNotConfigured, 400, "invalid_request", "not_configured", "this deployment is not set up for this session"},
-		{conversation.ErrNotYours, 404, "not_found", "not_found", "no such session"},
-		{conversation.ErrAlreadyOpen, 409, "conflict", "conflict", "outer: conversation is already open"},
+			"outer: no tool group of the agent config has the tools: " +
+				"add them to a tool group under tools in the agent config"},
+		{session.ErrNoMemory, 400, "invalid_request", "not_configured", "this deployment cannot use memory"},
+		{session.ErrNotConfigured, 400, "invalid_request", "not_configured", "this deployment cannot run this session"},
+		{conversation.ErrNotYours, 404, "not_found", "not_found", "the session does not exist"},
+		{conversation.ErrAlreadyOpen, 409, "conflict", "conflict", "outer: the conversation is already open in a different session"},
 	} {
 		s.answers(RefusedRequest(fmt.Errorf("outer: %w", row.err)), row.status, row.errorType, row.code, row.message, "")
 	}
@@ -173,33 +170,47 @@ func (s *RefusalSuite) TestACallersMistakeIsAnsweredInItsOwnWords() {
 		{agent.ErrInvalid, "agent: invalid request"},
 		{harness.ErrInvalid, "harness: invalid skills or tools"},
 		{routing.ErrRequest, "routing: the request was refused"},
-		{routing.ErrModelNotAllowed, "routing: your policy does not allow this model"},
-		{session.ErrNoStreamApp, "session: this app has no Stream app to keep the conversation in: " +
-			"call through the gateway with this app's own Stream keys, or open an incognito session"},
-		{session.ErrAppStreamKeysRejected, "session: Stream refused this app's Stream app keys, and a session that is not " +
-			"incognito is kept in that Stream app: give this app Stream keys that Stream accepts, or open the session with incognito: true"},
-		{session.ErrNoAgentChannelType, "session: this app's Stream app has no agent channel type to keep the conversation in"},
-		{session.ErrUnsafeAgentChannelType, "session: this app's Stream app lets clients make, change or join agent channels, " +
-			"so a conversation kept there could be rewritten by anybody: restrict the channel type's grants"},
-		{session.ErrConversationReadOnly, "session: this conversation is kept in the router's shared Stream app and can only be read there: fork it to carry on"},
-		{session.ErrConversationElsewhere, "session: this conversation is kept in another Stream app than this call is made in: fork it to carry on"},
-		{session.ErrMemoryRegion, "session: memory is kept in region us only, so a session in another region cannot remember"},
-		{streamapp.ErrStreamAppMoved, "streamapp: this was written in another Stream app"},
-		{streamapp.ErrReadOnly, "streamapp: this is kept in the shared app and can only be read"},
+		{routing.ErrModelNotAllowed, "the policies of the organization or the app do not allow the model"},
+		{session.ErrNoStreamApp, "the app has no Stream app for the conversation: " +
+			"call through the gateway with Stream keys that belong to the app, or set incognito to true"},
+		{session.ErrAppStreamKeysRejected, "Stream does not accept the Stream keys of the app: " +
+			"correct the keys in the gateway, or set incognito to true"},
+		{session.ErrNoAgentChannelType, `the Stream app of the app has no channel type "agent"`},
+		{session.ErrUnsafeAgentChannelType, `the grants of the channel type "agent" let clients create, change or join channels, ` +
+			"or read channels that they are not members of: restrict the grants"},
+		{session.ErrConversationReadOnly, "the conversation is in the shared Stream app of the router and is read-only: " +
+			"fork a session of the conversation to continue it"},
+		{session.ErrConversationElsewhere, "the conversation is in a different Stream app from the Stream app of the call: " +
+			"fork a session of the conversation to continue it"},
+		{session.ErrMemoryRegion, `memory is available only in the region "us"`},
+		{streamapp.ErrStreamAppMoved, "the data is in a Stream app that the router no longer uses for your app"},
+		{streamapp.ErrReadOnly, "the data is in the shared Stream app of the router, and you can only read it"},
 		{conversation.ErrResponseRunning, "a response is already running"},
-		{conversation.ErrCommandNotFound, "command not found"},
-		{sts.ErrNoText, "sts: this model does not take typed turns"},
-		{sts.ErrNoImages, "sts: this model does not accept images"},
-		{sts.ErrNoTools, "sts: this model does not call tools"},
-		{sts.ErrInstructionsFixed, "sts: this model takes its instructions only when the session opens"},
-		{sts.ErrToolsFixed, "sts: this model takes its tools only when the session opens"},
-		{sts.ErrNoCallUpdates, "sts: this model cannot be told how an open tool call is going"},
-		{tts.ErrIDSpoken, "give the next utterance an id of its own"},
-		{conversation.RefusedRead("conversation belongs to another"), "conversation belongs to another"},
+		{conversation.ErrCommandNotFound, "the command does not exist"},
+		{sts.ErrNoText, "the speech-to-speech model of the session does not accept text"},
+		{sts.ErrNoImages, "the speech-to-speech model of the session does not accept images"},
+		{sts.ErrNoTools, "the speech-to-speech model of the session cannot use tools"},
+		{sts.ErrInstructionsFixed, "the speech-to-speech model of the session cannot change its instructions during the call"},
+		{sts.ErrToolsFixed, "the speech-to-speech model of the session cannot change its tools during the call"},
+		{sts.ErrNoCallUpdates, "the speech-to-speech model of the session cannot get updates about a running tool call"},
+		{tts.ErrIDSpoken, "use a different ID for the next utterance"},
 	} {
 		s.True(session.CallerMistake(row.err), row.message)
 		s.answers(RefusedRequest(fmt.Errorf("outer: %w", row.err)), 400, "invalid_request", "invalid_request", "outer: "+row.message, "")
 	}
+	refused := conversation.RefusedRead("the conversation belongs to another user")
+	s.True(session.CallerMistake(refused))
+	s.answers(RefusedRequest(fmt.Errorf("outer: %w", refused)), 400, "invalid_request", "invalid_request",
+		"the conversation belongs to another user", "")
+}
+
+// A caller that reads where in the router a mistake was found, such as "agent: start llm: ", reads
+// our internals and a package name.
+func (s *RefusalSuite) TestACallersMistakeIsAnsweredWithoutTheContextAroundIt() {
+	mistake := routing.Refused(errors.New(`the model "x/y" does not exist`))
+
+	s.answers(RefusedRequest(fmt.Errorf("agent: start llm: %w", mistake)), 400, "invalid_request", "invalid_request",
+		`the model "x/y" does not exist`, "")
 }
 
 func (s *RefusalSuite) TestAJoinWhenStreamVideoIsNotEnabledGetsAFixedMessage() {
@@ -232,24 +243,24 @@ func (s *RefusalSuite) TestTheFirstOfTwoRefusalsIsAnswered() {
 		first, second error
 		code, message string
 	}{
-		{policy.ErrSuspended, policy.ErrNoCredits, "account_suspended", "this organization is suspended; contact support"},
-		{policy.ErrNoCredits, policy.ErrTopUpRequired, "insufficient_credits", "no credit left"},
-		{policy.ErrTopUpRequired, policy.ErrSystemLimit, "top_up_required", "a top-up is required first"},
-		{policy.ErrSystemLimit, policy.ErrBudgetSpent, "system_limit_reached", "the organization's spend hard limit is reached"},
-		{policy.ErrBudgetSpent, policy.ErrUserLimit, "spend_limit_reached", "the spend limit is reached"},
-		{policy.ErrUserLimit, policy.ErrSpendCheckUnavailable, "user_limit_reached", "the user's spend limit is reached"},
-		{policy.ErrNoCredits, session.ErrNoStreamKeys, "insufficient_credits", "no credit left"},
+		{policy.ErrSuspended, policy.ErrNoCredits, "account_suspended", "the organization is suspended: contact support"},
+		{policy.ErrNoCredits, policy.ErrTopUpRequired, "insufficient_credits", "the organization has no credit left"},
+		{policy.ErrTopUpRequired, policy.ErrSystemLimit, "top_up_required", "the organization has only trial credit: add credit first"},
+		{policy.ErrSystemLimit, policy.ErrBudgetSpent, "system_limit_reached", "the organization reached its spend hard limit"},
+		{policy.ErrBudgetSpent, policy.ErrUserLimit, "spend_limit_reached", "a spend limit is reached"},
+		{policy.ErrUserLimit, policy.ErrSpendCheckUnavailable, "user_limit_reached", "the spend limit of the user is reached"},
+		{policy.ErrNoCredits, session.ErrNoStreamKeys, "insufficient_credits", "the organization has no credit left"},
 		{session.ErrNoStreamKeys, routing.ErrCustomerKeyUnavailable, "not_configured", unkeptText},
 		{routing.ErrCustomerKeyUnavailable, store.ErrCallUnchecked, "unavailable", apierr.ErrProviderKeyUnavailable.Message},
-		{store.ErrCallUnchecked, session.ErrToolNotConfigured, "unavailable", "could not tell whose call that session id is, try again"},
+		{store.ErrCallUnchecked, session.ErrToolNotConfigured, "unavailable", "the router cannot check the owner of the call now: try again later"},
 		{session.ErrToolNotConfigured, session.ErrNoMemory, "tool_not_configured",
-			"memory is unavailable; configure the backend memory provider\nsession: no tool group of the agent's config names the tool: " +
-				"name it in a tool group under tools in agent.yaml or the agent config"},
-		{session.ErrNoMemory, session.ErrNotConfigured, "not_configured", "memory is not available: no memory provider configured"},
-		{session.ErrNotConfigured, conversation.ErrNotYours, "not_configured", "this deployment is not set up for this session"},
-		{conversation.ErrNotYours, conversation.ErrAlreadyOpen, "not_found", "no such session"},
-		{conversation.ErrAlreadyOpen, session.ErrInvalid, "conflict", "session: invalid request\nconversation is already open"},
-		{conversation.ErrNotYours, conversation.RefusedRead("conversation belongs to another"), "not_found", "no such session"},
+			"session: memory is unavailable; configure the backend memory provider\nno tool group of the agent config has the tools: " +
+				"add them to a tool group under tools in the agent config"},
+		{session.ErrNoMemory, session.ErrNotConfigured, "not_configured", "this deployment cannot use memory"},
+		{session.ErrNotConfigured, conversation.ErrNotYours, "not_configured", "this deployment cannot run this session"},
+		{conversation.ErrNotYours, conversation.ErrAlreadyOpen, "not_found", "the session does not exist"},
+		{conversation.ErrAlreadyOpen, session.ErrInvalid, "conflict", "session: invalid request\nthe conversation is already open in a different session"},
+		{conversation.ErrNotYours, conversation.RefusedRead("conversation belongs to another"), "not_found", "the session does not exist"},
 	} {
 		answer, refused := apierr.Of(RefusedRequest(errors.Join(row.second, row.first)))
 		s.Require().True(refused)
@@ -289,9 +300,9 @@ func (s *RefusalSuite) TestAnyOtherRefusalIsTheSameForADeviceAndAServer() {
 // The words of these shared answers are what a caller acts on.
 func (s *RefusalSuite) TestTheSharedAnswersKeepTheirWords() {
 	s.answers(ErrUnkept, 400, "invalid_request", "not_configured", unkeptText, "")
-	s.answers(ErrSessionNotConfigured, 400, "invalid_request", "not_configured", "this deployment is not set up for this session", "")
+	s.answers(ErrSessionNotConfigured, 400, "invalid_request", "not_configured", "this deployment cannot run this session", "")
 	s.answers(ErrNoAgentCallType, 400, "invalid_request", "not_configured",
-		"this app's Stream app has no agent call type, so the agent has no call to join: create it with "+
+		`the Stream app has no "agent" call type: create it with `+
 			`getstream api CreateCallType --request '{"name":"agent"}'`, "")
 }
 

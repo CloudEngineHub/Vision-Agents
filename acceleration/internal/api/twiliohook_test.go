@@ -309,7 +309,7 @@ func (s *TwilioHookSuite) TestWithoutATokenOrAPublicURLNoCallIsAnswered() {
 
 		s.Equal(http.StatusBadRequest, status, name)
 		s.Contains(body, `"code":"not_configured"`, name)
-		s.Contains(body, "twilio calls are not configured", name)
+		s.Contains(body, "this deployment cannot receive Twilio calls", name)
 		s.NotContains(body, "trunk-password", name)
 	}
 }

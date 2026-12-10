@@ -14,20 +14,17 @@ T = TypeVar("T", bound="ToolApprovalCommand")
 
 @_attrs_define
 class ToolApprovalCommand:
-    """A person's answer to a call awaiting their approval, from a persistent text command. It changes only how the call is
-    shown; the call still needs a tool_result. With allowed false and only tool_call_id it declines the sign-in a
-    connector call waits for (awaiting_authorization) instead, and the router answers that call itself. For a connector
-    call whose binding sets require_approval, the answer decides whether the router sends it, and names tool_call_id and
-    request_id; turn_id may be left out.
+    """The answer of a person to a tool call that waits for approval. For a call of a durable command, the router records
+    the answer, and the call still needs a tool_result. For a connector call whose binding sets require_approval, the
+    router sends the call only if allowed is true.
 
         Attributes:
             allowed (bool):
             request_id (str):
             tool_call_id (str):
             type_ (ToolApprovalCommandType):
-            summary (str | Unset): Shown on the declined call, such as "Location not shared".
-            turn_id (str | Unset): The turn of the call. Required, except for a connector call whose binding sets
-                require_approval.
+            summary (str | Unset): A short text for a declined call, for example "Location not shared".
+            turn_id (str | Unset): The ID of the turn of the call. For a call of a durable command, you must set it.
     """
 
     allowed: bool

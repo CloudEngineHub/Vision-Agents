@@ -62,13 +62,16 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a Telnyx call
 
-     Telnyx sends each call to a number on the TeXML application of this router to this path. The
-    response contains the instructions for the call. The operation has no authentication because Telnyx
-    is not a customer.
+     Receives each call to a number on the TeXML application of this router, and answers with the TeXML
+    for the call. The operation has no authentication. The router checks the Ed25519 signature of Telnyx
+    on each call. The signed timestamp must be within 5 minutes of the current time.
 
-    The router checks the Ed25519 signature of the account on each call. The router tells Telnyx to dial
-    only the trunk of that number, or to hang up. On a deployment without a Telnyx key, the router
-    answers 400. The router never sends trunk credentials to an unsigned request.
+    The TeXML contains an instruction to dial the Stream SIP trunk of the number, to reject the call, or
+    to hang up. The router rejects the call if the telephony of the app is suspended or if the
+    organization cannot pay for the call. In other cases where the router cannot dial the trunk, it
+    hangs up. Examples: a call that is not inbound, a call for another TeXML application, a call to an
+    unknown number, and a copy of a call that the router already answered. The router sends the trunk
+    credentials only in the answer to a signed call. Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -93,13 +96,16 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Receive a Telnyx call
 
-     Telnyx sends each call to a number on the TeXML application of this router to this path. The
-    response contains the instructions for the call. The operation has no authentication because Telnyx
-    is not a customer.
+     Receives each call to a number on the TeXML application of this router, and answers with the TeXML
+    for the call. The operation has no authentication. The router checks the Ed25519 signature of Telnyx
+    on each call. The signed timestamp must be within 5 minutes of the current time.
 
-    The router checks the Ed25519 signature of the account on each call. The router tells Telnyx to dial
-    only the trunk of that number, or to hang up. On a deployment without a Telnyx key, the router
-    answers 400. The router never sends trunk credentials to an unsigned request.
+    The TeXML contains an instruction to dial the Stream SIP trunk of the number, to reject the call, or
+    to hang up. The router rejects the call if the telephony of the app is suspended or if the
+    organization cannot pay for the call. In other cases where the router cannot dial the trunk, it
+    hangs up. Examples: a call that is not inbound, a call for another TeXML application, a call to an
+    unknown number, and a copy of a call that the router already answered. The router sends the trunk
+    credentials only in the answer to a signed call. Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -120,13 +126,16 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a Telnyx call
 
-     Telnyx sends each call to a number on the TeXML application of this router to this path. The
-    response contains the instructions for the call. The operation has no authentication because Telnyx
-    is not a customer.
+     Receives each call to a number on the TeXML application of this router, and answers with the TeXML
+    for the call. The operation has no authentication. The router checks the Ed25519 signature of Telnyx
+    on each call. The signed timestamp must be within 5 minutes of the current time.
 
-    The router checks the Ed25519 signature of the account on each call. The router tells Telnyx to dial
-    only the trunk of that number, or to hang up. On a deployment without a Telnyx key, the router
-    answers 400. The router never sends trunk credentials to an unsigned request.
+    The TeXML contains an instruction to dial the Stream SIP trunk of the number, to reject the call, or
+    to hang up. The router rejects the call if the telephony of the app is suspended or if the
+    organization cannot pay for the call. In other cases where the router cannot dial the trunk, it
+    hangs up. Examples: a call that is not inbound, a call for another TeXML application, a call to an
+    unknown number, and a copy of a call that the router already answered. The router sends the trunk
+    credentials only in the answer to a signed call. Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -149,13 +158,16 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Receive a Telnyx call
 
-     Telnyx sends each call to a number on the TeXML application of this router to this path. The
-    response contains the instructions for the call. The operation has no authentication because Telnyx
-    is not a customer.
+     Receives each call to a number on the TeXML application of this router, and answers with the TeXML
+    for the call. The operation has no authentication. The router checks the Ed25519 signature of Telnyx
+    on each call. The signed timestamp must be within 5 minutes of the current time.
 
-    The router checks the Ed25519 signature of the account on each call. The router tells Telnyx to dial
-    only the trunk of that number, or to hang up. On a deployment without a Telnyx key, the router
-    answers 400. The router never sends trunk credentials to an unsigned request.
+    The TeXML contains an instruction to dial the Stream SIP trunk of the number, to reject the call, or
+    to hang up. The router rejects the call if the telephony of the app is suspended or if the
+    organization cannot pay for the call. In other cases where the router cannot dial the trunk, it
+    hangs up. Examples: a call that is not inbound, a call for another TeXML application, a call to an
+    unknown number, and a copy of a call that the router already answered. The router sends the trunk
+    credentials only in the answer to a signed call. Only Telnyx calls it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

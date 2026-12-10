@@ -23,12 +23,12 @@ func TestRefusalTextSuite(t *testing.T) {
 func (s *RefusalTextSuite) TestRefusalTextReturnsTheMessageOfARefusalWithHeaders() {
 	s.Require().IsType(refusal.MoneyAnswer{}, refusedRequest(policy.ErrSpendCheckUnavailable))
 
-	s.Equal("could not share spend with the other routers; retry shortly", socketFailure(policy.ErrSpendCheckUnavailable).Message)
+	s.Equal("the router cannot check the spend now: try again later", socketFailure(policy.ErrSpendCheckUnavailable).Message)
 }
 
 // A match that finds only a type embedding an APIError would tell the caller only that something went wrong.
 func (s *RefusalTextSuite) TestRefusalTextReturnsTheMessageOfAPlainRefusal() {
 	s.Require().IsType(APIError{}, refusedRequest(policy.ErrNoCredits))
 
-	s.Equal("no credit left", socketFailure(policy.ErrNoCredits).Message)
+	s.Equal("the organization has no credit left", socketFailure(policy.ErrNoCredits).Message)
 }

@@ -13,7 +13,7 @@ final readonly class TagValueSummary
     public function __construct(
         public int $costMicrosTotal,
         public int $requestCount,
-        // This value's share of what the key covers, from 0 to 1.
+        // The share of the spend of the key that has this value, from 0 to 1. If the key has no spend, it is the shar...
         public float $share,
         public string $value,
     ) {

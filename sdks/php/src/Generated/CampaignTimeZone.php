@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class CampaignTimeZone
 {
     public function __construct(
-        // An IANA zone, used by contact mode.
+        // The IANA time zone for the mode contact. With the mode contact, it must not be empty.
         public string $fallback,
-        // contact reads the hours where each contact is: their time_zone, else their number's, else fallback. fixed r...
+        // How the router selects the time zone of the calling hours. With contact, the router uses the time_zone of t...
         public string $mode,
-        // An IANA zone, used by fixed mode.
+        // The IANA time zone for the mode fixed. With the mode fixed, it must not be empty.
         public ?string $fixed = null,
     ) {
     }

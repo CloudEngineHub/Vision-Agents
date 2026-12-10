@@ -109,16 +109,17 @@ def sync_detailed(
 ) -> Response[ConnectionPage | ErrorResponse]:
     """List connections
 
-     Connections, newest first: the app's own, those of the user the backend acts for, or every user's
-    when it acts for none.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the connections of the app, of the user in the user_id claim of the token, or of all users,
+    newest first. A client device cannot call it.
 
     Args:
-        owner_type (ConnectionOwnerType | Unset): app is the app's own account, user one user's.
-        connector_id (str | Unset): Keeps one connector's.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        owner_type (ConnectionOwnerType | Unset): The owner type of a connection. With app, the
+            app owns the connection. With user, one user of the app owns the connection.
+        connector_id (str | Unset): The ID of a connector. If you set it, the response has only
+            the connections of this connector.
+        limit (int | Unset): The maximum number of connections on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. Use the same filters as in the
+            previous request. By default, the response is the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -152,16 +153,17 @@ def sync(
 ) -> ConnectionPage | ErrorResponse | None:
     """List connections
 
-     Connections, newest first: the app's own, those of the user the backend acts for, or every user's
-    when it acts for none.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the connections of the app, of the user in the user_id claim of the token, or of all users,
+    newest first. A client device cannot call it.
 
     Args:
-        owner_type (ConnectionOwnerType | Unset): app is the app's own account, user one user's.
-        connector_id (str | Unset): Keeps one connector's.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        owner_type (ConnectionOwnerType | Unset): The owner type of a connection. With app, the
+            app owns the connection. With user, one user of the app owns the connection.
+        connector_id (str | Unset): The ID of a connector. If you set it, the response has only
+            the connections of this connector.
+        limit (int | Unset): The maximum number of connections on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. Use the same filters as in the
+            previous request. By default, the response is the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -190,16 +192,17 @@ async def asyncio_detailed(
 ) -> Response[ConnectionPage | ErrorResponse]:
     """List connections
 
-     Connections, newest first: the app's own, those of the user the backend acts for, or every user's
-    when it acts for none.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the connections of the app, of the user in the user_id claim of the token, or of all users,
+    newest first. A client device cannot call it.
 
     Args:
-        owner_type (ConnectionOwnerType | Unset): app is the app's own account, user one user's.
-        connector_id (str | Unset): Keeps one connector's.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        owner_type (ConnectionOwnerType | Unset): The owner type of a connection. With app, the
+            app owns the connection. With user, one user of the app owns the connection.
+        connector_id (str | Unset): The ID of a connector. If you set it, the response has only
+            the connections of this connector.
+        limit (int | Unset): The maximum number of connections on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. Use the same filters as in the
+            previous request. By default, the response is the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -231,16 +234,17 @@ async def asyncio(
 ) -> ConnectionPage | ErrorResponse | None:
     """List connections
 
-     Connections, newest first: the app's own, those of the user the backend acts for, or every user's
-    when it acts for none.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the connections of the app, of the user in the user_id claim of the token, or of all users,
+    newest first. A client device cannot call it.
 
     Args:
-        owner_type (ConnectionOwnerType | Unset): app is the app's own account, user one user's.
-        connector_id (str | Unset): Keeps one connector's.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        owner_type (ConnectionOwnerType | Unset): The owner type of a connection. With app, the
+            app owns the connection. With user, one user of the app owns the connection.
+        connector_id (str | Unset): The ID of a connector. If you set it, the response has only
+            the connections of this connector.
+        limit (int | Unset): The maximum number of connections on a page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. Use the same filters as in the
+            previous request. By default, the response is the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -86,5 +86,5 @@ func (s *DeferredToolsSuite) TestALoadHandsOverTheWholeToolAndNamesWhatItCouldNo
 func (s *DeferredToolsSuite) TestAToolBothOfferedAndDeferredIsRefused() {
 	tools := Tools{Tools: s.deferred[:1], Deferred: s.deferred}
 
-	s.ErrorContains(tools.Validate(), "lookup_booking is declared twice")
+	s.ErrorContains(tools.Validate(), `two tools have the name "lookup_booking"`)
 }

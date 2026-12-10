@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class TransferDestination
 {
     public function __construct(
-        // What the agent calls this destination, such as Sales.
+        // The name of the destination for the agent, for example Sales.
         public string $name,
-        // The number to transfer to, in E.164 form.
+        // The phone number of the destination, in E.164 format.
         public string $number,
-        // Announce the caller to the person answering before connecting them.
+        // If true, the agent tells the person who answers about the caller before it connects the call.
         public ?bool $warm = null,
-        // When the agent should transfer here, in the caller's terms.
+        // The condition for the agent to transfer the call to this destination, in plain words.
         public ?string $when = null,
     ) {
     }

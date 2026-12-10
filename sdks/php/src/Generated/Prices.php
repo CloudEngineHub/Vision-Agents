@@ -11,12 +11,12 @@ use GetStream\VisionAgents\Json;
 final readonly class Prices
 {
     public function __construct(
-        // The moment the list is read at.
+        // The time of the read.
         public \DateTimeImmutable $at,
-        // Every item priced now, by modality, provider, model and region, each item's BYOK price after the one that i...
+        // All items with a price now, by modality, provider, model and region. The BYOK price of an item comes after...
         /** @var list<Price> */
         public array $entries,
-        // What the changes scheduled after at will set, soonest first.
+        // The prices from the price changes after at, soonest first.
         /** @var list<Price> */
         public array $upcoming,
     ) {

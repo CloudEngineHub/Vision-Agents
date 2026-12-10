@@ -554,7 +554,7 @@ func (s *DataMoveSuite) TestAnImportBringsLaterEditsAcross() {
 
 func (s *DataMoveSuite) TestImportRefusesATableAnExportDoesNotCarry() {
 	s.ErrorContains(s.destination.ImportRow(s.ctx, "acme", "api_keys", json.RawMessage(`{"id":"vak_live_x"}`)),
-		"not a table an export carries")
+		`the table "api_keys" is not in an export`)
 }
 
 func (s *DataMoveSuite) TestChangesFollowWhatHappenedAfterTheExport() {
@@ -843,7 +843,8 @@ func (s *DataMoveSuite) TestAnImportCannotOverwriteAnotherCustomersRow() {
 
 	s.ErrorIs(err, ErrAnotherCustomersRow)
 	s.ErrorIs(err, ErrInvalidImport, "the export's to correct, not the router's failure")
-	s.EqualError(err, `store: import agent_configs:{"id":"`+id+`"}: a row with this key belongs to another customer here`)
+	s.EqualError(err, `store: the row with the key {"id":"`+id+`"} in the table "agent_configs" cannot be imported: `+
+		"another customer has a row with this key here")
 	var name, owner string
 	s.Require().NoError(s.destination.GlobalDB().QueryRowContext(s.ctx,
 		"SELECT name, customer_id FROM agent_configs WHERE id = ?", id).Scan(&name, &owner))
@@ -955,7 +956,7 @@ func (s *DataMoveSuite) TestARefusedRowIsNamedByEveryColumnOfItsKey() {
 		err = s.destination.ImportRow(s.ctx, "moved", row.table, encoded)
 
 		s.Require().ErrorIs(err, ErrAnotherCustomersRow)
-		s.ErrorContains(err, `agent_branch_messages:{"original_message_id":"message-1","session_id":"session-1"}`)
+		s.ErrorContains(err, `the row with the key {"original_message_id":"message-1","session_id":"session-1"} in the table "agent_branch_messages"`)
 		refused++
 	}
 	s.Equal(1, refused)
@@ -976,7 +977,7 @@ func (s *DataMoveSuite) TestAReplayedChangeCannotDeleteAnotherCustomersRow() {
 
 	err = s.destination.ApplyChanges(s.ctx, "intruder", changes)
 	s.ErrorIs(err, ErrAnotherCustomersRow, "the insert is refused")
-	s.ErrorContains(err, `agent_configs:{"id":"`+id+`"}`)
+	s.ErrorContains(err, `the row with the key {"id":"`+id+`"} in the table "agent_configs"`)
 	deletes := slices.DeleteFunc(changes, func(change DataChange) bool { return change.Op != ChangeDelete })
 	s.Require().NotEmpty(deletes)
 	s.Require().NoError(s.destination.ApplyChanges(s.ctx, "intruder", deletes))
@@ -1960,7 +1961,7 @@ func (s *DataMoveSuite) TestAnImportOfAVoiceSampleOrBindingIsRefused() {
 		encoded, err := json.Marshal(row)
 		s.Require().NoError(err)
 
-		s.ErrorContains(s.destination.ImportRow(s.ctx, "moved", table, encoded), "not a table an export carries", table)
+		s.ErrorContains(s.destination.ImportRow(s.ctx, "moved", table, encoded), "is not in an export", table)
 
 		s.Zero(s.countOf(s.destination, table, voice), table)
 	}
@@ -3230,7 +3231,7 @@ func (s *DataMoveSuite) TestAnImportedDefinitionNamingTheOperatorsClientIsRefuse
 		"endpoints": {"mcp": "https://mcp.acme.example/mcp", "authorize": "https://acme.example/authorize", "token": "https://acme.example/token"}`))
 
 	s.ErrorIs(err, ErrNotACustomConnector)
-	s.ErrorContains(err, "client.registration cannot be operator")
+	s.ErrorContains(err, `client.registration must not contain "operator"`)
 	s.Zero(s.definitionsNamed(id))
 }
 
@@ -3372,7 +3373,7 @@ func (s *DataMoveSuite) TestAnImportedHTTPDefinitionWhoseReadOnlyToolWritesIsRef
 	id, err := s.importDefinition(strings.Replace(customWeather, `"method": "GET"`, `"method": "DELETE"`, 1))
 
 	s.ErrorIs(err, ErrNotACustomConnector)
-	s.ErrorContains(err, "a read-only tool must be GET or HEAD")
+	s.ErrorContains(err, `read_only must be false if method is "DELETE"`)
 	s.Zero(s.definitionsNamed(id))
 }
 
@@ -6542,7 +6543,7 @@ func (s *DataMoveSuite) TestAnImportSkipsTheRowsOfARetiredTable() {
 	s.Require().NoError(s.destination.GlobalDB().QueryRowContext(s.ctx,
 		"SELECT to_regclass('agent_plugin_connections') IS NOT NULL").Scan(&present))
 	s.False(present)
-	s.ErrorContains(s.destination.ImportRow(s.ctx, "moved", "no_such_table", connection), "is not a table an export carries",
+	s.ErrorContains(s.destination.ImportRow(s.ctx, "moved", "no_such_table", connection), `the table "no_such_table" is not in an export`,
 		"only the retired tables are skipped")
 }
 

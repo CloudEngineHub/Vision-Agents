@@ -33,7 +33,7 @@ const MaxDeliveryBytes = 256 << 10
 
 // ErrUnsigned is a delivery that did not come from the provider: the signature is missing,
 // does not match, or is older than SignatureTolerance.
-var ErrUnsigned = errors.New("channels: that delivery is not signed by the provider")
+var ErrUnsigned = errors.New("the delivery does not have a valid signature of the provider")
 
 // Kind is a channel a conversation can be carried over.
 //

@@ -79,7 +79,7 @@ func (s *SIPTrunkSuite) TestDigitsOnACallThroughATrunkReachTheTrunkProvider() {
 	s.placed("acme", "call-1")
 
 	err := s.service.SendDigits(s.ctx, "acme", SIPTrunkVendor, "call-1", "12")
-	s.EqualError(err, "phone: digits cannot be pressed on a call through a customer's own sip trunk")
+	s.EqualError(err, "the router cannot press digits on a call through your own SIP trunk")
 	s.Equal([]string{"call-1:12"}, s.trunks.digits)
 }
 
@@ -164,7 +164,7 @@ func (s *SIPTrunkSuite) TestADialRefusesATrunkWithoutAPassword() {
 	s.Require().NoError(err)
 
 	_, _, err = s.service.dialVendor(s.ctx, held, 0)
-	s.EqualError(err, "phone: sip trunk "+trunk.ID+" has no password; set one before calling through it")
+	s.EqualError(err, `the SIP trunk with ID "`+trunk.ID+`" has no password: set a password first`)
 	s.ErrorIs(err, ErrInvalid)
 }
 
@@ -178,7 +178,7 @@ func (s *SIPTrunkSuite) TestADialRefusesAPasswordSealedAtNoKey() {
 	s.Require().NoError(err)
 
 	_, _, err = s.service.dialVendor(s.ctx, held, 0)
-	s.EqualError(err, "phone: sip trunk "+trunk.ID+" has no password; set one before calling through it")
+	s.EqualError(err, `the SIP trunk with ID "`+trunk.ID+`" has no password: set a password first`)
 }
 
 func (s *SIPTrunkSuite) TestAnotherCustomersTrunkCannotTakeANumber() {
@@ -197,8 +197,8 @@ func (s *SIPTrunkSuite) TestANumberIsCheckedBeforeItIsAdded() {
 		Owner: routing.Owner{CustomerID: "acme"}, TrunkID: trunk.ID, E164: "5550000206", Country: "USA",
 	})
 	s.ErrorIs(err, ErrInvalidSIPTrunk)
-	s.EqualError(err, `sip_trunk: invalid: e164 "5550000206" is not an E.164 number, e.g. +15551234567; `+
-		`country "USA" must be a two-letter code, e.g. US`)
+	s.EqualError(err, `e164 must be a phone number in E.164 format, for example +15551234567; `+
+		`country must be a code of two letters, for example "US"`)
 }
 
 func (s *SIPTrunkSuite) TestABadTagIsRefusedWithTheNumber() {
@@ -208,7 +208,7 @@ func (s *SIPTrunkSuite) TestABadTagIsRefusedWithTheNumber() {
 		Owner:   routing.Owner{CustomerID: "acme", Tags: routing.Tags{"bad key": "x"}},
 		TrunkID: trunk.ID, E164: "+15550000210", Country: "US",
 	})
-	s.EqualError(err, `sip_trunk: invalid: tag key "bad key" must match ^[a-zA-Z0-9_.-]{1,64}$`)
+	s.EqualError(err, `the tag key "bad key" must have 1 to 64 characters from A-Z, a-z, 0-9, "_", "." and "-"`)
 }
 
 func (s *SIPTrunkSuite) TestReleasingATrunkNumberAsksNoVendor() {
@@ -236,7 +236,7 @@ func (s *SIPTrunkSuite) TestAttachingATrunkNumberIsRefused() {
 	s.number("acme", trunk.ID, "+15550000208")
 
 	_, err := s.service.Attach(s.ctx, Attachment{CustomerID: "acme", E164: "+15550000208"})
-	s.EqualError(err, "phone: inbound calls to a number on the customer's own sip trunk are not supported")
+	s.EqualError(err, "a phone number on your own SIP trunk cannot be attached")
 }
 
 func (s *SIPTrunkSuite) TestABoughtNumberStillGoesThroughTheRegistry() {

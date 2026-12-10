@@ -15,11 +15,10 @@ T = TypeVar("T", bound="ChatTokenRequest")
 class ChatTokenRequest:
     """
     Attributes:
-        agent_id (str): Whose conversation to read. This is the session's agent id, which is what names the channel it
-            is written to.
-        user_id (str | Unset): Who the browser reads as. Somebody watching is not the agent, so this defaults to a
-            reader of its own rather than to the agent's user.
-        user_name (str | Unset): The name shown against anything they write. Defaults to the user id.
+        agent_id (str): The agent ID of the session. The conversation is in the channel with this ID.
+        user_id (str | Unset): The user ID of the reader. By default, all your readers use one reader user. In a Stream
+            app that other customers share, it must be a guest user that the router made for you.
+        user_name (str | Unset): The name of the reader on its messages. Defaults to user_id.
     """
 
     agent_id: str

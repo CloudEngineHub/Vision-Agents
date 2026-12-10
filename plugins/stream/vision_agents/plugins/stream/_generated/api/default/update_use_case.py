@@ -107,15 +107,14 @@ def sync_detailed(
 ) -> Response[ErrorResponse | UseCase]:
     """Update a 10DLC use case
 
-     Replaces what the app wrote. Only a draft, or one handed back by Stream or the vendor, can be
-    edited.
-
-    Server-side only.
+     Replaces the fields of a use case. You can edit a use case only with the status draft,
+    changes_requested or vendor_rejected. Otherwise, the response is a 409. A field that you do not set
+    gets its default value, unless its description says otherwise. A client device cannot call it.
 
     Args:
         id (str):
-        body (UseCaseRequest): What an app sends texts and makes calls for. Saved as a draft and
-            submitted for review once it and the business profile are complete.
+        body (UseCaseRequest): A 10DLC use case. It states the purpose of the texts and calls of
+            an app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -145,15 +144,14 @@ def sync(
 ) -> ErrorResponse | UseCase | None:
     """Update a 10DLC use case
 
-     Replaces what the app wrote. Only a draft, or one handed back by Stream or the vendor, can be
-    edited.
-
-    Server-side only.
+     Replaces the fields of a use case. You can edit a use case only with the status draft,
+    changes_requested or vendor_rejected. Otherwise, the response is a 409. A field that you do not set
+    gets its default value, unless its description says otherwise. A client device cannot call it.
 
     Args:
         id (str):
-        body (UseCaseRequest): What an app sends texts and makes calls for. Saved as a draft and
-            submitted for review once it and the business profile are complete.
+        body (UseCaseRequest): A 10DLC use case. It states the purpose of the texts and calls of
+            an app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -178,15 +176,14 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | UseCase]:
     """Update a 10DLC use case
 
-     Replaces what the app wrote. Only a draft, or one handed back by Stream or the vendor, can be
-    edited.
-
-    Server-side only.
+     Replaces the fields of a use case. You can edit a use case only with the status draft,
+    changes_requested or vendor_rejected. Otherwise, the response is a 409. A field that you do not set
+    gets its default value, unless its description says otherwise. A client device cannot call it.
 
     Args:
         id (str):
-        body (UseCaseRequest): What an app sends texts and makes calls for. Saved as a draft and
-            submitted for review once it and the business profile are complete.
+        body (UseCaseRequest): A 10DLC use case. It states the purpose of the texts and calls of
+            an app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -214,15 +211,14 @@ async def asyncio(
 ) -> ErrorResponse | UseCase | None:
     """Update a 10DLC use case
 
-     Replaces what the app wrote. Only a draft, or one handed back by Stream or the vendor, can be
-    edited.
-
-    Server-side only.
+     Replaces the fields of a use case. You can edit a use case only with the status draft,
+    changes_requested or vendor_rejected. Otherwise, the response is a 409. A field that you do not set
+    gets its default value, unless its description says otherwise. A client device cannot call it.
 
     Args:
         id (str):
-        body (UseCaseRequest): What an app sends texts and makes calls for. Saved as a draft and
-            submitted for review once it and the business profile are complete.
+        body (UseCaseRequest): A 10DLC use case. It states the purpose of the texts and calls of
+            an app.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -11,7 +11,7 @@ T = TypeVar("T", bound="CreateRunRequestTags")
 
 @_attrs_define
 class CreateRunRequestTags:
-    """Cost labels, carried onto every request the run makes alongside the config's own."""
+    """Cost tags for all requests of the run. A tag replaces the tag of the agent config with the same key."""
 
     additional_properties: dict[str, str] = _attrs_field(init=False, factory=dict)
 

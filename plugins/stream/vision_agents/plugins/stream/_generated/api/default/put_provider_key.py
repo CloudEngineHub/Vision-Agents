@@ -90,19 +90,19 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ProviderKeyRequest,
 ) -> Response[ErrorResponse | ProviderKey]:
-    """Keep a key for the customer's own account at a vendor
+    """Store a provider key
 
-     Bring your own key (BYOK). The key replaces the one kept for the provider in the region, and is
-    stored sealed and never returned. From the next request, each model of that provider in that region
-    is tried on the customer's key first, immediately before the deployment's own instance of it, which
-    is asked next when the customer's fails, as any next candidate is. Work on the customer's key is
-    billed to them by the vendor, and by the router at its BYOK price, a fee of 20% of what the work
-    costs at the vendor's rates. A turbopuffer key keeps the knowledge bases the customer first writes
-    from then on in their own turbopuffer account, and a daytona key makes their sandboxes in their own
-    Daytona organization. A provider whose work is never routed on a customer's key is refused with
-    provider_takes_no_key, naming the ones that are. Only a key is taken, never an endpoint: the
-    deployment's own is used.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores a key for the customer's own account at a vendor (bring your own key, BYOK). The key replaces
+    the stored key for the provider in the region. The router stores it encrypted and never returns it.
+    From the next request, the router tries each model of this provider in this region with the key of
+    the customer first. If that fails, the router tries the instance of the deployment next, as any next
+    candidate. The vendor bills the customer for the work on the key of the customer. The router charges
+    its BYOK price, by default a fee of 20% of the cost at the vendor rates. With a turbopuffer key, the
+    router stores each knowledge base that the customer writes for the first time after this in the
+    turbopuffer account of the customer. With a daytona key, the router makes the sandboxes of the
+    customer in their own Daytona organization. For a provider that takes no keys of customers, the
+    response is a 400 provider_takes_no_key with the providers that do. The customer sets only a key.
+    The router uses the endpoint of the deployment. A client device cannot call it.
 
     Args:
         body (ProviderKeyRequest):
@@ -131,19 +131,19 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ProviderKeyRequest,
 ) -> ErrorResponse | ProviderKey | None:
-    """Keep a key for the customer's own account at a vendor
+    """Store a provider key
 
-     Bring your own key (BYOK). The key replaces the one kept for the provider in the region, and is
-    stored sealed and never returned. From the next request, each model of that provider in that region
-    is tried on the customer's key first, immediately before the deployment's own instance of it, which
-    is asked next when the customer's fails, as any next candidate is. Work on the customer's key is
-    billed to them by the vendor, and by the router at its BYOK price, a fee of 20% of what the work
-    costs at the vendor's rates. A turbopuffer key keeps the knowledge bases the customer first writes
-    from then on in their own turbopuffer account, and a daytona key makes their sandboxes in their own
-    Daytona organization. A provider whose work is never routed on a customer's key is refused with
-    provider_takes_no_key, naming the ones that are. Only a key is taken, never an endpoint: the
-    deployment's own is used.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores a key for the customer's own account at a vendor (bring your own key, BYOK). The key replaces
+    the stored key for the provider in the region. The router stores it encrypted and never returns it.
+    From the next request, the router tries each model of this provider in this region with the key of
+    the customer first. If that fails, the router tries the instance of the deployment next, as any next
+    candidate. The vendor bills the customer for the work on the key of the customer. The router charges
+    its BYOK price, by default a fee of 20% of the cost at the vendor rates. With a turbopuffer key, the
+    router stores each knowledge base that the customer writes for the first time after this in the
+    turbopuffer account of the customer. With a daytona key, the router makes the sandboxes of the
+    customer in their own Daytona organization. For a provider that takes no keys of customers, the
+    response is a 400 provider_takes_no_key with the providers that do. The customer sets only a key.
+    The router uses the endpoint of the deployment. A client device cannot call it.
 
     Args:
         body (ProviderKeyRequest):
@@ -167,19 +167,19 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ProviderKeyRequest,
 ) -> Response[ErrorResponse | ProviderKey]:
-    """Keep a key for the customer's own account at a vendor
+    """Store a provider key
 
-     Bring your own key (BYOK). The key replaces the one kept for the provider in the region, and is
-    stored sealed and never returned. From the next request, each model of that provider in that region
-    is tried on the customer's key first, immediately before the deployment's own instance of it, which
-    is asked next when the customer's fails, as any next candidate is. Work on the customer's key is
-    billed to them by the vendor, and by the router at its BYOK price, a fee of 20% of what the work
-    costs at the vendor's rates. A turbopuffer key keeps the knowledge bases the customer first writes
-    from then on in their own turbopuffer account, and a daytona key makes their sandboxes in their own
-    Daytona organization. A provider whose work is never routed on a customer's key is refused with
-    provider_takes_no_key, naming the ones that are. Only a key is taken, never an endpoint: the
-    deployment's own is used.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores a key for the customer's own account at a vendor (bring your own key, BYOK). The key replaces
+    the stored key for the provider in the region. The router stores it encrypted and never returns it.
+    From the next request, the router tries each model of this provider in this region with the key of
+    the customer first. If that fails, the router tries the instance of the deployment next, as any next
+    candidate. The vendor bills the customer for the work on the key of the customer. The router charges
+    its BYOK price, by default a fee of 20% of the cost at the vendor rates. With a turbopuffer key, the
+    router stores each knowledge base that the customer writes for the first time after this in the
+    turbopuffer account of the customer. With a daytona key, the router makes the sandboxes of the
+    customer in their own Daytona organization. For a provider that takes no keys of customers, the
+    response is a 400 provider_takes_no_key with the providers that do. The customer sets only a key.
+    The router uses the endpoint of the deployment. A client device cannot call it.
 
     Args:
         body (ProviderKeyRequest):
@@ -206,19 +206,19 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ProviderKeyRequest,
 ) -> ErrorResponse | ProviderKey | None:
-    """Keep a key for the customer's own account at a vendor
+    """Store a provider key
 
-     Bring your own key (BYOK). The key replaces the one kept for the provider in the region, and is
-    stored sealed and never returned. From the next request, each model of that provider in that region
-    is tried on the customer's key first, immediately before the deployment's own instance of it, which
-    is asked next when the customer's fails, as any next candidate is. Work on the customer's key is
-    billed to them by the vendor, and by the router at its BYOK price, a fee of 20% of what the work
-    costs at the vendor's rates. A turbopuffer key keeps the knowledge bases the customer first writes
-    from then on in their own turbopuffer account, and a daytona key makes their sandboxes in their own
-    Daytona organization. A provider whose work is never routed on a customer's key is refused with
-    provider_takes_no_key, naming the ones that are. Only a key is taken, never an endpoint: the
-    deployment's own is used.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores a key for the customer's own account at a vendor (bring your own key, BYOK). The key replaces
+    the stored key for the provider in the region. The router stores it encrypted and never returns it.
+    From the next request, the router tries each model of this provider in this region with the key of
+    the customer first. If that fails, the router tries the instance of the deployment next, as any next
+    candidate. The vendor bills the customer for the work on the key of the customer. The router charges
+    its BYOK price, by default a fee of 20% of the cost at the vendor rates. With a turbopuffer key, the
+    router stores each knowledge base that the customer writes for the first time after this in the
+    turbopuffer account of the customer. With a daytona key, the router makes the sandboxes of the
+    customer in their own Daytona organization. For a provider that takes no keys of customers, the
+    response is a 400 provider_takes_no_key with the providers that do. The customer sets only a key.
+    The router uses the endpoint of the deployment. A client device cannot call it.
 
     Args:
         body (ProviderKeyRequest):

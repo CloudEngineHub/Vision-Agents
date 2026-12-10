@@ -13,14 +13,15 @@ T = TypeVar("T", bound="ActivityMeter")
 class ActivityMeter:
     """
     Attributes:
-        audio_ms (int): Billable audio, transcribed or produced, in milliseconds.
-        characters (int): Billable text, in characters.
-        cost_micros (int): What it is charged, in millionths of a dollar.
-        duration_ms (int): How long the work took, in milliseconds: for runtime and sandbox, the time held.
-        input_tokens (int): Tokens read, cached ones included.
-        meter (str): The modality, such as llm, tts, runtime or sandbox.
-        output_tokens (int): Tokens generated.
-        requests (int): How many requests. Runtime and sandbox are time, not requests, and read 0.
+        audio_ms (int): The billable audio, transcribed or made, in milliseconds.
+        characters (int): The billable text, in characters.
+        cost_micros (int): The charge, in millionths of a dollar.
+        duration_ms (int): The duration of the work, in milliseconds. For runtime and sandbox, it is the time that the
+            work ran.
+        input_tokens (int): The number of input tokens, including cached tokens.
+        meter (str): The modality, for example llm, tts, runtime or sandbox.
+        output_tokens (int): The number of output tokens.
+        requests (int): The number of requests. It is 0 for runtime and sandbox.
     """
 
     audio_ms: int

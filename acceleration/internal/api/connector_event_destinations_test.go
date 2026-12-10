@@ -117,7 +117,7 @@ func (s *ConnectorEventDestinationsSuite) TestAConnectorWithoutProviderEventsTak
 		ConnectorEventDestinationRequest{URL: newDestination(s.T()).URL, Forward: store.ForwardAll})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(answer), "takes no provider events")
+	s.Contains(string(answer), `the connector with ID \"github\" does not get provider events`)
 }
 
 func (s *ConnectorEventDestinationsSuite) TestAFourthDestinationIsAConflict() {

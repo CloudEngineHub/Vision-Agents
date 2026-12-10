@@ -15,10 +15,10 @@ final readonly class AvailableNumber
         public array $capabilities,
         public string $country,
         public string $e164,
-        // Who is offering it, which is also who to buy it from.
+        // The vendor that sells the number. Buy the number from this vendor.
         public string $vendor,
         public ?string $locality = null,
-        // Millionths of a dollar per month, zero when the vendor does not quote one.
+        // The monthly cost in millionths of a dollar. It is absent if the vendor gives no price.
         public ?int $monthlyCostMicros = null,
         public PhoneNumberType|string|null $numberType = null,
         public ?string $region = null,

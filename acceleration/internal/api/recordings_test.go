@@ -99,7 +99,7 @@ func (s *RecordingsSuite) TestARecordingWithNothingToTranscribeIsRefused() {
 		map[string]any{"source": map[string]any{}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "url or the audio")
+	s.Contains(failure, "source must have url or audio")
 }
 
 func (s *RecordingsSuite) TestARecordingWhosePriorityListIsTooLongIsRefusedWithTheLimit() {
@@ -111,7 +111,7 @@ func (s *RecordingsSuite) TestARecordingWhosePriorityListIsTooLongIsRefusedWithT
 		status, failure := s.serverClient.failure(http.MethodPost, path, body)
 
 		s.Equal(http.StatusBadRequest, status, path)
-		s.Contains(failure, "providers has 17 entries: send at most 16", path)
+		s.Contains(failure, "providers must have 16 items or fewer", path)
 	}
 }
 
@@ -169,7 +169,7 @@ func (s *RecordingsSuite) TestASpeechJobWithNothingToSayIsRefused() {
 		map[string]any{"text": "   "})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "nothing to say")
+	s.Contains(failure, "must not be empty (body.text")
 }
 
 func (s *RecordingsSuite) TestARecordingNamingItsModelOutsideTheOptionsIsRefused() {
@@ -405,7 +405,7 @@ func (s *RecordingsSuite) TestAudioAnsweredInlineHasToBeInTheRequest() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no URL")
+	s.Contains(failure, "remove source.url and callback")
 }
 
 func (s *RecordingsSuite) TestAnotherAppsRecordingIsNotFound() {

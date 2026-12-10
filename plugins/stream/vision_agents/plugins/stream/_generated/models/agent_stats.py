@@ -18,15 +18,16 @@ T = TypeVar("T", bound="AgentStats")
 class AgentStats:
     """
     Attributes:
-        peak_at (datetime.datetime | None): When that peak was first reached. Null when no session was open in the
-            window.
-        peak_concurrent_sessions (int): The most sessions open at the same time, each one an agent running. A session
-            still open counts up to now.
+        peak_at (datetime.datetime | None): The time when the number of open sessions first reached the peak. It is null
+            if no session was open in the window.
+        peak_concurrent_sessions (int): The maximum number of sessions that were open at the same time. A session that
+            is still open counts until now.
         tool_calls (ToolStats):
-        tools (list[ToolStats]): One row per tool, most called first.
-        avg_turns (float | None): Turns a session took in the window, on average. A turn is a reply that was not
-            rewound, delegated work that came back after its turn ended included. Null when no session took one.
-        sessions (int): Sessions that took a turn in the window: what a tool's session_share is out of.
+        tools (list[ToolStats]): One row for each tool. The tool with the most calls is first.
+        avg_turns (float | None): The average number of turns of a session in the window. A turn is a reply that was not
+            rewound. Delegated work that returns after its turn ended also counts. It is null if no session had a turn.
+        sessions (int): The number of sessions with a turn in the window. The session_share of a tool is a share of this
+            number.
     """
 
     peak_at: datetime.datetime | None

@@ -1258,7 +1258,7 @@ func (s *TelnyxUnpaidSuite) TestAConversationFollowUpTheSessionRefusesIsNotDeliv
 	_, _, err := s.router.deliverOn(s.ownerContext(context.Background(), delivery), delivery, found,
 		store.ScheduledTaskDeliveredConversation)
 
-	s.ErrorContains(err, "there is nothing to answer")
+	s.ErrorContains(err, "the request has no question to answer")
 }
 
 // A text channel's follow-up the session refuses to run fails the attempt with why, not as a
@@ -1273,7 +1273,7 @@ func (s *TelnyxUnpaidSuite) TestATextFollowUpTheSessionRefusesFailsWithWhy() {
 
 	_, _, err := s.router.captureReply(s.ownerContext(context.Background(), delivery), found, delivery)
 
-	s.ErrorContains(err, "there is nothing to answer")
+	s.ErrorContains(err, "the request has no question to answer")
 }
 
 // A conversation turn whose session ends while it runs is delivered, as it always was: nothing

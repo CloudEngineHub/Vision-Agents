@@ -17,18 +17,19 @@ T = TypeVar("T", bound="CustomHTTPTool")
 
 @_attrs_define
 class CustomHTTPTool:
-    """One tool of an http connector: one request, whose method and path are fixed.
+    """A tool of an http custom connector. Each call sends one request with a fixed method and path.
 
     Attributes:
-        description (str): What the tool does, which the model reads to know when to use it. Up to 1000 bytes.
+        description (str): The description of the tool for the model. It must not be empty. It must have 1000 bytes or
+            fewer.
         method (CustomHTTPToolMethod):
-        name (str): 1 to 63 letters, digits, _ or -. The model is offered it after the binding's name and __.
-        path (str): Under base_url, starting with /, without a query or fragment. Each {name} in it is the parameter of
-            that name, which must be required.
-        parameters (CustomHTTPToolParameters | Unset): The values the model gives, by name, up to 64. A parameter not in
-            the path goes into the query of a GET, HEAD or DELETE and into a JSON body otherwise. A name a client reads as a
-            method override, such as _method or X-HTTP-Method-Override, is refused.
-        read_only (bool | Unset): The tool only reads. Only a GET or HEAD tool may say so.
+        name (str): The name of the tool. The model gets the name of the binding, then __, then this name.
+        path (str): The path under base_url. It must start with / and have no query or fragment. Each {name} in the path
+            must be a required parameter.
+        parameters (CustomHTTPToolParameters | Unset): The parameters that the model sets, by name. A parameter that is
+            not in the path goes into the query of a GET, HEAD or DELETE request. For other methods, it goes into a JSON
+            body. A parameter name must not be a method override, for example _method or X-HTTP-Method-Override.
+        read_only (bool | Unset): If true, the tool only reads data. Only a GET or HEAD tool can be read-only.
     """
 
     description: str

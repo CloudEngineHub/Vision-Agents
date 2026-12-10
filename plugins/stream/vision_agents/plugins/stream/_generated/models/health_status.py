@@ -19,8 +19,8 @@ T = TypeVar("T", bound="HealthStatus")
 class HealthStatus:
     """
     Attributes:
-        dependencies (HealthStatusDependencies): Dependency name to "ok" or a failure description. Example: {'postgres':
-            'ok', 'redis': 'ok'}.
+        dependencies (HealthStatusDependencies): The status of each dependency, by name: "ok", "not configured",
+            "unavailable" or a description of the failure. Example: {'postgres': 'ok', 'redis': 'ok'}.
         status (HealthStatusStatus):
     """
 

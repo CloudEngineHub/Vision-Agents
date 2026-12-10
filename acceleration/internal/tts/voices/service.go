@@ -36,7 +36,7 @@ const MaxLine = 500
 
 // prepareFailed is the reason a failed binding records. The provider's own answer can carry
 // its hosts, request ids and bodies, so it goes to the log only.
-const prepareFailed = "the provider could not make a voice from these recordings"
+const prepareFailed = "the voice could not be prepared with the provider"
 
 // ErrLineTooLong is a line to hear a voice say that is over MaxLine characters.
 var ErrLineTooLong = errors.New("voices: the line is too long to hear a voice say")

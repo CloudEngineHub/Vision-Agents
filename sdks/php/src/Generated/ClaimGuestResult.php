@@ -12,7 +12,7 @@ final readonly class ClaimGuestResult
 {
     public function __construct(
         public string $guestId,
-        // How many conversations moved onto the account.
+        // The number of conversations that moved to the account. With more than one shard, it counts only the session...
         public int $sessionsMoved,
         public string $userId,
     ) {

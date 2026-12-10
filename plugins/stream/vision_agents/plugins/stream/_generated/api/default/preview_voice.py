@@ -100,14 +100,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: VoicePreviewRequest,
 ) -> Response[ErrorResponse | VoicePreview]:
-    """Hear a voice through one provider
+    """Preview a voice
 
-     Says a short line in the voice with the provider's own copy of it, so what a caller will hear can be
-    checked before an agent speaks in it. The provider must have the voice ready.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Speaks a short line in the voice through one provider, so you can hear the voice before an agent
+    uses it. The voice must be ready with that provider. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoicePreviewRequest):
 
     Raises:
@@ -136,14 +135,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: VoicePreviewRequest,
 ) -> ErrorResponse | VoicePreview | None:
-    """Hear a voice through one provider
+    """Preview a voice
 
-     Says a short line in the voice with the provider's own copy of it, so what a caller will hear can be
-    checked before an agent speaks in it. The provider must have the voice ready.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Speaks a short line in the voice through one provider, so you can hear the voice before an agent
+    uses it. The voice must be ready with that provider. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoicePreviewRequest):
 
     Raises:
@@ -167,14 +165,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: VoicePreviewRequest,
 ) -> Response[ErrorResponse | VoicePreview]:
-    """Hear a voice through one provider
+    """Preview a voice
 
-     Says a short line in the voice with the provider's own copy of it, so what a caller will hear can be
-    checked before an agent speaks in it. The provider must have the voice ready.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Speaks a short line in the voice through one provider, so you can hear the voice before an agent
+    uses it. The voice must be ready with that provider. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoicePreviewRequest):
 
     Raises:
@@ -201,14 +198,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: VoicePreviewRequest,
 ) -> ErrorResponse | VoicePreview | None:
-    """Hear a voice through one provider
+    """Preview a voice
 
-     Says a short line in the voice with the provider's own copy of it, so what a caller will hear can be
-    checked before an agent speaks in it. The provider must have the voice ready.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Speaks a short line in the voice through one provider, so you can hear the voice before an agent
+    uses it. The voice must be ready with that provider. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the voice.
         body (VoicePreviewRequest):
 
     Raises:

@@ -176,7 +176,7 @@ func (s *PhoneSuite) TestAnUnknownVendorCannotBeOpened() {
 
 	_, err := registry.Open("carrier-pigeon")
 
-	s.ErrorContains(err, "not a known vendor")
+	s.EqualError(err, `the vendor "carrier-pigeon" does not exist`)
 	s.ErrorIs(err, ErrInvalid)
 }
 
@@ -208,12 +208,12 @@ func (s *PhoneSuite) TestOnlyWhatAKeypadHasCanBePressed() {
 	s.NoError(ValidateDigits("1W2"), "the longer pause is spelt with a capital everywhere")
 	s.NoError(ValidateDigits("ABCD"), "no handset has the fourth column but every vendor's api takes it")
 
-	s.ErrorContains(ValidateDigits(""), "digits to press")
+	s.EqualError(ValidateDigits(""), "digits must not be empty")
 	s.ErrorIs(ValidateDigits(""), ErrInvalid)
-	s.ErrorContains(ValidateDigits("one"), "keypad can press")
+	s.ErrorContains(ValidateDigits("one"), `the digits contain the incorrect key "o"`)
 	s.ErrorIs(ValidateDigits("one"), ErrInvalid)
-	s.ErrorContains(ValidateDigits("press 1"), "keypad can press")
-	s.ErrorContains(ValidateDigits("1E2"), "keypad can press", "the fourth column stops at D")
+	s.ErrorContains(ValidateDigits("press 1"), `the digits contain the incorrect key "p"`)
+	s.ErrorContains(ValidateDigits("1E2"), `the digits contain the incorrect key "E"`, "the fourth column stops at D")
 }
 
 func (s *PhoneSuite) TestACallNamesOnlyTheTermsItWasActuallyPlacedOn() {
@@ -253,7 +253,7 @@ func (s *PhoneSuite) TestACallThatCannotBePlacedAsDescribedIsRefused() {
 
 	missing := valid
 	missing.To = ""
-	s.ErrorContains(missing.Validate(), "from and a to")
+	s.ErrorContains(missing.Validate(), "from and to must not be empty")
 	s.ErrorIs(missing.Validate(), ErrInvalid)
 
 	unbridged := valid
@@ -263,19 +263,19 @@ func (s *PhoneSuite) TestACallThatCannotBePlacedAsDescribedIsRefused() {
 
 	backwards := valid
 	backwards.RingTimeout = -time.Second
-	s.ErrorContains(backwards.Validate(), "less than no time")
+	s.ErrorContains(backwards.Validate(), "ring_timeout_seconds must be 0 or higher")
 	s.ErrorIs(backwards.Validate(), ErrInvalid)
 
 	words := valid
 	words.InitialDigits = "extension four"
-	s.ErrorContains(words.Validate(), "keypad can press")
+	s.ErrorContains(words.Validate(), "the digits contain the incorrect key")
 	s.ErrorIs(words.Validate(), ErrInvalid)
 
 	// Twilio stops at 32, so more than that is a call that would be placed with the
 	// digits silently truncated at whichever vendor happened to answer.
 	long := valid
 	long.InitialDigits = strings.Repeat("1", maxInitialDigits+1)
-	s.ErrorContains(long.Validate(), "than the 32")
+	s.ErrorContains(long.Validate(), "initial_digits must have 32 characters or fewer")
 	s.ErrorIs(long.Validate(), ErrInvalid)
 }
 
@@ -855,6 +855,6 @@ func (s *PhoneSuite) TestANumberThatCannotBeDialedIsErrNotDialable() {
 func (s *PhoneSuite) TestAPremiumNumberIsStillRefusedAsADestination() {
 	err := Dialable("+19005550123")
 	s.ErrorIs(err, ErrDestinationRefused)
-	s.Contains(err.Error(), "premium-rate")
+	s.EqualError(err, "to must not be a premium-rate number")
 	s.NotContains(err.Error(), ErrNotDialable.Error())
 }

@@ -71,7 +71,7 @@ func (s *CampaignsSuite) TestAStandardCampaignStillNeedsContactsToLaunch() {
 		map[string]any{"consent": true})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(payload), "a campaign needs contacts to ring before it can launch")
+	s.Contains(string(payload), "has no contacts: add contacts first")
 }
 
 func (s *CampaignsSuite) TestADuplicateOfAnAutoEnrollCampaignIsAutoEnroll() {
@@ -782,6 +782,6 @@ func (s *CampaignsSuite) TestADelayOverThirtyDaysIsRefused() {
 		map[string]any{"sequence": sequence})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "43200 minutes")
+	s.Contains(failure, "43200 or lower")
 	s.Len(s.get(created.Id).Sequence.Steps[0].Attempts, 4, "the sequence stored is unchanged")
 }

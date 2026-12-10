@@ -61,7 +61,7 @@ func (s *FloorSuite) TestAServerThatDoesNotAnswerDoesNotHoldTheWrite() {
 	warning, message, ok := FloorComplaint(ctx, stuck, s.logger, s.waiting(800), store.FloorControl{})
 
 	s.True(ok, message)
-	s.Contains(warning, "floor_control.max_wait_ms is kept unchecked")
+	s.Contains(warning, "the router did not check floor_control.max_wait_ms")
 	s.Less(time.Since(started), 10*time.Second)
 }
 

@@ -336,7 +336,7 @@ func (s *SessionReopenSettingsSuite) TestAResumeNamingOneToolTwiceIsRefusedAsABa
 	s.Equal(http.StatusBadRequest, status, string(body))
 	s.Contains(string(body), `"type":"invalid_request"`)
 	s.Contains(string(body), `"code":"invalid_request"`)
-	s.Contains(string(body), "tool book_flight is declared twice")
+	s.Contains(string(body), `"message":"two tools have the name \"book_flight\""`)
 }
 
 // A message to a stopped conversation whose agent config can no longer be run is the same: the
@@ -360,7 +360,7 @@ func (s *SessionReopenSettingsSuite) TestAMessageToAConversationWhoseConfigCanno
 	s.Equal(http.StatusBadRequest, status, string(body))
 	s.Contains(string(body), `"type":"invalid_request"`)
 	s.Contains(string(body), `"code":"invalid_request"`)
-	s.Contains(string(body), `there is no harness called \"gone\"`)
+	s.Contains(string(body), `the harness \"gone\" does not exist`)
 }
 
 // endedWith is a conversation the backend opened with timeout and tools, whose row was

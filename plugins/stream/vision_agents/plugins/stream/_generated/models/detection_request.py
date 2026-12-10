@@ -20,9 +20,9 @@ T = TypeVar("T", bound="DetectionRequest")
 class DetectionRequest:
     """
     Attributes:
-        image (str): The image, base64. A JPEG or PNG of at most 4 MB and 4096 pixels a side; a video frame scaled to
-            1024 wide is plenty.
-        options (DetectionOptions | Unset): Where to look and what to keep.
+        image (str): The image, base64 encoded. It must be a JPEG or a PNG of 4 MiB or smaller. Each side must be 4096
+            pixels or fewer.
+        options (DetectionOptions | Unset): The model and the options of a detection.
         tags (DetectionRequestTags | Unset):
     """
 

@@ -14,14 +14,15 @@ T = TypeVar("T", bound="SyncChange")
 
 @_attrs_define
 class SyncChange:
-    """One part of an agent that a sync added, changed or removed.
+    """A part of an agent that a sync added, changed or removed.
 
     Attributes:
         action (SyncChangeAction): What the sync did to the part.
-        kind (SyncChangeKind): setting for a field of the config, such as instructions or guardrail. skill, knowledge,
-            knowledge_url and simulation for one item of skills/, knowledge/, knowledge/urls.yaml and simulations/.
-        name (str): The setting as the config names it, the name of the skill or simulation, the source of the knowledge
-            file, or the URL of the page.
+        kind (SyncChangeKind): The kind of part that the sync wrote. With setting, a field of the agent config, for
+            example instructions. With skill, a skill from skills/. With knowledge, a file from knowledge/. With
+            knowledge_url, a page from knowledge/urls.yaml. With simulation, a simulation from simulations/.
+        name (str): The name of the part: the field of the agent config, the name of the skill or simulation, the source
+            of the knowledge file, or the URL of the page.
     """
 
     action: SyncChangeAction

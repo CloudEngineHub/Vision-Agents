@@ -16,11 +16,12 @@ T = TypeVar("T", bound="ResponseSibling")
 class ResponseSibling:
     """
     Attributes:
-        active (bool): Whether the conversation goes through this sibling now: for a question, through any answer to it.
+        active (bool): If true, the conversation uses this alternative now. For a question, the conversation uses one of
+            its answers.
         created_at (datetime.datetime):
-        id (str): The response, which getResponseBranch reads and activateResponse brings back.
-        index (int): Its place among the siblings, from 1, oldest first: the i of ‹ i/n ›.
-        said (str | Unset): The question the response answers.
+        id (str): The ID of the response.
+        index (int): The position among the alternatives, from 1, oldest first.
+        said (str | Unset): The question of the response.
     """
 
     active: bool

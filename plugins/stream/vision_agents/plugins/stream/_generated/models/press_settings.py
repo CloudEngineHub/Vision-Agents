@@ -15,7 +15,7 @@ T = TypeVar("T", bound="PressSettings")
 class PressSettings:
     """
     Attributes:
-        enabled (bool | Unset): Offer the tool. Omitted is on.
+        enabled (bool | Unset): If true, the agent gets the tool. Defaults to true.
     """
 
     enabled: bool | Unset = UNSET

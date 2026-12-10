@@ -9,18 +9,18 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Who reads the page, and what may happen to it afterwards.
+ * The model, the data policy and the options of a reading.
  */
 final readonly class OcrOptions
 {
     public function __construct(
         public ?DataPolicy $dataPolicy = null,
-        // Summarise each chart, diagram, photo or table drawn as a picture where it is on the page, as its words and...
+        // If true, the Markdown also has a summary of each chart, diagram and picture of the page, at its position. O...
         public ?bool $figures = null,
-        // A priority list of where to try, in the order given, which wins over target when it holds anything.
+        // Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is...
         /** @var list<string>|null */
         public ?array $providers = null,
-        // A provider/model or a shortcut. Defaults to ocr-default.
+        // A provider/model name or a shortcut. Defaults to ocr-default.
         public ?string $target = null,
     ) {
     }

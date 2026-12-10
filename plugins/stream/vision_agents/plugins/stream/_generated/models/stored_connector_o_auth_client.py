@@ -18,23 +18,26 @@ T = TypeVar("T", bound="StoredConnectorOAuthClient")
 
 @_attrs_define
 class StoredConnectorOAuthClient:
-    """The OAuth client and provider app the router keeps for the app and one connector. It says whether each secret is
-    stored, and never carries one.
+    """The OAuth client and the provider app that the router stores for a connector of your app. It does not contain the
+    secrets.
 
         Attributes:
-            client_id (str): Empty for a provider app without an OAuth client, such as a Linq account.
+            client_id (str): The client ID at the provider. It is empty for a provider app with no OAuth client, for example
+                a Linq account.
             connector_id (str):
             created_at (datetime.datetime):
-            has_client_secret (bool): A client secret is stored, sealed. False for a public client.
-            has_signing_secret (bool): A signing secret for the provider app's events is stored, sealed.
-            registration (ConnectorClientRegistrationMethod): operator is this deployment's own client, customer one the app
-                registered, managed one the router created for the app (PUT /v1/agents/connectors/{id}/provider-app), dcr one
-                registered on the fly (RFC 7591) and cimd one named by a metadata document.
-            updated_at (datetime.datetime): When the client, its secrets or its method last changed.
-            auth_method (ConnectorOAuthClientAuthMethod | Unset): How the app's own OAuth client authenticates at the token
-                endpoint (RFC 7591 section 2): none for a public client, which has no secret, client_secret_basic or
-                client_secret_post.
-            provider_app_id (str | Unset): The provider's id for the app the client belongs to. Absent when there is none.
+            has_client_secret (bool): If true, the router stores a client secret for the client.
+            has_signing_secret (bool): If true, the router stores a signing secret for the events of the provider app.
+            registration (ConnectorClientRegistrationMethod): How an OAuth client is registered. With operator, the client
+                is the client of this deployment. With customer, you registered the client. With managed, the router created the
+                client for you (PUT /v1/agents/connectors/{id}/provider-app). With dcr, the router registers a client at the
+                consent (RFC 7591). With cimd, a client ID metadata document identifies the client.
+            updated_at (datetime.datetime): When the client was last set.
+            auth_method (ConnectorOAuthClientAuthMethod | Unset): The method that your own OAuth client uses to authenticate
+                at the token endpoint (RFC 7591 section 2). With none, the client is a public client and has no secret. With
+                client_secret_basic, the router sends the client secret in the Authorization header. With client_secret_post,
+                the router sends the client secret in the request body.
+            provider_app_id (str | Unset): The ID of the app at the provider.
     """
 
     client_id: str

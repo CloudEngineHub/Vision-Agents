@@ -22,7 +22,7 @@ func (s *ConnectorCollisionSuite) TestAClashWithAToolTheCallerDidNotSendIsTheCon
 
 	s.ErrorIs(err, ErrConnectorSetup)
 	s.ErrorIs(err, ErrInvalid)
-	s.EqualError(err, `session: the tool "crm__lookup" is both a connector's and another of the session's`)
+	s.EqualError(err, `the session has two tools with the name "crm__lookup", and one of them is from a connector`)
 }
 
 func (s *ConnectorCollisionSuite) TestAClashWithTheCallersOwnToolIsTheCallers() {
@@ -33,5 +33,5 @@ func (s *ConnectorCollisionSuite) TestAClashWithTheCallersOwnToolIsTheCallers() 
 
 	s.NotErrorIs(err, ErrConnectorSetup)
 	s.ErrorIs(err, ErrInvalid)
-	s.EqualError(err, `session: the tool "crm__lookup" is both a connector's and another of the session's`)
+	s.EqualError(err, `the session has two tools with the name "crm__lookup", and one of them is from a connector`)
 }

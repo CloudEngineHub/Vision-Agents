@@ -74,13 +74,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AppSettings | ErrorResponse]:
-    """What the router does for the calling app
+    """Get the app settings
 
-     Which Stream app the router writes the calling app's conversations and calls into, and whether that
-    app holds the agent channel and call types. Stream is asked at most once a minute. Also which
-    regions the app's work may be placed in.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the Stream app where the router writes the conversations and calls of the calling app. It also
+    gets the state of the agent channel type and the call type in that Stream app. The router sends a
+    request to Stream at most once a minute. It also gets the regions where the router can place the
+    work of the app. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -103,13 +102,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> AppSettings | ErrorResponse | None:
-    """What the router does for the calling app
+    """Get the app settings
 
-     Which Stream app the router writes the calling app's conversations and calls into, and whether that
-    app holds the agent channel and call types. Stream is asked at most once a minute. Also which
-    regions the app's work may be placed in.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the Stream app where the router writes the conversations and calls of the calling app. It also
+    gets the state of the agent channel type and the call type in that Stream app. The router sends a
+    request to Stream at most once a minute. It also gets the regions where the router can place the
+    work of the app. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,13 +126,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AppSettings | ErrorResponse]:
-    """What the router does for the calling app
+    """Get the app settings
 
-     Which Stream app the router writes the calling app's conversations and calls into, and whether that
-    app holds the agent channel and call types. Stream is asked at most once a minute. Also which
-    regions the app's work may be placed in.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the Stream app where the router writes the conversations and calls of the calling app. It also
+    gets the state of the agent channel type and the call type in that Stream app. The router sends a
+    request to Stream at most once a minute. It also gets the regions where the router can place the
+    work of the app. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,13 +152,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> AppSettings | ErrorResponse | None:
-    """What the router does for the calling app
+    """Get the app settings
 
-     Which Stream app the router writes the calling app's conversations and calls into, and whether that
-    app holds the agent channel and call types. Stream is asked at most once a minute. Also which
-    regions the app's work may be placed in.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets the Stream app where the router writes the conversations and calls of the calling app. It also
+    gets the state of the agent channel type and the call type in that Stream app. The router sends a
+    request to Stream at most once a minute. It also gets the regions where the router can place the
+    work of the app. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

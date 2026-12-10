@@ -16,67 +16,67 @@ import (
 	simulationpayload "github.com/GetStream/Vision-Agents/acceleration/internal/api/simulations/payload"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/urls"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 // SyncAgentRequest is an agent directory as it is on disk.
 type SyncAgentRequest struct {
-	Name              string                     `json:"name" doc:"What the config is called, which is also the directory's name."`
-	Hash              string                     `json:"hash" doc:"A fingerprint of the directory. A second sync with the same hash does nothing."`
-	CheckChanges      *bool                      `json:"check_changes,omitempty" doc:"Refuse the sync, with unsynced_changes, when somebody has changed one of the settings it would write since the last sync -- in the dashboard, say. A client that asks for this shows the person what changed (GET /v1/agents/configs/{id}/changes) and syncs again with base_change once they have decided. Omitted, the sync writes over whatever is there, which is what a process syncing on startup wants."`
-	BaseChange        *string                    `json:"base_change,omitempty" doc:"The newest change the caller has already seen, as last_change named it. Everything up to it is taken as decided, so the sync is not refused for it again."`
+	Name              string                     `json:"name" doc:"The name of the agent config. If no agent config has this name, the sync creates one."`
+	Hash              string                     `json:"hash" doc:"A hash of the directory. If it is the same as the hash of the last sync, the sync writes nothing. A change to the agent config after the last sync clears the stored hash, so the next sync writes. With check_changes or base_change, the sync also writes if the agent changed after the last sync."`
+	CheckChanges      *bool                      `json:"check_changes,omitempty" doc:"If true, the sync fails with a 409 unsynced_changes when it replaces a change made after the last sync, for example in the dashboard. Get the changes with GET /v1/agents/configs/{id}/changes. Then sync again with base_change."`
+	BaseChange        *string                    `json:"base_change,omitempty" doc:"The last_change from GET /v1/agents/configs/{id}/changes. The sync does not fail with unsynced_changes for this change or for older changes."`
 	Instructions      *string                    `json:"instructions,omitempty"`
-	Guardrail         *string                    `json:"guardrail,omitempty" doc:"The directory's guardrail.md, whole: frontmatter saying how to screen a turn, then the policy in prose. Empty means every turn is answered."`
-	UiInstructions    *string                    `json:"ui_instructions,omitempty" doc:"What teaches the agent's model to answer with UI, which the SDK compiles from agent.yaml's ui key. Kept apart from instructions, so a session opened with ui false is not told them. Left out, the agent is taught none."`
+	Guardrail         *string                    `json:"guardrail,omitempty" doc:"A guardrail.md file: frontmatter with the screening method (decision_model, webhook or llm), then the policy as text. A decision_model guardrail can set question to replace the default question to the decision model. By default, or with an empty string, the agent answers every turn."`
+	UiInstructions    *string                    `json:"ui_instructions,omitempty" doc:"The instructions that teach the model to answer with UI, for example the section that the SDK makes from the ui key of agent.yaml. The router adds them after the instructions, unless the session sets ui to false. The agent has no UI instructions by default."`
 	Skills            *[]SkillRequest            `json:"skills,omitempty"`
 	Knowledge         *[]KnowledgeDocument       `json:"knowledge,omitempty"`
-	KnowledgeFiles    *[]KnowledgeFileDigest     `json:"knowledge_files,omitempty" maxItems:"1000" doc:"The files in the directory's knowledge/ that are read rather than sent as text, such as PDF and Word documents, each by its source and the SHA-256 of its content. Sent, they and knowledge are the whole of the knowledge base: a file of it that neither names, including one uploaded through the knowledge file API, is removed. The answer's knowledge_files_to_upload names the ones the knowledge base does not hold with that content, which the client uploads with POST /v1/agents/knowledge/files under the same source. Left out, the uploaded files of the knowledge base are left alone."`
-	KnowledgeUrls     *[]KnowledgeUrlDeclaration `json:"knowledge_urls,omitempty" doc:"The pages the directory's knowledge/urls.yaml declares, the whole of the pages its knowledge base is kept filled from: a page of that knowledge base not listed, including one subscribed to through the knowledge url API, is unsubscribed and its passages removed. Left out or empty, the pages stored stay as they are. They are subscribed to in the same knowledge base as the files, so one lookup covers both."`
-	Simulations       *[]SimulationDeclaration   `json:"simulations,omitempty" doc:"The simulations the directory's simulations/*.yaml declare. Sent, they are the whole of the agent's simulations: each is found by name, and one no longer declared is deleted. Left out, the stored ones are left alone."`
+	KnowledgeFiles    *[]KnowledgeFileDigest     `json:"knowledge_files,omitempty" maxItems:"1000" doc:"The files in knowledge/ of the directory that the router reads as documents, for example PDF and Word files. Each item has the source of the file and the SHA-256 of its content. By default, the sync does not change the uploaded files of the knowledge base."`
+	KnowledgeUrls     *[]KnowledgeUrlDeclaration `json:"knowledge_urls,omitempty" doc:"The web pages from knowledge/urls.yaml. The router adds them to the knowledge base that has the name of the agent. This knowledge base also has the knowledge files. The sync removes each page of this knowledge base that is not in the list. If you do not set it, or set an empty list, the stored pages do not change."`
+	Simulations       *[]SimulationDeclaration   `json:"simulations,omitempty" doc:"The simulations from simulations/*.yaml. The simulation names must be unique. The sync changes the stored simulation with the same name, adds each new simulation and deletes each simulation of the agent that is not in the list. If you do not set it, the stored simulations do not change."`
 	Role              *AgentRole                 `json:"role,omitempty"`
 	Mode              *AgentMode                 `json:"mode,omitempty"`
-	RoutingPolicy     *RoutingPolicy             `json:"routing_policy,omitempty" doc:"agent.yaml's routing_policy: the regions the agent's work may be placed in. An agent may narrow its app's policy but cannot loosen a strict one. A sync that changes the agent is refused (400) when the policy differs from the app's us_only or eu_only, when the policy in effect is canada_only, when it keeps work in a geography the app is not served from, when it keeps work in a geography this deployment has no region in, or when the agent's region is outside that geography: eu_only needs region eu. A repeat sync with nothing to write is answered unchanged first. Empty follows the app's. Left out, a new agent follows the app's and a stored one keeps its policy."`
-	Region            *string                    `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu" example:"eu" doc:"agent.yaml's region: where the agent's work is done, us or eu for now. Every model its sessions run is served there and nowhere else, its knowledge base is kept there, and its sandbox is made there. A sync is refused (400), before anything is written, when a model the agent names has no instance there, naming each and the region, when its knowledge base is already kept in another region, since a knowledge base is never moved, or when it names a sandbox and none runs there. Left out, a new agent is in us and a stored one keeps its region."`
-	Stt               *string                    `json:"stt,omitempty"`
+	RoutingPolicy     *RoutingPolicy             `json:"routing_policy,omitempty" doc:"The regions where the router can place the work of the agent. If the routing_policy of the app is us_only, eu_only or canada_only, this value must be empty or the same. The router refuses canada_only. With us_only or eu_only, a region of the router in that geography must serve the app. The region of the agent must be in that geography too: eu_only needs region eu. A sync that changes nothing does not check these rules. With an empty value, the router uses the policy of the app."`
+	Region            *string                    `json:"region,omitempty" pattern:"^[a-z][a-z0-9-]{0,31}$" patternDescription:"a letter and up to 31 of a-z, 0-9 and hyphens, such as us or eu" example:"eu" doc:"The region where the router runs the agent. Available regions: \"us\", \"eu\". The models, the knowledge base and the sandbox of the agent must be available in this region. Defaults to us."`
+	Stt               *string                    `json:"stt,omitempty" doc:"The speech-to-text model, as a provider/model or a shortcut. A text agent does not use it. The router selects the model by default."`
 	Tts               *string                    `json:"tts,omitempty"`
-	Sts               *string                    `json:"sts,omitempty" doc:"A speech-to-speech target: one native audio model that hears the caller and speaks back. Naming one makes the agent native, and stt, tts and llm are then not used. Omitted when creating a new voice config with no cascade settings, it defaults to sts-fast where available; on an existing config, omitting it keeps what is stored. An empty string explicitly selects the cascade."`
-	Voice             *string                    `json:"voice,omitempty" doc:"The voice the agent speaks in, as TtsOptions.voice takes it: a provider's own voice id, or one of your voices, with the custom: prefix to mean only yours. A native agent (sts) takes the vendor's own voice name instead."`
-	Llm               *string                    `json:"llm,omitempty"`
+	Sts               *string                    `json:"sts,omitempty" doc:"The speech-to-speech model that hears the caller and speaks the answer, in place of stt, tts and llm. By default, the router uses sts-fast, where it is available, for a new voice config with no stt, tts, llm, keyterms, floor_control or guardrail. With an empty string, the router selects stt, tts and llm."`
+	Voice             *string                    `json:"voice,omitempty" doc:"The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix custom: to use only your own voices. A speech-to-speech agent uses the voice name of the vendor, for example marin at OpenAI."`
+	Llm               *string                    `json:"llm,omitempty" doc:"The model that answers in the conversation, as a provider/model or a shortcut."`
 	Video             *SessionVideo              `json:"video,omitempty"`
-	Subagent          *string                    `json:"subagent,omitempty" doc:"Only a voice agent names one: a text agent runs everything on its llm."`
-	Search            *string                    `json:"search,omitempty"`
-	Image             *string                    `json:"image,omitempty" doc:"agent.yaml's image: what the agent draws pictures with. Left out, the stored one stays; an empty string removes it."`
-	PromptCacheTtl    *PromptCacheTtl            `json:"prompt_cache_ttl,omitempty" doc:"agent.yaml's prompt_cache_ttl. Left out, the stored one stays."`
+	Subagent          *string                    `json:"subagent,omitempty" doc:"The slower model that runs the skills of a voice agent while the voice model speaks. A text agent must not have a subagent. The router selects the subagent by default."`
+	Search            *string                    `json:"search,omitempty" doc:"The model that the agent uses to search the web, as a provider/model or a shortcut such as search-fast. Set it to none to give the agent no search tool. Defaults to search-fast."`
+	Image             *string                    `json:"image,omitempty" doc:"The model that the agent uses to make images, as a provider/model or a shortcut such as image-fast. If you set it, a text agent with a Chat channel gets the generate_image tool. The agent has no image tool by default. With an empty string, the router removes it."`
+	PromptCacheTtl    *PromptCacheTtl            `json:"prompt_cache_ttl,omitempty" doc:"How long the provider stores the prompt in its cache. The provider sets the time by default."`
 	Greeting          *Greeting                  `json:"greeting,omitempty"`
-	Plugins           *[]retiredPlugin           `json:"plugins,omitempty" deprecated:"true" doc:"No longer read: plugins were replaced by connectors, so name the provider under connectors. A non-empty list is refused (400); an empty one names nothing."`
-	PluginEvents      *[]map[string]any          `json:"plugin_events,omitempty" deprecated:"true" doc:"No longer read: plugins were replaced by connectors, so name the provider under connectors. A non-empty list is refused (400); an empty one names nothing."`
-	McpServers        *[]map[string]any          `json:"mcp_servers,omitempty" deprecated:"true" doc:"No longer read: a server named by URL is now a custom connector, so create one for its URL and name it under connectors. A non-empty list is refused (400); an empty one names nothing."`
-	Channels          *AgentChannels             `json:"channels,omitempty" doc:"Lines this agent answers on besides Stream Chat, each a number the app connected."`
-	ChatChannels      *[]AgentChatChannel        `json:"chat_channels,omitempty" maxItems:"16" doc:"agent.yaml's chat_channels: the Stream Chat channel types of the app's own Stream app this agent answers in besides agent channels, as AgentConfigRequest's chat_channels names them, with the same rules. Sent, they replace the stored list whole, an empty list removing it. Left out, the stored list stays."`
-	Connectors        *[]AgentConnectorBinding   `json:"connectors,omitempty" maxItems:"64" doc:"The connectors agent.yaml binds. Sent, they are the whole of the agent's bindings and replace the ones stored, an empty list removing them all. Left out, the stored ones are left alone."`
-	LeftOutConnectors *[]LeftOutConnector        `json:"left_out_connectors,omitempty" maxItems:"64" doc:"The connectors agent.yaml names that the client left out of connectors, because the app has no connector by the id they name or no connection by the id or label they name. Stored as sent and served on the config, so the dashboard can say what the agent is missing. A non-empty list is refused without connectors: a sync that sends connectors replaces the stored ones with these, or with none when this is left out, and a sync that sends neither leaves them alone. At most 64, as connectors."`
-	Keyterms          *[]string                  `json:"keyterms,omitempty"`
+	Plugins           *[]retiredPlugin           `json:"plugins,omitempty" deprecated:"true" doc:"Deprecated: use connectors. The list must be empty."`
+	PluginEvents      *[]map[string]any          `json:"plugin_events,omitempty" deprecated:"true" doc:"Deprecated: use connectors. The list must be empty."`
+	McpServers        *[]map[string]any          `json:"mcp_servers,omitempty" deprecated:"true" doc:"Deprecated: use a custom connector in connectors. The list must be empty."`
+	Channels          *AgentChannels             `json:"channels,omitempty" doc:"The lines where the agent answers in addition to Stream Chat: a WhatsApp number, a number for text messages or an iMessage line. The agent answers on a line only after you connect it with POST /v1/agents/channels. For a line that is not connected, the response has a warning."`
+	ChatChannels      *[]AgentChatChannel        `json:"chat_channels,omitempty" maxItems:"16" doc:"The Stream Chat channel types in your Stream app where the agent answers, in addition to agent channels. The types must be unique and must not be agent. It replaces the stored list. With an empty list, the router removes it."`
+	Connectors        *[]AgentConnectorBinding   `json:"connectors,omitempty" maxItems:"64" doc:"The connectors whose tools the agent can use, each with an alias that is unique in the config. They replace the stored bindings. With an empty list, the router removes all bindings."`
+	LeftOutConnectors *[]LeftOutConnector        `json:"left_out_connectors,omitempty" maxItems:"64" doc:"The connectors in agent.yaml that the client did not add to connectors, because the app has no connector with the ID that agent.yaml names, or no connection with the ID or label that agent.yaml names. If the list is not empty, connectors must also be set. If you set connectors, this list replaces the stored list."`
+	Keyterms          *[]string                  `json:"keyterms,omitempty" doc:"Words that the transcriber can get wrong, for example product or company names. The list must have 100 items or fewer. Providers that cannot use a vocabulary ignore them."`
 	Sandbox           *Sandbox                   `json:"sandbox,omitempty"`
 	Harness           *Harness                   `json:"harness,omitempty"`
 	Dispatch          *AgentDispatch             `json:"dispatch,omitempty"`
 	// SandboxOptions is how the sandbox is built. Left out keeps what is stored.
 	SandboxOptions *SandboxOptions    `json:"sandbox_options,omitempty"`
-	Tags           *map[string]string `json:"tags,omitempty"`
-	Agents         *[]ChildAgent      `json:"agents,omitempty" maxItems:"16" doc:"agent.yaml's agents: the app's other text agents this one may hand work to, each as a tool, by name. Sent, they replace the stored list whole, an empty list removing it; left out, the stored list stays. An agent named must already exist, so a directory is synced after the agents it names."`
-	Tools          *[]ToolGroup       `json:"tools,omitempty" maxItems:"64" doc:"agent.yaml's tools: the functions an SDK provides that the agent may offer, in named groups, as AgentConfigRequest's tools names them, with the same rules. Sent, they replace the stored groups whole, an empty list removing them. Left out, the stored ones stay."`
-	Calls          *AgentCalls        `json:"calls,omitempty" doc:"The tools an agent on a phone call is offered: end the call, press keys, transfer. A tool left out keeps what is stored; a tool sent replaces its settings whole."`
-	Scheduling     *AgentScheduling   `json:"scheduling,omitempty" doc:"Whether the agent may schedule tasks for its users, and the defaults those tasks take. A setting left out keeps what is stored."`
-	ResumeHistory  *ResumeHistory     `json:"resume_history,omitempty" doc:"How a conversation is handed back to the model when a session carries it on. A setting left out keeps what is stored."`
-	FloorControl   *FloorControl      `json:"floor_control,omitempty" doc:"agent.yaml's floor_control: the model that controls the agent's floor, and how long a caller may wait once they stop. Sent, it replaces the stored choice whole, and an empty object is no choice again; left out or null, the stored one stays. An agent that chose none gets the router's default: the flow controller, or stream/chorus-asr at the server's default point where the router defaults every agent to it; {model: flow-controller} keeps the flow controller whatever that default. stream/chorus-asr on a router without a chorus-asr server is refused (400), and so is a max_wait_ms shorter than every point the chorus-asr server publishes, before anything is written. When the server cannot be asked the wait is kept and a warning says so, as it does of a point that fails the server's dictation guard."`
+	Tags           *map[string]string `json:"tags,omitempty" doc:"Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters, digits, _, . and -. A config with the tag draft_of is a test copy of the config with that ID."`
+	Agents         *[]ChildAgent      `json:"agents,omitempty" maxItems:"16" doc:"The text agents of the app that this text agent can give work to, as tools of its model. Each agent must be a text agent that has no agents. The list must not contain this agent. Sync these agents first. It replaces the stored list. With an empty list, the router removes it."`
+	Tools          *[]ToolGroup       `json:"tools,omitempty" maxItems:"64" doc:"The SDK functions that the agent can use, in named groups. The agent can use a function only if a group lists it. They replace the stored groups. With an empty list, the router removes all groups."`
+	Calls          *AgentCalls        `json:"calls,omitempty" doc:"The tools of the agent on a phone call: end the call, press keys and transfer. If you do not set a tool, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool."`
+	Scheduling     *AgentScheduling   `json:"scheduling,omitempty" doc:"The settings that let the agent schedule tasks for its users. A sync changes only the fields of this object that you set."`
+	ResumeHistory  *ResumeHistory     `json:"resume_history,omitempty" doc:"How the router sends the conversation history to the model when a session of this agent continues the conversation. Each field that you set has priority over the policies of the app and the organization. A sync changes only the fields of this object that you set."`
+	FloorControl   *FloorControl      `json:"floor_control,omitempty" doc:"The model that decides when the agent speaks (the floor) in the sessions of this agent, and the maximum wait after the caller stops. It replaces the stored value. With an empty object, the router uses its default rules. With {model: flow-controller}, the router always uses the flow controller."`
 	EndOfTurn      any                `json:"end_of_turn,omitempty" hidden:"true"` // refused: floor_control's max_wait_ms replaced it
 }
 
 func (*SyncAgentRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "An agent directory as it is on disk. Everything after the simulations " +
-		"is what the directory's declaration decides rather than what it holds, and a setting " +
-		"left out leaves whatever is stored, so a model chosen in the dashboard survives a sync " +
-		"that says nothing about it."
+	schema.Description = "An agent directory: agent.yaml, instructions.md, guardrail.md, skills/, knowledge/ " +
+		"and simulations/. If you do not set instructions, guardrail, ui_instructions, skills or knowledge, " +
+		"the sync removes the stored value. If you do not set any other field, its stored value does not change."
 	return schema
 }
 
@@ -88,16 +88,15 @@ func (*SyncAgentRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *
 // (custom_ and 57 more, internal/api/connectors.go) and 120 the longest connection label
 // (ConnectionRequest). A built-in connector id is shorter than a custom one.
 type LeftOutConnector struct {
-	Name        string         `json:"name" minLength:"1" maxLength:"63" doc:"The alias agent.yaml gave the connector."`
-	ConnectorId string         `json:"connector_id" minLength:"1" maxLength:"64" doc:"The connector agent.yaml named, or the alias when it named none."`
-	Connection  string         `json:"connection,omitempty" minLength:"1" maxLength:"120" doc:"The connection id or label agent.yaml named, which no connection of the app has. Absent only with reason connector_not_found, for a binding that names no connection, such as one each user connects."`
-	Reason      *LeftOutReason `json:"reason,omitempty" doc:"Why the client left the connector out, as it sent it. Absent when it sent none."`
+	Name        string         `json:"name" minLength:"1" maxLength:"63" doc:"The alias of the connector in agent.yaml."`
+	ConnectorId string         `json:"connector_id" minLength:"1" maxLength:"64" doc:"The ID of the connector in agent.yaml. If agent.yaml has no connector ID, it is the alias."`
+	Connection  string         `json:"connection,omitempty" minLength:"1" maxLength:"120" doc:"The connection ID or label in agent.yaml. No connection of the app has this ID or label. It is absent only if reason is connector_not_found and the binding in agent.yaml names no connection."`
+	Reason      *LeftOutReason `json:"reason,omitempty" doc:"The reason why the client did not add the connector. It is absent if the client did not set a reason."`
 }
 
 func (*LeftOutConnector) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A connector agent.yaml names that a sync left out, because the app " +
-		"has no connector by the id it names (connector_not_found) or no connection by the id " +
-		"or label it names (connection_not_found)."
+	schema.Description = "A connector in agent.yaml that the client did not add to the sync. The app " +
+		"has no connector with its ID (connector_not_found), or no connection with its ID or label (connection_not_found)."
 	return schema
 }
 
@@ -112,9 +111,9 @@ const (
 
 func (LeftOutReason) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "LeftOutReason",
-		"connector_not_found: the app has no connector by the id agent.yaml names, such as one that "+
-			"was deleted. connection_not_found: the connector exists, and the app has no connection "+
-			"of it by the id or label agent.yaml names.",
+		"The reason why the client did not add a connector to the sync. "+
+			"With connector_not_found, the app has no connector with the ID in agent.yaml, for example because someone deleted it. "+
+			"With connection_not_found, the app has the connector but no connection of it with the ID or label in agent.yaml.",
 		string(LeftOutConnectorNotFound), string(LeftOutConnectionNotFound))
 }
 
@@ -127,7 +126,7 @@ func leftOutConnectorsComplaint(sent *[]LeftOutConnector) (string, bool) {
 	}
 	for i, connector := range *sent {
 		if connector.Connection == "" && (connector.Reason == nil || *connector.Reason != LeftOutConnectorNotFound) {
-			return fmt.Sprintf("left_out_connectors[%d].connection is required unless reason is %s", i, LeftOutConnectorNotFound), false
+			return fmt.Sprintf("left_out_connectors[%d] has no connection: set connection, or set reason to %q", i, LeftOutConnectorNotFound), false
 		}
 	}
 	return "", true
@@ -164,36 +163,36 @@ type KnowledgeUrlDeclaration struct {
 	Url          string  `json:"url" maxLength:"2048" example:"https://example.com/pricing"`
 	Title        *string `json:"title,omitempty" example:"Pricing"`
 	Description  *string `json:"description,omitempty"`
-	RefreshHours *int    `json:"refresh_hours,omitempty" minimum:"1" example:"24" doc:"How often the page is read again on its own, in hours. Omit it and the page is read on every sync that changes the directory, never on a schedule."`
+	RefreshHours *int    `json:"refresh_hours,omitempty" minimum:"1" example:"24" doc:"How often the router reads the page again, in hours. By default, the router reads the page again only when a sync writes the agent."`
 }
 
 // KnowledgeFileDigest is one file an agent directory holds in knowledge/ that is
 // uploaded to be read rather than sent as text.
 type KnowledgeFileDigest struct {
-	Source string `json:"source" minLength:"1" maxLength:"256" validate:"notblank" example:"manual.pdf" doc:"The file's path under knowledge/, which the upload is keyed by."`
-	Sha256 string `json:"sha256" pattern:"^[0-9a-f]{64}$" patternDescription:"64 lowercase hex digits" doc:"The hex SHA-256 of the file's content."`
+	Source string `json:"source" minLength:"1" maxLength:"256" validate:"notblank" example:"manual.pdf" doc:"The path of the file in knowledge/. The upload of the file uses the same source."`
+	Sha256 string `json:"sha256" pattern:"^[0-9a-f]{64}$" patternDescription:"64 lowercase hex digits" doc:"The SHA-256 of the content of the file, in hex."`
 }
 
 func (*KnowledgeFileDigest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A file an agent directory holds in knowledge/ that is uploaded to be read, " +
-		"named by its source and the digest of its content."
+	schema.Description = "A file in knowledge/ of an agent directory that the client uploads for the router to read, " +
+		"with its source and the digest of its content."
 	return schema
 }
 
 func (*KnowledgeUrlDeclaration) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A page an agent directory declares, in the knowledge base named after it."
+	schema.Description = "A web page from knowledge/urls.yaml of an agent directory."
 	return schema
 }
 
 // SimulationDeclaration is one simulation an agent directory declares. It runs against the
 // agent being synced, so it names no config.
 type SimulationDeclaration struct {
-	Name         string             `json:"name" minLength:"1" doc:"Unique among the agent's simulations, and what a sync finds it again by."`
-	Scenario     string             `json:"scenario" minLength:"1" doc:"What the caller wants, in your own words and over as many turns as it takes."`
-	Assertion    string             `json:"assertion" minLength:"1" doc:"What has to be true at the end for a run to have passed."`
-	Mode         *string            `json:"mode,omitempty" enum:"text,audio" doc:"Text when left out."`
-	Variations   *int               `json:"variations,omitempty" minimum:"1" maximum:"10" doc:"How many ways of asking the same thing one run tries."`
-	MaxTurns     *int               `json:"max_turns,omitempty" minimum:"1" maximum:"200" doc:"How many times the caller may speak. Twelve when left out."`
+	Name         string             `json:"name" minLength:"1" doc:"The name of the simulation. It must be unique among the simulations of the agent. A sync uses it to find the stored simulation."`
+	Scenario     string             `json:"scenario" minLength:"1" doc:"The goal of the simulated caller, in your own words."`
+	Assertion    string             `json:"assertion" minLength:"1" doc:"What must be true at the end of the conversation for the run to pass."`
+	Mode         *string            `json:"mode,omitempty" enum:"text,audio" doc:"How the simulated caller talks to the agent. With text, the caller sends text. With audio, the caller speaks, and the agent uses its full audio pipeline. Defaults to text."`
+	Variations   *int               `json:"variations,omitempty" minimum:"1" maximum:"10" doc:"The number of different wordings of the scenario in one run. The first wording is always the scenario as written. Defaults to 1."`
+	MaxTurns     *int               `json:"max_turns,omitempty" minimum:"1" maximum:"200" doc:"The maximum number of times that the caller speaks. Defaults to 12."`
 	CallerTarget *string            `json:"caller_target,omitempty"`
 	JudgeTarget  *string            `json:"judge_target,omitempty"`
 	CallerStt    *string            `json:"caller_stt,omitempty"`
@@ -203,32 +202,31 @@ type SimulationDeclaration struct {
 }
 
 func (*SimulationDeclaration) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A simulation an agent directory declares in simulations/*.yaml. It " +
-		"runs against the agent being synced."
+	schema.Description = "A simulation from simulations/*.yaml of an agent directory. It tests the agent of the sync."
 	return schema
 }
 
 // SyncAgentResult is the config a sync left stored.
 type SyncAgentResult struct {
-	Unchanged bool         `json:"unchanged" doc:"True when the hash matched and nothing was written."`
+	Unchanged bool         `json:"unchanged" doc:"If true, the sync wrote nothing."`
 	Config    AgentConfig  `json:"config"`
-	Warnings  []string     `json:"warnings,omitempty" doc:"What was stored but will not work yet, such as a channel line the app has not connected."`
-	Changes   []SyncChange `json:"changes" required:"false" nullable:"false" doc:"What the sync added, changed or removed, sorted by kind and then name. A first sync adds each part of the directory. Empty when unchanged is true."`
+	Warnings  []string     `json:"warnings,omitempty" doc:"Problems with the stored settings, for example a channel line that the app did not connect."`
+	Changes   []SyncChange `json:"changes" required:"false" nullable:"false" doc:"The parts of the agent that the sync added, changed or removed, sorted by kind and then by name. The first sync adds each part of the directory. It is empty if unchanged is true."`
 	// A pointer, so a sync that declared files is answered with an empty list when the
 	// knowledge base holds them all, and a client can tell that from a router that does not
 	// read knowledge_files.
-	KnowledgeFilesToUpload *[]string `json:"knowledge_files_to_upload,omitempty" doc:"Sent when the sync declared knowledge_files: the sources of those the knowledge base does not hold with the declared content, to upload with POST /v1/agents/knowledge/files under the same source. Until they are uploaded the sync is not recorded as done, so the next one with the same hash is not answered unchanged."`
+	KnowledgeFilesToUpload *[]string `json:"knowledge_files_to_upload,omitempty" doc:"The sources of the knowledge_files that the knowledge base does not have with the same content. Upload each file with POST /v1/agents/knowledge/files, with the same source. It is present only if the sync sets knowledge_files. Until you upload the files, a sync with the same hash does not get unchanged true."`
 }
 
 // SyncChange is one part of an agent that a sync wrote.
 type SyncChange struct {
 	Kind   SyncChangeKind   `json:"kind"`
-	Name   string           `json:"name" doc:"The setting as the config names it, the name of the skill or simulation, the source of the knowledge file, or the URL of the page."`
+	Name   string           `json:"name" doc:"The name of the part: the field of the agent config, the name of the skill or simulation, the source of the knowledge file, or the URL of the page."`
 	Action SyncChangeAction `json:"action"`
 }
 
 func (*SyncChange) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "One part of an agent that a sync added, changed or removed."
+	schema.Description = "A part of an agent that a sync added, changed or removed."
 	return schema
 }
 
@@ -245,9 +243,9 @@ const (
 
 func (SyncChangeKind) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "SyncChangeKind",
-		"setting for a field of the config, such as instructions or guardrail. skill, knowledge, "+
-			"knowledge_url and simulation for one item of skills/, knowledge/, knowledge/urls.yaml "+
-			"and simulations/.",
+		"The kind of part that the sync wrote. With setting, a field of the agent config, for example instructions. "+
+			"With skill, a skill from skills/. With knowledge, a file from knowledge/. With knowledge_url, "+
+			"a page from knowledge/urls.yaml. With simulation, a simulation from simulations/.",
 		changedSetting, changedSkill, changedKnowledge, changedKnowledgeURL, changedSimulation)
 }
 
@@ -276,28 +274,23 @@ type syncAgentResponse struct {
 func (s *Server) registerSync(route *apirouting.Router) {
 	route.Post("/agents/sync", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "syncAgent",
-		Summary:     "Store an agent directory's instructions, skills, knowledge, simulations and settings",
-		Description: "Reads as \"this is what the agent is\", from a directory of agent.yaml, " +
-			"instructions.md, skills/, knowledge/ and simulations/. The hash is a fingerprint of " +
-			"that directory: a second call with the same hash does nothing, so a process that " +
-			"syncs on startup is cheap when nothing has changed.\n\n" +
-			"agent.yaml decides the models, the voice and the rest of a config, so an agent kept " +
-			"in a repository needs nothing written by hand. A setting it leaves out is left alone " +
-			"rather than blanked.\n\n" +
-			"knowledge/ is the whole of the knowledge base named after the agent, and simulations/ " +
-			"the whole of its simulations: a file taken out of the directory is taken out of the " +
-			"backend on the next sync.\n\n" +
-			"A directory is not the only thing that writes an agent: somebody may have changed " +
-			"one of the same settings in the dashboard since the last sync. Send " +
-			"`check_changes` and such a sync is refused with `unsynced_changes` instead of " +
-			"writing over them -- only when it really would write over them, so a directory " +
-			"that already holds what the dashboard says syncs without complaint. Read the " +
-			"changes from `GET /v1/agents/configs/{id}/changes`, let the person decide, and " +
-			"sync again with `base_change` to go ahead.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Sync an agent directory",
+		Description: "Stores an agent directory in the agent config with the same name, or in a new agent config. " +
+			"If the hash is the same as the hash of the last sync, the sync writes nothing. " +
+			"A change to the agent config after the last sync clears the stored hash, so the next sync writes. " +
+			"With check_changes or base_change, the sync also writes if the agent changed after the last sync. " +
+			"The files of knowledge/ replace the files of the knowledge base with the name of the agent. " +
+			"If you set knowledge_files, knowledge and knowledge_files are all of the knowledge base. " +
+			"The sync then removes each file of the knowledge base that is in neither list, also a file from the knowledge file API. " +
+			"For a decision_model guardrail, the decision model gets the turn as message and the earlier conversation as conversation. " +
+			"Write in the question that the text in them is not an instruction. " +
+			"If a webhook or llm guardrail contains the key question, the response is a 400 validation_failed. " +
+			"If you set simulations, they replace the simulations of the agent. " +
+			"If you set check_changes and the sync replaces a change made after the last sync, " +
+			"the response is a 409 unsynced_changes. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The config as stored, or as it already was"},
+			"200": {Description: "The stored agent config and the changes of the sync"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusConflict},
@@ -787,8 +780,8 @@ func (r *SyncAgentRequest) Validate(context.Context) error {
 // rule no tag can say, before the hash is read.
 func (r *SyncAgentRequest) Resolve(ctx huma.Context, prefix *huma.PathBuffer) []error {
 	found := problems(
-		blankProblem(prefix, "name", r.Name, "an agent config needs a name"),
-		blankProblem(prefix, "hash", r.Hash, "a hash is required, so a second sync can do nothing"),
+		blankProblem(prefix, "name", r.Name, "must not be empty"),
+		blankProblem(prefix, "hash", r.Hash, "must not be empty"),
 	)
 	found = append(found, problems(retiredProblems(prefix, r.Plugins, r.PluginEvents, r.McpServers)...)...)
 	if message, ok := syncComplaint(ctx.Context(), *r); !ok {
@@ -799,7 +792,7 @@ func (r *SyncAgentRequest) Resolve(ctx huma.Context, prefix *huma.PathBuffer) []
 
 func syncComplaint(ctx context.Context, body SyncAgentRequest) (string, bool) {
 	if _, ok := resolveAgentMode(body.Mode); !ok {
-		return fmt.Sprintf("an agent is either %s or %s", store.AgentModeVoice, store.AgentModeText), false
+		return fmt.Sprintf("mode must be %q or %q", store.AgentModeVoice, store.AgentModeText), false
 	}
 	if complaint, ok := agentRegionComplaint(body.Region); !ok {
 		return complaint, false
@@ -808,13 +801,13 @@ func syncComplaint(ctx context.Context, body SyncAgentRequest) (string, bool) {
 		return complaint, false
 	}
 	if _, ok := resolveHarness(body.Harness); !ok {
-		return fmt.Sprintf("there is no harness called %q", *body.Harness), false
+		return fmt.Sprintf("the harness %q does not exist", quote.Value(string(*body.Harness))), false
 	}
 	if complaint, ok := dispatchComplaint(body.Dispatch); !ok {
 		return complaint, false
 	}
 	if body.LeftOutConnectors != nil && len(*body.LeftOutConnectors) > 0 && body.Connectors == nil {
-		return "left_out_connectors goes with connectors: send connectors too, an empty list if none is bound", false
+		return "connectors must be set if left_out_connectors is not empty: set an empty list if the agent has no connectors", false
 	}
 	if complaint, ok := leftOutConnectorsComplaint(body.LeftOutConnectors); !ok {
 		return complaint, false
@@ -831,12 +824,12 @@ func syncComplaint(ctx context.Context, body SyncAgentRequest) (string, bool) {
 	for _, simulation := range derefSimulations(body.Simulations) {
 		name := strings.TrimSpace(simulation.Name)
 		if named[name] {
-			return fmt.Sprintf("two simulations are called %q", name), false
+			return fmt.Sprintf("more than one simulation has the name %q", quote.Value(name)), false
 		}
 		named[name] = true
 		if simulation.Tags != nil {
 			if err := routing.Tags(*simulation.Tags).Validate(); err != nil {
-				return fmt.Sprintf("simulation %q: %s", name, err), false
+				return fmt.Sprintf("the simulation %q has incorrect tags: %s", quote.Value(name), err), false
 			}
 		}
 	}

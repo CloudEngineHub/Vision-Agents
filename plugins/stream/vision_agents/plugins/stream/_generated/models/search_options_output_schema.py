@@ -11,7 +11,7 @@ T = TypeVar("T", bound="SearchOptionsOutputSchema")
 
 @_attrs_define
 class SearchOptionsOutputSchema:
-    """A JSON schema the answer must fit, for the providers that can be asked to structure what they found."""
+    """A JSON schema for the answer. The router uses only a model that supports it."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

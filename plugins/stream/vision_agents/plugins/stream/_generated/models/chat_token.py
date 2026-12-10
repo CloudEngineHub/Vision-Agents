@@ -14,9 +14,9 @@ T = TypeVar("T", bound="ChatToken")
 class ChatToken:
     """
     Attributes:
-        api_key (str): The Stream app the channel is in, which the browser SDK connects to.
-        channel_id (str): The channel holding the conversation, which is the agent id.
-        channel_type (str): Always agent, which is the type a conversation is written to.
+        api_key (str): The API key of the Stream app that has the channel. The browser SDK uses it to connect.
+        channel_id (str): The ID of the channel of the conversation. It is the same as agent_id.
+        channel_type (str): The type of the channel. It is always "agent".
         expires_at (datetime.datetime):
         token (str):
         user_id (str):

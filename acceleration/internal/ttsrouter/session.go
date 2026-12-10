@@ -13,6 +13,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -157,7 +158,7 @@ func (s *Session) Synthesize(request tts.Request) error {
 	if request.Voice != "" {
 		if request.Voice != s.asked && request.Voice != s.Voice() {
 			return routing.Refused(stack.Wrap(fmt.Errorf(
-				"tts: the session speaks in voice %q, open a new session for %q", s.Voice(), request.Voice)))
+				"the session uses the voice %q: open a new session for the voice %q", s.Voice(), quote.Value(request.Voice))))
 		}
 		request.Voice = ""
 	}

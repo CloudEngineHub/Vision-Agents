@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class VoicePreview
 {
     public function __construct(
-        // The spoken line, base64 encoded.
+        // The audio, base64 encoded.
         public string $audio,
         public string $contentType,
         public string $provider,

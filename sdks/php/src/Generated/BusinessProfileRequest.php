@@ -9,8 +9,8 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Who the app is: written once and reused by every channel it registers for. Nothing is
- * required to save it; submitting a use case says what is missing.
+ * The business profile of an app, for 10DLC registration. You can save it with empty fields.
+ * When you submit a use case, the response is a 400 that lists the missing fields.
  */
 final readonly class BusinessProfileRequest
 {
@@ -18,31 +18,31 @@ final readonly class BusinessProfileRequest
         public ?string $authorizedContactEmail = null,
         public ?string $authorizedContactFirstName = null,
         public ?string $authorizedContactLastName = null,
-        // E.164.
+        // The phone number of the authorized contact, in E.164 format.
         public ?string $authorizedContactPhone = null,
         public ?string $authorizedContactTitle = null,
-        // What people know it as, shown to recipients. Omitted is the legal name.
+        // The name that people know the business by. If it is empty, the router registers the brand with legal_busine...
         public ?string $brandName = null,
-        // ISO 3166-1 alpha-2.
+        // The country where the business is registered, as an ISO 3166-1 alpha-2 code.
         public ?string $businessRegistrationCountry = null,
-        // URLs of documents a reviewer may ask for, such as articles of incorporation.
+        // URLs of documents that a reviewer can ask for, for example the articles of incorporation.
         /** @var list<string>|null */
         public ?array $businessVerificationDocuments = null,
-        // The registry's vertical, such as technology, healthcare or retail.
+        // The vertical of the business in the campaign registry, for example technology, healthcare or retail.
         public ?string $industry = null,
-        // The name the business is registered under.
+        // The registered legal name of the business.
         public ?string $legalBusinessName = null,
         public ?string $legalEntityType = null,
         public ?string $organizationType = null,
         public ?string $privacyPolicyUrl = null,
         public ?PostalAddress $registeredAddress = null,
-        // Where it is listed, such as NASDAQ or NYSE.
+        // The stock exchange of a public company, for example NASDAQ or NYSE.
         public ?string $stockExchange = null,
-        // A public company's ticker.
+        // The stock symbol of a public company. You must set it before you submit a use case if organization_type is...
         public ?string $stockSymbol = null,
-        // The EIN in the US, or the country's business number. A sole proprietor has none.
+        // The tax ID of the business, for example the EIN in the US. If legal_entity_type is not "sole_proprietor", y...
         public ?string $taxId = null,
-        // ISO 3166-1 alpha-2. Omitted is the registration country.
+        // The country that issued tax_id, as an ISO 3166-1 alpha-2 code. If it is empty, the router uses business_reg...
         public ?string $taxIdIssuingCountry = null,
         public ?string $termsAndConditionsUrl = null,
         public ?string $websiteUrl = null,

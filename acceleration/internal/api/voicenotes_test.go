@@ -131,7 +131,7 @@ func (s *VoiceNotesSuite) TestAVoiceNoteThatIsNotAudioIsRefusedAndNothingIsAsked
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(string(ErrorTypeInvalidRequest), failure.Code)
-	s.Contains(failure.Message, "not audio")
+	s.Equal(`the router cannot read the voice note because its type is "text/html; charset=utf-8", which is not an audio type`, failure.Message)
 	s.nothingWasAsked(opened)
 }
 
@@ -142,7 +142,7 @@ func (s *VoiceNotesSuite) TestAVoiceNoteOverTheInlineLimitIsRefusedAndNothingIsA
 	status, failure := s.refused(opened, s.serve(tooBig))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "over 8 MB")
+	s.Contains(failure.Message, "larger than 8 MB")
 	s.nothingWasAsked(opened)
 }
 
@@ -477,7 +477,7 @@ func (s *VoiceNotesSuite) TestEmptyTextWithoutAVoiceNoteOnRespondIsAnInvalidRequ
 	s.Require().NoError(json.Unmarshal(payload, &refused), string(payload))
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(codeValidationFailed, refused.Error.Code)
-	s.Contains(refused.Error.Message, "there is nothing to answer")
+	s.Contains(refused.Error.Message, "must not be empty if you do not set audio or images")
 	s.Contains(refused.Error.Message, "body.text")
 }
 

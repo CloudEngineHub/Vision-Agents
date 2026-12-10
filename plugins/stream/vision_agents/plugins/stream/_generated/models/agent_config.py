@@ -45,94 +45,82 @@ class AgentConfig:
     Attributes:
         created_at (datetime.datetime):
         id (str):
-        mode (AgentMode): Whether the agent is spoken to or written to. A voice agent joins a call, transcribes what it
-            hears and speaks its replies. A text agent holds the same conversation in writing, so it uses neither speech
-            target and a session created from it needs no call to join.
+        mode (AgentMode): How a person talks to the agent. With voice, the agent joins a call and talks with speech.
+            With text, the agent uses written messages and needs no call.
         name (str):
-        region (str): Where the agent's work is done: every model its sessions run, its knowledge base and its sandbox
-            are in it. us unless the agent's agent.yaml or config names another. Example: us.
+        region (str): The region where the router runs the agent. The models, the knowledge base and the sandbox of the
+            agent are in this region. Example: us.
         updated_at (datetime.datetime):
-        calls (AgentCalls | Unset): The tools an agent on a phone call is offered: end the call, press keys, transfer.
-        channels (AgentChannels | Unset): The lines this agent answers on besides its Stream Chat channel. Each names a
-            number the app connected with POST /v1/agents/channels, and only one agent may answer on a number. A message
-            that arrives is answered in the sender's own conversation, so what they say is kept and shown wherever the rest
-            of it is.
-        connectors (list[AgentConnectorBinding] | Unset): The bindings exactly as they were written. Absent when there
-            are none.
-        dispatch (AgentDispatch | Unset): What the agent leaves to the customer's own server, which waits on
-            /v1/dispatch. Omitted settings are disabled.
-        episode_cards (EpisodeCardsMode | Unset): What the agent does with episode cards, the same for every channel:
-            its phone calls, the app chat, and the SMS, WhatsApp, iMessage and Slack threads of its channel connections. off
-            writes none and reads none. record writes each conversation's card and its summary into the person's omni-
-            channel, and no session reads them. on writes them as record does, and a session starts with the person's other
-            cards. Turning record into on reads what record wrote.
-        floor_control (FloorControl | Unset): The model that controls an agent's floor, and how long a caller may wait
-            once they stop. Left out or null, the stored choice stays; an empty object is no choice again, which the
-            router's default rules: the flow controller, or stream/chorus-asr at the server's default point where the router
-            defaults every agent to it; {model: flow-controller} keeps the flow controller whatever the router's default;
-            anything else replaces the stored choice whole.
-        greeting (Greeting | Unset): What the agent says as it joins, before anyone speaks.
+        calls (AgentCalls | Unset): The tools of an agent on a phone call: end the call, press keys and transfer. A tool
+            that you set replaces all stored settings of that tool.
+        channels (AgentChannels | Unset): The phone lines of the agent, in addition to its Stream Chat channel. Only one
+            agent config can use a number.
+        connectors (list[AgentConnectorBinding] | Unset): The connector bindings that you set.
+        dispatch (AgentDispatch | Unset): The work of the agent that your own dispatch worker does. The worker connects
+            to /v1/dispatch. Each setting is disabled by default. patchAgentConfig changes only the settings that you set.
+        episode_cards (EpisodeCardsMode | Unset): What the agent does with episode cards in phone calls, the app chat
+            and the threads of its channel connections. With off, the agent writes and reads no cards. With record, the
+            agent writes the card and the summary of each conversation into the omni-channel of the person, and no session
+            reads them. With on, the agent writes cards as with record, and a session starts with the other cards of the
+            person.
+        floor_control (FloorControl | Unset): The model that controls the floor of an agent, and the maximum wait after
+            the caller stops. With an empty object, the router uses its default rules. In an update, if you do not set it or
+            set it to null, the stored value does not change. Any other value replaces the whole stored value.
+        greeting (Greeting | Unset): The first words of the agent when it joins, before a person speaks.
         guardrail (str | Unset):
-        harness (Harness | Unset): Which harness the agent's sessions run: what hands work to the subagent, loads
-            skills, compacts the conversation and starts the sandbox. Set on the agent, never on a session. Omit it for the
-            default, the only one there is.
+        harness (Harness | Unset): The harness of the sessions of the agent. It gives work to the subagent, loads
+            skills, compacts the conversation and starts the sandbox. Defaults to default.
         instructions (str | Unset):
         keyterms (list[str] | Unset):
         knowledge_namespace (str | Unset):
-        left_out_connectors (list[LeftOutConnector] | Unset): The connectors agent.yaml names that the last sync left
-            out, because the app has no connection by the id or label they name: an agent that runs without them until the
-            connection exists and it syncs again. Only a sync writes them. Absent when there are none.
+        left_out_connectors (list[LeftOutConnector] | Unset): The connectors in agent.yaml that the last sync did not
+            add. The app has no connection with their ID or label. The agent runs without them until the connection exists
+            and the next sync runs.
         llm (str | Unset):
-        resume_history (ResumeHistory | Unset): How a conversation is handed back to the model when a session carries it
-            on.
-        review (AgentReview | Unset): How a finished call under an agent is reviewed.
-        role (AgentRole | Unset): What the agent is for in the app, beyond answering people. agent_moderator is the
-            app's moderator agent, which reviews flagged messages. One live agent per app holds a role: giving it to a
-            second is refused, and a test copy (tagged draft_of) may share the role of the agent it copies. Left out on an
-            update or a sync, the stored role stays. Omit it for an ordinary agent.
-        sandbox (Sandbox | Unset): Where the agent may run code it writes. A text agent runs it itself; a voice agent
-            hands it to the subagent, since running code takes seconds a call has none of. Omit it and the agent works
-            everything out in its head.
-        sandbox_options (SandboxOptions | Unset): How the sandbox is built, what it may reach and how long code may run
-            in it. Only meaningful with a sandbox. Omit it for the provider's own Python sandbox, no network and a 30 second
-            run.
-        scheduling (AgentScheduling | Unset): Whether the agent may schedule tasks for its users, and the defaults those
-            tasks take.
+        resume_history (ResumeHistory | Unset): How the router gives a conversation back to the model when a session
+            continues it.
+        review (AgentReview | Unset): How the router reviews a finished call of an agent.
+        role (AgentRole | Unset): The role of the agent in the app. agent_moderator is the moderator agent of the app,
+            which reviews flagged messages. An app can have only one live agent with a given role. A test copy (tagged
+            draft_of) can have the role of the agent that it copies. If you do not set it in an update or a sync, the stored
+            role does not change.
+        sandbox (Sandbox | Unset): Where the agent runs the code that it writes. A text agent runs the code itself, and
+            a voice agent gives it to the subagent. The agent runs no code by default.
+        sandbox_options (SandboxOptions | Unset): The image, resources, network access and run time of the sandbox. They
+            apply only if sandbox is set.
+        scheduling (AgentScheduling | Unset): The settings that let the agent schedule tasks for its users.
         search (str | Unset):
         skills (list[str] | Unset):
-        sts (str | Unset): A speech-to-speech target: one native audio model that hears the caller and speaks back.
-            Naming one makes the agent native, and stt, tts and llm are then not used. New voice configs default to sts-fast
-            unless created with sts set to an empty string or with cascade settings; absent means the cascade.
+        sts (str | Unset): The speech-to-speech model that hears the caller and speaks the answer, in place of stt, tts
+            and llm. It is absent if the agent uses stt, tts and llm.
         stt (str | Unset):
         subagent (str | Unset):
-        sync_hash (str | Unset): Fingerprint of the last directory synced onto this config. Empty if it was never synced
-            from a directory.
+        sync_hash (str | Unset): The hash of the last directory that a sync wrote to this config. It is absent if no
+            sync wrote the config.
         tags (AgentConfigTags | Unset):
-        tools (list[ToolGroup] | Unset): The functions an SDK provides that the agent may offer, in named groups. Empty
-            when there are none, and then the agent offers no function.
+        tools (list[ToolGroup] | Unset): The SDK functions that the agent can use, in named groups. If it is empty, the
+            agent uses no SDK function.
         tts (str | Unset):
         video (SessionVideo | Unset):
         visible_tools (list[str] | Unset):
-        voice (str | Unset): The voice the agent speaks in, as TtsOptions.voice takes it: a provider's own voice id, or
-            one of your voices, with the custom: prefix to mean only yours. A native agent (sts) takes the vendor's own
-            voice name instead.
-        llm_fallbacks (list[str] | Unset): Where a response goes, in order, when llm fails it. Absent when there are
-            none.
-        chat_channels (list[AgentChatChannel] | Unset): The Stream Chat channel types of the app's own Stream app this
-            agent answers in besides agent channels. Absent when there are none.
-        agents (list[ChildAgent] | Unset): The app's other text agents this one may hand work to, each as a tool. Absent
-            when there are none.
+        voice (str | Unset): The voice of the agent: the voice ID of a provider, or one of your own voices. With the
+            prefix custom:, the router selects only your own voices. A speech-to-speech agent uses the voice name of the
+            vendor.
+        llm_fallbacks (list[str] | Unset): Fallback models, tried in order if the llm model fails.
+        chat_channels (list[AgentChatChannel] | Unset): The Stream Chat channel types where the agent answers, in
+            addition to agent channels.
+        agents (list[ChildAgent] | Unset): The text agents of the app that this agent can give work to.
         image (str | Unset):
-        ui_instructions (str | Unset): Absent when the agent is taught no UI.
-        routing_policy (RoutingPolicy | Unset): Where work runs: closest and us_east use the region the request reached,
-            while us_only, eu_only and canada_only keep it in their geography and refuse a request to a region outside it.
-            Empty means the app's policy on an agent config, and closest on the app.
-        identity (AgentIdentity | Unset): Who an agent config's agent is in Stream Chat, set by the app's backend. An
-            unknown field is refused rather than ignored.
-        prompt_cache_ttl (PromptCacheTtl | Unset): How long the model keeps the agent's tools and instructions cached
-            between requests, on providers that let a request choose. 1h suits an agent with a long shared prefix whose
-            sessions or turns are minutes apart; its cache writes bill at a higher rate (at Anthropic, twice the input rate
-            rather than 1.25 times) and are metered as cache_write_1h_input_tokens.
+        ui_instructions (str | Unset): The instructions that teach the model to answer with UI.
+        routing_policy (RoutingPolicy | Unset): The regions where the router can place work. With closest or us_east,
+            the router places the work in the region that receives the request. With us_only, eu_only or canada_only, the
+            router keeps the work in that geography. It refuses a request that a region outside the geography receives. With
+            an empty value, an agent config uses the policy of the app, and the app uses closest.
+        identity (AgentIdentity | Unset): The Stream Chat identity of the agent of an agent config.
+        prompt_cache_ttl (PromptCacheTtl | Unset): The time that the provider stores the tools and instructions of the
+            agent in its cache, if the provider lets a request set it. Use 1h for an agent with a long shared prefix and
+            turns that are minutes apart. Cache writes cost more with 1h. The router meters these writes as
+            cache_write_1h_input_tokens.
     """
 
     created_at: datetime.datetime

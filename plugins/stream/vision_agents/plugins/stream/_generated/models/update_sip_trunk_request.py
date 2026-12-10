@@ -19,9 +19,9 @@ class UpdateSipTrunkRequest:
         host (str | Unset):
         late_offer (bool | Unset):
         name (str | Unset):
-        password (str | Unset): Omit to keep the stored password.
+        password (str | Unset): The password of the trunk. The router stores it encrypted and does not return it.
         port (int | Unset):
-        transport (str | Unset): udp, tcp or tls.
+        transport (str | Unset): The SIP transport. Available transports: "udp", "tcp", "tls".
         username (str | Unset):
     """
 

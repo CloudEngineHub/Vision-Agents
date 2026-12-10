@@ -11,12 +11,12 @@ use GetStream\VisionAgents\Json;
 final readonly class VoiceSampleRequest
 {
     public function __construct(
-        // The recording, base64 encoded. Thirty seconds of clean speech is plenty, and every provider here clones fro...
+        // The recording, base64 encoded.
         public string $audio,
         public ?string $contentType = null,
-        // What to call the file upstream. The extension is how a provider knows what it was given, so send one.
+        // The file name of the recording, with an extension. A provider uses the extension to find the audio format....
         public ?string $filename = null,
-        // What is said in the recording. Optional, and the providers that use one clone more faithfully with it.
+        // The words that are spoken in the recording. Some providers make a more accurate voice with it.
         public ?string $transcript = null,
     ) {
     }

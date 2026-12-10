@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class ImageGenerationRequest
 {
     public function __construct(
-        // What to draw, in the caller's own words.
+        // A description of the images to generate.
         public string $prompt,
         public ?ImageOptions $options = null,
         /** @var array<string, string>|null */

@@ -21,24 +21,17 @@ T = TypeVar("T", bound="TranscriptionRequest")
 class TranscriptionRequest:
     """
     Attributes:
-        source (RecordingSource): Where the audio to work on comes from. A URL is what every vendor's batch API takes
-            and what anything longer than a clip should use; inline bytes save a caller with a short local file from having
-            to host it somewhere first.
-        callback (str | Unset): A URL the finished job is POSTed to, so a caller does not have to poll. The body is the
-            same Transcription this returns. It must be a public https URL without userinfo: a private, loopback or link-
-            local address is refused with a 400.
-        config_id (str | Unset): A stored router config to take the options from. Anything named here as well overrides
-            that one field of it.
-        inline (bool | Unset): Complete this short request synchronously without storing a recording job or audio. The
-            202 response contains the completed or failed result and its ephemeral ID cannot be retrieved later; a request
-            refused for money is answered 402 or 403 instead, as any request is. No database is required. Cancelling the
-            request cancels the work. The audio goes in source.audio, at most 8 MiB, with no source.url and no callback,
-            else a 400; deadline 90 seconds. Default false retains asynchronous stored jobs. Default: False.
-        options (SttOptions | Unset): How this config transcribes, live or from a recording. A field that only means
-            something on one of the two forms says so: a recording has no endpointing to do, and a socket has no file to
-            write subtitles from. A provider that cannot express a term refuses the request rather than dropping it
-            silently.
-        tags (TranscriptionRequestTags | Unset): Cost labels for this job.
+        source (RecordingSource): The audio to transcribe. You must set url or audio.
+        callback (str | Unset): The URL for the result. When the job ends, the router sends the Transcription object to
+            it in a POST request. It must be a public https URL with no user information.
+        config_id (str | Unset): The ID of a stored router config to take the options from. An option that you set in
+            options replaces the option of the router config.
+        inline (bool | Unset): If true, the router transcribes the audio during the request and returns the result in
+            the response. The router stores no job and no audio. You cannot get the job later by its ID. Set the audio in
+            source.audio. Default: False.
+        options (SttOptions | Unset): Options for a speech-to-text model, for a live transcription or a recording. If
+            you set an option that only some models support, the router selects only a model that supports it.
+        tags (TranscriptionRequestTags | Unset): Cost labels of the job.
     """
 
     source: RecordingSource

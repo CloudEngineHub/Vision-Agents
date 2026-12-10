@@ -12,9 +12,9 @@ final readonly class ReviewUseCaseRequest
 {
     public function __construct(
         public ReviewDecision|string $decision,
-        // What the app should change, or why it was rejected. Required unless approving.
+        // The changes that the app must make, or the reason why the use case is rejected. If decision is not "approve...
         public ?string $notes = null,
-        // Who decided, as the app's timeline shows it.
+        // The name of the reviewer. The app sees it in the review history of the use case.
         public ?string $reviewer = null,
     ) {
     }

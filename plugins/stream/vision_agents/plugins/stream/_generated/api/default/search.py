@@ -95,14 +95,12 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SearchRequest,
 ) -> Response[ErrorResponse | SearchAnswer]:
-    """Answer a question out of what is true now
+    """Search with a query
 
-     The fourth routed modality, reachable on its own rather than only as a tool an agent reaches for.
-    One question, one answer: routed, failed over and billed like the rest, and with no socket because
-    nothing arrives in pieces.
-    An end user's device may name a `config_id` but not send `options`, which is refused with 403: how a
-    search is run is the customer's to decide. Each search counts as one message on the caller's daily
-    quota.
+     Runs a search with the query and returns the results of the provider. The router selects the model
+    from the search options of the router config and the options of the request. A client device can set
+    config_id. If a client device sets options, the response is a 403. Each search counts as one message
+    in the daily limit of the user. A client device can call it.
 
     Args:
         body (SearchRequest):
@@ -131,14 +129,12 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SearchRequest,
 ) -> ErrorResponse | SearchAnswer | None:
-    """Answer a question out of what is true now
+    """Search with a query
 
-     The fourth routed modality, reachable on its own rather than only as a tool an agent reaches for.
-    One question, one answer: routed, failed over and billed like the rest, and with no socket because
-    nothing arrives in pieces.
-    An end user's device may name a `config_id` but not send `options`, which is refused with 403: how a
-    search is run is the customer's to decide. Each search counts as one message on the caller's daily
-    quota.
+     Runs a search with the query and returns the results of the provider. The router selects the model
+    from the search options of the router config and the options of the request. A client device can set
+    config_id. If a client device sets options, the response is a 403. Each search counts as one message
+    in the daily limit of the user. A client device can call it.
 
     Args:
         body (SearchRequest):
@@ -162,14 +158,12 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SearchRequest,
 ) -> Response[ErrorResponse | SearchAnswer]:
-    """Answer a question out of what is true now
+    """Search with a query
 
-     The fourth routed modality, reachable on its own rather than only as a tool an agent reaches for.
-    One question, one answer: routed, failed over and billed like the rest, and with no socket because
-    nothing arrives in pieces.
-    An end user's device may name a `config_id` but not send `options`, which is refused with 403: how a
-    search is run is the customer's to decide. Each search counts as one message on the caller's daily
-    quota.
+     Runs a search with the query and returns the results of the provider. The router selects the model
+    from the search options of the router config and the options of the request. A client device can set
+    config_id. If a client device sets options, the response is a 403. Each search counts as one message
+    in the daily limit of the user. A client device can call it.
 
     Args:
         body (SearchRequest):
@@ -196,14 +190,12 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SearchRequest,
 ) -> ErrorResponse | SearchAnswer | None:
-    """Answer a question out of what is true now
+    """Search with a query
 
-     The fourth routed modality, reachable on its own rather than only as a tool an agent reaches for.
-    One question, one answer: routed, failed over and billed like the rest, and with no socket because
-    nothing arrives in pieces.
-    An end user's device may name a `config_id` but not send `options`, which is refused with 403: how a
-    search is run is the customer's to decide. Each search counts as one message on the caller's daily
-    quota.
+     Runs a search with the query and returns the results of the provider. The router selects the model
+    from the search options of the router config and the options of the request. A client device can set
+    config_id. If a client device sets options, the response is a 403. Each search counts as one message
+    in the daily limit of the user. A client device can call it.
 
     Args:
         body (SearchRequest):

@@ -18,28 +18,22 @@ T = TypeVar("T", bound="ToolGroup")
 
 @_attrs_define
 class ToolGroup:
-    """A named set of functions an SDK provides that the agent may offer, how they are loaded and how long what they were
-    given and gave back is kept. A function an SDK registers, declares on a session or hosts in a worker is offered only
-    when a group names it.
+    """A named group of SDK functions that the agent can use.
 
-        Attributes:
-            name (str): What the group is called, unique within the config.
-            tools (list[str]): The functions' names, as the SDK registers them. A name sits in one group at most.
-            loading (ToolLoading | Unset): How a tool is offered to the model. full sends its whole description and input
-                schema from the start. summary sends the first line of its description and its arguments without their
-                descriptions, and the first call returns the full description and schema instead of running it: one more model
-                turn for each tool a conversation uses, for less context on every turn. deferred offers nothing until the model
-                needs it: an agent with a deferred tool is offered search_tool, which finds deferred tools by what they do, and
-                load_tool, which returns their full descriptions and offers them from the model's next step on.
-            output_retention (str | Unset): How long the agent's sessions keep what the group's tools were given and gave
-                back on the turns they record: a tool's arguments, its result and the wording of its error. none records none of
-                it; a duration such as 12h or 30d (at least 1h, at most 3650d) keeps it that long after the call and then takes
-                it out, within minutes. The item stays, with its tool name, its time, its call id and whether it failed. Left
-                out or empty, it is kept as long as the session. The app's and the organization's policies
-                (tool_output_retention) can shorten it and never lengthen it. It applies to tool calls recorded after it is set.
-                Example: 30d.
-            definitions (list[ToolDefinition] | Unset): The definitions of the functions in tools, at most one for each
-                name. If you do not send it, the group has no definitions.
+    Attributes:
+        name (str): The name of the group. It must be unique in the config.
+        tools (list[str]): The names of the functions that the SDK registers. A function can be in only one group.
+        loading (ToolLoading | Unset): How the router gives a tool to the model. With full, the router sends the full
+            description and input schema at the start. With summary, the router sends the first line of the description and
+            the arguments without their descriptions. The first call then returns the full description and schema and does
+            not run the tool. With deferred, the router sends nothing at the start. The model finds the tool with
+            search_tool and gets it with load_tool.
+        output_retention (str | Unset): How long the sessions of the agent store the arguments, results and error texts
+            of the tools of this group. Set none to store nothing, or a duration from 1h to 3650d after the call. A shorter
+            tool_output_retention in the app or organization policy applies. By default, the router stores them for the life
+            of the session. Example: 30d.
+        definitions (list[ToolDefinition] | Unset): The definitions of the functions in tools. Each function can have
+            only one definition. By default, the group has no definitions.
     """
 
     name: str

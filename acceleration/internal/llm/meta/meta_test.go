@@ -41,7 +41,7 @@ func (s *MetaSuite) TestRejectsMissingCredentialsAndUnverifiedModels() {
 	_, err = New(Options{Model: "muse-spark-1.3-contributor"})
 	s.ErrorContains(err, "unsupported model")
 	_, err = New(Options{ReasoningEffort: "none"})
-	s.ErrorContains(err, "reasoning effort")
+	s.ErrorContains(err, "reasoning_effort")
 }
 
 func (s *MetaSuite) TestUnsupportedToolChoicesAndEffortsFailBeforeNetworkAccess() {
@@ -53,13 +53,13 @@ func (s *MetaSuite) TestUnsupportedToolChoicesAndEffortsFailBeforeNetworkAccess(
 			Input:      []llm.Message{{Role: llm.User, Content: "hello"}},
 			ToolChoice: choice,
 		})
-		s.ErrorContains(err, "tool choice")
+		s.ErrorContains(err, "tool_choice")
 	}
 	_, err = provider.Create(context.Background(), llm.ResponseParams{
 		Input:     []llm.Message{{Role: llm.User, Content: "hello"}},
 		Reasoning: llm.ReasoningParams{Effort: "ultra"},
 	})
-	s.ErrorContains(err, "reasoning effort")
+	s.ErrorContains(err, "reasoning_effort")
 }
 
 func (s *MetaSuite) TestExplicitAndDefaultEffortUseTheMetaWireProtocol() {

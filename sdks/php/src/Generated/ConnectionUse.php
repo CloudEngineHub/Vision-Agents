@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class ConnectionUse
 {
     public function __construct(
-        // The alias the config binds the connection under.
+        // The alias of the binding in the agent config.
         public string $binding,
         public string $configId,
         public string $configName,

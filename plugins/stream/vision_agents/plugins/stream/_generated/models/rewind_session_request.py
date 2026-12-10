@@ -13,7 +13,8 @@ T = TypeVar("T", bound="RewindSessionRequest")
 class RewindSessionRequest:
     """
     Attributes:
-        response_id (str): The response to carry on from. It is kept; everything after it is not.
+        response_id (str): The ID of the response to go back to. The router does not change this response. The later
+            responses are marked rewound.
     """
 
     response_id: str

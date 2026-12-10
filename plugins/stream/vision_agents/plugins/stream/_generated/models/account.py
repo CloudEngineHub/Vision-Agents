@@ -21,34 +21,36 @@ T = TypeVar("T", bound="Account")
 
 @_attrs_define
 class Account:
-    """The calling organization's account: its balance, its credit and spend, its status and tier, the threshold it is
-    warned at, and what Stream allows it. Why an organization is suspended is Stream's, and is not here.
+    """The account of an organization: balance, credit, spend, status, tier, warning threshold and limits.
 
-        Attributes:
-            balance_micros (int): What the organization has to spend now, in millionths of a dollar: its credit less what it
-                spent and what work in flight holds, the figure every answer's X-Stream-Balance-Micros says.
-            balance_state (AccountBalanceState): Where balance_micros stands: exhausted at or below 0, low at or below the
-                threshold.
-            balance_warning_micros (int): The balance at or below which the organization is warned: X-Stream-Balance-Warning
-                says low, and its stream event destinations get account.balance_low. 0 when nothing sets one.
-            balance_warning_source (AccountBalanceWarningSource): Whose threshold it is: the tier's, the one Stream set for
-                this organization, or the organization policy's balance_warning_micros, which wins over both.
-            funded (bool): The organization has credit that is not trial credit: a top-up, net of its refunds and disputes,
-                or credit from Stream's staff. Until it has, buying numbers and registering for 10DLC are refused with
-                top_up_required.
-            granted_micros (int): Every credit entry summed: top-ups, grants, trial credit, refunds and adjustments.
-            limits (Limits):
-            organization_id (str):
-            spent_micros (int): Every billable unit of work recorded, summed.
-            status (AccountStatus): suspended: Stream refuses every request of the organization, free work included, until
-                it restores it.
-            tier (str): The tier the organization is billed on.
-            trial_micros (int): What of granted_micros is the trial credit Stream gave the organization to try it with.
-            own_limits (list[str] | None | Unset): The settings in limits Stream set for this organization rather than
-                leaving its tier's, as dotted paths such as channels.voice.concurrent.
-            spend_hard_limit (SpendHardLimitUsage | Unset): The most this organization may spend in the UTC day and in the
-                calendar month, whatever its credit and its own limits. Set by the operator, never by the customer. A missing
-                interval has no limit.
+    Attributes:
+        balance_micros (int): The amount that the organization can spend now, in millionths of a dollar. It is the
+            credit, less the spend and the amount reserved for work in progress. The X-Stream-Balance-Micros response header
+            shows the same balance.
+        balance_state (AccountBalanceState): The state of balance_micros. With exhausted, it is 0 or lower. With low, it
+            is at or below balance_warning_micros. With ok, it is above both.
+        balance_warning_micros (int): The warning threshold of the balance, in millionths of a dollar. At or below it,
+            the X-Stream-Balance-Warning header is low, and the stream event destinations of the organization get
+            account.balance_low. It is 0 if no threshold is set.
+        balance_warning_source (AccountBalanceWarningSource): The source of balance_warning_micros. With tier, it is the
+            threshold of the tier. With account, Stream set it for this organization. With organization_policy, it is the
+            balance_warning_micros of the organization policy. The organization policy overrides the other two sources.
+        funded (bool): If true, the organization has credit that is not trial credit: a top-up, less its refunds and
+            disputes, or credit from Stream staff. If the organization has only trial credit, a purchase of a phone number
+            or a 10DLC registration fails with top_up_required.
+        granted_micros (int): The sum of all credit entries, in millionths of a dollar.
+        limits (Limits):
+        organization_id (str):
+        spent_micros (int): The sum of all recorded billable work, in millionths of a dollar.
+        status (AccountStatus): The status of the account. With suspended, the router refuses all work of the
+            organization, including free work, until Stream restores the account.
+        tier (str): The billing tier of the organization.
+        trial_micros (int): The part of granted_micros that is trial credit from Stream, in millionths of a dollar.
+        own_limits (list[str] | None | Unset): The settings in limits that Stream set for this organization. Each one
+            replaces the tier value. Each setting is a dotted path such as channels.voice.concurrent.
+        spend_hard_limit (SpendHardLimitUsage | Unset): The maximum spend of the organization in the UTC day and in the
+            calendar month. It applies in addition to the credit and the limits of the organization. Only Stream sets it. An
+            absent interval has no limit.
     """
 
     balance_micros: int

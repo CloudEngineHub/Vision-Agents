@@ -17,39 +17,36 @@ T = TypeVar("T", bound="IndexedKnowledgeDocument")
 class IndexedKnowledgeDocument:
     """
     Attributes:
-        bytes_ (int): The size of the file uploaded, or of the text posted. 0 for a document written before sizes were
-            kept.
-        content_type (str): The type the file was uploaded as, or text/markdown for text posted. Empty for a document
-            written before types were kept. Example: application/pdf.
+        bytes_ (int): The size of the uploaded file or of the added text, in bytes. It is 0 for old documents.
+        content_type (str): The content type of the uploaded file, or text/markdown for added text. It is empty for old
+            documents. Example: application/pdf.
         created_at (datetime.datetime):
         id (str):
         namespace (str):
-        pages (int): How many pages the uploaded file has. 0 for text, and for a file without pages, such as a
-            spreadsheet.
-        passages (int): How many passages it was last cut into. A file uploaded again keeps its old passages, which are
-            still looked up, until the new file has been read. A document that is pending or failed can also count the
-            passages of the version before, so that deleting it removes every passage either version wrote. An indexed one
-            whose file was still being read when newer text or a newer file replaced it can count more than it was cut into,
-            for the same reason, until it is written again.
-        source (str): What the document was posted as, and what its passages are keyed by. Example: pricing.md.
-        state (KnowledgeDocumentState): Where the document has got to. Pending is an uploaded file waiting to be read or
-            being read, or posted text whose passages are being written; text that stays pending was cut off and is fixed by
-            posting it again. Failed is a file that could not be read, posted text whose write stopped part way, a document
-            whose removal did not finish, or one whose passages a read of a removed document of its source may have written
-            over, and error says why: the passages still stored can be looked up, and posting or uploading the document
-            again or deleting it fixes it.
-        updated_at (datetime.datetime): When it was last written.
-        error (str | Unset): Why the uploaded file could not be read, why the passages of posted text could not all be
-            written, that the document's removal did not finish, or that a read of a removed document of its source may have
-            written over its passages, written for whoever sent it. Set while a read that failed is tried again or the
-            file's passages are written again because another write or a removal met them, and once it has failed for good.
-        text (str | Unset): The document as it was last posted, or as its file was read: Markdown, each page of a file
-            opening with an <!-- page N --> comment. Only reading one document fills it in, and one written before its text
-            was kept has none.
-        error_code (str | Unset): The code of the error. A caller can use it to select an action. It is a code of the
-            error envelope, for example document_unreadable, document_too_large, insufficient_credits or unavailable.
-            unavailable means that the router could not read the document. The router reads it again. The field is absent
-            when error is absent. An older document can have error and no error_code.
+        pages (int): The number of pages in the uploaded file. It is 0 for text and for a file with no pages, for
+            example a spreadsheet.
+        passages (int): The number of passages from the last split. While the router reads a new upload of the file, the
+            agent can still find the old passages. For a pending or failed document, it can include the passages of the
+            previous version. A delete removes all of them. If newer text or a newer file replaced the document during a
+            read, it can be too high until the next write.
+        source (str): The source of the document. The router uses it to identify the passages of the document. Example:
+            pricing.md.
+        state (KnowledgeDocumentState): The state of a knowledge document. With pending, the router waits to read the
+            uploaded file, reads it, or writes the passages of added text. If added text does not leave pending, the write
+            stopped: add the text again. With indexed, the agent can find the passages of the document. With failed, error
+            has the reason. The agent can still find the stored passages. To fix a failed document, add or upload it again,
+            or delete it.
+        updated_at (datetime.datetime): The time of the last write.
+        error (str | Unset): The reason why the document failed. It is for the person who added the document. The router
+            could not read the file, write all passages or finish a delete, or an older version of the document wrote over
+            some passages. The router sets it during the retries and after the last attempt.
+        text (str | Unset): The text of the document in Markdown, from the last request that added it or the last read
+            of its file. Each page of a file starts with a <!-- page N --> comment. Only getKnowledgeDocument returns it. It
+            is absent for old documents.
+        error_code (str | Unset): The code of the error, so that a caller can select an action. It is a code of the
+            error envelope, for example document_unreadable, document_too_large, insufficient_credits or unavailable. With
+            unavailable, the router could not read the document and reads it again. It is absent when error is absent. An
+            older document can have error and no error_code.
     """
 
     bytes_: int

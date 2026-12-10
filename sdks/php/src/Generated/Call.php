@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class Call
 {
     public function __construct(
-        // Which agent ran it, and where its transcript is kept.
+        // The agent ID of the session.
         public string $agentId,
         public string $callId,
         public string $direction,
@@ -19,51 +19,51 @@ final readonly class Call
         public \DateTimeImmutable $startedAt,
         public ?string $campaignId = null,
         public ?string $contactId = null,
-        // Absent while the call is still running.
+        // The time when the call ended. It is absent while the call runs.
         public ?\DateTimeImmutable $endedAt = null,
         public ?string $fromNumber = null,
-        // What the agent was told to be on this call.
+        // The instructions that the agent got on this call.
         public ?string $instructions = null,
-        // The target that held the conversation.
+        // The LLM of the call, as a provider/model or a shortcut.
         public ?string $llm = null,
-        // The provider/model that held the conversation.
+        // The provider and model of the LLM, after routing selects one. After a failover, it is the last model that t...
         public ?string $llmUsed = null,
         public SessionMode|string|null $mode = null,
         public ?string $reviewNotes = null,
-        // How well the agent handled it, from 1 to 5.
+        // The review score of the call, from 1 to 5. A model gives it to the last call of a session, after the sessio...
         public ?int $reviewScore = null,
-        // What the fast model could hand to the subagent. The instructions behind each name are in the skill registry.
+        // The names of the skills that the agent can use on this call. If the agent config has no skills, these are t...
         /** @var list<string>|null */
         public ?array $skills = null,
-        // The speech-to-speech target, for a native call, on the same terms as stt.
+        // The speech-to-speech model of a native call, as a provider/model or a shortcut. It is absent for a call tha...
         public ?string $sts = null,
-        // The provider/model that held a native call, on the same terms as stt_used.
+        // The provider and model of the speech-to-speech model, after routing selects one. After a failover, it is th...
         public ?string $stsUsed = null,
-        // The transcription target the call ran with, after a session's overrides were folded into whatever config it...
+        // The speech-to-text model of the call, as a provider/model or a shortcut.
         public ?string $stt = null,
-        // The provider/model that transcribed, once routing picked one. Empty until somebody has been heard, and the...
+        // The provider and model of the speech-to-text model, after routing selects one. After a failover, it is the...
         public ?string $sttUsed = null,
-        // The target delegated work ran on. Empty means nothing was delegated, which also means the skills below were...
+        // The subagent of the call, as a provider/model or a shortcut. It is absent if the call had no subagent.
         public ?string $subagent = null,
-        // The provider/model delegated work ran on. Empty when nothing was handed over, or when the subagent was neve...
+        // The provider and model of the subagent, after routing selects one. Only getCall returns it.
         public ?string $subagentUsed = null,
-        // What a model made of the call, written once it was over.
+        // A summary of the call. A model writes it for the last call of a session, after the session ends.
         public ?string $summary = null,
         /** @var array<string, string>|null */
         public ?array $tags = null,
         public ?string $toNumber = null,
-        // The voice target, on the same terms as stt.
+        // The text-to-speech model of the call, as a provider/model or a shortcut.
         public ?string $tts = null,
-        // The provider/model that spoke, on the same terms as stt_used.
+        // The provider and model of the text-to-speech model, after routing selects one. After a failover, it is the...
         public ?string $ttsUsed = null,
         public ?CallUsage $usage = null,
-        // The voice the call asked for, in the provider's own terms. Empty means the provider's default.
+        // The voice that the call requested. It is absent if the call used the default voice of the provider.
         public ?string $voice = null,
-        // The voice that spoke, which is the provider's default when none was asked for. Known only while the call is...
+        // The voice that speaks on the call. Only getCall returns it, while the call runs.
         public ?string $voiceUsed = null,
-        // The session the call was part of. A session starts a new call each time voice is started or stopped on it....
+        // The ID of the session of the call. A session starts a new call each time voice starts or stops. It is absen...
         public ?string $sessionId = null,
-        // The shard the call is kept in. Set on a listed call of a deployment with shards.
+        // The shard that stores the call. It is present on a listed call of a deployment with shards.
         public ?string $region = null,
     ) {
     }

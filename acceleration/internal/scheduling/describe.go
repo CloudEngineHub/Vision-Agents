@@ -25,12 +25,6 @@ func (s *Schedule) Describe() string {
 	return text
 }
 
-// supportedRepeats ends every refusal sayable makes, so the caller learns what
-// to send instead.
-const supportedRepeats = "supported: FREQ=DAILY; FREQ=WEEKLY, alone or with BYDAY=MO,WE,FR; " +
-	"FREQ=MONTHLY, alone, with BYMONTHDAY=1,15 or with one BYDAY such as 1MO or -1FR; " +
-	"FREQ=YEARLY alone, on the start's date; INTERVAL with any but YEARLY; COUNT with any"
-
 // sayable refuses a repeat that phrase would misstate, so what a task says it
 // does is what fires. Parse holds new rules to it; FromStored does not, so a
 // task stored before a shape was refused keeps running.
@@ -40,36 +34,36 @@ func (r *repeatRule) sayable() error {
 	}
 	switch {
 	case len(r.byMonthDay) > 0 && r.freq != "MONTHLY":
-		return fail(CodeInvalidRepeat, "BYMONTHDAY with FREQ=%s is not supported; %s", r.freq, supportedRepeats)
+		return fail(CodeInvalidRepeat, "BYMONTHDAY is not supported with FREQ %q: use BYMONTHDAY only with FREQ \"MONTHLY\"", r.freq)
 	case len(r.byDay) > 0 && (r.freq == "DAILY" || r.freq == "YEARLY"):
-		return fail(CodeInvalidRepeat, "BYDAY with FREQ=%s is not supported; %s", r.freq, supportedRepeats)
+		return fail(CodeInvalidRepeat, "BYDAY is not supported with FREQ %q: use BYDAY only with FREQ \"WEEKLY\" or \"MONTHLY\"", r.freq)
 	case r.freq == "YEARLY" && r.interval > 1:
-		return fail(CodeInvalidRepeat, "INTERVAL with FREQ=YEARLY is not supported; %s", supportedRepeats)
+		return fail(CodeInvalidRepeat, "INTERVAL \"%d\" is not supported with FREQ \"YEARLY\": remove INTERVAL", r.interval)
 	case len(r.byDay) > 0 && len(r.byMonthDay) > 0:
-		return fail(CodeInvalidRepeat, "BYDAY with BYMONTHDAY is not supported; %s", supportedRepeats)
+		return fail(CodeInvalidRepeat, "BYDAY and BYMONTHDAY cannot be in the same repeat: remove one of them")
 	case r.freq == "MONTHLY" && len(r.byDay) > 1:
-		return fail(CodeInvalidRepeat, "FREQ=MONTHLY with more than one BYDAY is not supported; %s", supportedRepeats)
+		return fail(CodeInvalidRepeat, "BYDAY can have only one value with FREQ \"MONTHLY\"")
 	}
 	for i, spec := range r.byDay {
 		switch {
 		case r.freq == "MONTHLY" && spec.nth == 0:
-			return fail(CodeInvalidRepeat, "BYDAY=%s with FREQ=MONTHLY would mean every %s in the month; give an ordinal such as 1%s for the first one; %s", spec.day, weekdayNames[spec.day], spec.day, supportedRepeats)
+			return fail(CodeInvalidRepeat, "the BYDAY value %q has no ordinal, which FREQ \"MONTHLY\" needs: use a value such as \"1%s\"", spec.day, spec.day)
 		case r.freq == "WEEKLY" && spec.nth != 0:
-			return fail(CodeInvalidRepeat, "BYDAY=%d%s is only meaningful with FREQ=MONTHLY; %s", spec.nth, spec.day, supportedRepeats)
+			return fail(CodeInvalidRepeat, "the BYDAY value \"%d%s\" has an ordinal: use an ordinal only with FREQ \"MONTHLY\"", spec.nth, spec.day)
 		// ordinalName names only these.
 		case spec.nth < -2 || spec.nth > 5:
-			return fail(CodeInvalidRepeat, "BYDAY=%d%s is not supported; the ordinal is 1 to 5, -1 or -2; %s", spec.nth, spec.day, supportedRepeats)
+			return fail(CodeInvalidRepeat, "the BYDAY value \"%d%s\" has an ordinal that is not supported: use an ordinal from 1 to 5, -1 or -2", spec.nth, spec.day)
 		case slices.ContainsFunc(r.byDay[:i], func(earlier weekdaySpec) bool { return earlier.day == spec.day }):
-			return fail(CodeInvalidRepeat, "BYDAY names %s twice; %s", spec.day, supportedRepeats)
+			return fail(CodeInvalidRepeat, "BYDAY has the day %q two times", spec.day)
 		}
 	}
 	for i, day := range r.byMonthDay {
 		switch {
 		// monthDays names only -1 and -2 among the negative days.
 		case day < -2:
-			return fail(CodeInvalidRepeat, "BYMONTHDAY=%d is not supported; the days counted from the end are -1 and -2; %s", day, supportedRepeats)
+			return fail(CodeInvalidRepeat, "the BYMONTHDAY value \"%d\" is not supported: use a day from 1 to 31, -1 or -2", day)
 		case slices.Contains(r.byMonthDay[:i], day):
-			return fail(CodeInvalidRepeat, "BYMONTHDAY names %d twice; %s", day, supportedRepeats)
+			return fail(CodeInvalidRepeat, "BYMONTHDAY has the day \"%d\" two times", day)
 		}
 	}
 	return nil

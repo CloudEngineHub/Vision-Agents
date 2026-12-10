@@ -9,19 +9,19 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What a connection's last validate found, kept so it is still shown after the validate's
- * answer is gone. A validate whose provider refused a bearer or api_key credential with any
- * 4xx but 429 also moves the connection to needs_reauthorization.
+ * The stored result of the last validation of a connection. If the provider refuses a bearer
+ * or api_key credential with a 4xx status other than 429, the validation also moves the
+ * connection to needs_reauthorization.
  */
 final readonly class ConnectionLastValidation
 {
     public function __construct(
-        // When the validate ran, or the provider refused the consent.
+        // The time of the validation, or of the consent that the provider refused.
         public \DateTimeImmutable $checkedAt,
         public ConnectionValidationStatus|string $status,
-        // The validate's code (connector_credential_rejected, connector_scope_required, connector_tool_schema_changed...
+        // The code of the validation, if it has one: connector_credential_rejected, connector_scope_required or conne...
         public ?string $code = null,
-        // Why the status is not connected, for a person to read: the validate's error with every value the credential...
+        // The reason for the status, for a person to read. The router removes the credential from the text and cuts t...
         public ?string $error = null,
     ) {
     }

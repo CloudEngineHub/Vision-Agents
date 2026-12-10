@@ -583,9 +583,9 @@ func (s *QuotaSuite) TestARefusalNamesWhoseQuotaItIs() {
 	apps := s.allow(limiter, s.customer, other)
 
 	s.Require().ErrorIs(own, ErrExhausted)
-	s.Contains(own.Error(), "for user "+s.caller.UserID)
+	s.Contains(own.Error(), "set for the user: try again on the next UTC day")
 	s.Require().ErrorIs(apps, ErrExhausted)
-	s.Contains(apps.Error(), "for every user of app "+s.customer)
+	s.Contains(apps.Error(), `set for each user of the app: try again on the next UTC day`)
 }
 
 func (s *QuotaSuite) TestTheDeploymentsTokensStillSkipABackendUnderACustomersMessages() {
@@ -600,7 +600,7 @@ func (s *QuotaSuite) TestTheDeploymentsTokensStillSkipABackendUnderACustomersMes
 	limiter.Debit(s.ctx, s.customer, s.caller, 10)
 	err := s.allow(limiter, s.customer, s.caller)
 	s.Require().ErrorIs(err, ErrExhausted, "three messages counted, two of them the backend's")
-	s.Contains(err.Error(), "3 messages a day")
+	s.Contains(err.Error(), "of 3 messages set for each user of the app")
 }
 
 func (s *QuotaSuite) TestUsersBehindOneAddressEachHaveTheCustomersQuota() {
@@ -611,7 +611,7 @@ func (s *QuotaSuite) TestUsersBehindOneAddressEachHaveTheCustomersQuota() {
 	s.NoError(s.allow(limiter, s.customer, routing.Caller{UserID: "second", IP: s.caller.IP, Verified: true}))
 	err := s.allow(limiter, s.customer, routing.Caller{UserID: "first", IP: s.caller.IP, Verified: true})
 	s.Require().ErrorIs(err, ErrExhausted, "the user who spent it is held to it")
-	s.Contains(err.Error(), "for every user of app "+s.customer)
+	s.Contains(err.Error(), `set for each user of the app: try again on the next UTC day`)
 }
 
 func (s *QuotaSuite) TestAnAddressStillAnswersForTheDeploymentsLimit() {
@@ -624,7 +624,7 @@ func (s *QuotaSuite) TestAnAddressStillAnswersForTheDeploymentsLimit() {
 
 	err := s.allow(limiter, s.customer, routing.Caller{UserID: "second", IP: s.caller.IP})
 	s.Require().ErrorIs(err, ErrExhausted, "a fresh user id behind a spent address")
-	s.Contains(err.Error(), "100 tokens a day, for the router's default")
+	s.Contains(err.Error(), "of 100 tokens set by the router")
 	s.NoError(s.allow(limiter, s.customer, routing.Caller{UserID: "second", IP: s.caller.IP, ServerSide: true}),
 		"a backend has no address of its user's to answer for")
 }
@@ -792,7 +792,7 @@ func (s *QuotaSuite) TestAnAnonymousNameIsNotHeldToThatUsersOwnQuota() {
 	err := s.allow(limiter, s.customer, impostor)
 
 	s.Require().ErrorIs(err, ErrExhausted)
-	s.Contains(err.Error(), "for every user of app "+s.customer)
+	s.Contains(err.Error(), `set for each user of the app: try again on the next UTC day`)
 	exists, err := s.redis.Do(s.ctx, s.redis.B().Exists().Key(customerKey(s.customer, s.caller.UserID, time.Now())).Build()).AsInt64()
 	s.Require().NoError(err)
 	s.Zero(exists, "the user's own day is untouched")

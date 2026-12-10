@@ -13,20 +13,20 @@ T = TypeVar("T", bound="ChildAgent")
 
 @_attrs_define
 class ChildAgent:
-    """Another of the app's text agents a text agent may hand work to, offered to its model as a tool.
+    """A text agent of the same app that a text agent can give work to. Its model gets it as a tool.
 
     Attributes:
-        config (str): The agent config to hand work to: one of the app's text agents, by name or id. It is stored, and
-            read back, by name.
-        tool (str): The name the model calls it by, unique among the config's agents.
-        description (str | Unset): What the model is told the agent does, which is the whole of how it decides when to
-            call it.
-        timeout_ms (int | Unset): How long one call may take, two minutes when left out. A call never outlasts the run
-            that made it: it gets this or what is left of the run, whichever is less. A call that runs out of time, or whose
-            agent fails, is answered to the model as a failed tool call, and the run goes on.
-        max_tool_rounds (int | Unset): The reply to a tool result, counted since the agent was handed its input, that is
-            offered no more tools and made to answer from what it has. Zero is the default of 8; a negative number never
-            withdraws them, for an agent that chains many lookups.
+        config (str): The agent config that gets the work, by name or ID. It must be a text agent of the same app. The
+            router stores its name.
+        tool (str): The tool name that the model uses to call the agent. The tool names in agents must be unique.
+        description (str | Unset): The description of the agent for the model. The model uses it to decide when to call
+            the agent.
+        timeout_ms (int | Unset): The maximum duration of one call, in milliseconds. Defaults to 120000. A call cannot
+            continue after the end of the run that made it. If the call times out or the agent fails, the model gets a
+            failed tool call and the run continues.
+        max_tool_rounds (int | Unset): The maximum number of tool rounds after the agent gets its input. After them, the
+            agent gets no tools and must answer. All tool calls of one reply are one round. Defaults to 8. The value 0 means
+            8. With a negative value, the agent always gets tools.
     """
 
     config: str

@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * An existing Stream call for the agent to join, by its type and id.
+ * An existing Stream call, by its type and ID.
  */
 final readonly class SessionCall
 {
     public function __construct(
-        // The call id.
+        // The ID of the call.
         public string $id,
-        // The call type, such as default.
+        // The call type, for example default.
         public string $type,
     ) {
     }

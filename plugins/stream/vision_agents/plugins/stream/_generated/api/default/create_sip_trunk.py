@@ -100,7 +100,10 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: CreateSipTrunkRequest,
 ) -> Response[ErrorResponse | SipTrunk]:
-    """Add one of the customer's own SIP trunks
+    """Create a SIP trunk
+
+     Creates one of your own SIP trunks. The router stores the password encrypted. A client device cannot
+    call it.
 
     Args:
         body (CreateSipTrunkRequest):
@@ -129,7 +132,10 @@ def sync(
     client: AuthenticatedClient | Client,
     body: CreateSipTrunkRequest,
 ) -> ErrorResponse | SipTrunk | None:
-    """Add one of the customer's own SIP trunks
+    """Create a SIP trunk
+
+     Creates one of your own SIP trunks. The router stores the password encrypted. A client device cannot
+    call it.
 
     Args:
         body (CreateSipTrunkRequest):
@@ -153,7 +159,10 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: CreateSipTrunkRequest,
 ) -> Response[ErrorResponse | SipTrunk]:
-    """Add one of the customer's own SIP trunks
+    """Create a SIP trunk
+
+     Creates one of your own SIP trunks. The router stores the password encrypted. A client device cannot
+    call it.
 
     Args:
         body (CreateSipTrunkRequest):
@@ -180,7 +189,10 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: CreateSipTrunkRequest,
 ) -> ErrorResponse | SipTrunk | None:
-    """Add one of the customer's own SIP trunks
+    """Create a SIP trunk
+
+     Creates one of your own SIP trunks. The router stores the password encrypted. A client device cannot
+    call it.
 
     Args:
         body (CreateSipTrunkRequest):

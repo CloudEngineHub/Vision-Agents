@@ -88,13 +88,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete a model
+    """Delete a custom model
 
-     Sessions that name it are refused from then on.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a custom model. After this, the router refuses the sessions that use it. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -120,13 +120,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete a model
+    """Delete a custom model
 
-     Sessions that name it are refused from then on.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a custom model. After this, the router refuses the sessions that use it. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,13 +147,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Delete a model
+    """Delete a custom model
 
-     Sessions that name it are refused from then on.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a custom model. After this, the router refuses the sessions that use it. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,13 +177,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Delete a model
+    """Delete a custom model
 
-     Sessions that name it are refused from then on.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a custom model. After this, the router refuses the sessions that use it. A client device
+    cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

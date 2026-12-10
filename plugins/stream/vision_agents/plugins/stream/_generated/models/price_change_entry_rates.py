@@ -15,7 +15,7 @@ T = TypeVar("T", bound="PriceChangeEntryRates")
 
 @_attrs_define
 class PriceChangeEntryRates:
-    """The vendor's cost, by meter, for reference."""
+    """The cost of the vendor, by meter, for reference."""
 
     additional_properties: dict[str, PriceRate] = _attrs_field(init=False, factory=dict)
 

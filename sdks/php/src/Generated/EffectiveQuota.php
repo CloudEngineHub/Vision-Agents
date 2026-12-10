@@ -9,16 +9,17 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The quota a user is held to: each number is the first set of the user's own, the app's, the
- * organization's and the router's default. Both are 0 on a router that counts nothing.
+ * The quota that applies to a user. For each value, the first level that sets it applies: the
+ * user, the app, the organization, then the default of the router. Both values are 0 on a
+ * router that counts nothing.
  */
 final readonly class EffectiveQuota
 {
     public function __construct(
-        // Responses the user may ask for today. 0 is no cap.
+        // The maximum number of responses for the user today. With 0, there is no limit.
         public int $messagesPerUserPerDay,
         public QuotaLevel|string $messagesSetBy,
-        // Tokens the user's responses may cost today. 0 is no cap.
+        // The maximum number of tokens of the responses of the user today. With 0, there is no limit.
         public int $tokensPerUserPerDay,
         public QuotaLevel|string $tokensSetBy,
     ) {

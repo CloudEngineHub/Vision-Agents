@@ -16,8 +16,9 @@ T = TypeVar("T", bound="WindowSpend")
 class WindowSpend:
     """
     Attributes:
-        interval (LimitInterval): The window a limit counts spend over, in UTC: the day, the week from Monday, 14 days
-            counted from Monday 2024-01-01, or the calendar month.
+        interval (LimitInterval): The window of a limit, in UTC. With daily, it is the day. With weekly, it is the week
+            from Monday. With biweekly, it is 14 days, counted from Monday 2024-01-01. With monthly, it is the calendar
+            month.
         spent_micros (int):
         window_end (datetime.datetime):
         window_start (datetime.datetime):

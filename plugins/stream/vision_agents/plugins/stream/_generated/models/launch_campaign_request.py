@@ -16,9 +16,10 @@ T = TypeVar("T", bound="LaunchCampaignRequest")
 class LaunchCampaignRequest:
     """
     Attributes:
-        consent (bool): Must be true: the people on the campaign agreed to be called by it. Recorded with the time.
-        start_at (datetime.datetime | Unset): When to start ringing. Omitted is now; up to a minute in the past is now
-            too.
+        consent (bool): Your statement that the contacts agreed to the calls. It must be true. The router records it
+            with the time.
+        start_at (datetime.datetime | Unset): The time when the campaign starts to call. The campaign starts now by
+            default. It must be in the future or 1 minute or less in the past.
     """
 
     consent: bool

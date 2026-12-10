@@ -88,7 +88,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 	if !s.hooksConfigured() {
 		// Refusing is the only safe answer: without the secret there is no way to tell
 		// Stream from anyone who found the URL, and this path starts agents.
-		writeError(w, notConfigured("call_events", "call events are not configured"))
+		writeError(w, notConfigured("call_events", "this deployment cannot take call events"))
 		return
 	}
 
@@ -108,7 +108,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 
 	eventType := getstream.GetEventType(payload)
 	if eventType == "" {
-		writeError(w, invalidRequest("could not read that call event"))
+		writeError(w, invalidRequest("the router cannot read the call event"))
 		return
 	}
 
@@ -116,7 +116,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 	case getstream.EventTypeCallSessionStarted:
 		var event callEvent
 		if err := json.Unmarshal(payload, &event); err != nil {
-			writeError(w, invalidRequest("could not read that call event"))
+			writeError(w, invalidRequest("the router cannot read the call event"))
 			return
 		}
 		// A call this router placed, or one already answered, is the shard's that holds its
@@ -131,7 +131,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 	case getstream.EventTypeCallSessionEnded:
 		var event callEvent
 		if err := json.Unmarshal(payload, &event); err != nil {
-			writeError(w, invalidRequest("could not read that call event"))
+			writeError(w, invalidRequest("the router cannot read the call event"))
 			return
 		}
 		if s.handedHome(w, r, origin, event, payload) {
@@ -148,7 +148,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 	case getstream.EventTypeCallSessionParticipantJoined, getstream.EventTypeCallSessionParticipantLeft:
 		var event callEvent
 		if err := json.Unmarshal(payload, &event); err != nil {
-			writeError(w, invalidRequest("could not read that call event"))
+			writeError(w, invalidRequest("the router cannot read the call event"))
 			return
 		}
 		if s.handedHome(w, r, origin, event, payload) {
@@ -156,7 +156,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		if !s.phoneJoinedOrLeft(r, origin, eventType, event) {
 			// Stream delivers it again, which a join or leave already recorded is nothing to.
-			writeError(w, unavailable("could not record that call event"))
+			writeError(w, unavailable("the router could not record the call event: send it again"))
 			return
 		}
 
@@ -196,7 +196,7 @@ func (s *Server) dispatchArrivingCall(w http.ResponseWriter, r *http.Request, or
 		// send a worker to a call its caller has left, so it is dropped as before.
 		if at := eventTime(event.CreatedAt); !at.IsZero() && time.Since(at) <= arrivingCallRetryFor {
 			s.logger.Warn("could not tell whether the router placed a call, asking for it again", "cid", event.CallCid, "error", err)
-			writeError(w, unavailable("could not tell whose call this is"))
+			writeError(w, unavailable("the router cannot check now if it placed the call: send the event again"))
 			return false
 		}
 		s.logger.Error("dropped an arriving call: could not tell whether the router placed it", "cid", event.CallCid, "error", err)

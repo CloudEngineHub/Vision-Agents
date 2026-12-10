@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -214,7 +215,7 @@ func (s *AgentTeamsSuite) TestAConfigOfAnotherTeamNamedByNameIsAnsweredAsAnUnkno
 	status, message := anya.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{Agent: &config.Name})
 
 	s.Equal(http.StatusNotFound, status, message)
-	s.Equal("there is no agent called "+config.Name, message)
+	s.Equal(fmt.Sprintf("the agent config with the name %q does not exist", config.Name), message)
 }
 
 func (s *AgentTeamsSuite) TestAUserInSeveralTeamsOpensAConfigOfAnyOfThem() {

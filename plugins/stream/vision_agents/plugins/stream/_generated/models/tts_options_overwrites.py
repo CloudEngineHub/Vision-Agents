@@ -11,10 +11,10 @@ T = TypeVar("T", bound="TtsOptionsOverwrites")
 
 @_attrs_define
 class TtsOptionsOverwrites:
-    """Settings for one voice provider that this vocabulary has no word for, keyed by provider name, for example
-    {"elevenlabs": {"voice_id": "21m00Tcm4TlvDq8ikWAM"}}. The provider named parses its own block and refuses a field it
-    does not have, so an overwrite is either sent or reported rather than accepted and dropped. It is also the only way
-    to steer a live voice per vendor, since a voice id from one library means nothing at another.
+    """Settings for one provider that have no field here, keyed by the name of the provider. In a router config, each key
+    must be a text-to-speech provider of this deployment. If you do not set voice and some providers have a voice_id
+    here, the router tries only those providers, with that voice. If a model refuses its settings, the router tries only
+    the other models of the same provider.
 
         Example:
             {'elevenlabs': {'voice_id': '21m00Tcm4TlvDq8ikWAM'}}

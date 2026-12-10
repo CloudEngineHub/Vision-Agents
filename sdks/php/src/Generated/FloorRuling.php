@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class FloorRuling
 {
     public function __construct(
-        // respond, wait, clarify or ignore.
+        // What the agent does with the turn. Available values: "respond", "wait", "clarify", "ignore".
         public string $disposition,
-        // stop, shorten or continue over the agent; at a pause, who has the floor once the turn has ended.
+        // Over the agent: "stop", "shorten" or "continue". At a pause: who has the floor after the turn ends.
         public string $floor,
-        // The caller wants something none of the agent's tools can do.
+        // If true, the caller wants something that no tool of the agent can do.
         public ?bool $cannot = null,
-        // The tool the caller wants.
+        // The tool that the caller wants.
         public ?string $tool = null,
     ) {
     }

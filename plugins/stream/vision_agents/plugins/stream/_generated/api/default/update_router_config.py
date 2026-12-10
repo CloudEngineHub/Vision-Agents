@@ -105,14 +105,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: RouterConfigRequest,
 ) -> Response[ErrorResponse | RouterConfig]:
-    """Replace a router config
+    """Update a router config
 
-     Every field is written, so the body is what the config now is rather than what changed about it.
-    Sockets already open keep the options they were started with.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the router config with the body. The change does not apply to sockets that are open now. A
+    client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
         body (RouterConfigRequest):
 
     Raises:
@@ -141,14 +140,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: RouterConfigRequest,
 ) -> ErrorResponse | RouterConfig | None:
-    """Replace a router config
+    """Update a router config
 
-     Every field is written, so the body is what the config now is rather than what changed about it.
-    Sockets already open keep the options they were started with.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the router config with the body. The change does not apply to sockets that are open now. A
+    client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
         body (RouterConfigRequest):
 
     Raises:
@@ -172,14 +170,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: RouterConfigRequest,
 ) -> Response[ErrorResponse | RouterConfig]:
-    """Replace a router config
+    """Update a router config
 
-     Every field is written, so the body is what the config now is rather than what changed about it.
-    Sockets already open keep the options they were started with.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the router config with the body. The change does not apply to sockets that are open now. A
+    client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
         body (RouterConfigRequest):
 
     Raises:
@@ -206,14 +203,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: RouterConfigRequest,
 ) -> ErrorResponse | RouterConfig | None:
-    """Replace a router config
+    """Update a router config
 
-     Every field is written, so the body is what the config now is rather than what changed about it.
-    Sockets already open keep the options they were started with.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the router config with the body. The change does not apply to sockets that are open now. A
+    client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the router config.
         body (RouterConfigRequest):
 
     Raises:

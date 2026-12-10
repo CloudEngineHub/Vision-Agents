@@ -14,15 +14,15 @@ use GetStream\VisionAgents\Json;
 final readonly class ToolDefinition
 {
     public function __construct(
-        // A text that says what the function does.
+        // The description of what the function does.
         public string $description,
-        // The name of the function, as the group's tools names it.
+        // The name of the function. It must be one of the names in the tools of the group.
         public string $name,
-        // The question a person answers before a call of the function runs. If you do not send it, the definition has...
+        // The question that a person answers before the function runs. By default, the definition has no approval que...
         public ?SessionToolApproval $approval = null,
-        // A short title for a call of the function, such as "Checking your location". If you do not send it, the func...
+        // A short title for a call of the function, such as "Checking your location". By default, the function has no...
         public ?string $displayTitle = null,
-        // A JSON Schema object that describes the arguments of the function, at most 64 KiB as JSON and 32 levels dee...
+        // A JSON Schema object for the arguments of the function. It must be 64 KiB or less as JSON and have 32 level...
         /** @var array<string, mixed>|null */
         public ?array $parameters = null,
     ) {

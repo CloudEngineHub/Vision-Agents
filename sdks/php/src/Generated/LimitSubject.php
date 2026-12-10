@@ -7,9 +7,12 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Whose spend a limit counts: the organization, one app, a key, an end user of an app, a usage
- * category across the organization or within one app, or a team across the organization or
- * within one app. A team is the user's team, as its token names it.
+ * The subject of a limit: the spend that the limit counts. With organization, it is the spend
+ * of the organization. With app, it is the spend of one app. With api_key, it is the spend of
+ * a key. With user, it is the spend of an end user of an app. With category, it is the spend
+ * of a usage category in the organization. With app_category, it is the spend of a usage
+ * category in one app. With team, it is the spend of a team in the organization. With
+ * app_team, it is the spend of a team in one app. The token of a user contains the team.
  */
 enum LimitSubject: string
 {

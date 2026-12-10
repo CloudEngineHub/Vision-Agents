@@ -19,19 +19,20 @@ T = TypeVar("T", bound="SkillRequest")
 class SkillRequest:
     """
     Attributes:
-        config_id (str): The agent config this skill belongs to. A skill is not shared: two agents that both need one
-            have one each, so editing either leaves the other alone.
-        description (str): The one line the fast model sees.
-        instructions (str): The full prompt, which only the subagent sees.
-        name (str): How the config names it, which is unique among that config's own skills. At most 255 characters,
-            none of them / or \\ or a control character, and not starting with . or -, since it names the skill's folder in
-            the sandbox.
-        capture_video (bool | Unset): Capture task-scoped visual evidence before reasoning.
-        deadline_ms (int | Unset): How long the work may run before it is abandoned. Zero is the default.
-        files (SkillRequestFiles | Unset): The rest of the skill's folder beside SKILL.md, each file's text by its path
-            relative to the folder, such as reference/forms.md or scripts/fill.py. The model reads them one at a time when
-            it needs them. A file that is not .md, .mdx or .txt is a script, run in the sandbox, so a skill with one belongs
-            only to an agent with a sandbox. At most 64 files and 1 MB in all.
+        config_id (str): The ID of the agent config of the skill. Each agent config has its own skills.
+        description (str): The description of the skill. The conversation model gets only the name and the description
+            of the skill.
+        instructions (str): The instructions of the skill. Only the subagent gets them.
+        name (str): The name of the skill. It must be unique among the skills of the agent config. It must have 255
+            characters or fewer. It must not contain /, \\ or a control character, and it must not start with . or -.
+        capture_video (bool | Unset): If true, the subagent gets frames from the video of the session before it runs the
+            skill.
+        deadline_ms (int | Unset): The maximum time in milliseconds that the subagent can work on the skill. Defaults to
+            30000. The value 0 means 30000.
+        files (SkillRequestFiles | Unset): The other files of the skill: the text of each file by its relative path, for
+            example scripts/fill.py. Each path must be in the skill folder. The subagent reads a file only when it needs it.
+            A file that does not end in .md, .mdx or .txt is a script for the sandbox. A skill with a script needs an agent
+            config with a sandbox. The map must have 64 files or fewer, of 1 MiB or smaller in total.
     """
 
     config_id: str

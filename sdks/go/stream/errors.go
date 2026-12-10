@@ -40,7 +40,9 @@ type RouterError struct {
 	// Message is what went wrong, for a person to read. When the answer was not the
 	// router's envelope it is the body as it arrived, or the status when there was none.
 	Message string
-	// DocURL is where Code is explained.
+	// DocURL is the doc_url of the router's answer.
+	//
+	// Deprecated: the router sends it empty.
 	DocURL string
 	// RequestID is the X-Request-Id the router answered with. A 500 says only "something
 	// went wrong", so this is what to quote to support.

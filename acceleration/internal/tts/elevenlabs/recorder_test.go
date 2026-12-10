@@ -92,7 +92,7 @@ func (s *RecorderSuite) TestAStyleIsRefusedByTheV3RecordingModel() {
 	_, err := NewRecorder(RecorderOptions{APIKey: "k", Model: "eleven_v3", Style: &style})
 
 	s.ErrorIs(err, ErrStyle)
-	s.ErrorContains(err, "style is not taken by eleven_v3")
+	s.EqualError(err, "overwrites.elevenlabs.voice_settings.style is not available for this model")
 }
 
 func (s *RecorderSuite) TestAVoiceIdThatIsNotElevenLabsIsRefusedBeforeAnyRequest() {

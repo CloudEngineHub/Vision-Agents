@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class SubjectUsage
 {
     public function __construct(
-        // The subject's live grants, which its work is admitted on once one of its limits is spent.
+        // The live grants of the subject. When one of its limits is spent, the router admits its work on a grant.
         /** @var list<LimitGrant> */
         public array $grants,
         public LimitSubject|string $subject,
-        // The current window of every interval, daily first.
+        // The current window of each interval, daily first.
         /** @var list<LimitWindow> */
         public array $windows,
         public ?string $apiKey = null,

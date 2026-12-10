@@ -9,20 +9,19 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A consent in flight for one connection: the page that starts it in a browser and the token
- * that binds it to that browser.
+ * A started consent for a connection.
  */
 final readonly class Authorization
 {
     public function __construct(
-        // When the attempt ends, 10 minutes after it began. A callback after that is refused.
+        // The time when the consent expires, 10 minutes after it started. After this time, the router refuses the han...
         public \DateTimeImmutable $expiresAt,
-        // Handed to the launch page by postMessage, from the return_url's origin or the dashboard's, and never in a q...
+        // The token for the launch page. Send it to the page with postMessage from the origin of return_url or of the...
         public string $handoffToken,
-        // The attempt.
+        // The ID of the consent.
         public string $id,
         public AuthorizationKind|string $kind,
-        // The router's page to open in a popup from a page of the return_url's origin, or of the dashboard's when the...
+        // The URL of the launch page of the router. Open it in a popup from a page with the origin of return_url, or...
         public string $launchUrl,
     ) {
     }

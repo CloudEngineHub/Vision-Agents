@@ -103,31 +103,23 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AddSessionToolsRequest,
 ) -> Response[Any | ErrorResponse]:
-    """Give a running session more of the caller's tools
+    """Add tools to a session
 
-     Declares tools on a running session as though they had been declared when it was created, for tools
-    that exist only partway through a conversation, such as the ones a card shown in it brings. Whoever
-    runs the caller's tools is asked to run them over the events socket, a watcher that names the tools
-    it runs (`tools`) included. A tool named as one the caller already has is refused with a 409: to
-    change a tool, remove it, which waits for its calls, then add the new one, so no call is run half
-    under each.
-
-    The change waits for the turn in progress and every tool call in flight to finish, and the model is
-    offered the tools from the next turn: a call is only ever checked, and asks its approval, as the
-    tools were when it was made. So do not wait for this from inside a call of one of the session's
-    tools, which it waits for.
-
-    The kind of caller that opened the session declares its tools: a device those of the session it
-    opened, and a backend those of a session a backend opened. Anyone else is refused with a 403. A name
-    the session offers that is not the caller's (the router's own, a connector's, a worker's or another
-    agent's) is a 409. A session that is not running is a 404. A speech-to-speech model that takes its
-    tools only when it opens, such as Gemini Live, cannot be given more during the call: 400. A speech-
-    to-speech session that drops while the change waits is a 503, and the change can be asked again once
-    the session is back.
+     Adds tools of the caller to a running session, as if the caller declared them when it created the
+    session. The router sends calls of these tools over the events socket to the watchers that run the
+    tools of the caller. A watcher of the caller that set the tools query parameter also gets them. The
+    model gets the tools from the next turn. A call uses the tools as they were when the call was made.
+    This operation waits for the current turn and all tool calls to end. Do not wait for this operation
+    inside a tool call of this session. Only the kind of caller that opened the session can add tools.
+    Otherwise, the response is a 403. If the caller or the session already has a tool with this name,
+    the response is a 409: to change a tool, remove it first. If the session does not run, the response
+    is a 404. If the speech-to-speech model of the session sets its tools at start, the response is a
+    400. If the speech-to-speech connection ends during the change, the response is a 503: send the
+    request again. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (AddSessionToolsRequest): Tools to give a running session's caller.
+        id (str): The ID of the session.
+        body (AddSessionToolsRequest): Tools to add to the caller of a running session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,31 +147,23 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AddSessionToolsRequest,
 ) -> Any | ErrorResponse | None:
-    """Give a running session more of the caller's tools
+    """Add tools to a session
 
-     Declares tools on a running session as though they had been declared when it was created, for tools
-    that exist only partway through a conversation, such as the ones a card shown in it brings. Whoever
-    runs the caller's tools is asked to run them over the events socket, a watcher that names the tools
-    it runs (`tools`) included. A tool named as one the caller already has is refused with a 409: to
-    change a tool, remove it, which waits for its calls, then add the new one, so no call is run half
-    under each.
-
-    The change waits for the turn in progress and every tool call in flight to finish, and the model is
-    offered the tools from the next turn: a call is only ever checked, and asks its approval, as the
-    tools were when it was made. So do not wait for this from inside a call of one of the session's
-    tools, which it waits for.
-
-    The kind of caller that opened the session declares its tools: a device those of the session it
-    opened, and a backend those of a session a backend opened. Anyone else is refused with a 403. A name
-    the session offers that is not the caller's (the router's own, a connector's, a worker's or another
-    agent's) is a 409. A session that is not running is a 404. A speech-to-speech model that takes its
-    tools only when it opens, such as Gemini Live, cannot be given more during the call: 400. A speech-
-    to-speech session that drops while the change waits is a 503, and the change can be asked again once
-    the session is back.
+     Adds tools of the caller to a running session, as if the caller declared them when it created the
+    session. The router sends calls of these tools over the events socket to the watchers that run the
+    tools of the caller. A watcher of the caller that set the tools query parameter also gets them. The
+    model gets the tools from the next turn. A call uses the tools as they were when the call was made.
+    This operation waits for the current turn and all tool calls to end. Do not wait for this operation
+    inside a tool call of this session. Only the kind of caller that opened the session can add tools.
+    Otherwise, the response is a 403. If the caller or the session already has a tool with this name,
+    the response is a 409: to change a tool, remove it first. If the session does not run, the response
+    is a 404. If the speech-to-speech model of the session sets its tools at start, the response is a
+    400. If the speech-to-speech connection ends during the change, the response is a 503: send the
+    request again. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (AddSessionToolsRequest): Tools to give a running session's caller.
+        id (str): The ID of the session.
+        body (AddSessionToolsRequest): Tools to add to the caller of a running session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -202,31 +186,23 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AddSessionToolsRequest,
 ) -> Response[Any | ErrorResponse]:
-    """Give a running session more of the caller's tools
+    """Add tools to a session
 
-     Declares tools on a running session as though they had been declared when it was created, for tools
-    that exist only partway through a conversation, such as the ones a card shown in it brings. Whoever
-    runs the caller's tools is asked to run them over the events socket, a watcher that names the tools
-    it runs (`tools`) included. A tool named as one the caller already has is refused with a 409: to
-    change a tool, remove it, which waits for its calls, then add the new one, so no call is run half
-    under each.
-
-    The change waits for the turn in progress and every tool call in flight to finish, and the model is
-    offered the tools from the next turn: a call is only ever checked, and asks its approval, as the
-    tools were when it was made. So do not wait for this from inside a call of one of the session's
-    tools, which it waits for.
-
-    The kind of caller that opened the session declares its tools: a device those of the session it
-    opened, and a backend those of a session a backend opened. Anyone else is refused with a 403. A name
-    the session offers that is not the caller's (the router's own, a connector's, a worker's or another
-    agent's) is a 409. A session that is not running is a 404. A speech-to-speech model that takes its
-    tools only when it opens, such as Gemini Live, cannot be given more during the call: 400. A speech-
-    to-speech session that drops while the change waits is a 503, and the change can be asked again once
-    the session is back.
+     Adds tools of the caller to a running session, as if the caller declared them when it created the
+    session. The router sends calls of these tools over the events socket to the watchers that run the
+    tools of the caller. A watcher of the caller that set the tools query parameter also gets them. The
+    model gets the tools from the next turn. A call uses the tools as they were when the call was made.
+    This operation waits for the current turn and all tool calls to end. Do not wait for this operation
+    inside a tool call of this session. Only the kind of caller that opened the session can add tools.
+    Otherwise, the response is a 403. If the caller or the session already has a tool with this name,
+    the response is a 409: to change a tool, remove it first. If the session does not run, the response
+    is a 404. If the speech-to-speech model of the session sets its tools at start, the response is a
+    400. If the speech-to-speech connection ends during the change, the response is a 503: send the
+    request again. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (AddSessionToolsRequest): Tools to give a running session's caller.
+        id (str): The ID of the session.
+        body (AddSessionToolsRequest): Tools to add to the caller of a running session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -252,31 +228,23 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AddSessionToolsRequest,
 ) -> Any | ErrorResponse | None:
-    """Give a running session more of the caller's tools
+    """Add tools to a session
 
-     Declares tools on a running session as though they had been declared when it was created, for tools
-    that exist only partway through a conversation, such as the ones a card shown in it brings. Whoever
-    runs the caller's tools is asked to run them over the events socket, a watcher that names the tools
-    it runs (`tools`) included. A tool named as one the caller already has is refused with a 409: to
-    change a tool, remove it, which waits for its calls, then add the new one, so no call is run half
-    under each.
-
-    The change waits for the turn in progress and every tool call in flight to finish, and the model is
-    offered the tools from the next turn: a call is only ever checked, and asks its approval, as the
-    tools were when it was made. So do not wait for this from inside a call of one of the session's
-    tools, which it waits for.
-
-    The kind of caller that opened the session declares its tools: a device those of the session it
-    opened, and a backend those of a session a backend opened. Anyone else is refused with a 403. A name
-    the session offers that is not the caller's (the router's own, a connector's, a worker's or another
-    agent's) is a 409. A session that is not running is a 404. A speech-to-speech model that takes its
-    tools only when it opens, such as Gemini Live, cannot be given more during the call: 400. A speech-
-    to-speech session that drops while the change waits is a 503, and the change can be asked again once
-    the session is back.
+     Adds tools of the caller to a running session, as if the caller declared them when it created the
+    session. The router sends calls of these tools over the events socket to the watchers that run the
+    tools of the caller. A watcher of the caller that set the tools query parameter also gets them. The
+    model gets the tools from the next turn. A call uses the tools as they were when the call was made.
+    This operation waits for the current turn and all tool calls to end. Do not wait for this operation
+    inside a tool call of this session. Only the kind of caller that opened the session can add tools.
+    Otherwise, the response is a 403. If the caller or the session already has a tool with this name,
+    the response is a 409: to change a tool, remove it first. If the session does not run, the response
+    is a 404. If the speech-to-speech model of the session sets its tools at start, the response is a
+    400. If the speech-to-speech connection ends during the change, the response is a 503: send the
+    request again. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
-        body (AddSessionToolsRequest): Tools to give a running session's caller.
+        id (str): The ID of the session.
+        body (AddSessionToolsRequest): Tools to add to the caller of a running session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

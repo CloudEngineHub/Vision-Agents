@@ -179,29 +179,29 @@ func (s *LimitsSuite) TestLimitsListWithTheCallersKeyInTheQuery() {
 func (s *LimitsSuite) TestAUsageReadRefusalNamesTheKeyFieldOfTheQuery() {
 	status, failure := s.refusal(s.serverClient, http.MethodGet, "/v1/spend/limits/usage?subject=api_key&app_id=a", nil)
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "names api_key_id")
+	s.Contains(failure.Message, "must have api_key_id")
 
 	status, failure = s.refusal(s.serverClient, http.MethodGet, "/v1/spend/limits/usage?subject=user&app_id=a&user_id=u1&api_key_id=k1", nil)
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "names no api_key_id")
+	s.Contains(failure.Message, "must not have api_key_id")
 
 	status, failure = s.refusal(s.serverClient, http.MethodGet, "/v1/spend/limits/usage?subject=api_key&app_id=a&api_key_id=hook:chat", nil)
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "api_key_id is 1 to 128 characters")
+	s.Contains(failure.Message, "api_key_id must have 1 to 128 characters")
 
 	status, failure = s.refusal(s.serverClient, http.MethodPost, "/v1/spend/limits", map[string]any{"subject": "api_key", "level": "api_key", "app_id": s.customerID(), "interval": "daily", "limit_micros": 1})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "names api_key")
+	s.Contains(failure.Message, "must have api_key")
 	s.NotContains(failure.Message, "api_key_id", "a write names the body field")
 
 	status, failure = s.refusal(s.serverClient, http.MethodPost, "/v1/spend/limits/grants", map[string]any{"subject": "api_key", "app_id": s.customerID(), "amount_micros": 1, "reason": "x"})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "names api_key")
+	s.Contains(failure.Message, "must have api_key")
 	s.NotContains(failure.Message, "api_key_id", "a grant names the body field")
 
 	status, failure = s.refusal(s.serverClient, http.MethodPost, "/v1/spend/limits/usage/reset", map[string]any{"subject": "api_key", "app_id": s.customerID(), "reason": "x"})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "names api_key")
+	s.Contains(failure.Message, "must have api_key")
 	s.NotContains(failure.Message, "api_key_id", "a reset names the body field")
 }
 
@@ -224,7 +224,7 @@ func (s *LimitsSuite) TestLimitUsageWithTheCallersKeyInTheQuery() {
 
 	status, failure := s.refusal(s.serverClient, http.MethodGet, "/v1/spend/limits/usage?subject=api_key&app_id=a&app_id=b&app_id=c&api_key_id=k1&api_key_id=k2", nil)
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure.Message, "api_key_id names 2 subjects", "the refusal names the parameter sent")
+	s.Contains(failure.Message, "api_key_id has 2 values", "the refusal names the parameter sent")
 }
 
 func (s *LimitsSuite) TestLimitUsagePairsTheAppsWithTheirSubjects() {
@@ -347,7 +347,7 @@ func (s *LimitsSuite) TestAKeyLimitRefusesThatKeyOnly() {
 	failure := s.searchedUntil(s.serverClient, http.StatusPaymentRequired)
 
 	s.Equal(codeSpendLimitReached, failure.Code)
-	s.Contains(failure.Message, "on key "+s.app.key+" of app "+s.customerID())
+	s.Contains(failure.Message, `on the key "`+s.app.key+`" of the app with ID "`+s.customerID()+`"`)
 	s.searchedUntil(s.backend(other, jwt.MapClaims{}), http.StatusOK)
 }
 
@@ -361,7 +361,7 @@ func (s *LimitsSuite) TestATeamLimitRefusesItsTeamOnly() {
 	failure := s.searchedUntil(s.backend(s.app, jwt.MapClaims{"team": "finance"}), http.StatusPaymentRequired)
 
 	s.Equal(codeSpendLimitReached, failure.Code)
-	s.Contains(failure.Message, "the weekly limit of $1.00 on team finance is spent; it resets at")
+	s.Contains(failure.Message, `the weekly limit of $1.00 on the team "finance" is reached, and the limit resets at`)
 	s.searchedUntil(s.backend(s.app, jwt.MapClaims{"team": "sales"}), http.StatusOK)
 }
 
@@ -371,7 +371,7 @@ func (s *LimitsSuite) TestACategoryLimitRefusesWorkCarryingIt() {
 
 	failure := s.searchedUntil(s.backend(s.app, jwt.MapClaims{"usage_categories": []string{"project:onboarding"}}), http.StatusPaymentRequired)
 
-	s.Contains(failure.Message, "on category project:onboarding is spent")
+	s.Contains(failure.Message, `on the category "project:onboarding" is reached`)
 	s.searchedUntil(s.backend(s.app, jwt.MapClaims{"usage_categories": []string{"project:support"}}), http.StatusOK)
 }
 
@@ -481,7 +481,7 @@ func (s *LimitsSuite) TestALimitWhoseSpendIsUnreadIsNoSpentLimit() {
 	time.AfterFunc(time.Second, func() { s.usageFront.down.Store(false) })
 	failure := s.searchedUntil(s.serverClient, http.StatusPaymentRequired)
 
-	s.Contains(failure.Message, "the daily limit of $1.00 on app "+s.customerID()+" is spent")
+	s.Contains(failure.Message, `the daily limit of $1.00 on the app with ID "`+s.customerID()+`" is reached`)
 }
 
 func (s *LimitsSuite) TestACustomerResetLetsItSpendAgain() {
@@ -602,19 +602,20 @@ func (s *LimitsSuite) TestAnotherOrganizationsLimitIsNotThere() {
 }
 
 // refusedAsNoSuchApp asserts a call was answered as naming no app of the organization.
-func (s *RouterSuite) refusedAsNoSuchApp(status int, payload []byte) {
+func (s *RouterSuite) refusedAsNoSuchApp(app string, status int, payload []byte) {
 	s.Equal(http.StatusNotFound, status, string(payload))
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
-	s.Equal(errNoSuchApp.Code, answered.Error.Code)
-	s.Equal(errNoSuchApp.Message, answered.Error.Message)
+	s.Equal(appNotFound(app).Code, answered.Error.Code)
+	s.Equal(appNotFound(app).Message, answered.Error.Message)
 }
 
 func (s *LimitsSuite) TestALimitOnAnotherOrganizationsAppIsNotFoundAndNotWritten() {
 	stranger := s.data.createApp()
 
-	s.refusedAsNoSuchApp(s.serverClient.call(http.MethodPost, "/v1/spend/limits",
-		map[string]any{"subject": "app", "app_id": stranger.app.ID, "interval": "daily", "limit_micros": 1_000_000}))
+	status, payload := s.serverClient.call(http.MethodPost, "/v1/spend/limits",
+		map[string]any{"subject": "app", "app_id": stranger.app.ID, "interval": "daily", "limit_micros": 1_000_000})
+	s.refusedAsNoSuchApp(stranger.app.ID, status, payload)
 
 	s.Empty(s.limitIDs(""))
 }
@@ -625,8 +626,9 @@ func (s *LimitsSuite) TestAResetOfAnotherOrganizationsUserIsNotFoundAndNotWritte
 	stranger := s.data.createApp()
 	s.create(map[string]any{"subject": "user", "level": "organization", "interval": "daily", "limit_micros": 1_000_000})
 
-	s.refusedAsNoSuchApp(s.serverClient.call(http.MethodPost, "/v1/spend/limits/usage/reset",
-		map[string]any{"subject": "user", "app_id": stranger.app.ID, "user_id": "u1", "reason": "x"}))
+	status, payload := s.serverClient.call(http.MethodPost, "/v1/spend/limits/usage/reset",
+		map[string]any{"subject": "user", "app_id": stranger.app.ID, "user_id": "u1", "reason": "x"})
+	s.refusedAsNoSuchApp(stranger.app.ID, status, payload)
 
 	resets, err := s.store.UsageResets.Select(context.Background(), []string{s.organization()}, time.Time{})
 	s.Require().NoError(err)
@@ -636,9 +638,10 @@ func (s *LimitsSuite) TestAResetOfAnotherOrganizationsUserIsNotFoundAndNotWritte
 func (s *LimitsSuite) TestStaffCannotLimitAnAppOutsideTheOrganizationTheyName() {
 	stranger := s.data.createApp()
 
-	s.refusedAsNoSuchApp(s.staff.call(http.MethodPost, "/v1/manage/spend/limits", map[string]any{
+	status, payload := s.staff.call(http.MethodPost, "/v1/manage/spend/limits", map[string]any{
 		"organization_id": s.organization(), "subject": "app", "app_id": stranger.app.ID, "interval": "daily", "limit_micros": 1,
-	}))
+	})
+	s.refusedAsNoSuchApp(stranger.app.ID, status, payload)
 }
 
 // SelfHostedLimitsSuite runs the limits API as a router with nothing in front and no usage
@@ -707,8 +710,9 @@ func (s *SelfHostedLimitsSuite) TestAnotherOrganizationsAppsSpendIsNotRead() {
 	s.spent(s.customerID(), 300_000)
 	stranger := s.stranger(s.utils.uuid())
 
-	s.refusedAsNoSuchApp(backend.call(http.MethodGet, "/v1/spend/limits/usage?subject=app&app_id="+
-		url.QueryEscape(s.customerID())+"&app_id="+url.QueryEscape(stranger), nil))
+	status, payload := backend.call(http.MethodGet, "/v1/spend/limits/usage?subject=app&app_id="+
+		url.QueryEscape(s.customerID())+"&app_id="+url.QueryEscape(stranger), nil)
+	s.refusedAsNoSuchApp(stranger, status, payload)
 
 	s.Equal(int64(300_000), s.dailySpend(backend, "subject=app&app_id="+url.QueryEscape(s.customerID())), "its own app alone is read")
 }
@@ -722,7 +726,8 @@ func (s *SelfHostedLimitsSuite) TestAnAppInNoOrganizationReadsOnlyItself() {
 	s.spent(own, 300_000)
 	stranger := s.stranger(own)
 
-	s.refusedAsNoSuchApp(backend.call(http.MethodGet, "/v1/spend/limits/usage?subject=app&app_id="+url.QueryEscape(stranger), nil))
+	status, payload := backend.call(http.MethodGet, "/v1/spend/limits/usage?subject=app&app_id="+url.QueryEscape(stranger), nil)
+	s.refusedAsNoSuchApp(stranger, status, payload)
 
 	s.Equal(int64(300_000), s.dailySpend(backend, "subject=app&app_id="+url.QueryEscape(own)))
 }

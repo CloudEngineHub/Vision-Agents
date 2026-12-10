@@ -54,12 +54,12 @@ func (n VoiceNote) Sent() Photo {
 // bytes, a data URI, rather than as a link to somewhere else.
 func (c *Conversation) PublishPhotos(ctx context.Context, images []llm.ImagePart) ([]Photo, error) {
 	if len(images) > maxFiles {
-		return nil, invalid(fmt.Errorf("conversation: a question carries at most %d photos", maxFiles))
+		return nil, invalid(fmt.Errorf("images must have %d items or fewer", maxFiles))
 	}
 	photos := make([]Photo, 0, len(images))
 	for index, image := range images {
 		if len(image.Data) == 0 {
-			return nil, invalid(errors.New("conversation: a saved conversation takes photos as data URIs"))
+			return nil, invalid(errors.New("the images must be data URIs"))
 		}
 		file := sandbox.File{Name: fmt.Sprintf("photo-%d.%s", index+1, strings.TrimPrefix(image.MIME, "image/")), MIME: image.MIME, Data: image.Data}
 		uploaded, err := c.upload(ctx, file, c.userAuthor())

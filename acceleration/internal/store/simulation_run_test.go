@@ -11,7 +11,7 @@ import (
 // Defect: the store stored the error of a run without its code.
 func (s *StoreSuite) TestARunFinishedWithAnErrorKeepsItsCode() {
 	run := s.startedRun("app", time.Minute)
-	run.State, run.Error, run.ErrorCode = SimulationErrored, "could not queue simulation run", errcode.InternalError
+	run.State, run.Error, run.ErrorCode = SimulationErrored, "the router failed to start the run: run the simulation again", errcode.InternalError
 
 	s.Require().NoError(s.store.SimulationRuns.Finish(s.ctx, run))
 

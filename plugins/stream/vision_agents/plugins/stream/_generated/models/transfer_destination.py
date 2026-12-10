@@ -15,10 +15,11 @@ T = TypeVar("T", bound="TransferDestination")
 class TransferDestination:
     """
     Attributes:
-        name (str): What the agent calls this destination, such as Sales.
-        number (str): The number to transfer to, in E.164 form.
-        warm (bool | Unset): Announce the caller to the person answering before connecting them.
-        when (str | Unset): When the agent should transfer here, in the caller's terms.
+        name (str): The name of the destination for the agent, for example Sales.
+        number (str): The phone number of the destination, in E.164 format.
+        warm (bool | Unset): If true, the agent tells the person who answers about the caller before it connects the
+            call.
+        when (str | Unset): The condition for the agent to transfer the call to this destination, in plain words.
     """
 
     name: str

@@ -92,9 +92,8 @@ def sync_detailed(
 ) -> Response[ErrorResponse | PhoneSandbox]:
     """Set the sandbox recipients
 
-     Replaces the numbers a sandboxed app may text and call.
-
-    Server-side only.
+     Replaces the phone numbers that a sandboxed app can send messages to and call. A client device
+    cannot call it.
 
     Args:
         body (SetSandboxRecipientsRequest):
@@ -125,9 +124,8 @@ def sync(
 ) -> ErrorResponse | PhoneSandbox | None:
     """Set the sandbox recipients
 
-     Replaces the numbers a sandboxed app may text and call.
-
-    Server-side only.
+     Replaces the phone numbers that a sandboxed app can send messages to and call. A client device
+    cannot call it.
 
     Args:
         body (SetSandboxRecipientsRequest):
@@ -153,9 +151,8 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | PhoneSandbox]:
     """Set the sandbox recipients
 
-     Replaces the numbers a sandboxed app may text and call.
-
-    Server-side only.
+     Replaces the phone numbers that a sandboxed app can send messages to and call. A client device
+    cannot call it.
 
     Args:
         body (SetSandboxRecipientsRequest):
@@ -184,9 +181,8 @@ async def asyncio(
 ) -> ErrorResponse | PhoneSandbox | None:
     """Set the sandbox recipients
 
-     Replaces the numbers a sandboxed app may text and call.
-
-    Server-side only.
+     Replaces the phone numbers that a sandboxed app can send messages to and call. A client device
+    cannot call it.
 
     Args:
         body (SetSandboxRecipientsRequest):

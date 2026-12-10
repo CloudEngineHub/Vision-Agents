@@ -9,30 +9,30 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A spend limit staff create for an organization, for support. It is the customer's like any
- * other.
+ * A spend limit that Stream staff create for an organization. The organization changes it with
+ * the same operations as for its own limits.
  */
 final readonly class ManageLimitInput
 {
     public function __construct(
         public LimitInterval|string $interval,
-        // What the subject may spend in each window, in millionths of a dollar. 0 refuses every billable request.
+        // The maximum spend of the subject in each window, in millionths of a dollar. With 0, the router refuses all...
         public int $limitMicros,
-        // The organization the limit is for.
+        // The ID of the organization of the limit.
         public string $organizationId,
         public LimitSubject|string $subject,
-        // The key: 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
+        // The key. It must have 1 to 128 characters of A-Z, a-z, 0-9, _ and -.
         public ?string $apiKey = null,
-        // The app. Required at app, api_key and user level, and for an app's category or team.
+        // The ID of the app. It is required at the level app, api_key or user, and for subject app_category or app_team.
         public ?string $appId = null,
-        // The usage category, for subject category or app_category: 1 to 64 characters of A-Z, a-z, 0-9, _ . : and -....
+        // The usage category, for subject category or app_category. It must have 1 to 64 characters of A-Z, a-z, 0-9,...
         public ?string $category = null,
-        // Left out, the level of the most specific id given: api_key or user when it is named, else app when app_id i...
+        // The level of the limit. By default, it is the level of the most specific ID that you set: api_key or user,...
         public LimitLevel|string|null $level = null,
         public ?string $note = null,
-        // The team, for subject team or app_team: 1 to 59 characters of A-Z, a-z, 0-9, _ . and -.
+        // The team, for subject team or app_team. It must have 1 to 59 characters of A-Z, a-z, 0-9, "_", "." and "-".
         public ?string $team = null,
-        // The end user, as the app's tokens name them, with Stream Chat's rule for user ids: 1 to 255 characters of A...
+        // The ID of the end user, from the tokens of the app. It must have 1 to 255 characters of A-Z, a-z, 0-9, @, _...
         public ?string $userId = null,
     ) {
     }

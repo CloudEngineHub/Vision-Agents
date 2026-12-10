@@ -13,22 +13,22 @@ T = TypeVar("T", bound="ResumeHistory")
 
 @_attrs_define
 class ResumeHistory:
-    """How a conversation is handed back to the model when a session carries it on.
+    """How the router gives a conversation back to the model when a session continues it.
 
     Attributes:
-        include_tools (bool | Unset): Hand each reply back with the tool calls it made and what they returned, as they
-            were recorded, so a resumed agent knows what it already looked up and does not run its tools again. Over
-            max_characters the oldest results are replaced with [result trimmed] before any turn is left out, and the
-            conversation's first message is kept. A reply whose calls were not recorded, have been removed with their
-            session or redacted under a retention setting is handed back as text. Results are replayed as recorded:
-            credentials redacted and any result over 8 KB cut to its first 2048 characters. False turns off what a broader
-            level turned on. If no level sets it, it is true for a session that offers tools on a thread channel, such as an
-            SMS, WhatsApp, iMessage or Slack thread, and false for any other session.
-        max_characters (int | Unset): How many characters are handed back, tool calls and results included: about four
-            to a token. The whole of it is sent, and billed, with the first reply after the conversation is resumed, and is
-            cached from then on by models that cache, so keep it well inside the model's context window. Omitted is 60000.
-        max_messages (int | Unset): How many turns are handed back, newest first. Tool calls and their results are not
-            turns. Omitted is 100.
+        include_tools (bool | Unset): If true, the model gets each reply with its recorded tool calls and results, so
+            the agent does not run its tools again. A reply with no recorded calls comes back as text. Results come back as
+            recorded: credentials are redacted, and a result above 8 KB is cut to its first 2048 characters. Above
+            max_characters, the router replaces the oldest results with [result trimmed] before it removes turns. It does
+            not remove the first message. By default, it is true for a session with tools on a thread channel, for example
+            SMS, WhatsApp, iMessage or Slack, and false for other sessions. A false value overrides true from a broader
+            level.
+        max_characters (int | Unset): The maximum number of characters that the model gets, tool calls and results
+            included, at about four characters for each token. The router sends and bills all of them with the first reply
+            after the resume. A model with a cache caches them after that. Set it well below the context window of the
+            model. Defaults to 60000.
+        max_messages (int | Unset): The maximum number of turns that the model gets, newest first. Tool calls and
+            results are not turns. Defaults to 100.
     """
 
     include_tools: bool | Unset = UNSET

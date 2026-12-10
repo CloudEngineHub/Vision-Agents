@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Where a use case stands. draft, changes_requested and vendor_rejected can be edited and
- * submitted; submitted waits on Stream's review; vendor_pending on the vendor's; approved
- * numbers may send. rejected is final.
+ * The status of a use case. With draft, changes_requested or vendor_rejected, you can edit and
+ * submit the use case. With submitted, the use case waits for the review of Stream. With
+ * vendor_pending, the use case waits for the vendor. With approved, the registration is
+ * complete. With rejected, you cannot edit or submit the use case.
  */
 enum UseCaseStatus: string
 {

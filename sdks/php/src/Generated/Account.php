@@ -9,40 +9,39 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The calling organization's account: its balance, its credit and spend, its status and tier,
- * the threshold it is warned at, and what Stream allows it. Why an organization is suspended
- * is Stream's, and is not here.
+ * The account of an organization: balance, credit, spend, status, tier, warning threshold and
+ * limits.
  */
 final readonly class Account
 {
     public function __construct(
-        // What the organization has to spend now, in millionths of a dollar: its credit less what it spent and what w...
+        // The amount that the organization can spend now, in millionths of a dollar. It is the credit, less the spend...
         public int $balanceMicros,
-        // Where balance_micros stands: exhausted at or below 0, low at or below the threshold.
+        // The state of balance_micros. With exhausted, it is 0 or lower. With low, it is at or below balance_warning_...
         public string $balanceState,
-        // The balance at or below which the organization is warned: X-Stream-Balance-Warning says low, and its stream...
+        // The warning threshold of the balance, in millionths of a dollar. At or below it, the X-Stream-Balance-Warni...
         public int $balanceWarningMicros,
-        // Whose threshold it is: the tier's, the one Stream set for this organization, or the organization policy's b...
+        // The source of balance_warning_micros. With tier, it is the threshold of the tier. With account, Stream set...
         public string $balanceWarningSource,
-        // Every credit entry summed: top-ups, grants, trial credit, refunds and adjustments.
+        // The sum of all credit entries, in millionths of a dollar.
         public int $grantedMicros,
-        // What Stream allows the organization: its tier's settings, with those Stream set for this organization laid...
+        // The limits of the organization: the settings of its tier, with the overrides that Stream set for this organ...
         public Limits $limits,
         public string $organizationId,
-        // Every billable unit of work recorded, summed.
+        // The sum of all recorded billable work, in millionths of a dollar.
         public int $spentMicros,
-        // suspended: Stream refuses every request of the organization, free work included, until it restores it.
+        // The status of the account. With suspended, the router refuses all work of the organization, including free...
         public string $status,
-        // The tier the organization is billed on.
+        // The billing tier of the organization.
         public string $tier,
-        // The organization has credit that is not trial credit: a top-up, net of its refunds and disputes, or credit...
+        // If true, the organization has credit that is not trial credit: a top-up, less its refunds and disputes, or...
         public bool $funded,
-        // What of granted_micros is the trial credit Stream gave the organization to try it with.
+        // The part of granted_micros that is trial credit from Stream, in millionths of a dollar.
         public int $trialMicros,
-        // The settings in limits Stream set for this organization rather than leaving its tier's, as dotted paths suc...
+        // The settings in limits that Stream set for this organization. Each one replaces the tier value. Each settin...
         /** @var list<string>|null */
         public ?array $ownLimits = null,
-        // The most the organization may spend in the UTC day and the calendar month, whatever its credit and its own...
+        // The maximum spend of the organization in the UTC day and in the calendar month, with the current spend and...
         public ?SpendHardLimitUsage $spendHardLimit = null,
     ) {
     }

@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class LaunchCampaignRequest
 {
     public function __construct(
-        // Must be true: the people on the campaign agreed to be called by it. Recorded with the time.
+        // Your statement that the contacts agreed to the calls. It must be true. The router records it with the time.
         public bool $consent,
-        // When to start ringing. Omitted is now; up to a minute in the past is now too.
+        // The time when the campaign starts to call. The campaign starts now by default. It must be in the future or...
         public ?\DateTimeImmutable $startAt = null,
     ) {
     }

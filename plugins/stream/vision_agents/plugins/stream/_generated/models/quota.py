@@ -13,22 +13,21 @@ T = TypeVar("T", bound="Quota")
 
 @_attrs_define
 class Quota:
-    """What one end user may spend in a UTC day. Each number is the first set of the user's own
-    (/v1/policies/users/{user_id}), the app's, the organization's and the router's default. A quota set here counts
-    everything recorded with the user: what their devices ask for and what the app's backend asks for in their name. (An
-    app's quota counted devices only before; the router's default still does.) A quota set here is counted per user
-    only, never by the address a device calls from, which many users can share; the router's default counts a device by
-    its address as well, an IPv6 address by its /64. A turn is counted on the day of the user who sent it. A request
-    over the limit is a 429 rate_limited with Retry-After, whose message names the quota (user <id>, every user of app
-    <id>, every user of organization <id>), and a counted request carries X-Quota-Limit, X-Quota-Remaining and X-Quota-
-    Reset.
+    """The maximum use of one end user in a UTC day. For each value, the first level with a value applies: the user policy
+    (/v1/policies/users/{user_id}), the app policy, the organization policy, then the default of the router. A quota in
+    a policy counts only by user, and counts all use of the user: from their devices and from the app backend for the
+    user. The default of the router counts only the requests of devices. It also counts by device IP address, and an
+    IPv6 address by its /64. In a session that the app backend opened, a turn counts toward the quota of its sender, on
+    the UTC day of the turn. A request over the quota gets a 429 rate_limited with Retry-After, and its message gives
+    the quota. A counted request has the headers X-Quota-Limit, X-Quota-Remaining and X-Quota-Reset.
 
         Attributes:
-            messages_per_user_per_day (int | Unset): How many responses one end user may ask for in a UTC day. 0 is no cap.
-                Left out, the next level's applies: the app's, then the organization's, then the router's default. Example:
-                20000.
-            tokens_per_user_per_day (int | Unset): How many tokens, input and output, one end user's responses may cost in a
-                UTC day. 0 is no cap. Left out, the next level's applies, as for messages. Example: 50000000.
+            messages_per_user_per_day (int | Unset): The maximum number of responses for one end user in a UTC day. With 0,
+                there is no limit. By default, the value of the next level applies: the app, then the organization, then the
+                default of the router. Example: 20000.
+            tokens_per_user_per_day (int | Unset): The maximum number of input and output tokens of the responses for one
+                end user in a UTC day. With 0, there is no limit. By default, the value of the next level applies, as for
+                messages_per_user_per_day. Example: 50000000.
     """
 
     messages_per_user_per_day: int | Unset = UNSET

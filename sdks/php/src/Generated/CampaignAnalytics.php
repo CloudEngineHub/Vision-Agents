@@ -11,21 +11,21 @@ use GetStream\VisionAgents\Json;
 final readonly class CampaignAnalytics
 {
     public function __construct(
-        // Calls placed that ended, by how the phone says they ended: completed, busy, no_answer, failed, canceled or...
+        // The number of ended calls for each call outcome. A call that an answering machine took has the outcome comp...
         /** @var array<string, mixed> */
         public array $callOutcomes,
-        // Contacts who answered at least one call.
+        // The number of contacts that answered one call or more and spoke.
         public int $connected,
-        // converted / dialed, 0 when nobody was dialed.
+        // The share of dialed contacts that converted, from 0 to 1. It is 0 if dialed is 0.
         public float $conversionRate,
-        // Contacts that ended successfully.
+        // The number of contacts with a successful end.
         public int $converted,
-        // Contacts with at least one call placed.
+        // The number of contacts that got one call or more.
         public int $dialed,
-        // Oldest first, only the days with a dial.
+        // The calls for each day with one call or more. The oldest day is first.
         /** @var list<CampaignDialDay> */
         public array $dialsPerDay,
-        // Contacts that are done, by outcome id, no_response included.
+        // The number of finished contacts for each outcome ID, including no_response.
         /** @var array<string, mixed> */
         public array $outcomes,
     ) {

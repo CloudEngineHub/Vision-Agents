@@ -11,8 +11,8 @@ T = TypeVar("T", bound="SessionFilterCustom")
 
 @_attrs_define
 class SessionFilterCustom:
-    """Labels the session's custom object holds, every one of them: {"origin": "test"} matches a session whose custom has
-    origin set to the string "test".
+    """Labels in the custom object of the session. All of them must match. {"origin": "test"} matches a session whose
+    custom has origin set to the string "test".
 
     """
 

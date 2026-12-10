@@ -23,29 +23,20 @@ T = TypeVar("T", bound="RouterConfigRequest")
 class RouterConfigRequest:
     """
     Attributes:
-        name (str): What the config is called, which is unique among the customer's own.
-        llm (LlmOptions | Unset): How this config answers. The names are the response parameters the router already
-            speaks rather than a second vocabulary for the same things. The system prompt is not among them: what the model
-            answers under belongs to the agent asking, not to the config that decides where the asking goes.
-        search (SearchOptions | Unset): How this config finds out today's answers.
-        sts (StsOptions | Unset): How this config holds a conversation with one native audio model, in place of a
-            transcriber, a text model and a voice. What every such model takes is a field here; what only some take is a
-            term, and a request naming a term is routed to a model that declared it or refused, never served by one that
-            ignores it.
-        stt (SttOptions | Unset): How this config transcribes, live or from a recording. A field that only means
-            something on one of the two forms says so: a recording has no endpointing to do, and a socket has no file to
-            write subtitles from. A provider that cannot express a term refuses the request rather than dropping it
-            silently.
-        tts (TtsOptions | Unset): How this config speaks. A provider that cannot express a term refuses the request
-            rather than dropping it silently, since a voice asked to sound urgent and speaking flatly is worse than one that
-            says it cannot.
-        sync_hash (str | Unset): The fingerprint of the file this config was synced from, which the config then carries.
-            Absent for a write that is no sync, which clears it. A replace with the hash the config carries and the same
-            content writes nothing.
-        check_changes (bool | Unset): Refuse a replace, with unsynced_changes (409), when the config carries no
-            sync_hash, because no sync wrote it, and says something else than this body: a sync would write over an edit
-            made outside it, in the dashboard, say. The same content is not refused. A create has nothing stored to write
-            over. Omitted, the replace writes over whatever is there, as a sync that means to write over the edit wants.
+        name (str): The name of the router config. It must be unique among your router configs.
+        llm (LlmOptions | Unset): Options for the responses of an LLM.
+        search (SearchOptions | Unset): The options of a web search.
+        sts (StsOptions | Unset): Options for a speech-to-speech model. If you set an option that only some models
+            support, the router selects only a model that supports it.
+        stt (SttOptions | Unset): Options for a speech-to-text model, for a live transcription or a recording. If you
+            set an option that only some models support, the router selects only a model that supports it.
+        tts (TtsOptions | Unset): Options for a text-to-speech voice. If you set an option that only some models
+            support, the router selects only a model that supports it.
+        sync_hash (str | Unset): The hash of the file that a sync wrote to this config. If you do not set it, the router
+            clears the stored hash. A replace with the stored hash and the same content changes nothing.
+        check_changes (bool | Unset): If true, a replace fails with a 409 unsynced_changes when the config has no
+            sync_hash and its content is different from the body. Use it for a sync that must not write over a change from
+            outside the sync, for example from the dashboard.
     """
 
     name: str

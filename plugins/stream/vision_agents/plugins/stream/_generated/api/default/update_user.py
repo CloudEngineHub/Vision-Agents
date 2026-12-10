@@ -102,25 +102,33 @@ def sync_detailed(
 ) -> Response[AgentUser | ErrorResponse]:
     """Link a user to a phone number
 
-     Says that a user of the app and a phone number are one person, so the person's app chat and what
-    they text and call from that number from then on share one omni-channel with each agent of the app.
-    What the number said before the link stays apart: under an agent with episode_cards record or on
-    when the link is made, the number's earlier conversations, and one still going on, keep the omni-
-    channel they had, and the user's app chat reads none of their cards. Otherwise, where the person
-    already had one of each, both point at the older one, and the user still reads none of the number's
-    cards from before the link once the agent turns episode_cards on. include_phone_history and
-    phone_history_since say how much of the number's past the user reads instead: all of it, or what it
-    said from a time on, in its cards and in the sessions on its threads. No message moves. One number
-    for each user, and one user for each number, within the app: the same user id in another Stream app
-    is another person. Sending the same number again with neither field changes nothing; null unlinks.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Links a user of the app and a phone number as one person. After the link, the app chat of the person
+    and their texts and calls from the number share one omni-channel with each agent of the app. The app
+    chat and the SMS, WhatsApp and iMessage threads of the number each have access to the episode cards
+    of the other. A call from the number has access only to the episode cards of the number. The app
+    chat has no access to the cards of the calls. The past of the number before the link is not part of
+    the omni-channel. If the agent has episode_cards set to record or on at the time of the link, the
+    earlier conversations of the number and a conversation in progress do not move from their omni-
+    channel. The app chat of the user has no access to their cards. Otherwise, if the person already had
+    an omni-channel for each, both use the older one. The user has no access to the earlier cards of the
+    number, including after the agent turns on episode_cards. If the agent has episode_cards set to
+    record or on, a session on the SMS, WhatsApp or iMessage thread of the number gets none of the
+    messages of the thread from before the link. If you set include_phone_history to true, the user
+    reads all of the past of the number. If you set phone_history_since, the user reads the past of the
+    number from that time. The user reads this past in the cards of the number and in the sessions on
+    its threads. No message moves. If you set both include_phone_history true and phone_history_since,
+    the response is a 400. With include_phone_history false and phone_history_since, phone_history_since
+    applies. In an app, a user has one number, and a number has one user. If another user of the app has
+    the number, the response is a 409 phone_taken. The same user ID in another Stream app is another
+    person. If you set the same number again with neither field, nothing changes. A new number replaces
+    the old number, and the old number then has no access to the cards of the user. With null, the
+    router unlinks the number. That number then has no access to the cards of the user. A client device
+    cannot call it.
 
     Args:
-        user_id (str): The Stream user id the app chat knows the user by: the id the app's own
-            token signs.
-        body (AgentUserRequest): Who one of the app's users is, as the app's backend knows it.
-            phone is required: a number, or null for none.
+        user_id (str): The Stream user ID of the user in the app chat, from the token of the app.
+        body (AgentUserRequest): An end user of the app, identified by the app backend. phone is
+            required: a number, or null for no number.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -150,25 +158,33 @@ def sync(
 ) -> AgentUser | ErrorResponse | None:
     """Link a user to a phone number
 
-     Says that a user of the app and a phone number are one person, so the person's app chat and what
-    they text and call from that number from then on share one omni-channel with each agent of the app.
-    What the number said before the link stays apart: under an agent with episode_cards record or on
-    when the link is made, the number's earlier conversations, and one still going on, keep the omni-
-    channel they had, and the user's app chat reads none of their cards. Otherwise, where the person
-    already had one of each, both point at the older one, and the user still reads none of the number's
-    cards from before the link once the agent turns episode_cards on. include_phone_history and
-    phone_history_since say how much of the number's past the user reads instead: all of it, or what it
-    said from a time on, in its cards and in the sessions on its threads. No message moves. One number
-    for each user, and one user for each number, within the app: the same user id in another Stream app
-    is another person. Sending the same number again with neither field changes nothing; null unlinks.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Links a user of the app and a phone number as one person. After the link, the app chat of the person
+    and their texts and calls from the number share one omni-channel with each agent of the app. The app
+    chat and the SMS, WhatsApp and iMessage threads of the number each have access to the episode cards
+    of the other. A call from the number has access only to the episode cards of the number. The app
+    chat has no access to the cards of the calls. The past of the number before the link is not part of
+    the omni-channel. If the agent has episode_cards set to record or on at the time of the link, the
+    earlier conversations of the number and a conversation in progress do not move from their omni-
+    channel. The app chat of the user has no access to their cards. Otherwise, if the person already had
+    an omni-channel for each, both use the older one. The user has no access to the earlier cards of the
+    number, including after the agent turns on episode_cards. If the agent has episode_cards set to
+    record or on, a session on the SMS, WhatsApp or iMessage thread of the number gets none of the
+    messages of the thread from before the link. If you set include_phone_history to true, the user
+    reads all of the past of the number. If you set phone_history_since, the user reads the past of the
+    number from that time. The user reads this past in the cards of the number and in the sessions on
+    its threads. No message moves. If you set both include_phone_history true and phone_history_since,
+    the response is a 400. With include_phone_history false and phone_history_since, phone_history_since
+    applies. In an app, a user has one number, and a number has one user. If another user of the app has
+    the number, the response is a 409 phone_taken. The same user ID in another Stream app is another
+    person. If you set the same number again with neither field, nothing changes. A new number replaces
+    the old number, and the old number then has no access to the cards of the user. With null, the
+    router unlinks the number. That number then has no access to the cards of the user. A client device
+    cannot call it.
 
     Args:
-        user_id (str): The Stream user id the app chat knows the user by: the id the app's own
-            token signs.
-        body (AgentUserRequest): Who one of the app's users is, as the app's backend knows it.
-            phone is required: a number, or null for none.
+        user_id (str): The Stream user ID of the user in the app chat, from the token of the app.
+        body (AgentUserRequest): An end user of the app, identified by the app backend. phone is
+            required: a number, or null for no number.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -193,25 +209,33 @@ async def asyncio_detailed(
 ) -> Response[AgentUser | ErrorResponse]:
     """Link a user to a phone number
 
-     Says that a user of the app and a phone number are one person, so the person's app chat and what
-    they text and call from that number from then on share one omni-channel with each agent of the app.
-    What the number said before the link stays apart: under an agent with episode_cards record or on
-    when the link is made, the number's earlier conversations, and one still going on, keep the omni-
-    channel they had, and the user's app chat reads none of their cards. Otherwise, where the person
-    already had one of each, both point at the older one, and the user still reads none of the number's
-    cards from before the link once the agent turns episode_cards on. include_phone_history and
-    phone_history_since say how much of the number's past the user reads instead: all of it, or what it
-    said from a time on, in its cards and in the sessions on its threads. No message moves. One number
-    for each user, and one user for each number, within the app: the same user id in another Stream app
-    is another person. Sending the same number again with neither field changes nothing; null unlinks.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Links a user of the app and a phone number as one person. After the link, the app chat of the person
+    and their texts and calls from the number share one omni-channel with each agent of the app. The app
+    chat and the SMS, WhatsApp and iMessage threads of the number each have access to the episode cards
+    of the other. A call from the number has access only to the episode cards of the number. The app
+    chat has no access to the cards of the calls. The past of the number before the link is not part of
+    the omni-channel. If the agent has episode_cards set to record or on at the time of the link, the
+    earlier conversations of the number and a conversation in progress do not move from their omni-
+    channel. The app chat of the user has no access to their cards. Otherwise, if the person already had
+    an omni-channel for each, both use the older one. The user has no access to the earlier cards of the
+    number, including after the agent turns on episode_cards. If the agent has episode_cards set to
+    record or on, a session on the SMS, WhatsApp or iMessage thread of the number gets none of the
+    messages of the thread from before the link. If you set include_phone_history to true, the user
+    reads all of the past of the number. If you set phone_history_since, the user reads the past of the
+    number from that time. The user reads this past in the cards of the number and in the sessions on
+    its threads. No message moves. If you set both include_phone_history true and phone_history_since,
+    the response is a 400. With include_phone_history false and phone_history_since, phone_history_since
+    applies. In an app, a user has one number, and a number has one user. If another user of the app has
+    the number, the response is a 409 phone_taken. The same user ID in another Stream app is another
+    person. If you set the same number again with neither field, nothing changes. A new number replaces
+    the old number, and the old number then has no access to the cards of the user. With null, the
+    router unlinks the number. That number then has no access to the cards of the user. A client device
+    cannot call it.
 
     Args:
-        user_id (str): The Stream user id the app chat knows the user by: the id the app's own
-            token signs.
-        body (AgentUserRequest): Who one of the app's users is, as the app's backend knows it.
-            phone is required: a number, or null for none.
+        user_id (str): The Stream user ID of the user in the app chat, from the token of the app.
+        body (AgentUserRequest): An end user of the app, identified by the app backend. phone is
+            required: a number, or null for no number.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -239,25 +263,33 @@ async def asyncio(
 ) -> AgentUser | ErrorResponse | None:
     """Link a user to a phone number
 
-     Says that a user of the app and a phone number are one person, so the person's app chat and what
-    they text and call from that number from then on share one omni-channel with each agent of the app.
-    What the number said before the link stays apart: under an agent with episode_cards record or on
-    when the link is made, the number's earlier conversations, and one still going on, keep the omni-
-    channel they had, and the user's app chat reads none of their cards. Otherwise, where the person
-    already had one of each, both point at the older one, and the user still reads none of the number's
-    cards from before the link once the agent turns episode_cards on. include_phone_history and
-    phone_history_since say how much of the number's past the user reads instead: all of it, or what it
-    said from a time on, in its cards and in the sessions on its threads. No message moves. One number
-    for each user, and one user for each number, within the app: the same user id in another Stream app
-    is another person. Sending the same number again with neither field changes nothing; null unlinks.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Links a user of the app and a phone number as one person. After the link, the app chat of the person
+    and their texts and calls from the number share one omni-channel with each agent of the app. The app
+    chat and the SMS, WhatsApp and iMessage threads of the number each have access to the episode cards
+    of the other. A call from the number has access only to the episode cards of the number. The app
+    chat has no access to the cards of the calls. The past of the number before the link is not part of
+    the omni-channel. If the agent has episode_cards set to record or on at the time of the link, the
+    earlier conversations of the number and a conversation in progress do not move from their omni-
+    channel. The app chat of the user has no access to their cards. Otherwise, if the person already had
+    an omni-channel for each, both use the older one. The user has no access to the earlier cards of the
+    number, including after the agent turns on episode_cards. If the agent has episode_cards set to
+    record or on, a session on the SMS, WhatsApp or iMessage thread of the number gets none of the
+    messages of the thread from before the link. If you set include_phone_history to true, the user
+    reads all of the past of the number. If you set phone_history_since, the user reads the past of the
+    number from that time. The user reads this past in the cards of the number and in the sessions on
+    its threads. No message moves. If you set both include_phone_history true and phone_history_since,
+    the response is a 400. With include_phone_history false and phone_history_since, phone_history_since
+    applies. In an app, a user has one number, and a number has one user. If another user of the app has
+    the number, the response is a 409 phone_taken. The same user ID in another Stream app is another
+    person. If you set the same number again with neither field, nothing changes. A new number replaces
+    the old number, and the old number then has no access to the cards of the user. With null, the
+    router unlinks the number. That number then has no access to the cards of the user. A client device
+    cannot call it.
 
     Args:
-        user_id (str): The Stream user id the app chat knows the user by: the id the app's own
-            token signs.
-        body (AgentUserRequest): Who one of the app's users is, as the app's backend knows it.
-            phone is required: a number, or null for none.
+        user_id (str): The Stream user ID of the user in the app chat, from the token of the app.
+        body (AgentUserRequest): An end user of the app, identified by the app backend. phone is
+            required: a number, or null for no number.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

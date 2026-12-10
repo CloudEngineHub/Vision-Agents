@@ -23,45 +23,34 @@ T = TypeVar("T", bound="CreateResponseRequest")
 class CreateResponseRequest:
     """
     Attributes:
-        text (str): What to answer, as though it had been said. May be empty when images or audio carry the question, or
-            with replaces to answer the replaced response's question again. Images with no text are shown on the person's
-            message in a session kept in Stream Chat, so they are then data URIs, at most 8, with or without a request_id.
+        text (str): The text of the question. The agent answers it as if the person said it. It can be empty if you set
+            audio, images, files or replaces.
         audio (AudioSource | Unset):
         images (list[ImageSource] | Unset):
-        max_output_tokens (int | Unset): Caps this answer, reasoning included, and the replies that finish it after its
-            tools. Omitted keeps the session's. A device without the turn.settings permission is refused with a 403.
-        reasoning_effort (str | Unset): How long the model may think before this answer, and the replies that finish it
-            after its tools. One of the efforts the session's model accepts, such as none, minimal, low, medium, high or
-            max; any other is a 400. Omitted keeps the session's. A device without the turn.settings permission is refused
-            with a 403.
-        request_id (str | Unset): Generated and sent by the SDKs, one per question, so a retry of the same question is
-            answered once. Required for personal persistent text conversations, and ignored by a session not kept in Stream
-            Chat. With one, images are data URIs, at most 8, uploaded to the conversation's channel and shown on the
-            person's message, a voice note is uploaded and shown there too, and the frames of videos are shown to the model
-            alone. A retry with the same id, text, images and voice note starts no second turn, returns no id and does not
-            fetch its videos again: videos are not part of what a retry is matched on. On a session a dispatch worker opened
-            for a message handed out from a channel, that message is already there: nothing is written or uploaded for it,
-            and a reused id is answered as a duplicate even with other text or images.
-        ui_action (CreateResponseRequestUiAction | Unset): What the person did in the generated UI of an earlier reply,
-            such as tapping a place or submitting a form, which the text says in their words: an object naming the reply
-            (message_id), the UI's format and the action (name), with what it carries (payload), of at most 8 KB as JSON.
-            Their message carries it as custom.ai_ui_action, and the model is told it after the text.
-        videos (list[VideoSource] | Unset): Recorded clips to show the agent. The router samples evenly spaced frames
-            from each and hands them to the vision skill with their timestamps, which is how every vision model is shown a
-            video, since none of the ones routed here take one whole. A device without the session.video permission is
-            refused with a 403.
-        files (list[FileSource] | Unset): A file to answer questions about: a PDF or a Word document. The router reads
-            it as text before the turn starts, and the agent answers from it on this turn and on every turn of the
-            conversation after it, including a conversation carried on later or forked by the same person. In a conversation
-            kept in Stream Chat the person's message shows the file. At most 100 pages, and at most 120,000 characters of
-            text together with the files the conversation already holds, or a quarter of what the model reads at once. Only
-            in a person's own conversation: refused in a thread, in a channel others write in, in a session a worker opened
-            for a channel's message, and by a speech-to-speech session. Not with a voice note. Refused before any turn
-            starts when it cannot be read, is too large, or reads as a prompt injection under the organization's policy. A
-            device without the turn.files permission is refused with a 403.
-        replaces (str | Unset): An earlier response of a conversation kept in Stream Chat to regenerate or edit. With
-            text sent empty, as "", its question is answered again: text is required, so it is sent even then. With text,
-            the text is asked in its place. Requires request_id, and takes no images, audio, videos, files or ui_action.
+        max_output_tokens (int | Unset): The maximum number of output tokens for this answer, reasoning included, and
+            for the replies after its tool calls. By default, the session value applies. If a client device does not have
+            the turn.settings permission, the response is a 403.
+        reasoning_effort (str | Unset): The reasoning effort for this answer and for the replies after its tool calls.
+            It must be an effort that the LLM of the session accepts, for example "none", "minimal", "low", "medium", "high"
+            or "max". By default, the session value applies. If a client device does not have the turn.settings permission,
+            the response is a 403.
+        request_id (str | Unset): A unique ID for each question. The SDKs make it. A retry with the same ID and content
+            starts no new turn. You must set it in a conversation of an end user in Stream Chat. A session that is not
+            stored in Stream Chat ignores it.
+        ui_action (CreateResponseRequestUiAction | Unset): The action of the person in the generated UI of an earlier
+            reply, for example a tap or a form submit. It is an object with the reply (message_id), the format of the UI
+            (format), the action (name) and its data (payload). It must be 8 KB or smaller as JSON. The message of the
+            person has it in custom.ai_ui_action. The model gets it after the text.
+        videos (list[VideoSource] | Unset): Video clips for the agent. The router takes frames at equal intervals from
+            each clip and gives them to the vision skill with their timestamps. If a client device does not have the
+            session.video permission, the response is a 403.
+        files (list[FileSource] | Unset): A file for the agent to read: a PDF or a Word document. The router reads the
+            text of the file before the turn starts. The agent can use the file in this turn and in later turns of the
+            conversation. You cannot set both files and audio.
+        replaces (str | Unset): The ID of an earlier response to regenerate or edit, in a conversation in Stream Chat.
+            With an empty text, the agent answers the question of that response again. With text, the text replaces the
+            question. If you set replaces, you must set request_id. You cannot set replaces with images, audio, videos,
+            files or ui_action.
     """
 
     text: str

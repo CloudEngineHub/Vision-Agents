@@ -90,18 +90,13 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a session
 
-     Deletes the session, running or stopped: it is stopped first if it is running, then its turns and
-    their items are deleted, and so is everything it taught the memory store. Memories other sessions
-    learned about the same user are kept. The transcript a conversation in writing kept in Stream Chat
-    is not deleted.
-
-    If the memory store fails, the answer is a 503 memory_unavailable and the session is kept, stopped:
-    deleting it again later deletes the rest.
-
-    To end a call and keep the conversation, stop the session instead.
+     Stops the session if it runs, then deletes its turns, their items and the memories that it added.
+    The router does not delete the memories from other sessions or the Stream Chat transcript. If the
+    memory store fails, the request fails with a 503 memory_unavailable, and the session stays stopped.
+    Send the delete request again. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,18 +124,13 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a session
 
-     Deletes the session, running or stopped: it is stopped first if it is running, then its turns and
-    their items are deleted, and so is everything it taught the memory store. Memories other sessions
-    learned about the same user are kept. The transcript a conversation in writing kept in Stream Chat
-    is not deleted.
-
-    If the memory store fails, the answer is a 503 memory_unavailable and the session is kept, stopped:
-    deleting it again later deletes the rest.
-
-    To end a call and keep the conversation, stop the session instead.
+     Stops the session if it runs, then deletes its turns, their items and the memories that it added.
+    The router does not delete the memories from other sessions or the Stream Chat transcript. If the
+    memory store fails, the request fails with a 503 memory_unavailable, and the session stays stopped.
+    Send the delete request again. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -163,18 +153,13 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a session
 
-     Deletes the session, running or stopped: it is stopped first if it is running, then its turns and
-    their items are deleted, and so is everything it taught the memory store. Memories other sessions
-    learned about the same user are kept. The transcript a conversation in writing kept in Stream Chat
-    is not deleted.
-
-    If the memory store fails, the answer is a 503 memory_unavailable and the session is kept, stopped:
-    deleting it again later deletes the rest.
-
-    To end a call and keep the conversation, stop the session instead.
+     Stops the session if it runs, then deletes its turns, their items and the memories that it added.
+    The router does not delete the memories from other sessions or the Stream Chat transcript. If the
+    memory store fails, the request fails with a 503 memory_unavailable, and the session stays stopped.
+    Send the delete request again. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -200,18 +185,13 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a session
 
-     Deletes the session, running or stopped: it is stopped first if it is running, then its turns and
-    their items are deleted, and so is everything it taught the memory store. Memories other sessions
-    learned about the same user are kept. The transcript a conversation in writing kept in Stream Chat
-    is not deleted.
-
-    If the memory store fails, the answer is a 503 memory_unavailable and the session is kept, stopped:
-    deleting it again later deletes the rest.
-
-    To end a call and keep the conversation, stop the session instead.
+     Stops the session if it runs, then deletes its turns, their items and the memories that it added.
+    The router does not delete the memories from other sessions or the Stream Chat transcript. If the
+    memory store fails, the request fails with a 503 memory_unavailable, and the session stays stopped.
+    Send the delete request again. A client device can call it.
 
     Args:
-        id (str): The session, as returned when it was created.
+        id (str): The ID of the session.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

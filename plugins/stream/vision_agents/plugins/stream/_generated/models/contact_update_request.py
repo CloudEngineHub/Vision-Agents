@@ -19,10 +19,13 @@ T = TypeVar("T", bound="ContactUpdateRequest")
 class ContactUpdateRequest:
     """
     Attributes:
-        instructions (str | Unset): What to say to this person. Empty clears it.
-        time_zone (str | Unset): An IANA zone. Empty clears it.
-        to_number (str | Unset): With or without a country code.
-        variables (ContactUpdateRequestVariables | Unset): Replace all of the contact's variables. Same rules as on add.
+        instructions (str | Unset): Instructions for the agent for this contact. With an empty value, the router removes
+            the instructions.
+        time_zone (str | Unset): The IANA time zone of the contact. With an empty value, the router removes the time
+            zone.
+        to_number (str | Unset): The phone number of the contact, with or without a country code.
+        variables (ContactUpdateRequestVariables | Unset): The variables of the contact. They replace all current
+            variables. The rules are the same as in addCampaignContacts.
     """
 
     instructions: str | Unset = UNSET

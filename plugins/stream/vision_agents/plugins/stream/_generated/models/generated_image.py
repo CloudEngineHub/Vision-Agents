@@ -16,13 +16,11 @@ T = TypeVar("T", bound="GeneratedImage")
 class GeneratedImage:
     """
     Attributes:
-        data (str): The picture, base64. Decoded and checked before it was returned, and never more than 10 MiB.
+        data (str): The image, base64 encoded. It is 10 MiB or smaller.
         height (int):
-        media_type (GeneratedImageMediaType): What the picture is, read off the picture itself rather than the
-            provider's label.
+        media_type (GeneratedImageMediaType): The media type of the image. The router finds it from the image data.
         width (int):
-        seed (int | Unset): The seed the provider reports, which draws the same picture again. Absent when it reports
-            none.
+        seed (int | Unset): The seed from the provider. With the same prompt and seed, the model makes the same image.
     """
 
     data: str

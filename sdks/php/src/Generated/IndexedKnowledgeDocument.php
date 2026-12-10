@@ -11,27 +11,27 @@ use GetStream\VisionAgents\Json;
 final readonly class IndexedKnowledgeDocument
 {
     public function __construct(
-        // The size of the file uploaded, or of the text posted. 0 for a document written before sizes were kept.
+        // The size of the uploaded file or of the added text, in bytes. It is 0 for old documents.
         public int $bytes,
-        // The type the file was uploaded as, or text/markdown for text posted. Empty for a document written before ty...
+        // The content type of the uploaded file, or text/markdown for added text. It is empty for old documents.
         public string $contentType,
         public \DateTimeImmutable $createdAt,
         public string $id,
         public string $namespace,
-        // How many pages the uploaded file has. 0 for text, and for a file without pages, such as a spreadsheet.
+        // The number of pages in the uploaded file. It is 0 for text and for a file with no pages, for example a spre...
         public int $pages,
-        // How many passages it was last cut into. A file uploaded again keeps its old passages, which are still looke...
+        // The number of passages from the last split. While the router reads a new upload of the file, the agent can...
         public int $passages,
-        // What the document was posted as, and what its passages are keyed by.
+        // The source of the document. The router uses it to identify the passages of the document.
         public string $source,
         public KnowledgeDocumentState|string $state,
-        // When it was last written.
+        // The time of the last write.
         public \DateTimeImmutable $updatedAt,
-        // Why the uploaded file could not be read, why the passages of posted text could not all be written, that the...
+        // The reason why the document failed. It is for the person who added the document. The router could not read...
         public ?string $error = null,
-        // The document as it was last posted, or as its file was read: Markdown, each page of a file opening with an...
+        // The text of the document in Markdown, from the last request that added it or the last read of its file. Eac...
         public ?string $text = null,
-        // The code of the error. A caller can use it to select an action. It is a code of the error envelope, for exa...
+        // The code of the error, so that a caller can select an action. It is a code of the error envelope, for examp...
         public ?string $errorCode = null,
     ) {
     }

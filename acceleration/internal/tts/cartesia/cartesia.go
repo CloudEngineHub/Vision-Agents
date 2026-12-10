@@ -726,13 +726,20 @@ func (t *TTS) utteranceFor(request tts.Request) (*utterance, bool, error) {
 // model's.
 var ErrRefused = errors.New("cartesia: refused")
 
+// marked marks err as mark and does not change its text. The caller receives the text with no
+// prefix.
+type marked struct{ err, mark error }
+
+func (m marked) Error() string   { return m.err.Error() }
+func (m marked) Unwrap() []error { return []error{m.err, m.mark} }
+
 // checkVoice is the voice id in the spelling voiceid.Cartesia names, or a refusal when it is
 // no Cartesia id. This body is no URL, but the id it names is the one voiceid.Cartesia has
 // accepted, in its lower case form.
 func checkVoice(voice string) (string, error) {
 	canonical, err := voiceid.Cartesia(voice)
 	if err != nil {
-		return "", stack.Wrap(fmt.Errorf("%w: %w", ErrRefused, err))
+		return "", stack.Wrap(marked{err: err, mark: ErrRefused})
 	}
 	return canonical, nil
 }

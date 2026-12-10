@@ -18,7 +18,7 @@ func (p *trunkProvider) Vendor() string { return SIPTrunkVendor }
 
 func (p *trunkProvider) SendDigits(_ context.Context, vendorCallID, digits string) error {
 	p.digits = append(p.digits, vendorCallID+":"+digits)
-	return errors.New("phone: digits cannot be pressed on a call through a customer's own sip trunk")
+	return errors.New("the router cannot press digits on a call through your own SIP trunk")
 }
 
 func (s *PhoneSuite) TestSIPTrunksAreOffWithoutAKey() {
@@ -43,7 +43,7 @@ func (s *PhoneSuite) TestSIPTrunkIsNotAVendorAnyoneIsOffered() {
 	s.False(declared, "the registry is what every customer is offered to buy from")
 	s.NotContains(registry.Available(), SIPTrunkVendor)
 	_, err = registry.Open(SIPTrunkVendor)
-	s.EqualError(err, `phone: "sip_trunk" is not a known vendor`)
+	s.EqualError(err, `the vendor "sip_trunk" does not exist`)
 }
 
 func (s *PhoneSuite) TestSIPTrunkSettingsAreCheckedInOnePass() {
@@ -55,14 +55,14 @@ func (s *PhoneSuite) TestSIPTrunkSettingsAreCheckedInOnePass() {
 
 	err := settings.validate(false)
 	s.ErrorIs(err, ErrInvalidSIPTrunk)
-	s.EqualError(err, `sip_trunk: invalid: name is required; `+
-		`host "sip:trunk.example.com:5060" must be a bare hostname, without sip: or a port; `+
-		`port 70000 must be 1..65535; transport "sctp" must be udp, tcp or tls; `+
-		`username is required; password cannot be empty; `+
-		`codec "OPUS" is not supported, use PCMU, PCMA or G722`)
+	s.EqualError(err, `name must not be empty; `+
+		`host must not contain ":", "@", "/", ";" or a space; `+
+		`port must be 1 or higher and 65535 or lower; transport must be "udp", "tcp" or "tls"; `+
+		`username must not be empty; password must not be empty; `+
+		`the codec "OPUS" is not available: use "PCMU", "PCMA" or "G722"`)
 
 	s.EqualError(SIPTrunkSettings{Name: "main", Username: "agent"}.normalized().validate(true),
-		"sip_trunk: invalid: host is required; password is required")
+		"host must not be empty; password must not be empty")
 	password := "s3cret"
 	s.NoError(SIPTrunkSettings{Name: "main", Host: "trunk.example.com", Username: "agent", Password: &password}.
 		normalized().validate(true))
@@ -74,7 +74,7 @@ func (s *PhoneSuite) TestASIPTrunkCannotPointToAPrivateAddress() {
 		err := SIPTrunkSettings{Name: "main", Host: host, Username: "agent", Password: &password}.
 			normalized().validate(true)
 
-		s.EqualError(err, `sip_trunk: invalid: host "`+host+`" is not a public address`)
+		s.EqualError(err, "host must be a public address", host)
 	}
 	s.NoError(SIPTrunkSettings{Name: "main", Host: "8.8.8.8", Username: "agent", Password: &password}.
 		normalized().validate(true))
@@ -106,8 +106,8 @@ func (s *PhoneSuite) TestEachReasonOfARefusedTrunkIsAtItsField() {
 	fields := InvalidFields(settings.validate(true))
 
 	s.Equal(map[string]string{
-		"host":     "host is required",
-		"port":     "port 0 must be 1..65535",
-		"codecs.1": `codec "xyz" is not supported, use PCMU, PCMA or G722`,
+		"host":     "host must not be empty",
+		"port":     "port must be 1 or higher and 65535 or lower",
+		"codecs.1": `the codec "xyz" is not available: use "PCMU", "PCMA" or "G722"`,
 	}, fields)
 }

@@ -29,8 +29,8 @@ const latestSessions = 20
 const steadyDays = 3
 
 var (
-	errNoActivity      = notConfigured("activity", "activity is not available: this deployment has no database")
-	errActivityHorizon = invalidRequest("since may be at most 90 days ago")
+	errNoActivity      = notConfigured("activity", "this deployment cannot read activity")
+	errActivityHorizon = invalidRequest("since must be 90 days ago or later")
 )
 
 // ActivityStep is how far an organization has got with Agents.
@@ -49,10 +49,10 @@ const (
 
 func (ActivityStep) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ActivityStep",
-		"The furthest an organization got: none, dashboard_reads, agent_setup, workers, conversations, "+
-			"voice_video, phone_sms, then steady_use, which is conversations or model calls answered on three "+
-			"UTC days or more. A step counts only answered requests: an area whose every request was refused "+
-			"was tried, not reached.",
+		"The furthest step of an organization from since on. The steps in order: none, dashboard_reads, "+
+			"agent_setup, workers, conversations, voice_video, phone_sms, steady_use. With steady_use, the "+
+			"router answered conversations or model calls of the organization on 3 UTC days or more. A step counts only "+
+			"answered requests.",
 		string(activityStepNone), string(activityStepDashboardReads), string(activityStepAgentSetup),
 		string(activityStepWorkers), string(activityStepConversations), string(activityStepVoiceVideo),
 		string(activityStepPhoneSMS), string(activityStepSteadyUse))
@@ -60,86 +60,86 @@ func (ActivityStep) Schema(registry huma.Registry) *huma.Schema {
 
 // ActivityArea is what an organization's apps did in one area of the API from one client.
 type ActivityArea struct {
-	Area            string    `json:"area" doc:"The area of the API, such as agent_setup or conversations."`
-	Client          string    `json:"client" doc:"Who sent the requests: dashboard, cli, sdk or api, the client each request named itself as, or router for work the router did for the app on its own, such as a scheduled task's run, a campaign's call, a simulation run or a forward to the app's endpoint."`
-	FirstAt         time.Time `json:"first_at" doc:"When the first request arrived."`
-	LastAt          time.Time `json:"last_at" doc:"When the last request arrived."`
-	Requests        int64     `json:"requests" doc:"How many requests arrived, refused ones included."`
-	Refused         int64     `json:"refused" doc:"How many were answered with a status of 400 or more."`
-	LastRefusalCode string    `json:"last_refusal_code" doc:"The error code of the latest refusal, empty when there was none."`
+	Area            string    `json:"area" doc:"The area of the API, for example agent_setup or conversations."`
+	Client          string    `json:"client" doc:"The client of the requests. With dashboard, cli, sdk or api, the requests came from this client. With router, the router did the work for the app, for example the run of a scheduled task, a call of a campaign, a simulation run or a forward to the endpoint of the app."`
+	FirstAt         time.Time `json:"first_at" doc:"The time of the first request."`
+	LastAt          time.Time `json:"last_at" doc:"The time of the last request."`
+	Requests        int64     `json:"requests" doc:"The number of requests, including refused requests."`
+	Refused         int64     `json:"refused" doc:"The number of requests with a response status of 400 or higher."`
+	LastRefusalCode string    `json:"last_refusal_code" doc:"The error code of the last refused request. It is empty if no request was refused."`
 }
 
 // ActivityStepDay is a step an organization reached and the day it first did.
 type ActivityStepDay struct {
-	Step          string `json:"step" enum:"dashboard_reads,agent_setup,workers,conversations,voice_video,phone_sms" doc:"The step, one of furthest_step's but none and steady_use."`
-	FirstAnswered string `json:"first_answered" format:"date" doc:"The UTC day, YYYY-MM-DD, of the first request answered in the step's area, over every day recorded, not only from since on."`
+	Step          string `json:"step" enum:"dashboard_reads,agent_setup,workers,conversations,voice_video,phone_sms" doc:"A step of the organization, one of the values of furthest_step. A step is a stage of the use of Agents, and each step here is the area of the API with the same name. The values none and steady_use do not appear here."`
+	FirstAnswered string `json:"first_answered" format:"date" doc:"The UTC day of the first answered request in the API area with the name of the step, as YYYY-MM-DD. It can be before since."`
 }
 
 // ActivityMeter is what an organization's apps' work of one modality came to.
 type ActivityMeter struct {
-	Meter        string `json:"meter" doc:"The modality, such as llm, tts, runtime or sandbox."`
-	Requests     int64  `json:"requests" doc:"How many requests. Runtime and sandbox are time, not requests, and read 0."`
-	InputTokens  int64  `json:"input_tokens" doc:"Tokens read, cached ones included."`
-	OutputTokens int64  `json:"output_tokens" doc:"Tokens generated."`
-	AudioMs      int64  `json:"audio_ms" doc:"Billable audio, transcribed or produced, in milliseconds."`
-	Characters   int64  `json:"characters" doc:"Billable text, in characters."`
-	DurationMs   int64  `json:"duration_ms" doc:"How long the work took, in milliseconds: for runtime and sandbox, the time held."`
-	CostMicros   int64  `json:"cost_micros" doc:"What it is charged, in millionths of a dollar."`
+	Meter        string `json:"meter" doc:"The modality, for example llm, tts, runtime or sandbox."`
+	Requests     int64  `json:"requests" doc:"The number of requests. It is 0 for runtime and sandbox."`
+	InputTokens  int64  `json:"input_tokens" doc:"The number of input tokens, including cached tokens."`
+	OutputTokens int64  `json:"output_tokens" doc:"The number of output tokens."`
+	AudioMs      int64  `json:"audio_ms" doc:"The billable audio, transcribed or made, in milliseconds."`
+	Characters   int64  `json:"characters" doc:"The billable text, in characters."`
+	DurationMs   int64  `json:"duration_ms" doc:"The duration of the work, in milliseconds. For runtime and sandbox, it is the time that the work ran."`
+	CostMicros   int64  `json:"cost_micros" doc:"The charge, in millionths of a dollar."`
 }
 
 // ActivitySessions is the sessions an organization's apps opened, on every shard.
 type ActivitySessions struct {
-	Opened  int64             `json:"opened" doc:"How many sessions were opened, running ones included."`
-	Running int64             `json:"running" doc:"How many of them have not ended."`
-	Ended   []ActivityEnding  `json:"ended" doc:"How many of them ended for each reason, by reason, the ones with no reason kept first."`
-	Latest  []ActivitySession `json:"latest" doc:"The 20 opened last, newest first."`
+	Opened  int64             `json:"opened" doc:"The number of opened sessions, including running sessions."`
+	Running int64             `json:"running" doc:"The number of these sessions that did not end."`
+	Ended   []ActivityEnding  `json:"ended" doc:"The number of ended sessions for each end reason. The sessions with no recorded reason are first."`
+	Latest  []ActivitySession `json:"latest" doc:"The 20 last opened sessions, newest first."`
 }
 
 // ActivityEnding is how many of an organization's sessions ended for one reason.
 type ActivityEnding struct {
-	EndReason *SessionEndReason `json:"end_reason,omitempty" doc:"Why they ended. Absent for the sessions that ended with no reason kept, as before reasons were."`
-	Sessions  int64             `json:"sessions" doc:"How many ended so."`
+	EndReason *SessionEndReason `json:"end_reason,omitempty" doc:"The end reason. It is absent for the sessions that ended with no recorded reason."`
+	Sessions  int64             `json:"sessions" doc:"The number of sessions that ended with this reason."`
 }
 
 // ActivitySession is one session of an organization's, enough to find it by.
 type ActivitySession struct {
-	ID        string            `json:"id" doc:"The session."`
-	AppID     string            `json:"app_id" doc:"The app it was opened in."`
-	AgentName string            `json:"agent_name" doc:"The name of the agent config it was opened with."`
-	Modality  string            `json:"modality" doc:"text, voice or video."`
-	CreatedAt time.Time         `json:"created_at" doc:"When it was opened."`
-	ClosedAt  *time.Time        `json:"closed_at,omitempty" doc:"When it ended. Absent while it runs."`
-	EndReason *SessionEndReason `json:"end_reason,omitempty" doc:"Why it ended. Absent while it runs, and for one that ended with no reason kept."`
+	ID        string            `json:"id" doc:"The ID of the session."`
+	AppID     string            `json:"app_id" doc:"The ID of the app of the session."`
+	AgentName string            `json:"agent_name" doc:"The name of the agent config of the session."`
+	Modality  string            `json:"modality" doc:"The modality of the session. Available values: \"text\", \"voice\", \"video\"."`
+	CreatedAt time.Time         `json:"created_at" doc:"The time when the session opened."`
+	ClosedAt  *time.Time        `json:"closed_at,omitempty" doc:"The time when the session ended. It is absent while the session runs."`
+	EndReason *SessionEndReason `json:"end_reason,omitempty" doc:"The end reason. It is absent while the session runs, and for a session that ended with no recorded reason."`
 }
 
 // ActivityLatency is how long one leg of an organization's turns took.
 type ActivityLatency struct {
-	Leg   string   `json:"leg" doc:"The leg: stt_latency, the speech-to-text vendor's decode of the transcript that settled the turn; llm_ttft, asking the model to its first token; tts_ttfb, the first sentence sent to its first audio; roundtrip, the settled transcript to the first audio published."`
-	Turns int64    `json:"turns" doc:"How many turns the leg was counted for."`
-	P50Ms *float64 `json:"p50_ms,omitempty" nullable:"true" doc:"The median, in milliseconds. Absent when no turn had the leg."`
-	P95Ms *float64 `json:"p95_ms,omitempty" nullable:"true" doc:"The 95th percentile, in milliseconds. Absent when no turn had the leg."`
-	P99Ms *float64 `json:"p99_ms,omitempty" nullable:"true" doc:"The 99th percentile, in milliseconds. Absent when no turn had the leg."`
+	Leg   string   `json:"leg" doc:"The leg of the turn. With stt_latency, it is the time that the speech-to-text vendor used to decode the final transcript of the turn. With llm_ttft, it is the time from the request to the model to its first token. With tts_ttfb, it is the time from the first sentence to its first audio. With roundtrip, it is the time from the final transcript to the first published audio."`
+	Turns int64    `json:"turns" doc:"The number of turns with this leg."`
+	P50Ms *float64 `json:"p50_ms,omitempty" nullable:"true" doc:"The median, in milliseconds. It is absent if no turn had this leg."`
+	P95Ms *float64 `json:"p95_ms,omitempty" nullable:"true" doc:"The 95th percentile, in milliseconds. It is absent if no turn had this leg."`
+	P99Ms *float64 `json:"p99_ms,omitempty" nullable:"true" doc:"The 99th percentile, in milliseconds. It is absent if no turn had this leg."`
 }
 
 // OrganizationActivity is whether an organization tried Agents, how far it got and how much
 // it used.
 type OrganizationActivity struct {
-	OrganizationId string            `json:"organization_id" doc:"The organization."`
-	Since          time.Time         `json:"since" doc:"The start of what was read. Areas are kept by UTC day, so they count the whole day it falls on."`
+	OrganizationId string            `json:"organization_id" doc:"The ID of the organization."`
+	Since          time.Time         `json:"since" doc:"The start of the time range. Areas use UTC days, so they include all of the day of since."`
 	FurthestStep   ActivityStep      `json:"furthest_step"`
-	Steps          []ActivityStepDay `json:"steps" doc:"Every step the organization's apps ever had a request answered in, whenever, not only from since on, in furthest_step's order, with the day of the first. A step skipped, such as voice_video by an organization that only texts, is absent, and so is one whose every request was refused."`
-	FirstSeen      *time.Time        `json:"first_seen,omitempty" doc:"When the first request of any area arrived, absent when none did."`
-	LastSeen       *time.Time        `json:"last_seen,omitempty" doc:"When the last request of any area arrived, absent when none did."`
-	Areas          []ActivityArea    `json:"areas" doc:"Every area and client the organization's apps made requests in, by area then client."`
-	Meters         []ActivityMeter   `json:"meters" doc:"What the organization's apps' work came to, by modality, from the shards listed in shards."`
-	Shards         []string          `json:"shards" doc:"The names of the shards whose requests the meters sum, this one's first. A deployment that sets no shards lists only its own shard, named by a digest, and its meters cover that shard alone. Areas are read from the database every shard shares and cover all of them."`
-	Sessions       ActivitySessions  `json:"sessions" doc:"The sessions the organization's apps opened from since on, from the shards listed in shards."`
-	Latency        []ActivityLatency `json:"latency" doc:"How long the turns of the organization's apps took, every agent summed, one item per leg: stt_latency, llm_ttft, tts_ttfb, then roundtrip. Turns are kept by the hour they started in, so they count the whole hour since falls in. The percentiles are read off bins 5% wide, so they are within 5% of the true ones."`
+	Steps          []ActivityStepDay `json:"steps" doc:"One item for each step that the organization reached, in the order of furthest_step. A step is a stage of the use of Agents, and the organization reaches it with an answered request in the API area of the same name. Each item has the day of the first such request, also from before since."`
+	FirstSeen      *time.Time        `json:"first_seen,omitempty" doc:"The time of the first request in any area, from since on. It is absent if there are no requests."`
+	LastSeen       *time.Time        `json:"last_seen,omitempty" doc:"The time of the last request in any area. It is absent if there are no requests."`
+	Areas          []ActivityArea    `json:"areas" doc:"The requests of the apps of the organization for each area and client, from since on, by area, then by client."`
+	Meters         []ActivityMeter   `json:"meters" doc:"The work of the apps of the organization for each modality, from since on, from the shards in shards."`
+	Shards         []string          `json:"shards" doc:"The names of the shards that the router reads meters and sessions from, this shard first. If the deployment sets no shards, the list has only this shard, with a digest as its name. The router reads areas from all shards."`
+	Sessions       ActivitySessions  `json:"sessions" doc:"The sessions that the apps of the organization opened from since on, from the shards in shards."`
+	Latency        []ActivityLatency `json:"latency" doc:"The latency of the turns of the apps of the organization for all agents, one item for each leg: stt_latency, llm_ttft, tts_ttfb, then roundtrip. The router groups turns by the hour when they started, so the list includes all of the hour of since. The percentiles have an error of 5% or lower."`
 }
 
 type organizationActivityRequest struct {
-	OrgID string                   `path:"org_id" maxLength:"255" doc:"The organization."`
-	Since optionalParam[time.Time] `query:"since" doc:"Read from this on, at most 90 days ago. Omitted is 30 days ago."`
+	OrgID string                   `path:"org_id" maxLength:"255" doc:"The ID of the organization."`
+	Since optionalParam[time.Time] `query:"since" doc:"The start of the time range. It must be 90 days ago or later. Defaults to 30 days ago."`
 }
 
 type organizationActivityResponse struct {
@@ -288,22 +288,18 @@ func reachedSteps(first []store.ActivityAreaDay) []ActivityStepDay {
 func (s *Server) registerOrganizationActivity(route *apirouting.Router) {
 	route.Get("/orgs/{org_id}/activity", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getOrganizationActivity",
-		Summary:     "Get an organization's Agents activity",
-		Description: "Whether an organization tried Agents, how far it got and how much it used: what " +
-			"its apps did in each area of the API, from each client, and what their work came to by " +
-			"modality, summed over every shard the shards setting lists, which the answer names, with the " +
-			"sessions they opened, how those ended and how long their turns took. An " +
-			"organization with nothing recorded is answered with empty lists and furthest_step none. " +
-			"Every area and client is one item, so the lists are short and have no cursor. Areas, " +
-			"first_seen, last_seen, furthest_step and steps come from counts kept since they were first " +
-			"recorded, while meters come from every request, so an organization whose use is older " +
-			"than the counts can read furthest_step none with meters that show use. steps lists every " +
-			"step reached, not only the furthest, with the UTC day each was first answered: an " +
-			"organization that only texts reaches conversations and never voice_video.\n\n" +
-			"Stream staff only: requires a management JWT with scope `manage` or `activity:read`.",
+		Summary:     "Get the activity of an organization",
+		Description: "Gets the Agents activity of an organization: the requests of its apps in each area of the API " +
+			"from each client, their work by modality, their sessions and the latency of their turns. For an " +
+			"organization with no records, the lists are empty and furthest_step is none. The lists have no cursor. " +
+			"Areas, first_seen, last_seen, furthest_step and steps come from activity counts, and meters come from " +
+			"all requests. So an organization with old use can have furthest_step none and meters with use. " +
+			"A step that the organization did not reach has no item in steps, for example voice_video for an " +
+			"organization that uses only text. " +
+			"Only Stream staff can call it, with a management JWT that has the scope `manage` or `activity:read`.",
 		Tags:      []string{staffTag},
 		Security:  activitySecurity,
-		Responses: map[string]*huma.Response{"200": {Description: "The organization's activity"}},
+		Responses: map[string]*huma.Response{"200": {Description: "The activity of the organization"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getOrganizationActivity))
 }

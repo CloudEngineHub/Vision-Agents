@@ -15,27 +15,23 @@ T = TypeVar("T", bound="ModelOverwrites")
 
 @_attrs_define
 class ModelOverwrites:
-    """What to change about the models for one session, over whatever its agent config decided.
-    It is one object rather than a dozen fields at the top level because it is one idea: everything here overrides the
-    config, and a caller reading a session back wants to see what they changed in one place rather than diffed against a
-    config they would have to fetch. Only the safe knobs are here. Instructions and tools are not, because a caller able
-    to rewrite those could make a session impersonate a different agent. A backend sets one session's instructions with
-    the instructions of CreateSessionRequest instead, which a device may not send.
+    """Model settings of one session. They replace the settings of the agent config.
 
-        Attributes:
-            llm (str | Unset): A provider/model or a capability shortcut, in place of the config's.
-            max_output_tokens (int | Unset): Caps the reply, reasoning included. Omitted leaves the provider's default.
-            search (str | Unset):
-            sts (str | Unset): A speech-to-speech target. Naming one here makes the session native even if the config did
-                not, which means no transcriber, model or voice is opened.
-            stt (str | Unset):
-            temperature (float | Unset): How random the answer is. Omitted leaves the provider's own default, which is not
-                the same as zero: zero is a real request for a deterministic model.
-            thinking (ModelOverwritesThinking | Unset): How hard to reason before answering. It becomes the reasoning effort
-                on the request, which is the vocabulary the providers that support one already speak, and means nothing to a
-                model that does not reason.
-            tts (str | Unset):
-            verbosity (ModelOverwritesVerbosity | Unset): How much detail to give. Dropped for models that do not take it.
+    Attributes:
+        llm (str | Unset): The LLM, as provider/model or a capability shortcut. It replaces the llm of the agent config.
+        max_output_tokens (int | Unset): The maximum number of tokens in a reply, reasoning included. By default, the
+            provider sets the limit.
+        search (str | Unset):
+        sts (str | Unset): The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts,
+            even if the agent config sets them.
+        stt (str | Unset):
+        temperature (float | Unset): The randomness of the answer. Lower values give more predictable answers. By
+            default, the provider sets the temperature.
+        thinking (ModelOverwritesThinking | Unset): The reasoning effort of the model before it answers. A model that
+            does not reason ignores it.
+        tts (str | Unset):
+        verbosity (ModelOverwritesVerbosity | Unset): The amount of detail in the answer. A model with no verbosity
+            setting ignores it.
     """
 
     llm: str | Unset = UNSET

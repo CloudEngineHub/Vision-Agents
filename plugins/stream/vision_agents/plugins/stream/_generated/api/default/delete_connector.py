@@ -105,25 +105,28 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a custom connector
 
-     Deletes one of the app's own connectors, every revision of it, with the app's OAuth client for it. A
-    built-in cannot be deleted and is not found. A connector a live connection was made from, or an
-    agent config binds, is refused with a 409 naming them, unless force is set: then its connections are
-    deleted as a forced connection delete deletes one, credentials dropped at once, and the bindings are
-    left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete
-    first revokes each connection's grant at the provider. Every forced delete first reads which grants
-    to revoke. If that read fails, it changes nothing and answers 500, even when no revision sets
-    revoke_on_delete. If it cannot read every grant in time, it changes nothing and answers 503: try
-    again. A connection whose tokens cannot be read blocks it with a 500: delete that connection first,
-    then the connector. That delete revokes nothing, so the provider keeps the grant. If an agent config
-    binds the connection, delete it with force=true. The same id may be created again, from revision 1.
+     Deletes a custom connector of the app, with all its revisions and the OAuth client of the app for
+    it. You cannot delete a built-in connector: the response is a 404. If a connection exists for the
+    connector, or an agent config binds it, the response is a 409 that lists them, unless force is true.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    With force, the router deletes the connections of the connector as a forced delete of a connection
+    does, and drops their credentials at once. The bindings do not change. Before the delete, bound_by
+    in a get of the connector lists them. With revoke_on_delete, a forced delete first revokes the grant
+    of each connection at the provider. Each forced delete first reads the grants to revoke. If that
+    read fails, nothing changes and the response is a 500, also when no revision sets revoke_on_delete.
+    If the router cannot read all grants in time, nothing changes and the response is a 503. Then send
+    the request again. If the router cannot read the tokens of a connection, the response is a 500. Then
+    delete that connection first, and then the connector. That delete revokes nothing, so the grant at
+    the provider does not end. If an agent config binds the connection, delete the connection with
+    force=true.
+
+    You can create a connector with the same ID again, from revision 1. A client device cannot call it.
 
     Args:
-        id (str): The app's custom connector, such as custom_crm.
-        force (bool | Unset): Delete it even while connections or agent config bindings use it.
-            Its connections are deleted with it, and the bindings are left in place, naming a
-            connector that no longer exists.
+        id (str): The ID of the custom connector, for example custom_crm.
+        force (bool | Unset): If true, the router deletes the connector even if connections or
+            agent config bindings use it. The router also deletes its connections. The bindings do not
+            change. They refer to a connector that does not exist.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -153,25 +156,28 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a custom connector
 
-     Deletes one of the app's own connectors, every revision of it, with the app's OAuth client for it. A
-    built-in cannot be deleted and is not found. A connector a live connection was made from, or an
-    agent config binds, is refused with a 409 naming them, unless force is set: then its connections are
-    deleted as a forced connection delete deletes one, credentials dropped at once, and the bindings are
-    left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete
-    first revokes each connection's grant at the provider. Every forced delete first reads which grants
-    to revoke. If that read fails, it changes nothing and answers 500, even when no revision sets
-    revoke_on_delete. If it cannot read every grant in time, it changes nothing and answers 503: try
-    again. A connection whose tokens cannot be read blocks it with a 500: delete that connection first,
-    then the connector. That delete revokes nothing, so the provider keeps the grant. If an agent config
-    binds the connection, delete it with force=true. The same id may be created again, from revision 1.
+     Deletes a custom connector of the app, with all its revisions and the OAuth client of the app for
+    it. You cannot delete a built-in connector: the response is a 404. If a connection exists for the
+    connector, or an agent config binds it, the response is a 409 that lists them, unless force is true.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    With force, the router deletes the connections of the connector as a forced delete of a connection
+    does, and drops their credentials at once. The bindings do not change. Before the delete, bound_by
+    in a get of the connector lists them. With revoke_on_delete, a forced delete first revokes the grant
+    of each connection at the provider. Each forced delete first reads the grants to revoke. If that
+    read fails, nothing changes and the response is a 500, also when no revision sets revoke_on_delete.
+    If the router cannot read all grants in time, nothing changes and the response is a 503. Then send
+    the request again. If the router cannot read the tokens of a connection, the response is a 500. Then
+    delete that connection first, and then the connector. That delete revokes nothing, so the grant at
+    the provider does not end. If an agent config binds the connection, delete the connection with
+    force=true.
+
+    You can create a connector with the same ID again, from revision 1. A client device cannot call it.
 
     Args:
-        id (str): The app's custom connector, such as custom_crm.
-        force (bool | Unset): Delete it even while connections or agent config bindings use it.
-            Its connections are deleted with it, and the bindings are left in place, naming a
-            connector that no longer exists.
+        id (str): The ID of the custom connector, for example custom_crm.
+        force (bool | Unset): If true, the router deletes the connector even if connections or
+            agent config bindings use it. The router also deletes its connections. The bindings do not
+            change. They refer to a connector that does not exist.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -196,25 +202,28 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a custom connector
 
-     Deletes one of the app's own connectors, every revision of it, with the app's OAuth client for it. A
-    built-in cannot be deleted and is not found. A connector a live connection was made from, or an
-    agent config binds, is refused with a 409 naming them, unless force is set: then its connections are
-    deleted as a forced connection delete deletes one, credentials dropped at once, and the bindings are
-    left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete
-    first revokes each connection's grant at the provider. Every forced delete first reads which grants
-    to revoke. If that read fails, it changes nothing and answers 500, even when no revision sets
-    revoke_on_delete. If it cannot read every grant in time, it changes nothing and answers 503: try
-    again. A connection whose tokens cannot be read blocks it with a 500: delete that connection first,
-    then the connector. That delete revokes nothing, so the provider keeps the grant. If an agent config
-    binds the connection, delete it with force=true. The same id may be created again, from revision 1.
+     Deletes a custom connector of the app, with all its revisions and the OAuth client of the app for
+    it. You cannot delete a built-in connector: the response is a 404. If a connection exists for the
+    connector, or an agent config binds it, the response is a 409 that lists them, unless force is true.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    With force, the router deletes the connections of the connector as a forced delete of a connection
+    does, and drops their credentials at once. The bindings do not change. Before the delete, bound_by
+    in a get of the connector lists them. With revoke_on_delete, a forced delete first revokes the grant
+    of each connection at the provider. Each forced delete first reads the grants to revoke. If that
+    read fails, nothing changes and the response is a 500, also when no revision sets revoke_on_delete.
+    If the router cannot read all grants in time, nothing changes and the response is a 503. Then send
+    the request again. If the router cannot read the tokens of a connection, the response is a 500. Then
+    delete that connection first, and then the connector. That delete revokes nothing, so the grant at
+    the provider does not end. If an agent config binds the connection, delete the connection with
+    force=true.
+
+    You can create a connector with the same ID again, from revision 1. A client device cannot call it.
 
     Args:
-        id (str): The app's custom connector, such as custom_crm.
-        force (bool | Unset): Delete it even while connections or agent config bindings use it.
-            Its connections are deleted with it, and the bindings are left in place, naming a
-            connector that no longer exists.
+        id (str): The ID of the custom connector, for example custom_crm.
+        force (bool | Unset): If true, the router deletes the connector even if connections or
+            agent config bindings use it. The router also deletes its connections. The bindings do not
+            change. They refer to a connector that does not exist.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -242,25 +251,28 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a custom connector
 
-     Deletes one of the app's own connectors, every revision of it, with the app's OAuth client for it. A
-    built-in cannot be deleted and is not found. A connector a live connection was made from, or an
-    agent config binds, is refused with a 409 naming them, unless force is set: then its connections are
-    deleted as a forced connection delete deletes one, credentials dropped at once, and the bindings are
-    left in place: a get of the connector names them in bound_by. With revoke_on_delete, a forced delete
-    first revokes each connection's grant at the provider. Every forced delete first reads which grants
-    to revoke. If that read fails, it changes nothing and answers 500, even when no revision sets
-    revoke_on_delete. If it cannot read every grant in time, it changes nothing and answers 503: try
-    again. A connection whose tokens cannot be read blocks it with a 500: delete that connection first,
-    then the connector. That delete revokes nothing, so the provider keeps the grant. If an agent config
-    binds the connection, delete it with force=true. The same id may be created again, from revision 1.
+     Deletes a custom connector of the app, with all its revisions and the OAuth client of the app for
+    it. You cannot delete a built-in connector: the response is a 404. If a connection exists for the
+    connector, or an agent config binds it, the response is a 409 that lists them, unless force is true.
 
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    With force, the router deletes the connections of the connector as a forced delete of a connection
+    does, and drops their credentials at once. The bindings do not change. Before the delete, bound_by
+    in a get of the connector lists them. With revoke_on_delete, a forced delete first revokes the grant
+    of each connection at the provider. Each forced delete first reads the grants to revoke. If that
+    read fails, nothing changes and the response is a 500, also when no revision sets revoke_on_delete.
+    If the router cannot read all grants in time, nothing changes and the response is a 503. Then send
+    the request again. If the router cannot read the tokens of a connection, the response is a 500. Then
+    delete that connection first, and then the connector. That delete revokes nothing, so the grant at
+    the provider does not end. If an agent config binds the connection, delete the connection with
+    force=true.
+
+    You can create a connector with the same ID again, from revision 1. A client device cannot call it.
 
     Args:
-        id (str): The app's custom connector, such as custom_crm.
-        force (bool | Unset): Delete it even while connections or agent config bindings use it.
-            Its connections are deleted with it, and the bindings are left in place, naming a
-            connector that no longer exists.
+        id (str): The ID of the custom connector, for example custom_crm.
+        force (bool | Unset): If true, the router deletes the connector even if connections or
+            agent config bindings use it. The router also deletes its connections. The bindings do not
+            change. They refer to a connector that does not exist.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

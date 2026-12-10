@@ -9,45 +9,44 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How this config speaks. A provider that cannot express a term refuses the request rather
- * than dropping it silently, since a voice asked to sound urgent and speaking flatly is worse
- * than one that says it cannot.
+ * Options for a text-to-speech voice. If you set an option that only some models support, the
+ * router selects only a model that supports it.
  */
 final readonly class TtsOptions
 {
     public function __construct(
-        // Character counts at which a streaming voice flushes audio. Smaller first values start speaking sooner and c...
+        // A chunk schedule for a live voice, as character counts. If you set it, the router selects only a model that...
         /** @var list<int>|null */
         public ?array $chunkSchedule = null,
         public ?DataPolicy $dataPolicy = null,
-        // Affect to speak with, for the providers that take one.
+        // The emotion of the voice. If you set it, the router selects only a model that supports emotions.
         public ?string $emotion = null,
-        // Codec, sample rate and bitrate as one name - pcm_16000, mp3_44100_128, ulaw_8000 for telephony.
+        // The audio format: codec, sample rate and bitrate in one name, for example pcm_16000, mp3_44100_128, or ulaw...
         public ?string $format = null,
         /** @var list<string>|null */
         public ?array $languages = null,
-        // Settings for one voice provider that this vocabulary has no word for, keyed by provider name, for example {...
+        // Settings for one provider that have no field here, keyed by the name of the provider. In a router config, e...
         /** @var array<string, mixed>|null */
         public ?array $overwrites = null,
-        // How to say words the voice gets wrong, keyed by the word.
+        // Pronunciations of words, keyed by the word. If you set it, the router selects only a model that supports pr...
         /** @var array<string, string>|null */
         public ?array $pronunciations = null,
-        // A priority list of where to try, in the order given, which wins over target when it holds anything. Each en...
+        // Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is...
         /** @var list<string>|null */
         public ?array $providers = null,
-        // How closely a cloned voice tracks its reference.
+        // The similarity of a cloned voice to its reference audio.
         public ?float $similarity = null,
-        // Rate of delivery, 1 being the voice's own. Providers differ in the range they accept, so one asked for a sp...
+        // The speed of the speech. The value 1 is the usual speed of the voice. A provider refuses a speed outside it...
         public ?float $speed = null,
-        // How much the voice may vary between chunks. Higher is flatter and more consistent.
+        // The stability of the voice. With a higher value, the voice has less variation.
         public ?float $stability = null,
-        // Delivery style, for the providers that name styles rather than emotions.
+        // The style of the speech. If you set it, the router selects only a model that supports emotions.
         public ?string $style = null,
-        // A provider/model or a capability shortcut.
+        // A provider/model or a capability shortcut. For a live voice, defaults to en-low-latency. For a recording, d...
         public ?string $target = null,
-        // A provider's own voice id, or one of your voices by id or by the name you gave it. Prefix it with custom: t...
+        // The voice: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix custom:...
         public ?string $voice = null,
-        // Loudness, 1 being the voice's own.
+        // The volume of the speech. If you set it, the router selects only a model that supports volume.
         public ?float $volume = null,
     ) {
     }

@@ -22,6 +22,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -63,7 +64,7 @@ var (
 // refresh.access_ttl. Such a token would be handed out until the provider ends it, and
 // nothing renews it then, though a new one costs one request. So the scheme refuses it: at
 // Complete nothing is connected, and the manifest needs an access_ttl.
-var ErrNoLifetime = errors.New("oauth2cc: the token response has no expires_in and the manifest sets no refresh.access_ttl, so the token could never be renewed in time")
+var ErrNoLifetime = errors.New("the token response of the provider has no expires_in, and the connector sets no refresh.access_ttl")
 
 // refusedClient are the token endpoint error codes that say the client itself is refused,
 // so only new client credentials, a reconnect, help: RFC 6749 section 5.2's invalid_client
@@ -151,7 +152,7 @@ func (*Scheme) Begin(_ context.Context, in core.BeginInput) (core.BeginOutput, e
 func (s *Scheme) Complete(ctx context.Context, in core.CompleteInput) (core.StoredCredentials, core.AccountInfo, error) {
 	for name := range in.Supplied {
 		if name != SuppliedClientID && name != SuppliedClientSecret {
-			return core.StoredCredentials{}, core.AccountInfo{}, stack.Wrap(fmt.Errorf("oauth2cc: %q is not a value %s takes; it takes %s and %s", name, Name, SuppliedClientID, SuppliedClientSecret))
+			return core.StoredCredentials{}, core.AccountInfo{}, stack.Wrap(fmt.Errorf("values must not contain the key %q: use %q and %q", quote.Value(name), SuppliedClientID, SuppliedClientSecret))
 		}
 	}
 	client := payload{ClientID: in.Supplied[SuppliedClientID], ClientSecret: in.Supplied[SuppliedClientSecret]}
@@ -165,7 +166,7 @@ func (s *Scheme) Complete(ctx context.Context, in core.CompleteInput) (core.Stor
 	// No callback: everything the manifest captures comes from the token response.
 	account, err := in.Manifest.Apply(nil, raw)
 	if err != nil {
-		return core.StoredCredentials{}, core.AccountInfo{}, stack.Wrap(fmt.Errorf("oauth2cc: %w", err))
+		return core.StoredCredentials{}, core.AccountInfo{}, stack.Wrap(err)
 	}
 	account.Scopes = scopes(in.Manifest, raw)
 	stored, err := seal(next)
@@ -367,13 +368,13 @@ func (s *Scheme) refusal(response *http.Response, raw []byte, err error) core.Ou
 func (p payload) check() error {
 	switch {
 	case p.ClientID == "":
-		return stack.Wrap(errors.New("oauth2cc: client_id is required"))
+		return stack.Wrap(errors.New("values.client_id must not be empty"))
 	case !vschar(p.ClientID):
-		return stack.Wrap(errors.New("oauth2cc: client_id has a character outside RFC 6749's VSCHAR (%x20-7E)"))
+		return stack.Wrap(errors.New("values.client_id must have only visible ASCII characters and spaces"))
 	case p.ClientSecret == "":
-		return stack.Wrap(errors.New("oauth2cc: client_secret is required: the client credentials grant is for confidential clients only"))
+		return stack.Wrap(errors.New("values.client_secret must not be empty"))
 	case !vschar(p.ClientSecret):
-		return stack.Wrap(errors.New("oauth2cc: client_secret has a character outside RFC 6749's VSCHAR (%x20-7E)"))
+		return stack.Wrap(errors.New("values.client_secret must have only visible ASCII characters and spaces"))
 	}
 	return nil
 }

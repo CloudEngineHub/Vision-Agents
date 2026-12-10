@@ -50,15 +50,15 @@ Answer with JSON only: {"passed": true, "reason": "...", "score": 5}`
 // get its ruling. What the judge failed with is wrapped after it for the log.
 var (
 	errJudgeTimedOut = &told{
-		reason: "simulation: the judge did not rule in time, which says nothing about the agent: run the simulation again",
+		reason: "the judge did not give a ruling in time: run the simulation again",
 		code:   errcode.Timeout,
 	}
 	errJudgeUnavailable = &told{
-		reason: "simulation: the judge model was not available, which says nothing about the agent: run the simulation again",
+		reason: "the judge model was not available: run the simulation again",
 		code:   errcode.ModelFailed,
 	}
 	errJudgeUnreadable = &told{
-		reason: "simulation: the judge's answer could not be read, which says nothing about the agent: run the simulation again",
+		reason: "the ruling of the judge is not valid: run the simulation again",
 		code:   errcode.ModelFailed,
 	}
 )
@@ -129,9 +129,10 @@ func rule(
 	read, err := parseVerdict(response.OutputText)
 	// An answer the cap cut off reads as broken JSON, which hides what broke it.
 	if err != nil && response.Status == llm.StatusIncomplete {
-		return verdict{}, &told{reason: fmt.Sprintf("simulation: the ruling stopped early (%s) after %d output tokens, %d of them thinking",
-			response.IncompleteReason, response.Usage.OutputTokens, response.Usage.OutputTokensDetails.ReasoningTokens),
-			code: errcode.ModelFailed}
+		stopped := &told{reason: "the judge could not finish the ruling", code: errcode.ModelFailed}
+		// The reason and the token counts are for the log only.
+		return verdict{}, fmt.Errorf("%w with the reason %q after %d output tokens, with %d reasoning tokens",
+			stopped, response.IncompleteReason, response.Usage.OutputTokens, response.Usage.OutputTokensDetails.ReasoningTokens)
 	}
 	return read, err
 }

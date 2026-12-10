@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class CampaignNext
 {
     public function __construct(
-        // How the contact ends: successful counts as converted.
+        // The end for the contact. With successful, the contact counts as converted.
         public ?string $end = null,
-        // Reserved for branching to another step, which is refused for now.
+        // Reserved. It must be empty.
         public ?string $step = null,
     ) {
     }

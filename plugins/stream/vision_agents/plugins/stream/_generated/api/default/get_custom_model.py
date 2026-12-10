@@ -90,12 +90,12 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[CustomModel | ErrorResponse]:
-    """One of the customer's models
+    """Get a custom model
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets a custom model of the customer. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -121,12 +121,12 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> CustomModel | ErrorResponse | None:
-    """One of the customer's models
+    """Get a custom model
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets a custom model of the customer. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,12 +147,12 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[CustomModel | ErrorResponse]:
-    """One of the customer's models
+    """Get a custom model
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets a custom model of the customer. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -176,12 +176,12 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> CustomModel | ErrorResponse | None:
-    """One of the customer's models
+    """Get a custom model
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Gets a custom model of the customer. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the custom model.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

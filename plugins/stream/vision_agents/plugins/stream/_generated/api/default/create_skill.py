@@ -100,12 +100,10 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SkillRequest,
 ) -> Response[ErrorResponse | Skill]:
-    """Define a kind of work worth handing to the slower model
+    """Create a skill
 
-     A skill belongs to one agent config. Two agents that both need the same kind of work have one each,
-    so editing what "explain" means for one leaves the other alone. The built-in think, recall and
-    explain need no row: a config may name them without defining them.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a skill for one agent config. An agent config can use the built-in skills think, recall and
+    explain without a skill object. A client device cannot call it.
 
     Args:
         body (SkillRequest):
@@ -134,12 +132,10 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SkillRequest,
 ) -> ErrorResponse | Skill | None:
-    """Define a kind of work worth handing to the slower model
+    """Create a skill
 
-     A skill belongs to one agent config. Two agents that both need the same kind of work have one each,
-    so editing what "explain" means for one leaves the other alone. The built-in think, recall and
-    explain need no row: a config may name them without defining them.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a skill for one agent config. An agent config can use the built-in skills think, recall and
+    explain without a skill object. A client device cannot call it.
 
     Args:
         body (SkillRequest):
@@ -163,12 +159,10 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SkillRequest,
 ) -> Response[ErrorResponse | Skill]:
-    """Define a kind of work worth handing to the slower model
+    """Create a skill
 
-     A skill belongs to one agent config. Two agents that both need the same kind of work have one each,
-    so editing what "explain" means for one leaves the other alone. The built-in think, recall and
-    explain need no row: a config may name them without defining them.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a skill for one agent config. An agent config can use the built-in skills think, recall and
+    explain without a skill object. A client device cannot call it.
 
     Args:
         body (SkillRequest):
@@ -195,12 +189,10 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SkillRequest,
 ) -> ErrorResponse | Skill | None:
-    """Define a kind of work worth handing to the slower model
+    """Create a skill
 
-     A skill belongs to one agent config. Two agents that both need the same kind of work have one each,
-    so editing what "explain" means for one leaves the other alone. The built-in think, recall and
-    explain need no row: a config may name them without defining them.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a skill for one agent config. An agent config can use the built-in skills think, recall and
+    explain without a skill object. A client device cannot call it.
 
     Args:
         body (SkillRequest):

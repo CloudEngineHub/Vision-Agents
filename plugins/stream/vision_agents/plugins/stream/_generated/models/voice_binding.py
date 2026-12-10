@@ -19,10 +19,11 @@ class VoiceBinding:
     Attributes:
         provider (str):
         state (VoiceBindingState):
-        error (str | Unset): Why the provider would not take the recordings, when it would not.
-        external_id (str | Unset): What this provider calls the voice.
-        synced_at (datetime.datetime | Unset): When this provider last came back with a voice that can be spoken in,
-            absent until one does. It is not updated_at, which moves again when a binding goes back to pending.
+        error (str | Unset): The error. It is present if the preparation with this provider failed. error_code gives the
+            cause.
+        external_id (str | Unset): The ID that the provider uses for the voice.
+        synced_at (datetime.datetime | Unset): The last time that the provider made the voice ready. It is absent until
+            the voice is ready for the first time.
         updated_at (datetime.datetime | Unset):
         error_code (str | Unset): The code of the error. A caller can use it to select an action. It is a code of the
             error envelope, for example model_failed or insufficient_credits. The field is absent when error is absent. An

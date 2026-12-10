@@ -15,19 +15,19 @@ final readonly class ModelCallTiming
         public string $provider,
         public \DateTimeImmutable $startedAt,
         public bool $success,
-        // Request to completed response or failed create.
+        // The time from the request to the complete response or to the failure.
         public ?float $durationMs = null,
-        // Why the request did not run to its end, absent when success is true. cancelled is a request its caller clos...
+        // The reason that the request did not complete. It is absent if success is true. With cancelled, the router s...
         public ?string $errorCode = null,
-        // What the failure said, absent when success is true: for a provider that answered with an error, the start o...
+        // The text of the failure. It is absent if success is true. For a provider that answered with an error, it is...
         public ?string $errorMessage = null,
         public ?int $inputTokens = null,
-        // Response ID for this operation; retries can share an ID.
+        // The response ID of the operation. Retries can have the same ID.
         public ?string $operationId = null,
         public ?int $outputTokens = null,
-        // reply, flow or subagent.
+        // The purpose of the request, for example "reply", "flow" or "subagent".
         public ?string $purpose = null,
-        // Request to first token.
+        // The time from the request to the first token.
         public ?float $ttftMs = null,
     ) {
     }

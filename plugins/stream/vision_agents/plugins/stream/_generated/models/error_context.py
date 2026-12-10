@@ -19,13 +19,14 @@ T = TypeVar("T", bound="ErrorContext")
 class ErrorContext:
     """
     Attributes:
-        feature (str | Unset): The feature that this deployment does not have, present with not_configured only: for
-            example agent_configs, sessions, memory, spend_limits, connectors, connections, knowledge, knowledge_urls,
-            telephony, sip_trunks, dlc, campaigns, billing, price_list, policies, scheduled_tasks, voices, simulations,
-            management or agent_call_type. More may be added.
-        limit (str | Unset): Which limit refused the work, present with tier_limit_reached only: country, per_day,
-            recipients_per_day or concurrent for a call or a transfer, sandbox_network, sandbox_cpu, sandbox_memory_gb or
-            sandbox_disk_gb for an agent config's sandbox. More may be added.
+        feature (str | Unset): The feature that this deployment does not have. Only a failure with the code
+            not_configured has it. For example: agent_configs, sessions, memory, spend_limits, connectors, connections,
+            knowledge, knowledge_urls, telephony, sip_trunks, dlc, campaigns, billing, price_list, policies,
+            scheduled_tasks, voices, simulations, management or agent_call_type. The router can add more values.
+        limit (str | Unset): The tier limit that caused the refusal. Only a failure with the code tier_limit_reached has
+            it. For a call or a transfer: "country", "per_day", "recipients_per_day" or "concurrent". For the sandbox of an
+            agent config: "sandbox_network", "sandbox_cpu", "sandbox_memory_gb" or "sandbox_disk_gb". The router can add
+            more values.
         uses (ConnectorUses | Unset):
     """
 

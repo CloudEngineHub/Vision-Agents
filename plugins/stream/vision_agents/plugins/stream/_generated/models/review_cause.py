@@ -13,8 +13,9 @@ T = TypeVar("T", bound="ReviewCause")
 class ReviewCause:
     """
     Attributes:
-        call_ids (list[str]): The calls it explains, which are the sessions that ran them. Only ids that were read.
-        explanation (str): What went wrong in those calls.
+        call_ids (list[str]): The IDs of the calls that the cause explains. The list has only calls that the analysis
+            read.
+        explanation (str): What went wrong in the calls.
         fix (str): What to change in the agent.
         title (str):
     """

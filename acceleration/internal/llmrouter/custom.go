@@ -12,6 +12,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/custom"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -63,7 +64,7 @@ func (m *CustomModels) CustomModel(ctx context.Context, customerID, name string)
 	stored, err := m.store.CustomModels.GetByName(ctx, customerID, name)
 	if errors.Is(err, store.ErrNoCustomModel) {
 		return routing.ProviderConfig{}, routing.Endpoint{}, stack.Wrap(routing.Refused(
-			fmt.Errorf("routing: %q is not one of this customer's models", routing.CustomProvider+"/"+name)))
+			fmt.Errorf("the custom model %q does not exist", quote.Value(routing.CustomProvider+"/"+name))))
 	}
 	if err != nil {
 		return routing.ProviderConfig{}, routing.Endpoint{}, err

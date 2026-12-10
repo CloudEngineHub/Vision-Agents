@@ -9,44 +9,44 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What one item costs: a model of a provider in a modality, in a region, with the customer's
- * own key (byok) or without, under the attributes in when, at the rates every row of its work
- * is debited at, which X-Stream-Cost-Micros reports. A byok price is a fee: the vendor bills
- * the customer for the work itself.
+ * The price of one item: a model of a provider in a modality and a region, with the customer's
+ * own key (byok) or without it, under the attributes in when. The router charges each usage
+ * row of the work at these rates. X-Stream-Cost-Micros shows the charge. A byok price is a
+ * fee: the vendor bills the customer for the work.
  */
 final readonly class Price
 {
     public function __construct(
-        // The work costs nothing.
+        // If true, the work is free.
         public bool $free,
-        // The deployment runs the model itself; with no rates it costs nothing.
+        // If true, the deployment runs the model itself. With no rates, the work is free.
         public bool $local,
-        // Such as llm, stt, tts, sms or phone.
+        // The modality, for example llm, stt, tts, sms or phone.
         public string $modality,
         public string $model,
         public string $provider,
-        // Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is priced only b...
+        // The region of the work, for example us or eu. The router prices work only with an entry of its own region.
         public string $region,
-        // Work done with the customer's own key, which the vendor bills the customer for: priced only by a BYOK entry...
+        // If true, the entry is for work with the customer's own key, which the vendor bills to the customer. Only a...
         public ?bool $byok = null,
-        // The price change that set it: on an entry in force, the price_version of every row it prices. Absent for a...
+        // The price change that set the price. For an entry in force, it is the price_version of each usage row that...
         public ?string $change = null,
-        // In upcoming: why the change is made.
+        // It is present only in upcoming. The reason for the price change.
         public ?string $description = null,
-        // When it took effect, or takes effect. Absent when no change set it.
+        // The time when the price took effect or takes effect. It is absent if no price change set it.
         public ?\DateTimeImmutable $effectiveAt = null,
-        // What a customer is charged, by meter.
+        // The charges to a customer, by meter.
         /** @var array<string, mixed>|null */
         public ?array $rates = null,
-        // The item's SKU, the same across its price changes, which every usage event of its work records. Absent for...
+        // The SKU of the item. It does not change when the price changes, and each usage event of the work records it...
         public ?string $sku = null,
-        // What a customer is charged for long prompts.
+        // The charges to a customer for long prompts.
         /** @var list<PriceTier>|null */
         public ?array $tiers = null,
-        // The item attributes the entry applies to, such as {"service_tier": "flex"}. Absent is the item's default en...
+        // The item attributes of the entry, for example {"service_tier": "flex"}. If it is absent, the entry is the d...
         /** @var array<string, string>|null */
         public ?array $when = null,
-        // In upcoming: the item stops being priced at effective_at.
+        // It is present only in upcoming. If true, the router stops pricing the item from effective_at.
         public ?bool $withdrawn = null,
     ) {
     }

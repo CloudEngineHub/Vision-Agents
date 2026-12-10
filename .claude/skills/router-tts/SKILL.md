@@ -180,7 +180,6 @@ ElevenLabs, Cartesia and Inworld, each only with a key here. Listings are cached
   2.78-2.93s a page of 100 on 2026-10-19, so `provider=fish` answers how to use a Fish voice
   instead (`unbrowsable` in `library.go`): by its model id, which the router sends to Fish as
   `reference_id` ([docs](https://docs.fish.audio/developer-guide/core-features/text-to-speech)).
-  Any other provider with no library still says it `publishes no voice library`.
 - A listing the vendor answers with a 401 or 403 says the key cannot list voices
   (`listRefused`); a refused voice, a preview and a 5xx keep `refused`'s wording. That error
   reaches the caller only when it asked for one provider; with several, the provider is in

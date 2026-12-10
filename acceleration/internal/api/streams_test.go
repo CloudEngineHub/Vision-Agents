@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -25,6 +26,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/audio"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
@@ -211,17 +213,36 @@ func (s *StreamsSuite) TestMoreKeytermsThanASessionMayNameAreRefusedAtTheStart()
 
 	refused := s.nextFrame(listening)
 	s.Equal("error", refused["type"])
-	s.Equal("stt: at most 100 keyterms may be named, and this asks for 101", refused["error"])
+	s.Equal("keyterms must have 100 items or fewer", refused["error"])
 	s.Equal("closed", s.nextFrame(listening)["type"])
 }
 
 func (s *StreamsSuite) TestARefusalReachesACallerStillSendingAudio() {
-	// A refusal larger than the caller's receive buffer, 128 KiB on a Mac
-	// (net.inet.tcp.recvspace), but not than that and the router's send buffer together,
+	// A refusal larger than the caller's receive buffer, which this dialer makes about as
+	// small as the kernel allows, but not than that and the router's send buffer together,
 	// is still on its way when the router ends the socket, the way a small one is on a
-	// slow network.
-	target := "nobody/" + strings.Repeat("x", 200<<10)
-	listening := s.start("/v1/stt/stream", frame{"target": target})
+	// slow network. A refusal cuts each value to quote.Limit, so its size comes from a
+	// priority list of names that do not exist.
+	providers := make([]string, routing.MaxPriorityList)
+	refusals := make([]string, 0, len(providers))
+	for i := range providers {
+		providers[i] = fmt.Sprintf("nobody-%02d/%s", i, strings.Repeat("x", quote.Limit-10))
+		refusals = append(refusals, fmt.Sprintf("the target %q does not exist", providers[i]))
+	}
+	dialer := *websocket.DefaultDialer
+	dialer.NetDialContext = (&net.Dialer{Control: func(_, _ string, raw syscall.RawConn) error {
+		var err error
+		if controlErr := raw.Control(func(fd uintptr) {
+			err = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 1024)
+		}); controlErr != nil {
+			return controlErr
+		}
+		return err
+	}}).DialContext
+	listening, _, err := s.serverClient.dialWith(&dialer, "/v1/stt/stream")
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = listening.Close() })
+	s.Require().NoError(listening.WriteJSON(frame{"type": "start", "target": providers[0], "stt": frame{"providers": providers}}))
 	speech := audio.PcmData{Samples: make([]int16, 1600), SampleRate: 16_000, Channels: 1}
 	for range 20 {
 		if listening.WriteMessage(websocket.BinaryMessage, speech.Bytes()) != nil {
@@ -235,7 +256,8 @@ func (s *StreamsSuite) TestARefusalReachesACallerStillSendingAudio() {
 	read, ended := s.ending(listening)
 
 	s.Require().Len(read, 2, "the refusal and the end both arrive, then: %v", ended)
-	s.Equal(fmt.Sprintf("routing: unknown target %q", target), read[0]["error"])
+	s.Equal(fmt.Sprintf("no model in the priority list %q can serve the request: %s",
+		quote.Value(strings.Join(providers, ", ")), strings.Join(refusals, "; ")), read[0]["error"])
 	s.Equal("closed", read[1]["type"])
 	var closed *websocket.CloseError
 	s.Require().ErrorAs(ended, &closed)
@@ -247,7 +269,7 @@ func (s *StreamsSuite) TestAStartPinnedToABatchModelIsRefusedAndLeavesItsHealthA
 	read, _ := s.ending(s.start("/v1/stt/stream", frame{"target": pinned}))
 
 	s.Require().Len(read, 2)
-	s.Equal("routing: "+pinned+" is a batch model for recordings, not live calls; for a live call name en-low-latency",
+	s.Equal(`the model "`+pinned+`" is a batch model for recordings: for a live call, use "en-low-latency"`,
 		read[0]["error"])
 	s.Never(func() bool {
 		count, err := s.store.GlobalDB().NewSelect().Model((*store.Request)(nil)).
@@ -262,7 +284,7 @@ func (s *StreamsSuite) TestALiveTranscriptionStartWhosePriorityListIsTooLongIsRe
 	read, ended := s.ending(s.start("/v1/stt/stream", frame{"target": "batch/" + batchModel, "stt": frame{"providers": providers}}))
 
 	s.Require().NotEmpty(read)
-	s.Equal("providers has 17 entries: send at most 16", read[0]["error"])
+	s.Equal("providers must have 16 items or fewer", read[0]["error"])
 	var closed *websocket.CloseError
 	s.Require().ErrorAs(ended, &closed)
 	s.Equal(websocket.ClosePolicyViolation, closed.Code)
@@ -309,7 +331,7 @@ func (s *StreamsSuite) TestATermTheNamedModelDoesNotTakeEndsAsAPolicyViolation()
 	read, ended := s.ending(s.start("/v1/stt/stream", frame{"target": target, "stt": frame{"diarize": true}}))
 
 	s.Require().NotEmpty(read)
-	s.Equal("routing: "+target+" does not take diarize", read[0]["error"])
+	s.Equal(`the model "`+target+`" does not accept "diarize"`, read[0]["error"])
 	var closed *websocket.CloseError
 	s.Require().ErrorAs(ended, &closed)
 	s.Equal(websocket.ClosePolicyViolation, closed.Code, "the caller's to change, not the router's failure")
@@ -373,7 +395,7 @@ func (s *StreamsSuite) TestACallerThatNeverAnswersTheCloseIsHungUpOn() {
 }
 
 func (s *StreamsSuite) TestARefusalTooLongForACloseFrameClosesWithItsCodeAndSaysItWholeInItsFrame() {
-	target := "nobody/" + strings.Repeat("é", 100)
+	target := "nobody/" + strings.Repeat("é", 90)
 	listening := s.start("/v1/stt/stream", frame{"target": target})
 
 	read, ended := s.ending(listening)
@@ -431,7 +453,7 @@ func (s *StreamsSuite) TestAsManyKeytermsAsASessionMayNameGetPastTheCap() {
 
 	refused := s.nextFrame(listening)
 	s.Equal("error", refused["type"])
-	s.Equal(`routing: unknown target "nobody/nothing"`, refused["error"])
+	s.Equal(`the target "nobody/nothing" does not exist`, refused["error"])
 }
 
 func (s *StreamsSuite) TestWhatIsSentToBeSpokenReachesTheVoice() {
@@ -461,7 +483,7 @@ func (s *StreamsSuite) TestASecondUtteranceUnderAnIdStillBeingSpokenIsRefusedAnd
 	s.Require().NoError(speaking.WriteJSON(frame{"type": "speak", "id": "s1", "text": again}))
 	refused := s.nextFrame(speaking)
 	s.Equal("error", refused["type"])
-	s.Equal(`tts: "s1" is still being spoken; give the next utterance an id of its own`, refused["error"])
+	s.Equal(`the utterance with ID "s1" is still in progress: use a different ID for the next utterance`, refused["error"])
 
 	s.Require().NoError(speaking.WriteJSON(frame{"type": "speak", "id": "s2", "text": next}))
 	s.Require().Eventually(func() bool { return slices.Contains(s.voice.spoken(), next) },
@@ -478,7 +500,7 @@ func (s *StreamsSuite) TestASecondUtteranceUnderAnIdStillBeingSpokenIsRefusedAnd
 }
 
 func (s *StreamsSuite) TestAnUtteranceIdOverTheLimitIsRefusedBeforeTheVoiceHearsIt() {
-	const refusal = "the id of a speak frame is longer than 128 bytes: send a shorter id"
+	const refusal = "the id of the speak frame must have 128 bytes or fewer"
 	for name, test := range map[string]struct {
 		id      string
 		refused bool
@@ -635,7 +657,7 @@ func (s *StreamsSuite) TestAToolResultWithoutTheCallItAnswersIsRefused() {
 
 	refused := s.nextFrame(answering)
 	s.Equal("error", refused["type"])
-	s.Equal("a tool message requires tool_call_id", refused["error"])
+	s.Equal("a message with the role tool must have tool_call_id", refused["error"])
 }
 
 func (s *StreamsSuite) TestAHistoryOfWhatTheModelCalledIsTakenBack() {
@@ -686,7 +708,7 @@ func (s *StreamsSuite) TestAnotherCustomersModelIsNotOneThisCustomerCanName() {
 
 	refused := s.nextFrame(answering)
 	s.Equal("error", refused["type"])
-	s.Contains(refused["error"], "not one of this customer's models")
+	s.Contains(refused["error"], `the custom model "custom/`+name+`" does not exist`)
 }
 
 // brokenKeyModel stores a custom model whose key was sealed for another row, so opening it fails.
@@ -720,8 +742,8 @@ func (s *StreamsSuite) TestAPriorityListOfModelsTheCustomerDoesNotHoldIsRefusedW
 
 	refused := s.nextFrame(answering)
 	s.Equal("error", refused["type"])
-	s.Contains(refused["error"], "custom/"+first+`" is not one of this customer's models`)
-	s.Contains(refused["error"], "custom/"+second+`" is not one of this customer's models`)
+	s.Contains(refused["error"], `the custom model "custom/`+first+`" does not exist`)
+	s.Contains(refused["error"], `the custom model "custom/`+second+`" does not exist`)
 }
 
 func (s *StreamsSuite) TestAStartFrameWhosePriorityListIsTooLongIsRefusedBeforeAnyModelIsRead() {
@@ -733,7 +755,7 @@ func (s *StreamsSuite) TestAStartFrameWhosePriorityListIsTooLongIsRefusedBeforeA
 	read, ended := s.ending(s.start("/v1/llm/stream", frame{"llm": frame{"target": "echo/echo-model", "providers": providers}}))
 
 	s.Require().Len(read, 2)
-	s.Equal("providers has 17 entries: send at most 16", read[0]["error"])
+	s.Equal("providers must have 16 items or fewer", read[0]["error"])
 	s.Equal("closed", read[1]["type"])
 	var closed *websocket.CloseError
 	s.Require().ErrorAs(ended, &closed)
@@ -1032,7 +1054,7 @@ func (s *StreamsSuite) TestAFrameOfAnUnknownTypeIsRefusedInItsOwnWords() {
 
 	refused := s.nextConversationFrame(conversation)
 	s.Equal("error", refused["type"])
-	s.Equal(`unknown frame "nope"`, refused["error"])
+	s.Equal(`the frame type "nope" does not exist`, refused["error"])
 }
 
 func (s *StreamsSuite) TestAPictureThatCannotBeReadIsRefusedInItsOwnWords() {
@@ -1042,7 +1064,7 @@ func (s *StreamsSuite) TestAPictureThatCannotBeReadIsRefusedInItsOwnWords() {
 
 	refused := s.nextConversationFrame(conversation)
 	s.Equal("error", refused["type"])
-	s.Equal("llm: image_url must be a base64 data URI", refused["error"])
+	s.Equal("the data URI of the image must be base64 encoded", refused["error"])
 }
 
 func (s *StreamsSuite) TestAFrameThatIsNotAnImageIsRefusedAsAnInvalidImage() {
@@ -1077,7 +1099,7 @@ func (s *StreamsSuite) TestAToolResultThatIsNotContentIsRefusedInItsOwnWords() {
 
 	refused := s.nextConversationFrame(conversation)
 	s.Equal("error", refused["type"])
-	s.Contains(refused["error"], "parts: json: cannot unmarshal number")
+	s.Contains(refused["error"], "the value must be a string or a list of content parts")
 }
 
 func (s *StreamsSuite) TestHangingUpClosesTheModelsSession() {

@@ -12,13 +12,13 @@ final readonly class ActivityPage
 {
     public function __construct(
         public bool $hasMore,
-        // One item per organization, day, app, area and client, sorted in that order.
+        // One item for each organization, day, app, area and client, sorted in this order.
         /** @var list<ActivityDay> */
         public array $items,
-        // Every organization items names, by id. An organization whose items span two pages is on both, the same, unl...
+        // The organizations of the items, sorted by ID. An organization with items on two pages is on the two pages.
         /** @var list<OrganizationProgress> */
         public array $organizations,
-        // Pass as cursor for the next page, with the same from, to, org_id and app_id. Absent on the last.
+        // The cursor of the next page. Set it as cursor, with the same from, to, org_id and app_id. It is absent on t...
         public ?string $nextCursor = null,
     ) {
     }

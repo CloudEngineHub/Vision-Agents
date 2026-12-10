@@ -185,7 +185,7 @@ func (s *ConnectionToolsSuite) TestAValueTheSchemeDoesNotTakeIsRefusedWithoutBei
 		map[string]any{"expected_revision": 1, "values": map[string]string{"password": "do-not-echo-me"}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), `\"password\" is not a value bearer takes`)
+	s.Contains(string(body), `"message":"values must not contain the key \"password\": use \"token\""`)
 	s.NotContains(string(body), "do-not-echo-me")
 	s.Equal(ConnectionStatus(store.ConnectionPending), s.get(id).Status)
 }
@@ -217,6 +217,24 @@ func (s *ConnectionToolsSuite) TestAClientCredentialsConnectionIsSetUpWithItsCli
 	s.Equal(validationConnected, string(s.validate(id).Status))
 }
 
+// TestAWrongClientSecretIsRefusedWithTheErrorCodeOfTheProvider: the caller is told the error
+// code that the token endpoint answered, and which values to check.
+func (s *ConnectionToolsSuite) TestAWrongClientSecretIsRefusedWithTheErrorCodeOfTheProvider() {
+	id := s.connection(oauth2cc.Name)
+
+	status, body := s.serverClient.call(http.MethodPut, "/v1/agents/connections/"+id+"/credentials",
+		map[string]any{"expected_revision": 1, "values": map[string]string{
+			oauth2cc.SuppliedClientID: s.provider.ClientID, oauth2cc.SuppliedClientSecret: "not-the-secret",
+		}})
+
+	s.Equal(http.StatusBadRequest, status)
+	var failure struct{ Error APIError }
+	s.Require().NoError(json.Unmarshal(body, &failure))
+	s.Equal(`the provider refused the client with the error "invalid_client": check client_id, client_secret `+
+		"and the settings of the client at the provider", failure.Error.Message)
+	s.Equal(ConnectionStatus(store.ConnectionPending), s.get(id).Status)
+}
+
 func (s *ConnectionToolsSuite) TestCredentialsWhoseEndpointIsRefusedAreToldTheSameAndTheLogSaysWhy() {
 	for endpoint, cause := range map[string]string{
 		"https://tokens.invalid/token": "egress: endpoint host could not be resolved",
@@ -238,9 +256,8 @@ func (s *ConnectionToolsSuite) TestCredentialsWhoseEndpointIsRefusedAreToldTheSa
 		s.Equal(http.StatusBadRequest, status)
 		var failure struct{ Error APIError }
 		s.Require().NoError(json.Unmarshal(body, &failure))
-		s.Equal("the credentials were refused: transient: oauth2cc: token: oauth2code: the request was not sent: "+
-			`oauth2code: endpoint "`+endpoint+`" is not an https URL of a public host that resolves`, failure.Error.Message)
-		s.Contains(s.logged.String(), "is not an https URL of a public host that resolves: "+cause)
+		s.Equal(`the endpoint "`+endpoint+`" must be an https URL of a public host that has a DNS record`, failure.Error.Message)
+		s.Contains(s.logged.String(), "must be an https URL of a public host that has a DNS record: "+cause)
 	}
 }
 
@@ -273,7 +290,7 @@ func (s *ConnectionToolsSuite) TestAStoredClientThatTheRouterCannotOpenGetsA500(
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(body, &answered))
 	s.Equal("internal_error", answered.Error.Code)
-	for _, hidden := range []string{"auth:", "does not open", "customer client", "credentials were refused"} {
+	for _, hidden := range []string{"auth:", "does not open", "customer client"} {
 		s.NotContains(string(body), hidden)
 	}
 }
@@ -460,7 +477,7 @@ func (s *ConnectionToolsSuite) TestAStaticTokenThatLacksScopeSaysToReplaceItNotT
 
 	s.Equal(validationNeedsReauthorization, string(validation.Status))
 	s.Equal(codeCredentialRejected, validation.Code)
-	s.Equal("The provider rejected the stored token or key; replace it with PUT /v1/agents/connections/{id}/credentials", validation.Error)
+	s.Equal("the provider rejected the stored token or key: replace it with PUT /v1/agents/connections/{id}/credentials", validation.Error)
 }
 
 // TestATokenTheProviderRefusesMovesTheConnectionToNeedsReauthorization: the MCP server answers
@@ -475,7 +492,7 @@ func (s *ConnectionToolsSuite) TestATokenTheProviderRefusesMovesTheConnectionToN
 
 	s.Equal(validationNeedsReauthorization, string(validation.Status))
 	s.Equal(codeCredentialRejected, validation.Code)
-	s.Equal("The provider rejected the stored token or key; replace it with PUT /v1/agents/connections/{id}/credentials", validation.Error)
+	s.Equal("the provider rejected the stored token or key: replace it with PUT /v1/agents/connections/{id}/credentials", validation.Error)
 	s.Equal(ConnectionStatus(store.ConnectionNeedsReauthorization), s.get(id).Status)
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+id+"/credentials", s.bearerToken(s.get(id).Revision, s.token), nil))
@@ -536,7 +553,7 @@ func (s *ConnectionToolsSuite) TestAValidateTheProviderRefusesLogsItsStatusAndMe
 
 			s.Equal(validationNeedsReauthorization, string(validation.Status))
 			s.Equal(codeCredentialRejected, validation.Code)
-			s.Equal("The provider rejected the stored token or key; replace it with PUT /v1/agents/connections/{id}/credentials", validation.Error)
+			s.Equal("the provider rejected the stored token or key: replace it with PUT /v1/agents/connections/{id}/credentials", validation.Error)
 			s.Require().NotNil(connection.LastValidation)
 			s.Equal(validationNeedsReauthorization, string(connection.LastValidation.Status))
 			s.Equal(codeCredentialRejected, connection.LastValidation.Code)
@@ -654,8 +671,8 @@ func (s *ConnectionToolsSuite) TestAStaticTokenOnABrokenRevisionSaysToSaveItAgai
 
 	s.Equal(validationNeedsReauthorization, string(validation.Status))
 	s.Equal(codeCredentialRejected, validation.Code)
-	s.Equal("Revision 1 of "+connector+" is marked broken (reads the wrong path); save its credentials again "+
-		"with PUT /v1/agents/connections/{id}/credentials, which moves the connection to the latest revision", validation.Error)
+	s.Equal(`the connection with ID "`+id+`" uses a broken revision of the connector "`+connector+`": save the credentials again `+
+		"with PUT /v1/agents/connections/{id}/credentials", validation.Error)
 }
 
 // TestSavingAStaticTokenAgainMovesItOffABrokenRevision: the same connection, given its token
@@ -810,8 +827,8 @@ func (s *ConnectionToolsSuite) TestANoneConnectionOnABrokenRevisionSaysToSaveItA
 
 	s.Equal(validationNeedsReauthorization, string(validation.Status))
 	s.Equal(codeCredentialRejected, validation.Code)
-	s.Equal("Revision 1 of "+connector+" is marked broken (reads the wrong path); save its credentials again "+
-		"with PUT /v1/agents/connections/{id}/credentials, which moves the connection to the latest revision", validation.Error)
+	s.Equal(`the connection with ID "`+id+`" uses a broken revision of the connector "`+connector+`": save the credentials again `+
+		"with PUT /v1/agents/connections/{id}/credentials", validation.Error)
 }
 
 // TestANoneConnectionThatNeedsAReconnectIsToldItsCredentialsWereRejected: a none connection the
@@ -891,9 +908,7 @@ func (s *ConnectionToolsSuite) TestAStaticTokenOnABrokenRevisionTheLatestDoesNot
 		s.bearerToken(s.get(id).Revision, s.token))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal("revision 1 of "+connector+" is marked broken (reads the wrong path), and its latest revision 2 does "+
-		"not take this connection (manifest \""+connector+"\": scheme \"bearer\" is not one of [oauth2_code]); "+
-		"create a new connection", message)
+	s.Equal(`the connection with ID "`+id+`" uses a broken revision of the connector "`+connector+`": create a new connection`, message)
 	s.Equal(1, s.get(id).DefinitionRevision)
 }
 
@@ -928,7 +943,7 @@ func (s *ConnectionToolsSuite) TestABare401WhoseRefreshIsRefusedValidatesAsNeeds
 
 	s.Equal(validationNeedsReauthorization, string(validation.Status))
 	s.Empty(validation.Code, "an OAuth grant keeps the answer it had before AI-990")
-	s.Equal("The provider rejected the grant; reconnect the account", validation.Error)
+	s.Equal("the provider rejected the grant: reconnect the account", validation.Error)
 	s.Equal(ConnectionStatus(store.ConnectionNeedsReauthorization), s.get(id).Status)
 	s.Equal(refreshes+1, s.provider.Refreshes(), "the bare 401 was renewed first")
 }
@@ -973,7 +988,7 @@ func (s *ConnectionToolsSuite) TestAToolNeedingAScopeTheConnectorNeverAsksForIsL
 	s.Require().Len(tools.Tools, 1)
 	s.Equal("echo", tools.Tools[0].Name)
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), `no tool named \"fail\"`)
+	s.Contains(string(body), `the connection has no tool with the name \"fail\"`)
 }
 
 // TestAGrantOfAScopeThatCoversTheOneAToolNeedsValidatesAsConnected: Drive's create_file takes
@@ -1039,7 +1054,7 @@ func (s *ConnectionToolsSuite) TestCheckingAToolTheConnectionDoesNotOfferIsRefus
 		map[string]any{"tools": []string{"delete_workspace"}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), `no tool named \"delete_workspace\"`)
+	s.Contains(string(body), `the connection has no tool with the name \"delete_workspace\"`)
 }
 
 // TestAConnectionWithNoChangedToolValidatesAsOnBase is the control for AI-1304: a connection
@@ -1079,7 +1094,7 @@ func (s *ConnectionToolsSuite) TestAToolListedAtAnotherSchemaThanItsPinValidates
 	s.Equal(validationNeedsReapproval, string(validation.Status))
 	s.Equal(codeToolSchemaChanged, validation.Code)
 	s.Equal([]string{"echo", "fail"}, validation.ChangedTools)
-	s.Contains(validation.Error, "echo, fail")
+	s.Contains(validation.Error, `"echo", "fail"`)
 	s.NotEmpty(validation.ToolsDigest, "the tools are listed all the same")
 	recorded := s.get(id).LastValidation
 	s.Require().NotNil(recorded)

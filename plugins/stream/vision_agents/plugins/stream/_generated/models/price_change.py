@@ -22,18 +22,20 @@ class PriceChange:
     """
     Attributes:
         created_at (datetime.datetime):
-        created_by (str): The actor that made it, or the router release that loaded it.
+        created_by (str): The actor that made the price change, or the router release that loaded it.
         effective_at (datetime.datetime):
-        kind (PriceChangeKind): What wrote the change: seed is a database's first load from the router's price files,
-            release the items a release's price files had that the database lacked, and api a change made through the
-            management API.
-        name (str): <UTC yyyymmddhhmmss>_<the name it was given>: the price_version of every row its entries price.
+        kind (PriceChangeKind): The source of a price change. With seed, it is the first load of the database from the
+            price files of the router. With release, it has the items of the price files of a release that the database did
+            not have. With api, it came from the management API.
+        name (str): The name of the price change: <UTC yyyymmddhhmmss>_<name>. Each row that its entries price has it as
+            its price_version.
         reason (str):
         source (str):
         cancel_reason (str | Unset):
         cancelled_at (datetime.datetime | Unset):
         cancelled_by (str | Unset):
-        entries (list[PriceChangeEntry] | None | Unset): The entries it wrote. Absent from a list of changes.
+        entries (list[PriceChangeEntry] | None | Unset): The entries of the price change. It is absent in a list of
+            price changes.
     """
 
     created_at: datetime.datetime

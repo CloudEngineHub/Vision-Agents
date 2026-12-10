@@ -147,7 +147,7 @@ func (s *ConnectionTokenSuite) TestAGrantIssuedToTheOperatorsClientIsRefused() {
 	status, body := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
 
 	s.Equal(http.StatusForbidden, status)
-	s.Contains(string(body), "not issued to the app's own OAuth client")
+	s.Contains(string(body), "the grant of the connection is not for your own OAuth client")
 	s.NotContains(string(body), "the-access-token")
 	s.Empty(s.exports(id))
 }
@@ -252,7 +252,7 @@ func (s *ConnectionTokenSuite) TestASchemeThatDoesNotExportIsRefused() {
 	status, body := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
 
 	s.Equal(http.StatusForbidden, status)
-	s.Contains(string(body), "a bearer connection's credential is not exported")
+	s.Contains(string(body), `the token of a connection with the auth scheme \"bearer\" cannot be exported`)
 	s.NotContains(string(body), "the-token")
 	s.Empty(s.exports(id))
 }
@@ -263,7 +263,7 @@ func (s *ConnectionTokenSuite) TestAPendingConnectionHasNothingToExport() {
 	status, body := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
 
 	s.Equal(http.StatusConflict, status)
-	s.Contains(string(body), "the connection has no credential to export")
+	s.Contains(string(body), `the connection with ID \"`+id+`\" has no credential: connect the account first`)
 	s.Empty(s.exports(id))
 }
 
@@ -530,7 +530,7 @@ func (s *ConnectionTokenOffSuite) TestAConnectionMadeBeforeIsNotExportedAndReads
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(string(body), `"code":"not_configured"`)
-	s.Contains(string(body), "connection tokens cannot be exported: connectors are not enabled on this deployment")
+	s.Contains(string(body), "this deployment cannot export connection tokens")
 	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+connection.ID, nil, nil))
 	status, body = s.serverClient.call(http.MethodPost, "/v1/agents/connections/"+connection.ID+"/validate", nil)
 	s.Equal(http.StatusBadRequest, status)
@@ -571,9 +571,9 @@ func (s *ConnectionTokenOffSuite) TestAConnectionOnABrokenRevisionAnswersAsOnBas
 	s.Equal(1, read.DefinitionRevision)
 	s.Equal(ConnectionDefinitionStatus(store.DefinitionBroken), read.DefinitionStatus)
 	s.Equal(http.StatusBadRequest, tokenStatus)
-	s.Contains(string(token), `"message":"connection tokens cannot be exported: connectors are not enabled on this deployment","type":"invalid_request","code":"not_configured"`)
+	s.Contains(string(token), `"message":"this deployment cannot export connection tokens","type":"invalid_request","code":"not_configured"`)
 	s.Equal(http.StatusBadRequest, validateStatus)
-	s.Contains(string(validate), `"message":"connections cannot be validated: connectors are not enabled on this deployment","type":"invalid_request","code":"not_configured"`)
+	s.Contains(string(validate), `"message":"this deployment cannot validate connections","type":"invalid_request","code":"not_configured"`)
 	s.Equal(http.StatusBadRequest, consentStatus)
-	s.Contains(string(consent), `"message":"consents cannot be started: connectors are not enabled on this deployment","type":"invalid_request","code":"not_configured"`)
+	s.Contains(string(consent), `"message":"this deployment cannot start consents","type":"invalid_request","code":"not_configured"`)
 }

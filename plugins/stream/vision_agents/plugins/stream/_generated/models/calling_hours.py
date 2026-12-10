@@ -18,9 +18,12 @@ T = TypeVar("T", bound="CallingHours")
 class CallingHours:
     """
     Attributes:
-        excluded_dates (list[str]): YYYY-MM-DD, the contact's local date, on which nobody is rung.
+        excluded_dates (list[str]): The dates with no calls, in the format YYYY-MM-DD. Each date is a local date in the
+            time zone of the calling hours.
         time_zone (CampaignTimeZone):
-        windows (CallingHoursWindows): Keyed monday to sunday. A day left out rings nobody.
+        windows (CallingHoursWindows): The call windows for each day. The keys are "monday" to "sunday". The campaign
+            makes no calls on a day that is not in the map. The windows of a day must not overlap. The calling hours must
+            have at least one window.
     """
 
     excluded_dates: list[str]

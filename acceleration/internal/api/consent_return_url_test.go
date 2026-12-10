@@ -195,17 +195,17 @@ func (s *AuthorizationsSuite) TestAReturnURLOnALoopbackHostIsTakenOverPlainHTTP(
 }
 
 func (s *AuthorizationsSuite) TestAReturnURLThatIsNotAbsoluteIsRefused() {
-	s.assertReturnURLRefused("not an absolute URL with a host", "/connectors/done")
-	s.assertReturnURLRefused("not an absolute URL with a host", "app.example/done")
-	s.assertReturnURLRefused("not an absolute URL with a host", "javascript:alert(1)")
-	s.assertReturnURLRefused("not an absolute URL with a host", "https:///done")
+	s.assertReturnURLRefused("must be an absolute URL with a host", "/connectors/done")
+	s.assertReturnURLRefused("must be an absolute URL with a host", "app.example/done")
+	s.assertReturnURLRefused("must be an absolute URL with a host", "javascript:alert(1)")
+	s.assertReturnURLRefused("must be an absolute URL with a host", "https:///done")
 	// Scheme-relative: no scheme, so not absolute, whatever the host.
-	s.assertReturnURLRefused("not an absolute URL with a host", "//app.example/x")
+	s.assertReturnURLRefused("must be an absolute URL with a host", "//app.example/x")
 }
 
 func (s *AuthorizationsSuite) TestAReturnURLWhoseHostIsNotASCIIIsRefused() {
 	// A browser's origin holds the punycode host, which the launch page would never be sent.
-	s.assertReturnURLRefused("non-ASCII", "https://bücher.example/done")
+	s.assertReturnURLRefused("only ASCII characters in the host", "https://bücher.example/done")
 	s.startReturningTo(s.connection(""), "https://xn--bcher-kva.example/done")
 }
 
@@ -216,14 +216,14 @@ func (s *AuthorizationsSuite) TestAReturnURLWithAnIPv4MappedHostIsRefused() {
 }
 
 func (s *AuthorizationsSuite) TestAReturnURLOverPlainHTTPToAHostThatIsNotLoopbackIsRefused() {
-	s.assertReturnURLRefused("http is taken for a loopback host alone", "http://app.example/done")
-	s.assertReturnURLRefused("http is taken for a loopback host alone", "http://localhost.app.example/done")
-	s.assertReturnURLRefused("http is taken for a loopback host alone", "http://10.0.0.1/done")
+	s.assertReturnURLRefused("must use https, or http with a loopback host", "http://app.example/done")
+	s.assertReturnURLRefused("must use https, or http with a loopback host", "http://localhost.app.example/done")
+	s.assertReturnURLRefused("must use https, or http with a loopback host", "http://10.0.0.1/done")
 }
 
 func (s *AuthorizationsSuite) TestAReturnURLWithASchemeOtherThanHTTPSIsRefused() {
-	s.assertReturnURLRefused("the scheme must be https", "myapp://callback")
-	s.assertReturnURLRefused("the scheme must be https", "ftp://app.example/done")
+	s.assertReturnURLRefused("must use https or the scheme of a native app", "myapp://callback")
+	s.assertReturnURLRefused("must use https or the scheme of a native app", "ftp://app.example/done")
 }
 
 // TestAConsentReturningToANativeAppIsHandedOffFromItsFragmentAndGoesBackToTheApp: an app has
@@ -257,13 +257,13 @@ func (s *AuthorizationsSuite) TestANativeAppsOwnSchemeInReverseDomainFormIsTaken
 
 func (s *AuthorizationsSuite) TestANativeAppsSchemeKeepsTheRulesOfAnyReturnURL() {
 	s.assertReturnURLRefused("fragment", "com.example.app:/done#tools")
-	s.assertReturnURLRefused("user name or password", "com.example.app://admin@callback/done")
-	s.assertReturnURLRefused("a query that is not key=value pairs", "com.example.app:/done?a=%zz")
+	s.assertReturnURLRefused("user name or a password", "com.example.app://admin@callback/done")
+	s.assertReturnURLRefused("must have a query of key=value pairs", "com.example.app:/done?a=%zz")
 }
 
 func (s *AuthorizationsSuite) TestAReturnURLCarryingAUserNameIsRefused() {
-	s.assertReturnURLRefused("user name or password", "https://admin@app.example/done")
-	s.assertReturnURLRefused("user name or password", "https://admin:secret@app.example/done")
+	s.assertReturnURLRefused("user name or a password", "https://admin@app.example/done")
+	s.assertReturnURLRefused("user name or a password", "https://admin:secret@app.example/done")
 }
 
 func (s *AuthorizationsSuite) TestAReturnURLWithAFragmentIsRefused() {
@@ -272,8 +272,8 @@ func (s *AuthorizationsSuite) TestAReturnURLWithAFragmentIsRefused() {
 }
 
 func (s *AuthorizationsSuite) TestAReturnURLWhoseQueryIsNotKeyValuePairsIsRefused() {
-	s.assertReturnURLRefused("a query that is not key=value pairs", "https://app.example/done?a=%zz")
-	s.assertReturnURLRefused("a query that is not key=value pairs", "https://app.example/done?a=1;b=2")
+	s.assertReturnURLRefused("must have a query of key=value pairs", "https://app.example/done?a=%zz")
+	s.assertReturnURLRefused("must have a query of key=value pairs", "https://app.example/done?a=1;b=2")
 }
 
 func (s *AuthorizationsSuite) TestAReturnURLOf2048BytesIsTakenAndALongerOneRefused() {
@@ -281,7 +281,7 @@ func (s *AuthorizationsSuite) TestAReturnURLOf2048BytesIsTakenAndALongerOneRefus
 	longest := prefix + strings.Repeat("a", returnurl.MaxBytes-len(prefix))
 	s.startReturningTo(s.connection(""), longest)
 
-	s.assertReturnURLRefused("longer than 2048 bytes", longest+"a")
+	s.assertReturnURLRefused("must have 2048 bytes or fewer", longest+"a")
 }
 
 // startReturningTo is the app's backend starting a consent that goes back to returnURL.
@@ -301,7 +301,7 @@ func (s *AuthorizationsSuite) assertReturnURLRefused(why, returnURL string) {
 	status, message := s.serverClient.failure(http.MethodPost, "/v1/agents/connections/"+id+"/authorizations", AuthorizationRequest{ReturnURL: returnURL})
 
 	s.Equal(http.StatusBadRequest, status, returnURL)
-	s.True(strings.HasPrefix(message, "return_url: "), message)
+	s.True(strings.HasPrefix(message, "return_url must "), message)
 	s.Contains(message, why, returnURL)
 	var attempts int
 	s.Require().NoError(s.store.GlobalDB().QueryRowContext(context.Background(),

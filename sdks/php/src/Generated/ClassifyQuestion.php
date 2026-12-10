@@ -8,20 +8,24 @@ namespace GetStream\VisionAgents\Generated;
 
 use GetStream\VisionAgents\Json;
 
+/**
+ * A question about state, with its type and the criteria of its answers.
+ */
 final readonly class ClassifyQuestion
 {
     public function __construct(
+        // The question that the model gets.
         public string $instructions,
         public ClassifyQuestionType|string $type,
-        // A score's levels, in order, each describing a concrete situation.
+        // The levels of a score question, in order. Describe a concrete situation in each level. A score question mus...
         /** @var list<string>|null */
         public ?array $levels = null,
-        // What no means for a noul, where the instructions do not say it.
+        // The meaning of no, for a question of type noul. Set it if the instructions do not state the meaning.
         public ?string $no = null,
-        // A choice's options, each with a description of what it covers or an empty string where the name says it. In...
+        // The options of a choice question, keyed by name. Each value is a description of the option, or an empty str...
         /** @var array<string, string>|null */
         public ?array $options = null,
-        // What yes means for a noul, where the instructions do not say it.
+        // The meaning of yes, for a question of type noul. Set it if the instructions do not state the meaning.
         public ?string $yes = null,
     ) {
     }

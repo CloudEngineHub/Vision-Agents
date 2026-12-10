@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tts/fish"
 )
@@ -208,16 +209,15 @@ func (c *Catalogue) List(ctx context.Context, provider string) ([]Library, error
 // (`reference_id`). Find ids in the Voice Library"
 // (https://docs.fish.audio/developer-guide/core-features/text-to-speech, read 2026-10-19).
 var unbrowsable = map[string]string{
-	fish.ProviderName: "fish voices cannot be browsed through the router yet; name a fish voice by its " +
-		"model id (what Fish's API calls reference_id), found in the fish.audio Voice Library",
+	fish.ProviderName: "set voice to the model ID of a voice from the fish.audio Voice Library",
 }
 
 // noLibrary refuses a provider the catalogue holds no lister for.
 func noLibrary(provider string) error {
 	if note, ok := unbrowsable[provider]; ok {
-		return stack.Wrap(fmt.Errorf("voices: %s", note))
+		return stack.Wrap(fmt.Errorf("the router cannot list the voices of the provider %q: %s", quote.Value(provider), note))
 	}
-	return stack.Wrap(fmt.Errorf("voices: %s publishes no voice library", provider))
+	return stack.Wrap(fmt.Errorf("the provider %q has no voice library", quote.Value(provider)))
 }
 
 // Preview returns a sample of one voice speaking.
@@ -289,13 +289,13 @@ func (c *Catalogue) Check(ctx context.Context, provider, id string) error {
 		return nil
 	}
 
-	message := fmt.Errorf("voices: %s has no voice %q", provider, id)
+	message := fmt.Errorf("the provider %q has no voice with ID %q", provider, quote.Value(id))
 	// A provider lists its account's clones, every customer's, as its own: only its published
 	// voices are anybody's to be pointed at.
 	published := slices.DeleteFunc(slices.Clone(library), func(voice Library) bool { return voice.Own })
 	if nearest, ok := closest(published, id); ok {
-		message = fmt.Errorf("voices: %s has no voice %q; the closest in its library is %q (%s)",
-			provider, id, nearest.Name, nearest.ID)
+		message = fmt.Errorf("the provider %q has no voice with ID %q: use the voice %q with ID %q",
+			provider, quote.Value(id), nearest.Name, nearest.ID)
 	}
 	refusal = missed{err: stack.Wrap(message), at: c.now()}
 	c.mu.Lock()

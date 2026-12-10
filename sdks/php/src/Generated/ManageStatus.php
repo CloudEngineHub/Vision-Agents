@@ -9,18 +9,19 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Who a management call is recorded as made by, as verified from its management JWT.
+ * The actor of a management call, from its management JWT. The audit log records the same
+ * actor.
  */
 final readonly class ManageStatus
 {
     public function __construct(
-        // The signing key id (kid) that verified the management JWT.
+        // The ID (kid) of the key that signed the management JWT.
         public string $kid,
-        // The scope claim carried by the management JWT.
+        // The scope claim of the management JWT.
         public string $scope,
-        // The actor_id claim the management JWT named.
+        // The actor_id claim of the management JWT.
         public ?string $actor = null,
-        // The actor_name claim the management JWT named.
+        // The actor_name claim of the management JWT. It is absent if the token has no actor_name.
         public ?string $name = null,
     ) {
     }

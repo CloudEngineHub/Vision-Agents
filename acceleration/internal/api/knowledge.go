@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/knowledge/ingest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/metered"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/danielgtaylor/huma/v2"
@@ -29,19 +32,23 @@ const MaxKnowledgeBody = 8 << 20
 // which a document or recording near its limit outlasts on an ordinary connection.
 const uploadReadTimeout = 2 * time.Minute
 
-var errNoKnowledge = notConfigured("knowledge", "knowledge is not available: no provider configured")
+var errNoKnowledge = notConfigured("knowledge", "this deployment has no knowledge provider")
 
 // errNoKnowledgeDocuments is what the document paths say on a deployment that cannot list
 // them: it takes a database to remember one and a knowledge base to remove it from.
-var errNoKnowledgeDocuments = notConfigured("knowledge_documents", "knowledge documents are not available: no database or no knowledge provider configured")
+var errNoKnowledgeDocuments = notConfigured("knowledge_documents", "this deployment cannot store knowledge documents")
 
-// errUnknownKnowledgeDocument is what a caller is told about a document that is not theirs,
-// which is the same thing they are told about one that never existed.
-var errUnknownKnowledgeDocument = notFound("no such knowledge document")
+// knowledgeDocumentNotFound is the error for a document that the caller does not own. A
+// document that never existed gets the same error.
+func knowledgeDocumentNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the knowledge document with ID %q does not exist", quote.Value(id)))
+}
 
-// errUnknownKnowledgeBase is what a caller is told about a knowledge base they have nothing
-// in, which is the same thing another customer's base of that name is.
-var errUnknownKnowledgeBase = notFound("no such knowledge base")
+// knowledgeBaseNotFound is the error for a knowledge base that contains nothing of the
+// caller. A knowledge base of another customer with that name gets the same error.
+func knowledgeBaseNotFound(namespace string) APIError {
+	return notFound(fmt.Sprintf("the knowledge base with namespace %q does not exist", quote.Value(namespace)))
+}
 
 // ingestKnowledge fills a knowledge base with what the business wrote down.
 //
@@ -58,7 +65,7 @@ func (s *Server) ingestKnowledge(ctx context.Context, request *ingestKnowledgeRe
 	}
 	namespace := strings.TrimSpace(request.Body.Namespace)
 	if namespace == "" {
-		return nil, invalidRequest("a namespace is required, knowledge is never shared")
+		return nil, invalidRequest("namespace must not be empty")
 	}
 
 	read, passages, _, err := s.fillKnowledge(ctx, customerID, "", namespace, request.Body.Documents, request.Body.ChunkSize)
@@ -113,7 +120,7 @@ func (s *Server) getKnowledgeDocument(ctx context.Context, request *getKnowledge
 
 	document, err := s.store.KnowledgeDocuments.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoKnowledgeDocument, errUnknownKnowledgeDocument)
+		return nil, unknownOr(err, store.ErrNoKnowledgeDocument, knowledgeDocumentNotFound(request.Id))
 	}
 	read := toIndexedKnowledgeDocument(document)
 	read.Text = &document.Text
@@ -132,7 +139,7 @@ func (s *Server) deleteKnowledgeDocument(ctx context.Context, request *deleteKno
 
 	document, err := s.store.KnowledgeDocuments.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoKnowledgeDocument, errUnknownKnowledgeDocument)
+		return nil, unknownOr(err, store.ErrNoKnowledgeDocument, knowledgeDocumentNotFound(request.Id))
 	}
 	if err := s.removeKnowledgeDocument(ctx, document); err != nil {
 		return nil, err
@@ -156,7 +163,7 @@ func (s *Server) deleteKnowledge(ctx context.Context, request *deleteKnowledgeRe
 	}
 	namespace := strings.TrimSpace(request.Namespace)
 	if namespace == "" {
-		return nil, invalidRequest("a namespace is required")
+		return nil, invalidRequest("namespace must not be empty")
 	}
 
 	configs, err := s.store.AgentConfigs.Select(ctx, customerID)
@@ -166,14 +173,14 @@ func (s *Server) deleteKnowledge(ctx context.Context, request *deleteKnowledgeRe
 	var readers []string
 	for _, config := range configs {
 		if config.KnowledgeNamespace == namespace {
-			readers = append(readers, config.Name)
+			readers = append(readers, strconv.Quote(config.Name))
 		}
 	}
 	if len(readers) > 0 {
 		return nil, APIError{
 			Type: ErrorTypeConflict, Code: codeKnowledgeBaseInUse,
-			Message: "these agents read the knowledge base, so it is kept until they read another: " +
-				strings.Join(readers, ", "),
+			Message: fmt.Sprintf("the knowledge base with namespace %q is in use: change knowledge_namespace "+
+				"in the agent configs %s first", quote.Value(namespace), strings.Join(readers, ", ")),
 		}
 	}
 
@@ -190,7 +197,7 @@ func (s *Server) deleteKnowledge(ctx context.Context, request *deleteKnowledgeRe
 	var refused error
 	for attempt := 0; left; attempt++ {
 		if attempt == removeAttempts {
-			refused = conflict("the knowledge base is being written while it is deleted: delete it again")
+			refused = conflict(fmt.Sprintf("the knowledge base with namespace %q changed while the router deleted it: delete it again", quote.Value(namespace)))
 			break
 		}
 		keys, err := s.store.KnowledgeDocuments.TakeBase(ctx, customerID, namespace)
@@ -214,7 +221,7 @@ func (s *Server) deleteKnowledge(ctx context.Context, request *deleteKnowledgeRe
 		documents += deleted
 	}
 	if !existed && documents == 0 && pages == 0 {
-		return nil, errUnknownKnowledgeBase
+		return nil, knowledgeBaseNotFound(namespace)
 	}
 
 	s.audit(ctx, auditRecord{
@@ -238,7 +245,7 @@ func (s *Server) listKnowledgeDocumentPassages(ctx context.Context, request *lis
 
 	document, err := s.store.KnowledgeDocuments.Get(ctx, customerID, request.Id)
 	if err != nil {
-		return nil, unknownOr(err, store.ErrNoKnowledgeDocument, errUnknownKnowledgeDocument)
+		return nil, unknownOr(err, store.ErrNoKnowledgeDocument, knowledgeDocumentNotFound(request.Id))
 	}
 	passages, err := s.knowledgePassages(ctx, customerID, document.Namespace, document.Source, document.Passages)
 	if err != nil {
@@ -299,7 +306,7 @@ func (s *Server) fillKnowledge(
 	for _, document := range documents {
 		source := strings.TrimSpace(document.Source)
 		if source == "" {
-			return 0, 0, nil, invalidRequest("every document needs a source, which is what its passages are keyed by")
+			return 0, 0, nil, invalidRequest("the source of each document must not be empty")
 		}
 		// A document that is only whitespace is skipped rather than refused: a directory
 		// posted whole often has one in it, and failing the lot over it helps nobody.
@@ -329,7 +336,7 @@ func (s *Server) fillKnowledge(
 	}
 
 	if cut == 0 {
-		return 0, 0, nil, invalidRequest("there is nothing to read in these documents")
+		return 0, 0, nil, invalidRequest("the documents have no text")
 	}
 	if len(written) == 0 {
 		return read, cut, changes, nil
@@ -365,7 +372,7 @@ func (s *Server) fillKnowledge(
 			return read, cut, changes, nil
 		}
 	}
-	err = conflict("a document was removed while it was written: post it again")
+	err = conflict("a document was deleted during the write: send the request again")
 	return 0, 0, nil, err
 }
 
@@ -444,7 +451,7 @@ func (s *Server) writeKnowledge(
 
 // knowledgeWriteFailed is why a failed document failed, as its row tells the customer. The
 // provider's own error names the internal namespace, so it is logged with the request instead.
-const knowledgeWriteFailed = "the passages could not all be written: post the document again or delete it"
+const knowledgeWriteFailed = "the router could not write all passages: send the document again or delete it"
 
 // failKnowledge marks documents whose write stopped part way as failed, still counting every
 // passage either version may have written. One removed meanwhile is listed again, as its
@@ -650,7 +657,7 @@ func (s *Server) removeKnowledgeDocument(ctx context.Context, document store.Kno
 		}
 		rewritten = true
 	}
-	return conflict("the document is being written while it is removed: delete it again")
+	return conflict(fmt.Sprintf("the knowledge document with ID %q changed while the router deleted it: delete it again", document.ID))
 }
 
 // forgetKnowledgeDocument deletes the row of a document whose passages are gone, its file and
@@ -712,54 +719,47 @@ func (s *Server) registerKnowledge(route *apirouting.Router) {
 		OperationID:     "ingestKnowledge",
 		MaxBodyBytes:    MaxKnowledgeBody,
 		BodyReadTimeout: uploadReadTimeout,
-		Summary:         "Fill a knowledge base with what the business wrote down",
-		Description: "The writing half of the lookup a config's knowledge_namespace gives an agent. Each " +
-			"document is cut into passages here rather than by the caller, so a file read off disk " +
-			"by the command and one posted by an SDK are cut the same way and can replace each " +
-			"other.\n" +
-			"Passages are keyed by the source and the position they came from, so posting a document " +
-			"again after editing it replaces that document's passages rather than leaving two " +
-			"versions of them to be found. A namespace is never shared between agents, and the " +
-			"caller names it.\n" +
-			"A document that is removed again and again while it is written is refused with a 409: post it again.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:         "Add documents to a knowledge base",
+		Description: "Adds documents to a knowledge base. An agent that has this namespace in knowledge_namespace " +
+			"of its config can look up the passages. The router splits each document into passages. If you add a document with the " +
+			"same source again, its new passages replace its old passages. The router skips a document that has " +
+			"only whitespace. If a document is deleted during the write, the response is a 409: send the request " +
+			"again. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The passages were written"},
+			"200": {Description: "The router wrote the passages"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
 	}, s.ingestKnowledge))
 	route.Delete("/agents/knowledge", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "deleteKnowledge",
 		Summary:     "Delete a knowledge base",
-		Description: "Everything in it goes, for good: its passages, the documents it was filled with and the " +
-			"pages it was kept filled from. A knowledge base an agent config reads is refused with a 409 " +
-			"naming those agents, so no agent is left looking things up in nothing. One that keeps being " +
-			"written while it is deleted is refused with a 409 too: delete it again.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Description: "Deletes a knowledge base with its passages, documents and web pages. You cannot undo the delete. " +
+			"If an agent config uses the knowledge base, the response is a 409 with the names of the agent configs. " +
+			"If the knowledge base changes while the router deletes it, the response is a 409: delete it again. " +
+			"If the knowledge base does not exist, the response is a 404. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The knowledge base is gone"},
+			"204": {Description: "The knowledge base is deleted"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound,
 			http.StatusConflict},
 	}, s.deleteKnowledge))
 	route.Get("/agents/knowledge/documents", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listKnowledgeDocuments",
-		Summary:     "The documents a knowledge base was filled with",
-		Description: "What was posted to /v1/agents/knowledge or synced from an agent directory's knowledge " +
-			"folder, one entry per source. Pages are listed at /v1/agents/knowledge/urls.",
+		Summary:     "List knowledge documents",
+		Description: "Lists the knowledge documents of the app, with one item for each source. The list includes " +
+			"documents from /v1/agents/knowledge, uploaded files and documents from the knowledge folder of an agent " +
+			"directory. To list web pages, use /v1/agents/knowledge/urls. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The customer's documents, most recently written first"},
+			"200": {Description: "The documents, most recently updated first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listKnowledgeDocuments))
 	route.Get("/agents/knowledge/documents/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getKnowledgeDocument",
-		Summary:     "One document, with the text it was posted as",
-		Description: "What to start from when editing it: post it again under the same source to replace it. " +
-			"A document written before its text was kept comes back without one.",
+		Summary:     "Get a knowledge document",
+		Description: "Returns a knowledge document with its text. To change the document, add it again with the same " +
+			"source. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The document"},
 		},
@@ -767,26 +767,22 @@ func (s *Server) registerKnowledge(route *apirouting.Router) {
 	}, s.getKnowledgeDocument))
 	route.Delete("/agents/knowledge/documents/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "deleteKnowledgeDocument",
-		Summary:     "Take a document out of a knowledge base",
-		Description: "The passages it was cut into are removed too, so the agent stops answering out of it. " +
-			"A document that keeps being written while it is removed is refused with a 409 and listed as " +
-			"failed, so it can be deleted again.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "Delete a knowledge document",
+		Description: "Deletes a knowledge document and its passages. The agent then cannot find the passages. " +
+			"If the document changes while the router deletes it, the response is a 409 and the document gets the " +
+			"state failed. Delete the document again. A client device cannot call it.",
 		DefaultStatus: http.StatusNoContent,
 		Responses: map[string]*huma.Response{
-			"204": {Description: "The document and its passages are gone"},
+			"204": {Description: "The document and its passages are deleted"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound,
 			http.StatusConflict},
 	}, s.deleteKnowledgeDocument))
 	route.Get("/agents/knowledge/documents/{id}/passages", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listKnowledgeDocumentPassages",
-		Summary:     "What a document was cut into, in order",
-		Description: "The passages as the agent finds them, which is what shows what a lookup can answer out " +
-			"of this document.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
+		Summary:     "List the passages of a knowledge document",
+		Description: "Lists the passages of a knowledge document in order. These are the passages that the agent finds in a lookup. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The passages"},
 		},
@@ -803,11 +799,11 @@ type ingestKnowledgeResponse struct {
 }
 
 type deleteKnowledgeRequest struct {
-	Namespace string `query:"namespace" required:"true" doc:"The knowledge base, as it was named when it was filled."`
+	Namespace string `query:"namespace" required:"true" doc:"The namespace of the knowledge base."`
 }
 
 type listKnowledgeDocumentsRequest struct {
-	Namespace optionalParam[string] `query:"namespace" doc:"One knowledge base. Omit to list every document the customer has."`
+	Namespace optionalParam[string] `query:"namespace" doc:"The namespace of a knowledge base. By default, the list has the documents of all knowledge bases."`
 }
 
 type listKnowledgeDocumentsResponse struct {
@@ -815,7 +811,7 @@ type listKnowledgeDocumentsResponse struct {
 }
 
 type getKnowledgeDocumentRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the knowledge document."`
 }
 
 type getKnowledgeDocumentResponse struct {
@@ -823,11 +819,11 @@ type getKnowledgeDocumentResponse struct {
 }
 
 type deleteKnowledgeDocumentRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the knowledge document."`
 }
 
 type listKnowledgeDocumentPassagesRequest struct {
-	Id string `path:"id" doc:"The resource, as returned when it was created."`
+	Id string `path:"id" doc:"The ID of the knowledge document."`
 }
 
 type listKnowledgeDocumentPassagesResponse struct {
@@ -836,19 +832,19 @@ type listKnowledgeDocumentPassagesResponse struct {
 
 // IndexedKnowledgeDocument is the IndexedKnowledgeDocument schema.
 type IndexedKnowledgeDocument struct {
-	Bytes       int64                  `json:"bytes" doc:"The size of the file uploaded, or of the text posted. 0 for a document written before sizes were kept."`
-	ContentType string                 `json:"content_type" doc:"The type the file was uploaded as, or text/markdown for text posted. Empty for a document written before types were kept." example:"application/pdf"`
+	Bytes       int64                  `json:"bytes" doc:"The size of the uploaded file or of the added text, in bytes. It is 0 for old documents."`
+	ContentType string                 `json:"content_type" doc:"The content type of the uploaded file, or text/markdown for added text. It is empty for old documents." example:"application/pdf"`
 	CreatedAt   time.Time              `json:"created_at"`
-	Error       *string                `json:"error,omitempty" doc:"Why the uploaded file could not be read, why the passages of posted text could not all be written, that the document's removal did not finish, or that a read of a removed document of its source may have written over its passages, written for whoever sent it. Set while a read that failed is tried again or the file's passages are written again because another write or a removal met them, and once it has failed for good."`
-	ErrorCode   *string                `json:"error_code,omitempty" doc:"The code of the error. A caller can use it to select an action. It is a code of the error envelope, for example document_unreadable, document_too_large, insufficient_credits or unavailable. unavailable means that the router could not read the document. The router reads it again. The field is absent when error is absent. An older document can have error and no error_code."`
+	Error       *string                `json:"error,omitempty" doc:"The reason why the document failed. It is for the person who added the document. The router could not read the file, write all passages or finish a delete, or an older version of the document wrote over some passages. The router sets it during the retries and after the last attempt."`
+	ErrorCode   *string                `json:"error_code,omitempty" doc:"The code of the error, so that a caller can select an action. It is a code of the error envelope, for example document_unreadable, document_too_large, insufficient_credits or unavailable. With unavailable, the router could not read the document and reads it again. It is absent when error is absent. An older document can have error and no error_code."`
 	Id          string                 `json:"id"`
 	Namespace   string                 `json:"namespace"`
-	Pages       int                    `json:"pages" doc:"How many pages the uploaded file has. 0 for text, and for a file without pages, such as a spreadsheet."`
-	Passages    int                    `json:"passages" doc:"How many passages it was last cut into. A file uploaded again keeps its old passages, which are still looked up, until the new file has been read. A document that is pending or failed can also count the passages of the version before, so that deleting it removes every passage either version wrote. An indexed one whose file was still being read when newer text or a newer file replaced it can count more than it was cut into, for the same reason, until it is written again."`
-	Source      string                 `json:"source" doc:"What the document was posted as, and what its passages are keyed by." example:"pricing.md"`
+	Pages       int                    `json:"pages" doc:"The number of pages in the uploaded file. It is 0 for text and for a file with no pages, for example a spreadsheet."`
+	Passages    int                    `json:"passages" doc:"The number of passages from the last split. While the router reads a new upload of the file, the agent can still find the old passages. For a pending or failed document, it can include the passages of the previous version. A delete removes all of them. If newer text or a newer file replaced the document during a read, it can be too high until the next write."`
+	Source      string                 `json:"source" doc:"The source of the document. The router uses it to identify the passages of the document." example:"pricing.md"`
 	State       KnowledgeDocumentState `json:"state"`
-	Text        *string                `json:"text,omitempty" doc:"The document as it was last posted, or as its file was read: Markdown, each page of a file opening with an <!-- page N --> comment. Only reading one document fills it in, and one written before its text was kept has none."`
-	UpdatedAt   time.Time              `json:"updated_at" doc:"When it was last written."`
+	Text        *string                `json:"text,omitempty" doc:"The text of the document in Markdown, from the last request that added it or the last read of its file. Each page of a file starts with a <!-- page N --> comment. Only getKnowledgeDocument returns it. It is absent for old documents."`
+	UpdatedAt   time.Time              `json:"updated_at" doc:"The time of the last write."`
 }
 
 func (*IndexedKnowledgeDocument) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -878,14 +874,18 @@ func (e KnowledgeDocumentState) Valid() bool {
 }
 
 func (KnowledgeDocumentState) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "KnowledgeDocumentState", "Where the document has got to. Pending is an uploaded file waiting to be read or being read, or posted text whose passages are being written; text that stays pending was cut off and is fixed by posting it again. Failed is a file that could not be read, posted text whose write stopped part way, a document whose removal did not finish, or one whose passages a read of a removed document of its source may have written over, and error says why: the passages still stored can be looked up, and posting or uploading the document again or deleting it fixes it.", "pending", "indexed", "failed")
+	return namedEnum(registry, "KnowledgeDocumentState", "The state of a knowledge document. With pending, the router "+
+		"waits to read the uploaded file, reads it, or writes the passages of added text. If added text does not leave pending, "+
+		"the write stopped: add the text again. With indexed, the agent can find the passages of the document. With "+
+		"failed, error has the reason. The agent can still find the stored passages. To fix a failed document, add or "+
+		"upload it again, or delete it.", "pending", "indexed", "failed")
 }
 
 // IngestKnowledgeRequest is the IngestKnowledgeRequest schema.
 type IngestKnowledgeRequest struct {
-	ChunkSize *int                `json:"chunk_size,omitempty" doc:"Characters per passage. Zero is the default, which is small enough that several passages fit in front of a model and large enough that one still answers the question on its own. A size under the router's minimum, 500 by default, is raised to it."`
+	ChunkSize *int                `json:"chunk_size,omitempty" doc:"The maximum size of a passage, in bytes. A longer code block or line stays in one passage. Defaults to 1200. The value 0 means 1200. A value lower than the minimum of the router (500 by default) becomes the minimum."`
 	Documents []KnowledgeDocument `json:"documents" minItems:"1" nullable:"false"`
-	Namespace string              `json:"namespace" doc:"The knowledge base to write into, which is what a config's knowledge_namespace names. Knowledge is never shared, so there is no default." example:"docs"`
+	Namespace string              `json:"namespace" doc:"The namespace of the knowledge base. To use the knowledge base, set this value in knowledge_namespace of an agent config." example:"docs"`
 }
 
 func (*IngestKnowledgeRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -895,9 +895,9 @@ func (*IngestKnowledgeRequest) TransformSchema(_ huma.Registry, schema *huma.Sch
 
 // IngestedKnowledge is the IngestedKnowledge schema.
 type IngestedKnowledge struct {
-	Documents int    `json:"documents" doc:"How many documents were read."`
+	Documents int    `json:"documents" doc:"The number of documents that the router read."`
 	Namespace string `json:"namespace"`
-	Passages  int    `json:"passages" doc:"How many passages they were cut into and written as."`
+	Passages  int    `json:"passages" doc:"The number of passages from the documents."`
 }
 
 func (*IngestedKnowledge) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

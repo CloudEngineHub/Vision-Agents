@@ -54,29 +54,29 @@ var twilioPlans = callPlans{
 func (s *Server) receiveTwilioCall(w http.ResponseWriter, r *http.Request) {
 	if !s.twilioConfigured() {
 		// Without the token anyone could ask this path for a number's trunk credentials.
-		writeError(w, notConfigured("twilio", "twilio calls are not configured"))
+		writeError(w, notConfigured("twilio", "this deployment cannot receive Twilio calls"))
 		return
 	}
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, twilioCallLimit))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeError(w, payloadTooLarge("that call is too large"))
+		writeError(w, payloadTooLarge("the call is too large"))
 		return
 	}
 	if err != nil {
-		writeError(w, invalidRequest("could not read that call"))
+		writeError(w, invalidRequest("the router cannot read the call"))
 		return
 	}
 	// Twilio signs the form, so one that cannot be read cannot be shown to be Twilio's.
 	form, err := url.ParseQuery(string(body))
 	if err != nil {
-		writeError(w, invalidRequest("that is not a form"))
+		writeError(w, invalidRequest("the body is not a URL-encoded form"))
 		return
 	}
 	if err := s.twilioSigned(r, twilioCallHookPath, form); err != nil {
 		s.logger.Warn("refused a twilio call webhook", "reason", err.Error())
-		writeError(w, unauthenticated("that is not a call from Twilio"))
+		writeError(w, unauthenticated("the call has no valid Twilio signature"))
 		return
 	}
 

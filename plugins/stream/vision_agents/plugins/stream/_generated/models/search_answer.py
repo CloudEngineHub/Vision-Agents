@@ -21,9 +21,8 @@ class SearchAnswer:
     Attributes:
         model (str):
         provider (str):
-        results (list[SearchResult]): The sources behind it, most relevant first.
-        answer (str | Unset): The provider's own summary, where it offers one. It is what a voice agent wants: a
-            sentence to say rather than a page to read.
+        results (list[SearchResult]): The sources, the most relevant first.
+        answer (str | Unset): A short answer from the provider. Only some providers give it.
     """
 
     model: str

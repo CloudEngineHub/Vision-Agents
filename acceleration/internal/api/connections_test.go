@@ -302,7 +302,7 @@ func (s *ConnectionsSuite) TestAnotherAppsCustomConnectorIsRefusedLikeAnUnknownO
 		withScheme(appOwned(theirs, "shop", "acme"), "test_key"))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no such connector")
+	s.Contains(failure, `the connector with ID "`+theirs+`" does not exist`)
 }
 
 func (s *ConnectionsSuite) TestAnInputTheConnectorRequiresIsRefusedByName() {
@@ -311,8 +311,7 @@ func (s *ConnectionsSuite) TestAnInputTheConnectorRequiresIsRefusedByName() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections", withScheme(appOwned(id), "test_key"))
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `"shop"`)
-	s.Contains(failure, "required")
+	s.Contains(failure, "inputs.shop must not be empty")
 }
 
 func (s *ConnectionsSuite) TestAnInputTheConnectorDoesNotDeclareIsRefusedByName() {
@@ -331,12 +330,12 @@ func (s *ConnectionsSuite) TestAnInputOutsideItsEnumOrPatternIsRefusedByName() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections",
 		withScheme(appOwned(id, "shop", "acme", "region", "mars"), "test_key"))
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `"region"`)
+	s.Contains(failure, "inputs.region")
 
 	status, failure = s.serverClient.failure(http.MethodPost, "/v1/agents/connections",
 		withScheme(appOwned(id, "shop", "../admin"), "test_key"))
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `"shop"`)
+	s.Contains(failure, "inputs.shop")
 }
 
 func (s *ConnectionsSuite) TestAnOmittedInputTakesItsDefault() {
@@ -431,7 +430,7 @@ func (s *ConnectionsSuite) TestAConnectionAnAgentBindsIsNotDeletedUnlessForced()
 
 	status, failure := s.serverClient.failure(http.MethodDelete, "/v1/agents/connections/"+created.ID, nil)
 	s.Equal(http.StatusConflict, status)
-	s.Contains(failure, "force=true")
+	s.Contains(failure, "set force to true")
 	kept := s.get(s.serverClient, created.ID)
 	s.Len(kept.UsedBy, 1, "and says what binds it")
 	kept.UsedBy = created.UsedBy
@@ -567,11 +566,12 @@ func (s *ConnectionsWithoutConnectorsSuite) TestTheListStillAnswers() {
 // took is left out, since no two answers agree on it.
 func (s *ConnectionsSuite) assertNotFoundLikeAMissingOne(as *testClient, method, id string) {
 	status, answered := as.call(method, "/v1/agents/connections/"+id, nil)
-	missingStatus, missing := as.call(method, "/v1/agents/connections/"+s.utils.uuid(), nil)
+	missingID := s.utils.uuid()
+	missingStatus, missing := as.call(method, "/v1/agents/connections/"+missingID, nil)
 
 	s.Equal(http.StatusNotFound, missingStatus)
 	s.Equal(missingStatus, status, "%s %s", method, id)
-	s.Equal(withoutDuration(missing), withoutDuration(answered), "%s %s", method, id)
+	s.Equal(strings.ReplaceAll(withoutDuration(missing), missingID, id), withoutDuration(answered), "%s %s", method, id)
 }
 
 // customConnector stores one of the app's own connectors with a required input, an input

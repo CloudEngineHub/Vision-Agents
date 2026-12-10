@@ -9,61 +9,60 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One unit of work recorded for the organization: who it was for, what it was, how much of it
- * there was and what it cost. What Stream pays for it is Stream's, and is not here.
+ * A unit of work that the router recorded for the organization.
  */
 final readonly class UsageEvent
 {
     public function __construct(
-        // The app the work was for.
+        // The ID of the app of the work.
         public string $appId,
-        // Whether cost_micros counts against the organization's credit and limits.
+        // If true, cost_micros counts against the credit and the limits of the organization.
         public bool $billable,
-        // What the organization is charged for the work, in millionths of a dollar.
+        // The charge to the organization for the work, in millionths of a dollar.
         public int $costMicros,
-        // The kind of work: a modality such as llm, stt, tts, sts, search, image, detection, decision_model, memory,...
+        // The type of work: a modality such as llm, stt, tts, sts, search, image, detection, decision_model, memory,...
         public string $meter,
-        // When the work happened.
+        // The time of the work.
         public \DateTimeImmutable $occurredAt,
-        // Who started the work: the public API key it was started with, or the origin of work no key started, such as...
+        // The origin of the work: the public API key that started it, or an origin such as hook:chat, phone:inbound o...
         public string $origin,
-        // How much work was done, by what it is priced by: input_tokens, output_tokens, audio_ms, seconds, bytes and...
+        // The quantities of the work, by price unit, for example input_tokens, output_tokens, audio_ms, seconds or by...
         /** @var array<string, mixed> */
         public array $quantities,
-        // Whether the work succeeded.
+        // If true, the work succeeded.
         public bool $success,
-        // The usage categories the token named, its team among them as team:<name>.
+        // The usage categories in the token. The team is one of them, as team:<name>.
         /** @var list<string> */
         public array $usageCategories,
-        // The event's id: the unit of work is recorded once under it.
+        // The ID of the usage event. The router records each unit of work once, with this ID.
         public string $usageId,
-        // The agent the work was done for.
+        // The ID of the agent of the work.
         public ?string $agentId = null,
-        // What chose the price or explains the work, such as country or direction.
+        // The attributes that select the price or describe the work, for example country or direction.
         /** @var array<string, string>|null */
         public ?array $attributes = null,
-        // The call the work was done in.
+        // The ID of the call of the work.
         public ?string $callId = null,
-        // Why it failed, when it did. key_refused is the vendor refusing the key the app keeps for it (BYOK).
+        // The error code if the work failed. With key_refused, the vendor refused the API key that the app stores for...
         public ?string $errorCode = null,
-        // The model that did it.
+        // The model of the work.
         public ?string $model = null,
-        // Who did the work, such as openai.
+        // The provider of the work, for example openai.
         public ?string $provider = null,
-        // What within the request the work was for, such as subagent.
+        // The purpose of the work in the request, for example subagent.
         public ?string $purpose = null,
-        // The session the work was done in.
+        // The ID of the session of the work.
         public ?string $sessionId = null,
-        // The SKU of the item the work was priced as, as getPrices lists it: the same across its price changes. Absen...
+        // The SKU of the price item of the work, as in getPrices. It does not change when the price changes. It is ab...
         public ?string $sku = null,
-        // The cost labels the request carried.
+        // The cost labels of the request.
         /** @var array<string, string>|null */
         public ?array $tags = null,
-        // The team the user's token named, the name of the team:<name> category among usage_categories. Absent with n...
+        // The team in the token of the user: the name in the team:<name> category of usage_categories. It is absent i...
         public ?string $team = null,
-        // The end user the work was for, by the id the app's tokens name them with; only unique within the app. Absen...
+        // The ID of the end user of the work, from the token of the app. It is unique only in the app. It is absent i...
         public ?string $userId = null,
-        // The name to show in place of provider and model, for a model that the router selects for its own checks: gu...
+        // The name to show in place of provider and model. Only the model that the router selects for its own checks...
         public ?string $label = null,
     ) {
     }

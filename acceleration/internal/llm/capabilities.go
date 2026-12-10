@@ -1,11 +1,12 @@
 package llm
 
 import (
+	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -64,44 +65,41 @@ type Capabilities struct {
 func (c Capabilities) Validate(params ResponseParams) error {
 	if effort := params.Reasoning.Effort; effort != "" {
 		if len(c.ReasoningEfforts) == 0 {
-			return stack.Wrap(fmt.Errorf("llm: this model does not reason, so it takes no reasoning effort, and %q was asked for", effort))
+			return stack.Wrap(fmt.Errorf("reasoning_effort %q must not be set for a model that does not reason", quote.Value(effort)))
 		}
 		if !slices.Contains(c.ReasoningEfforts, effort) {
-			return stack.Wrap(fmt.Errorf("llm: reasoning effort %q is not one of %s",
-				effort, strings.Join(c.ReasoningEfforts, ", ")))
+			return stack.Wrap(fmt.Errorf("reasoning_effort %q must be one of %q", quote.Value(effort), c.ReasoningEfforts))
 		}
 	}
 	if verbosity := params.Text.Verbosity; verbosity != "" && len(c.Verbosities) > 0 {
 		if !slices.Contains(c.Verbosities, verbosity) {
-			return stack.Wrap(fmt.Errorf("llm: text verbosity %q is not one of %s",
-				verbosity, strings.Join(c.Verbosities, ", ")))
+			return stack.Wrap(fmt.Errorf("verbosity %q must be one of %q", quote.Value(verbosity), c.Verbosities))
 		}
 	}
 	if choice := params.ToolChoice; choice != "" && len(c.ToolChoices) > 0 && !slices.Contains(c.ToolChoices, choice) {
-		return stack.Wrap(fmt.Errorf("llm: tool choice %q is not one of %s",
-			choice, strings.Join(c.ToolChoices, ", ")))
+		return stack.Wrap(fmt.Errorf("tool_choice %q must be one of %q", quote.Value(choice), c.ToolChoices))
 	}
 	if params.Conversation != "" && params.PreviousResponseID != "" {
-		return stack.Wrap(fmt.Errorf("llm: a response continues from a conversation or from a previous response, not both"))
+		return stack.Wrap(errors.New("you cannot set both conversation and previous_response_id"))
 	}
 	// A provider that keeps nothing would answer from only the messages sent with the request.
 	if params.PreviousResponseID != "" && !c.Store {
-		return stack.Wrap(fmt.Errorf("llm: this model keeps no response to continue from, so send the whole conversation"))
+		return stack.Wrap(errors.New("previous_response_id must not be set for this model: include the whole conversation in the request"))
 	}
 	if params.Conversation != "" && !c.Conversations {
-		return stack.Wrap(fmt.Errorf("llm: this model holds no conversation, so send the whole conversation"))
+		return stack.Wrap(errors.New("conversation must not be set for this model: include the whole conversation in the request"))
 	}
 	for _, message := range params.Input {
 		if message.Content != "" && len(message.Parts) > 0 {
-			return stack.Wrap(fmt.Errorf("llm: content and parts are mutually exclusive"))
+			return stack.Wrap(errors.New("a message must not have both content and parts"))
 		}
 		if message.HasImage() && message.Role != User && message.Role != ToolResult {
-			return stack.Wrap(fmt.Errorf("llm: images are supported only in user and tool messages"))
+			return stack.Wrap(errors.New("an image must be in a user message or a tool message"))
 		}
 		for _, part := range message.Parts {
 			if part.Image != nil {
 				if part.Text != "" {
-					return stack.Wrap(fmt.Errorf("llm: a part cannot contain both text and image"))
+					return stack.Wrap(errors.New("a content part must not have both text and an image"))
 				}
 				if err := part.Image.Validate(); err != nil {
 					return err
@@ -110,7 +108,7 @@ func (c Capabilities) Validate(params ResponseParams) error {
 		}
 	}
 	if params.HasImage() && !c.Accepts(ModalityImage) {
-		return stack.Wrap(fmt.Errorf("llm: this model does not accept %s input", ModalityImage))
+		return stack.Wrap(fmt.Errorf("the model does not accept %s input", ModalityImage))
 	}
 	return nil
 }

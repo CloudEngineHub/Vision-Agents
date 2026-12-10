@@ -11,13 +11,13 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivatedBranch
 {
     public function __construct(
-        // The branch was already the conversation, and nothing changed.
+        // If true, the branch was already the conversation and nothing changed.
         public bool $alreadyActive,
-        // The newest response of the branch, which the next question is answered after.
+        // The ID of the newest response of the branch. The next answer follows this response.
         public string $leafResponseId,
-        // How many messages were sent again.
+        // The number of messages that the router sent again.
         public int $resent,
-        // Where the channel was rewound to. Absent when nothing changed.
+        // The message that the channel was rewound to. It is absent if the channel did not change.
         public ?RewoundTo $rewoundTo = null,
     ) {
     }

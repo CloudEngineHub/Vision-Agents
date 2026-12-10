@@ -9,7 +9,8 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A rectangle as fractions of the image: 0,0 is the top left corner and 1,1 the bottom right.
+ * A rectangle, in fractions of the image size. The point 0,0 is the top-left corner of the
+ * image. The point 1,1 is the bottom-right corner.
  */
 final readonly class DetectionBox
 {

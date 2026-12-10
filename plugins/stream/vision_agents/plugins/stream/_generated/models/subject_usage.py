@@ -22,18 +22,21 @@ T = TypeVar("T", bound="SubjectUsage")
 class SubjectUsage:
     """
     Attributes:
-        grants (list[LimitGrant] | None): The subject's live grants, which its work is admitted on once one of its
-            limits is spent.
-        subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an end user of an app, a
-            usage category across the organization or within one app, or a team across the organization or within one app. A
-            team is the user's team, as its token names it.
-        windows (list[LimitWindow] | None): The current window of every interval, daily first.
+        grants (list[LimitGrant] | None): The live grants of the subject. When one of its limits is spent, the router
+            admits its work on a grant.
+        subject (LimitSubject): The subject of a limit: the spend that the limit counts. With organization, it is the
+            spend of the organization. With app, it is the spend of one app. With api_key, it is the spend of a key. With
+            user, it is the spend of an end user of an app. With category, it is the spend of a usage category in the
+            organization. With app_category, it is the spend of a usage category in one app. With team, it is the spend of a
+            team in the organization. With app_team, it is the spend of a team in one app. The token of a user contains the
+            team.
+        windows (list[LimitWindow] | None): The current window of each interval, daily first.
         api_key (str | Unset):
         app_id (str | Unset):
         category (str | Unset):
-        spend_hard_limit (SpendHardLimitUsage | Unset): The most this organization may spend in the UTC day and in the
-            calendar month, whatever its credit and its own limits. Set by the operator, never by the customer. A missing
-            interval has no limit.
+        spend_hard_limit (SpendHardLimitUsage | Unset): The maximum spend of the organization in the UTC day and in the
+            calendar month. It applies in addition to the credit and the limits of the organization. Only Stream sets it. An
+            absent interval has no limit.
         team (str | Unset):
         user_id (str | Unset):
     """

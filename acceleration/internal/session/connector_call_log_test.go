@@ -543,7 +543,7 @@ func (s *CallLogSuite) TestAFailureIsReportedWithoutTheTokenTheProviderEchoes() 
 	s.Require().Error(err)
 	s.Equal(agent.ToolReport{Connector: s.connectorID, ErrorCode: store.InvocationExternalServer,
 		Error: "invalid token [redacted]"}, report)
-	s.Equal("the call failed: external_server", s.row(app).ErrorMessage, "what the provider said is the log's")
+	s.Equal(`the call failed with the error_type "external_server"`, s.row(app).ErrorMessage, "what the provider said is the log's")
 }
 
 // reported runs the tool name on d with arguments under a context the agent reads a report

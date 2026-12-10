@@ -204,7 +204,7 @@ func (s *PriceFileSuite) TestCheckingABadFileNamesTheFileAndTheEntry() {
 
 	err := runPricesCheck([]string{"--file", path}, &bytes.Buffer{})
 
-	s.ErrorContains(err, path+": pricing: llm/openai/m (us) rates input_tokens below zero")
+	s.ErrorContains(err, path+`: the fields usd, increment and minimum of the input_tokens rate or price of the entry "llm/openai/m (us)" must be 0 or higher`)
 }
 
 // TestCheckingAFileWithAnEntryInNoRegionReadsItInTheUS: chat's file names no region while a
@@ -269,7 +269,7 @@ func (s *PriceFileSuite) TestABadPricesFileStopsStartup() {
 
 	_, err := loadPriceFiles(settings, slog.New(slog.DiscardHandler))
 
-	s.ErrorContains(err, settings.PricesFile+": pricing: llm/openai/m (us) rates input_tokens per 0 units")
+	s.ErrorContains(err, settings.PricesFile+`: the field per of the input_tokens rate or price of the entry "llm/openai/m (us)" must be 1 or higher`)
 }
 
 // TestTheRouterPricesFromTheDeploymentsOwnFile: a model only the deployment's own file prices
@@ -414,9 +414,10 @@ func (s *PriceFileSuite) TestCheckingAFileRefusesWhatWouldStopTheStart() {
 
 	err := runPricesCheck([]string{"--file", path}, &bytes.Buffer{})
 
-	s.ErrorContains(err, "would match equally")
+	s.ErrorContains(err, "can match the same work")
+	s.ErrorContains(err, `"llm/openai/gpt-5.6-luna (us) when country=DE"`)
 	_, err = loadPriceFiles(config.Config{PricesFile: path}, slog.New(slog.DiscardHandler))
-	s.ErrorContains(err, "would match equally", "the start refuses it too")
+	s.ErrorContains(err, "can match the same work", "the start refuses it too")
 }
 
 func (s *PriceFileSuite) TestCheckingAGoodFileCountsItLaidOverTheVendorFile() {

@@ -37,7 +37,7 @@ func (s *OllamaSuite) TestAToolChoiceOllamaWouldIgnoreIsRefusedBeforeNetworkAcce
 			Input:      []llm.Message{{Role: llm.User, Content: "hi"}},
 			ToolChoice: choice,
 		})
-		s.ErrorContains(err, "is not one of auto", choice)
+		s.ErrorContains(err, `must be one of ["auto"]`, choice)
 	}
 }
 

@@ -11,7 +11,7 @@ T = TypeVar("T", bound="DataChangeKey")
 
 @_attrs_define
 class DataChangeKey:
-    """What identifies the row, which is all a delete has."""
+    """The key columns of the row. A delete has only these columns."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

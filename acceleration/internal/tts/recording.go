@@ -44,7 +44,7 @@ type Recording struct {
 // Validate reports whether there is anything to say.
 func (r Recording) Validate() error {
 	if strings.TrimSpace(r.Text) == "" {
-		return stack.Wrap(errors.New("tts: there is nothing to say"))
+		return stack.Wrap(errors.New("text must not be empty"))
 	}
 	return nil
 }

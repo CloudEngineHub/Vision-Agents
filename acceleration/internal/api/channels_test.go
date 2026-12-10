@@ -144,7 +144,7 @@ func (s *ChannelsSuite) TestAnAgentNamingANumberNobodyConnectedIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), "has not connected")
+	s.Contains(string(body), "in channels.whatsapp is not connected")
 }
 
 // A line that could not be looked up is the router's failure, not a number for the caller to fix.
@@ -195,7 +195,7 @@ func (s *ChannelsSuite) TestASyncNamingANumberNobodyConnectedIsStoredWithAWarnin
 	}, &synced))
 
 	s.Require().Len(synced.Warnings, 1)
-	s.Contains(synced.Warnings[0], "has not connected "+number)
+	s.Contains(synced.Warnings[0], "the number "+strconv.Quote(number)+" in channels.whatsapp is not connected")
 	s.Require().NotNil(synced.Config.Channels)
 	s.Equal(number, synced.Config.Channels.Whatsapp.Number)
 }
@@ -239,7 +239,7 @@ func (s *ChannelsSuite) TestATextLineOnANumberTheAppDoesNotHoldIsRefused() {
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), "holds no number")
+	s.Contains(string(body), "the app has no phone number")
 }
 
 func (s *ChannelsSuite) TestAChannelNobodyCarriesIsRefused() {
@@ -767,7 +767,7 @@ func (s *ChannelsSuite) TestACodeIsNotMintedForAReservedUserID() {
 		LinkChannelRequest{ConfigId: config.Id, UserId: "!anon"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "user_id may not start with !")
+	s.Contains(failure, `user_id must not start with "!"`)
 }
 
 // A code somebody saw go by must not claim a second number.
@@ -1065,7 +1065,7 @@ func (s *ChannelsSuite) TestAnAgentIdentifyingBySomebodysNumberHasNothingToLink(
 		LinkChannelRequest{ConfigId: config.Id, UserId: s.utils.uuid()})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), "nothing to link")
+	s.Contains(string(body), `the agent config \"`+config.Name+`\" identifies senders by phone number`)
 }
 
 func (s *ChannelsSuite) TestAnIdentityThatIsNeitherPhoneNorLinkIsRefused() {

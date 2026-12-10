@@ -14,13 +14,13 @@ func TestARefusalRebuiltFromItsCodeIsOfThatKind(t *testing.T) {
 		kind    error
 		message string
 	}{
-		{"account_suspended", ErrSuspended, "this organization is suspended; contact support"},
-		{"insufficient_credits", ErrNoCredits, "no credit left"},
-		{"top_up_required", ErrTopUpRequired, "a top-up is required first"},
-		{"system_limit_reached", ErrSystemLimit, "the organization's spend hard limit is reached"},
-		{"spend_limit_reached", ErrBudgetSpent, "the spend limit is reached"},
-		{"user_limit_reached", ErrUserLimit, "the user's spend limit is reached"},
-		{"spend_check_unavailable", ErrSpendCheckUnavailable, "could not share spend with the other routers; retry shortly"},
+		{"account_suspended", ErrSuspended, "the organization is suspended: contact support"},
+		{"insufficient_credits", ErrNoCredits, "the organization has no credit left"},
+		{"top_up_required", ErrTopUpRequired, "the organization has only trial credit: add credit first"},
+		{"system_limit_reached", ErrSystemLimit, "the organization reached its spend hard limit"},
+		{"spend_limit_reached", ErrBudgetSpent, "a spend limit is reached"},
+		{"user_limit_reached", ErrUserLimit, "the spend limit of the user is reached"},
+		{"spend_check_unavailable", ErrSpendCheckUnavailable, "the router cannot check the spend now: try again later"},
 	} {
 		for _, unchecked := range []bool{false, true} {
 			got := Refusal(tc.code, unchecked)

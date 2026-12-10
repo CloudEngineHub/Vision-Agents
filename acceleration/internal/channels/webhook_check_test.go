@@ -54,6 +54,6 @@ func (s *WebhookCheckSuite) TestACheckTheLineDoesNotAgreeToIsRefused() {
 
 		s.Equal(http.StatusForbidden, answer.Status, name)
 		s.Empty(answer.Text, name)
-		s.Equal(failure("this line does not agree to that webhook check"), answer.Body, name)
+		s.Equal(failure("the line does not accept this webhook check"), answer.Body, name)
 	}
 }

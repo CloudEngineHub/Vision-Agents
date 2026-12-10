@@ -12,11 +12,11 @@ T = TypeVar("T", bound="ChannelLink")
 
 @_attrs_define
 class ChannelLink:
-    """A code that ties the number texting it to one end user, for one agent.
+    """A code that links a phone number to an end user, for one agent config.
 
     Attributes:
-        code (str): The code to show the end user. They text it to the agent from the number they want answered.
-        expires_at (datetime.datetime): When the code stops working.
+        code (str): The code for the end user. The end user sends it to the agent from the phone number to link.
+        expires_at (datetime.datetime): The time when the code expires.
     """
 
     code: str

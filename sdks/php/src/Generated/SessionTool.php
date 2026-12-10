@@ -9,26 +9,26 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One of the caller's own functions. The model is offered it by name and description; running
- * it is the caller's business, over the events socket.
+ * A function of the caller that the model can call. The caller runs it and answers over the
+ * events socket.
  */
 final readonly class SessionTool
 {
     public function __construct(
-        // What the model is told the tool does, which is the whole of how it decides when to reach for one.
+        // The function of the tool. The model uses it to decide when to call the tool.
         public string $description,
         public string $name,
         public ?SessionToolApproval $approval = null,
-        // What a call is doing, in words for the people in the conversation, such as "Checking your location". Shown...
+        // A short text about the call for the people in the conversation, for example "Checking your location". The a...
         public ?string $displayTitle = null,
-        // Who runs it. A client tool runs on a person's device: in a persistent conversation its call is shown as awa...
+        // The side that runs the tool. A client tool runs on the device of a person. In a persistent conversation, th...
         public ?string $executor = null,
-        // Whether the caller interrupting the agent cancels a call in flight: the events socket is sent tool_cancel f...
+        // If true, the router cancels a running call when a person interrupts the agent. The events socket gets tool_...
         public ?bool $interruptible = null,
-        // A JSON Schema object describing the arguments.
+        // The arguments, as a JSON Schema object.
         /** @var array<string, mixed>|null */
         public ?array $parameters = null,
-        // How long one call may take before the model is told it failed and tool_cancel is sent, in place of the sess...
+        // The maximum duration of one call, in milliseconds. After it, the model gets a failure and the events socket...
         public ?int $timeoutMs = null,
     ) {
     }

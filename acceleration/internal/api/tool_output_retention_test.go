@@ -61,7 +61,7 @@ func (s *ToolOutputRetentionSuite) TestASessionDeclaringAToolNoGroupNamesIsRefus
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no tool group of the agent's config names the tool: cancel_order")
+	s.Contains(failure, `no tool group of the agent config has the tools "cancel_order": add them`)
 }
 
 func (s *ToolOutputRetentionSuite) TestASessionDeclaringAToolWithALongNameNoGroupNamesRepeatsOnlyTheStartOfIt() {
@@ -76,7 +76,7 @@ func (s *ToolOutputRetentionSuite) TestASessionDeclaringAToolWithALongNameNoGrou
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "no tool group of the agent's config names the tool: "+kept)
+	s.Contains(failure, `no tool group of the agent config has the tools "`+kept+`"`)
 	s.NotContains(failure, kept+"n")
 	s.Less(len(failure), 1000)
 }

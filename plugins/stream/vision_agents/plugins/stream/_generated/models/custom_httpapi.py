@@ -14,12 +14,12 @@ T = TypeVar("T", bound="CustomHTTPAPI")
 
 @_attrs_define
 class CustomHTTPAPI:
-    """An HTTP API a custom connector calls, and the tools it offers an agent.
+    """An HTTP API that a custom connector calls, and its tools for agents.
 
     Attributes:
-        base_url (str): The API the tools call, each at its path under it: a public https URL without userinfo, query or
-            fragment. An address on a private network, loopback or link-local is refused. Never shown once stored.
-        tools (list[CustomHTTPTool]): At least one and at most 128, each name once.
+        base_url (str): The base URL of the API. Each tool calls its path under this URL. It must be a public https URL
+            with no userinfo, query or fragment. The router does not show it after it stores it.
+        tools (list[CustomHTTPTool]): The tools of the API. The tool names must be unique.
     """
 
     base_url: str

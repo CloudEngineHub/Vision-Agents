@@ -14,7 +14,7 @@ final readonly class Candidate
         public ProviderHealth $health,
         public string $model,
         public string $provider,
-        // Whether RecordSpeech can use this candidate. Only set for text to speech: most of its vendors only stream,...
+        // If true, the candidate can record speech. The router sets it only for the modality tts.
         public ?bool $canRecord = null,
     ) {
     }

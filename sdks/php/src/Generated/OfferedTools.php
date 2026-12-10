@@ -9,17 +9,17 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * The tools a session's conversation model is offered, as they are sent to it.
+ * The tools that the router sends to the model of a session.
  */
 final readonly class OfferedTools
 {
     public function __construct(
-        // Roughly what offering them all costs on every request, in tokens.
+        // The approximate number of tokens that all tools add to each request.
         public int $tokens,
-        // Every tool, in the order the model is offered them.
+        // All tools, in the order that the model gets them.
         /** @var list<OfferedTool> */
         public array $tools,
-        // The names of the tools a connected worker hosted when the session opened that the model is not offered, bec...
+        // The names of the tools of a connected worker that the model does not get, because no tool group of the agen...
         /** @var list<string>|null */
         public ?array $ungroupedWorkerTools = null,
     ) {

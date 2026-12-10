@@ -81,10 +81,8 @@ def sync_detailed(
 ) -> Response[ErrorResponse | PhoneSandbox]:
     """Get the sandbox
 
-     What the app may text and call before a use case is approved, and how much of today's allowance it
-    used.
-
-    Server-side only.
+     Returns the sandbox limits of the app and the usage since 00:00 UTC. The limits apply before a use
+    case of the app is approved. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -109,10 +107,8 @@ def sync(
 ) -> ErrorResponse | PhoneSandbox | None:
     """Get the sandbox
 
-     What the app may text and call before a use case is approved, and how much of today's allowance it
-    used.
-
-    Server-side only.
+     Returns the sandbox limits of the app and the usage since 00:00 UTC. The limits apply before a use
+    case of the app is approved. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -133,10 +129,8 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | PhoneSandbox]:
     """Get the sandbox
 
-     What the app may text and call before a use case is approved, and how much of today's allowance it
-    used.
-
-    Server-side only.
+     Returns the sandbox limits of the app and the usage since 00:00 UTC. The limits apply before a use
+    case of the app is approved. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -159,10 +153,8 @@ async def asyncio(
 ) -> ErrorResponse | PhoneSandbox | None:
     """Get the sandbox
 
-     What the app may text and call before a use case is approved, and how much of today's allowance it
-    used.
-
-    Server-side only.
+     Returns the sandbox limits of the app and the usage since 00:00 UTC. The limits apply before a use
+    case of the app is approved. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -80,7 +80,7 @@ func (s *ProviderAppMessageHookOffSuite) TestTheOAuthClientPutAnswersAsBeforeAnd
 	status, payload := s.serverClient.call(http.MethodPut, oauthClientPath("slack_bot"), s.ownSlackApp())
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(string(payload), `"code":"not_configured"`)
-	s.Contains(string(payload), "OAuth clients cannot be stored: connectors are not enabled on this deployment")
+	s.Contains(string(payload), "this deployment cannot store OAuth clients")
 	s.Len(s.chat.Requests(s.apiKey), asked, "nothing is asked of the customer's Stream app")
 	s.Empty(s.chat.EventHooks(s.apiKey))
 }

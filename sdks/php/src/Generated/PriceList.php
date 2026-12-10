@@ -11,14 +11,14 @@ use GetStream\VisionAgents\Json;
 final readonly class PriceList
 {
     public function __construct(
-        // The moment the list is read at.
+        // The time of the read.
         public \DateTimeImmutable $at,
         /** @var list<PriceEntry> */
         public array $entries,
-        // The items the routing config routes whose work is billable and that no entry prices: each records its rows...
+        // The routed items with billable work and no entry. The router records their rows at no charge until a price...
         /** @var list<PriceItem> */
         public array $unpriced,
-        // The entries of the changes not cancelled that take effect after at, soonest first.
+        // The entries of the price changes that are not cancelled and that take effect after at, soonest first.
         /** @var list<UpcomingPriceEntry> */
         public array $upcoming,
     ) {

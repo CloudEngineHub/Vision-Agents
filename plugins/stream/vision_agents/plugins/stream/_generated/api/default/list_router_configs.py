@@ -84,12 +84,10 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[RouterConfig]]:
-    """The router configs the calling customer holds
+    """List the router configs
 
-     A router config is what an agent config is for a session, for a caller that routes one modality at a
-    time: the target, the language and every per-modality option, decided once and named. It is separate
-    from an agent config because it configures transcribing, speaking, answering and searching on their
-    own, with no conversation behind them.
+     Lists your router configs. A router config contains the routing options of each modality: speech-to-
+    text, text-to-speech, speech-to-speech, LLM and search. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -112,12 +110,10 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[RouterConfig] | None:
-    """The router configs the calling customer holds
+    """List the router configs
 
-     A router config is what an agent config is for a session, for a caller that routes one modality at a
-    time: the target, the language and every per-modality option, decided once and named. It is separate
-    from an agent config because it configures transcribing, speaking, answering and searching on their
-    own, with no conversation behind them.
+     Lists your router configs. A router config contains the routing options of each modality: speech-to-
+    text, text-to-speech, speech-to-speech, LLM and search. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -136,12 +132,10 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | list[RouterConfig]]:
-    """The router configs the calling customer holds
+    """List the router configs
 
-     A router config is what an agent config is for a session, for a caller that routes one modality at a
-    time: the target, the language and every per-modality option, decided once and named. It is separate
-    from an agent config because it configures transcribing, speaking, answering and searching on their
-    own, with no conversation behind them.
+     Lists your router configs. A router config contains the routing options of each modality: speech-to-
+    text, text-to-speech, speech-to-speech, LLM and search. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -162,12 +156,10 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | list[RouterConfig] | None:
-    """The router configs the calling customer holds
+    """List the router configs
 
-     A router config is what an agent config is for a session, for a caller that routes one modality at a
-    time: the target, the language and every per-modality option, decided once and named. It is separate
-    from an agent config because it configures transcribing, speaking, answering and searching on their
-    own, with no conversation behind them.
+     Lists your router configs. A router config contains the routing options of each modality: speech-to-
+    text, text-to-speech, speech-to-speech, LLM and search. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

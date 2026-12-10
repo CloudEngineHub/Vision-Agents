@@ -14,20 +14,18 @@ T = TypeVar("T", bound="ConnectorBindingPolicy")
 
 @_attrs_define
 class ConnectorBindingPolicy:
-    """How a binding's tool calls behave around speech and interruptions. Every field is optional, and a field left out
-    keeps today's behaviour.
+    """How the tool calls of a binding behave during speech and interruptions.
 
-        Attributes:
-            cancellable (bool | Unset): Whether the provider is told to stop a call the session stopped waiting for. Omitted
-                is true. False leaves it running once the session stops waiting, for a tool that is not safe to stop halfway,
-                such as a payment; the binding's timeout still ends it and tells the provider to stop it. It does not matter
-                with on_interrupt wait, whose call the session always waits for.
-            on_interrupt (ConnectorOnInterrupt | Unset): cancel stops waiting for the call when the turn is interrupted, and
-                tells the provider to stop it unless cancellable is false. wait lets the call finish, up to the binding's
-                timeout, and its result goes into the conversation for the next turn.
-            pre_speech (str | Unset): What the agent says while one of the binding's tools runs, such as "Let me pull up
-                your calendar.", in place of the phrase it picks itself when the model reached for the tool without a word. A
-                voice session with a separate voice says it; every session reports it on tool_started.
+    Attributes:
+        cancellable (bool | Unset): If true, the router tells the provider to stop a call that the session no longer
+            waits for. Set it to false for a tool that is not safe to stop, for example a payment. It has no effect if
+            on_interrupt is wait. Defaults to true.
+        on_interrupt (ConnectorOnInterrupt | Unset): With cancel, the router stops the wait for the call when the turn
+            is interrupted. It tells the provider to stop the call if cancellable is true. With wait, the router lets the
+            call finish, up to the timeout of the binding, and adds its result to the conversation for the next turn.
+        pre_speech (str | Unset): The text that the agent says while a tool of the binding runs, for example "Let me
+            pull up your calendar.". It replaces the phrase that the agent selects when the model calls the tool with no
+            words. A voice session that uses tts says it. Each session sends it in tool_started.
     """
 
     cancellable: bool | Unset = UNSET

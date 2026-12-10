@@ -22,7 +22,7 @@ import (
 // ErrSandboxLimit is a sandbox beyond what its organization's sandbox limits allow (its tier's,
 // with the organization's own overrides laid over them): bigger, more open to the network, or
 // one more than may run at once. The message names the limit.
-var ErrSandboxLimit = errors.New("policy: the sandbox is beyond the organization's sandbox limits")
+var ErrSandboxLimit = errors.New("the sandbox is over a sandbox limit of the organization")
 
 // SandboxLimitCode is the code a sandbox refusal is known by in logs and answers, and the
 // reason the would-refuse counter gives it.
@@ -85,11 +85,11 @@ func networkRank(network string) int {
 func networkWords(network string) string {
 	switch network {
 	case usage.NetworkNone:
-		return "no network"
+		return "no network access"
 	case usage.NetworkAllowList:
-		return "an allow list of domains, ranges or connectors' hosts"
+		return "network access only to an allow list"
 	}
-	return "the whole network"
+	return "full network access"
 }
 
 // SandboxAllowed refuses, with ErrSandboxLimit naming the limit, a sandbox bigger or more open
@@ -120,8 +120,8 @@ func (e *Enforcer) Sandbox(ctx context.Context, owner routing.Owner, ask Sandbox
 	return &sandboxSlots{
 		enforcer: e, organization: found.organization, app: owner.CustomerID, most: most, lease: sandboxLease,
 		refusal: func(running int) error {
-			return refusedWith(ErrSandboxLimit, "the organization already runs %d of its sandboxes, and %s allows at most %d at a time; "+
-				"run the code again once one has stopped", running, found.whose(found.overridden(func(l usage.SandboxLimits) bool {
+			return refusedWith(ErrSandboxLimit, "the organization runs %d sandboxes, and %s allow %d sandboxes at the same time: "+
+				"try again when a sandbox stops", running, found.whose(found.overridden(func(l usage.SandboxLimits) bool {
 				return l.MaxConcurrent != nil
 			})), most)
 		},
@@ -145,9 +145,9 @@ func (f sandboxFound) overridden(set func(usage.SandboxLimits) bool) bool {
 // whose names who set a limit: the organization's own overrides, or its tier.
 func (f sandboxFound) whose(overridden bool) string {
 	if overridden {
-		return "the organization's own sandbox limits"
+		return "the sandbox limits of the organization"
 	}
-	return fmt.Sprintf("the %s tier", strconv.Quote(f.tier))
+	return fmt.Sprintf("the sandbox limits of the tier %s", strconv.Quote(f.tier))
 }
 
 // sandboxLimits finds the owner's organization's sandbox limits and refuses ask if it is
@@ -182,7 +182,7 @@ func (e *Enforcer) sandboxLimits(ctx context.Context, owner routing.Owner, ask S
 			return found, nil
 		}
 		return found, e.sandboxAnswer(organization, owner.CustomerID, uncheckedWith(ErrSandboxLimit,
-			"the organization's sandbox limits could not be read, so its sandbox is refused until they can be; try again shortly"))
+			"the router cannot read the sandbox limits of the organization: try again later"))
 	}
 	found.limits, found.overrides = standing.Limits.Sandbox, standing.Overrides.Sandbox
 	found.tier = standing.OrganizationTier
@@ -202,8 +202,8 @@ func (f sandboxFound) beyond(ask SandboxAsk) error {
 	if l.Network != nil {
 		asked := SandboxNetwork(ask)
 		if networkRank(asked) > networkRank(*l.Network) {
-			return refusedOver("sandbox_network", "the sandbox may reach %s, and %s allows sandboxes %s: set sandbox_options.network "+
-				"and its allow lists, and connector bindings with sandbox set, to no more than that", networkWords(asked),
+			return refusedOver("sandbox_network", "the sandbox has %s, and %s allow %s: reduce the network access in "+
+				"sandbox_options and in the connector bindings with sandbox set", networkWords(asked),
 				f.whose(f.overridden(func(l usage.SandboxLimits) bool { return l.Network != nil })), networkWords(*l.Network))
 		}
 	}
@@ -218,7 +218,7 @@ func (f sandboxFound) beyond(ask SandboxAsk) error {
 		{"disk_gb", "GiB of disk", ask.Config.DiskGB, l.MaxDiskGB, func(l usage.SandboxLimits) bool { return l.MaxDiskGB != nil }},
 	} {
 		if size.most != nil && size.asked > *size.most {
-			return refusedOver("sandbox_"+size.field, "sandbox_options.%s is %d, and %s allows at most %d %s per sandbox",
+			return refusedOver("sandbox_"+size.field, "sandbox_options.%s is %d, and %s allow a maximum of %d %s for each sandbox",
 				size.field, size.asked, f.whose(f.overridden(size.set)), *size.most, size.unit)
 		}
 	}

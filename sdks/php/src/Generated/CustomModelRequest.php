@@ -11,26 +11,26 @@ use GetStream\VisionAgents\Json;
 final readonly class CustomModelRequest
 {
     public function __construct(
-        // The endpoint root, up to and including /v1, that chat completions are posted under.
+        // The root of the endpoint, up to and including /v1. The router posts chat completions under it.
         public string $baseUrl,
-        // The id the endpoint serves the weights under.
+        // The model ID at the endpoint.
         public string $model,
-        // What a config names the model by, as `custom/<name>`. Unique among the customer's models.
+        // The name of the model. A config uses it as `custom/<name>`. It must be unique among the models of the custo...
         public string $name,
-        // Sent as a bearer token. Stored sealed and never returned. Left out of an update keeps the one stored; empty...
+        // The key that the router sends as a bearer token. The router stores it encrypted and never returns it. If yo...
         public ?string $apiKey = null,
-        // Tokens the model accepts, so the router can refuse a conversation that would not fit and keep its default r...
+        // The number of tokens that the model accepts. The router uses it to compact the conversation. It also uses i...
         public ?int $contextWindow = null,
-        // Input kinds beyond text the model accepts, e.g. image.
+        // The input types other than text that the model accepts, for example image.
         /** @var list<string>|null */
         public ?array $inputModalities = null,
-        // What the host bills per million input tokens in USD, so usage can say what a conversation cost. Omitted is...
+        // The price of the host for one million input tokens, in USD. Usage uses it to show the cost of a conversatio...
         public ?float $perMillionInputTokens = null,
-        // What the host bills per million output tokens in USD. Omitted is free.
+        // The price of the host for one million output tokens, in USD. Defaults to 0.
         public ?float $perMillionOutputTokens = null,
-        // How long the host keeps what it is sent: none, or a duration such as 30d or 24h.
+        // The time that the host stores the data: none, or a duration such as 30d or 24h. Set it together with trains...
         public ?string $retention = null,
-        // Whether the host trains on what it is sent. Declared with retention, or a session with a data policy is nev...
+        // Whether the host trains on the data. Set it together with retention. If you set neither, the router never r...
         public ?string $trainsOnData = null,
     ) {
     }

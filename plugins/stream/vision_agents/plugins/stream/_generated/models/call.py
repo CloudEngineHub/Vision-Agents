@@ -23,50 +23,53 @@ T = TypeVar("T", bound="Call")
 class Call:
     """
     Attributes:
-        agent_id (str): Which agent ran it, and where its transcript is kept.
+        agent_id (str): The agent ID of the session.
         call_id (str):
         direction (CallDirection):
         id (str):
         started_at (datetime.datetime):
         campaign_id (str | Unset):
         contact_id (str | Unset):
-        ended_at (datetime.datetime | Unset): Absent while the call is still running.
+        ended_at (datetime.datetime | Unset): The time when the call ended. It is absent while the call runs.
         from_number (str | Unset):
-        instructions (str | Unset): What the agent was told to be on this call.
-        llm (str | Unset): The target that held the conversation.
-        llm_used (str | Unset): The provider/model that held the conversation.
-        mode (SessionMode | Unset): How the session hears and speaks: a transcriber, a conversation model and a voice;
-            one speech-to-speech model; or in writing.
+        instructions (str | Unset): The instructions that the agent got on this call.
+        llm (str | Unset): The LLM of the call, as a provider/model or a shortcut.
+        llm_used (str | Unset): The provider and model of the LLM, after routing selects one. After a failover, it is
+            the last model that the call used. Only getCall returns it.
+        mode (SessionMode | Unset): How the session hears and speaks. With cascade, it uses a transcriber, an LLM and a
+            voice. With native, it uses one speech-to-speech model. With text, the conversation is in text.
         review_notes (str | Unset):
-        review_score (int | Unset): How well the agent handled it, from 1 to 5.
-        skills (list[str] | Unset): What the fast model could hand to the subagent. The instructions behind each name
-            are in the skill registry.
-        sts (str | Unset): The speech-to-speech target, for a native call, on the same terms as stt.
-        sts_used (str | Unset): The provider/model that held a native call, on the same terms as stt_used.
-        stt (str | Unset): The transcription target the call ran with, after a session's overrides were folded into
-            whatever config it named. This is what was asked for rather than what each turn resolved to: a shortcut is
-            several models and routing fails over between them, so per-turn providers are in the request rows.
-        stt_used (str | Unset): The provider/model that transcribed, once routing picked one. Empty until somebody has
-            been heard, and the last one that served if routing failed over.
-        subagent (str | Unset): The target delegated work ran on. Empty means nothing was delegated, which also means
-            the skills below were never offered. A text call names its llm, which runs its skills too.
-        subagent_used (str | Unset): The provider/model delegated work ran on. Empty when nothing was handed over, or
-            when the subagent was never reached.
-        summary (str | Unset): What a model made of the call, written once it was over.
+        review_score (int | Unset): The review score of the call, from 1 to 5. A model gives it to the last call of a
+            session, after the session ends.
+        skills (list[str] | Unset): The names of the skills that the agent can use on this call. If the agent config has
+            no skills, these are the built-in skills.
+        sts (str | Unset): The speech-to-speech model of a native call, as a provider/model or a shortcut. It is absent
+            for a call that uses stt, llm and tts.
+        sts_used (str | Unset): The provider and model of the speech-to-speech model, after routing selects one. After a
+            failover, it is the last model that the call used. Only getCall returns it.
+        stt (str | Unset): The speech-to-text model of the call, as a provider/model or a shortcut.
+        stt_used (str | Unset): The provider and model of the speech-to-text model, after routing selects one. After a
+            failover, it is the last model that the call used. Only getCall returns it.
+        subagent (str | Unset): The subagent of the call, as a provider/model or a shortcut. It is absent if the call
+            had no subagent.
+        subagent_used (str | Unset): The provider and model of the subagent, after routing selects one. Only getCall
+            returns it.
+        summary (str | Unset): A summary of the call. A model writes it for the last call of a session, after the
+            session ends.
         tags (CallTags | Unset):
         to_number (str | Unset):
-        tts (str | Unset): The voice target, on the same terms as stt.
-        tts_used (str | Unset): The provider/model that spoke, on the same terms as stt_used.
-        usage (CallUsage | Unset): What the call spent, summed over every request it made. Counted once the call is
-            over, so it is absent while one is still running. Requests that failed are included: a model that read the
-            prompt and then fell over is still billed for it.
-        voice (str | Unset): The voice the call asked for, in the provider's own terms. Empty means the provider's
-            default.
-        voice_used (str | Unset): The voice that spoke, which is the provider's default when none was asked for. Known
-            only while the call is running.
-        session_id (str | Unset): The session the call was part of. A session starts a new call each time voice is
-            started or stopped on it. Absent once the session is deleted.
-        region (str | Unset): The shard the call is kept in. Set on a listed call of a deployment with shards.
+        tts (str | Unset): The text-to-speech model of the call, as a provider/model or a shortcut.
+        tts_used (str | Unset): The provider and model of the text-to-speech model, after routing selects one. After a
+            failover, it is the last model that the call used. Only getCall returns it.
+        usage (CallUsage | Unset): The usage of all requests of a call, failed requests included. It is absent while the
+            call runs.
+        voice (str | Unset): The voice that the call requested. It is absent if the call used the default voice of the
+            provider.
+        voice_used (str | Unset): The voice that speaks on the call. Only getCall returns it, while the call runs.
+        session_id (str | Unset): The ID of the session of the call. A session starts a new call each time voice starts
+            or stops. It is absent if the session was deleted.
+        region (str | Unset): The shard that stores the call. It is present on a listed call of a deployment with
+            shards.
     """
 
     agent_id: str

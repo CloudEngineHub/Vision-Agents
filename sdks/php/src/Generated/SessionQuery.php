@@ -11,12 +11,12 @@ use GetStream\VisionAgents\Json;
 final readonly class SessionQuery
 {
     public function __construct(
-        // The next_cursor of the previous page, sent with the same filter and sort. Omitted is the first page.
+        // The next_cursor of the previous page. The filter and sort must be the same as in the previous request. By d...
         public ?string $cursor = null,
         public ?SessionFilter $filter = null,
-        // Up to 200. Omitted is 25.
+        // The maximum number of sessions in a page. Defaults to 25.
         public ?int $limit = null,
-        // Omitted is last_message_at descending, or relevance for a text search. One of: last_message_at; pinned, the...
+        // The order of the sessions. Available sorts: "last_message_at", "pinned", "review_score", "relevance". "pinn...
         /** @var list<SessionSort>|null */
         public ?array $sort = null,
     ) {

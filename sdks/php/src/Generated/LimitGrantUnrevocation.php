@@ -9,12 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Why a revoked grant is live again.
+ * The reason to make a revoked grant live again.
  */
 final readonly class LimitGrantUnrevocation
 {
     public function __construct(
-        // Why it is live again; more than spaces.
+        // The reason to make the grant live again.
         public string $reason,
     ) {
     }

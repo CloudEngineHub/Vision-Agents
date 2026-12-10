@@ -115,7 +115,7 @@ func (s *ConnectionRecordsSuite) TestAFailedCallIsListedWithTheProvidersStatusAn
 	s.Require().NotNil(calls[0].ErrorType)
 	s.Equal(InvocationErrorType(store.InvocationCustomerAuth), *calls[0].ErrorType)
 	s.Equal(pointerTo(http.StatusUnauthorized), calls[0].ProviderStatus)
-	s.Equal("the call failed: customer_auth", calls[0].ErrorMessage)
+	s.Equal(`the call failed with the error_type "customer_auth"`, calls[0].ErrorMessage)
 	var raw json.RawMessage
 	s.Require().Equal(http.StatusOK, s.serverClient.actingFor(s.client).do(http.MethodGet, "/v1/agents/connections/"+mine+"/invocations", nil, &raw))
 	s.NotContains(string(raw), token)
@@ -288,7 +288,7 @@ func (s *ConnectionRecordsSuite) TestDeletingAUsersConnectionsLeavesTheNextSessi
 	s.Empty(s.audit(pending.ID, 0), "a connection with no grant had none to revoke")
 	status, failure := s.serverClient.actingFor(alice).failure(http.MethodPost, "/v1/agents/sessions", s.session(config, hers))
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `required connector "crm" cannot be used: connection_unavailable`)
+	s.Contains(failure, `required connector binding "crm" cannot be used (reason "connection_unavailable")`)
 }
 
 func (s *ConnectionRecordsSuite) TestDeletingTheConnectionsOfAUserWithNoneIsNotAnError() {

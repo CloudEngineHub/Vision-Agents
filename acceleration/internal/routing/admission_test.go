@@ -191,7 +191,7 @@ func (s *RoutingSuite) TestPolicyTagsMustFitBesideTheRequestsBeforeRouting() {
 
 	_, _, err := router.Select(s.ctx, Request{CustomerID: "acme", Target: "quick/en", Tags: tags})
 
-	s.ErrorContains(err, "at most 16 tags")
+	s.ErrorContains(err, "the number of tags must be 16 or fewer")
 	s.ErrorIs(err, ErrRequest, "the customer's to change: their tags and their policies'")
 }
 

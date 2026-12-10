@@ -19,9 +19,9 @@ T = TypeVar("T", bound="AddContactsRequest")
 class AddContactsRequest:
     """
     Attributes:
-        contacts (list[ContactInput]): Up to 1,000.
-        default_country (str | Unset): The region, as ISO 3166-1 alpha-2, a number without a country code is read in.
-            Omitted is the campaign's default_country, else US.
+        contacts (list[ContactInput]): The contacts to add.
+        default_country (str | Unset): The ISO 3166-1 alpha-2 code of the country for numbers without a country code. By
+            default, the router uses the default_country of the campaign, or "US" if it is empty.
     """
 
     contacts: list[ContactInput]

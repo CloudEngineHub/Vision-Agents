@@ -111,227 +111,234 @@ def sync_detailed(
     request_id: str | Unset = UNSET,
     healthcheck: bool | Unset = False,
 ) -> Response[Any | ErrorResponse]:
-    """Watch the conversation and answer the model's tool calls
+    """Watch a session and answer its tool calls
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. Frames are JSON objects carrying a
+     Opens a WebSocket for the events of a session. The client also answers the tool calls of the session
+    on it. OpenAPI cannot describe the frames after the upgrade. Each frame is a JSON object with a
     `type` and the fields of that event.
-    The server sends what the conversation did: `joined` (on_call: whether the agent is on the session's
-    call, false for one holding the conversation in writing; sent again each time voice starts or stops,
-    and the only frame that says it did), `speech_started` and `speech_stopped` (participant, line_id
-    and at, anchoring a caller's utterance chronologically ahead of any overlapping reply), `heard`
-    (carrying line_id and optional revision, provider_finality and capture_status), `responding`
-    (carrying optional in_reply_to naming the caller's line_id), `response_delta` (carrying optional
-    replace: true when superseding accumulated text and revision), `reasoning_delta` (turn_id and text:
-    the next piece of the model's thinking on a written reply, never spoken), `responded` (pending_work
-    remains true while tools or delegated work are outstanding), `said` (a line the agent says as
-    written rather than asking the model, such as its greeting, with the purpose it has), `speaking` (an
-    utterance started being heard: turn_id, synthesis_id, the text the voice had been sent for it by
-    then, at, when the call's track took its first audible frame, and delay_ms, for an utterance
-    reported before the track got to it, how long after at it is expected to be heard, from the speech
-    queued ahead of it, and message_start and message_end, where that text is in the reply's Chat
-    message, whose text is not the voice's: directions a voice acts, digits it is told the count of and
-    sentences held back are in one and not the other; a streaming voice's grows as it is sent more),
-    `spoke` (an utterance finished being synthesised: turn_id, synthesis_id, characters (Unicode code
-    points, as every character count on this socket is), audio_duration_ms, time_to_first_byte_ms, and
-    message_start and message_end for all of it; it follows the utterance's `speaking`), `turn`,
-    `decision`, `delegated`, `task_settled` (files lists what the work's code handed back, each a name,
-    mime_type, url and size, uploaded to a persistent conversation's channel and attached to the reply),
-    `task_cancelled`, `tool_call`, `tool_held`, `tool_approval_ignored`, `tool_result_ignored`,
-    `tool_started`, `tool_updated`, `tool_ran`, `tool_call.started`, `tool_call.progress`,
-    `tool_call.finished`, `transferred`, `pressed`, `looked_up`, `backchannel`, `interrupted` (turn_id;
-    with synthesis_id, heard_ms, message_start and message_end, the utterance being heard when it was
-    cut, how many milliseconds of it had been, and where all it had been sent is in the reply's message,
-    when any of it had), `overlap_decided`, `conversation_compacted`, `models_changed`, `error` and
-    `left`.
-    Every `error` frame contains `error` (the message), `code`, `error_type` and `doc_url`. They have
-    the values of the HTTP answer to the same failure. A failed model is `model_failed`. A failed
-    database or network is `unavailable`. Any other failure of the router is `internal_error`. An
-    `error` frame for a turn the prompt injection screen refused carries `code` `prompt_injection`, and
-    the turn's `responded` has empty text: what streamed before the verdict is not the answer.
-    message_start and message_end are offsets in Unicode code points into the text of the Chat message
-    the reply is written into, the one whose turn_id names the turn, from message_start up to
-    message_end. They are left out where the router does not know them.
-    `connector_unavailable` names an optional connector binding the session opened without: name (its
-    alias), connector_id and reason, one of no_selection, shared_session, caller_unverified,
-    connection_unavailable, provider_mismatch, needs_reauthorization, credential_rejected (the provider
-    rejected the token or key a bearer or api_key connection holds, or the connection reads a connector
-    revision marked broken; only saving its credentials again fixes it, so no login is offered),
-    not_connected, open_failed, tool_unavailable and selection_dropped (a fork's or a reopened chat's
-    selection for an alias its config no longer declares). Every watcher is sent each one when it
-    attaches.
-    `connector_scope_required` says a connector tool call was refused because the caller's own
-    connection lacks access the provider asked for (insufficient_scope or a claims challenge), and a
-    step-up consent was begun for it: name (the binding's alias), connector_id, connection_id, scopes
-    (what the provider asked for, empty for a claims challenge), authorization_id, launch_url,
-    handoff_token and expires_at. A page of the session's return_url's origin, or the dashboard for a
-    session created without one, opens launch_url in a popup and posts it handoff_token, as for a
-    createAuthorization with that return_url: the launch page takes the handoff from that origin only,
-    and the consent goes back to the session's return_url, or else to the dashboard. The old grant keeps
-    working until the step-up succeeds, and the same call works afterwards in the same session. While
-    that step-up is open, calls refused for the same access send no second event.
-    Persistent text sessions also emit `conversation_updated` with conversation_id and a complete
-    message snapshot: id, request_id, question_id, role, text, state, response_started_at,
-    state_started_at, finished_at, duration_ms, saved, persistence_error, refused (true on a reply the
-    prompt injection screen refused), blocked (on a reply that is a guardrail's refusal: the guardrail's
-    kind) and attachments. Each tool_calling attachment has tool_call_id, name, title, status, phase,
-    summary, immutable started_at, execution_started_at, finished_at and duration_ms. A
-    connector_authorization attachment asks the end user to connect a connector binding the reply needed
-    with their own account, with name (the binding's alias), connector_id, connection_id,
-    authorization_id, title, launch_url, handoff_token and expires_at: a page of the session's
-    return_url's origin, or the dashboard for a session created without one, opens launch_url in a popup
-    and posts it handoff_token, as for a createAuthorization with that return_url, and the consent goes
-    back to the session's return_url, or else to the dashboard. Once the user finishes that login the
-    message is sent again with status connected and no handoff_token, and the agent carries on by
-    itself. The call that needed the login waits for it on its own ai_tool_call step, in parts: status
-    awaiting_authorization, target_user_id the caller, and an authorization of type oauth with provider
-    (the connector id), provider_name, title, message, url (the launch page), handoff_token and
-    expires_at. A page of the return_url's origin opens url and posts it handoff_token; a native app
-    opens url#handoff_token=<handoff_token> in its web authentication sheet. Connected, the step is
-    running again with authorization.status connected and no handoff_token, and the call runs in the
-    same reply. A tool_approval naming its tool_call_id with allowed false, or the person refusing at
-    the provider, declines the login (declined); a consent that ended otherwise without connecting, such
-    as with another account, is failed, and one not finished by expires_at is expired. Each way the step
-    is cancelled, authorization.status says how, and the call runs nothing. Activity states are
-    thinking, queued, tools, writing, completed, failed and cancelled. tool_started includes
-    tool_call_id, tool, turn_id and started_at, and pre_speech when the tool's connector binding sets
-    one in its policy; tool_ran also includes tool_call_id, and files when the tool was run_code, as on
-    task_settled.
-    `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) are a call's
-    state as a client shows it, whoever runs the call: tool_call_id, tool, turn_id, status (in_progress,
-    waiting for a person's approval, success, failed or cancelled), display_title (what the call is
-    doing, as its tool was declared with), progress (the last `tool_update`, the binding's pre_speech or
-    the approval question), started_at, duration_ms, approved_at, rejected_at, error and custom (the
-    data of the last `tool_update` that carried any, kept once the call finishes). Each carries the
-    whole state: keep the last per tool_call_id.
-    A respond command carrying request_id emits command_accepted with a nested command receipt
-    (request_id, user_message_id, assistant_message_id, state, duplicate). Personal persistent text
-    sessions require this ID. A retry with the same text and images returns the existing IDs without
-    invoking the model again; reuse with different content emits an error. Its images are data URIs, at
-    most 8, uploaded to the conversation's channel and shown on the person's message. On a session a
-    dispatch worker opened for a message handed out from a channel, that message is already there:
-    nothing is written or uploaded for it, user_message_id is empty, and a reused id is answered as a
-    duplicate even with other text or images. After restart an interrupted command is reported, not
-    rerun.
-    An `interrupt` command carrying `request_id` stops that command and emits `command_stopped` with its
-    terminal receipt. A stop arriving after its command finished replays that command's receipt and
-    leaves the command running now alone; an unknown command is reported as an error. Without
-    `request_id` the frame stops whichever reply is current, which is what a caller with no command to
-    name means by it.
-    A `decision` frame is one judgement the conversation made, carrying the same fields as a CallEvent.
-    Together they are why the call went the way it did, and they are also written down, so a finished
-    call replays them from `/v1/agents/calls/{id}/events`.
-    Two frames are only sent when asked for, because they are far more frequent than the rest and most
-    consumers want neither. `interim=true` adds `hearing`, which is a transcript revision as it arrives
-    rather than a settled turn. `decisions=false` drops `decision`.
-    `replay_pending_tools=true` opts a durable tool host into replay of external tool calls still
-    awaiting results in a live voice session. Completed, cancelled and timed-out requests are excluded
-    at snapshot time. Replays retain their tool and turn IDs and may duplicate live delivery; the host
-    must persist execution receipts and refuse to repeat uncertain writes. Ordinary status watchers
-    should leave this disabled. Persistent text command recovery is unchanged.
-    The client sends `tool_result` to answer a `tool_call`, and `say`, `respond`, `interrupt`
-    (optionally naming a `request_id`) or `close` to act on the session. `say` is server-side only. From
-    an end user's device the socket answers with an `error` (`context` `command`), says nothing and
-    stays open. From an end user's device, `respond` and `interrupt` need the permissions of
-    `createResponse`, `close` those of `stopSession`, and `tool_approval` those of
-    `answerConversationToolApproval`. A frame whose permissions the user lacks is answered with an
-    `error` with the code `permission_denied`, and the socket stays open. A user who may not read the
-    session is refused the handshake with 403 and the code `permission_denied`. A session's instructions
-    are its agent config's, so there is no command to change them. A `tool_call` is the only frame that
-    must be answered: everything else is a report. It carries `id`, `name`, `arguments`, `turn_id`,
-    `session_id`, `user` (`id` and `name` of the person whose turn asked for it, when the router knows)
-    and `conversation` (`cid` when the conversation is kept, and the session's `custom`). Every watcher
-    sees every `tool_call`, and `run` says whether this one is to run it: only a watcher that runs the
-    tool answers, and a result from any other is dropped while the call waits. A watcher says which
-    tools it runs with `tools` when it attaches. Without it, it runs the session's tools when it is on
-    the side that created the session: a backend for a session a backend created, the same person for
-    one a device created. A tool a backend declared runs only on a backend, whatever a device says it
-    holds. A call that no watcher attached runs fails at once. `tool_cancel` (`id`, `turn_id`) says a
-    call is no longer wanted: its timeout passed, or the caller interrupted a call to an `interruptible`
-    tool. Tool calls made by durable personal commands carry `request_id` and `turn_id`; their result
-    must repeat both values so a result cannot be adopted by another command or turn. A `tool_result`,
-    `tool_hold`, `tool_update` or `tool_approval` names its call with `tool_call_id`, or with `id` as
-    the `tool_call` did; `tool_call_id` wins when both are sent. A `tool_result` naming no call is
-    answered with an `error` (`context` `tool`). One no call waits for (answered already, cancelled,
-    timed out, naming another call, or a call of a durable command without its `request_id` and
-    `turn_id`) is answered with `tool_result_ignored`: the `tool_call_id`, `request_id` and `turn_id` it
-    was sent with, each left out when it was and each cut to its first 128 bytes but a `tool_call_id`
-    the session still waits on, which is sent whole, and `reason`, a sentence saying why; the socket
-    stays open. Every watcher is sent both. A result sent in the moment its call times out may be taken
-    and lost without either. A result from a watcher that does not run a call still waiting for it is
-    dropped without a word, since the watcher that runs it answers. Once the call waits no longer, a
-    result from any watcher, running it or not, is answered with `tool_result_ignored` like any other.
-    An `id` that is not a string names no call.
-    While it runs a call, the watcher running it may send `tool_hold` (`tool_call_id`) to keep the call
-    going when the caller talks over the agent, which would otherwise cancel a call to an
-    `interruptible` tool. Every watcher is sent `tool_held` (`id`) when it was held, or `tool_cancel`
-    when the call had already stopped, its `id` the call's whole id, or the first 128 bytes of the one
-    sent when the session knows no such call. An explicit `interrupt` still cancels a held call. It may
-    also send `tool_update` (`tool_call_id`, `text`, `verbatim`, `custom`) to say how the call is going:
-    the agent tells a voice caller in its own words once nobody is talking, and a persistent
-    conversation shows `text` as the summary of the call's step until it ends. On speech-to-speech,
-    OpenAI Realtime, Gemini 3.1 Flash Live and Gemini 3.8 Live are told while the call is open; other
-    models only report it. With `verbatim` true, the agent says or posts `text` as written instead. From
-    an end user's device `verbatim` is ignored, so the update is handled as one without it. A newer
-    update replaces one not yet said, and a call's result replaces both. `custom`, an object, replaces
-    the call's `custom` in its `ToolCallState`; an update with `custom` and no `text` changes nothing
-    else and is not said. Every watcher is sent `tool_updated` (`id`, `turn_id`, `tool`, `text`,
-    `verbatim`, `custom`) for each update with text. An update or hold from a watcher that does not run
-    the call is dropped.
-    On a voice call, a call to a tool declared with an `approval` is asked about out loud instead, and
-    sent only once the caller said yes, with `approved` true; a watcher does not ask again. In writing,
-    a call to a tool declared with an `approval` waits for a person. The client reports their answer
-    with `tool_approval` (`tool_call_id`, `request_id`, `turn_id`, `allowed`, and optionally a `summary`
-    shown when they declined), before it answers the call with `tool_result`. A connector call waiting
-    for the person to sign in (`awaiting_authorization`) is declined with `tool_approval` too, naming
-    only its `tool_call_id` with `allowed` false: the router answers that call itself. A connector call
-    whose binding sets `require_approval` waits on its step (`awaiting_approval`) for the session's
-    user, and the router sends it only once they allow it: `tool_approval` with its `tool_call_id`, the
-    `request_id` of the command it answers and `allowed`, from that user or their backend, `turn_id`
-    left out or not. Declined, or not answered in 10 minutes, it is not sent and the model is told so.
-    It needs no `tool_result`. A `tool_approval` no call waits for (answered already, stopped, or naming
-    another `request_id` or `turn_id`) is answered with `tool_approval_ignored`: the `tool_call_id`,
-    `request_id` and `turn_id` it was sent with, each left out when it was and each cut to its first 128
-    bytes but a `tool_call_id` the session still waits on, which is sent whole, and `reason`, a sentence
-    saying why; the socket stays open. Every watcher is sent it. The call of a durable command answered
-    with its `request_id` and no `turn_id` is answered so too, its `reason` naming the missing
-    `turn_id`. A call outside a durable command waits for its `tool_result`, so an approval sent before
-    it without a `request_id` gets no answer.
-    `tool_result.output` is a string, or an array of parts `[{type: text|image_url, ...}]`. An image has
-    an `image_url` object containing `url` (HTTP(S) or data URI), optionally with `detail` of `auto`,
-    `low` or `high`. One socket message is at most 5 MB.
-    `respond` may carry `images: [{url, detail}]`. These schedule the vision skill; the conversation
-    receives the question and later the findings, without raw images. Video capture uses task-correlated
-    `get_video_frames` tool requests and `tool_result` replies. Frames are never attached automatically
-    to conversational turns.
-    A watcher that may lose its connection, such as to the router restarting, asks for a resumable
-    socket with `resumable=true`. Its first frame is `resumed`, and every frame after it carries a
-    `cursor`, except `hearing`, `healthcheck` and the `error` for a frame the router refused for a
-    missing permission. That error goes only to the socket that sent the frame, and a socket that
-    resumes is not sent it again. To reconnect, open the socket again with the same credentials and
-    `cursor` set to the last one received: the frames sent after it are sent again, then the live ones.
-    A session keeps its last 256 frames for this, for as long as it is held: a persistent text session
-    until 5 minutes after its last watcher left, a call until it ends. `resumed` carries `cursor`, where
-    the stream now carries on from, and `complete`, false when some frames after the cursor asked from
-    are gone, because the router restarted, the conversation was reopened, or the watcher missed more
-    than 256: read what was missed back from the conversation then. `request_id` names a command the
-    watcher was waiting on, and `resumed.command` is its receipt. A command whose reply the router
-    stopped on its way down is `interrupted`: it is never run again, so a client that still wants the
-    answer asks once more under a new request id. A session the router stopped on its way down closes a
-    resumable socket with 1012 (service restart) rather than 1000, which is the cue to reconnect. A
-    socket relayed from another node closes with 1011 (the relay to the session ended) when the watcher
-    the node running the session held for it is given back while the session goes on, or when that node
-    has not been heard from for 90 seconds (it is asked every 30, so the socket closes within 2 minutes
-    of the node going away): a resumable socket can reconnect to go on watching. A socket that does not
-    ask to resume is sent no `resumed` and no `cursor`, and a session stopped on the router's way down
-    closes it with 1000; a relayed one is still closed with 1011 as above, which ends it.
-    A browser answers the router's WebSocket pings without telling the page, so a page whose network
-    went away without a close cannot tell its socket is dead until TCP gives up, minutes later. A
-    watcher that asks with `healthcheck=true` is sent `{"type": "healthcheck", "interval_ms": 10000}`
-    every `interval_ms` from when it opens, whatever else it is sent. A healthcheck carries no `cursor`
-    and is never sent again to a socket that resumes. A router from before healthchecks ignores
-    `healthcheck=true`, so a client starts watching only once its first healthcheck arrives. From then
-    on, a client that has read no frame for two or three intervals treats the socket as gone: it closes
-    it and opens it again, with `cursor` when it asked to resume.
+    The router sends these frames: `joined`, `participant_joined`, `participant_left`, `speech_started`,
+    `speech_stopped`, `hearing`, `heard`, `responding`, `response_delta`, `reasoning_delta`, `ui_delta`,
+    `ui_completed`, `responded`, `blocked`, `said`, `speaking`, `spoke`, `turn`, `model_call`,
+    `decision`, `delegated`, `task_settled`, `task_cancelled`, `tool_call`, `tool_cancel`, `tool_held`,
+    `tool_updated`, `tool_started`, `tool_ran`, `tool_call.started`, `tool_call.progress`,
+    `tool_call.finished`, `tool_approval_ignored`, `tool_result_ignored`, `transferred`, `pressed`,
+    `looked_up`, `backchannel`, `interrupted`, `overlap_decided`, `conversation_compacted`,
+    `models_changed`, `connector_unavailable`, `connector_scope_required`, `conversation_updated`,
+    `command_accepted`, `command_stopped`, `error` and `left`. A resumable socket also gets `resumed`. A
+    socket with `healthcheck=true` also gets `healthcheck`.
+    `joined` has `on_call`: true if the agent is on the call of the session, false if the conversation
+    is in text. The router sends it again each time voice starts or stops. `speech_started` and
+    `speech_stopped` have `participant`, `line_id` and `at`. Use `at` to put an utterance of a person
+    before a reply that overlaps it. `heard` has `line_id`, and optional `revision`, `provider_finality`
+    and `capture_status`. `responding` has an optional `in_reply_to`: the `line_id` of the person.
+    `response_delta` has an optional `replace`, true if its text replaces the earlier text, and an
+    optional `revision`. `reasoning_delta` has `turn_id` and `text`: the next part of the thinking of
+    the model on a written reply. The agent does not speak it. `responded` has `pending_work`, true
+    while tools or delegated work are not finished. `said` is a line that the agent says as written,
+    without the model, for example its greeting. It can have `purpose`.
+    The router sends `speaking` when a person starts to hear an utterance. It has `turn_id`,
+    `synthesis_id`, `text` (the text that the router sent to the voice for the utterance until then),
+    `at` and `delay_ms`. `at` is the time of the first audible frame on the track of the call. If the
+    router reports the utterance before the track plays it, `delay_ms` is the expected time from `at`
+    until the person hears it. The router sends `spoke` when the synthesis of an utterance ends. It has
+    `turn_id`, `synthesis_id`, `characters`, `audio_duration_ms` and `time_to_first_byte_ms`. It comes
+    after the `speaking` of the utterance. `interrupted` has `turn_id`. If the person heard part of the
+    utterance, it also has `synthesis_id` and `heard_ms`, the milliseconds of the utterance that the
+    person heard. All character counts on this socket are in Unicode code points.
+    `speaking`, `spoke` and `interrupted` can have `message_start` and `message_end`: the start and end
+    of the text of the utterance in the Chat message of the reply, in Unicode code points. The Chat
+    message is the message whose `turn_id` is the turn. Its text is not the same as the text of the
+    voice: for example, directions for the voice and held sentences can be in one text and not in the
+    other. The text of a streaming voice grows while the router sends it more text. The frames do not
+    have the offsets if the router does not know them.
+    `task_settled` has `files`: the files that the code of the work returned, each with `name`,
+    `mime_type`, `url` and `size`. In a persistent conversation, the router uploads them to the channel
+    and attaches them to the reply. `tool_started` has `tool_call_id`, `tool`, `turn_id` and
+    `started_at`, and `pre_speech` if the connector binding of the tool sets it in its policy.
+    `tool_ran` has `tool_call_id`, and `files` for `run_code`, as on `task_settled`. A `decision` frame
+    is one decision of the conversation, with the fields of a CallEvent. The decisions show why the call
+    went as it did. The router also stores them: for a call that ended, get them from
+    `/v1/agents/calls/{id}/events`.
+    Each `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url`
+    (deprecated), with the values of the HTTP response to the same failure. Most `error` frames also
+    have `context`, for example `tool` or `command`. A failed model has the code `model_failed`. A
+    failed database or network has the code `unavailable`. Any other failure of the router has the code
+    `internal_error`. If the prompt injection screen refuses a turn, the `error` frame has the code
+    `prompt_injection`, and the `responded` of the turn has empty text: the text that the router
+    streamed before the decision is not the answer.
+    The router sends `connector_unavailable` when the session opens without an optional connector
+    binding. It has `name` (the alias of the binding), `connector_id` and `reason`. Available reasons:
+    "no_selection", "shared_session", "caller_unverified", "connection_unavailable",
+    "provider_mismatch", "needs_reauthorization", "credential_rejected", "not_connected", "open_failed",
+    "tool_unavailable", "selection_dropped". With credential_rejected, the provider rejected the token
+    or key of a bearer or api_key connection, or the connection uses a connector revision that is marked
+    broken. Only new credentials for the connection fix it, so the router offers no login. With
+    selection_dropped, a fork or a reopened chat has a selection for an alias that its config does not
+    declare now. Each watcher gets these frames when it attaches.
+    The router sends `connector_scope_required` when it refuses a connector tool call and starts a step-
+    up consent. The connection of the caller does not have the access that the provider asked for
+    (insufficient_scope or a claims challenge). The frame has `name` (the alias of the binding),
+    `connector_id`, `connection_id`, `scopes` (the access that the provider asked for, empty for a
+    claims challenge), `authorization_id`, `launch_url`, `handoff_token` and `expires_at`. A page with
+    the origin of the `return_url` of the session opens `launch_url` in a popup and posts
+    `handoff_token` to it, as for `createAuthorization` with that `return_url`. For a session with no
+    `return_url`, the dashboard does this. The launch page accepts the handoff only from that origin.
+    After the consent, the browser goes to the `return_url` of the session, or to the dashboard. The old
+    grant works until the step-up succeeds. After it, the same call works in the same session. While the
+    step-up is open, the router sends no second frame for calls that it refuses for the same access.
+    A persistent text session also sends `conversation_updated`, with `conversation_id` and the full
+    `message`, for example `id`, `request_id`, `question_id`, `role`, `text`, `state`,
+    `response_started_at`, `state_started_at`, `finished_at`, `duration_ms`, `saved`,
+    `persistence_error`, `refused` (true on a reply that the prompt injection screen refused), `blocked`
+    (on a reply that is the refusal of a guardrail: the `kind` of the guardrail) and `attachments`.
+    Available states: "thinking", "queued", "tools", "writing", "completed", "failed", "cancelled",
+    "interrupted". Each tool_calling attachment has `tool_call_id`, `name`, `title`, `status`, `phase`,
+    `summary`, `started_at` (it does not change), `execution_started_at`, `finished_at` and
+    `duration_ms`.
+    A connector_authorization attachment shows that the person must connect a connector binding that the
+    reply needs, with their own account. It has `name` (the alias of the binding), `connector_id`,
+    `connection_id`, `authorization_id`, `title`, `launch_url`, `handoff_token` and `expires_at`. A page
+    opens `launch_url` as for `connector_scope_required`. After the person logs in, the router sends the
+    message again with the status connected and no `handoff_token`, and the agent continues. The call
+    that needs the login waits on its own ai_tool_call step in `parts`: the status is
+    awaiting_authorization, `target_user_id` is the caller, and `authorization` has the type oauth, with
+    `provider` (the connector ID), `provider_name`, `title`, `message`, `url` (the launch page),
+    `handoff_token` and `expires_at`. A page with the origin of the `return_url` opens `url` and posts
+    `handoff_token` to it. A native app opens `url#handoff_token=<handoff_token>` in its web
+    authentication sheet. After the connection, the step runs again with `authorization.status`
+    connected and no `handoff_token`, and the call runs in the same reply. The login is declined if the
+    client sends a `tool_approval` with the `tool_call_id` and `allowed` false, or if the person refuses
+    at the provider. A consent that ends without a connection for another reason, for example with
+    another account, is failed. A consent that does not end before `expires_at` is expired. In each of
+    these cases, the step is cancelled, `authorization.status` has the reason, and the call does
+    nothing.
+    `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) give the state
+    of a call for a client to show, for each call, also for a call that another watcher runs. Each frame
+    has the full state of the call: store only the last frame for each `tool_call_id`.
+    The client sends `tool_result`, `tool_hold`, `tool_update` and `tool_approval` about tool calls, and
+    `say`, `respond`, `interrupt` and `close` to act on the session. Only a server-side caller can send
+    `say`. If a client device sends it, the router sends an `error` frame with the `context` `command`,
+    does not say the text, and does not close the socket. A client device needs the permissions of
+    `createResponse` to send `respond` or `interrupt`, the permissions of `stopSession` to send `close`,
+    and the permissions of `answerConversationToolApproval` to send `tool_approval`. If the user does
+    not have the permissions for a frame, the router sends an `error` frame with the code
+    `permission_denied` only to the socket that sent the frame, and does not close the socket. If the
+    user cannot read sessions, the router refuses the upgrade with a 403 and the code
+    `permission_denied`. One socket message must be 5 MiB or smaller.
+    In a session in Stream Chat, a `respond` command with `request_id` gets a `command_accepted` frame
+    with a `command` receipt: `request_id`, `user_message_id`, `assistant_message_id`, `state` and
+    `duplicate`. A personal persistent text session needs `request_id`. A retry with the same
+    `request_id`, text and images gets the same IDs, and the model does not run again. If the content is
+    different, the router sends an `error` frame. `respond` can have `images: [{url, detail}]`, as the
+    `images` of `createResponse`. In a session in Stream Chat, the images of a command with `request_id`
+    or with no text must be data URIs. The list must have 8 items or fewer. The router uploads them to
+    the channel of the conversation and shows them on the message of the person. On a session that a
+    dispatch worker opened for a message from a channel, the message is in the channel. The router
+    writes and uploads nothing, and `user_message_id` is empty. A reused `request_id` gets a duplicate
+    receipt, also with different text or images. After a restart, the router reports an interrupted
+    command and does not run it again. For video, the router sends `get_video_frames` tool calls, and
+    the client answers them with `tool_result`. The router does not add video frames to a turn
+    automatically.
+    An `interrupt` command with `request_id` stops that command and sends `command_stopped` with its
+    last receipt. If the command ended before, the router sends its receipt again and does not stop the
+    current command. For an unknown command, the router sends an `error` frame. Without `request_id`,
+    `interrupt` stops the current reply.
+    A `tool_call` is the only frame that the client must answer. It has `id`, `name`, `arguments`,
+    `request_id`, `turn_id`, `session_id`, `run`, `user` and `conversation`. `user` has the `id` and
+    `name` of the person whose turn started the call, if the router knows them. `conversation` has the
+    `cid` if the router stores the conversation, and the `custom` of the session. Every watcher gets
+    every `tool_call`. `run` is true if this watcher runs the call. Only the watcher that runs the call
+    answers it. The router drops a result from another watcher while the call waits. A watcher sets the
+    tools that it runs with the `tools` query parameter. If it does not set it, the watcher runs the
+    tools of the session if it is on the side that created the session. For a session that a backend
+    created, this side is a backend. For a session that a device created, it is the same person. Only a
+    backend runs a tool that a backend declared. If no attached watcher runs the tool, the call fails
+    immediately. The router sends `tool_cancel` (`id`, `request_id`, `turn_id`) when the call is not
+    necessary now: its timeout ended, or the caller interrupted a call to an `interruptible` tool.
+    The tool calls of a durable personal command have `request_id` and `turn_id`. The result must have
+    the same two values, so that another command or turn cannot take the result. A `tool_result`,
+    `tool_hold`, `tool_update` or `tool_approval` identifies its call with `tool_call_id`, or with `id`
+    as in the `tool_call`. If both are set, the router uses `tool_call_id`. An `id` that is not a string
+    identifies no call. If a `tool_result` has no call ID, the router sends an `error` frame with the
+    `context` `tool`. If no call waits for a `tool_result`, the router sends `tool_result_ignored`. For
+    example, the call has a result already, was cancelled or timed out, or it is a call of a durable
+    command and the result does not have its `request_id` and `turn_id`. The frame has `reason` and the
+    `tool_call_id`, `request_id` and `turn_id` of the result, each only if the result had it. Each ID
+    has its first 128 bytes only, but the `tool_call_id` of a call that the session waits for is
+    complete. The router does not close the socket. Every watcher gets these frames. A result that
+    arrives at the same time as the timeout of its call can be lost with no frame. The router drops,
+    with no frame, a result from a watcher that does not run a call that still waits. After the call
+    stops waiting, a result from any watcher gets `tool_result_ignored`.
+    `tool_result.output` is a string or a list of parts: `[{type: text|image_url, ...}]`. An image part
+    has an `image_url` object with `url` (an HTTP(S) URL or a data URI) and an optional `detail`.
+    Available values of `detail`: "auto", "low", "high".
+    While a watcher runs a call, it can send `tool_hold` (`tool_call_id`). Then the call continues if
+    the caller talks over the agent. Without a hold, the caller talking over the agent cancels a call to
+    an `interruptible` tool. Every watcher gets `tool_held` (`id`) if the hold succeeded, or
+    `tool_cancel` if the call stopped before. Its `id` is the full ID of the call, or the first 128
+    bytes of the sent ID if the session has no such call. An `interrupt` command cancels a held call
+    too.
+    The watcher that runs a call can also send `tool_update` (`tool_call_id`, `text`, `verbatim`,
+    `custom`) about the progress of the call. On a voice call, the agent tells the caller in its own
+    words when nobody talks. A persistent conversation shows `text` as the summary of the step of the
+    call until the call ends. On speech-to-speech, OpenAI Realtime gets the update while the call is
+    open. Gemini 3.1 Flash Live, Gemini 3.8 Live and Gemini 4 Live also get it, at the default or
+    minimal thinking level. Other speech-to-speech models do not get it. With `verbatim` true, the agent
+    says or posts `text` as it is. The router ignores `verbatim` from a client device. A newer update
+    replaces an update that the agent did not say yet, and the result of the call replaces both.
+    `custom` is an object. It replaces the `custom` of the call in its `ToolCallState`. An update with
+    `custom` and no `text` changes only `custom`, and the agent does not say it. Every watcher gets
+    `tool_updated` (`id`, `turn_id`, `tool`, `text`, `verbatim`, `custom`) for each update with text.
+    The router drops an update or a hold from a watcher that does not run the call.
+    On a voice call, the agent asks the caller about a call to a tool with an `approval`. The router
+    sends the call only after the caller agrees, with `approved` true. A watcher does not ask again. In
+    text, a call to a tool with an `approval` waits for a person. The client sends the answer of the
+    person with `tool_approval` (`tool_call_id`, `request_id`, `turn_id`, `allowed`, and an optional
+    `summary` that a declined call shows), before it sends the `tool_result` of the call. To decline a
+    connector call that waits for the person to log in (`awaiting_authorization`), send `tool_approval`
+    with only its `tool_call_id` and `allowed` false. The router answers that call itself. A connector
+    call whose binding sets `require_approval` waits on its step (`awaiting_approval`) for the user of
+    the session. The router sends the call only after that user or their backend allows it with a
+    `tool_approval` that has the `tool_call_id`, the `request_id` of the command and `allowed`.
+    `turn_id` is optional. If the user declines the call, or does not answer in 10 minutes, the router
+    does not send the call and tells the model. Such a call needs no `tool_result`.
+    If no call waits for a `tool_approval`, the router sends `tool_approval_ignored`, with the same
+    fields as `tool_result_ignored`. For example, the call has an answer already, stopped, or has a
+    different `request_id` or `turn_id`. The router does not close the socket, and every watcher gets
+    the frame. The router also sends it for the call of a durable command if the approval has
+    `request_id` and no `turn_id`. The `reason` is that `turn_id` is missing. A call outside a durable
+    command waits for its `tool_result`, so an approval before the result with no `request_id` gets no
+    answer.
+    A watcher that can lose its connection, for example when the router restarts, sets `resumable=true`.
+    Then the first frame is `resumed`, and each later frame has a `cursor`, except `hearing`,
+    `healthcheck` and an `error` frame that refuses a client frame for a missing permission. The router
+    does not send that `error` frame again when the socket resumes. To connect again, open the socket
+    again with the same credentials and with `cursor` set to the last cursor that the client got. The
+    router sends again the frames after it, then the live frames. A session stores its last 256 frames
+    for this while the router runs the session: a persistent text session until 5 minutes after its last
+    watcher left, and a call until it ends. `resumed` has `cursor`, the position where the stream
+    continues, and `complete`. `complete` is false if some frames after the cursor are not available,
+    because the router restarted, the conversation opened again, or the watcher missed more than 256
+    frames. Then read the missed part from the conversation. If the client sets `request_id`,
+    `resumed.command` is the receipt of that command. If the router stopped a reply because the router
+    shut down, its command is `interrupted`. The router does not run it again: to get the answer, send
+    the question again with a new request ID.
+    If the router stops a session because it shuts down, it closes a resumable socket with 1012 (service
+    restart): connect again. A socket that the router relays from another node closes with 1011 in two
+    cases: that node gives the watcher back while the session continues, or that node does not answer
+    for 90 seconds. The router sends a ping to the node every 30 seconds, so the socket closes in 2
+    minutes or less after the node stops. A resumable socket can then connect again. A socket that is
+    not resumable gets no `resumed` and no `cursor`. If the router stops its session because the router
+    shuts down, it closes with 1000. A relayed socket that is not resumable also closes with 1011, as
+    above.
+    A browser answers the WebSocket pings of the router. The page cannot see the pings. So if the
+    network stops without a close, the page cannot find that its socket is dead until TCP stops, some
+    minutes later. A watcher that sets `healthcheck=true` gets `{"type": "healthcheck", "interval_ms":
+    10000}` every `interval_ms`, from when the socket opens, together with the other frames. A
+    healthcheck has no `cursor`, and the router does not send it again to a socket that resumes. Start
+    to count intervals only after the first healthcheck arrives. After that, if the client gets no frame
+    for two or three intervals, close the socket and open it again, with `cursor` if it is resumable. A
+    client device can call it.
 
     Args:
         id (str):
@@ -384,227 +391,234 @@ def sync(
     request_id: str | Unset = UNSET,
     healthcheck: bool | Unset = False,
 ) -> Any | ErrorResponse | None:
-    """Watch the conversation and answer the model's tool calls
+    """Watch a session and answer its tool calls
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. Frames are JSON objects carrying a
+     Opens a WebSocket for the events of a session. The client also answers the tool calls of the session
+    on it. OpenAPI cannot describe the frames after the upgrade. Each frame is a JSON object with a
     `type` and the fields of that event.
-    The server sends what the conversation did: `joined` (on_call: whether the agent is on the session's
-    call, false for one holding the conversation in writing; sent again each time voice starts or stops,
-    and the only frame that says it did), `speech_started` and `speech_stopped` (participant, line_id
-    and at, anchoring a caller's utterance chronologically ahead of any overlapping reply), `heard`
-    (carrying line_id and optional revision, provider_finality and capture_status), `responding`
-    (carrying optional in_reply_to naming the caller's line_id), `response_delta` (carrying optional
-    replace: true when superseding accumulated text and revision), `reasoning_delta` (turn_id and text:
-    the next piece of the model's thinking on a written reply, never spoken), `responded` (pending_work
-    remains true while tools or delegated work are outstanding), `said` (a line the agent says as
-    written rather than asking the model, such as its greeting, with the purpose it has), `speaking` (an
-    utterance started being heard: turn_id, synthesis_id, the text the voice had been sent for it by
-    then, at, when the call's track took its first audible frame, and delay_ms, for an utterance
-    reported before the track got to it, how long after at it is expected to be heard, from the speech
-    queued ahead of it, and message_start and message_end, where that text is in the reply's Chat
-    message, whose text is not the voice's: directions a voice acts, digits it is told the count of and
-    sentences held back are in one and not the other; a streaming voice's grows as it is sent more),
-    `spoke` (an utterance finished being synthesised: turn_id, synthesis_id, characters (Unicode code
-    points, as every character count on this socket is), audio_duration_ms, time_to_first_byte_ms, and
-    message_start and message_end for all of it; it follows the utterance's `speaking`), `turn`,
-    `decision`, `delegated`, `task_settled` (files lists what the work's code handed back, each a name,
-    mime_type, url and size, uploaded to a persistent conversation's channel and attached to the reply),
-    `task_cancelled`, `tool_call`, `tool_held`, `tool_approval_ignored`, `tool_result_ignored`,
-    `tool_started`, `tool_updated`, `tool_ran`, `tool_call.started`, `tool_call.progress`,
-    `tool_call.finished`, `transferred`, `pressed`, `looked_up`, `backchannel`, `interrupted` (turn_id;
-    with synthesis_id, heard_ms, message_start and message_end, the utterance being heard when it was
-    cut, how many milliseconds of it had been, and where all it had been sent is in the reply's message,
-    when any of it had), `overlap_decided`, `conversation_compacted`, `models_changed`, `error` and
-    `left`.
-    Every `error` frame contains `error` (the message), `code`, `error_type` and `doc_url`. They have
-    the values of the HTTP answer to the same failure. A failed model is `model_failed`. A failed
-    database or network is `unavailable`. Any other failure of the router is `internal_error`. An
-    `error` frame for a turn the prompt injection screen refused carries `code` `prompt_injection`, and
-    the turn's `responded` has empty text: what streamed before the verdict is not the answer.
-    message_start and message_end are offsets in Unicode code points into the text of the Chat message
-    the reply is written into, the one whose turn_id names the turn, from message_start up to
-    message_end. They are left out where the router does not know them.
-    `connector_unavailable` names an optional connector binding the session opened without: name (its
-    alias), connector_id and reason, one of no_selection, shared_session, caller_unverified,
-    connection_unavailable, provider_mismatch, needs_reauthorization, credential_rejected (the provider
-    rejected the token or key a bearer or api_key connection holds, or the connection reads a connector
-    revision marked broken; only saving its credentials again fixes it, so no login is offered),
-    not_connected, open_failed, tool_unavailable and selection_dropped (a fork's or a reopened chat's
-    selection for an alias its config no longer declares). Every watcher is sent each one when it
-    attaches.
-    `connector_scope_required` says a connector tool call was refused because the caller's own
-    connection lacks access the provider asked for (insufficient_scope or a claims challenge), and a
-    step-up consent was begun for it: name (the binding's alias), connector_id, connection_id, scopes
-    (what the provider asked for, empty for a claims challenge), authorization_id, launch_url,
-    handoff_token and expires_at. A page of the session's return_url's origin, or the dashboard for a
-    session created without one, opens launch_url in a popup and posts it handoff_token, as for a
-    createAuthorization with that return_url: the launch page takes the handoff from that origin only,
-    and the consent goes back to the session's return_url, or else to the dashboard. The old grant keeps
-    working until the step-up succeeds, and the same call works afterwards in the same session. While
-    that step-up is open, calls refused for the same access send no second event.
-    Persistent text sessions also emit `conversation_updated` with conversation_id and a complete
-    message snapshot: id, request_id, question_id, role, text, state, response_started_at,
-    state_started_at, finished_at, duration_ms, saved, persistence_error, refused (true on a reply the
-    prompt injection screen refused), blocked (on a reply that is a guardrail's refusal: the guardrail's
-    kind) and attachments. Each tool_calling attachment has tool_call_id, name, title, status, phase,
-    summary, immutable started_at, execution_started_at, finished_at and duration_ms. A
-    connector_authorization attachment asks the end user to connect a connector binding the reply needed
-    with their own account, with name (the binding's alias), connector_id, connection_id,
-    authorization_id, title, launch_url, handoff_token and expires_at: a page of the session's
-    return_url's origin, or the dashboard for a session created without one, opens launch_url in a popup
-    and posts it handoff_token, as for a createAuthorization with that return_url, and the consent goes
-    back to the session's return_url, or else to the dashboard. Once the user finishes that login the
-    message is sent again with status connected and no handoff_token, and the agent carries on by
-    itself. The call that needed the login waits for it on its own ai_tool_call step, in parts: status
-    awaiting_authorization, target_user_id the caller, and an authorization of type oauth with provider
-    (the connector id), provider_name, title, message, url (the launch page), handoff_token and
-    expires_at. A page of the return_url's origin opens url and posts it handoff_token; a native app
-    opens url#handoff_token=<handoff_token> in its web authentication sheet. Connected, the step is
-    running again with authorization.status connected and no handoff_token, and the call runs in the
-    same reply. A tool_approval naming its tool_call_id with allowed false, or the person refusing at
-    the provider, declines the login (declined); a consent that ended otherwise without connecting, such
-    as with another account, is failed, and one not finished by expires_at is expired. Each way the step
-    is cancelled, authorization.status says how, and the call runs nothing. Activity states are
-    thinking, queued, tools, writing, completed, failed and cancelled. tool_started includes
-    tool_call_id, tool, turn_id and started_at, and pre_speech when the tool's connector binding sets
-    one in its policy; tool_ran also includes tool_call_id, and files when the tool was run_code, as on
-    task_settled.
-    `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) are a call's
-    state as a client shows it, whoever runs the call: tool_call_id, tool, turn_id, status (in_progress,
-    waiting for a person's approval, success, failed or cancelled), display_title (what the call is
-    doing, as its tool was declared with), progress (the last `tool_update`, the binding's pre_speech or
-    the approval question), started_at, duration_ms, approved_at, rejected_at, error and custom (the
-    data of the last `tool_update` that carried any, kept once the call finishes). Each carries the
-    whole state: keep the last per tool_call_id.
-    A respond command carrying request_id emits command_accepted with a nested command receipt
-    (request_id, user_message_id, assistant_message_id, state, duplicate). Personal persistent text
-    sessions require this ID. A retry with the same text and images returns the existing IDs without
-    invoking the model again; reuse with different content emits an error. Its images are data URIs, at
-    most 8, uploaded to the conversation's channel and shown on the person's message. On a session a
-    dispatch worker opened for a message handed out from a channel, that message is already there:
-    nothing is written or uploaded for it, user_message_id is empty, and a reused id is answered as a
-    duplicate even with other text or images. After restart an interrupted command is reported, not
-    rerun.
-    An `interrupt` command carrying `request_id` stops that command and emits `command_stopped` with its
-    terminal receipt. A stop arriving after its command finished replays that command's receipt and
-    leaves the command running now alone; an unknown command is reported as an error. Without
-    `request_id` the frame stops whichever reply is current, which is what a caller with no command to
-    name means by it.
-    A `decision` frame is one judgement the conversation made, carrying the same fields as a CallEvent.
-    Together they are why the call went the way it did, and they are also written down, so a finished
-    call replays them from `/v1/agents/calls/{id}/events`.
-    Two frames are only sent when asked for, because they are far more frequent than the rest and most
-    consumers want neither. `interim=true` adds `hearing`, which is a transcript revision as it arrives
-    rather than a settled turn. `decisions=false` drops `decision`.
-    `replay_pending_tools=true` opts a durable tool host into replay of external tool calls still
-    awaiting results in a live voice session. Completed, cancelled and timed-out requests are excluded
-    at snapshot time. Replays retain their tool and turn IDs and may duplicate live delivery; the host
-    must persist execution receipts and refuse to repeat uncertain writes. Ordinary status watchers
-    should leave this disabled. Persistent text command recovery is unchanged.
-    The client sends `tool_result` to answer a `tool_call`, and `say`, `respond`, `interrupt`
-    (optionally naming a `request_id`) or `close` to act on the session. `say` is server-side only. From
-    an end user's device the socket answers with an `error` (`context` `command`), says nothing and
-    stays open. From an end user's device, `respond` and `interrupt` need the permissions of
-    `createResponse`, `close` those of `stopSession`, and `tool_approval` those of
-    `answerConversationToolApproval`. A frame whose permissions the user lacks is answered with an
-    `error` with the code `permission_denied`, and the socket stays open. A user who may not read the
-    session is refused the handshake with 403 and the code `permission_denied`. A session's instructions
-    are its agent config's, so there is no command to change them. A `tool_call` is the only frame that
-    must be answered: everything else is a report. It carries `id`, `name`, `arguments`, `turn_id`,
-    `session_id`, `user` (`id` and `name` of the person whose turn asked for it, when the router knows)
-    and `conversation` (`cid` when the conversation is kept, and the session's `custom`). Every watcher
-    sees every `tool_call`, and `run` says whether this one is to run it: only a watcher that runs the
-    tool answers, and a result from any other is dropped while the call waits. A watcher says which
-    tools it runs with `tools` when it attaches. Without it, it runs the session's tools when it is on
-    the side that created the session: a backend for a session a backend created, the same person for
-    one a device created. A tool a backend declared runs only on a backend, whatever a device says it
-    holds. A call that no watcher attached runs fails at once. `tool_cancel` (`id`, `turn_id`) says a
-    call is no longer wanted: its timeout passed, or the caller interrupted a call to an `interruptible`
-    tool. Tool calls made by durable personal commands carry `request_id` and `turn_id`; their result
-    must repeat both values so a result cannot be adopted by another command or turn. A `tool_result`,
-    `tool_hold`, `tool_update` or `tool_approval` names its call with `tool_call_id`, or with `id` as
-    the `tool_call` did; `tool_call_id` wins when both are sent. A `tool_result` naming no call is
-    answered with an `error` (`context` `tool`). One no call waits for (answered already, cancelled,
-    timed out, naming another call, or a call of a durable command without its `request_id` and
-    `turn_id`) is answered with `tool_result_ignored`: the `tool_call_id`, `request_id` and `turn_id` it
-    was sent with, each left out when it was and each cut to its first 128 bytes but a `tool_call_id`
-    the session still waits on, which is sent whole, and `reason`, a sentence saying why; the socket
-    stays open. Every watcher is sent both. A result sent in the moment its call times out may be taken
-    and lost without either. A result from a watcher that does not run a call still waiting for it is
-    dropped without a word, since the watcher that runs it answers. Once the call waits no longer, a
-    result from any watcher, running it or not, is answered with `tool_result_ignored` like any other.
-    An `id` that is not a string names no call.
-    While it runs a call, the watcher running it may send `tool_hold` (`tool_call_id`) to keep the call
-    going when the caller talks over the agent, which would otherwise cancel a call to an
-    `interruptible` tool. Every watcher is sent `tool_held` (`id`) when it was held, or `tool_cancel`
-    when the call had already stopped, its `id` the call's whole id, or the first 128 bytes of the one
-    sent when the session knows no such call. An explicit `interrupt` still cancels a held call. It may
-    also send `tool_update` (`tool_call_id`, `text`, `verbatim`, `custom`) to say how the call is going:
-    the agent tells a voice caller in its own words once nobody is talking, and a persistent
-    conversation shows `text` as the summary of the call's step until it ends. On speech-to-speech,
-    OpenAI Realtime, Gemini 3.1 Flash Live and Gemini 3.8 Live are told while the call is open; other
-    models only report it. With `verbatim` true, the agent says or posts `text` as written instead. From
-    an end user's device `verbatim` is ignored, so the update is handled as one without it. A newer
-    update replaces one not yet said, and a call's result replaces both. `custom`, an object, replaces
-    the call's `custom` in its `ToolCallState`; an update with `custom` and no `text` changes nothing
-    else and is not said. Every watcher is sent `tool_updated` (`id`, `turn_id`, `tool`, `text`,
-    `verbatim`, `custom`) for each update with text. An update or hold from a watcher that does not run
-    the call is dropped.
-    On a voice call, a call to a tool declared with an `approval` is asked about out loud instead, and
-    sent only once the caller said yes, with `approved` true; a watcher does not ask again. In writing,
-    a call to a tool declared with an `approval` waits for a person. The client reports their answer
-    with `tool_approval` (`tool_call_id`, `request_id`, `turn_id`, `allowed`, and optionally a `summary`
-    shown when they declined), before it answers the call with `tool_result`. A connector call waiting
-    for the person to sign in (`awaiting_authorization`) is declined with `tool_approval` too, naming
-    only its `tool_call_id` with `allowed` false: the router answers that call itself. A connector call
-    whose binding sets `require_approval` waits on its step (`awaiting_approval`) for the session's
-    user, and the router sends it only once they allow it: `tool_approval` with its `tool_call_id`, the
-    `request_id` of the command it answers and `allowed`, from that user or their backend, `turn_id`
-    left out or not. Declined, or not answered in 10 minutes, it is not sent and the model is told so.
-    It needs no `tool_result`. A `tool_approval` no call waits for (answered already, stopped, or naming
-    another `request_id` or `turn_id`) is answered with `tool_approval_ignored`: the `tool_call_id`,
-    `request_id` and `turn_id` it was sent with, each left out when it was and each cut to its first 128
-    bytes but a `tool_call_id` the session still waits on, which is sent whole, and `reason`, a sentence
-    saying why; the socket stays open. Every watcher is sent it. The call of a durable command answered
-    with its `request_id` and no `turn_id` is answered so too, its `reason` naming the missing
-    `turn_id`. A call outside a durable command waits for its `tool_result`, so an approval sent before
-    it without a `request_id` gets no answer.
-    `tool_result.output` is a string, or an array of parts `[{type: text|image_url, ...}]`. An image has
-    an `image_url` object containing `url` (HTTP(S) or data URI), optionally with `detail` of `auto`,
-    `low` or `high`. One socket message is at most 5 MB.
-    `respond` may carry `images: [{url, detail}]`. These schedule the vision skill; the conversation
-    receives the question and later the findings, without raw images. Video capture uses task-correlated
-    `get_video_frames` tool requests and `tool_result` replies. Frames are never attached automatically
-    to conversational turns.
-    A watcher that may lose its connection, such as to the router restarting, asks for a resumable
-    socket with `resumable=true`. Its first frame is `resumed`, and every frame after it carries a
-    `cursor`, except `hearing`, `healthcheck` and the `error` for a frame the router refused for a
-    missing permission. That error goes only to the socket that sent the frame, and a socket that
-    resumes is not sent it again. To reconnect, open the socket again with the same credentials and
-    `cursor` set to the last one received: the frames sent after it are sent again, then the live ones.
-    A session keeps its last 256 frames for this, for as long as it is held: a persistent text session
-    until 5 minutes after its last watcher left, a call until it ends. `resumed` carries `cursor`, where
-    the stream now carries on from, and `complete`, false when some frames after the cursor asked from
-    are gone, because the router restarted, the conversation was reopened, or the watcher missed more
-    than 256: read what was missed back from the conversation then. `request_id` names a command the
-    watcher was waiting on, and `resumed.command` is its receipt. A command whose reply the router
-    stopped on its way down is `interrupted`: it is never run again, so a client that still wants the
-    answer asks once more under a new request id. A session the router stopped on its way down closes a
-    resumable socket with 1012 (service restart) rather than 1000, which is the cue to reconnect. A
-    socket relayed from another node closes with 1011 (the relay to the session ended) when the watcher
-    the node running the session held for it is given back while the session goes on, or when that node
-    has not been heard from for 90 seconds (it is asked every 30, so the socket closes within 2 minutes
-    of the node going away): a resumable socket can reconnect to go on watching. A socket that does not
-    ask to resume is sent no `resumed` and no `cursor`, and a session stopped on the router's way down
-    closes it with 1000; a relayed one is still closed with 1011 as above, which ends it.
-    A browser answers the router's WebSocket pings without telling the page, so a page whose network
-    went away without a close cannot tell its socket is dead until TCP gives up, minutes later. A
-    watcher that asks with `healthcheck=true` is sent `{"type": "healthcheck", "interval_ms": 10000}`
-    every `interval_ms` from when it opens, whatever else it is sent. A healthcheck carries no `cursor`
-    and is never sent again to a socket that resumes. A router from before healthchecks ignores
-    `healthcheck=true`, so a client starts watching only once its first healthcheck arrives. From then
-    on, a client that has read no frame for two or three intervals treats the socket as gone: it closes
-    it and opens it again, with `cursor` when it asked to resume.
+    The router sends these frames: `joined`, `participant_joined`, `participant_left`, `speech_started`,
+    `speech_stopped`, `hearing`, `heard`, `responding`, `response_delta`, `reasoning_delta`, `ui_delta`,
+    `ui_completed`, `responded`, `blocked`, `said`, `speaking`, `spoke`, `turn`, `model_call`,
+    `decision`, `delegated`, `task_settled`, `task_cancelled`, `tool_call`, `tool_cancel`, `tool_held`,
+    `tool_updated`, `tool_started`, `tool_ran`, `tool_call.started`, `tool_call.progress`,
+    `tool_call.finished`, `tool_approval_ignored`, `tool_result_ignored`, `transferred`, `pressed`,
+    `looked_up`, `backchannel`, `interrupted`, `overlap_decided`, `conversation_compacted`,
+    `models_changed`, `connector_unavailable`, `connector_scope_required`, `conversation_updated`,
+    `command_accepted`, `command_stopped`, `error` and `left`. A resumable socket also gets `resumed`. A
+    socket with `healthcheck=true` also gets `healthcheck`.
+    `joined` has `on_call`: true if the agent is on the call of the session, false if the conversation
+    is in text. The router sends it again each time voice starts or stops. `speech_started` and
+    `speech_stopped` have `participant`, `line_id` and `at`. Use `at` to put an utterance of a person
+    before a reply that overlaps it. `heard` has `line_id`, and optional `revision`, `provider_finality`
+    and `capture_status`. `responding` has an optional `in_reply_to`: the `line_id` of the person.
+    `response_delta` has an optional `replace`, true if its text replaces the earlier text, and an
+    optional `revision`. `reasoning_delta` has `turn_id` and `text`: the next part of the thinking of
+    the model on a written reply. The agent does not speak it. `responded` has `pending_work`, true
+    while tools or delegated work are not finished. `said` is a line that the agent says as written,
+    without the model, for example its greeting. It can have `purpose`.
+    The router sends `speaking` when a person starts to hear an utterance. It has `turn_id`,
+    `synthesis_id`, `text` (the text that the router sent to the voice for the utterance until then),
+    `at` and `delay_ms`. `at` is the time of the first audible frame on the track of the call. If the
+    router reports the utterance before the track plays it, `delay_ms` is the expected time from `at`
+    until the person hears it. The router sends `spoke` when the synthesis of an utterance ends. It has
+    `turn_id`, `synthesis_id`, `characters`, `audio_duration_ms` and `time_to_first_byte_ms`. It comes
+    after the `speaking` of the utterance. `interrupted` has `turn_id`. If the person heard part of the
+    utterance, it also has `synthesis_id` and `heard_ms`, the milliseconds of the utterance that the
+    person heard. All character counts on this socket are in Unicode code points.
+    `speaking`, `spoke` and `interrupted` can have `message_start` and `message_end`: the start and end
+    of the text of the utterance in the Chat message of the reply, in Unicode code points. The Chat
+    message is the message whose `turn_id` is the turn. Its text is not the same as the text of the
+    voice: for example, directions for the voice and held sentences can be in one text and not in the
+    other. The text of a streaming voice grows while the router sends it more text. The frames do not
+    have the offsets if the router does not know them.
+    `task_settled` has `files`: the files that the code of the work returned, each with `name`,
+    `mime_type`, `url` and `size`. In a persistent conversation, the router uploads them to the channel
+    and attaches them to the reply. `tool_started` has `tool_call_id`, `tool`, `turn_id` and
+    `started_at`, and `pre_speech` if the connector binding of the tool sets it in its policy.
+    `tool_ran` has `tool_call_id`, and `files` for `run_code`, as on `task_settled`. A `decision` frame
+    is one decision of the conversation, with the fields of a CallEvent. The decisions show why the call
+    went as it did. The router also stores them: for a call that ended, get them from
+    `/v1/agents/calls/{id}/events`.
+    Each `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url`
+    (deprecated), with the values of the HTTP response to the same failure. Most `error` frames also
+    have `context`, for example `tool` or `command`. A failed model has the code `model_failed`. A
+    failed database or network has the code `unavailable`. Any other failure of the router has the code
+    `internal_error`. If the prompt injection screen refuses a turn, the `error` frame has the code
+    `prompt_injection`, and the `responded` of the turn has empty text: the text that the router
+    streamed before the decision is not the answer.
+    The router sends `connector_unavailable` when the session opens without an optional connector
+    binding. It has `name` (the alias of the binding), `connector_id` and `reason`. Available reasons:
+    "no_selection", "shared_session", "caller_unverified", "connection_unavailable",
+    "provider_mismatch", "needs_reauthorization", "credential_rejected", "not_connected", "open_failed",
+    "tool_unavailable", "selection_dropped". With credential_rejected, the provider rejected the token
+    or key of a bearer or api_key connection, or the connection uses a connector revision that is marked
+    broken. Only new credentials for the connection fix it, so the router offers no login. With
+    selection_dropped, a fork or a reopened chat has a selection for an alias that its config does not
+    declare now. Each watcher gets these frames when it attaches.
+    The router sends `connector_scope_required` when it refuses a connector tool call and starts a step-
+    up consent. The connection of the caller does not have the access that the provider asked for
+    (insufficient_scope or a claims challenge). The frame has `name` (the alias of the binding),
+    `connector_id`, `connection_id`, `scopes` (the access that the provider asked for, empty for a
+    claims challenge), `authorization_id`, `launch_url`, `handoff_token` and `expires_at`. A page with
+    the origin of the `return_url` of the session opens `launch_url` in a popup and posts
+    `handoff_token` to it, as for `createAuthorization` with that `return_url`. For a session with no
+    `return_url`, the dashboard does this. The launch page accepts the handoff only from that origin.
+    After the consent, the browser goes to the `return_url` of the session, or to the dashboard. The old
+    grant works until the step-up succeeds. After it, the same call works in the same session. While the
+    step-up is open, the router sends no second frame for calls that it refuses for the same access.
+    A persistent text session also sends `conversation_updated`, with `conversation_id` and the full
+    `message`, for example `id`, `request_id`, `question_id`, `role`, `text`, `state`,
+    `response_started_at`, `state_started_at`, `finished_at`, `duration_ms`, `saved`,
+    `persistence_error`, `refused` (true on a reply that the prompt injection screen refused), `blocked`
+    (on a reply that is the refusal of a guardrail: the `kind` of the guardrail) and `attachments`.
+    Available states: "thinking", "queued", "tools", "writing", "completed", "failed", "cancelled",
+    "interrupted". Each tool_calling attachment has `tool_call_id`, `name`, `title`, `status`, `phase`,
+    `summary`, `started_at` (it does not change), `execution_started_at`, `finished_at` and
+    `duration_ms`.
+    A connector_authorization attachment shows that the person must connect a connector binding that the
+    reply needs, with their own account. It has `name` (the alias of the binding), `connector_id`,
+    `connection_id`, `authorization_id`, `title`, `launch_url`, `handoff_token` and `expires_at`. A page
+    opens `launch_url` as for `connector_scope_required`. After the person logs in, the router sends the
+    message again with the status connected and no `handoff_token`, and the agent continues. The call
+    that needs the login waits on its own ai_tool_call step in `parts`: the status is
+    awaiting_authorization, `target_user_id` is the caller, and `authorization` has the type oauth, with
+    `provider` (the connector ID), `provider_name`, `title`, `message`, `url` (the launch page),
+    `handoff_token` and `expires_at`. A page with the origin of the `return_url` opens `url` and posts
+    `handoff_token` to it. A native app opens `url#handoff_token=<handoff_token>` in its web
+    authentication sheet. After the connection, the step runs again with `authorization.status`
+    connected and no `handoff_token`, and the call runs in the same reply. The login is declined if the
+    client sends a `tool_approval` with the `tool_call_id` and `allowed` false, or if the person refuses
+    at the provider. A consent that ends without a connection for another reason, for example with
+    another account, is failed. A consent that does not end before `expires_at` is expired. In each of
+    these cases, the step is cancelled, `authorization.status` has the reason, and the call does
+    nothing.
+    `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) give the state
+    of a call for a client to show, for each call, also for a call that another watcher runs. Each frame
+    has the full state of the call: store only the last frame for each `tool_call_id`.
+    The client sends `tool_result`, `tool_hold`, `tool_update` and `tool_approval` about tool calls, and
+    `say`, `respond`, `interrupt` and `close` to act on the session. Only a server-side caller can send
+    `say`. If a client device sends it, the router sends an `error` frame with the `context` `command`,
+    does not say the text, and does not close the socket. A client device needs the permissions of
+    `createResponse` to send `respond` or `interrupt`, the permissions of `stopSession` to send `close`,
+    and the permissions of `answerConversationToolApproval` to send `tool_approval`. If the user does
+    not have the permissions for a frame, the router sends an `error` frame with the code
+    `permission_denied` only to the socket that sent the frame, and does not close the socket. If the
+    user cannot read sessions, the router refuses the upgrade with a 403 and the code
+    `permission_denied`. One socket message must be 5 MiB or smaller.
+    In a session in Stream Chat, a `respond` command with `request_id` gets a `command_accepted` frame
+    with a `command` receipt: `request_id`, `user_message_id`, `assistant_message_id`, `state` and
+    `duplicate`. A personal persistent text session needs `request_id`. A retry with the same
+    `request_id`, text and images gets the same IDs, and the model does not run again. If the content is
+    different, the router sends an `error` frame. `respond` can have `images: [{url, detail}]`, as the
+    `images` of `createResponse`. In a session in Stream Chat, the images of a command with `request_id`
+    or with no text must be data URIs. The list must have 8 items or fewer. The router uploads them to
+    the channel of the conversation and shows them on the message of the person. On a session that a
+    dispatch worker opened for a message from a channel, the message is in the channel. The router
+    writes and uploads nothing, and `user_message_id` is empty. A reused `request_id` gets a duplicate
+    receipt, also with different text or images. After a restart, the router reports an interrupted
+    command and does not run it again. For video, the router sends `get_video_frames` tool calls, and
+    the client answers them with `tool_result`. The router does not add video frames to a turn
+    automatically.
+    An `interrupt` command with `request_id` stops that command and sends `command_stopped` with its
+    last receipt. If the command ended before, the router sends its receipt again and does not stop the
+    current command. For an unknown command, the router sends an `error` frame. Without `request_id`,
+    `interrupt` stops the current reply.
+    A `tool_call` is the only frame that the client must answer. It has `id`, `name`, `arguments`,
+    `request_id`, `turn_id`, `session_id`, `run`, `user` and `conversation`. `user` has the `id` and
+    `name` of the person whose turn started the call, if the router knows them. `conversation` has the
+    `cid` if the router stores the conversation, and the `custom` of the session. Every watcher gets
+    every `tool_call`. `run` is true if this watcher runs the call. Only the watcher that runs the call
+    answers it. The router drops a result from another watcher while the call waits. A watcher sets the
+    tools that it runs with the `tools` query parameter. If it does not set it, the watcher runs the
+    tools of the session if it is on the side that created the session. For a session that a backend
+    created, this side is a backend. For a session that a device created, it is the same person. Only a
+    backend runs a tool that a backend declared. If no attached watcher runs the tool, the call fails
+    immediately. The router sends `tool_cancel` (`id`, `request_id`, `turn_id`) when the call is not
+    necessary now: its timeout ended, or the caller interrupted a call to an `interruptible` tool.
+    The tool calls of a durable personal command have `request_id` and `turn_id`. The result must have
+    the same two values, so that another command or turn cannot take the result. A `tool_result`,
+    `tool_hold`, `tool_update` or `tool_approval` identifies its call with `tool_call_id`, or with `id`
+    as in the `tool_call`. If both are set, the router uses `tool_call_id`. An `id` that is not a string
+    identifies no call. If a `tool_result` has no call ID, the router sends an `error` frame with the
+    `context` `tool`. If no call waits for a `tool_result`, the router sends `tool_result_ignored`. For
+    example, the call has a result already, was cancelled or timed out, or it is a call of a durable
+    command and the result does not have its `request_id` and `turn_id`. The frame has `reason` and the
+    `tool_call_id`, `request_id` and `turn_id` of the result, each only if the result had it. Each ID
+    has its first 128 bytes only, but the `tool_call_id` of a call that the session waits for is
+    complete. The router does not close the socket. Every watcher gets these frames. A result that
+    arrives at the same time as the timeout of its call can be lost with no frame. The router drops,
+    with no frame, a result from a watcher that does not run a call that still waits. After the call
+    stops waiting, a result from any watcher gets `tool_result_ignored`.
+    `tool_result.output` is a string or a list of parts: `[{type: text|image_url, ...}]`. An image part
+    has an `image_url` object with `url` (an HTTP(S) URL or a data URI) and an optional `detail`.
+    Available values of `detail`: "auto", "low", "high".
+    While a watcher runs a call, it can send `tool_hold` (`tool_call_id`). Then the call continues if
+    the caller talks over the agent. Without a hold, the caller talking over the agent cancels a call to
+    an `interruptible` tool. Every watcher gets `tool_held` (`id`) if the hold succeeded, or
+    `tool_cancel` if the call stopped before. Its `id` is the full ID of the call, or the first 128
+    bytes of the sent ID if the session has no such call. An `interrupt` command cancels a held call
+    too.
+    The watcher that runs a call can also send `tool_update` (`tool_call_id`, `text`, `verbatim`,
+    `custom`) about the progress of the call. On a voice call, the agent tells the caller in its own
+    words when nobody talks. A persistent conversation shows `text` as the summary of the step of the
+    call until the call ends. On speech-to-speech, OpenAI Realtime gets the update while the call is
+    open. Gemini 3.1 Flash Live, Gemini 3.8 Live and Gemini 4 Live also get it, at the default or
+    minimal thinking level. Other speech-to-speech models do not get it. With `verbatim` true, the agent
+    says or posts `text` as it is. The router ignores `verbatim` from a client device. A newer update
+    replaces an update that the agent did not say yet, and the result of the call replaces both.
+    `custom` is an object. It replaces the `custom` of the call in its `ToolCallState`. An update with
+    `custom` and no `text` changes only `custom`, and the agent does not say it. Every watcher gets
+    `tool_updated` (`id`, `turn_id`, `tool`, `text`, `verbatim`, `custom`) for each update with text.
+    The router drops an update or a hold from a watcher that does not run the call.
+    On a voice call, the agent asks the caller about a call to a tool with an `approval`. The router
+    sends the call only after the caller agrees, with `approved` true. A watcher does not ask again. In
+    text, a call to a tool with an `approval` waits for a person. The client sends the answer of the
+    person with `tool_approval` (`tool_call_id`, `request_id`, `turn_id`, `allowed`, and an optional
+    `summary` that a declined call shows), before it sends the `tool_result` of the call. To decline a
+    connector call that waits for the person to log in (`awaiting_authorization`), send `tool_approval`
+    with only its `tool_call_id` and `allowed` false. The router answers that call itself. A connector
+    call whose binding sets `require_approval` waits on its step (`awaiting_approval`) for the user of
+    the session. The router sends the call only after that user or their backend allows it with a
+    `tool_approval` that has the `tool_call_id`, the `request_id` of the command and `allowed`.
+    `turn_id` is optional. If the user declines the call, or does not answer in 10 minutes, the router
+    does not send the call and tells the model. Such a call needs no `tool_result`.
+    If no call waits for a `tool_approval`, the router sends `tool_approval_ignored`, with the same
+    fields as `tool_result_ignored`. For example, the call has an answer already, stopped, or has a
+    different `request_id` or `turn_id`. The router does not close the socket, and every watcher gets
+    the frame. The router also sends it for the call of a durable command if the approval has
+    `request_id` and no `turn_id`. The `reason` is that `turn_id` is missing. A call outside a durable
+    command waits for its `tool_result`, so an approval before the result with no `request_id` gets no
+    answer.
+    A watcher that can lose its connection, for example when the router restarts, sets `resumable=true`.
+    Then the first frame is `resumed`, and each later frame has a `cursor`, except `hearing`,
+    `healthcheck` and an `error` frame that refuses a client frame for a missing permission. The router
+    does not send that `error` frame again when the socket resumes. To connect again, open the socket
+    again with the same credentials and with `cursor` set to the last cursor that the client got. The
+    router sends again the frames after it, then the live frames. A session stores its last 256 frames
+    for this while the router runs the session: a persistent text session until 5 minutes after its last
+    watcher left, and a call until it ends. `resumed` has `cursor`, the position where the stream
+    continues, and `complete`. `complete` is false if some frames after the cursor are not available,
+    because the router restarted, the conversation opened again, or the watcher missed more than 256
+    frames. Then read the missed part from the conversation. If the client sets `request_id`,
+    `resumed.command` is the receipt of that command. If the router stopped a reply because the router
+    shut down, its command is `interrupted`. The router does not run it again: to get the answer, send
+    the question again with a new request ID.
+    If the router stops a session because it shuts down, it closes a resumable socket with 1012 (service
+    restart): connect again. A socket that the router relays from another node closes with 1011 in two
+    cases: that node gives the watcher back while the session continues, or that node does not answer
+    for 90 seconds. The router sends a ping to the node every 30 seconds, so the socket closes in 2
+    minutes or less after the node stops. A resumable socket can then connect again. A socket that is
+    not resumable gets no `resumed` and no `cursor`. If the router stops its session because the router
+    shuts down, it closes with 1000. A relayed socket that is not resumable also closes with 1011, as
+    above.
+    A browser answers the WebSocket pings of the router. The page cannot see the pings. So if the
+    network stops without a close, the page cannot find that its socket is dead until TCP stops, some
+    minutes later. A watcher that sets `healthcheck=true` gets `{"type": "healthcheck", "interval_ms":
+    10000}` every `interval_ms`, from when the socket opens, together with the other frames. A
+    healthcheck has no `cursor`, and the router does not send it again to a socket that resumes. Start
+    to count intervals only after the first healthcheck arrives. After that, if the client gets no frame
+    for two or three intervals, close the socket and open it again, with `cursor` if it is resumable. A
+    client device can call it.
 
     Args:
         id (str):
@@ -652,227 +666,234 @@ async def asyncio_detailed(
     request_id: str | Unset = UNSET,
     healthcheck: bool | Unset = False,
 ) -> Response[Any | ErrorResponse]:
-    """Watch the conversation and answer the model's tool calls
+    """Watch a session and answer its tool calls
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. Frames are JSON objects carrying a
+     Opens a WebSocket for the events of a session. The client also answers the tool calls of the session
+    on it. OpenAPI cannot describe the frames after the upgrade. Each frame is a JSON object with a
     `type` and the fields of that event.
-    The server sends what the conversation did: `joined` (on_call: whether the agent is on the session's
-    call, false for one holding the conversation in writing; sent again each time voice starts or stops,
-    and the only frame that says it did), `speech_started` and `speech_stopped` (participant, line_id
-    and at, anchoring a caller's utterance chronologically ahead of any overlapping reply), `heard`
-    (carrying line_id and optional revision, provider_finality and capture_status), `responding`
-    (carrying optional in_reply_to naming the caller's line_id), `response_delta` (carrying optional
-    replace: true when superseding accumulated text and revision), `reasoning_delta` (turn_id and text:
-    the next piece of the model's thinking on a written reply, never spoken), `responded` (pending_work
-    remains true while tools or delegated work are outstanding), `said` (a line the agent says as
-    written rather than asking the model, such as its greeting, with the purpose it has), `speaking` (an
-    utterance started being heard: turn_id, synthesis_id, the text the voice had been sent for it by
-    then, at, when the call's track took its first audible frame, and delay_ms, for an utterance
-    reported before the track got to it, how long after at it is expected to be heard, from the speech
-    queued ahead of it, and message_start and message_end, where that text is in the reply's Chat
-    message, whose text is not the voice's: directions a voice acts, digits it is told the count of and
-    sentences held back are in one and not the other; a streaming voice's grows as it is sent more),
-    `spoke` (an utterance finished being synthesised: turn_id, synthesis_id, characters (Unicode code
-    points, as every character count on this socket is), audio_duration_ms, time_to_first_byte_ms, and
-    message_start and message_end for all of it; it follows the utterance's `speaking`), `turn`,
-    `decision`, `delegated`, `task_settled` (files lists what the work's code handed back, each a name,
-    mime_type, url and size, uploaded to a persistent conversation's channel and attached to the reply),
-    `task_cancelled`, `tool_call`, `tool_held`, `tool_approval_ignored`, `tool_result_ignored`,
-    `tool_started`, `tool_updated`, `tool_ran`, `tool_call.started`, `tool_call.progress`,
-    `tool_call.finished`, `transferred`, `pressed`, `looked_up`, `backchannel`, `interrupted` (turn_id;
-    with synthesis_id, heard_ms, message_start and message_end, the utterance being heard when it was
-    cut, how many milliseconds of it had been, and where all it had been sent is in the reply's message,
-    when any of it had), `overlap_decided`, `conversation_compacted`, `models_changed`, `error` and
-    `left`.
-    Every `error` frame contains `error` (the message), `code`, `error_type` and `doc_url`. They have
-    the values of the HTTP answer to the same failure. A failed model is `model_failed`. A failed
-    database or network is `unavailable`. Any other failure of the router is `internal_error`. An
-    `error` frame for a turn the prompt injection screen refused carries `code` `prompt_injection`, and
-    the turn's `responded` has empty text: what streamed before the verdict is not the answer.
-    message_start and message_end are offsets in Unicode code points into the text of the Chat message
-    the reply is written into, the one whose turn_id names the turn, from message_start up to
-    message_end. They are left out where the router does not know them.
-    `connector_unavailable` names an optional connector binding the session opened without: name (its
-    alias), connector_id and reason, one of no_selection, shared_session, caller_unverified,
-    connection_unavailable, provider_mismatch, needs_reauthorization, credential_rejected (the provider
-    rejected the token or key a bearer or api_key connection holds, or the connection reads a connector
-    revision marked broken; only saving its credentials again fixes it, so no login is offered),
-    not_connected, open_failed, tool_unavailable and selection_dropped (a fork's or a reopened chat's
-    selection for an alias its config no longer declares). Every watcher is sent each one when it
-    attaches.
-    `connector_scope_required` says a connector tool call was refused because the caller's own
-    connection lacks access the provider asked for (insufficient_scope or a claims challenge), and a
-    step-up consent was begun for it: name (the binding's alias), connector_id, connection_id, scopes
-    (what the provider asked for, empty for a claims challenge), authorization_id, launch_url,
-    handoff_token and expires_at. A page of the session's return_url's origin, or the dashboard for a
-    session created without one, opens launch_url in a popup and posts it handoff_token, as for a
-    createAuthorization with that return_url: the launch page takes the handoff from that origin only,
-    and the consent goes back to the session's return_url, or else to the dashboard. The old grant keeps
-    working until the step-up succeeds, and the same call works afterwards in the same session. While
-    that step-up is open, calls refused for the same access send no second event.
-    Persistent text sessions also emit `conversation_updated` with conversation_id and a complete
-    message snapshot: id, request_id, question_id, role, text, state, response_started_at,
-    state_started_at, finished_at, duration_ms, saved, persistence_error, refused (true on a reply the
-    prompt injection screen refused), blocked (on a reply that is a guardrail's refusal: the guardrail's
-    kind) and attachments. Each tool_calling attachment has tool_call_id, name, title, status, phase,
-    summary, immutable started_at, execution_started_at, finished_at and duration_ms. A
-    connector_authorization attachment asks the end user to connect a connector binding the reply needed
-    with their own account, with name (the binding's alias), connector_id, connection_id,
-    authorization_id, title, launch_url, handoff_token and expires_at: a page of the session's
-    return_url's origin, or the dashboard for a session created without one, opens launch_url in a popup
-    and posts it handoff_token, as for a createAuthorization with that return_url, and the consent goes
-    back to the session's return_url, or else to the dashboard. Once the user finishes that login the
-    message is sent again with status connected and no handoff_token, and the agent carries on by
-    itself. The call that needed the login waits for it on its own ai_tool_call step, in parts: status
-    awaiting_authorization, target_user_id the caller, and an authorization of type oauth with provider
-    (the connector id), provider_name, title, message, url (the launch page), handoff_token and
-    expires_at. A page of the return_url's origin opens url and posts it handoff_token; a native app
-    opens url#handoff_token=<handoff_token> in its web authentication sheet. Connected, the step is
-    running again with authorization.status connected and no handoff_token, and the call runs in the
-    same reply. A tool_approval naming its tool_call_id with allowed false, or the person refusing at
-    the provider, declines the login (declined); a consent that ended otherwise without connecting, such
-    as with another account, is failed, and one not finished by expires_at is expired. Each way the step
-    is cancelled, authorization.status says how, and the call runs nothing. Activity states are
-    thinking, queued, tools, writing, completed, failed and cancelled. tool_started includes
-    tool_call_id, tool, turn_id and started_at, and pre_speech when the tool's connector binding sets
-    one in its policy; tool_ran also includes tool_call_id, and files when the tool was run_code, as on
-    task_settled.
-    `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) are a call's
-    state as a client shows it, whoever runs the call: tool_call_id, tool, turn_id, status (in_progress,
-    waiting for a person's approval, success, failed or cancelled), display_title (what the call is
-    doing, as its tool was declared with), progress (the last `tool_update`, the binding's pre_speech or
-    the approval question), started_at, duration_ms, approved_at, rejected_at, error and custom (the
-    data of the last `tool_update` that carried any, kept once the call finishes). Each carries the
-    whole state: keep the last per tool_call_id.
-    A respond command carrying request_id emits command_accepted with a nested command receipt
-    (request_id, user_message_id, assistant_message_id, state, duplicate). Personal persistent text
-    sessions require this ID. A retry with the same text and images returns the existing IDs without
-    invoking the model again; reuse with different content emits an error. Its images are data URIs, at
-    most 8, uploaded to the conversation's channel and shown on the person's message. On a session a
-    dispatch worker opened for a message handed out from a channel, that message is already there:
-    nothing is written or uploaded for it, user_message_id is empty, and a reused id is answered as a
-    duplicate even with other text or images. After restart an interrupted command is reported, not
-    rerun.
-    An `interrupt` command carrying `request_id` stops that command and emits `command_stopped` with its
-    terminal receipt. A stop arriving after its command finished replays that command's receipt and
-    leaves the command running now alone; an unknown command is reported as an error. Without
-    `request_id` the frame stops whichever reply is current, which is what a caller with no command to
-    name means by it.
-    A `decision` frame is one judgement the conversation made, carrying the same fields as a CallEvent.
-    Together they are why the call went the way it did, and they are also written down, so a finished
-    call replays them from `/v1/agents/calls/{id}/events`.
-    Two frames are only sent when asked for, because they are far more frequent than the rest and most
-    consumers want neither. `interim=true` adds `hearing`, which is a transcript revision as it arrives
-    rather than a settled turn. `decisions=false` drops `decision`.
-    `replay_pending_tools=true` opts a durable tool host into replay of external tool calls still
-    awaiting results in a live voice session. Completed, cancelled and timed-out requests are excluded
-    at snapshot time. Replays retain their tool and turn IDs and may duplicate live delivery; the host
-    must persist execution receipts and refuse to repeat uncertain writes. Ordinary status watchers
-    should leave this disabled. Persistent text command recovery is unchanged.
-    The client sends `tool_result` to answer a `tool_call`, and `say`, `respond`, `interrupt`
-    (optionally naming a `request_id`) or `close` to act on the session. `say` is server-side only. From
-    an end user's device the socket answers with an `error` (`context` `command`), says nothing and
-    stays open. From an end user's device, `respond` and `interrupt` need the permissions of
-    `createResponse`, `close` those of `stopSession`, and `tool_approval` those of
-    `answerConversationToolApproval`. A frame whose permissions the user lacks is answered with an
-    `error` with the code `permission_denied`, and the socket stays open. A user who may not read the
-    session is refused the handshake with 403 and the code `permission_denied`. A session's instructions
-    are its agent config's, so there is no command to change them. A `tool_call` is the only frame that
-    must be answered: everything else is a report. It carries `id`, `name`, `arguments`, `turn_id`,
-    `session_id`, `user` (`id` and `name` of the person whose turn asked for it, when the router knows)
-    and `conversation` (`cid` when the conversation is kept, and the session's `custom`). Every watcher
-    sees every `tool_call`, and `run` says whether this one is to run it: only a watcher that runs the
-    tool answers, and a result from any other is dropped while the call waits. A watcher says which
-    tools it runs with `tools` when it attaches. Without it, it runs the session's tools when it is on
-    the side that created the session: a backend for a session a backend created, the same person for
-    one a device created. A tool a backend declared runs only on a backend, whatever a device says it
-    holds. A call that no watcher attached runs fails at once. `tool_cancel` (`id`, `turn_id`) says a
-    call is no longer wanted: its timeout passed, or the caller interrupted a call to an `interruptible`
-    tool. Tool calls made by durable personal commands carry `request_id` and `turn_id`; their result
-    must repeat both values so a result cannot be adopted by another command or turn. A `tool_result`,
-    `tool_hold`, `tool_update` or `tool_approval` names its call with `tool_call_id`, or with `id` as
-    the `tool_call` did; `tool_call_id` wins when both are sent. A `tool_result` naming no call is
-    answered with an `error` (`context` `tool`). One no call waits for (answered already, cancelled,
-    timed out, naming another call, or a call of a durable command without its `request_id` and
-    `turn_id`) is answered with `tool_result_ignored`: the `tool_call_id`, `request_id` and `turn_id` it
-    was sent with, each left out when it was and each cut to its first 128 bytes but a `tool_call_id`
-    the session still waits on, which is sent whole, and `reason`, a sentence saying why; the socket
-    stays open. Every watcher is sent both. A result sent in the moment its call times out may be taken
-    and lost without either. A result from a watcher that does not run a call still waiting for it is
-    dropped without a word, since the watcher that runs it answers. Once the call waits no longer, a
-    result from any watcher, running it or not, is answered with `tool_result_ignored` like any other.
-    An `id` that is not a string names no call.
-    While it runs a call, the watcher running it may send `tool_hold` (`tool_call_id`) to keep the call
-    going when the caller talks over the agent, which would otherwise cancel a call to an
-    `interruptible` tool. Every watcher is sent `tool_held` (`id`) when it was held, or `tool_cancel`
-    when the call had already stopped, its `id` the call's whole id, or the first 128 bytes of the one
-    sent when the session knows no such call. An explicit `interrupt` still cancels a held call. It may
-    also send `tool_update` (`tool_call_id`, `text`, `verbatim`, `custom`) to say how the call is going:
-    the agent tells a voice caller in its own words once nobody is talking, and a persistent
-    conversation shows `text` as the summary of the call's step until it ends. On speech-to-speech,
-    OpenAI Realtime, Gemini 3.1 Flash Live and Gemini 3.8 Live are told while the call is open; other
-    models only report it. With `verbatim` true, the agent says or posts `text` as written instead. From
-    an end user's device `verbatim` is ignored, so the update is handled as one without it. A newer
-    update replaces one not yet said, and a call's result replaces both. `custom`, an object, replaces
-    the call's `custom` in its `ToolCallState`; an update with `custom` and no `text` changes nothing
-    else and is not said. Every watcher is sent `tool_updated` (`id`, `turn_id`, `tool`, `text`,
-    `verbatim`, `custom`) for each update with text. An update or hold from a watcher that does not run
-    the call is dropped.
-    On a voice call, a call to a tool declared with an `approval` is asked about out loud instead, and
-    sent only once the caller said yes, with `approved` true; a watcher does not ask again. In writing,
-    a call to a tool declared with an `approval` waits for a person. The client reports their answer
-    with `tool_approval` (`tool_call_id`, `request_id`, `turn_id`, `allowed`, and optionally a `summary`
-    shown when they declined), before it answers the call with `tool_result`. A connector call waiting
-    for the person to sign in (`awaiting_authorization`) is declined with `tool_approval` too, naming
-    only its `tool_call_id` with `allowed` false: the router answers that call itself. A connector call
-    whose binding sets `require_approval` waits on its step (`awaiting_approval`) for the session's
-    user, and the router sends it only once they allow it: `tool_approval` with its `tool_call_id`, the
-    `request_id` of the command it answers and `allowed`, from that user or their backend, `turn_id`
-    left out or not. Declined, or not answered in 10 minutes, it is not sent and the model is told so.
-    It needs no `tool_result`. A `tool_approval` no call waits for (answered already, stopped, or naming
-    another `request_id` or `turn_id`) is answered with `tool_approval_ignored`: the `tool_call_id`,
-    `request_id` and `turn_id` it was sent with, each left out when it was and each cut to its first 128
-    bytes but a `tool_call_id` the session still waits on, which is sent whole, and `reason`, a sentence
-    saying why; the socket stays open. Every watcher is sent it. The call of a durable command answered
-    with its `request_id` and no `turn_id` is answered so too, its `reason` naming the missing
-    `turn_id`. A call outside a durable command waits for its `tool_result`, so an approval sent before
-    it without a `request_id` gets no answer.
-    `tool_result.output` is a string, or an array of parts `[{type: text|image_url, ...}]`. An image has
-    an `image_url` object containing `url` (HTTP(S) or data URI), optionally with `detail` of `auto`,
-    `low` or `high`. One socket message is at most 5 MB.
-    `respond` may carry `images: [{url, detail}]`. These schedule the vision skill; the conversation
-    receives the question and later the findings, without raw images. Video capture uses task-correlated
-    `get_video_frames` tool requests and `tool_result` replies. Frames are never attached automatically
-    to conversational turns.
-    A watcher that may lose its connection, such as to the router restarting, asks for a resumable
-    socket with `resumable=true`. Its first frame is `resumed`, and every frame after it carries a
-    `cursor`, except `hearing`, `healthcheck` and the `error` for a frame the router refused for a
-    missing permission. That error goes only to the socket that sent the frame, and a socket that
-    resumes is not sent it again. To reconnect, open the socket again with the same credentials and
-    `cursor` set to the last one received: the frames sent after it are sent again, then the live ones.
-    A session keeps its last 256 frames for this, for as long as it is held: a persistent text session
-    until 5 minutes after its last watcher left, a call until it ends. `resumed` carries `cursor`, where
-    the stream now carries on from, and `complete`, false when some frames after the cursor asked from
-    are gone, because the router restarted, the conversation was reopened, or the watcher missed more
-    than 256: read what was missed back from the conversation then. `request_id` names a command the
-    watcher was waiting on, and `resumed.command` is its receipt. A command whose reply the router
-    stopped on its way down is `interrupted`: it is never run again, so a client that still wants the
-    answer asks once more under a new request id. A session the router stopped on its way down closes a
-    resumable socket with 1012 (service restart) rather than 1000, which is the cue to reconnect. A
-    socket relayed from another node closes with 1011 (the relay to the session ended) when the watcher
-    the node running the session held for it is given back while the session goes on, or when that node
-    has not been heard from for 90 seconds (it is asked every 30, so the socket closes within 2 minutes
-    of the node going away): a resumable socket can reconnect to go on watching. A socket that does not
-    ask to resume is sent no `resumed` and no `cursor`, and a session stopped on the router's way down
-    closes it with 1000; a relayed one is still closed with 1011 as above, which ends it.
-    A browser answers the router's WebSocket pings without telling the page, so a page whose network
-    went away without a close cannot tell its socket is dead until TCP gives up, minutes later. A
-    watcher that asks with `healthcheck=true` is sent `{"type": "healthcheck", "interval_ms": 10000}`
-    every `interval_ms` from when it opens, whatever else it is sent. A healthcheck carries no `cursor`
-    and is never sent again to a socket that resumes. A router from before healthchecks ignores
-    `healthcheck=true`, so a client starts watching only once its first healthcheck arrives. From then
-    on, a client that has read no frame for two or three intervals treats the socket as gone: it closes
-    it and opens it again, with `cursor` when it asked to resume.
+    The router sends these frames: `joined`, `participant_joined`, `participant_left`, `speech_started`,
+    `speech_stopped`, `hearing`, `heard`, `responding`, `response_delta`, `reasoning_delta`, `ui_delta`,
+    `ui_completed`, `responded`, `blocked`, `said`, `speaking`, `spoke`, `turn`, `model_call`,
+    `decision`, `delegated`, `task_settled`, `task_cancelled`, `tool_call`, `tool_cancel`, `tool_held`,
+    `tool_updated`, `tool_started`, `tool_ran`, `tool_call.started`, `tool_call.progress`,
+    `tool_call.finished`, `tool_approval_ignored`, `tool_result_ignored`, `transferred`, `pressed`,
+    `looked_up`, `backchannel`, `interrupted`, `overlap_decided`, `conversation_compacted`,
+    `models_changed`, `connector_unavailable`, `connector_scope_required`, `conversation_updated`,
+    `command_accepted`, `command_stopped`, `error` and `left`. A resumable socket also gets `resumed`. A
+    socket with `healthcheck=true` also gets `healthcheck`.
+    `joined` has `on_call`: true if the agent is on the call of the session, false if the conversation
+    is in text. The router sends it again each time voice starts or stops. `speech_started` and
+    `speech_stopped` have `participant`, `line_id` and `at`. Use `at` to put an utterance of a person
+    before a reply that overlaps it. `heard` has `line_id`, and optional `revision`, `provider_finality`
+    and `capture_status`. `responding` has an optional `in_reply_to`: the `line_id` of the person.
+    `response_delta` has an optional `replace`, true if its text replaces the earlier text, and an
+    optional `revision`. `reasoning_delta` has `turn_id` and `text`: the next part of the thinking of
+    the model on a written reply. The agent does not speak it. `responded` has `pending_work`, true
+    while tools or delegated work are not finished. `said` is a line that the agent says as written,
+    without the model, for example its greeting. It can have `purpose`.
+    The router sends `speaking` when a person starts to hear an utterance. It has `turn_id`,
+    `synthesis_id`, `text` (the text that the router sent to the voice for the utterance until then),
+    `at` and `delay_ms`. `at` is the time of the first audible frame on the track of the call. If the
+    router reports the utterance before the track plays it, `delay_ms` is the expected time from `at`
+    until the person hears it. The router sends `spoke` when the synthesis of an utterance ends. It has
+    `turn_id`, `synthesis_id`, `characters`, `audio_duration_ms` and `time_to_first_byte_ms`. It comes
+    after the `speaking` of the utterance. `interrupted` has `turn_id`. If the person heard part of the
+    utterance, it also has `synthesis_id` and `heard_ms`, the milliseconds of the utterance that the
+    person heard. All character counts on this socket are in Unicode code points.
+    `speaking`, `spoke` and `interrupted` can have `message_start` and `message_end`: the start and end
+    of the text of the utterance in the Chat message of the reply, in Unicode code points. The Chat
+    message is the message whose `turn_id` is the turn. Its text is not the same as the text of the
+    voice: for example, directions for the voice and held sentences can be in one text and not in the
+    other. The text of a streaming voice grows while the router sends it more text. The frames do not
+    have the offsets if the router does not know them.
+    `task_settled` has `files`: the files that the code of the work returned, each with `name`,
+    `mime_type`, `url` and `size`. In a persistent conversation, the router uploads them to the channel
+    and attaches them to the reply. `tool_started` has `tool_call_id`, `tool`, `turn_id` and
+    `started_at`, and `pre_speech` if the connector binding of the tool sets it in its policy.
+    `tool_ran` has `tool_call_id`, and `files` for `run_code`, as on `task_settled`. A `decision` frame
+    is one decision of the conversation, with the fields of a CallEvent. The decisions show why the call
+    went as it did. The router also stores them: for a call that ended, get them from
+    `/v1/agents/calls/{id}/events`.
+    Each `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url`
+    (deprecated), with the values of the HTTP response to the same failure. Most `error` frames also
+    have `context`, for example `tool` or `command`. A failed model has the code `model_failed`. A
+    failed database or network has the code `unavailable`. Any other failure of the router has the code
+    `internal_error`. If the prompt injection screen refuses a turn, the `error` frame has the code
+    `prompt_injection`, and the `responded` of the turn has empty text: the text that the router
+    streamed before the decision is not the answer.
+    The router sends `connector_unavailable` when the session opens without an optional connector
+    binding. It has `name` (the alias of the binding), `connector_id` and `reason`. Available reasons:
+    "no_selection", "shared_session", "caller_unverified", "connection_unavailable",
+    "provider_mismatch", "needs_reauthorization", "credential_rejected", "not_connected", "open_failed",
+    "tool_unavailable", "selection_dropped". With credential_rejected, the provider rejected the token
+    or key of a bearer or api_key connection, or the connection uses a connector revision that is marked
+    broken. Only new credentials for the connection fix it, so the router offers no login. With
+    selection_dropped, a fork or a reopened chat has a selection for an alias that its config does not
+    declare now. Each watcher gets these frames when it attaches.
+    The router sends `connector_scope_required` when it refuses a connector tool call and starts a step-
+    up consent. The connection of the caller does not have the access that the provider asked for
+    (insufficient_scope or a claims challenge). The frame has `name` (the alias of the binding),
+    `connector_id`, `connection_id`, `scopes` (the access that the provider asked for, empty for a
+    claims challenge), `authorization_id`, `launch_url`, `handoff_token` and `expires_at`. A page with
+    the origin of the `return_url` of the session opens `launch_url` in a popup and posts
+    `handoff_token` to it, as for `createAuthorization` with that `return_url`. For a session with no
+    `return_url`, the dashboard does this. The launch page accepts the handoff only from that origin.
+    After the consent, the browser goes to the `return_url` of the session, or to the dashboard. The old
+    grant works until the step-up succeeds. After it, the same call works in the same session. While the
+    step-up is open, the router sends no second frame for calls that it refuses for the same access.
+    A persistent text session also sends `conversation_updated`, with `conversation_id` and the full
+    `message`, for example `id`, `request_id`, `question_id`, `role`, `text`, `state`,
+    `response_started_at`, `state_started_at`, `finished_at`, `duration_ms`, `saved`,
+    `persistence_error`, `refused` (true on a reply that the prompt injection screen refused), `blocked`
+    (on a reply that is the refusal of a guardrail: the `kind` of the guardrail) and `attachments`.
+    Available states: "thinking", "queued", "tools", "writing", "completed", "failed", "cancelled",
+    "interrupted". Each tool_calling attachment has `tool_call_id`, `name`, `title`, `status`, `phase`,
+    `summary`, `started_at` (it does not change), `execution_started_at`, `finished_at` and
+    `duration_ms`.
+    A connector_authorization attachment shows that the person must connect a connector binding that the
+    reply needs, with their own account. It has `name` (the alias of the binding), `connector_id`,
+    `connection_id`, `authorization_id`, `title`, `launch_url`, `handoff_token` and `expires_at`. A page
+    opens `launch_url` as for `connector_scope_required`. After the person logs in, the router sends the
+    message again with the status connected and no `handoff_token`, and the agent continues. The call
+    that needs the login waits on its own ai_tool_call step in `parts`: the status is
+    awaiting_authorization, `target_user_id` is the caller, and `authorization` has the type oauth, with
+    `provider` (the connector ID), `provider_name`, `title`, `message`, `url` (the launch page),
+    `handoff_token` and `expires_at`. A page with the origin of the `return_url` opens `url` and posts
+    `handoff_token` to it. A native app opens `url#handoff_token=<handoff_token>` in its web
+    authentication sheet. After the connection, the step runs again with `authorization.status`
+    connected and no `handoff_token`, and the call runs in the same reply. The login is declined if the
+    client sends a `tool_approval` with the `tool_call_id` and `allowed` false, or if the person refuses
+    at the provider. A consent that ends without a connection for another reason, for example with
+    another account, is failed. A consent that does not end before `expires_at` is expired. In each of
+    these cases, the step is cancelled, `authorization.status` has the reason, and the call does
+    nothing.
+    `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) give the state
+    of a call for a client to show, for each call, also for a call that another watcher runs. Each frame
+    has the full state of the call: store only the last frame for each `tool_call_id`.
+    The client sends `tool_result`, `tool_hold`, `tool_update` and `tool_approval` about tool calls, and
+    `say`, `respond`, `interrupt` and `close` to act on the session. Only a server-side caller can send
+    `say`. If a client device sends it, the router sends an `error` frame with the `context` `command`,
+    does not say the text, and does not close the socket. A client device needs the permissions of
+    `createResponse` to send `respond` or `interrupt`, the permissions of `stopSession` to send `close`,
+    and the permissions of `answerConversationToolApproval` to send `tool_approval`. If the user does
+    not have the permissions for a frame, the router sends an `error` frame with the code
+    `permission_denied` only to the socket that sent the frame, and does not close the socket. If the
+    user cannot read sessions, the router refuses the upgrade with a 403 and the code
+    `permission_denied`. One socket message must be 5 MiB or smaller.
+    In a session in Stream Chat, a `respond` command with `request_id` gets a `command_accepted` frame
+    with a `command` receipt: `request_id`, `user_message_id`, `assistant_message_id`, `state` and
+    `duplicate`. A personal persistent text session needs `request_id`. A retry with the same
+    `request_id`, text and images gets the same IDs, and the model does not run again. If the content is
+    different, the router sends an `error` frame. `respond` can have `images: [{url, detail}]`, as the
+    `images` of `createResponse`. In a session in Stream Chat, the images of a command with `request_id`
+    or with no text must be data URIs. The list must have 8 items or fewer. The router uploads them to
+    the channel of the conversation and shows them on the message of the person. On a session that a
+    dispatch worker opened for a message from a channel, the message is in the channel. The router
+    writes and uploads nothing, and `user_message_id` is empty. A reused `request_id` gets a duplicate
+    receipt, also with different text or images. After a restart, the router reports an interrupted
+    command and does not run it again. For video, the router sends `get_video_frames` tool calls, and
+    the client answers them with `tool_result`. The router does not add video frames to a turn
+    automatically.
+    An `interrupt` command with `request_id` stops that command and sends `command_stopped` with its
+    last receipt. If the command ended before, the router sends its receipt again and does not stop the
+    current command. For an unknown command, the router sends an `error` frame. Without `request_id`,
+    `interrupt` stops the current reply.
+    A `tool_call` is the only frame that the client must answer. It has `id`, `name`, `arguments`,
+    `request_id`, `turn_id`, `session_id`, `run`, `user` and `conversation`. `user` has the `id` and
+    `name` of the person whose turn started the call, if the router knows them. `conversation` has the
+    `cid` if the router stores the conversation, and the `custom` of the session. Every watcher gets
+    every `tool_call`. `run` is true if this watcher runs the call. Only the watcher that runs the call
+    answers it. The router drops a result from another watcher while the call waits. A watcher sets the
+    tools that it runs with the `tools` query parameter. If it does not set it, the watcher runs the
+    tools of the session if it is on the side that created the session. For a session that a backend
+    created, this side is a backend. For a session that a device created, it is the same person. Only a
+    backend runs a tool that a backend declared. If no attached watcher runs the tool, the call fails
+    immediately. The router sends `tool_cancel` (`id`, `request_id`, `turn_id`) when the call is not
+    necessary now: its timeout ended, or the caller interrupted a call to an `interruptible` tool.
+    The tool calls of a durable personal command have `request_id` and `turn_id`. The result must have
+    the same two values, so that another command or turn cannot take the result. A `tool_result`,
+    `tool_hold`, `tool_update` or `tool_approval` identifies its call with `tool_call_id`, or with `id`
+    as in the `tool_call`. If both are set, the router uses `tool_call_id`. An `id` that is not a string
+    identifies no call. If a `tool_result` has no call ID, the router sends an `error` frame with the
+    `context` `tool`. If no call waits for a `tool_result`, the router sends `tool_result_ignored`. For
+    example, the call has a result already, was cancelled or timed out, or it is a call of a durable
+    command and the result does not have its `request_id` and `turn_id`. The frame has `reason` and the
+    `tool_call_id`, `request_id` and `turn_id` of the result, each only if the result had it. Each ID
+    has its first 128 bytes only, but the `tool_call_id` of a call that the session waits for is
+    complete. The router does not close the socket. Every watcher gets these frames. A result that
+    arrives at the same time as the timeout of its call can be lost with no frame. The router drops,
+    with no frame, a result from a watcher that does not run a call that still waits. After the call
+    stops waiting, a result from any watcher gets `tool_result_ignored`.
+    `tool_result.output` is a string or a list of parts: `[{type: text|image_url, ...}]`. An image part
+    has an `image_url` object with `url` (an HTTP(S) URL or a data URI) and an optional `detail`.
+    Available values of `detail`: "auto", "low", "high".
+    While a watcher runs a call, it can send `tool_hold` (`tool_call_id`). Then the call continues if
+    the caller talks over the agent. Without a hold, the caller talking over the agent cancels a call to
+    an `interruptible` tool. Every watcher gets `tool_held` (`id`) if the hold succeeded, or
+    `tool_cancel` if the call stopped before. Its `id` is the full ID of the call, or the first 128
+    bytes of the sent ID if the session has no such call. An `interrupt` command cancels a held call
+    too.
+    The watcher that runs a call can also send `tool_update` (`tool_call_id`, `text`, `verbatim`,
+    `custom`) about the progress of the call. On a voice call, the agent tells the caller in its own
+    words when nobody talks. A persistent conversation shows `text` as the summary of the step of the
+    call until the call ends. On speech-to-speech, OpenAI Realtime gets the update while the call is
+    open. Gemini 3.1 Flash Live, Gemini 3.8 Live and Gemini 4 Live also get it, at the default or
+    minimal thinking level. Other speech-to-speech models do not get it. With `verbatim` true, the agent
+    says or posts `text` as it is. The router ignores `verbatim` from a client device. A newer update
+    replaces an update that the agent did not say yet, and the result of the call replaces both.
+    `custom` is an object. It replaces the `custom` of the call in its `ToolCallState`. An update with
+    `custom` and no `text` changes only `custom`, and the agent does not say it. Every watcher gets
+    `tool_updated` (`id`, `turn_id`, `tool`, `text`, `verbatim`, `custom`) for each update with text.
+    The router drops an update or a hold from a watcher that does not run the call.
+    On a voice call, the agent asks the caller about a call to a tool with an `approval`. The router
+    sends the call only after the caller agrees, with `approved` true. A watcher does not ask again. In
+    text, a call to a tool with an `approval` waits for a person. The client sends the answer of the
+    person with `tool_approval` (`tool_call_id`, `request_id`, `turn_id`, `allowed`, and an optional
+    `summary` that a declined call shows), before it sends the `tool_result` of the call. To decline a
+    connector call that waits for the person to log in (`awaiting_authorization`), send `tool_approval`
+    with only its `tool_call_id` and `allowed` false. The router answers that call itself. A connector
+    call whose binding sets `require_approval` waits on its step (`awaiting_approval`) for the user of
+    the session. The router sends the call only after that user or their backend allows it with a
+    `tool_approval` that has the `tool_call_id`, the `request_id` of the command and `allowed`.
+    `turn_id` is optional. If the user declines the call, or does not answer in 10 minutes, the router
+    does not send the call and tells the model. Such a call needs no `tool_result`.
+    If no call waits for a `tool_approval`, the router sends `tool_approval_ignored`, with the same
+    fields as `tool_result_ignored`. For example, the call has an answer already, stopped, or has a
+    different `request_id` or `turn_id`. The router does not close the socket, and every watcher gets
+    the frame. The router also sends it for the call of a durable command if the approval has
+    `request_id` and no `turn_id`. The `reason` is that `turn_id` is missing. A call outside a durable
+    command waits for its `tool_result`, so an approval before the result with no `request_id` gets no
+    answer.
+    A watcher that can lose its connection, for example when the router restarts, sets `resumable=true`.
+    Then the first frame is `resumed`, and each later frame has a `cursor`, except `hearing`,
+    `healthcheck` and an `error` frame that refuses a client frame for a missing permission. The router
+    does not send that `error` frame again when the socket resumes. To connect again, open the socket
+    again with the same credentials and with `cursor` set to the last cursor that the client got. The
+    router sends again the frames after it, then the live frames. A session stores its last 256 frames
+    for this while the router runs the session: a persistent text session until 5 minutes after its last
+    watcher left, and a call until it ends. `resumed` has `cursor`, the position where the stream
+    continues, and `complete`. `complete` is false if some frames after the cursor are not available,
+    because the router restarted, the conversation opened again, or the watcher missed more than 256
+    frames. Then read the missed part from the conversation. If the client sets `request_id`,
+    `resumed.command` is the receipt of that command. If the router stopped a reply because the router
+    shut down, its command is `interrupted`. The router does not run it again: to get the answer, send
+    the question again with a new request ID.
+    If the router stops a session because it shuts down, it closes a resumable socket with 1012 (service
+    restart): connect again. A socket that the router relays from another node closes with 1011 in two
+    cases: that node gives the watcher back while the session continues, or that node does not answer
+    for 90 seconds. The router sends a ping to the node every 30 seconds, so the socket closes in 2
+    minutes or less after the node stops. A resumable socket can then connect again. A socket that is
+    not resumable gets no `resumed` and no `cursor`. If the router stops its session because the router
+    shuts down, it closes with 1000. A relayed socket that is not resumable also closes with 1011, as
+    above.
+    A browser answers the WebSocket pings of the router. The page cannot see the pings. So if the
+    network stops without a close, the page cannot find that its socket is dead until TCP stops, some
+    minutes later. A watcher that sets `healthcheck=true` gets `{"type": "healthcheck", "interval_ms":
+    10000}` every `interval_ms`, from when the socket opens, together with the other frames. A
+    healthcheck has no `cursor`, and the router does not send it again to a socket that resumes. Start
+    to count intervals only after the first healthcheck arrives. After that, if the client gets no frame
+    for two or three intervals, close the socket and open it again, with `cursor` if it is resumable. A
+    client device can call it.
 
     Args:
         id (str):
@@ -923,227 +944,234 @@ async def asyncio(
     request_id: str | Unset = UNSET,
     healthcheck: bool | Unset = False,
 ) -> Any | ErrorResponse | None:
-    """Watch the conversation and answer the model's tool calls
+    """Watch a session and answer its tool calls
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. Frames are JSON objects carrying a
+     Opens a WebSocket for the events of a session. The client also answers the tool calls of the session
+    on it. OpenAPI cannot describe the frames after the upgrade. Each frame is a JSON object with a
     `type` and the fields of that event.
-    The server sends what the conversation did: `joined` (on_call: whether the agent is on the session's
-    call, false for one holding the conversation in writing; sent again each time voice starts or stops,
-    and the only frame that says it did), `speech_started` and `speech_stopped` (participant, line_id
-    and at, anchoring a caller's utterance chronologically ahead of any overlapping reply), `heard`
-    (carrying line_id and optional revision, provider_finality and capture_status), `responding`
-    (carrying optional in_reply_to naming the caller's line_id), `response_delta` (carrying optional
-    replace: true when superseding accumulated text and revision), `reasoning_delta` (turn_id and text:
-    the next piece of the model's thinking on a written reply, never spoken), `responded` (pending_work
-    remains true while tools or delegated work are outstanding), `said` (a line the agent says as
-    written rather than asking the model, such as its greeting, with the purpose it has), `speaking` (an
-    utterance started being heard: turn_id, synthesis_id, the text the voice had been sent for it by
-    then, at, when the call's track took its first audible frame, and delay_ms, for an utterance
-    reported before the track got to it, how long after at it is expected to be heard, from the speech
-    queued ahead of it, and message_start and message_end, where that text is in the reply's Chat
-    message, whose text is not the voice's: directions a voice acts, digits it is told the count of and
-    sentences held back are in one and not the other; a streaming voice's grows as it is sent more),
-    `spoke` (an utterance finished being synthesised: turn_id, synthesis_id, characters (Unicode code
-    points, as every character count on this socket is), audio_duration_ms, time_to_first_byte_ms, and
-    message_start and message_end for all of it; it follows the utterance's `speaking`), `turn`,
-    `decision`, `delegated`, `task_settled` (files lists what the work's code handed back, each a name,
-    mime_type, url and size, uploaded to a persistent conversation's channel and attached to the reply),
-    `task_cancelled`, `tool_call`, `tool_held`, `tool_approval_ignored`, `tool_result_ignored`,
-    `tool_started`, `tool_updated`, `tool_ran`, `tool_call.started`, `tool_call.progress`,
-    `tool_call.finished`, `transferred`, `pressed`, `looked_up`, `backchannel`, `interrupted` (turn_id;
-    with synthesis_id, heard_ms, message_start and message_end, the utterance being heard when it was
-    cut, how many milliseconds of it had been, and where all it had been sent is in the reply's message,
-    when any of it had), `overlap_decided`, `conversation_compacted`, `models_changed`, `error` and
-    `left`.
-    Every `error` frame contains `error` (the message), `code`, `error_type` and `doc_url`. They have
-    the values of the HTTP answer to the same failure. A failed model is `model_failed`. A failed
-    database or network is `unavailable`. Any other failure of the router is `internal_error`. An
-    `error` frame for a turn the prompt injection screen refused carries `code` `prompt_injection`, and
-    the turn's `responded` has empty text: what streamed before the verdict is not the answer.
-    message_start and message_end are offsets in Unicode code points into the text of the Chat message
-    the reply is written into, the one whose turn_id names the turn, from message_start up to
-    message_end. They are left out where the router does not know them.
-    `connector_unavailable` names an optional connector binding the session opened without: name (its
-    alias), connector_id and reason, one of no_selection, shared_session, caller_unverified,
-    connection_unavailable, provider_mismatch, needs_reauthorization, credential_rejected (the provider
-    rejected the token or key a bearer or api_key connection holds, or the connection reads a connector
-    revision marked broken; only saving its credentials again fixes it, so no login is offered),
-    not_connected, open_failed, tool_unavailable and selection_dropped (a fork's or a reopened chat's
-    selection for an alias its config no longer declares). Every watcher is sent each one when it
-    attaches.
-    `connector_scope_required` says a connector tool call was refused because the caller's own
-    connection lacks access the provider asked for (insufficient_scope or a claims challenge), and a
-    step-up consent was begun for it: name (the binding's alias), connector_id, connection_id, scopes
-    (what the provider asked for, empty for a claims challenge), authorization_id, launch_url,
-    handoff_token and expires_at. A page of the session's return_url's origin, or the dashboard for a
-    session created without one, opens launch_url in a popup and posts it handoff_token, as for a
-    createAuthorization with that return_url: the launch page takes the handoff from that origin only,
-    and the consent goes back to the session's return_url, or else to the dashboard. The old grant keeps
-    working until the step-up succeeds, and the same call works afterwards in the same session. While
-    that step-up is open, calls refused for the same access send no second event.
-    Persistent text sessions also emit `conversation_updated` with conversation_id and a complete
-    message snapshot: id, request_id, question_id, role, text, state, response_started_at,
-    state_started_at, finished_at, duration_ms, saved, persistence_error, refused (true on a reply the
-    prompt injection screen refused), blocked (on a reply that is a guardrail's refusal: the guardrail's
-    kind) and attachments. Each tool_calling attachment has tool_call_id, name, title, status, phase,
-    summary, immutable started_at, execution_started_at, finished_at and duration_ms. A
-    connector_authorization attachment asks the end user to connect a connector binding the reply needed
-    with their own account, with name (the binding's alias), connector_id, connection_id,
-    authorization_id, title, launch_url, handoff_token and expires_at: a page of the session's
-    return_url's origin, or the dashboard for a session created without one, opens launch_url in a popup
-    and posts it handoff_token, as for a createAuthorization with that return_url, and the consent goes
-    back to the session's return_url, or else to the dashboard. Once the user finishes that login the
-    message is sent again with status connected and no handoff_token, and the agent carries on by
-    itself. The call that needed the login waits for it on its own ai_tool_call step, in parts: status
-    awaiting_authorization, target_user_id the caller, and an authorization of type oauth with provider
-    (the connector id), provider_name, title, message, url (the launch page), handoff_token and
-    expires_at. A page of the return_url's origin opens url and posts it handoff_token; a native app
-    opens url#handoff_token=<handoff_token> in its web authentication sheet. Connected, the step is
-    running again with authorization.status connected and no handoff_token, and the call runs in the
-    same reply. A tool_approval naming its tool_call_id with allowed false, or the person refusing at
-    the provider, declines the login (declined); a consent that ended otherwise without connecting, such
-    as with another account, is failed, and one not finished by expires_at is expired. Each way the step
-    is cancelled, authorization.status says how, and the call runs nothing. Activity states are
-    thinking, queued, tools, writing, completed, failed and cancelled. tool_started includes
-    tool_call_id, tool, turn_id and started_at, and pre_speech when the tool's connector binding sets
-    one in its policy; tool_ran also includes tool_call_id, and files when the tool was run_code, as on
-    task_settled.
-    `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) are a call's
-    state as a client shows it, whoever runs the call: tool_call_id, tool, turn_id, status (in_progress,
-    waiting for a person's approval, success, failed or cancelled), display_title (what the call is
-    doing, as its tool was declared with), progress (the last `tool_update`, the binding's pre_speech or
-    the approval question), started_at, duration_ms, approved_at, rejected_at, error and custom (the
-    data of the last `tool_update` that carried any, kept once the call finishes). Each carries the
-    whole state: keep the last per tool_call_id.
-    A respond command carrying request_id emits command_accepted with a nested command receipt
-    (request_id, user_message_id, assistant_message_id, state, duplicate). Personal persistent text
-    sessions require this ID. A retry with the same text and images returns the existing IDs without
-    invoking the model again; reuse with different content emits an error. Its images are data URIs, at
-    most 8, uploaded to the conversation's channel and shown on the person's message. On a session a
-    dispatch worker opened for a message handed out from a channel, that message is already there:
-    nothing is written or uploaded for it, user_message_id is empty, and a reused id is answered as a
-    duplicate even with other text or images. After restart an interrupted command is reported, not
-    rerun.
-    An `interrupt` command carrying `request_id` stops that command and emits `command_stopped` with its
-    terminal receipt. A stop arriving after its command finished replays that command's receipt and
-    leaves the command running now alone; an unknown command is reported as an error. Without
-    `request_id` the frame stops whichever reply is current, which is what a caller with no command to
-    name means by it.
-    A `decision` frame is one judgement the conversation made, carrying the same fields as a CallEvent.
-    Together they are why the call went the way it did, and they are also written down, so a finished
-    call replays them from `/v1/agents/calls/{id}/events`.
-    Two frames are only sent when asked for, because they are far more frequent than the rest and most
-    consumers want neither. `interim=true` adds `hearing`, which is a transcript revision as it arrives
-    rather than a settled turn. `decisions=false` drops `decision`.
-    `replay_pending_tools=true` opts a durable tool host into replay of external tool calls still
-    awaiting results in a live voice session. Completed, cancelled and timed-out requests are excluded
-    at snapshot time. Replays retain their tool and turn IDs and may duplicate live delivery; the host
-    must persist execution receipts and refuse to repeat uncertain writes. Ordinary status watchers
-    should leave this disabled. Persistent text command recovery is unchanged.
-    The client sends `tool_result` to answer a `tool_call`, and `say`, `respond`, `interrupt`
-    (optionally naming a `request_id`) or `close` to act on the session. `say` is server-side only. From
-    an end user's device the socket answers with an `error` (`context` `command`), says nothing and
-    stays open. From an end user's device, `respond` and `interrupt` need the permissions of
-    `createResponse`, `close` those of `stopSession`, and `tool_approval` those of
-    `answerConversationToolApproval`. A frame whose permissions the user lacks is answered with an
-    `error` with the code `permission_denied`, and the socket stays open. A user who may not read the
-    session is refused the handshake with 403 and the code `permission_denied`. A session's instructions
-    are its agent config's, so there is no command to change them. A `tool_call` is the only frame that
-    must be answered: everything else is a report. It carries `id`, `name`, `arguments`, `turn_id`,
-    `session_id`, `user` (`id` and `name` of the person whose turn asked for it, when the router knows)
-    and `conversation` (`cid` when the conversation is kept, and the session's `custom`). Every watcher
-    sees every `tool_call`, and `run` says whether this one is to run it: only a watcher that runs the
-    tool answers, and a result from any other is dropped while the call waits. A watcher says which
-    tools it runs with `tools` when it attaches. Without it, it runs the session's tools when it is on
-    the side that created the session: a backend for a session a backend created, the same person for
-    one a device created. A tool a backend declared runs only on a backend, whatever a device says it
-    holds. A call that no watcher attached runs fails at once. `tool_cancel` (`id`, `turn_id`) says a
-    call is no longer wanted: its timeout passed, or the caller interrupted a call to an `interruptible`
-    tool. Tool calls made by durable personal commands carry `request_id` and `turn_id`; their result
-    must repeat both values so a result cannot be adopted by another command or turn. A `tool_result`,
-    `tool_hold`, `tool_update` or `tool_approval` names its call with `tool_call_id`, or with `id` as
-    the `tool_call` did; `tool_call_id` wins when both are sent. A `tool_result` naming no call is
-    answered with an `error` (`context` `tool`). One no call waits for (answered already, cancelled,
-    timed out, naming another call, or a call of a durable command without its `request_id` and
-    `turn_id`) is answered with `tool_result_ignored`: the `tool_call_id`, `request_id` and `turn_id` it
-    was sent with, each left out when it was and each cut to its first 128 bytes but a `tool_call_id`
-    the session still waits on, which is sent whole, and `reason`, a sentence saying why; the socket
-    stays open. Every watcher is sent both. A result sent in the moment its call times out may be taken
-    and lost without either. A result from a watcher that does not run a call still waiting for it is
-    dropped without a word, since the watcher that runs it answers. Once the call waits no longer, a
-    result from any watcher, running it or not, is answered with `tool_result_ignored` like any other.
-    An `id` that is not a string names no call.
-    While it runs a call, the watcher running it may send `tool_hold` (`tool_call_id`) to keep the call
-    going when the caller talks over the agent, which would otherwise cancel a call to an
-    `interruptible` tool. Every watcher is sent `tool_held` (`id`) when it was held, or `tool_cancel`
-    when the call had already stopped, its `id` the call's whole id, or the first 128 bytes of the one
-    sent when the session knows no such call. An explicit `interrupt` still cancels a held call. It may
-    also send `tool_update` (`tool_call_id`, `text`, `verbatim`, `custom`) to say how the call is going:
-    the agent tells a voice caller in its own words once nobody is talking, and a persistent
-    conversation shows `text` as the summary of the call's step until it ends. On speech-to-speech,
-    OpenAI Realtime, Gemini 3.1 Flash Live and Gemini 3.8 Live are told while the call is open; other
-    models only report it. With `verbatim` true, the agent says or posts `text` as written instead. From
-    an end user's device `verbatim` is ignored, so the update is handled as one without it. A newer
-    update replaces one not yet said, and a call's result replaces both. `custom`, an object, replaces
-    the call's `custom` in its `ToolCallState`; an update with `custom` and no `text` changes nothing
-    else and is not said. Every watcher is sent `tool_updated` (`id`, `turn_id`, `tool`, `text`,
-    `verbatim`, `custom`) for each update with text. An update or hold from a watcher that does not run
-    the call is dropped.
-    On a voice call, a call to a tool declared with an `approval` is asked about out loud instead, and
-    sent only once the caller said yes, with `approved` true; a watcher does not ask again. In writing,
-    a call to a tool declared with an `approval` waits for a person. The client reports their answer
-    with `tool_approval` (`tool_call_id`, `request_id`, `turn_id`, `allowed`, and optionally a `summary`
-    shown when they declined), before it answers the call with `tool_result`. A connector call waiting
-    for the person to sign in (`awaiting_authorization`) is declined with `tool_approval` too, naming
-    only its `tool_call_id` with `allowed` false: the router answers that call itself. A connector call
-    whose binding sets `require_approval` waits on its step (`awaiting_approval`) for the session's
-    user, and the router sends it only once they allow it: `tool_approval` with its `tool_call_id`, the
-    `request_id` of the command it answers and `allowed`, from that user or their backend, `turn_id`
-    left out or not. Declined, or not answered in 10 minutes, it is not sent and the model is told so.
-    It needs no `tool_result`. A `tool_approval` no call waits for (answered already, stopped, or naming
-    another `request_id` or `turn_id`) is answered with `tool_approval_ignored`: the `tool_call_id`,
-    `request_id` and `turn_id` it was sent with, each left out when it was and each cut to its first 128
-    bytes but a `tool_call_id` the session still waits on, which is sent whole, and `reason`, a sentence
-    saying why; the socket stays open. Every watcher is sent it. The call of a durable command answered
-    with its `request_id` and no `turn_id` is answered so too, its `reason` naming the missing
-    `turn_id`. A call outside a durable command waits for its `tool_result`, so an approval sent before
-    it without a `request_id` gets no answer.
-    `tool_result.output` is a string, or an array of parts `[{type: text|image_url, ...}]`. An image has
-    an `image_url` object containing `url` (HTTP(S) or data URI), optionally with `detail` of `auto`,
-    `low` or `high`. One socket message is at most 5 MB.
-    `respond` may carry `images: [{url, detail}]`. These schedule the vision skill; the conversation
-    receives the question and later the findings, without raw images. Video capture uses task-correlated
-    `get_video_frames` tool requests and `tool_result` replies. Frames are never attached automatically
-    to conversational turns.
-    A watcher that may lose its connection, such as to the router restarting, asks for a resumable
-    socket with `resumable=true`. Its first frame is `resumed`, and every frame after it carries a
-    `cursor`, except `hearing`, `healthcheck` and the `error` for a frame the router refused for a
-    missing permission. That error goes only to the socket that sent the frame, and a socket that
-    resumes is not sent it again. To reconnect, open the socket again with the same credentials and
-    `cursor` set to the last one received: the frames sent after it are sent again, then the live ones.
-    A session keeps its last 256 frames for this, for as long as it is held: a persistent text session
-    until 5 minutes after its last watcher left, a call until it ends. `resumed` carries `cursor`, where
-    the stream now carries on from, and `complete`, false when some frames after the cursor asked from
-    are gone, because the router restarted, the conversation was reopened, or the watcher missed more
-    than 256: read what was missed back from the conversation then. `request_id` names a command the
-    watcher was waiting on, and `resumed.command` is its receipt. A command whose reply the router
-    stopped on its way down is `interrupted`: it is never run again, so a client that still wants the
-    answer asks once more under a new request id. A session the router stopped on its way down closes a
-    resumable socket with 1012 (service restart) rather than 1000, which is the cue to reconnect. A
-    socket relayed from another node closes with 1011 (the relay to the session ended) when the watcher
-    the node running the session held for it is given back while the session goes on, or when that node
-    has not been heard from for 90 seconds (it is asked every 30, so the socket closes within 2 minutes
-    of the node going away): a resumable socket can reconnect to go on watching. A socket that does not
-    ask to resume is sent no `resumed` and no `cursor`, and a session stopped on the router's way down
-    closes it with 1000; a relayed one is still closed with 1011 as above, which ends it.
-    A browser answers the router's WebSocket pings without telling the page, so a page whose network
-    went away without a close cannot tell its socket is dead until TCP gives up, minutes later. A
-    watcher that asks with `healthcheck=true` is sent `{"type": "healthcheck", "interval_ms": 10000}`
-    every `interval_ms` from when it opens, whatever else it is sent. A healthcheck carries no `cursor`
-    and is never sent again to a socket that resumes. A router from before healthchecks ignores
-    `healthcheck=true`, so a client starts watching only once its first healthcheck arrives. From then
-    on, a client that has read no frame for two or three intervals treats the socket as gone: it closes
-    it and opens it again, with `cursor` when it asked to resume.
+    The router sends these frames: `joined`, `participant_joined`, `participant_left`, `speech_started`,
+    `speech_stopped`, `hearing`, `heard`, `responding`, `response_delta`, `reasoning_delta`, `ui_delta`,
+    `ui_completed`, `responded`, `blocked`, `said`, `speaking`, `spoke`, `turn`, `model_call`,
+    `decision`, `delegated`, `task_settled`, `task_cancelled`, `tool_call`, `tool_cancel`, `tool_held`,
+    `tool_updated`, `tool_started`, `tool_ran`, `tool_call.started`, `tool_call.progress`,
+    `tool_call.finished`, `tool_approval_ignored`, `tool_result_ignored`, `transferred`, `pressed`,
+    `looked_up`, `backchannel`, `interrupted`, `overlap_decided`, `conversation_compacted`,
+    `models_changed`, `connector_unavailable`, `connector_scope_required`, `conversation_updated`,
+    `command_accepted`, `command_stopped`, `error` and `left`. A resumable socket also gets `resumed`. A
+    socket with `healthcheck=true` also gets `healthcheck`.
+    `joined` has `on_call`: true if the agent is on the call of the session, false if the conversation
+    is in text. The router sends it again each time voice starts or stops. `speech_started` and
+    `speech_stopped` have `participant`, `line_id` and `at`. Use `at` to put an utterance of a person
+    before a reply that overlaps it. `heard` has `line_id`, and optional `revision`, `provider_finality`
+    and `capture_status`. `responding` has an optional `in_reply_to`: the `line_id` of the person.
+    `response_delta` has an optional `replace`, true if its text replaces the earlier text, and an
+    optional `revision`. `reasoning_delta` has `turn_id` and `text`: the next part of the thinking of
+    the model on a written reply. The agent does not speak it. `responded` has `pending_work`, true
+    while tools or delegated work are not finished. `said` is a line that the agent says as written,
+    without the model, for example its greeting. It can have `purpose`.
+    The router sends `speaking` when a person starts to hear an utterance. It has `turn_id`,
+    `synthesis_id`, `text` (the text that the router sent to the voice for the utterance until then),
+    `at` and `delay_ms`. `at` is the time of the first audible frame on the track of the call. If the
+    router reports the utterance before the track plays it, `delay_ms` is the expected time from `at`
+    until the person hears it. The router sends `spoke` when the synthesis of an utterance ends. It has
+    `turn_id`, `synthesis_id`, `characters`, `audio_duration_ms` and `time_to_first_byte_ms`. It comes
+    after the `speaking` of the utterance. `interrupted` has `turn_id`. If the person heard part of the
+    utterance, it also has `synthesis_id` and `heard_ms`, the milliseconds of the utterance that the
+    person heard. All character counts on this socket are in Unicode code points.
+    `speaking`, `spoke` and `interrupted` can have `message_start` and `message_end`: the start and end
+    of the text of the utterance in the Chat message of the reply, in Unicode code points. The Chat
+    message is the message whose `turn_id` is the turn. Its text is not the same as the text of the
+    voice: for example, directions for the voice and held sentences can be in one text and not in the
+    other. The text of a streaming voice grows while the router sends it more text. The frames do not
+    have the offsets if the router does not know them.
+    `task_settled` has `files`: the files that the code of the work returned, each with `name`,
+    `mime_type`, `url` and `size`. In a persistent conversation, the router uploads them to the channel
+    and attaches them to the reply. `tool_started` has `tool_call_id`, `tool`, `turn_id` and
+    `started_at`, and `pre_speech` if the connector binding of the tool sets it in its policy.
+    `tool_ran` has `tool_call_id`, and `files` for `run_code`, as on `task_settled`. A `decision` frame
+    is one decision of the conversation, with the fields of a CallEvent. The decisions show why the call
+    went as it did. The router also stores them: for a call that ended, get them from
+    `/v1/agents/calls/{id}/events`.
+    Each `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url`
+    (deprecated), with the values of the HTTP response to the same failure. Most `error` frames also
+    have `context`, for example `tool` or `command`. A failed model has the code `model_failed`. A
+    failed database or network has the code `unavailable`. Any other failure of the router has the code
+    `internal_error`. If the prompt injection screen refuses a turn, the `error` frame has the code
+    `prompt_injection`, and the `responded` of the turn has empty text: the text that the router
+    streamed before the decision is not the answer.
+    The router sends `connector_unavailable` when the session opens without an optional connector
+    binding. It has `name` (the alias of the binding), `connector_id` and `reason`. Available reasons:
+    "no_selection", "shared_session", "caller_unverified", "connection_unavailable",
+    "provider_mismatch", "needs_reauthorization", "credential_rejected", "not_connected", "open_failed",
+    "tool_unavailable", "selection_dropped". With credential_rejected, the provider rejected the token
+    or key of a bearer or api_key connection, or the connection uses a connector revision that is marked
+    broken. Only new credentials for the connection fix it, so the router offers no login. With
+    selection_dropped, a fork or a reopened chat has a selection for an alias that its config does not
+    declare now. Each watcher gets these frames when it attaches.
+    The router sends `connector_scope_required` when it refuses a connector tool call and starts a step-
+    up consent. The connection of the caller does not have the access that the provider asked for
+    (insufficient_scope or a claims challenge). The frame has `name` (the alias of the binding),
+    `connector_id`, `connection_id`, `scopes` (the access that the provider asked for, empty for a
+    claims challenge), `authorization_id`, `launch_url`, `handoff_token` and `expires_at`. A page with
+    the origin of the `return_url` of the session opens `launch_url` in a popup and posts
+    `handoff_token` to it, as for `createAuthorization` with that `return_url`. For a session with no
+    `return_url`, the dashboard does this. The launch page accepts the handoff only from that origin.
+    After the consent, the browser goes to the `return_url` of the session, or to the dashboard. The old
+    grant works until the step-up succeeds. After it, the same call works in the same session. While the
+    step-up is open, the router sends no second frame for calls that it refuses for the same access.
+    A persistent text session also sends `conversation_updated`, with `conversation_id` and the full
+    `message`, for example `id`, `request_id`, `question_id`, `role`, `text`, `state`,
+    `response_started_at`, `state_started_at`, `finished_at`, `duration_ms`, `saved`,
+    `persistence_error`, `refused` (true on a reply that the prompt injection screen refused), `blocked`
+    (on a reply that is the refusal of a guardrail: the `kind` of the guardrail) and `attachments`.
+    Available states: "thinking", "queued", "tools", "writing", "completed", "failed", "cancelled",
+    "interrupted". Each tool_calling attachment has `tool_call_id`, `name`, `title`, `status`, `phase`,
+    `summary`, `started_at` (it does not change), `execution_started_at`, `finished_at` and
+    `duration_ms`.
+    A connector_authorization attachment shows that the person must connect a connector binding that the
+    reply needs, with their own account. It has `name` (the alias of the binding), `connector_id`,
+    `connection_id`, `authorization_id`, `title`, `launch_url`, `handoff_token` and `expires_at`. A page
+    opens `launch_url` as for `connector_scope_required`. After the person logs in, the router sends the
+    message again with the status connected and no `handoff_token`, and the agent continues. The call
+    that needs the login waits on its own ai_tool_call step in `parts`: the status is
+    awaiting_authorization, `target_user_id` is the caller, and `authorization` has the type oauth, with
+    `provider` (the connector ID), `provider_name`, `title`, `message`, `url` (the launch page),
+    `handoff_token` and `expires_at`. A page with the origin of the `return_url` opens `url` and posts
+    `handoff_token` to it. A native app opens `url#handoff_token=<handoff_token>` in its web
+    authentication sheet. After the connection, the step runs again with `authorization.status`
+    connected and no `handoff_token`, and the call runs in the same reply. The login is declined if the
+    client sends a `tool_approval` with the `tool_call_id` and `allowed` false, or if the person refuses
+    at the provider. A consent that ends without a connection for another reason, for example with
+    another account, is failed. A consent that does not end before `expires_at` is expired. In each of
+    these cases, the step is cancelled, `authorization.status` has the reason, and the call does
+    nothing.
+    `tool_call.started`, `tool_call.progress` and `tool_call.finished` (`ToolCallState`) give the state
+    of a call for a client to show, for each call, also for a call that another watcher runs. Each frame
+    has the full state of the call: store only the last frame for each `tool_call_id`.
+    The client sends `tool_result`, `tool_hold`, `tool_update` and `tool_approval` about tool calls, and
+    `say`, `respond`, `interrupt` and `close` to act on the session. Only a server-side caller can send
+    `say`. If a client device sends it, the router sends an `error` frame with the `context` `command`,
+    does not say the text, and does not close the socket. A client device needs the permissions of
+    `createResponse` to send `respond` or `interrupt`, the permissions of `stopSession` to send `close`,
+    and the permissions of `answerConversationToolApproval` to send `tool_approval`. If the user does
+    not have the permissions for a frame, the router sends an `error` frame with the code
+    `permission_denied` only to the socket that sent the frame, and does not close the socket. If the
+    user cannot read sessions, the router refuses the upgrade with a 403 and the code
+    `permission_denied`. One socket message must be 5 MiB or smaller.
+    In a session in Stream Chat, a `respond` command with `request_id` gets a `command_accepted` frame
+    with a `command` receipt: `request_id`, `user_message_id`, `assistant_message_id`, `state` and
+    `duplicate`. A personal persistent text session needs `request_id`. A retry with the same
+    `request_id`, text and images gets the same IDs, and the model does not run again. If the content is
+    different, the router sends an `error` frame. `respond` can have `images: [{url, detail}]`, as the
+    `images` of `createResponse`. In a session in Stream Chat, the images of a command with `request_id`
+    or with no text must be data URIs. The list must have 8 items or fewer. The router uploads them to
+    the channel of the conversation and shows them on the message of the person. On a session that a
+    dispatch worker opened for a message from a channel, the message is in the channel. The router
+    writes and uploads nothing, and `user_message_id` is empty. A reused `request_id` gets a duplicate
+    receipt, also with different text or images. After a restart, the router reports an interrupted
+    command and does not run it again. For video, the router sends `get_video_frames` tool calls, and
+    the client answers them with `tool_result`. The router does not add video frames to a turn
+    automatically.
+    An `interrupt` command with `request_id` stops that command and sends `command_stopped` with its
+    last receipt. If the command ended before, the router sends its receipt again and does not stop the
+    current command. For an unknown command, the router sends an `error` frame. Without `request_id`,
+    `interrupt` stops the current reply.
+    A `tool_call` is the only frame that the client must answer. It has `id`, `name`, `arguments`,
+    `request_id`, `turn_id`, `session_id`, `run`, `user` and `conversation`. `user` has the `id` and
+    `name` of the person whose turn started the call, if the router knows them. `conversation` has the
+    `cid` if the router stores the conversation, and the `custom` of the session. Every watcher gets
+    every `tool_call`. `run` is true if this watcher runs the call. Only the watcher that runs the call
+    answers it. The router drops a result from another watcher while the call waits. A watcher sets the
+    tools that it runs with the `tools` query parameter. If it does not set it, the watcher runs the
+    tools of the session if it is on the side that created the session. For a session that a backend
+    created, this side is a backend. For a session that a device created, it is the same person. Only a
+    backend runs a tool that a backend declared. If no attached watcher runs the tool, the call fails
+    immediately. The router sends `tool_cancel` (`id`, `request_id`, `turn_id`) when the call is not
+    necessary now: its timeout ended, or the caller interrupted a call to an `interruptible` tool.
+    The tool calls of a durable personal command have `request_id` and `turn_id`. The result must have
+    the same two values, so that another command or turn cannot take the result. A `tool_result`,
+    `tool_hold`, `tool_update` or `tool_approval` identifies its call with `tool_call_id`, or with `id`
+    as in the `tool_call`. If both are set, the router uses `tool_call_id`. An `id` that is not a string
+    identifies no call. If a `tool_result` has no call ID, the router sends an `error` frame with the
+    `context` `tool`. If no call waits for a `tool_result`, the router sends `tool_result_ignored`. For
+    example, the call has a result already, was cancelled or timed out, or it is a call of a durable
+    command and the result does not have its `request_id` and `turn_id`. The frame has `reason` and the
+    `tool_call_id`, `request_id` and `turn_id` of the result, each only if the result had it. Each ID
+    has its first 128 bytes only, but the `tool_call_id` of a call that the session waits for is
+    complete. The router does not close the socket. Every watcher gets these frames. A result that
+    arrives at the same time as the timeout of its call can be lost with no frame. The router drops,
+    with no frame, a result from a watcher that does not run a call that still waits. After the call
+    stops waiting, a result from any watcher gets `tool_result_ignored`.
+    `tool_result.output` is a string or a list of parts: `[{type: text|image_url, ...}]`. An image part
+    has an `image_url` object with `url` (an HTTP(S) URL or a data URI) and an optional `detail`.
+    Available values of `detail`: "auto", "low", "high".
+    While a watcher runs a call, it can send `tool_hold` (`tool_call_id`). Then the call continues if
+    the caller talks over the agent. Without a hold, the caller talking over the agent cancels a call to
+    an `interruptible` tool. Every watcher gets `tool_held` (`id`) if the hold succeeded, or
+    `tool_cancel` if the call stopped before. Its `id` is the full ID of the call, or the first 128
+    bytes of the sent ID if the session has no such call. An `interrupt` command cancels a held call
+    too.
+    The watcher that runs a call can also send `tool_update` (`tool_call_id`, `text`, `verbatim`,
+    `custom`) about the progress of the call. On a voice call, the agent tells the caller in its own
+    words when nobody talks. A persistent conversation shows `text` as the summary of the step of the
+    call until the call ends. On speech-to-speech, OpenAI Realtime gets the update while the call is
+    open. Gemini 3.1 Flash Live, Gemini 3.8 Live and Gemini 4 Live also get it, at the default or
+    minimal thinking level. Other speech-to-speech models do not get it. With `verbatim` true, the agent
+    says or posts `text` as it is. The router ignores `verbatim` from a client device. A newer update
+    replaces an update that the agent did not say yet, and the result of the call replaces both.
+    `custom` is an object. It replaces the `custom` of the call in its `ToolCallState`. An update with
+    `custom` and no `text` changes only `custom`, and the agent does not say it. Every watcher gets
+    `tool_updated` (`id`, `turn_id`, `tool`, `text`, `verbatim`, `custom`) for each update with text.
+    The router drops an update or a hold from a watcher that does not run the call.
+    On a voice call, the agent asks the caller about a call to a tool with an `approval`. The router
+    sends the call only after the caller agrees, with `approved` true. A watcher does not ask again. In
+    text, a call to a tool with an `approval` waits for a person. The client sends the answer of the
+    person with `tool_approval` (`tool_call_id`, `request_id`, `turn_id`, `allowed`, and an optional
+    `summary` that a declined call shows), before it sends the `tool_result` of the call. To decline a
+    connector call that waits for the person to log in (`awaiting_authorization`), send `tool_approval`
+    with only its `tool_call_id` and `allowed` false. The router answers that call itself. A connector
+    call whose binding sets `require_approval` waits on its step (`awaiting_approval`) for the user of
+    the session. The router sends the call only after that user or their backend allows it with a
+    `tool_approval` that has the `tool_call_id`, the `request_id` of the command and `allowed`.
+    `turn_id` is optional. If the user declines the call, or does not answer in 10 minutes, the router
+    does not send the call and tells the model. Such a call needs no `tool_result`.
+    If no call waits for a `tool_approval`, the router sends `tool_approval_ignored`, with the same
+    fields as `tool_result_ignored`. For example, the call has an answer already, stopped, or has a
+    different `request_id` or `turn_id`. The router does not close the socket, and every watcher gets
+    the frame. The router also sends it for the call of a durable command if the approval has
+    `request_id` and no `turn_id`. The `reason` is that `turn_id` is missing. A call outside a durable
+    command waits for its `tool_result`, so an approval before the result with no `request_id` gets no
+    answer.
+    A watcher that can lose its connection, for example when the router restarts, sets `resumable=true`.
+    Then the first frame is `resumed`, and each later frame has a `cursor`, except `hearing`,
+    `healthcheck` and an `error` frame that refuses a client frame for a missing permission. The router
+    does not send that `error` frame again when the socket resumes. To connect again, open the socket
+    again with the same credentials and with `cursor` set to the last cursor that the client got. The
+    router sends again the frames after it, then the live frames. A session stores its last 256 frames
+    for this while the router runs the session: a persistent text session until 5 minutes after its last
+    watcher left, and a call until it ends. `resumed` has `cursor`, the position where the stream
+    continues, and `complete`. `complete` is false if some frames after the cursor are not available,
+    because the router restarted, the conversation opened again, or the watcher missed more than 256
+    frames. Then read the missed part from the conversation. If the client sets `request_id`,
+    `resumed.command` is the receipt of that command. If the router stopped a reply because the router
+    shut down, its command is `interrupted`. The router does not run it again: to get the answer, send
+    the question again with a new request ID.
+    If the router stops a session because it shuts down, it closes a resumable socket with 1012 (service
+    restart): connect again. A socket that the router relays from another node closes with 1011 in two
+    cases: that node gives the watcher back while the session continues, or that node does not answer
+    for 90 seconds. The router sends a ping to the node every 30 seconds, so the socket closes in 2
+    minutes or less after the node stops. A resumable socket can then connect again. A socket that is
+    not resumable gets no `resumed` and no `cursor`. If the router stops its session because the router
+    shuts down, it closes with 1000. A relayed socket that is not resumable also closes with 1011, as
+    above.
+    A browser answers the WebSocket pings of the router. The page cannot see the pings. So if the
+    network stops without a close, the page cannot find that its socket is dead until TCP stops, some
+    minutes later. A watcher that sets `healthcheck=true` gets `{"type": "healthcheck", "interval_ms":
+    10000}` every `interval_ms`, from when the socket opens, together with the other frames. A
+    healthcheck has no `cursor`, and the router does not send it again to a socket that resumes. Start
+    to count intervals only after the first healthcheck arrives. After that, if the client gets no frame
+    for two or three intervals, close the socket and open it again, with `cursor` if it is resumable. A
+    client device can call it.
 
     Args:
         id (str):

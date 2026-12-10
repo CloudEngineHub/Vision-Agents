@@ -94,15 +94,14 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | UserPolicyPage]:
-    """List the calling app's users with a policy of their own
+    """List the users with a policy
 
-     By user id, in byte order. A user with no policy of their own is held to the app's quota, the
-    organization's, or the router's default, and is not listed.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the users of the calling app that have their own policy, by user ID in byte order. The list
+    does not include a user with no policy of their own: the app quota, the organization quota or the
+    default of the router applies to that user. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 100. Omitted is 100.
+        limit (int | Unset): The maximum number of users on a page. Defaults to 100.
         cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
@@ -131,15 +130,14 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | UserPolicyPage | None:
-    """List the calling app's users with a policy of their own
+    """List the users with a policy
 
-     By user id, in byte order. A user with no policy of their own is held to the app's quota, the
-    organization's, or the router's default, and is not listed.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the users of the calling app that have their own policy, by user ID in byte order. The list
+    does not include a user with no policy of their own: the app quota, the organization quota or the
+    default of the router applies to that user. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 100. Omitted is 100.
+        limit (int | Unset): The maximum number of users on a page. Defaults to 100.
         cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
@@ -163,15 +161,14 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | UserPolicyPage]:
-    """List the calling app's users with a policy of their own
+    """List the users with a policy
 
-     By user id, in byte order. A user with no policy of their own is held to the app's quota, the
-    organization's, or the router's default, and is not listed.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the users of the calling app that have their own policy, by user ID in byte order. The list
+    does not include a user with no policy of their own: the app quota, the organization quota or the
+    default of the router applies to that user. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 100. Omitted is 100.
+        limit (int | Unset): The maximum number of users on a page. Defaults to 100.
         cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:
@@ -198,15 +195,14 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | UserPolicyPage | None:
-    """List the calling app's users with a policy of their own
+    """List the users with a policy
 
-     By user id, in byte order. A user with no policy of their own is held to the app's quota, the
-    organization's, or the router's default, and is not listed.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the users of the calling app that have their own policy, by user ID in byte order. The list
+    does not include a user with no policy of their own: the app quota, the organization quota or the
+    default of the router applies to that user. A client device cannot call it.
 
     Args:
-        limit (int | Unset): Up to 100. Omitted is 100.
+        limit (int | Unset): The maximum number of users on a page. Defaults to 100.
         cursor (str | Unset): The next_cursor of the previous page.
 
     Raises:

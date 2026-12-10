@@ -13,8 +13,8 @@ T = TypeVar("T", bound="UpsertAppRequest")
 class UpsertAppRequest:
     """
     Attributes:
-        name (str): The app's display name.
-        organization_id (str): The organization this app belongs to.
+        name (str): The display name of the app.
+        organization_id (str): The ID of the organization of the app.
     """
 
     name: str

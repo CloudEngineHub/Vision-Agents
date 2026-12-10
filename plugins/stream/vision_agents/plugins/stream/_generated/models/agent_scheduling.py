@@ -13,16 +13,14 @@ T = TypeVar("T", bound="AgentScheduling")
 
 @_attrs_define
 class AgentScheduling:
-    """Whether the agent may schedule tasks for its users, and the defaults those tasks take.
+    """The settings that let the agent schedule tasks for its users.
 
     Attributes:
-        default_timezone (str | Unset): The IANA zone a scheduled task takes when neither the user nor their session has
-            ever named one, such as America/New_York. A zone nobody knows is refused with a 400 invalid_timezone.
-        enabled (bool | Unset): Offer the agent the scheduling tools (schedule_task, list_scheduled_tasks,
-            update_scheduled_task, cancel_scheduled_task), so a user can ask it to remind them or do something later, once
-            or on a repeat. Off by default: it adds four tools to every turn. Left out on an update, the stored setting
-            stays.
-        max_tasks_per_user (int | Unset): How many active scheduled tasks one user may hold. Omitted is 25.
+        default_timezone (str | Unset): The IANA time zone of a scheduled task if the user and the session did not set
+            one, for example America/New_York. It must be a valid IANA time zone.
+        enabled (bool | Unset): If true, the agent gets the tools schedule_task, list_scheduled_tasks,
+            update_scheduled_task and cancel_scheduled_task.
+        max_tasks_per_user (int | Unset): The maximum number of active scheduled tasks of one user. Defaults to 25.
     """
 
     default_timezone: str | Unset = UNSET

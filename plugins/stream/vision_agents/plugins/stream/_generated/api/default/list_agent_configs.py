@@ -104,23 +104,18 @@ def sync_detailed(
     name: str | Unset = UNSET,
     role: AgentRole | Unset = UNSET,
 ) -> Response[ErrorResponse | list[AgentConfig]]:
-    """The agent configs the calling customer holds
+    """List the agent configs
 
-     With a name this is how a name becomes a config, which is what lets a backend say "docs" instead of
-    an id it never chose.
-    Server-side only, as it always was: a config carries the instructions the agent runs under, and
-    those are not a page's business. A page addressing an agent by name does not need this -- it sends
-    the name on the create-session request and the router resolves it, which is the same lookup without
-    handing the instructions over.
+     Lists your agent configs, newest first. Use name or role to find one config. A client device cannot
+    call it.
 
     Args:
-        name (str | Unset): Narrow the list to the config with this name, which is how a name is
-            resolved to a config. Names are unique per customer, so this answers with at most one.
-        role (AgentRole | Unset): What the agent is for in the app, beyond answering people.
-            agent_moderator is the app's moderator agent, which reviews flagged messages. One live
-            agent per app holds a role: giving it to a second is refused, and a test copy (tagged
-            draft_of) may share the role of the agent it copies. Left out on an update or a sync, the
-            stored role stays. Omit it for an ordinary agent.
+        name (str | Unset): The name of the agent config to find. If you set it, the list has one
+            config or none.
+        role (AgentRole | Unset): The role of the agent in the app. agent_moderator is the
+            moderator agent of the app, which reviews flagged messages. An app can have only one live
+            agent with a given role. A test copy (tagged draft_of) can have the role of the agent that
+            it copies. If you do not set it in an update or a sync, the stored role does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -148,23 +143,18 @@ def sync(
     name: str | Unset = UNSET,
     role: AgentRole | Unset = UNSET,
 ) -> ErrorResponse | list[AgentConfig] | None:
-    """The agent configs the calling customer holds
+    """List the agent configs
 
-     With a name this is how a name becomes a config, which is what lets a backend say "docs" instead of
-    an id it never chose.
-    Server-side only, as it always was: a config carries the instructions the agent runs under, and
-    those are not a page's business. A page addressing an agent by name does not need this -- it sends
-    the name on the create-session request and the router resolves it, which is the same lookup without
-    handing the instructions over.
+     Lists your agent configs, newest first. Use name or role to find one config. A client device cannot
+    call it.
 
     Args:
-        name (str | Unset): Narrow the list to the config with this name, which is how a name is
-            resolved to a config. Names are unique per customer, so this answers with at most one.
-        role (AgentRole | Unset): What the agent is for in the app, beyond answering people.
-            agent_moderator is the app's moderator agent, which reviews flagged messages. One live
-            agent per app holds a role: giving it to a second is refused, and a test copy (tagged
-            draft_of) may share the role of the agent it copies. Left out on an update or a sync, the
-            stored role stays. Omit it for an ordinary agent.
+        name (str | Unset): The name of the agent config to find. If you set it, the list has one
+            config or none.
+        role (AgentRole | Unset): The role of the agent in the app. agent_moderator is the
+            moderator agent of the app, which reviews flagged messages. An app can have only one live
+            agent with a given role. A test copy (tagged draft_of) can have the role of the agent that
+            it copies. If you do not set it in an update or a sync, the stored role does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -187,23 +177,18 @@ async def asyncio_detailed(
     name: str | Unset = UNSET,
     role: AgentRole | Unset = UNSET,
 ) -> Response[ErrorResponse | list[AgentConfig]]:
-    """The agent configs the calling customer holds
+    """List the agent configs
 
-     With a name this is how a name becomes a config, which is what lets a backend say "docs" instead of
-    an id it never chose.
-    Server-side only, as it always was: a config carries the instructions the agent runs under, and
-    those are not a page's business. A page addressing an agent by name does not need this -- it sends
-    the name on the create-session request and the router resolves it, which is the same lookup without
-    handing the instructions over.
+     Lists your agent configs, newest first. Use name or role to find one config. A client device cannot
+    call it.
 
     Args:
-        name (str | Unset): Narrow the list to the config with this name, which is how a name is
-            resolved to a config. Names are unique per customer, so this answers with at most one.
-        role (AgentRole | Unset): What the agent is for in the app, beyond answering people.
-            agent_moderator is the app's moderator agent, which reviews flagged messages. One live
-            agent per app holds a role: giving it to a second is refused, and a test copy (tagged
-            draft_of) may share the role of the agent it copies. Left out on an update or a sync, the
-            stored role stays. Omit it for an ordinary agent.
+        name (str | Unset): The name of the agent config to find. If you set it, the list has one
+            config or none.
+        role (AgentRole | Unset): The role of the agent in the app. agent_moderator is the
+            moderator agent of the app, which reviews flagged messages. An app can have only one live
+            agent with a given role. A test copy (tagged draft_of) can have the role of the agent that
+            it copies. If you do not set it in an update or a sync, the stored role does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -229,23 +214,18 @@ async def asyncio(
     name: str | Unset = UNSET,
     role: AgentRole | Unset = UNSET,
 ) -> ErrorResponse | list[AgentConfig] | None:
-    """The agent configs the calling customer holds
+    """List the agent configs
 
-     With a name this is how a name becomes a config, which is what lets a backend say "docs" instead of
-    an id it never chose.
-    Server-side only, as it always was: a config carries the instructions the agent runs under, and
-    those are not a page's business. A page addressing an agent by name does not need this -- it sends
-    the name on the create-session request and the router resolves it, which is the same lookup without
-    handing the instructions over.
+     Lists your agent configs, newest first. Use name or role to find one config. A client device cannot
+    call it.
 
     Args:
-        name (str | Unset): Narrow the list to the config with this name, which is how a name is
-            resolved to a config. Names are unique per customer, so this answers with at most one.
-        role (AgentRole | Unset): What the agent is for in the app, beyond answering people.
-            agent_moderator is the app's moderator agent, which reviews flagged messages. One live
-            agent per app holds a role: giving it to a second is refused, and a test copy (tagged
-            draft_of) may share the role of the agent it copies. Left out on an update or a sync, the
-            stored role stays. Omit it for an ordinary agent.
+        name (str | Unset): The name of the agent config to find. If you set it, the list has one
+            config or none.
+        role (AgentRole | Unset): The role of the agent in the app. agent_moderator is the
+            moderator agent of the app, which reviews flagged messages. An app can have only one live
+            agent with a given role. A test copy (tagged draft_of) can have the role of the agent that
+            it copies. If you do not set it in an update or a sync, the stored role does not change.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -17,9 +17,10 @@ T = TypeVar("T", bound="Route")
 class Route:
     """
     Attributes:
-        candidates (list[Candidate]): The models the shortcut resolves to right now, best first.
+        candidates (list[Candidate]): The models of the shortcut, best first. The order changes with the health of the
+            models.
         description (str):
-        id (str): The shortcut, which is what a config or request names as its target. Example: llm-fast.
+        id (str): The name of the shortcut. Set it in target to use the shortcut. Example: llm-fast.
         title (str):  Example: Fast conversational.
     """
 

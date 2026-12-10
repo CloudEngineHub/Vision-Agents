@@ -11,19 +11,19 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivitySession
 {
     public function __construct(
-        // The name of the agent config it was opened with.
+        // The name of the agent config of the session.
         public string $agentName,
-        // The app it was opened in.
+        // The ID of the app of the session.
         public string $appId,
-        // When it was opened.
+        // The time when the session opened.
         public \DateTimeImmutable $createdAt,
-        // The session.
+        // The ID of the session.
         public string $id,
-        // text, voice or video.
+        // The modality of the session. Available values: "text", "voice", "video".
         public string $modality,
-        // When it ended. Absent while it runs.
+        // The time when the session ended. It is absent while the session runs.
         public ?\DateTimeImmutable $closedAt = null,
-        // Why it ended. Absent while it runs, and for one that ended with no reason kept.
+        // The end reason. It is absent while the session runs, and for a session that ended with no recorded reason.
         public SessionEndReason|string|null $endReason = null,
     ) {
     }

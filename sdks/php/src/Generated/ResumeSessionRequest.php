@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What a caller carrying a conversation on says about its tools, over what it ran with.
+ * The tool settings for a conversation that continues.
  */
 final readonly class ResumeSessionRequest
 {
     public function __construct(
-        // How long the model waits for the result of a tool the caller or a worker runs, in milliseconds, as on creat...
+        // The maximum time that the model waits for the result of a tool that the caller or a worker runs, in millise...
         public ?int $toolTimeoutMs = null,
-        // The caller's own tools, in place of the ones the conversation was opened with, which it keeps when this is...
+        // The tools of the caller. They replace the tools of the conversation. With an empty list, the model gets no...
         /** @var list<SessionTool>|null */
         public ?array $tools = null,
     ) {

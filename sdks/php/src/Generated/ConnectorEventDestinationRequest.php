@@ -9,13 +9,13 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * An event destination to create. An unknown field is refused rather than ignored.
+ * An event destination to create. The router refuses an unknown field.
  */
 final readonly class ConnectorEventDestinationRequest
 {
     public function __construct(
         public ConnectorEventForward|string $forward,
-        // A public https URL. One that is or resolves to a private, loopback or link-local address is refused.
+        // The URL of the destination. It must be a public https URL with no userinfo, query or fragment. Its host mus...
         public string $url,
     ) {
     }

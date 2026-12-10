@@ -299,7 +299,7 @@ func (s *PolicySuite) TestAnAppThatSpentItsLimitIsRefused() {
 	s.spend(s.app, 700_000)
 	spend := s.spendRefused(s.enforcer, s.app, ErrBudgetSpent)
 
-	s.ErrorContains(spend, "the daily limit of $1.00 on app "+s.app+" is spent; it resets at")
+	s.ErrorContains(spend, `the daily limit of $1.00 on the app with ID "`+s.app+`" is reached, and the limit resets at`)
 }
 
 func (s *PolicySuite) TestAnOrganizationLimitIsSpentByAllOfItsApps() {
@@ -311,7 +311,7 @@ func (s *PolicySuite) TestAnOrganizationLimitIsSpentByAllOfItsApps() {
 
 	spend := s.spendRefused(s.enforcer, s.app, ErrBudgetSpent)
 
-	s.ErrorContains(spend, "the weekly limit of $1.00 on the organization is spent")
+	s.ErrorContains(spend, "the weekly limit of $1.00 on the organization is reached")
 }
 
 func (s *PolicySuite) TestAKeyLimitRefusesThatKeyAndNoOther() {
@@ -341,7 +341,7 @@ func (s *PolicySuite) TestAUserLimitIsTheUsersAlone() {
 		spend = admitted.Spend
 		return err == nil && errors.Is(spend, ErrUserLimit)
 	}, 5*time.Second, 10*time.Millisecond, "u1 is refused")
-	s.ErrorContains(spend, "on every user of app "+s.app+" is spent for user u1")
+	s.ErrorContains(spend, `on each user of the app with ID "`+s.app+`" is reached for the user with ID "u1"`)
 	resets, ok := ResetsAt(spend)
 	s.True(ok)
 	s.True(resets.After(time.Now()))
@@ -362,7 +362,7 @@ func (s *PolicySuite) TestACategoryLimitRefusesWorkCarryingIt() {
 		spend = admitted.Spend
 		return err == nil && errors.Is(spend, ErrBudgetSpent)
 	}, 5*time.Second, 10*time.Millisecond, "finance is refused")
-	s.ErrorContains(spend, "on team finance is spent")
+	s.ErrorContains(spend, `on the team "finance" is reached`)
 	admitted, err := s.enforcer.Admit(s.ctx, routing.Owner{CustomerID: s.app, Attribution: routing.Attribution{UsageCategories: []string{"team:sales"}}})
 	s.Require().NoError(err)
 	s.NoError(admitted.Spend)

@@ -89,7 +89,7 @@ func (s *ConcurrencySuite) TestACallStillWaitingAtItsTimeoutIsNotSent() {
 	s.Equal(1, s.provider.calls("primary"), "the held call was not sent")
 	row := s.rowOf(primary, "quick")
 	s.Equal(store.InvocationDenied, row.ErrorType)
-	s.Equal("held by the router: in-flight limit 1 reached on the connection", row.ErrorMessage)
+	s.Equal("the number of calls in progress on the connection is at the maximum of 1", row.ErrorMessage)
 }
 
 // TestTheWaitForASlotCountsAgainstTheBindingsTimeout: a call that waited for a slot is not

@@ -9,16 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How the call the router placed for a session ended.
+ * How the call that the router placed for a session ended.
  */
 final readonly class SessionCallOutcome
 {
     public function __construct(
-        // When the person picked up: their phone joined the call.
+        // The time when the person answered and their phone joined the call.
         public ?\DateTimeImmutable $answeredAt = null,
-        // How long they talked, from answered_at to when their phone left, rounded to the nearest second. Absent unti...
+        // The duration of the conversation from answered_at until the phone of the person leaves, in seconds. The rou...
         public ?int $durationSeconds = null,
-        // How the call ended. Absent while it is ringing or under way.
+        // How the call ended. It is absent while the call rings or runs.
         public CallOutcome|string|null $outcome = null,
     ) {
     }

@@ -20,11 +20,11 @@ T = TypeVar("T", bound="ImageGenerationRequest")
 class ImageGenerationRequest:
     """
     Attributes:
-        prompt (str): What to draw, in the caller's own words. Example: A yellow watering can beside a seedling, flat
+        prompt (str): A description of the images to generate. Example: A yellow watering can beside a seedling, flat
             illustration, no text.
-        options (ImageOptions | Unset): Where to draw and what the picture should be. A size, shape, seed, negative
-            prompt or format narrows the candidates to the models that declared it, so it is either honoured or the request
-            is refused.
+        options (ImageOptions | Unset): Options for the image generation. If you set size, aspect_ratio, seed,
+            negative_prompt or output_format, the router uses only models that support it. If no model supports it, the
+            response has the status failed and the error_code unsupported_option.
         tags (ImageGenerationRequestTags | Unset):
     """
 

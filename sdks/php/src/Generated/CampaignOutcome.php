@@ -11,10 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class CampaignOutcome
 {
     public function __construct(
-        // What the call has to have been for this outcome, which the model reading the transcript goes by.
+        // The meaning of the outcome. A model reads the transcript and uses this description to select the outcome. I...
         public string $description,
-        // Lowercase letters, digits and underscores, starting with a letter.
+        // The ID of the outcome. It must start with a lowercase letter and have only lowercase letters, digits and un...
         public string $id,
+        // The name of the outcome. It must not be empty when you launch the campaign.
         public string $name,
         public CampaignNext $next,
     ) {

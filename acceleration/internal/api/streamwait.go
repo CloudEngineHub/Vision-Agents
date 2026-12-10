@@ -12,13 +12,12 @@ const streamRetryAfter = 30 * time.Second
 
 // errStreamUnknown is what work that may be the deployment app's answers until that app's
 // id is known: try again shortly, rather than a guess at which app to act in.
-var errStreamUnknown = unavailable("the router does not know which Stream app is its own yet: try again shortly")
+var errStreamUnknown = unavailable("the router has no information about its own Stream app yet: try again later")
 
 // errStreamTokenUnavailable is the answer when the token the router holds for a customer's Stream
 // app is under the app's data key and could not be opened (streamapp.ErrTokenKeyUnavailable).
 // Its text differs from errProviderKeyUnavailable's, since no provider key is involved.
-var errStreamTokenUnavailable = unavailable("The router could not read the token it holds for your Stream app " +
-	"because the key that protects it is unavailable. Try again in a few minutes.")
+var errStreamTokenUnavailable = unavailable("the router cannot read the token of your Stream app now: try again in a few minutes")
 
 // writeStreamWaiting answers a request waiting on the deployment's own app: try again.
 func writeStreamWaiting(w http.ResponseWriter) {

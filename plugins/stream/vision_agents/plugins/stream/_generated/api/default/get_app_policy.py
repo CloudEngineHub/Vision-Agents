@@ -79,12 +79,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | Policy]:
-    """The calling app's policy
+    """Get the app policy
 
-     What the app itself decided. Its organization's policy applies as well, as a floor the app can
-    tighten and cannot loosen: the stricter data policy wins, prompt injection is screened if either
-    turns it on, only a model both allow may be routed to, and the organization's tags win over the
-    app's.
+     Gets the policy of the calling app. The organization policy also applies. For data_policy,
+    prompt_injection, prompt_injection_fail_closed, allowed_models, require_own_stream_app and
+    tool_output_retention, the app can make it stricter. The app cannot make it weaker. The tags of the
+    organization override the tags of the app. The quota and resume_history of the app replace those of
+    the organization, for each value that the app sets. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -107,12 +108,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | Policy | None:
-    """The calling app's policy
+    """Get the app policy
 
-     What the app itself decided. Its organization's policy applies as well, as a floor the app can
-    tighten and cannot loosen: the stricter data policy wins, prompt injection is screened if either
-    turns it on, only a model both allow may be routed to, and the organization's tags win over the
-    app's.
+     Gets the policy of the calling app. The organization policy also applies. For data_policy,
+    prompt_injection, prompt_injection_fail_closed, allowed_models, require_own_stream_app and
+    tool_output_retention, the app can make it stricter. The app cannot make it weaker. The tags of the
+    organization override the tags of the app. The quota and resume_history of the app replace those of
+    the organization, for each value that the app sets. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -131,12 +133,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | Policy]:
-    """The calling app's policy
+    """Get the app policy
 
-     What the app itself decided. Its organization's policy applies as well, as a floor the app can
-    tighten and cannot loosen: the stricter data policy wins, prompt injection is screened if either
-    turns it on, only a model both allow may be routed to, and the organization's tags win over the
-    app's.
+     Gets the policy of the calling app. The organization policy also applies. For data_policy,
+    prompt_injection, prompt_injection_fail_closed, allowed_models, require_own_stream_app and
+    tool_output_retention, the app can make it stricter. The app cannot make it weaker. The tags of the
+    organization override the tags of the app. The quota and resume_history of the app replace those of
+    the organization, for each value that the app sets. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -157,12 +160,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | Policy | None:
-    """The calling app's policy
+    """Get the app policy
 
-     What the app itself decided. Its organization's policy applies as well, as a floor the app can
-    tighten and cannot loosen: the stricter data policy wins, prompt injection is screened if either
-    turns it on, only a model both allow may be routed to, and the organization's tags win over the
-    app's.
+     Gets the policy of the calling app. The organization policy also applies. For data_policy,
+    prompt_injection, prompt_injection_fail_closed, allowed_models, require_own_stream_app and
+    tool_output_retention, the app can make it stricter. The app cannot make it weaker. The tags of the
+    organization override the tags of the app. The quota and resume_history of the app replace those of
+    the organization, for each value that the app sets. A client device cannot call it.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

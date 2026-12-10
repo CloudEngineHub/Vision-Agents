@@ -9,22 +9,20 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A named set of functions an SDK provides that the agent may offer, how they are loaded and
- * how long what they were given and gave back is kept. A function an SDK registers, declares
- * on a session or hosts in a worker is offered only when a group names it.
+ * A named group of SDK functions that the agent can use.
  */
 final readonly class ToolGroup
 {
     public function __construct(
-        // What the group is called, unique within the config.
+        // The name of the group. It must be unique in the config.
         public string $name,
-        // The functions' names, as the SDK registers them. A name sits in one group at most.
+        // The names of the functions that the SDK registers. A function can be in only one group.
         /** @var list<string> */
         public array $tools,
         public ToolLoading|string|null $loading = null,
-        // How long the agent's sessions keep what the group's tools were given and gave back on the turns they record...
+        // How long the sessions of the agent store the arguments, results and error texts of the tools of this group....
         public ?string $outputRetention = null,
-        // The definitions of the functions in tools, at most one for each name. If you do not send it, the group has...
+        // The definitions of the functions in tools. Each function can have only one definition. By default, the grou...
         /** @var list<ToolDefinition>|null */
         public ?array $definitions = null,
     ) {

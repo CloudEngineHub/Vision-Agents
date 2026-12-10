@@ -20,7 +20,7 @@ func (s *PricingSuite) TestAnEntryNeedsARegion() {
 	_, err := NewList("test", atCost(inRegion(llmEntry("m", nil), "", false)), nil)
 
 	s.ErrorIs(err, ErrRegion)
-	s.ErrorContains(err, "every entry names its region, such as us: llm/openai/m names none")
+	s.ErrorContains(err, `each entry must have a valid region: the entry "llm/openai/m" has no region`)
 }
 
 func (s *PricingSuite) TestARegionIsALetterAndUpTo31More() {

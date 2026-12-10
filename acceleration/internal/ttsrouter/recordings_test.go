@@ -265,7 +265,7 @@ func (s *RecordingsSuite) TestAnOverwriteTheRecorderHasNoFieldForIsRefused() {
 
 	s.Require().ErrorIs(err, routing.ErrOverwrite)
 	s.ErrorIs(err, routing.ErrRequest, "a request error is not counted against the model's health")
-	s.ErrorContains(err, `unknown field "speed"`)
+	s.ErrorContains(err, `the overwrites have no field "speed"`)
 	s.Empty(s.asked, "nothing is spoken with the overwrite dropped")
 }
 
@@ -274,7 +274,7 @@ func (s *RecordingsSuite) TestAStyleTheRecordingModelHasNoPlaceForIsRefused() {
 
 	// The built-in recording voice is eleven_v3, which has no style.
 	s.Require().ErrorIs(err, routing.ErrOverwrite)
-	s.ErrorContains(err, "style is not taken by eleven_v3")
+	s.ErrorContains(err, "overwrites.elevenlabs.voice_settings.style is not available for this model")
 	s.Empty(s.asked, "nothing is spoken with the style dropped")
 }
 
@@ -305,7 +305,7 @@ func (s *RecordingsSuite) TestAStabilityOrSimilarityOutsideZeroToOneIsRefusedBef
 			_, _, err := s.newRecordings().Record(s.ctx, Recording{CustomerID: "acme", Options: asked, Text: "hello"})
 
 			s.Require().ErrorIs(err, routing.ErrRequest, "the caller's mistake, not counted against the model")
-			s.ErrorContains(err, name+" 1.5 is outside 0 to 1")
+			s.ErrorContains(err, name+" must be 0 or higher and 1 or lower")
 			s.Empty(s.asked, "nothing is recorded")
 		})
 	}
@@ -322,7 +322,7 @@ func (s *RecordingsSuite) TestARecordingWithAVoiceOnlyForAVendorWithNoRecorderIs
 	})
 
 	s.Require().ErrorIs(err, routing.ErrRequest, "a recording nothing here can speak in that voice is the caller's to change")
-	s.ErrorContains(err, "breeze/breeze-tts-2 has no factory registered here")
+	s.ErrorContains(err, "this deployment cannot use breeze/breeze-tts-2")
 	s.Empty(s.built, "no other vendor was built without the voice")
 }
 
@@ -354,14 +354,14 @@ func (s *RecordingsSuite) recordOn(asked options.TTS) (string, error) {
 }
 
 // recordingModels is every ElevenLabs, Cartesia and Inworld model in the built-in config,
-// which is every model a recording can go to.
+// which is every model a recording can go to: each name in quotes.
 func (s *RecordingsSuite) recordingModels() string {
 	config, err := routing.DefaultConfig()
 	s.Require().NoError(err)
 	var models []string
 	for _, provider := range config[routing.TTS].Providers {
 		if provider.Provider == "elevenlabs" || provider.Provider == "cartesia" || provider.Provider == "inworld" {
-			if name := provider.Name(); !slices.Contains(models, name) {
+			if name := `"` + provider.Name() + `"`; !slices.Contains(models, name) {
 				models = append(models, name)
 			}
 		}
@@ -376,7 +376,7 @@ func (s *RecordingsSuite) TestARecordingPinnedToAModelThatOnlyStreamsIsRefusedNa
 			_, err := s.recordOn(options.TTS{Target: target})
 
 			s.Require().ErrorIs(err, routing.ErrRequest, "the caller's to change")
-			s.EqualError(err, "routing: "+target+" can only stream speech, not record it; models that record: "+
+			s.EqualError(err, `the target "`+target+`" cannot record speech: use one of the models `+
 				s.recordingModels())
 		})
 	}
@@ -436,7 +436,7 @@ func (s *RecordingsSuite) TestARecordingAskingCartesiaForWhatItCannotExpressIsRe
 			s.asked = nil
 			_, err := s.recordOn(asked)
 
-			s.EqualError(err, "routing: cartesia/sonic-preview does not take "+name)
+			s.EqualError(err, `the model "cartesia/sonic-preview" does not accept "`+name+`"`)
 			s.Empty(s.asked, "nothing is spoken with the "+name+" dropped")
 		})
 	}
@@ -553,7 +553,7 @@ func (s *RecordingsSuite) TestAnInworldOverwriteTheRecorderHasNoFieldForIsRefuse
 	})
 
 	s.Require().ErrorIs(err, routing.ErrOverwrite)
-	s.ErrorContains(err, `unknown field "temperature"`)
+	s.ErrorContains(err, `the overwrites have no field "temperature"`)
 	s.Empty(s.asked, "nothing is spoken with the overwrite dropped")
 }
 
@@ -593,7 +593,7 @@ func (s *RecordingsSuite) TestATextOverInworldsLimitIsTheCallersToShortenAndSend
 
 	s.Require().ErrorIs(err, routing.ErrRequest, "not counted against the model")
 	s.ErrorIs(err, inworld.ErrTextTooLong)
-	s.ErrorContains(err, "at most 2000")
+	s.ErrorContains(err, "2000 UTF-16 code units or fewer")
 	s.Empty(stub.bodies, "no vendor call")
 }
 
@@ -609,7 +609,7 @@ func (s *RecordingsSuite) TestARecordingAskingInworldForWhatItCannotExpressIsRef
 			s.asked = nil
 			_, err := s.recordOn(asked)
 
-			s.EqualError(err, "routing: inworld/inworld-tts-2 does not take "+name)
+			s.EqualError(err, `the model "inworld/inworld-tts-2" does not accept "`+name+`"`)
 			s.Empty(s.asked, "nothing is spoken with the "+name+" dropped")
 		})
 	}
@@ -620,8 +620,8 @@ func (s *RecordingsSuite) TestAPriorityListOfModelsThatOnlyStreamIsRefused() {
 	_, err := s.recordOn(options.TTS{Target: "en-recorded", Providers: []string{"mock"}})
 
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.EqualError(err, "routing: mock/mock-tts can only stream speech, not record it; models that record: "+
-		"cartesia/sonic-3.6, inworld/inworld-tts-2-batch, elevenlabs/eleven_v3")
+	s.EqualError(err, `the models in the priority list "mock" cannot record speech: use one of the models `+
+		`"cartesia/sonic-3.6", "inworld/inworld-tts-2-batch", "elevenlabs/eleven_v3"`)
 }
 
 func (s *RecordingsSuite) TestAPriorityListOfLiveModelsAloneIsRefusedNamingTheBatchModelsThatRecord() {
@@ -638,9 +638,8 @@ func (s *RecordingsSuite) TestAPriorityListOfLiveModelsAloneIsRefusedNamingTheBa
 			_, err := s.recordOn(options.TTS{Target: "en-recorded", Providers: providers})
 
 			s.Require().ErrorIs(err, routing.ErrRequest, "the caller's to change")
-			s.EqualError(err, "routing: nothing in the priority list "+strings.Join(providers, ", ")+" can serve this request; "+
-				"a recording keeps only a list's batch models, and these are models for live calls; "+
-				"batch models that record: cartesia/sonic-3.6, inworld/inworld-tts-2-batch, elevenlabs/eleven_v3")
+			s.EqualError(err, `no model in the priority list "`+strings.Join(providers, ", ")+`" can serve the request: `+
+				`use one of the batch models "cartesia/sonic-3.6", "inworld/inworld-tts-2-batch", "elevenlabs/eleven_v3"`)
 			s.Empty(s.built, "nothing is built")
 		})
 	}
@@ -651,9 +650,9 @@ func (s *RecordingsSuite) TestAPriorityListOfAnUnknownNameAndALiveModelIsRefused
 	_, err := s.recordOn(options.TTS{Target: "en-recorded", Providers: []string{"nope/nope", "cartesia/sonic-preview"}})
 
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.EqualError(err, `routing: nothing in the priority list nope/nope, cartesia/sonic-preview can serve this request: `+
-		`routing: unknown target "nope/nope"; a recording keeps only a list's batch models, and these are models for live calls; `+
-		"batch models that record: cartesia/sonic-3.6, inworld/inworld-tts-2-batch, elevenlabs/eleven_v3")
+	s.EqualError(err, `no model in the priority list "nope/nope, cartesia/sonic-preview" can serve the request: `+
+		`the target "nope/nope" does not exist: use one of the batch models `+
+		`"cartesia/sonic-3.6", "inworld/inworld-tts-2-batch", "elevenlabs/eleven_v3"`)
 }
 
 func (s *RecordingsSuite) TestAPriorityListWithALiveModelAndABatchModelIsStillServedByTheBatchModel() {
@@ -672,7 +671,7 @@ func (s *RecordingsSuite) TestAPriorityListOfUnknownNamesIsStillLeftToRecord() {
 	s.Require().NoError(recordings.Check(s.ctx, recording))
 	_, _, err := recordings.Record(s.ctx, recording)
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.EqualError(err, `routing: nothing in the priority list nope/nope can serve this request: routing: unknown target "nope/nope"`)
+	s.EqualError(err, `no model in the priority list "nope/nope" can serve the request: the target "nope/nope" does not exist`)
 }
 
 func (s *RecordingsSuite) TestAPriorityListNamingCartesiaIsServedByItsBatchModel() {
@@ -872,8 +871,8 @@ func (s *RecordingsSuite) TestARecordingOneCandidateRefusedAndTheNextFailedIsThe
 		Text:    strings.Repeat("a", inworld.MaxRecordingText+1)})
 
 	s.Require().NotErrorIs(err, routing.ErrRequest, "Cartesia failed at its vendor")
-	s.ErrorContains(err, "inworld: text is longer than one recording takes")
-	s.ErrorContains(err, "cartesia/sonic-3.6: cartesia: record: 500")
+	s.ErrorContains(err, "text must have 2000 UTF-16 code units or fewer for this model")
+	s.ErrorContains(err, `for the model "cartesia/sonic-3.6", cartesia: record: 500`)
 }
 
 func (s *RecordingsSuite) TestARecordingEveryCandidateFailsNamesEachCandidatesError() {
@@ -887,9 +886,9 @@ func (s *RecordingsSuite) TestARecordingEveryCandidateFailsNamesEachCandidatesEr
 
 	s.Require().Error(err)
 	s.NotErrorIs(err, routing.ErrRequest, "the providers failed, not the caller")
-	s.Equal("ttsrouter: no candidate recorded the text: "+
-		`elevenlabs/eleven_v3: elevenlabs: record: 500 Internal Server Error: {"detail":"down"}`+"\n"+
-		`cartesia/sonic-3.6: cartesia: record: 429 Too Many Requests: {"detail":"down"}`, err.Error())
+	s.Equal("no model can record the text: "+
+		`for the model "elevenlabs/eleven_v3", elevenlabs: record: 500 Internal Server Error: {"detail":"down"}; `+
+		`for the model "cartesia/sonic-3.6", cartesia: record: 429 Too Many Requests: {"detail":"down"}`, err.Error())
 	s.Equal(routing.ProviderConfig{}, served, "nobody spoke it")
 	s.Equal([]string{elevenLabsHost, cartesiaHost}, stub.asked)
 }
@@ -920,9 +919,9 @@ func (s *RecordingsSuite) TestAFailedRecordingSaysAtMostTheStartOfEachVendorsAns
 		Options: options.TTS{Target: "en-recorded", Providers: []string{"elevenlabs", "cartesia"}}, Text: "hello"})
 
 	s.Require().Error(err)
-	for _, line := range strings.Split(err.Error(), "\n") {
-		s.LessOrEqual(len(line),
-			len("ttsrouter: no candidate recorded the text: ")+len("elevenlabs/eleven_v3: ")+maxTriedError+len("..."))
+	for _, part := range strings.Split(err.Error(), "; ") {
+		s.LessOrEqual(len(part),
+			len("no model can record the text: ")+len(`for the model "elevenlabs/eleven_v3", `)+maxTriedError+len("..."))
 	}
 }
 
@@ -961,7 +960,7 @@ func (s *RecordingsSuite) TestARecordingWithNothingToSayIsRefusedWithoutAskingAV
 		Options: options.TTS{Target: "en-recorded", Providers: []string{"elevenlabs", "cartesia"}}, Text: "  "})
 
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.ErrorContains(err, "there is nothing to say")
+	s.EqualError(err, "text must not be empty")
 	s.Empty(stub.asked)
 }
 
@@ -1015,7 +1014,7 @@ func (s *RecordingsSuite) TestAnOverwriteOneElevenLabsModelRefusedIsNotDroppedOn
 			Overwrites: map[string]json.RawMessage{"elevenlabs": json.RawMessage(`{"voice_settings":{"style":0.5}}`)}}})
 
 	s.Require().NotErrorIs(err, routing.ErrRequest, "eleven_multilingual_v2 failed at its vendor")
-	s.ErrorContains(err, `elevenlabs/eleven_multilingual_v2: elevenlabs: record: 500 Internal Server Error`)
+	s.ErrorContains(err, `for the model "elevenlabs/eleven_multilingual_v2", elevenlabs: record: 500 Internal Server Error`)
 	s.Equal(routing.ProviderConfig{}, served, "nobody spoke it")
 	s.Equal([]string{elevenLabsHost}, stub.asked, "Cartesia would drop the style in silence")
 }

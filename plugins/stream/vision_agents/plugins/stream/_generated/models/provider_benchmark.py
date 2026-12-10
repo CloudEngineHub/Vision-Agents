@@ -13,23 +13,23 @@ T = TypeVar("T", bound="ProviderBenchmark")
 
 @_attrs_define
 class ProviderBenchmark:
-    """What Artificial Analysis measured for this model, refreshed by hand rather than live. A field is absent when the
-    model was not measured on it.
+    """The Artificial Analysis measurements of the model. A field is absent if Artificial Analysis did not measure it.
 
-        Attributes:
-            characters_per_second (float | Unset): Characters a text-to-speech model synthesises per second on the vendor's
-                API. Example: 115.
-            cost_per_task (float | Unset): US dollars one task of the search benchmark cost, searches and the answering
-                model's tokens together. Example: 0.127.
-            elo (int | Unset): Speech arena Elo rating of a text-to-speech model. Example: 1273.
-            intelligence_index (int | Unset): Artificial Analysis Intelligence Index of a text model at the reasoning effort
-                the router asks for. Example: 33.
-            latency_ms (int | Unset): Milliseconds a speech-to-text model takes to its final transcript after speech ends.
-                Example: 490.
-            output_tokens_per_second (float | Unset): Tokens a text model writes per second on the host the router calls.
-                Example: 330.
-            search_index (int | Unset): Artificial Analysis Search Index of a search provider, from 0 to 100. Example: 74.
-            word_error_rate (float | Unset): Streaming AA-WER of a speech-to-text model, from 0 to 1. Example: 0.027.
+    Attributes:
+        characters_per_second (float | Unset): The number of characters that a text-to-speech model makes into speech
+            each second, on the API of the vendor. Example: 115.
+        cost_per_task (float | Unset): The cost of one task of the search benchmark, in US dollars. It includes the
+            searches and the tokens of the model that answers. Example: 0.127.
+        elo (int | Unset): The Elo rating of a text-to-speech model in the speech arena. Example: 1273.
+        intelligence_index (int | Unset): The Artificial Analysis Intelligence Index of a text model, at the reasoning
+            effort that the router uses. Example: 33.
+        latency_ms (int | Unset): The time from the end of speech to the final transcript of a speech-to-text model, in
+            milliseconds. Example: 490.
+        output_tokens_per_second (float | Unset): The number of tokens that a text model writes each second, on the host
+            that the router calls. Example: 330.
+        search_index (int | Unset): The Artificial Analysis Search Index of a search provider, from 0 to 100. Example:
+            74.
+        word_error_rate (float | Unset): The streaming AA-WER of a speech-to-text model, from 0 to 1. Example: 0.027.
     """
 
     characters_per_second: float | Unset = UNSET

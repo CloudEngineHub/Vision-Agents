@@ -11,16 +11,16 @@ use GetStream\VisionAgents\Json;
 final readonly class RouterConfigRequest
 {
     public function __construct(
-        // What the config is called, which is unique among the customer's own.
+        // The name of the router config. It must be unique among your router configs.
         public string $name,
         public ?LlmOptions $llm = null,
         public ?SearchOptions $search = null,
         public ?StsOptions $sts = null,
         public ?SttOptions $stt = null,
         public ?TtsOptions $tts = null,
-        // The fingerprint of the file this config was synced from, which the config then carries. Absent for a write...
+        // The hash of the file that a sync wrote to this config. If you do not set it, the router clears the stored h...
         public ?string $syncHash = null,
-        // Refuse a replace, with unsynced_changes (409), when the config carries no sync_hash, because no sync wrote...
+        // If true, a replace fails with a 409 unsynced_changes when the config has no sync_hash and its content is di...
         public ?bool $checkChanges = null,
     ) {
     }

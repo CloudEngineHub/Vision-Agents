@@ -24,7 +24,7 @@ const ocrDeadline = 150 * time.Second
 const maxOCRBody = ocr.MaxBytes*4/3 + 64<<10
 
 // errNoOCR is what the OCR path says on a deployment that does not read pages.
-var errNoOCR = notConfigured("ocr", "this deployment does not read pages")
+var errNoOCR = notConfigured("ocr", "this deployment cannot read pages")
 
 // readPage reads the text of one page and returns it as Markdown.
 //
@@ -74,9 +74,9 @@ func (s *Server) readPage(ctx context.Context, request *readPageRequest) (*readP
 // ocrFailures is what a failed reading says, by its code. What the provider said names its
 // URL and its body, so it is left for the request log.
 var ocrFailures = map[ocr.Code]string{
-	ocr.ProviderFailed: "the provider failed to read the page",
+	ocr.ProviderFailed: "all models failed to read the page",
 	ocr.Timeout:        "the page was not read in time",
-	ocr.Cancelled:      "the caller stopped waiting for the page",
+	ocr.Cancelled:      "the caller stopped the request",
 }
 
 // toOCRResult renders a reading for the wire, and why nothing was read when it failed.
@@ -103,19 +103,17 @@ func toOCRResult(reading ocrrouter.Reading, failure error) OcrResult {
 func (s *Server) registerOCR(route *apirouting.Router) {
 	route.Post("/ocr", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "readPage",
-		Summary:     "Read the text of one page, and return it as Markdown",
-		Description: "Routed like detection: a target or a priority list picks the model, failover and billing " +
-			"work as they do everywhere else, and one page is one stat row. ocr-default asks Mistral OCR and " +
-			"fails over to vision language models that transcribe the page, and to nothing that cannot read " +
-			"one; ocr-vision asks only those. With figures set, charts, diagrams and pictures are summarised " +
-			"too, which only a vision model can do; ocr-figures asks the ones that do it best. Mistral OCR is " +
-			"billed per page and a vision model by the tokens it took.\n" +
-			"A candidate that fails, or takes longer than 45 seconds, hands the page to the next one. A " +
-			"reading that got as far as a provider answers 200 whether it read anything or not: a failed one " +
-			"carries status failed, an error_code and the error, and costs nothing. A page with no text on " +
-			"it is completed with empty markdown. Nothing is stored, so the id cannot be fetched again.",
+		Summary:     "Read a page",
+		Description: "Reads the text of one page and returns it as Markdown. " +
+			"The router selects the model from options.target or options.providers. " +
+			"If a model fails or takes more than 45 seconds, the router tries the next model. " +
+			"With ocr-default, an OCR model reads the page, with vision language models as fallbacks. " +
+			"With ocr-vision, only vision language models read the page. " +
+			"With ocr-figures, the models that summarize figures best read the page. " +
+			"If the reading fails, the response is a 200 with the status failed. " +
+			"The router does not store the result. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
-			"200": {Description: "What the page says, or why nothing was read"},
+			"200": {Description: "The text of the page, or the reason for the failure"},
 		},
 		MaxBodyBytes: maxOCRBody,
 		Errors:       []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
@@ -132,7 +130,7 @@ type readPageResponse struct {
 
 // OcrRequest is the OcrRequest schema.
 type OcrRequest struct {
-	Image   []byte             `json:"image" doc:"The page, base64. A JPEG or PNG of at most 10 MiB and 10,000 pixels a side; a page drawn at 150 to 200 dpi reads well." format:"byte" nullable:"false"`
+	Image   []byte             `json:"image" doc:"The page, base64 encoded. It must be a JPEG or a PNG of 10 MiB or smaller. Each side must be 10000 pixels or fewer." format:"byte" nullable:"false"`
 	Options *OcrOptions        `json:"options,omitempty"`
 	Tags    *map[string]string `json:"tags,omitempty"`
 
@@ -152,25 +150,25 @@ func (r *OcrRequest) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 // OcrOptions is the OcrOptions schema.
 type OcrOptions struct {
 	DataPolicy *DataPolicy `json:"data_policy,omitempty"`
-	Figures    *bool       `json:"figures,omitempty" doc:"Summarise each chart, diagram, photo or table drawn as a picture where it is on the page, as its words and a quote that opens with **Figure:**. Only vision language models can, so they are tried first and Mistral OCR last, for the text alone; ocr-figures names the ones that do it best."`
-	Providers  *[]string   `json:"providers,omitempty" doc:"A priority list of where to try, in the order given, which wins over target when it holds anything."`
-	Target     *string     `json:"target,omitempty" doc:"A provider/model or a shortcut. Defaults to ocr-default." example:"ocr-vision"`
+	Figures    *bool       `json:"figures,omitempty" doc:"If true, the Markdown also has a summary of each chart, diagram and picture of the page, at its position. Only a vision language model can make these summaries, so the router tries these models first. An OCR model, tried last, returns only the text."`
+	Providers  *[]string   `json:"providers,omitempty" doc:"Models to try, in order. Each item is a provider name, a provider/model name or a shortcut. If the list is not empty, the router ignores target. The list must have 16 items or fewer."`
+	Target     *string     `json:"target,omitempty" doc:"A provider/model name or a shortcut. Defaults to ocr-default." example:"ocr-vision"`
 }
 
 func (*OcrOptions) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "Who reads the page, and what may happen to it afterwards."
+	schema.Description = "The model, the data policy and the options of a reading."
 	return schema
 }
 
 // OcrResult is the OcrResult schema.
 type OcrResult struct {
-	CostMicros int64         `json:"cost_micros" doc:"Millionths of a dollar, priced per page or per token from what the model billed. Zero when it failed."`
-	Error      *string       `json:"error,omitempty" doc:"What went wrong, in words. Absent when the page was read."`
+	CostMicros int64         `json:"cost_micros" doc:"The cost of the reading, in millionths of a US dollar. It is 0 if the reading failed."`
+	Error      *string       `json:"error,omitempty" doc:"Why the reading failed."`
 	ErrorCode  *OcrErrorCode `json:"error_code,omitempty"`
-	Id         string        `json:"id" doc:"This response's own id, for logs. Nothing is stored under it." example:"ocr_1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"`
-	Markdown   string        `json:"markdown" doc:"The page's text as Markdown, headings, lists and tables kept. Empty for a page with no text on it, or when the reading failed."`
+	Id         string        `json:"id" doc:"The ID of the response, for your logs. The router does not store the response." example:"ocr_1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"`
+	Markdown   string        `json:"markdown" doc:"The text of the page as Markdown, with its headings, lists and tables. It is empty if the page has no text or the reading failed."`
 	Model      *string       `json:"model,omitempty" example:"mistral-ocr-4-1"`
-	Provider   *string       `json:"provider,omitempty" doc:"Who read it, or who failed to. Absent when nothing got as far as a provider." example:"mistral"`
+	Provider   *string       `json:"provider,omitempty" doc:"The provider of the model that read the page or that failed. It is absent if all models failed." example:"mistral"`
 	Status     OcrStatus     `json:"status"`
 }
 
@@ -184,12 +182,12 @@ const (
 )
 
 func (OcrStatus) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "OcrStatus", "Whether the page was read. A failed reading says why in error_code and error.", "completed", "failed")
+	return namedEnum(registry, "OcrStatus", "The status of the reading. With completed, the reading is done. With failed, error_code and error contain the reason.", "completed", "failed")
 }
 
 // OcrErrorCode is the OcrErrorCode schema.
 type OcrErrorCode string
 
 func (OcrErrorCode) Schema(registry huma.Registry) *huma.Schema {
-	return namedEnum(registry, "OcrErrorCode", "Why a page was not read, absent when it was. provider_failed is every candidate failing; timeout the 150 seconds running out; cancelled the caller hanging up.", "provider_failed", "timeout", "cancelled")
+	return namedEnum(registry, "OcrErrorCode", "The reason why a reading failed. With provider_failed, all models failed or did not end in time. Each model has a limit of 45 seconds. With timeout, the reading did not end in time. A reading has a limit of 150 seconds. With cancelled, the caller stopped the request.", "provider_failed", "timeout", "cancelled")
 }

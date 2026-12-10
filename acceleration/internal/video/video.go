@@ -52,7 +52,7 @@ const (
 )
 
 // ErrUnavailable is what a deployment without ffmpeg says, rather than failing halfway.
-var ErrUnavailable = errors.New("video: this deployment cannot read video (ffmpeg is not installed)")
+var ErrUnavailable = errors.New("this deployment cannot read videos")
 
 // readOnlyAClip are the input options of every ffprobe and ffmpeg run. ffmpeg picks the
 // format from the bytes, and some formats (an HLS playlist, a concat list) name other
@@ -177,21 +177,21 @@ func load(ctx context.Context, client *http.Client, source string) ([]byte, erro
 	if rest, ok := strings.CutPrefix(source, "data:"); ok {
 		mime, encoded, found := strings.Cut(rest, ";base64,")
 		if !found || !strings.HasPrefix(mime, "video/") {
-			return nil, stack.Wrap(errors.New("video: a data URI must be base64 with a video/ media type"))
+			return nil, stack.Wrap(errors.New("the data URI of the video must be base64 encoded and have a video/ media type"))
 		}
 		if base64.StdEncoding.DecodedLen(len(encoded)) > MaxBytes {
-			return nil, stack.Wrap(fmt.Errorf("video: a clip is at most %d MB", MaxBytes>>20))
+			return nil, stack.Wrap(fmt.Errorf("the video must be %d MB or smaller", MaxBytes>>20))
 		}
 		clip, err := base64.StdEncoding.DecodeString(encoded)
 		if err != nil {
-			return nil, stack.Wrap(fmt.Errorf("video: the data URI is not valid base64: %w", err))
+			return nil, stack.Wrap(errors.New("the data URI of the video is not valid base64"))
 		}
 		return clip, nil
 	}
 
 	address, err := url.Parse(source)
 	if err != nil || (address.Scheme != "https" && address.Scheme != "http") || address.Hostname() == "" || address.User != nil {
-		return nil, stack.Wrap(errors.New("video: url must be an absolute HTTP(S) URL without credentials, or a data URI"))
+		return nil, stack.Wrap(errors.New("the url of the video must be an absolute HTTP or HTTPS URL with no credentials, or a data URI"))
 	}
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
@@ -206,14 +206,14 @@ func load(ctx context.Context, client *http.Client, source string) ([]byte, erro
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, stack.Wrap(fmt.Errorf("video: fetching the clip: %s", response.Status))
+		return nil, stack.Wrap(fmt.Errorf("the server of the video returned the status %q", response.Status))
 	}
 	clip, err := io.ReadAll(io.LimitReader(response.Body, MaxBytes+1))
 	if err != nil {
 		return nil, stack.Wrap(fmt.Errorf("%w: %w", ErrFetch, err))
 	}
 	if len(clip) > MaxBytes {
-		return nil, stack.Wrap(fmt.Errorf("video: a clip is at most %d MB", MaxBytes>>20))
+		return nil, stack.Wrap(fmt.Errorf("the video must be %d MB or smaller", MaxBytes>>20))
 	}
 	return clip, nil
 }
@@ -225,7 +225,7 @@ func duration(ctx context.Context, path string) (time.Duration, error) {
 		"-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path)...).Output()
 	seconds, parseErr := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
 	if err != nil || parseErr != nil || seconds <= 0 {
-		return 0, stack.Wrap(errors.New("video: not a video ffmpeg can read"))
+		return 0, stack.Wrap(errors.New("the file is not a video that the router can read"))
 	}
 	return time.Duration(seconds * float64(time.Second)), nil
 }
@@ -234,7 +234,7 @@ func duration(ctx context.Context, path string) (time.Duration, error) {
 // the clip's start as ffmpeg's -ss counts. ffprobe's lines are read as they come, so a clip
 // of millions of frames costs the router only the times, not ffprobe's whole listing.
 func frameTimes(ctx context.Context, path string) ([]time.Duration, error) {
-	errNotAVideo := errors.New("video: not a video ffmpeg can read")
+	errNotAVideo := errors.New("the file is not a video that the router can read")
 	args := append([]string{"-v", "error", "-select_streams", "v:0"}, readOnlyAClip...)
 	command := exec.CommandContext(ctx, "ffprobe", append(args,
 		"-show_entries", "format=start_time:packet=pts_time", "-of", "csv", path)...)

@@ -194,7 +194,7 @@ func (s *QuotaSuite) TestAnAppsQuotaCountsItsBackendsTurnsForTheUser() {
 	status, refused := s.backend.failure(http.MethodPost, "/v1/agents/sessions/"+opened+"/respond",
 		RespondRequest{Text: "and a text", RequestId: pointerTo(s.utils.uuid())})
 	s.Equal(http.StatusTooManyRequests, status, "the backend's third turn for the user is refused")
-	s.Contains(refused, "every user of app "+s.customerID())
+	s.Contains(refused, `set for each user of the app: try again on the next UTC day`)
 	s.Equal(http.StatusTooManyRequests, s.client.do(http.MethodPost, "/v1/agents/sessions", textSession(nil), nil),
 		"and so is the user's device")
 	s.NotEqual(http.StatusTooManyRequests, s.data.createUser().do(http.MethodPost, "/v1/agents/sessions", textSession(nil), nil),
@@ -356,7 +356,7 @@ func (s *QuotaSuite) TestAnAnonymousCallerClaimingAUsersIDIsHeldToTheAppsQuota()
 
 	status, refused := impostor.failure(http.MethodPost, "/v1/agents/sessions", textSession(nil))
 	s.Equal(http.StatusTooManyRequests, status)
-	s.Contains(refused, "every user of app "+s.customerID())
+	s.Contains(refused, `set for each user of the app: try again on the next UTC day`)
 	answered := s.raw(vip)
 	s.Empty(answered.Header.Get("X-Quota-Limit"), "the user themselves is held to their own: no cap")
 }
@@ -397,7 +397,7 @@ func (s *QuotaSuite) TestAUserWhoHasSpentTheirDayIsRefusedAVoiceSocket() {
 	status, refused := s.client.refusal("/v1/agents/socket")
 
 	s.Equal(http.StatusTooManyRequests, status)
-	s.Contains(refused, "the daily limit is spent")
+	s.Contains(refused, "the caller used all of the daily limit")
 }
 
 func (s *QuotaSuite) TestAUserWithADayLeftStillOpensAVoiceSocket() {

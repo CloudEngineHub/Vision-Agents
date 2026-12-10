@@ -105,32 +105,29 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ConnectionToolsApproval,
 ) -> Response[ApprovedConnectionTools | ErrorResponse]:
-    """Approve a connection's tools again
+    """Approve the tools of a connection again
 
-     Pins tools of the connection at the schema the provider lists now, for the connection's current
-    grant. A session pins a tool granted by name or by pattern the first time it offers it, and leaves
-    it out while the provider lists it at another schema, which validate reports as needs_reapproval
-    with the changed_tools. This is how a bearer or api_key connection gets them back; an OAuth one may
-    reconnect instead, which begins a new grant.
+     Pins tools of the connection at their current schema, for the current grant of the connection. A
+    session pins a tool when it first offers the tool to the model. If the provider later lists the tool
+    with a different schema, sessions do not use the tool, and a validate gives needs_reapproval. This
+    operation gives the tools back to sessions. An OAuth connection can also connect again, which starts
+    a new grant.
 
-    Each tool named must be one GET .../tools lists, which a validate refreshes, at the schema_digest
-    sent: a tool it does not list is a 400, and one it lists at another digest a 409. The pins move
-    together, and only while each is still what it was when read and the grant has not changed since;
-    otherwise a 409. A refused approve writes nothing. The next session offers the tools, and the next
-    validate answers connected when no other tool changed; last_validation keeps what the last validate
-    found until then. One audit row, tool_reapproved, names the tools and their digests. A schema_digest
-    an agent config grants is not a pin: change the config instead.
+    Each tool must be in the list of GET .../tools, with the schema_digest of that list. If a tool is
+    not in the list, the response is a 400. If a schema_digest is different, the response is a 409. If a
+    pin or the grant changes during the approval, the response is a 409. If the router refuses the
+    approval, it approves no tools. The next session uses the approved tools. last_validation does not
+    change until the next validate. The router records one tool_reapproved audit row with the tools and
+    their digests. To change a schema_digest that an agent config grants, update the agent config.
 
-    A custom connector's server instructions are pinned the same way, under the name (instructions):
-    approve them with that name and the instructions.digest GET .../tools shows, after reading the new
-    text there. Who may approve them is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    To approve the server instructions of a custom connector, use the name (instructions) and the
+    instructions.digest from GET .../tools. If the caller cannot read the connection, the response is a
+    404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        body (ConnectionToolsApproval): The tools of a connection to approve at the schema the
-            provider lists now. An unknown field is refused rather than ignored.
+        id (str): The ID of the connection.
+        body (ConnectionToolsApproval): The tools of a connection to approve at their current
+            schema.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -158,32 +155,29 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ConnectionToolsApproval,
 ) -> ApprovedConnectionTools | ErrorResponse | None:
-    """Approve a connection's tools again
+    """Approve the tools of a connection again
 
-     Pins tools of the connection at the schema the provider lists now, for the connection's current
-    grant. A session pins a tool granted by name or by pattern the first time it offers it, and leaves
-    it out while the provider lists it at another schema, which validate reports as needs_reapproval
-    with the changed_tools. This is how a bearer or api_key connection gets them back; an OAuth one may
-    reconnect instead, which begins a new grant.
+     Pins tools of the connection at their current schema, for the current grant of the connection. A
+    session pins a tool when it first offers the tool to the model. If the provider later lists the tool
+    with a different schema, sessions do not use the tool, and a validate gives needs_reapproval. This
+    operation gives the tools back to sessions. An OAuth connection can also connect again, which starts
+    a new grant.
 
-    Each tool named must be one GET .../tools lists, which a validate refreshes, at the schema_digest
-    sent: a tool it does not list is a 400, and one it lists at another digest a 409. The pins move
-    together, and only while each is still what it was when read and the grant has not changed since;
-    otherwise a 409. A refused approve writes nothing. The next session offers the tools, and the next
-    validate answers connected when no other tool changed; last_validation keeps what the last validate
-    found until then. One audit row, tool_reapproved, names the tools and their digests. A schema_digest
-    an agent config grants is not a pin: change the config instead.
+    Each tool must be in the list of GET .../tools, with the schema_digest of that list. If a tool is
+    not in the list, the response is a 400. If a schema_digest is different, the response is a 409. If a
+    pin or the grant changes during the approval, the response is a 409. If the router refuses the
+    approval, it approves no tools. The next session uses the approved tools. last_validation does not
+    change until the next validate. The router records one tool_reapproved audit row with the tools and
+    their digests. To change a schema_digest that an agent config grants, update the agent config.
 
-    A custom connector's server instructions are pinned the same way, under the name (instructions):
-    approve them with that name and the instructions.digest GET .../tools shows, after reading the new
-    text there. Who may approve them is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    To approve the server instructions of a custom connector, use the name (instructions) and the
+    instructions.digest from GET .../tools. If the caller cannot read the connection, the response is a
+    404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        body (ConnectionToolsApproval): The tools of a connection to approve at the schema the
-            provider lists now. An unknown field is refused rather than ignored.
+        id (str): The ID of the connection.
+        body (ConnectionToolsApproval): The tools of a connection to approve at their current
+            schema.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -206,32 +200,29 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ConnectionToolsApproval,
 ) -> Response[ApprovedConnectionTools | ErrorResponse]:
-    """Approve a connection's tools again
+    """Approve the tools of a connection again
 
-     Pins tools of the connection at the schema the provider lists now, for the connection's current
-    grant. A session pins a tool granted by name or by pattern the first time it offers it, and leaves
-    it out while the provider lists it at another schema, which validate reports as needs_reapproval
-    with the changed_tools. This is how a bearer or api_key connection gets them back; an OAuth one may
-    reconnect instead, which begins a new grant.
+     Pins tools of the connection at their current schema, for the current grant of the connection. A
+    session pins a tool when it first offers the tool to the model. If the provider later lists the tool
+    with a different schema, sessions do not use the tool, and a validate gives needs_reapproval. This
+    operation gives the tools back to sessions. An OAuth connection can also connect again, which starts
+    a new grant.
 
-    Each tool named must be one GET .../tools lists, which a validate refreshes, at the schema_digest
-    sent: a tool it does not list is a 400, and one it lists at another digest a 409. The pins move
-    together, and only while each is still what it was when read and the grant has not changed since;
-    otherwise a 409. A refused approve writes nothing. The next session offers the tools, and the next
-    validate answers connected when no other tool changed; last_validation keeps what the last validate
-    found until then. One audit row, tool_reapproved, names the tools and their digests. A schema_digest
-    an agent config grants is not a pin: change the config instead.
+    Each tool must be in the list of GET .../tools, with the schema_digest of that list. If a tool is
+    not in the list, the response is a 400. If a schema_digest is different, the response is a 409. If a
+    pin or the grant changes during the approval, the response is a 409. If the router refuses the
+    approval, it approves no tools. The next session uses the approved tools. last_validation does not
+    change until the next validate. The router records one tool_reapproved audit row with the tools and
+    their digests. To change a schema_digest that an agent config grants, update the agent config.
 
-    A custom connector's server instructions are pinned the same way, under the name (instructions):
-    approve them with that name and the instructions.digest GET .../tools shows, after reading the new
-    text there. Who may approve them is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    To approve the server instructions of a custom connector, use the name (instructions) and the
+    instructions.digest from GET .../tools. If the caller cannot read the connection, the response is a
+    404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        body (ConnectionToolsApproval): The tools of a connection to approve at the schema the
-            provider lists now. An unknown field is refused rather than ignored.
+        id (str): The ID of the connection.
+        body (ConnectionToolsApproval): The tools of a connection to approve at their current
+            schema.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -257,32 +248,29 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ConnectionToolsApproval,
 ) -> ApprovedConnectionTools | ErrorResponse | None:
-    """Approve a connection's tools again
+    """Approve the tools of a connection again
 
-     Pins tools of the connection at the schema the provider lists now, for the connection's current
-    grant. A session pins a tool granted by name or by pattern the first time it offers it, and leaves
-    it out while the provider lists it at another schema, which validate reports as needs_reapproval
-    with the changed_tools. This is how a bearer or api_key connection gets them back; an OAuth one may
-    reconnect instead, which begins a new grant.
+     Pins tools of the connection at their current schema, for the current grant of the connection. A
+    session pins a tool when it first offers the tool to the model. If the provider later lists the tool
+    with a different schema, sessions do not use the tool, and a validate gives needs_reapproval. This
+    operation gives the tools back to sessions. An OAuth connection can also connect again, which starts
+    a new grant.
 
-    Each tool named must be one GET .../tools lists, which a validate refreshes, at the schema_digest
-    sent: a tool it does not list is a 400, and one it lists at another digest a 409. The pins move
-    together, and only while each is still what it was when read and the grant has not changed since;
-    otherwise a 409. A refused approve writes nothing. The next session offers the tools, and the next
-    validate answers connected when no other tool changed; last_validation keeps what the last validate
-    found until then. One audit row, tool_reapproved, names the tools and their digests. A schema_digest
-    an agent config grants is not a pin: change the config instead.
+    Each tool must be in the list of GET .../tools, with the schema_digest of that list. If a tool is
+    not in the list, the response is a 400. If a schema_digest is different, the response is a 409. If a
+    pin or the grant changes during the approval, the response is a 409. If the router refuses the
+    approval, it approves no tools. The next session uses the approved tools. last_validation does not
+    change until the next validate. The router records one tool_reapproved audit row with the tools and
+    their digests. To change a schema_digest that an agent config grants, update the agent config.
 
-    A custom connector's server instructions are pinned the same way, under the name (instructions):
-    approve them with that name and the instructions.digest GET .../tools shows, after reading the new
-    text there. Who may approve them is who may read the connection.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+    To approve the server instructions of a custom connector, use the name (instructions) and the
+    instructions.digest from GET .../tools. If the caller cannot read the connection, the response is a
+    404. A client device cannot call it.
 
     Args:
-        id (str): The connection, as returned when it was created.
-        body (ConnectionToolsApproval): The tools of a connection to approve at the schema the
-            provider lists now. An unknown field is refused rather than ignored.
+        id (str): The ID of the connection.
+        body (ConnectionToolsApproval): The tools of a connection to approve at their current
+            schema.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

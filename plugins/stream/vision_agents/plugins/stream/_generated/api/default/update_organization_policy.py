@@ -89,15 +89,16 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: Policy,
 ) -> Response[ErrorResponse | Policy]:
-    """Replace the calling app's organization's policy
+    """Replace the organization policy
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the policy of the organization of the calling app. If you do not set a field, the policy
+    has no value for it, unless its description says otherwise. If the request has no organization, the
+    response is a 400. A client device cannot call it.
 
     Args:
-        body (Policy): What an organization or an app decided about data handling, prompt
-            injection, which models may be used and how usage is labelled. Every field is optional,
-            and a field left out is no opinion rather than off. Spend limits are not here: they are
-            /v1/spend/limits.
+        body (Policy): The policy of an organization or an app: data handling, prompt injection,
+            allowed models and usage labels. If you do not set a field, the policy has no value for
+            it, and the value of the other level applies.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -123,15 +124,16 @@ def sync(
     client: AuthenticatedClient | Client,
     body: Policy,
 ) -> ErrorResponse | Policy | None:
-    """Replace the calling app's organization's policy
+    """Replace the organization policy
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the policy of the organization of the calling app. If you do not set a field, the policy
+    has no value for it, unless its description says otherwise. If the request has no organization, the
+    response is a 400. A client device cannot call it.
 
     Args:
-        body (Policy): What an organization or an app decided about data handling, prompt
-            injection, which models may be used and how usage is labelled. Every field is optional,
-            and a field left out is no opinion rather than off. Spend limits are not here: they are
-            /v1/spend/limits.
+        body (Policy): The policy of an organization or an app: data handling, prompt injection,
+            allowed models and usage labels. If you do not set a field, the policy has no value for
+            it, and the value of the other level applies.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -152,15 +154,16 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: Policy,
 ) -> Response[ErrorResponse | Policy]:
-    """Replace the calling app's organization's policy
+    """Replace the organization policy
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the policy of the organization of the calling app. If you do not set a field, the policy
+    has no value for it, unless its description says otherwise. If the request has no organization, the
+    response is a 400. A client device cannot call it.
 
     Args:
-        body (Policy): What an organization or an app decided about data handling, prompt
-            injection, which models may be used and how usage is labelled. Every field is optional,
-            and a field left out is no opinion rather than off. Spend limits are not here: they are
-            /v1/spend/limits.
+        body (Policy): The policy of an organization or an app: data handling, prompt injection,
+            allowed models and usage labels. If you do not set a field, the policy has no value for
+            it, and the value of the other level applies.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -184,15 +187,16 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: Policy,
 ) -> ErrorResponse | Policy | None:
-    """Replace the calling app's organization's policy
+    """Replace the organization policy
 
-     Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Replaces the policy of the organization of the calling app. If you do not set a field, the policy
+    has no value for it, unless its description says otherwise. If the request has no organization, the
+    response is a 400. A client device cannot call it.
 
     Args:
-        body (Policy): What an organization or an app decided about data handling, prompt
-            injection, which models may be used and how usage is labelled. Every field is optional,
-            and a field left out is no opinion rather than off. Spend limits are not here: they are
-            /v1/spend/limits.
+        body (Policy): The policy of an organization or an app: data handling, prompt injection,
+            allowed models and usage labels. If you do not set a field, the policy has no value for
+            it, and the value of the other level applies.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

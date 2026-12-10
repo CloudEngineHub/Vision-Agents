@@ -98,18 +98,17 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ConnectorPage | ErrorResponse]:
-    """List or search connectors
+    """List connectors
 
-     The built-ins first, then the app's own, each by id and at its newest revision. `q` keeps the ones
-    whose id, name, category or description holds it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the built-in connectors, then your custom connectors, in the order of their IDs. Each
+    connector is at its latest revision. Use q to search. A client device cannot call it.
 
     Args:
-        q (str | Unset): Keeps the connectors whose id, name, category or description holds this,
-            ignoring case.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        q (str | Unset): Text to find in the ID, the name, the category or the description of a
+            connector. The search ignores case.
+        limit (int | Unset): The maximum number of connectors on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -139,18 +138,17 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ConnectorPage | ErrorResponse | None:
-    """List or search connectors
+    """List connectors
 
-     The built-ins first, then the app's own, each by id and at its newest revision. `q` keeps the ones
-    whose id, name, category or description holds it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the built-in connectors, then your custom connectors, in the order of their IDs. Each
+    connector is at its latest revision. Use q to search. A client device cannot call it.
 
     Args:
-        q (str | Unset): Keeps the connectors whose id, name, category or description holds this,
-            ignoring case.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        q (str | Unset): Text to find in the ID, the name, the category or the description of a
+            connector. The search ignores case.
+        limit (int | Unset): The maximum number of connectors on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -175,18 +173,17 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ConnectorPage | ErrorResponse]:
-    """List or search connectors
+    """List connectors
 
-     The built-ins first, then the app's own, each by id and at its newest revision. `q` keeps the ones
-    whose id, name, category or description holds it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the built-in connectors, then your custom connectors, in the order of their IDs. Each
+    connector is at its latest revision. Use q to search. A client device cannot call it.
 
     Args:
-        q (str | Unset): Keeps the connectors whose id, name, category or description holds this,
-            ignoring case.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        q (str | Unset): Text to find in the ID, the name, the category or the description of a
+            connector. The search ignores case.
+        limit (int | Unset): The maximum number of connectors on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -214,18 +211,17 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ConnectorPage | ErrorResponse | None:
-    """List or search connectors
+    """List connectors
 
-     The built-ins first, then the app's own, each by id and at its newest revision. `q` keeps the ones
-    whose id, name, category or description holds it.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Lists the built-in connectors, then your custom connectors, in the order of their IDs. Each
+    connector is at its latest revision. Use q to search. A client device cannot call it.
 
     Args:
-        q (str | Unset): Keeps the connectors whose id, name, category or description holds this,
-            ignoring case.
-        limit (int | Unset): Up to 200. Omitted is 25.
-        cursor (str | Unset): The next_cursor of the previous page. Omitted is the first page.
+        q (str | Unset): Text to find in the ID, the name, the category or the description of a
+            connector. The search ignores case.
+        limit (int | Unset): The maximum number of connectors on the page. Defaults to 25.
+        cursor (str | Unset): The next_cursor of the previous page. By default, the response is
+            the first page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

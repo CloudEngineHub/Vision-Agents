@@ -16,13 +16,13 @@ T = TypeVar("T", bound="SipTrunk")
 class SipTrunk:
     """
     Attributes:
-        codecs (list[str]): Audio codecs offered to the trunk, in order of preference.
+        codecs (list[str]): The audio codecs of the trunk, in order of preference.
         created_at (datetime.datetime):
-        has_password (bool): Whether a password is stored. The password itself is never returned. False for a trunk that
-            arrived from another deployment, which needs one set before it can be called through.
-        host (str): The trunk's hostname, without sip: or a port.
+        has_password (bool): If true, the trunk has a stored password. The response never contains the password. A trunk
+            without a password cannot place calls.
+        host (str): The hostname of the trunk, without "sip:" or a port.
         id (str):
-        late_offer (bool): The trunk accepts an INVITE without SDP.
+        late_offer (bool): If true, the trunk accepts an INVITE without SDP.
         name (str):
         port (int):
         transport (SipTrunkTransport):

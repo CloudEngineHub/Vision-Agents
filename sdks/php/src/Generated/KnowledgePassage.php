@@ -12,7 +12,7 @@ final readonly class KnowledgePassage
 {
     public function __construct(
         public string $id,
-        // The heading or file the passage sits under.
+        // The source of the document, with the heading of the passage if the passage has one. For a document with num...
         public string $source,
         public string $text,
     ) {

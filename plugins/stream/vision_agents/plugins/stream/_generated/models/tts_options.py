@@ -19,40 +19,44 @@ T = TypeVar("T", bound="TtsOptions")
 
 @_attrs_define
 class TtsOptions:
-    """How this config speaks. A provider that cannot express a term refuses the request rather than dropping it silently,
-    since a voice asked to sound urgent and speaking flatly is worse than one that says it cannot.
+    """Options for a text-to-speech voice. If you set an option that only some models support, the router selects only a
+    model that supports it.
 
         Attributes:
-            chunk_schedule (list[int] | Unset): Character counts at which a streaming voice flushes audio. Smaller first
-                values start speaking sooner and cost more requests. Live only.
-            data_policy (DataPolicy | Unset): What a caller requires of what happens to what they send: the audio they had
-                transcribed, or the text they had spoken and the voice speaking it, and the region it is done in. This is a
-                requirement rather than a description: a request naming one is only routed to a model whose declared handling
-                meets it, and if none does the request is refused rather than sent somewhere that does not.
-            emotion (str | Unset): Affect to speak with, for the providers that take one.
-            format_ (str | Unset): Codec, sample rate and bitrate as one name - pcm_16000, mp3_44100_128, ulaw_8000 for
-                telephony. Example: pcm_16000.
+            chunk_schedule (list[int] | Unset): A chunk schedule for a live voice, as character counts. If you set it, the
+                router selects only a model that supports a chunk schedule.
+            data_policy (DataPolicy | Unset): The data rules of a request. The router sends the request only to a model
+                whose declared data handling meets these rules and the rules of your organization and app. Otherwise, it refuses
+                the request.
+            emotion (str | Unset): The emotion of the voice. If you set it, the router selects only a model that supports
+                emotions.
+            format_ (str | Unset): The audio format: codec, sample rate and bitrate in one name, for example pcm_16000,
+                mp3_44100_128, or ulaw_8000 for a phone call. Example: pcm_16000.
             languages (list[str] | Unset):
-            overwrites (TtsOptionsOverwrites | Unset): Settings for one voice provider that this vocabulary has no word for,
-                keyed by provider name, for example {"elevenlabs": {"voice_id": "21m00Tcm4TlvDq8ikWAM"}}. The provider named
-                parses its own block and refuses a field it does not have, so an overwrite is either sent or reported rather
-                than accepted and dropped. It is also the only way to steer a live voice per vendor, since a voice id from one
-                library means nothing at another. Example: {'elevenlabs': {'voice_id': '21m00Tcm4TlvDq8ikWAM'}}.
-            pronunciations (TtsOptionsPronunciations | Unset): How to say words the voice gets wrong, keyed by the word.
-            providers (list[str] | Unset): A priority list of where to try, in the order given, which wins over target when
-                it holds anything. Each entry is a provider name, a provider/model or a capability shortcut, and each is
-                expanded where it stands, so the order given is the order tried. Health only moves a provider that is down to
-                the back.
-            similarity (float | Unset): How closely a cloned voice tracks its reference.
-            speed (float | Unset): Rate of delivery, 1 being the voice's own. Providers differ in the range they accept, so
-                one asked for a speed outside its own refuses. Example: 1.
-            stability (float | Unset): How much the voice may vary between chunks. Higher is flatter and more consistent.
-            style (str | Unset): Delivery style, for the providers that name styles rather than emotions.
-            target (str | Unset): A provider/model or a capability shortcut. Example: en-low-latency.
-            voice (str | Unset): A provider's own voice id, or one of your voices by id or by the name you gave it. Prefix
-                it with custom: to mean only the latter: without the prefix a name that is not one of yours is passed through to
-                the provider's library, and with it a name that is not one of yours is refused. Example: custom:receptionist.
-            volume (float | Unset): Loudness, 1 being the voice's own.
+            overwrites (TtsOptionsOverwrites | Unset): Settings for one provider that have no field here, keyed by the name
+                of the provider. In a router config, each key must be a text-to-speech provider of this deployment. If you do
+                not set voice and some providers have a voice_id here, the router tries only those providers, with that voice.
+                If a model refuses its settings, the router tries only the other models of the same provider. Example:
+                {'elevenlabs': {'voice_id': '21m00Tcm4TlvDq8ikWAM'}}.
+            pronunciations (TtsOptionsPronunciations | Unset): Pronunciations of words, keyed by the word. If you set it,
+                the router selects only a model that supports pronunciations.
+            providers (list[str] | Unset): Models to try, in order. Each item is a provider name, a provider/model name or a
+                shortcut. If the list is not empty, the router ignores target. The router moves an unavailable model to the end
+                of the list. The list must have 16 items or fewer.
+            similarity (float | Unset): The similarity of a cloned voice to its reference audio.
+            speed (float | Unset): The speed of the speech. The value 1 is the usual speed of the voice. A provider refuses
+                a speed outside its range. Example: 1.
+            stability (float | Unset): The stability of the voice. With a higher value, the voice has less variation.
+            style (str | Unset): The style of the speech. If you set it, the router selects only a model that supports
+                emotions.
+            target (str | Unset): A provider/model or a capability shortcut. For a live voice, defaults to en-low-latency.
+                For a recording, defaults to en-recorded, or to multilingual-recorded if languages has a language other than
+                English. Example: en-low-latency.
+            voice (str | Unset): The voice: the voice ID of a provider, or the ID or name of one of your own voices. Add the
+                prefix custom: to use only your own voices. With the prefix, a name that is not one of your voices causes an
+                error. Example: custom:receptionist.
+            volume (float | Unset): The volume of the speech. If you set it, the router selects only a model that supports
+                volume.
     """
 
     chunk_schedule: list[int] | Unset = UNSET

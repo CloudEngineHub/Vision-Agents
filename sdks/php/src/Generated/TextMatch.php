@@ -9,12 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A full-text match, Stream's $q.
+ * A full-text match, as with $q in Stream.
  */
 final readonly class TextMatch
 {
     public function __construct(
-        // Quoted phrases and bare words both work, and punctuation is taken rather than refused.
+        // The words to find. You can use quoted phrases, words and punctuation.
         public string $q,
     ) {
     }

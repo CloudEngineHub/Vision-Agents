@@ -25,59 +25,57 @@ T = TypeVar("T", bound="Connector")
 
 @_attrs_define
 class Connector:
-    """A connector: an account elsewhere an agent may reach, built in or the app's own. Only what a caller chooses between
-    is shown. Endpoints, how an account is recognised, refresh and rate limits stay with the router.
+    """A provider that agents can reach through a connection. It is a built-in connector or one of your custom connectors.
 
-        Attributes:
-            channel (bool): The connector is an inbound channel: its manifest reads messages a provider delivers to the
-                router, which agents answer. A block that reads only signals, such as Slack with a user token, is not one. A
-                dashboard warns on it before a delete that would end those replies.
-            client (ConnectorClient): How the OAuth client a connection uses is registered, and how the client authenticates
-                at the token endpoint.
-            created_at (datetime.datetime): When this revision was stored.
-            custom (bool): The app's own definition rather than a built-in.
-            id (str): Unique among the built-ins and the app's own. A custom definition's starts with custom_, and a built-
-                in's never does.
-            inputs (list[ConnectorInput] | None): What a connection is created with, such as a region or a shop.
-            name (str):
-            revision (int): The manifest's revision. A connection is created from the newest one and keeps reading it until
-                it is reconnected.
-            schemes (list[str] | None): How a connection may authenticate, such as oauth2_code.
-            scopes (list[str] | None): The scopes a consent asks for.
-            sources (list[ConnectorSource]): Deprecated: use tool_sources, which has the same value. This old name will be
-                removed.
-            tool_sources (list[ConnectorSource] | Unset): How the connector's tools are reached, one entry per source, by
-                kind only: never a URL, a path or a credential. A custom connector made from an endpoint is mcp, one made from
-                http is http.
-            category (str | Unset):
-            description (str | Unset):
-            provider_app (ConnectorProviderAppFields | Unset): The customer's own provider app a channel's events are
-                verified with.
-            redirect_uri (str | Unset): The redirect URI an OAuth client registered for this connector has to list: where
-                every consent of this deployment sends the browser back to, ROUTER_PUBLIC_URL followed by
-                /v1/agents/connectors/oauth/callback. Only on a connector that connects with oauth2_code, and absent when
-                ROUTER_PUBLIC_URL is not set, since no consent can start then.
-            sandbox (ConnectorSandbox | Unset): How code in an agent's sandbox reaches the provider's API with a
-                connection's credential.
-            setup (ConnectorSetup | Unset): What a person does at the provider before the first consent.
-            sync_hash (str | Unset): The fingerprint of the file the CLI last synced onto this connector. Absent on a built-
-                in, and on a connector that was never synced or was written since by anything that is not a sync.
-            identity (list[str] | Unset): The claims of the id_token that make the account id, in order. Shown only on a
-                custom connector.
-            owner_email (bool | Unset): If true, a user's first consent must sign in with the email you gave for that user.
-                Shown only on a custom connector.
-            rate_limit_per (ConnectorRateLimitScope | Unset): Which connections pause together after the provider answers
-                429. app is every connection of the app, tenant every connection with the same first identity claim, and user
-                every connection to the same account. Without identity, tenant and user pause only the connection that got the
-                429.
-            refresh_ttl_seconds (int | Unset): How long a refresh token lives, in seconds. Shown only on a custom connector.
-            revoke_on_delete (bool | Unset): If true, deleting a connection revokes its grant at the provider. Shown only on
-                a custom connector.
-            sensitive (bool | Unset): If true, the connector's tools read private data. Shown only on a custom connector.
-            bound_by (list[ConnectorBindingUse] | Unset): The bindings of the app's agent configs that name this connector,
-                by config name and then alias, at most 100. A forced delete leaves them in place, naming a connector that no
-                longer exists, so read them before one. Only on a get of one connector, never in the list. Absent when no config
-                binds it.
+    Attributes:
+        channel (bool): If true, the connector is an inbound channel. The provider sends messages to the router, and
+            agents answer them.
+        client (ConnectorClient): How the OAuth client of a connection is registered, and how the client authenticates
+            at the token endpoint.
+        created_at (datetime.datetime): The time when the router stored this revision.
+        custom (bool): If true, the connector is one of your custom connectors.
+        id (str): The ID of the connector. The ID of a custom connector starts with custom_. The ID of a built-in
+            connector does not.
+        inputs (list[ConnectorInput] | None): The inputs that you set when you create a connection, for example a region
+            or a shop.
+        name (str):
+        revision (int): The revision of the connector. A new connection uses the latest revision.
+        schemes (list[str] | None): The auth schemes that a connection can use, for example oauth2_code.
+        scopes (list[str] | None): The scopes that a consent requests.
+        sources (list[ConnectorSource]): Deprecated: use tool_sources.
+        tool_sources (list[ConnectorSource] | Unset): The sources of the tools of the connector. Each item shows only
+            the kind of the source. A custom connector with endpoint has a source of the kind mcp. A custom connector with
+            http has a source of the kind http.
+        category (str | Unset):
+        description (str | Unset):
+        provider_app (ConnectorProviderAppFields | Unset): The provider app of the customer that the router uses to
+            verify the events of a channel.
+        redirect_uri (str | Unset): The redirect URI to register in the OAuth client at the provider. After a consent,
+            the provider sends the browser to this URI. Only a connector with the scheme oauth2_code has it. It is absent if
+            this deployment has no public URL.
+        sandbox (ConnectorSandbox | Unset): Access to the API of the provider from the sandbox of an agent, with the
+            credential of a connection.
+        setup (ConnectorSetup | Unset): The setup at the provider before the first consent.
+        sync_hash (str | Unset): The fingerprint of the file of the last CLI sync of the connector. It is absent for a
+            built-in connector, and if the last write of the connector was not a sync.
+        identity (list[str] | Unset): The claims of the id_token that make the account ID, in order. It is present only
+            for a custom connector.
+        owner_email (bool | Unset): If true, the first consent of a user must sign in with the email that you gave for
+            that user. It is present only for a custom connector.
+        rate_limit_per (ConnectorRateLimitScope | Unset): The connections that pause together after the provider answers
+            429. With app, all connections of the app pause. With tenant, all connections with the same first identity claim
+            pause. With user, all connections to the same account pause. Without identity, tenant and user pause only the
+            connection that got the 429.
+        refresh_ttl_seconds (int | Unset): The lifetime of a refresh token, in seconds. It is present only for a custom
+            connector.
+        revoke_on_delete (bool | Unset): If true, the router revokes the grant at the provider when it deletes a
+            connection. It is present only for a custom connector.
+        sensitive (bool | Unset): If true, the tools of the connector read private data. It is present only for a custom
+            connector.
+        bound_by (list[ConnectorBindingUse] | Unset): The bindings of the agent configs of the app that name this
+            connector, sorted by config name and then alias. A forced delete does not change them, so read them before a
+            forced delete. Only a get of one connector returns it, not the list. It is absent if no agent config binds the
+            connector.
     """
 
     channel: bool

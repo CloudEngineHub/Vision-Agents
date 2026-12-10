@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -107,10 +108,11 @@ func (s *PhoneDigitsSuite) TestDigitsOnAnotherCustomersCallAreNotFoundAndNeverSe
 }
 
 func (s *PhoneDigitsSuite) TestAnotherCustomersCallIsAnsweredAsIfItDidNotExist() {
-	_, foreign := s.press(s.placedBy(s.utils.uuid()))
-	_, unknown := s.press("v3:" + s.utils.uuid())
+	placed, unknownID := s.placedBy(s.utils.uuid()), "v3:"+s.utils.uuid()
+	_, foreign := s.press(placed)
+	_, unknown := s.press(unknownID)
 
-	s.Equal(s.errorOf(unknown), s.errorOf(foreign))
+	s.Equal(s.errorOf(strings.ReplaceAll(unknown, unknownID, placed)), s.errorOf(foreign))
 }
 
 // errorOf is the error envelope of payload, without the timing every answer carries.

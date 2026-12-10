@@ -12,11 +12,11 @@ T = TypeVar("T", bound="ConnectionValidationRequest")
 
 @_attrs_define
 class ConnectionValidationRequest:
-    """What a validate checks the grant's scopes against. An unknown field is refused rather than ignored.
+    """The tools for which a validate checks the granted scopes.
 
     Attributes:
-        tools (list[str] | None | Unset): The tools to check the granted scopes against, by name: those an agent config
-            will grant. Left out, every tool the connection offers.
+        tools (list[str] | None | Unset): The names of the tools for which the router checks the granted scopes. Each
+            name must be a tool of the connection. By default, the router checks all tools of the connection.
     """
 
     tools: list[str] | None | Unset = UNSET

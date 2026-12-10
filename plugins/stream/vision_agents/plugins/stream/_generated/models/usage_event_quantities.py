@@ -11,7 +11,7 @@ T = TypeVar("T", bound="UsageEventQuantities")
 
 @_attrs_define
 class UsageEventQuantities:
-    """How much work was done, by what it is priced by: input_tokens, output_tokens, audio_ms, seconds, bytes and the like."""
+    """The quantities of the work, by price unit, for example input_tokens, output_tokens, audio_ms, seconds or bytes."""
 
     additional_properties: dict[str, int] = _attrs_field(init=False, factory=dict)
 

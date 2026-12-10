@@ -20,19 +20,17 @@ T = TypeVar("T", bound="OrganizationProgress")
 class OrganizationProgress:
     """
     Attributes:
-        furthest_step (ActivityStep): The furthest an organization got: none, dashboard_reads, agent_setup, workers,
-            conversations, voice_video, phone_sms, then steady_use, which is conversations or model calls answered on three
-            UTC days or more. A step counts only answered requests: an area whose every request was refused was tried, not
-            reached.
-        organization_id (str): The organization.
-        steps (list[ActivityStepDay]): Every step the organization's apps ever had a request answered in, whenever, not
-            only from from to to, of all its apps even when app_id is set, in furthest_step's order, with the day of the
-            first, read from the rows that name the organization. For apps that stayed in it, as getOrganizationActivity
-            lists them.
-        funded (bool | Unset): The organization has credit that is not trial credit now, after refunds and disputes, as
-            the usage service holds it: the credit granted minus the trial credit is above zero. Spending the credit does
-            not lower it. false for one with only trial credit, none, or no account. Read when the page is, not as of to.
-            Absent, on every organization of the page, when this deployment has no usage service or it did not answer.
+        furthest_step (ActivityStep): The furthest step of an organization from since on. The steps in order: none,
+            dashboard_reads, agent_setup, workers, conversations, voice_video, phone_sms, steady_use. With steady_use, the
+            router answered conversations or model calls of the organization on 3 UTC days or more. A step counts only
+            answered requests.
+        organization_id (str): The ID of the organization.
+        steps (list[ActivityStepDay]): The steps where the apps of the organization had an answered request, in the
+            order of furthest_step. Each step has the first day of such a request. The router reads them from all stored
+            days, not from the range only. If you set app_id, the router still reads the rows of all apps.
+        funded (bool | Unset): If true, the organization got credit that is not trial credit, also if it spent that
+            credit. It is false for an organization with only trial credit, with no credit or with no account. The value is
+            for the time of the request, not for to.
     """
 
     furthest_step: ActivityStep

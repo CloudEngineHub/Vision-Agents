@@ -90,17 +90,17 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | StoredConnectorOAuthClient]:
-    """Read the OAuth client the router keeps for the app and a connector
+    """Get the OAuth client of a connector
 
-     Says which OAuth client and provider app the app's connections to the connector use: the app's own,
-    the one the router created for it, or this deployment's own app recorded for it. It says whether a
-    client secret and a signing secret are stored, and never returns either. Not found when there is
-    none: the connector then uses this deployment's client, or registers one per consent.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the OAuth client and the provider app that the router stores for your app and the connector.
+    It can be your own client, a client that the router created for your app, or a client of this
+    deployment. The response has a flag for each of the client secret and the signing secret:
+    has_client_secret and has_signing_secret. The flag is true if the router stores the secret. The
+    response does not contain the secrets. If the router stores no client, the response is a 404. A
+    client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
+        id (str): The ID of the connector, for example github or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -126,17 +126,17 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | StoredConnectorOAuthClient | None:
-    """Read the OAuth client the router keeps for the app and a connector
+    """Get the OAuth client of a connector
 
-     Says which OAuth client and provider app the app's connections to the connector use: the app's own,
-    the one the router created for it, or this deployment's own app recorded for it. It says whether a
-    client secret and a signing secret are stored, and never returns either. Not found when there is
-    none: the connector then uses this deployment's client, or registers one per consent.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the OAuth client and the provider app that the router stores for your app and the connector.
+    It can be your own client, a client that the router created for your app, or a client of this
+    deployment. The response has a flag for each of the client secret and the signing secret:
+    has_client_secret and has_signing_secret. The flag is true if the router stores the secret. The
+    response does not contain the secrets. If the router stores no client, the response is a 404. A
+    client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
+        id (str): The ID of the connector, for example github or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -157,17 +157,17 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | StoredConnectorOAuthClient]:
-    """Read the OAuth client the router keeps for the app and a connector
+    """Get the OAuth client of a connector
 
-     Says which OAuth client and provider app the app's connections to the connector use: the app's own,
-    the one the router created for it, or this deployment's own app recorded for it. It says whether a
-    client secret and a signing secret are stored, and never returns either. Not found when there is
-    none: the connector then uses this deployment's client, or registers one per consent.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the OAuth client and the provider app that the router stores for your app and the connector.
+    It can be your own client, a client that the router created for your app, or a client of this
+    deployment. The response has a flag for each of the client secret and the signing secret:
+    has_client_secret and has_signing_secret. The flag is true if the router stores the secret. The
+    response does not contain the secrets. If the router stores no client, the response is a 404. A
+    client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
+        id (str): The ID of the connector, for example github or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -191,17 +191,17 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | StoredConnectorOAuthClient | None:
-    """Read the OAuth client the router keeps for the app and a connector
+    """Get the OAuth client of a connector
 
-     Says which OAuth client and provider app the app's connections to the connector use: the app's own,
-    the one the router created for it, or this deployment's own app recorded for it. It says whether a
-    client secret and a signing secret are stored, and never returns either. Not found when there is
-    none: the connector then uses this deployment's client, or registers one per consent.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Returns the OAuth client and the provider app that the router stores for your app and the connector.
+    It can be your own client, a client that the router created for your app, or a client of this
+    deployment. The response has a flag for each of the client secret and the signing secret:
+    has_client_secret and has_signing_secret. The flag is true if the router stores the secret. The
+    response does not contain the secrets. If the router stores no client, the response is a 404. A
+    client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
+        id (str): The ID of the connector, for example github or custom_crm.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

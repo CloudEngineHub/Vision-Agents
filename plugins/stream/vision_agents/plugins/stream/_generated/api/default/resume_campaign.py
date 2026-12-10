@@ -100,15 +100,17 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Campaign | ErrorResponse]:
-    """Ring people again
+    """Resume a campaign
 
-     A paused campaign only. It carries on from whoever is left, and clears paused_reason. A campaign
-    whose start time has not come goes back to scheduled rather than running. An organization that may
-    not pay for calls is refused as a call would be.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Resumes a paused campaign. The campaign continues with the contacts that are left, and paused_reason
+    is cleared. If a refused call made the router pause the campaign, the router calls the contact of
+    that call again. If start_at is in the future, the campaign goes to the state scheduled. If the
+    campaign is not paused, the response is a 409. If the agent config of the campaign does not exist,
+    the response is a 400 with the code campaign_not_ready. If the organization cannot place calls now,
+    the response has the same error as a call that it cannot place. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -134,15 +136,17 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Campaign | ErrorResponse | None:
-    """Ring people again
+    """Resume a campaign
 
-     A paused campaign only. It carries on from whoever is left, and clears paused_reason. A campaign
-    whose start time has not come goes back to scheduled rather than running. An organization that may
-    not pay for calls is refused as a call would be.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Resumes a paused campaign. The campaign continues with the contacts that are left, and paused_reason
+    is cleared. If a refused call made the router pause the campaign, the router calls the contact of
+    that call again. If start_at is in the future, the campaign goes to the state scheduled. If the
+    campaign is not paused, the response is a 409. If the agent config of the campaign does not exist,
+    the response is a 400 with the code campaign_not_ready. If the organization cannot place calls now,
+    the response has the same error as a call that it cannot place. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -163,15 +167,17 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Campaign | ErrorResponse]:
-    """Ring people again
+    """Resume a campaign
 
-     A paused campaign only. It carries on from whoever is left, and clears paused_reason. A campaign
-    whose start time has not come goes back to scheduled rather than running. An organization that may
-    not pay for calls is refused as a call would be.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Resumes a paused campaign. The campaign continues with the contacts that are left, and paused_reason
+    is cleared. If a refused call made the router pause the campaign, the router calls the contact of
+    that call again. If start_at is in the future, the campaign goes to the state scheduled. If the
+    campaign is not paused, the response is a 409. If the agent config of the campaign does not exist,
+    the response is a 400 with the code campaign_not_ready. If the organization cannot place calls now,
+    the response has the same error as a call that it cannot place. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -195,15 +201,17 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Campaign | ErrorResponse | None:
-    """Ring people again
+    """Resume a campaign
 
-     A paused campaign only. It carries on from whoever is left, and clears paused_reason. A campaign
-    whose start time has not come goes back to scheduled rather than running. An organization that may
-    not pay for calls is refused as a call would be.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Resumes a paused campaign. The campaign continues with the contacts that are left, and paused_reason
+    is cleared. If a refused call made the router pause the campaign, the router calls the contact of
+    that call again. If start_at is in the future, the campaign goes to the state scheduled. If the
+    campaign is not paused, the response is a 409. If the agent config of the campaign does not exist,
+    the response is a 400 with the code campaign_not_ready. If the organization cannot place calls now,
+    the response has the same error as a call that it cannot place. A client device cannot call it.
 
     Args:
-        id (str): The resource, as returned when it was created.
+        id (str): The ID of the campaign.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

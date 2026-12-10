@@ -92,16 +92,13 @@ def sync_detailed(
 ) -> Response[Connection | ErrorResponse]:
     """Create a connection
 
-     A pending connection to one account at a connector, made from the connector's newest revision. An
-    app-owned connection is the app's, for any of its agents. A user-owned one is the user's the backend
-    acts for: owner.user_id must match the user_id claim in the backend's JWT. Credentials are added
-    afterwards. A deployment with connectors off refuses every create.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a pending connection to an account at a connector, with the latest revision of the
+    connector. A connection of a user is for the user in the user_id claim of the token. To connect the
+    account, start a consent (createAuthorization) or save the credentials (putConnectionCredentials).
+    If the deployment has no connectors, the response is a 400. A client device cannot call it.
 
     Args:
-        body (ConnectionRequest): A connection to create, pending until an account is connected.
-            An unknown field is refused rather than ignored.
+        body (ConnectionRequest): A connection to create.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -129,16 +126,13 @@ def sync(
 ) -> Connection | ErrorResponse | None:
     """Create a connection
 
-     A pending connection to one account at a connector, made from the connector's newest revision. An
-    app-owned connection is the app's, for any of its agents. A user-owned one is the user's the backend
-    acts for: owner.user_id must match the user_id claim in the backend's JWT. Credentials are added
-    afterwards. A deployment with connectors off refuses every create.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a pending connection to an account at a connector, with the latest revision of the
+    connector. A connection of a user is for the user in the user_id claim of the token. To connect the
+    account, start a consent (createAuthorization) or save the credentials (putConnectionCredentials).
+    If the deployment has no connectors, the response is a 400. A client device cannot call it.
 
     Args:
-        body (ConnectionRequest): A connection to create, pending until an account is connected.
-            An unknown field is refused rather than ignored.
+        body (ConnectionRequest): A connection to create.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -161,16 +155,13 @@ async def asyncio_detailed(
 ) -> Response[Connection | ErrorResponse]:
     """Create a connection
 
-     A pending connection to one account at a connector, made from the connector's newest revision. An
-    app-owned connection is the app's, for any of its agents. A user-owned one is the user's the backend
-    acts for: owner.user_id must match the user_id claim in the backend's JWT. Credentials are added
-    afterwards. A deployment with connectors off refuses every create.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a pending connection to an account at a connector, with the latest revision of the
+    connector. A connection of a user is for the user in the user_id claim of the token. To connect the
+    account, start a consent (createAuthorization) or save the credentials (putConnectionCredentials).
+    If the deployment has no connectors, the response is a 400. A client device cannot call it.
 
     Args:
-        body (ConnectionRequest): A connection to create, pending until an account is connected.
-            An unknown field is refused rather than ignored.
+        body (ConnectionRequest): A connection to create.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -196,16 +187,13 @@ async def asyncio(
 ) -> Connection | ErrorResponse | None:
     """Create a connection
 
-     A pending connection to one account at a connector, made from the connector's newest revision. An
-    app-owned connection is the app's, for any of its agents. A user-owned one is the user's the backend
-    acts for: owner.user_id must match the user_id claim in the backend's JWT. Credentials are added
-    afterwards. A deployment with connectors off refuses every create.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Creates a pending connection to an account at a connector, with the latest revision of the
+    connector. A connection of a user is for the user in the user_id claim of the token. To connect the
+    account, start a consent (createAuthorization) or save the credentials (putConnectionCredentials).
+    If the deployment has no connectors, the response is a 400. A client device cannot call it.
 
     Args:
-        body (ConnectionRequest): A connection to create, pending until an account is connected.
-            An unknown field is refused rather than ignored.
+        body (ConnectionRequest): A connection to create.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

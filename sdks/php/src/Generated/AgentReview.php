@@ -9,12 +9,12 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * How a finished call under an agent is reviewed.
+ * How the router reviews a finished call of an agent.
  */
 final readonly class AgentReview
 {
     public function __construct(
-        // What the model reviewing a finished call judges it by, in place of Stream's default guide: what to summaris...
+        // The instructions for the model that reviews a finished call: what to summarize and how to score the call fr...
         public ?string $instructions = null,
     ) {
     }

@@ -12,15 +12,15 @@ final readonly class TurnStatsBucket
 {
     public function __construct(
         public string $agentId,
-        // How much speech the agent published in the bucket.
+        // The total speech of the agent in the bucket, in milliseconds.
         public float $audioOutMsTotal,
         public \DateTimeImmutable $bucket,
-        // Turns a participant talked over before they finished.
+        // The number of turns that a participant interrupted before the turn ended.
         public int $interruptedCount,
         public int $turnCount,
         public ?float $llmTtftP50Ms = null,
         public ?float $llmTtftP95Ms = null,
-        // Settled transcript to first audio published.
+        // The median time from the final transcript to the first audio of the agent, in milliseconds.
         public ?float $roundtripP50Ms = null,
         public ?float $roundtripP95Ms = null,
         public ?float $roundtripP99Ms = null,

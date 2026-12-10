@@ -119,7 +119,7 @@ func (s *PricesSuite) TestAFileEntryWithoutARegionIsRefused() {
 	_, err := Parse("own.json", []byte(`{"entries": [{"modality": "llm", "provider": "openai", "model": "m",
 		"rates": {"input_tokens": {"usd": 1, "per": 1000000}}}]}`))
 
-	s.ErrorContains(err, "own.json: llm/openai/m names no region: every entry names its region, such as us")
+	s.ErrorContains(err, `own.json: the entry "llm/openai/m" has no region: set region, for example "us"`)
 }
 
 // TestADeploymentFileEntryWithoutARegionIsReadInTheUS: only a deployment's own file may leave
@@ -202,7 +202,7 @@ func (s *PricesSuite) TestTwoEntriesWithOneSKUAreRefused() {
 		{"modality": "llm", "provider": "openai", "model": "a", "region": "us", "sku": "one", "free": true},
 		{"modality": "llm", "provider": "openai", "model": "b", "region": "us", "sku": "one", "free": true}]}`))
 
-	s.ErrorContains(err, "both have the SKU one")
+	s.ErrorContains(err, `have the same SKU "one"`)
 }
 
 // TestOnlyALinuxContainerSandboxIsPriced: Daytona prices other classes, such as a Windows
@@ -352,7 +352,7 @@ func (s *PricesSuite) TestAFileThatDoesNotBuildAListNamesTheEntry() {
 	_, err := Parse("own.json", []byte(`{"entries": [{"modality": "llm", "provider": "openai", "model": "m", "region": "us",
 		"rates": {"input_tokens": {"usd": 1, "per": 0}}}]}`))
 
-	s.ErrorContains(err, "own.json: pricing: llm/openai/m (us) rates input_tokens per 0 units")
+	s.ErrorContains(err, `own.json: the field per of the input_tokens rate or price of the entry "llm/openai/m (us)" must be 1 or higher`)
 }
 
 func (s *PricesSuite) TestAFileMayNotMarkAModelLocal() {

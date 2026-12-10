@@ -15,8 +15,8 @@ T = TypeVar("T", bound="EndCallSettings")
 class EndCallSettings:
     """
     Attributes:
-        enabled (bool | Unset): Offer the tool. Omitted is off.
-        when (str | Unset): When the agent should end the call, in the caller's terms.
+        enabled (bool | Unset): If true, the agent gets the tool.
+        when (str | Unset): The condition for the agent to end the call, in plain words.
     """
 
     enabled: bool | Unset = UNSET

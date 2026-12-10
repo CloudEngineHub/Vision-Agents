@@ -95,14 +95,11 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: LinkChannelRequest,
 ) -> Response[ChannelLink | ErrorResponse]:
-    """Mint a code to claim a number
+    """Create a link code
 
-     Answers with a code to show somebody already signed in. The number that texts it to the agent
-    belongs to that end user from then on, which is what an agent reading a person's own calendar or
-    orders needs before it says a word. Only an agent whose `channels.identity` is `link` has anything
-    to link.
-
-    Server-side only.
+     Creates a code that links a phone number to an end user. When the end user sends the code to the
+    agent from a phone number, the number belongs to this end user. The agent config must have
+    channels.identity set to link. A client device cannot call it.
 
     Args:
         body (LinkChannelRequest):
@@ -131,14 +128,11 @@ def sync(
     client: AuthenticatedClient | Client,
     body: LinkChannelRequest,
 ) -> ChannelLink | ErrorResponse | None:
-    """Mint a code to claim a number
+    """Create a link code
 
-     Answers with a code to show somebody already signed in. The number that texts it to the agent
-    belongs to that end user from then on, which is what an agent reading a person's own calendar or
-    orders needs before it says a word. Only an agent whose `channels.identity` is `link` has anything
-    to link.
-
-    Server-side only.
+     Creates a code that links a phone number to an end user. When the end user sends the code to the
+    agent from a phone number, the number belongs to this end user. The agent config must have
+    channels.identity set to link. A client device cannot call it.
 
     Args:
         body (LinkChannelRequest):
@@ -162,14 +156,11 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: LinkChannelRequest,
 ) -> Response[ChannelLink | ErrorResponse]:
-    """Mint a code to claim a number
+    """Create a link code
 
-     Answers with a code to show somebody already signed in. The number that texts it to the agent
-    belongs to that end user from then on, which is what an agent reading a person's own calendar or
-    orders needs before it says a word. Only an agent whose `channels.identity` is `link` has anything
-    to link.
-
-    Server-side only.
+     Creates a code that links a phone number to an end user. When the end user sends the code to the
+    agent from a phone number, the number belongs to this end user. The agent config must have
+    channels.identity set to link. A client device cannot call it.
 
     Args:
         body (LinkChannelRequest):
@@ -196,14 +187,11 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: LinkChannelRequest,
 ) -> ChannelLink | ErrorResponse | None:
-    """Mint a code to claim a number
+    """Create a link code
 
-     Answers with a code to show somebody already signed in. The number that texts it to the agent
-    belongs to that end user from then on, which is what an agent reading a person's own calendar or
-    orders needs before it says a word. Only an agent whose `channels.identity` is `link` has anything
-    to link.
-
-    Server-side only.
+     Creates a code that links a phone number to an end user. When the end user sends the code to the
+    agent from a phone number, the number belongs to this end user. The agent config must have
+    channels.identity set to link. A client device cannot call it.
 
     Args:
         body (LinkChannelRequest):

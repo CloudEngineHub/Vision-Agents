@@ -165,7 +165,8 @@ func (p *Provider) SearchNumbers(ctx context.Context, search phone.Search) ([]ph
 	// Sinch applies one pattern one way, so it cannot be asked for digits at the front and
 	// digits anywhere at the same time.
 	if search.Prefix != "" && search.Contains != "" {
-		return nil, stack.Wrap(phone.Invalid(errors.New("sinch: can match a prefix or a substring, not both")))
+		return nil, stack.Wrap(phone.Invalid(errors.New(
+			"the vendor \"sinch\" cannot search by prefix and contains together: set one of them")))
 	}
 
 	kind := search.Type
@@ -174,7 +175,7 @@ func (p *Provider) SearchNumbers(ctx context.Context, search phone.Search) ([]ph
 	}
 	named, ok := kinds[kind]
 	if !ok {
-		return nil, stack.Wrap(phone.Invalid(fmt.Errorf("sinch: does not sell %s numbers", kind)))
+		return nil, stack.Wrap(phone.Invalid(fmt.Errorf("the vendor \"sinch\" does not sell %q numbers", kind)))
 	}
 
 	query := url.Values{

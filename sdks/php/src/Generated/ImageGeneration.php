@@ -11,19 +11,19 @@ use GetStream\VisionAgents\Json;
 final readonly class ImageGeneration
 {
     public function __construct(
-        // Millionths of a dollar, priced per picture or per megapixel from what came back. Zero when it failed.
+        // The cost of the image generation, in millionths of a US dollar. It is 0 if the generation failed.
         public int $costMicros,
-        // This response's own id, for logs. Nothing is stored under it.
+        // The ID of the response, for your logs. The router does not store the response.
         public string $id,
-        // The pictures, as many as were asked for. Empty when the generation failed.
+        // The images. The list is empty if the generation failed.
         /** @var list<GeneratedImage> */
         public array $images,
         public ImageGenerationStatus|string $status,
-        // What went wrong, in words. Absent when the generation completed.
+        // Why the image generation failed.
         public ?string $error = null,
         public ImageErrorCode|string|null $errorCode = null,
         public ?string $model = null,
-        // Who drew it, or who refused to. Absent when nothing got as far as a provider.
+        // The provider of the model that made the images. If a safety filter blocked the prompt or the image, it is t...
         public ?string $provider = null,
     ) {
     }

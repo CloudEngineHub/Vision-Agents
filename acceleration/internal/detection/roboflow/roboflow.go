@@ -157,14 +157,14 @@ func (p *Provider) Detect(ctx context.Context, request detection.Request) (detec
 	if p.model == ModelFaces {
 		if len(request.Overwrite) > 0 {
 			return detection.Result{}, detection.Fail(detection.UnsupportedOption,
-				errors.New("roboflow: faces is a fixed Workflow and takes no overwrite"))
+				errors.New("options.overwrites must not be set"))
 		}
 		return p.workflow(ctx, encoded, request)
 	}
 
 	if len(request.Overwrite) > 0 || request.Embeddings {
 		return detection.Result{}, detection.Fail(detection.UnsupportedOption,
-			fmt.Errorf("roboflow: the hosted model %s returns boxes and nothing else", p.model))
+			errors.New("options.embeddings and options.overwrites must not be set"))
 	}
 	build := func(key string) (string, []byte, error) {
 		query := url.Values{"api_key": {key}}
@@ -202,7 +202,7 @@ func (p *Provider) workflow(ctx context.Context, encoded string, request detecti
 	output := answer.Outputs[0]
 	if request.Embeddings && len(output.Embeddings) != len(output.Predictions.Predictions) {
 		return detection.Result{}, detection.Fail(detection.UnsupportedOption,
-			fmt.Errorf("roboflow: the Workflow returned %d embeddings for %d boxes", len(output.Embeddings), len(output.Predictions.Predictions)))
+			fmt.Errorf("the result has %d embeddings for %d boxes", len(output.Embeddings), len(output.Predictions.Predictions)))
 	}
 	result := boxesOf(*output.Predictions, output.Embeddings, request)
 	result.Billed = modelCalls(header)

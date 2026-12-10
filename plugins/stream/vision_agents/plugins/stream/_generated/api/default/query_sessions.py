@@ -91,68 +91,68 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SessionQuery | Unset = UNSET,
 ) -> Response[ErrorResponse | SessionPage]:
-    """List or search the caller's sessions
+    """Query the sessions
 
-     Lists the caller's sessions, the ones still running and the ones that ended, narrowed by a filter
-    and in the order of a sort.
+     Lists the running and ended sessions of the caller, with a filter and a sort.
 
-    A filter is an object of fields. The keys of one object are ANDed, and `$and` and `$or` each take a
-    list of filters, so conditions combine and nest:
+    A filter is an object of fields. All keys of one object must match. `$and` and `$or` each have a
+    list of filters, so you can combine and nest conditions:
 
     - `project_id`: a value, `{"$eq": value}` or `{"$in": [values]}`
-    - `agent`: a value or `{"$eq": value}`, the agent name the session was opened against
-    - `text`: `{"$q": "words"}`, full text over the title, description, project and agent name
-    - `review_score`: a number from 1 to 5, or `$eq`, `$gt`, `$gte`, `$lt` and `$lte`; a server-side
-    caller's only
-    - `user_id`: a value or `{"$eq": value}`; a server-side caller's only
-    - `config_id`: a value or `{"$eq": value}`, the agent config the session ran under, which a rename
-    leaves alone
+    - `agent`: a value or `{"$eq": value}`, the name of the agent config when the session started
+    - `text`: `{"$q": "words"}`, a full-text search in the title, description, project and agent name
+    - `review_score`: a number from 1 to 5, or `$eq`, `$gt`, `$gte`, `$lt` and `$lte`. Only a server-
+    side caller can use it.
+    - `user_id`: a value or `{"$eq": value}`. Only a server-side caller can use it.
+    - `config_id`: a value or `{"$eq": value}`, the ID of the agent config of the session
     - `state`: `live` or `ended`, as a value or `{"$eq": value}`
-    - `created_at`: `{"$gte": time, "$lt": time}`, either bound alone or both, as RFC 3339 times
-    - `custom`: an object of string labels the session's `custom` holds, every one of them
+    - `created_at`: `{"$gte": time, "$lt": time}`, with one or both bounds, as RFC 3339 times
+    - `custom`: an object of string labels that the `custom` of the session must have
 
-    Nothing else can be filtered on: any other key or operator is a 400 that names it. `$and` and `$or`
-    take 1 to 10 filters and nest 3 deep, `$in` takes up to 50 values, and a filter holds at most 30
-    field conditions. `text` appears once, at the top level or in a top-level `$and`, and never inside
-    `$or`; `user_id` is placed the same way.
+    If a filter has another key or operator, the response is a 400. `$and` and `$or` must have 1 to 10
+    filters and must nest 3 levels or fewer. `$in` must have 50 values or fewer. A filter must have 30
+    field conditions or fewer. `text` and `user_id` must be at the top level or in a top-level `$and`.
+    `text` must be in the filter only one time.
 
-    Every session, pinned first:
+    All sessions, pinned first:
 
     ```json
     {"sort": [{"field": "pinned", "direction": -1}, {"field": "last_message_at", "direction": -1}]}
     ```
 
-    One agent's sessions in either of two projects:
+    The sessions of one agent in one of two projects:
 
     ```json
     {"filter": {"agent": "support", "$or": [{"project_id": "health"}, {"project_id": "billing"}]}}
     ```
 
-    A search within one project:
+    A search in one project:
 
     ```json
     {"filter": {"text": {"$q": "refund"}, "project_id": "billing"}}
     ```
 
-    A backend's badly reviewed sessions and everything in two projects, the lowest score first:
+    For a server-side caller, the sessions with a low review score and all sessions of two projects,
+    lowest score first:
 
     ```json
     {"filter": {"$or": [{"review_score": {"$lte": 2}}, {"project_id": {"$in": ["vip", "pilot"]}}]},
     "sort": [{"field": "review_score", "direction": 1}]}
     ```
 
-    `sort` is `last_message_at` (the default, descending: when the agent last answered, or when the
-    session began), `pinned` followed by `last_message_at`, `review_score` for a server-side caller,
-    with the sessions nobody reviewed last, or `relevance`, which is how a `text` search is sorted and
-    the only way it is. A session is pinned and unpinned by updating it.
+    `sort` is `last_message_at`, `pinned` then `last_message_at`, `review_score` or `relevance`. The
+    default is `last_message_at`, descending: the time of the last answer of the agent, or the start of
+    the session. Only a server-side caller can use `review_score`. With `review_score`, the sessions
+    with no review are last. `relevance` is the only sort of a `text` search. To pin or unpin a session,
+    update it.
 
-    A backend gets its customer's sessions; an end user gets their own, whatever the filter says: an
-    `$or` chooses among the sessions the caller may see and never adds to them. An anonymous caller who
-    named nobody gets none.
+    A server-side caller gets all sessions of its customer. An end user gets only their own sessions.
+    With an `$or`, a session that the caller cannot see is never in the result. An anonymous caller with
+    no user gets no sessions.
 
-    The search reads what a person named the conversation, not what was said in it. Pages are followed
-    by `next_cursor`, sent back with the same filter and sort. There is no total: counting every
-    conversation costs more than the page.
+    The search does not look in the messages of the conversation. To get the next page, set
+    `next_cursor` as `cursor` with the same filter and sort. The response has no total count. A client
+    device can call it.
 
     Args:
         body (SessionQuery | Unset):
@@ -181,68 +181,68 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SessionQuery | Unset = UNSET,
 ) -> ErrorResponse | SessionPage | None:
-    """List or search the caller's sessions
+    """Query the sessions
 
-     Lists the caller's sessions, the ones still running and the ones that ended, narrowed by a filter
-    and in the order of a sort.
+     Lists the running and ended sessions of the caller, with a filter and a sort.
 
-    A filter is an object of fields. The keys of one object are ANDed, and `$and` and `$or` each take a
-    list of filters, so conditions combine and nest:
+    A filter is an object of fields. All keys of one object must match. `$and` and `$or` each have a
+    list of filters, so you can combine and nest conditions:
 
     - `project_id`: a value, `{"$eq": value}` or `{"$in": [values]}`
-    - `agent`: a value or `{"$eq": value}`, the agent name the session was opened against
-    - `text`: `{"$q": "words"}`, full text over the title, description, project and agent name
-    - `review_score`: a number from 1 to 5, or `$eq`, `$gt`, `$gte`, `$lt` and `$lte`; a server-side
-    caller's only
-    - `user_id`: a value or `{"$eq": value}`; a server-side caller's only
-    - `config_id`: a value or `{"$eq": value}`, the agent config the session ran under, which a rename
-    leaves alone
+    - `agent`: a value or `{"$eq": value}`, the name of the agent config when the session started
+    - `text`: `{"$q": "words"}`, a full-text search in the title, description, project and agent name
+    - `review_score`: a number from 1 to 5, or `$eq`, `$gt`, `$gte`, `$lt` and `$lte`. Only a server-
+    side caller can use it.
+    - `user_id`: a value or `{"$eq": value}`. Only a server-side caller can use it.
+    - `config_id`: a value or `{"$eq": value}`, the ID of the agent config of the session
     - `state`: `live` or `ended`, as a value or `{"$eq": value}`
-    - `created_at`: `{"$gte": time, "$lt": time}`, either bound alone or both, as RFC 3339 times
-    - `custom`: an object of string labels the session's `custom` holds, every one of them
+    - `created_at`: `{"$gte": time, "$lt": time}`, with one or both bounds, as RFC 3339 times
+    - `custom`: an object of string labels that the `custom` of the session must have
 
-    Nothing else can be filtered on: any other key or operator is a 400 that names it. `$and` and `$or`
-    take 1 to 10 filters and nest 3 deep, `$in` takes up to 50 values, and a filter holds at most 30
-    field conditions. `text` appears once, at the top level or in a top-level `$and`, and never inside
-    `$or`; `user_id` is placed the same way.
+    If a filter has another key or operator, the response is a 400. `$and` and `$or` must have 1 to 10
+    filters and must nest 3 levels or fewer. `$in` must have 50 values or fewer. A filter must have 30
+    field conditions or fewer. `text` and `user_id` must be at the top level or in a top-level `$and`.
+    `text` must be in the filter only one time.
 
-    Every session, pinned first:
+    All sessions, pinned first:
 
     ```json
     {"sort": [{"field": "pinned", "direction": -1}, {"field": "last_message_at", "direction": -1}]}
     ```
 
-    One agent's sessions in either of two projects:
+    The sessions of one agent in one of two projects:
 
     ```json
     {"filter": {"agent": "support", "$or": [{"project_id": "health"}, {"project_id": "billing"}]}}
     ```
 
-    A search within one project:
+    A search in one project:
 
     ```json
     {"filter": {"text": {"$q": "refund"}, "project_id": "billing"}}
     ```
 
-    A backend's badly reviewed sessions and everything in two projects, the lowest score first:
+    For a server-side caller, the sessions with a low review score and all sessions of two projects,
+    lowest score first:
 
     ```json
     {"filter": {"$or": [{"review_score": {"$lte": 2}}, {"project_id": {"$in": ["vip", "pilot"]}}]},
     "sort": [{"field": "review_score", "direction": 1}]}
     ```
 
-    `sort` is `last_message_at` (the default, descending: when the agent last answered, or when the
-    session began), `pinned` followed by `last_message_at`, `review_score` for a server-side caller,
-    with the sessions nobody reviewed last, or `relevance`, which is how a `text` search is sorted and
-    the only way it is. A session is pinned and unpinned by updating it.
+    `sort` is `last_message_at`, `pinned` then `last_message_at`, `review_score` or `relevance`. The
+    default is `last_message_at`, descending: the time of the last answer of the agent, or the start of
+    the session. Only a server-side caller can use `review_score`. With `review_score`, the sessions
+    with no review are last. `relevance` is the only sort of a `text` search. To pin or unpin a session,
+    update it.
 
-    A backend gets its customer's sessions; an end user gets their own, whatever the filter says: an
-    `$or` chooses among the sessions the caller may see and never adds to them. An anonymous caller who
-    named nobody gets none.
+    A server-side caller gets all sessions of its customer. An end user gets only their own sessions.
+    With an `$or`, a session that the caller cannot see is never in the result. An anonymous caller with
+    no user gets no sessions.
 
-    The search reads what a person named the conversation, not what was said in it. Pages are followed
-    by `next_cursor`, sent back with the same filter and sort. There is no total: counting every
-    conversation costs more than the page.
+    The search does not look in the messages of the conversation. To get the next page, set
+    `next_cursor` as `cursor` with the same filter and sort. The response has no total count. A client
+    device can call it.
 
     Args:
         body (SessionQuery | Unset):
@@ -266,68 +266,68 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SessionQuery | Unset = UNSET,
 ) -> Response[ErrorResponse | SessionPage]:
-    """List or search the caller's sessions
+    """Query the sessions
 
-     Lists the caller's sessions, the ones still running and the ones that ended, narrowed by a filter
-    and in the order of a sort.
+     Lists the running and ended sessions of the caller, with a filter and a sort.
 
-    A filter is an object of fields. The keys of one object are ANDed, and `$and` and `$or` each take a
-    list of filters, so conditions combine and nest:
+    A filter is an object of fields. All keys of one object must match. `$and` and `$or` each have a
+    list of filters, so you can combine and nest conditions:
 
     - `project_id`: a value, `{"$eq": value}` or `{"$in": [values]}`
-    - `agent`: a value or `{"$eq": value}`, the agent name the session was opened against
-    - `text`: `{"$q": "words"}`, full text over the title, description, project and agent name
-    - `review_score`: a number from 1 to 5, or `$eq`, `$gt`, `$gte`, `$lt` and `$lte`; a server-side
-    caller's only
-    - `user_id`: a value or `{"$eq": value}`; a server-side caller's only
-    - `config_id`: a value or `{"$eq": value}`, the agent config the session ran under, which a rename
-    leaves alone
+    - `agent`: a value or `{"$eq": value}`, the name of the agent config when the session started
+    - `text`: `{"$q": "words"}`, a full-text search in the title, description, project and agent name
+    - `review_score`: a number from 1 to 5, or `$eq`, `$gt`, `$gte`, `$lt` and `$lte`. Only a server-
+    side caller can use it.
+    - `user_id`: a value or `{"$eq": value}`. Only a server-side caller can use it.
+    - `config_id`: a value or `{"$eq": value}`, the ID of the agent config of the session
     - `state`: `live` or `ended`, as a value or `{"$eq": value}`
-    - `created_at`: `{"$gte": time, "$lt": time}`, either bound alone or both, as RFC 3339 times
-    - `custom`: an object of string labels the session's `custom` holds, every one of them
+    - `created_at`: `{"$gte": time, "$lt": time}`, with one or both bounds, as RFC 3339 times
+    - `custom`: an object of string labels that the `custom` of the session must have
 
-    Nothing else can be filtered on: any other key or operator is a 400 that names it. `$and` and `$or`
-    take 1 to 10 filters and nest 3 deep, `$in` takes up to 50 values, and a filter holds at most 30
-    field conditions. `text` appears once, at the top level or in a top-level `$and`, and never inside
-    `$or`; `user_id` is placed the same way.
+    If a filter has another key or operator, the response is a 400. `$and` and `$or` must have 1 to 10
+    filters and must nest 3 levels or fewer. `$in` must have 50 values or fewer. A filter must have 30
+    field conditions or fewer. `text` and `user_id` must be at the top level or in a top-level `$and`.
+    `text` must be in the filter only one time.
 
-    Every session, pinned first:
+    All sessions, pinned first:
 
     ```json
     {"sort": [{"field": "pinned", "direction": -1}, {"field": "last_message_at", "direction": -1}]}
     ```
 
-    One agent's sessions in either of two projects:
+    The sessions of one agent in one of two projects:
 
     ```json
     {"filter": {"agent": "support", "$or": [{"project_id": "health"}, {"project_id": "billing"}]}}
     ```
 
-    A search within one project:
+    A search in one project:
 
     ```json
     {"filter": {"text": {"$q": "refund"}, "project_id": "billing"}}
     ```
 
-    A backend's badly reviewed sessions and everything in two projects, the lowest score first:
+    For a server-side caller, the sessions with a low review score and all sessions of two projects,
+    lowest score first:
 
     ```json
     {"filter": {"$or": [{"review_score": {"$lte": 2}}, {"project_id": {"$in": ["vip", "pilot"]}}]},
     "sort": [{"field": "review_score", "direction": 1}]}
     ```
 
-    `sort` is `last_message_at` (the default, descending: when the agent last answered, or when the
-    session began), `pinned` followed by `last_message_at`, `review_score` for a server-side caller,
-    with the sessions nobody reviewed last, or `relevance`, which is how a `text` search is sorted and
-    the only way it is. A session is pinned and unpinned by updating it.
+    `sort` is `last_message_at`, `pinned` then `last_message_at`, `review_score` or `relevance`. The
+    default is `last_message_at`, descending: the time of the last answer of the agent, or the start of
+    the session. Only a server-side caller can use `review_score`. With `review_score`, the sessions
+    with no review are last. `relevance` is the only sort of a `text` search. To pin or unpin a session,
+    update it.
 
-    A backend gets its customer's sessions; an end user gets their own, whatever the filter says: an
-    `$or` chooses among the sessions the caller may see and never adds to them. An anonymous caller who
-    named nobody gets none.
+    A server-side caller gets all sessions of its customer. An end user gets only their own sessions.
+    With an `$or`, a session that the caller cannot see is never in the result. An anonymous caller with
+    no user gets no sessions.
 
-    The search reads what a person named the conversation, not what was said in it. Pages are followed
-    by `next_cursor`, sent back with the same filter and sort. There is no total: counting every
-    conversation costs more than the page.
+    The search does not look in the messages of the conversation. To get the next page, set
+    `next_cursor` as `cursor` with the same filter and sort. The response has no total count. A client
+    device can call it.
 
     Args:
         body (SessionQuery | Unset):
@@ -354,68 +354,68 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SessionQuery | Unset = UNSET,
 ) -> ErrorResponse | SessionPage | None:
-    """List or search the caller's sessions
+    """Query the sessions
 
-     Lists the caller's sessions, the ones still running and the ones that ended, narrowed by a filter
-    and in the order of a sort.
+     Lists the running and ended sessions of the caller, with a filter and a sort.
 
-    A filter is an object of fields. The keys of one object are ANDed, and `$and` and `$or` each take a
-    list of filters, so conditions combine and nest:
+    A filter is an object of fields. All keys of one object must match. `$and` and `$or` each have a
+    list of filters, so you can combine and nest conditions:
 
     - `project_id`: a value, `{"$eq": value}` or `{"$in": [values]}`
-    - `agent`: a value or `{"$eq": value}`, the agent name the session was opened against
-    - `text`: `{"$q": "words"}`, full text over the title, description, project and agent name
-    - `review_score`: a number from 1 to 5, or `$eq`, `$gt`, `$gte`, `$lt` and `$lte`; a server-side
-    caller's only
-    - `user_id`: a value or `{"$eq": value}`; a server-side caller's only
-    - `config_id`: a value or `{"$eq": value}`, the agent config the session ran under, which a rename
-    leaves alone
+    - `agent`: a value or `{"$eq": value}`, the name of the agent config when the session started
+    - `text`: `{"$q": "words"}`, a full-text search in the title, description, project and agent name
+    - `review_score`: a number from 1 to 5, or `$eq`, `$gt`, `$gte`, `$lt` and `$lte`. Only a server-
+    side caller can use it.
+    - `user_id`: a value or `{"$eq": value}`. Only a server-side caller can use it.
+    - `config_id`: a value or `{"$eq": value}`, the ID of the agent config of the session
     - `state`: `live` or `ended`, as a value or `{"$eq": value}`
-    - `created_at`: `{"$gte": time, "$lt": time}`, either bound alone or both, as RFC 3339 times
-    - `custom`: an object of string labels the session's `custom` holds, every one of them
+    - `created_at`: `{"$gte": time, "$lt": time}`, with one or both bounds, as RFC 3339 times
+    - `custom`: an object of string labels that the `custom` of the session must have
 
-    Nothing else can be filtered on: any other key or operator is a 400 that names it. `$and` and `$or`
-    take 1 to 10 filters and nest 3 deep, `$in` takes up to 50 values, and a filter holds at most 30
-    field conditions. `text` appears once, at the top level or in a top-level `$and`, and never inside
-    `$or`; `user_id` is placed the same way.
+    If a filter has another key or operator, the response is a 400. `$and` and `$or` must have 1 to 10
+    filters and must nest 3 levels or fewer. `$in` must have 50 values or fewer. A filter must have 30
+    field conditions or fewer. `text` and `user_id` must be at the top level or in a top-level `$and`.
+    `text` must be in the filter only one time.
 
-    Every session, pinned first:
+    All sessions, pinned first:
 
     ```json
     {"sort": [{"field": "pinned", "direction": -1}, {"field": "last_message_at", "direction": -1}]}
     ```
 
-    One agent's sessions in either of two projects:
+    The sessions of one agent in one of two projects:
 
     ```json
     {"filter": {"agent": "support", "$or": [{"project_id": "health"}, {"project_id": "billing"}]}}
     ```
 
-    A search within one project:
+    A search in one project:
 
     ```json
     {"filter": {"text": {"$q": "refund"}, "project_id": "billing"}}
     ```
 
-    A backend's badly reviewed sessions and everything in two projects, the lowest score first:
+    For a server-side caller, the sessions with a low review score and all sessions of two projects,
+    lowest score first:
 
     ```json
     {"filter": {"$or": [{"review_score": {"$lte": 2}}, {"project_id": {"$in": ["vip", "pilot"]}}]},
     "sort": [{"field": "review_score", "direction": 1}]}
     ```
 
-    `sort` is `last_message_at` (the default, descending: when the agent last answered, or when the
-    session began), `pinned` followed by `last_message_at`, `review_score` for a server-side caller,
-    with the sessions nobody reviewed last, or `relevance`, which is how a `text` search is sorted and
-    the only way it is. A session is pinned and unpinned by updating it.
+    `sort` is `last_message_at`, `pinned` then `last_message_at`, `review_score` or `relevance`. The
+    default is `last_message_at`, descending: the time of the last answer of the agent, or the start of
+    the session. Only a server-side caller can use `review_score`. With `review_score`, the sessions
+    with no review are last. `relevance` is the only sort of a `text` search. To pin or unpin a session,
+    update it.
 
-    A backend gets its customer's sessions; an end user gets their own, whatever the filter says: an
-    `$or` chooses among the sessions the caller may see and never adds to them. An anonymous caller who
-    named nobody gets none.
+    A server-side caller gets all sessions of its customer. An end user gets only their own sessions.
+    With an `$or`, a session that the caller cannot see is never in the result. An anonymous caller with
+    no user gets no sessions.
 
-    The search reads what a person named the conversation, not what was said in it. Pages are followed
-    by `next_cursor`, sent back with the same filter and sort. There is no total: counting every
-    conversation costs more than the page.
+    The search does not look in the messages of the conversation. To get the next page, set
+    `next_cursor` as `cursor` with the same filter and sort. The response has no total count. A client
+    device can call it.
 
     Args:
         body (SessionQuery | Unset):

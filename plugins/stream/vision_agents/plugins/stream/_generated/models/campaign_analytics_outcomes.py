@@ -11,7 +11,7 @@ T = TypeVar("T", bound="CampaignAnalyticsOutcomes")
 
 @_attrs_define
 class CampaignAnalyticsOutcomes:
-    """Contacts that are done, by outcome id, no_response included."""
+    """The number of finished contacts for each outcome ID, including no_response."""
 
     additional_properties: dict[str, int] = _attrs_field(init=False, factory=dict)
 

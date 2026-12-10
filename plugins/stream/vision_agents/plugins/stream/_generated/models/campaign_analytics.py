@@ -19,14 +19,15 @@ T = TypeVar("T", bound="CampaignAnalytics")
 class CampaignAnalytics:
     """
     Attributes:
-        call_outcomes (CampaignAnalyticsCallOutcomes): Calls placed that ended, by how the phone says they ended:
-            completed, busy, no_answer, failed, canceled or unknown. A call an answering machine took is completed.
-        connected (int): Contacts who answered at least one call.
-        conversion_rate (float): converted / dialed, 0 when nobody was dialed.
-        converted (int): Contacts that ended successfully.
-        dialed (int): Contacts with at least one call placed.
-        dials_per_day (list[CampaignDialDay]): Oldest first, only the days with a dial.
-        outcomes (CampaignAnalyticsOutcomes): Contacts that are done, by outcome id, no_response included.
+        call_outcomes (CampaignAnalyticsCallOutcomes): The number of ended calls for each call outcome. A call that an
+            answering machine took has the outcome completed.
+        connected (int): The number of contacts that answered one call or more and spoke.
+        conversion_rate (float): The share of dialed contacts that converted, from 0 to 1. It is 0 if dialed is 0.
+        converted (int): The number of contacts with a successful end.
+        dialed (int): The number of contacts that got one call or more.
+        dials_per_day (list[CampaignDialDay]): The calls for each day with one call or more. The oldest day is first.
+        outcomes (CampaignAnalyticsOutcomes): The number of finished contacts for each outcome ID, including
+            no_response.
     """
 
     call_outcomes: CampaignAnalyticsCallOutcomes

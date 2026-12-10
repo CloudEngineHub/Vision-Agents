@@ -68,28 +68,28 @@ func (s *Server) receiveTwilioEvent(w http.ResponseWriter, r *http.Request) {
 	if !s.twilioConfigured() {
 		// Without the token anyone could raise the counter a monitor pages on, and without the
 		// public URL no signature Twilio made over it can match.
-		writeError(w, notConfigured("twilio", "Twilio events are not configured"))
+		writeError(w, notConfigured("twilio", "this deployment cannot receive Twilio events"))
 		return
 	}
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, twilioEventLimit))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeError(w, payloadTooLarge("that event is too large"))
+		writeError(w, payloadTooLarge("the event is too large"))
 		return
 	}
 	if err != nil {
-		writeError(w, invalidRequest("could not read that event"))
+		writeError(w, invalidRequest("the router cannot read the event"))
 		return
 	}
 	form, err := url.ParseQuery(string(body))
 	if err != nil {
-		writeError(w, invalidRequest("that is not a form"))
+		writeError(w, invalidRequest("the body is not a URL-encoded form"))
 		return
 	}
 	if err := s.twilioSigned(r, twilioEventsHookPath, form); err != nil {
 		s.logger.Warn("refused a twilio account event", "reason", err.Error())
-		writeError(w, unauthenticated("that is not an event from Twilio"))
+		writeError(w, unauthenticated("the event has no valid Twilio signature"))
 		return
 	}
 
@@ -118,7 +118,7 @@ func (s *Server) receiveTwilioEvent(w http.ResponseWriter, r *http.Request) {
 	default:
 		// The form is not logged: it may hold numbers.
 		s.logger.Warn("refused a signed twilio account event that is no event")
-		writeError(w, invalidRequest("that is not a Twilio event"))
+		writeError(w, invalidRequest("the event is not a Twilio alert or a usage trigger callback"))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

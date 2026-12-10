@@ -22,20 +22,21 @@ T = TypeVar("T", bound="SimulationRun")
 class SimulationRun:
     """
     Attributes:
-        cases (int): How many conversations this run is having.
+        cases (int): The number of conversations in the run.
         failed (int):
         id (str):
         passed (int):
         simulation_id (str):
         started_at (datetime.datetime):
-        state (SimulationRunState): A run passed only if every one of its conversations did. A conversation that never
-            got as far as a ruling leaves the run errored rather than failed.
-        assertion (str | Unset): What was asked of this run, copied when it started. Editing a simulation does not
-            rewrite what an old run tested.
-        config_id (str | Unset):
-        conversations (list[SimulationCase] | Unset): The conversations this run had. Present when one run is asked for,
-            and left out of a list so that reading the log does not mean reading every transcript.
-        error (str | Unset):
+        state (SimulationRunState): The state of the run. With running, the run is in progress. With passed, all
+            conversations passed. With failed, all conversations have a ruling. At least one conversation did not pass. With
+            cancelled, the run stopped before all conversations had a ruling. With errored, at least one conversation has no
+            ruling because of an error.
+        assertion (str | Unset): The assertion of the simulation when the run started. An update of the simulation does
+            not change it.
+        config_id (str | Unset): The ID of the agent config that the run tests.
+        conversations (list[SimulationCase] | Unset): The conversations of the run. Only getSimulationRun returns them.
+        error (str | Unset): The error that stopped the run.
         finished_at (datetime.datetime | Unset):
         judge_target (str | Unset):
         mode (SimulationRunMode | Unset):

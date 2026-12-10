@@ -84,11 +84,11 @@ def sync_detailed(
     hub_verify_token: str | Unset = UNSET,
     hub_challenge: str | Unset = UNSET,
 ) -> Response[Any | ErrorResponse | str]:
-    """Answer a channel provider's webhook check
+    """Answer the webhook check of a channel
 
-     What WhatsApp asks for before it will deliver: the verify token the line was connected with,
-    answered with the challenge it sent, as text. Unauthenticated because Meta is not a customer; the
-    token in the path names the line.
+     Answers the check that WhatsApp does before it sends messages to a line. The token in the path
+    identifies the line. If hub.verify_token is the verify token of the line, the response is
+    hub.challenge as text. It has no authentication. Only the provider calls it.
 
     Args:
         token (str):
@@ -126,11 +126,11 @@ def sync(
     hub_verify_token: str | Unset = UNSET,
     hub_challenge: str | Unset = UNSET,
 ) -> Any | ErrorResponse | str | None:
-    """Answer a channel provider's webhook check
+    """Answer the webhook check of a channel
 
-     What WhatsApp asks for before it will deliver: the verify token the line was connected with,
-    answered with the challenge it sent, as text. Unauthenticated because Meta is not a customer; the
-    token in the path names the line.
+     Answers the check that WhatsApp does before it sends messages to a line. The token in the path
+    identifies the line. If hub.verify_token is the verify token of the line, the response is
+    hub.challenge as text. It has no authentication. Only the provider calls it.
 
     Args:
         token (str):
@@ -163,11 +163,11 @@ async def asyncio_detailed(
     hub_verify_token: str | Unset = UNSET,
     hub_challenge: str | Unset = UNSET,
 ) -> Response[Any | ErrorResponse | str]:
-    """Answer a channel provider's webhook check
+    """Answer the webhook check of a channel
 
-     What WhatsApp asks for before it will deliver: the verify token the line was connected with,
-    answered with the challenge it sent, as text. Unauthenticated because Meta is not a customer; the
-    token in the path names the line.
+     Answers the check that WhatsApp does before it sends messages to a line. The token in the path
+    identifies the line. If hub.verify_token is the verify token of the line, the response is
+    hub.challenge as text. It has no authentication. Only the provider calls it.
 
     Args:
         token (str):
@@ -203,11 +203,11 @@ async def asyncio(
     hub_verify_token: str | Unset = UNSET,
     hub_challenge: str | Unset = UNSET,
 ) -> Any | ErrorResponse | str | None:
-    """Answer a channel provider's webhook check
+    """Answer the webhook check of a channel
 
-     What WhatsApp asks for before it will deliver: the verify token the line was connected with,
-    answered with the challenge it sent, as text. Unauthenticated because Meta is not a customer; the
-    token in the path names the line.
+     Answers the check that WhatsApp does before it sends messages to a line. The token in the path
+    identifies the line. If hub.verify_token is the verify token of the line, the response is
+    hub.challenge as text. It has no authentication. Only the provider calls it.
 
     Args:
         token (str):

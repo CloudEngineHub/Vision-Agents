@@ -17,22 +17,21 @@ T = TypeVar("T", bound="ContactAttempt")
 class ContactAttempt:
     """
     Attributes:
-        attempt (int): Which attempt of the sequence, from 1.
-        dial (int): 1, or 2 for the second call of a double dial.
-        result (str): Why the dial placed no call: invalid_number, refused, deferred, paused, not_placed (the router
-            stopped before the call went out) or dial_failed (it failed before anything rang, and is tried again shortly).
-            voicemail for a call an answering machine took. Empty for any other call, whose end call_outcome says.
+        attempt (int): The number of the attempt in the sequence. The first attempt is 1.
+        dial (int): The number of the call in the attempt. It is 2 for the second call of a double dial.
+        result (str): The result of the dial. With invalid_number, refused, deferred or paused, the router placed no
+            call. With not_placed, the router stopped before it placed the call. With dial_failed, the dial failed before
+            the phone rang, and the router tries again soon. With voicemail, an answering machine took the call. For other
+            calls, it is empty. The call_outcome field shows how the call ended.
         started_at (datetime.datetime):
         call_id (str | Unset):
-        call_outcome (CallOutcome | Unset): How a placed call ended.
-            completed: the person answered and the call ended.
-            busy: the line was busy or the person declined.
-            no_answer: it rang and nobody answered.
-            failed: the vendor could not place it, for a bad number or a carrier fault.
-            canceled: the vendor says the call was hung up before an answer.
-            unknown: the vendor reports nothing about how it ended, and the phone never joined.
+        call_outcome (CallOutcome | Unset): How a placed call ended. With completed, the person answered and the call
+            ended. With busy, the line was busy or the person declined. With no_answer, the phone rang and nobody answered.
+            With failed, the vendor could not place the call, for example because of an incorrect number or a carrier fault.
+            With canceled, the call ended before an answer. With unknown, the vendor gave no outcome, and the phone did not
+            join.
         ended_at (datetime.datetime | Unset):
-        outcome (str | Unset): The outcome an answered call was read as: no_response when nobody but the agent spoke.
+        outcome (str | Unset): The outcome of an answered call. With no_response, only the agent spoke.
     """
 
     attempt: int

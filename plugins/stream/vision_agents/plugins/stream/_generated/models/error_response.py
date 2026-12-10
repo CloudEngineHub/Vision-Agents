@@ -15,8 +15,8 @@ T = TypeVar("T", bound="ErrorResponse")
 
 @_attrs_define
 class ErrorResponse:
-    """The body of every failure. A failure that is not the caller's own is a 500 of type internal saying only "something
-    went wrong": quote the response's X-Request-Id to find out more.
+    """The body of each error response. An unexpected failure is a 500 with the type internal and the message "something
+    went wrong". The X-Request-Id response header identifies the request in the log of the router.
 
         Attributes:
             error (ErrorDetail):

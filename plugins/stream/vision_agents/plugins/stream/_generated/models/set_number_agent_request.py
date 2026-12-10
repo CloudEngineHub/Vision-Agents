@@ -15,8 +15,10 @@ T = TypeVar("T", bound="SetNumberAgentRequest")
 class SetNumberAgentRequest:
     """
     Attributes:
-        agent (str | Unset): The name of the agent config that answers the number. Give this or config_id.
-        config_id (str | Unset): The id of the agent config that answers the number. Give this or agent.
+        agent (str | Unset): The name of the agent config. Set agent or config_id. You cannot set both agent and
+            config_id.
+        config_id (str | Unset): The ID of the agent config. Set agent or config_id. You cannot set both agent and
+            config_id.
     """
 
     agent: str | Unset = UNSET

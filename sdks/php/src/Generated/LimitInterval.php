@@ -7,8 +7,9 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * The window a limit counts spend over, in UTC: the day, the week from Monday, 14 days counted
- * from Monday 2024-01-01, or the calendar month.
+ * The window of a limit, in UTC. With daily, it is the day. With weekly, it is the week from
+ * Monday. With biweekly, it is 14 days, counted from Monday 2024-01-01. With monthly, it is
+ * the calendar month.
  */
 enum LimitInterval: string
 {

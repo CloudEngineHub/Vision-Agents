@@ -88,13 +88,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Send a number's calls back to dispatch
+    """Remove the agent config of a phone number
 
-     The number's calls are dispatched to a worker again. Removing the agent of a number that has none
-    changes nothing.
+     Removes the agent config of the number. The router dispatches the calls to the number to a worker
+    again. If the number has no agent config, nothing changes. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -120,13 +120,13 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Send a number's calls back to dispatch
+    """Remove the agent config of a phone number
 
-     The number's calls are dispatched to a worker again. Removing the agent of a number that has none
-    changes nothing.
+     Removes the agent config of the number. The router dispatches the calls to the number to a worker
+    again. If the number has no agent config, nothing changes. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,13 +147,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Send a number's calls back to dispatch
+    """Remove the agent config of a phone number
 
-     The number's calls are dispatched to a worker again. Removing the agent of a number that has none
-    changes nothing.
+     Removes the agent config of the number. The router dispatches the calls to the number to a worker
+    again. If the number has no agent config, nothing changes. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,13 +177,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Send a number's calls back to dispatch
+    """Remove the agent config of a phone number
 
-     The number's calls are dispatched to a worker again. Removing the agent of a number that has none
-    changes nothing.
+     Removes the agent config of the number. The router dispatches the calls to the number to a worker
+    again. If the number has no agent config, nothing changes. A client device cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

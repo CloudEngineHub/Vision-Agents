@@ -13,13 +13,13 @@ T = TypeVar("T", bound="ProviderHealth")
 class ProviderHealth:
     """
     Attributes:
-        available (bool): False once the health window holds enough requests to judge and their error rate crosses the
-            configured threshold, and for a speech-to-text model for one health window after a fatal error, such as an
-            account the vendor refuses.
+        available (bool): If true, the model is healthy. It is false when the health window has 3 or more requests and
+            the error rate is 0.5 or higher. It is also false for one health window after a fatal error, for example an
+            account that the vendor does not accept.
         error_rate (float):
         errors (int):
         latency_ms_avg (float):
-        requests (int): Requests seen in the current health window.
+        requests (int): The number of requests in the current health window.
     """
 
     available: bool

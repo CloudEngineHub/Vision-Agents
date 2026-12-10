@@ -20,21 +20,16 @@ T = TypeVar("T", bound="SpeechRequest")
 class SpeechRequest:
     """
     Attributes:
-        text (str): What to say. Whole paragraphs rather than the sentence at a time a socket takes.
-        callback (str | Unset): A URL the finished job is POSTed to, so a caller does not have to poll. It must be a
-            public https URL without userinfo: a private, loopback or link-local address is refused with a 400.
-        config_id (str | Unset): A stored router config to take the options from. Anything named here as well overrides
-            that one field of it.
-        inline (bool | Unset): Speak this short text synchronously and return the audio, base64, in the 202 response,
-            storing neither a job nor the audio: the cheap way to check that synthesis works on an app. At most 16000
-            characters and no callback, else a 400; deadline 90 seconds, and cancelling the request cancels the work. A
-            model that only streams is refused with a 400, as for a stored job. A synthesis that fails still answers 202,
-            with status failed and the reason in error, unless it was refused for money, which is answered 402 or 403 as any
-            request is. Its ID cannot be retrieved later, and no database is required. Default false keeps the stored,
-            asynchronous job. Default: False.
-        options (TtsOptions | Unset): How this config speaks. A provider that cannot express a term refuses the request
-            rather than dropping it silently, since a voice asked to sound urgent and speaking flatly is worse than one that
-            says it cannot.
+        text (str): The text to synthesize. It can have whole paragraphs.
+        callback (str | Unset): The URL for the result. When the job ends, the router sends the Speech object to it in a
+            POST request. It must be a public https URL with no user information.
+        config_id (str | Unset): The ID of a stored router config to take the options from. An option that you set in
+            options replaces the option of the router config.
+        inline (bool | Unset): If true, the router synthesizes the text during the request and returns the audio, base64
+            encoded, in the response. The router stores no job and no audio. You cannot get the job later by its ID.
+            Default: False.
+        options (TtsOptions | Unset): Options for a text-to-speech voice. If you set an option that only some models
+            support, the router selects only a model that supports it.
         tags (SpeechRequestTags | Unset):
     """
 

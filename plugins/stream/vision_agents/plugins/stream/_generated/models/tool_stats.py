@@ -13,23 +13,25 @@ T = TypeVar("T", bound="ToolStats")
 class ToolStats:
     """
     Attributes:
-        avg_ms (float | None): From the call starting to its result. Null when none was timed.
-        avg_tokens (float): What a call put in front of the model, its arguments and its result, estimated at four
-            characters a token.
+        avg_ms (float | None): The average time from the start of a call to its result, in milliseconds. It is null if
+            no call has a time.
+        avg_tokens (float): The average size of the arguments and the result of a call, in tokens. The size is an
+            estimate.
         calls (int):
-        failed (int): Calls that ended in an error.
+        failed (int): The number of calls that ended with an error.
         p99_ms (float | None):
         tool (str):
-        avg_turns_before_use (float | None): Turns a session took before its first call, on average: 0 is a call on the
-            first turn. Null on the row over every tool.
-        definition_tokens (int | None): What the tool's whole definition, its name, description and schema, costs every
-            turn that carries it, estimated at four characters a token. Null when no call recorded it.
-        loading (str): How the latest call had the tool offered: full, summary or deferred. Empty when no call recorded
-            it, as calls made before it was recorded and built-in tools.
-        session_share (float | None): Sessions that called it, out of the window's sessions, from 0 to 1. Null when no
-            session took a turn.
-        sessions (int): Sessions that called it at least once.
-        summary_tokens (int | None): What its definition costs offered as a summary. Null unless its loading is summary.
+        avg_turns_before_use (float | None): The average number of turns of a session before its first call of the tool.
+            The value 0 is a call on the first turn. It is null on the row of all tools.
+        definition_tokens (int | None): The size of the full definition of the tool in each turn that has it, in tokens:
+            the name, the description and the schema. The size is an estimate. It is null if no call recorded it.
+        loading (str): How the model got the tool in the latest call: full, summary or deferred. It is empty if no call
+            recorded it, for example for old calls and built-in tools.
+        session_share (float | None): The share of the sessions of the window that called the tool, from 0 to 1. It is
+            null if no session had a turn.
+        sessions (int): The number of sessions that called the tool at least once.
+        summary_tokens (int | None): The size of the definition as a summary, in tokens. It is null if loading is not
+            summary.
     """
 
     avg_ms: float | None

@@ -271,6 +271,6 @@ func (s *TelnyxEventsUnconfiguredSuite) TestWithoutAKeyNoEventIsCounted() {
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(answer, `"code":"not_configured"`)
-	s.Contains(answer, "telnyx events are not configured")
+	s.Contains(answer, "this deployment cannot receive Telnyx events")
 	s.Zero(accountEvents("telnyx", "portout.foc_date_changed", "page") - before)
 }

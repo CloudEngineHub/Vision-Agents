@@ -24,11 +24,11 @@ class PricedEntry:
         free (bool | Unset):
         local (bool | Unset):
         price_tiers (list[PriceTier] | None | Unset):
-        prices (PricedEntryPrices | Unset): What customers are charged.
-        rates (PricedEntryRates | Unset): The vendor's cost, for reference.
-        sku (str | Unset): The SKU it is priced under.
+        prices (PricedEntryPrices | Unset): The charges to customers.
+        rates (PricedEntryRates | Unset): The cost of the vendor, for reference.
+        sku (str | Unset): The SKU of the price.
         tiers (list[PriceTier] | None | Unset):
-        version (str | Unset): The change that wrote it. Absent for the change previewed.
+        version (str | Unset): The price change that wrote the entry. It is absent for the previewed price change.
     """
 
     free: bool | Unset = UNSET

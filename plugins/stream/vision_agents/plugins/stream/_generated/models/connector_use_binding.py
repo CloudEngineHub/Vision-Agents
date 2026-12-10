@@ -13,7 +13,7 @@ T = TypeVar("T", bound="ConnectorUseBinding")
 class ConnectorUseBinding:
     """
     Attributes:
-        binding (str): The name the agent config binds the connector under.
+        binding (str): The alias of the binding in the agent config.
         config_name (str): The name of the agent config.
     """
 

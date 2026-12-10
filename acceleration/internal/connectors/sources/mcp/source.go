@@ -108,7 +108,7 @@ func (s *Source) DiscoverInstructions(ctx context.Context, b core.ResolvedBindin
 		}
 		schema, err := schemaObject(tool.InputSchema)
 		if err != nil {
-			return nil, "", stack.Wrap(fmt.Errorf("mcp: tool %q: %w", tool.Name, err))
+			return nil, "", stack.Wrap(fmt.Errorf("the input schema of the MCP tool %q is not a JSON object", tool.Name))
 		}
 		specs = append(specs, core.ToolSpec{
 			Name:         tool.Name,
@@ -178,7 +178,7 @@ func ToolSchemaDigest(tool *mcp.Tool) (string, error) {
 		InputSchema any    `json:"input_schema"`
 	}{Name: tool.Name, Description: tool.Description, InputSchema: tool.InputSchema})
 	if err != nil {
-		return "", stack.Wrap(fmt.Errorf("mcp: tool %q schema: %w", tool.Name, err))
+		return "", stack.Wrap(fmt.Errorf("the input schema of the MCP tool %q is not valid JSON", tool.Name))
 	}
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:]), nil
@@ -265,13 +265,15 @@ func connect(ctx context.Context, b core.ResolvedBinding, base *http.Client, end
 		// session stays open for the calls after it (refuseAuthorization).
 		OAuthHandler: refuseAuthorization{},
 	}, nil)
+	// The SDK error has the text of the server. The caller of a validate receives it with no
+	// prefix (last_validation.error). The log lines contain the connector.
 	if err != nil {
-		return nil, nil, stack.Wrap(fmt.Errorf("mcp: connect to %s: %w", b.Manifest.ConnectorID, err))
+		return nil, nil, stack.Wrap(err)
 	}
 	listed, err := listTools(ctx, session)
 	if err != nil {
 		_ = session.Close()
-		return nil, nil, stack.Wrap(fmt.Errorf("mcp: %s: %w", b.Manifest.ConnectorID, err))
+		return nil, nil, stack.Wrap(err)
 	}
 	return session, listed, nil
 }
@@ -287,14 +289,14 @@ func listTools(ctx context.Context, session *mcp.ClientSession) ([]*mcp.Tool, er
 	for {
 		result, err := session.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
 		if err != nil {
-			return nil, fmt.Errorf("tools/list: %w", err)
+			return nil, err
 		}
 		listed = append(listed, result.Tools...)
 		if result.NextCursor == "" {
 			return listed, nil
 		}
 		if seen[result.NextCursor] {
-			return nil, errors.New("tools/list repeated a pagination cursor")
+			return nil, errors.New("the MCP server sent the same pagination cursor twice in its list of tools")
 		}
 		seen[result.NextCursor] = true
 		cursor = result.NextCursor

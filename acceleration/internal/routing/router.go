@@ -38,6 +38,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
+	// quotes is internal/quote, which cuts values. The name quote is the function of this package that prices a request.
+	quotes "github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/tracing"
@@ -72,7 +74,7 @@ type Inspector interface {
 // ErrVoiceNotPrepared says a customer's own voice exists but this provider was never
 // given it. The router treats that as a reason to try the next candidate rather than as a
 // failure, because another provider may well have it.
-var ErrVoiceNotPrepared = errors.New("routing: this provider has not been given that voice")
+var ErrVoiceNotPrepared = errors.New("the provider does not have the voice")
 
 // VoiceResolver turns what a caller asked for into the id one provider knows the voice by.
 //
@@ -160,7 +162,7 @@ var ErrCustomerKeyUnavailable = errors.New("routing: the customer's own key for 
 
 // ErrModelNotAllowed says the customer's policies allow none of the models a request could
 // be routed to.
-var ErrModelNotAllowed = errors.New("routing: your policy does not allow this model")
+var ErrModelNotAllowed = errors.New("the policies of the organization or the app do not allow the model")
 
 // Gate is what an organization's and an app's policies say about a customer's request
 // before anything is routed. Admit refuses a customer who may do no work at all, and
@@ -554,8 +556,8 @@ func (r Request) Owner() Owner {
 // options.ErrRegionConflict, a refusal: no instance runs in both.
 func (r Request) workRegion() (string, error) {
 	if r.Region != "" && r.DataPolicy.Region != "" && r.Region != r.DataPolicy.Region {
-		return "", Refused(stack.Wrap(fmt.Errorf("routing: the work is done in %s and its data policy asks for %s: %w",
-			r.Region, r.DataPolicy.Region, options.ErrRegionConflict)))
+		return "", Refused(stack.Wrap(fmt.Errorf("%w: the region of the work is %q and the region of the data policy is %q",
+			options.ErrRegionConflict, r.Region, r.DataPolicy.Region)))
 	}
 	return cmp.Or(r.Region, r.DataPolicy.Region), nil
 }
@@ -737,7 +739,7 @@ func (r *Router[P]) Providers(ctx context.Context) []Candidate {
 // Which region serves a request is Walk's to say, so every region's instances are here.
 func (r *Router[P]) Resolve(ctx context.Context, target string, languageHints []string) ([]Candidate, error) {
 	if target == "" {
-		return nil, stack.Wrap(errors.New("routing: target is required"))
+		return nil, stack.Wrap(errors.New("the target must not be empty"))
 	}
 
 	if instances := r.config.Instances(target); len(instances) > 0 {
@@ -747,9 +749,9 @@ func (r *Router[P]) Resolve(ctx context.Context, target string, languageHints []
 	alias, ok := r.config.Aliases[target]
 	if !ok {
 		if instead, retired := r.config.Retired[target]; retired {
-			return nil, Refused(stack.Wrap(fmt.Errorf("routing: %s is retired; ask for %s instead", target, instead)))
+			return nil, Refused(stack.Wrap(fmt.Errorf("the target %q is retired: use %q", target, instead)))
 		}
-		return nil, Refused(stack.Wrap(fmt.Errorf("routing: unknown target %q", target)))
+		return nil, Refused(stack.Wrap(fmt.Errorf("the target %q does not exist", quotes.Value(target))))
 	}
 
 	var matching []ProviderConfig
@@ -765,7 +767,7 @@ func (r *Router[P]) Resolve(ctx context.Context, target string, languageHints []
 	}
 
 	if len(matching) == 0 {
-		return nil, stack.Wrap(Refused(fmt.Errorf("routing: no provider satisfies %q for languages %s", target, strings.Join(languageHints, ","))))
+		return nil, stack.Wrap(Refused(fmt.Errorf("the target %q has no model for the languages %q", target, quotes.Value(strings.Join(languageHints, ",")))))
 	}
 
 	candidates := r.candidates(ctx, matching)
@@ -947,14 +949,14 @@ func (r *Router[P]) Walk(ctx context.Context, request Request, use func(P, Provi
 			stage = failoverUse
 		}
 		moves.moved = &failover{config: candidate.Config, stage: stage, reason: failoverReason(candidate.Config, err, ctx.Err() != nil)}
-		met = append(met, fmt.Errorf("%s: %w", candidate.Config.Name(), err))
+		met = append(met, fmt.Errorf("for the model %q, %w", candidate.Config.Name(), err))
 		if errors.Is(err, ErrRequest) {
 			// One vendor's models refuse the same voice in the same words, and saying it
 			// once per model would bury it.
 			if !slices.ContainsFunc(refusals, func(seen error) bool {
-				return strings.HasSuffix(seen.Error(), ": "+err.Error())
+				return strings.HasSuffix(seen.Error(), ", "+err.Error())
 			}) {
-				refusals = append(refusals, fmt.Errorf("%s: %w", candidate.Config.Name(), err))
+				refusals = append(refusals, fmt.Errorf("for the model %q, %w", candidate.Config.Name(), err))
 			}
 			if errors.Is(err, ErrOverwrite) {
 				overwritten = candidate.Config.Provider
@@ -979,7 +981,7 @@ func (r *Router[P]) Walk(ctx context.Context, request Request, use func(P, Provi
 	// What the caller asked for is what they can fix, so a refusal is the answer even when
 	// another candidate also failed on its own account.
 	if len(refusals) > 0 {
-		return ProviderConfig{}, stack.Wrap(errors.Join(refusals...))
+		return ProviderConfig{}, stack.Wrap(Join(refusals...))
 	}
 	err = fmt.Errorf("routing: every candidate for %q failed: %w", request.Target, errors.Join(failures...))
 	if vendorFailed {
@@ -1057,11 +1059,11 @@ func (r *Router[P]) owned(ctx context.Context, request Request, candidates []Can
 	}
 	kept := slices.DeleteFunc(candidates, func(candidate Candidate) bool { return candidate.Config.BYOK != *request.BYOK })
 	if len(kept) == 0 {
-		whose := "the deployment's own key"
+		whose := "the provider key of this deployment"
 		if *request.BYOK {
-			whose = "a key of the customer's own"
+			whose = "your provider key"
 		}
-		return nil, stack.Wrap(fmt.Errorf("routing: no candidate for %q is built with %s", request.Target, whose))
+		return nil, stack.Wrap(fmt.Errorf("the target %q has no model that uses %s", quotes.Value(request.Target), whose))
 	}
 	return kept, nil
 }
@@ -1108,7 +1110,7 @@ func (r *Router[P]) resolveFor(ctx context.Context, customerID, target string, l
 		return r.Resolve(ctx, target, languageHints)
 	}
 	if r.models == nil {
-		return nil, stack.Wrap(fmt.Errorf("routing: %q was asked for, and this deployment has no models of a customer's own", target))
+		return nil, stack.Wrap(fmt.Errorf("this deployment cannot use the custom model %q", quotes.Value(target)))
 	}
 	config, endpoint, err := r.models.CustomModel(ctx, customerID, name)
 	if err != nil {
@@ -1160,8 +1162,8 @@ func (r *Router[P]) resolveChain(ctx context.Context, request Request) ([]Candid
 	}
 
 	if len(chain) == 0 {
-		message := fmt.Sprintf("routing: nothing in the priority list %s can serve this request",
-			strings.Join(request.Providers, ", "))
+		message := fmt.Sprintf("no model in the priority list %q can serve the request",
+			quotes.Value(strings.Join(request.Providers, ", ")))
 		// Every entry resolved and was filtered out, so there is no refusal to wrap.
 		if len(refusals) == 0 {
 			return nil, stack.Wrap(errors.New(message))
@@ -1184,7 +1186,7 @@ func CheckPriorityList(providers []string) error {
 	if len(providers) <= MaxPriorityList {
 		return nil
 	}
-	return stack.Wrap(Refused(fmt.Errorf("providers has %d entries: send at most %d", len(providers), MaxPriorityList)))
+	return stack.Wrap(Refused(fmt.Errorf("providers must have %d items or fewer", MaxPriorityList)))
 }
 
 // resolveEntry is Resolve, plus the bare vendor name only a priority list may hold.
@@ -1364,13 +1366,12 @@ func (r *Router[P]) voiced(request Request, candidates []Candidate) ([]Candidate
 		}
 		unbuilt = append(unbuilt, candidate.Config.Name())
 	}
-	why := "no candidate for this request is"
+	why := fmt.Sprintf("no model for the request is from %[1]s: select a model of %[1]s", strings.Join(named, " or "))
 	if len(unbuilt) > 0 {
-		why = strings.Join(unbuilt, ", ") + " has no factory registered here, and no other candidate is"
+		why = "this deployment cannot use " + strings.Join(unbuilt, ", ")
 	}
-	return nil, Refused(stack.Wrap(fmt.Errorf(
-		"routing: a voice was asked for only in overwrites.%s, and %s %s; another vendor would speak in its own default voice, so none is tried",
-		strings.Join(named, ", overwrites."), why, strings.Join(named, " or "))))
+	return nil, Refused(stack.Wrap(fmt.Errorf("the voice is set only in overwrites.%s, and %s",
+		strings.Join(named, ", overwrites."), why)))
 }
 
 // vouched leaves out the candidates the voice may not be handed to, see VoiceVetter. A
@@ -1425,7 +1426,7 @@ func (r *Router[P]) voice(ctx context.Context, request Request, provider string)
 		// A deployment with no resolver has no voices of its own, so a name asked for as
 		// one is a mistake, and passing it on would send the prefix to the provider.
 		if strings.HasPrefix(request.Voice, options.OwnVoicePrefix) {
-			return "", stack.Wrap(fmt.Errorf("routing: %q was asked for, and this deployment has no voices of its own", request.Voice))
+			return "", stack.Wrap(fmt.Errorf("this deployment cannot use the custom voice %q", quotes.Value(request.Voice)))
 		}
 		return request.Voice, nil
 	}
@@ -1560,16 +1561,16 @@ func serving(candidates []Candidate, terms []options.Term, target string) ([]Can
 		if !slices.ContainsFunc(candidates, func(candidate Candidate) bool {
 			return candidate.Config.Supports([]options.Term{term})
 		}) {
-			unserved = append(unserved, string(term))
+			unserved = append(unserved, fmt.Sprintf("%q", term))
 		}
 	}
 	if len(unserved) == 0 {
-		unserved = []string{"that combination of terms"}
+		unserved = []string{"this combination of options"}
 	}
 	if target != "" && !slices.ContainsFunc(candidates, func(c Candidate) bool { return c.Config.Name() != target }) {
-		return nil, Refused(stack.Wrap(fmt.Errorf("routing: %s does not take %s", target, strings.Join(unserved, ", "))))
+		return nil, Refused(stack.Wrap(fmt.Errorf("the model %q does not accept %s", target, strings.Join(unserved, ", "))))
 	}
-	return nil, Refused(stack.Wrap(fmt.Errorf("routing: no provider can express %s", strings.Join(unserved, ", "))))
+	return nil, Refused(stack.Wrap(fmt.Errorf("no model for the request accepts %s", strings.Join(unserved, ", "))))
 }
 
 // allowed narrows candidates to the models the customer's policies allow. A request none of
@@ -1583,13 +1584,15 @@ func allowed(candidates []Candidate, models []string) ([]Candidate, error) {
 	kept := make([]Candidate, 0, len(candidates))
 	asked := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		asked = append(asked, candidate.Config.Name())
+		if name := fmt.Sprintf("%q", candidate.Config.Name()); !slices.Contains(asked, name) {
+			asked = append(asked, name)
+		}
 		if slices.Contains(models, candidate.Config.Name()) {
 			kept = append(kept, candidate)
 		}
 	}
 	if len(kept) == 0 {
-		return nil, stack.Wrap(fmt.Errorf("%w: it allows none of %s", ErrModelNotAllowed, strings.Join(asked, ", ")))
+		return nil, stack.Wrap(fmt.Errorf("%w %s", ErrModelNotAllowed, strings.Join(asked, " or ")))
 	}
 	return kept, nil
 }
@@ -1642,7 +1645,7 @@ func permitted(candidates []Candidate, policy options.DataPolicy) ([]Candidate, 
 		if !slices.ContainsFunc(candidates, func(candidate Candidate) bool {
 			return candidate.Config.DataPolicy.TrainsOnData == options.ClaimNo
 		}) {
-			unmet = append(unmet, "not training on what it is sent")
+			unmet = append(unmet, "allow_training false")
 		}
 	}
 	if policy.Retention != "" {
@@ -1650,13 +1653,13 @@ func permitted(candidates []Candidate, policy options.DataPolicy) ([]Candidate, 
 		if !slices.ContainsFunc(candidates, func(candidate Candidate) bool {
 			return candidate.Config.Permits(ceiling)
 		}) {
-			unmet = append(unmet, retentionUnmet(policy.Retention))
+			unmet = append(unmet, fmt.Sprintf("retention %q", policy.Retention))
 		}
 	}
 	if len(unmet) == 0 {
-		unmet = []string{"that combination of data policy requirements"}
+		return nil, Refused(stack.Wrap(errors.New("no model for the request meets the data policy")))
 	}
-	return nil, Refused(stack.Wrap(fmt.Errorf("routing: no provider meets your data policy: none offers %s",
+	return nil, Refused(stack.Wrap(fmt.Errorf("no model for the request meets the data policy: %s",
 		strings.Join(unmet, " and "))))
 }
 
@@ -1674,7 +1677,7 @@ func regional(candidates []Candidate, region string) ([]Candidate, error) {
 		}
 	}
 	if len(kept) == 0 {
-		return nil, Refused(stack.Wrap(fmt.Errorf("routing: no candidate in region %s can serve this request", region)))
+		return nil, Refused(stack.Wrap(fmt.Errorf("no model for the request runs in the region %q", quotes.Value(region))))
 	}
 	return kept, nil
 }
@@ -1709,18 +1712,9 @@ func seeing(candidates []Candidate, modalities []string) ([]Candidate, error) {
 		}
 	}
 	if len(unmet) == 0 {
-		unmet = []string{"that combination of input modalities"}
+		unmet = []string{"this combination of"}
 	}
-	return nil, Refused(stack.Wrap(fmt.Errorf("routing: no provider accepts %s input", strings.Join(unmet, ", "))))
-}
-
-// retentionUnmet names a retention requirement nothing offered, in the words it was asked
-// in: asking for none is asking to be kept by nobody, not for a window of length zero.
-func retentionUnmet(required options.Retention) string {
-	if required == options.RetentionNone {
-		return "keeping nothing at all"
-	}
-	return fmt.Sprintf("a retention of %s or less", required)
+	return nil, Refused(stack.Wrap(fmt.Errorf("no model for the request accepts %s input", strings.Join(unmet, ", "))))
 }
 
 // demote moves unavailable candidates to the back of a priority list without disturbing

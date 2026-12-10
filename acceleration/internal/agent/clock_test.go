@@ -111,7 +111,7 @@ func (s *AgentSuite) TestAnAgentForAZoneNobodyKnowsIsRefused() {
 		LLM: s.reasoner(slog.New(slog.DiscardHandler)), LLMTarget: "en-low-latency",
 	})
 
-	s.ErrorContains(err, `"Nowhere/Special" is not a timezone I know`)
+	s.ErrorContains(err, `the timezone "Nowhere/Special" does not exist`)
 }
 
 func (s *AgentSuite) TestTheClockIsToldOnceAnHourAndThePromptStaysTheSame() {

@@ -41,16 +41,16 @@ func (p *linqProvider) Kind() Kind { return IMessage }
 func (p *linqProvider) Verify(account Account, header http.Header, body []byte, now time.Time) error {
 	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(account.Signing, "whsec_"))
 	if err != nil || len(key) == 0 {
-		return fmt.Errorf("%w: this line has no usable webhook secret", ErrUnsigned)
+		return fmt.Errorf("%w: the line has no valid webhook secret", ErrUnsigned)
 	}
 	delivery := header.Get(webhookIDHeader)
 	stamp := header.Get(webhookTimestampHeader)
 	seconds, err := strconv.ParseInt(stamp, 10, 64)
 	if delivery == "" || err != nil {
-		return fmt.Errorf("%w: the delivery carries no id and timestamp", ErrUnsigned)
+		return fmt.Errorf("%w: the delivery must have an ID and a timestamp", ErrUnsigned)
 	}
 	if !fresh(time.Unix(seconds, 0), now) {
-		return fmt.Errorf("%w: the delivery is too old to act on", ErrUnsigned)
+		return fmt.Errorf("%w: the timestamp of the delivery is not near the current time", ErrUnsigned)
 	}
 
 	mac := hmac.New(sha256.New, key)
@@ -95,7 +95,7 @@ type linqDelivery struct {
 func (p *linqProvider) Parse(body []byte) ([]Message, error) {
 	var delivered linqDelivery
 	if err := json.Unmarshal(body, &delivered); err != nil {
-		return nil, fmt.Errorf("channels: that is not a Linq delivery: %w", err)
+		return nil, fmt.Errorf("the body is not a valid iMessage delivery")
 	}
 	data := delivered.Data
 	if delivered.EventType != "message.received" || data.Direction != "inbound" {

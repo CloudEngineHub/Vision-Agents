@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -29,34 +31,36 @@ const (
 // errBranchLimit is a regenerate or an edit refused because the conversation has as many
 // edit and regenerate points as Chat keeps for its channel.
 var errBranchLimit = APIError{Type: ErrorTypeConflict, Code: codeBranchLimitReached,
-	Message: "this conversation has reached its limit of 100 edit and regenerate points; continue in a new chat"}
+	Message: "the conversation has the maximum number of branches: continue in a new conversation"}
 
 // errBranchTooLong is an activation that would send more messages again than one may.
 var errBranchTooLong = APIError{Type: ErrorTypeConflict, Code: codeBranchTooLong,
-	Message: "this branch is too long to bring back: it is over 100 messages; continue in a new chat"}
+	Message: "the branch has more than 100 messages: continue in a new conversation"}
 
 // errBranchGone is a hidden branch whose copies were deleted.
 var errBranchGone = APIError{Type: ErrorTypeGone, Code: codeBranchUnavailable,
-	Message: "this branch is no longer kept, so it can be neither read nor brought back"}
+	Message: "the messages of the branch were deleted"}
 
 // errSwitchUnfinished is a turn refused while a regenerate, an edit or an activation the
 // session began after Chat may have rewound cannot be finished yet.
 var errSwitchUnfinished = APIError{Type: ErrorTypeConflict, Code: codeSwitchUnfinished,
-	Message: "the conversation's last regenerate, edit or branch switch has not finished yet; try again: it clears once Stream Chat answers"}
+	Message: "the last regenerate, edit or branch switch of the conversation is not complete: try again later"}
 
-// errUnknownResponse is a response the session does not have.
-var errUnknownResponse = notFound("no such response in this session")
+// responseNotFound is the error for a response that the session does not have.
+func responseNotFound(id string) APIError {
+	return notFound(fmt.Sprintf("the response with ID %q does not exist", quote.Value(id)))
+}
 
 // unsupportedBranches says why a conversation cannot have branches, by the session's reason.
 var unsupportedBranches = map[string]string{
 	conversation.UnsupportedThread:     "a conversation in a thread cannot be regenerated or edited",
-	conversation.UnsupportedDispatched: "a conversation a dispatch worker answers cannot be regenerated or edited",
-	conversation.UnsupportedChannel:    "only a session's own conversation can be regenerated or edited, not one in another channel",
-	conversation.UnsupportedShared:     "a conversation shared with the members of its channel cannot be regenerated or edited",
-	conversation.UnsupportedNotKept:    "only a conversation kept in Stream Chat can be regenerated or edited; an incognito session keeps none",
-	conversation.UnsupportedCall:       "a session on a call cannot be regenerated or edited while it is on the call",
-	conversation.UnsupportedNative:     "a session on a speech-to-speech model cannot be regenerated or edited: the model keeps its own context",
-	conversation.UnsupportedUnmarked:   "this response's messages carry no branch mark to find them by, as a turn spoken on a call does not",
+	conversation.UnsupportedDispatched: "a conversation that a dispatch worker answers cannot be regenerated or edited",
+	conversation.UnsupportedChannel:    "a conversation in a channel that does not belong to the session cannot be regenerated or edited",
+	conversation.UnsupportedShared:     "a conversation that all members of its channel share cannot be regenerated or edited",
+	conversation.UnsupportedNotKept:    "a conversation that is not stored in Stream Chat cannot be regenerated or edited",
+	conversation.UnsupportedCall:       "a conversation cannot be regenerated or edited during a call",
+	conversation.UnsupportedNative:     "a session with a speech-to-speech model cannot be regenerated or edited",
+	conversation.UnsupportedUnmarked:   "a response with no branch mark on its messages cannot be regenerated or edited",
 }
 
 // branchRefused is the answer to a regenerate, an edit or an activation the session refused,
@@ -73,7 +77,7 @@ func branchRefused(err error) error {
 	case errors.Is(err, session.ErrSwitchUnfinished):
 		return errSwitchUnfinished
 	case errors.Is(err, conversation.ErrConversationUnwritable):
-		return unavailable("the conversation's earlier messages cannot be written to Stream Chat now, so it cannot be switched; try again shortly")
+		return unavailable("the router cannot write the queued messages of the conversation to Stream Chat now: try again later")
 	case errors.Is(err, conversation.ErrBranchLimit):
 		return errBranchLimit
 	case errors.Is(err, conversation.ErrBranchTooLong):
@@ -81,18 +85,15 @@ func branchRefused(err error) error {
 	case errors.Is(err, session.ErrBranchGone):
 		return errBranchGone
 	case errors.Is(err, conversation.ErrBranchUnavailable):
-		return notConfigured("branches", "regenerate and edit are not enabled for this app: its Stream Chat app needs the agent rewind feature")
+		return notConfigured("branches", "this deployment or its Stream Chat app cannot regenerate or edit conversations")
 	case errors.Is(err, conversation.ErrBranchConflict):
-		return conflict("the conversation changed while it was being switched; read it again and retry")
-	case errors.Is(err, conversation.ErrCommandConflict):
-		return conflict(conversation.ErrCommandConflict.Error())
-	case errors.Is(err, store.ErrIDTaken):
-		return conflict("this switch's id is already in use; send it again with another request id")
+		return conflict("the conversation changed during the request: read the conversation again, then send the request again")
+	case errors.Is(err, conversation.ErrCommandConflict), errors.Is(err, store.ErrIDTaken):
+		// An ID that another customer uses gets the same answer as an ID used with other content.
+		return errRequestIDTaken
 	case errors.Is(err, conversation.ErrCommandNotFound):
 		// The conversation is not the caller's: they are told it does not exist.
 		return errUnknownSession
-	case errors.Is(err, store.ErrUnknownResponse):
-		return errUnknownResponse
 	}
 	return nil
 }
@@ -115,7 +116,7 @@ func (s *Server) listResponseSiblings(ctx context.Context, request *listResponse
 	customer := OwnerFrom(ctx).CustomerID
 	siblings, err := s.store.Responses.Siblings(ctx, customer, found.ID(), request.ResponseId, of)
 	if errors.Is(err, store.ErrUnknownResponse) {
-		return nil, errUnknownResponse
+		return nil, responseNotFound(request.ResponseId)
 	}
 	if err != nil {
 		return nil, err
@@ -177,6 +178,9 @@ func (s *Server) getResponseBranch(ctx context.Context, request *getResponseBran
 	}
 	active, shown, err := session.BranchShown(ctx, s.store, OwnerFrom(ctx).CustomerID, found.ID(), request.ResponseId)
 	if err != nil {
+		if errors.Is(err, store.ErrUnknownResponse) {
+			return nil, responseNotFound(request.ResponseId)
+		}
 		if refused := branchRefused(err); refused != nil {
 			return nil, refused
 		}
@@ -230,6 +234,9 @@ func (s *Server) activateResponse(ctx context.Context, request *activateResponse
 
 	activated, err := found.Activate(ctx, request.ResponseId)
 	if err != nil {
+		if errors.Is(err, store.ErrUnknownResponse) {
+			return nil, responseNotFound(request.ResponseId)
+		}
 		if refused := branchRefused(err); refused != nil {
 			return nil, refused
 		}
@@ -253,7 +260,7 @@ func (s *Server) branchedSession(ctx context.Context, id string) (session.Found,
 	// A conversation kept in Chat is its owner's alone, as it is to every other operation
 	// on a running session.
 	if found.Live != nil && !canReadSession(ctx, found.Live.Spec()) {
-		return session.Found{}, errUnknownSession
+		return session.Found{}, sessionNotFound(id)
 	}
 	if s.store == nil {
 		return session.Found{}, errNoStore
@@ -298,68 +305,56 @@ func toBranchMessage(row store.AgentBranchMessage) BranchMessage {
 func (s *Server) registerBranches(route *apirouting.Router) {
 	route.Get("/agents/sessions/{id}/responses/{response_id}/siblings", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listResponseSiblings",
-		Summary:     "The alternatives to one response: its regenerations, or the edits of its question",
-		Description: "What a ‹ i/n › control pages through. of=reply lists every answer to the response's " +
-			"question, the response's own included; of=question lists the questions asked at the same " +
-			"point of the conversation, the original and its edits, each as the first response that " +
-			"answered it. Oldest first, which is the order of their index.\n" +
-			"active marks the one the conversation goes through now. Reading a sibling's messages is " +
-			"getResponseBranch, and making it the conversation is activateResponse. A response whose " +
-			"messages carry no branch mark, such as a turn spoken on a call, has no siblings but itself.",
+		Summary:     "List the alternatives of a response",
+		Description: "Lists the alternatives of a response, oldest first: the regenerates of its answer or the edits of its question. " +
+			"To get the messages of an alternative, use getResponseBranch. To make it the conversation, use activateResponse. " +
+			"A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The response's siblings, oldest first"},
+			"200": {Description: "The alternatives, oldest first"},
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.listResponseSiblings))
 	route.Get("/agents/sessions/{id}/responses/{response_id}/branch", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "getResponseBranch",
-		Summary:     "The messages of a hidden branch, to show in place of the conversation's",
-		Description: "A regenerate or an edit hides the conversation from that point on in Stream Chat " +
-			"and keeps what it hid as a branch. This reads a branch back: its messages from where it " +
-			"leaves the conversation down to the newest response under the one named, oldest first, " +
-			"shaped as Chat messages so a client renders them the same way. Nothing is written to Chat " +
-			"and the model is not told.\n" +
-			"A response on the conversation is shown by the channel itself, so it answers active: " +
-			"true and no items. A branch whose copies were deleted, as a memory truncate deletes " +
-			"them, is a 410 branch_unavailable.",
+		Summary:     "Get the messages of a hidden branch",
+		Description: "Gets the messages of a hidden branch, oldest first, in the format of Stream Chat messages. " +
+			"A regenerate or an edit hides the later part of the conversation in Stream Chat. The router stores this part as a branch. " +
+			"This operation does not change the conversation. If the response is on the conversation, active is true and the list is empty. " +
+			"If the messages of the branch were deleted, the response is a 410 branch_unavailable. A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},
 		Responses: map[string]*huma.Response{
-			"200": {Description: "The branch's messages, oldest first"},
-			"410": errorResponse("The branch's copies were deleted"),
+			"200": {Description: "The messages of the branch, oldest first"},
+			"410": errorResponse("The messages of the branch were deleted"),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.getResponseBranch))
 	route.Post("/agents/sessions/{id}/responses/{response_id}/activate", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "activateResponse",
-		Summary:     "Make a hidden branch the conversation again",
-		Description: "The conversation from where the branch leaves it is hidden in Stream Chat and kept as " +
-			"a branch of its own, and the branch ending at the newest response under the one named is " +
-			"sent again: new messages, with new ids, sent with skip_push and carrying " +
-			"custom.resent_from, the id of the message each copies. The model answers from that branch " +
-			"from then on. Call it before asking anything while a hidden branch is shown.\n" +
-			"A branch already on the conversation changes nothing and answers already_active, so a " +
-			"retry is safe. rewound_to says where the channel was rewound to, which the acting device " +
-			"prunes its own view from: the message itself is gone too when inclusive.\n" +
-			"At most 100 messages are sent again; a longer branch is a 409 branch_too_long, and a " +
-			"conversation with no room left for another hidden range a 409 branch_limit_reached.",
+		Summary:     "Activate a hidden branch",
+		Description: "Makes a hidden branch the conversation again. Stream Chat hides the current conversation from the point where the branch starts. " +
+			"The router stores the hidden part as a branch. The router then sends the messages of the branch again as new messages, " +
+			"with skip_push. Each new message has the ID of its original message in custom.resent_from. The model then answers from this branch. " +
+			"If the branch is already the conversation, nothing changes and already_active is true. " +
+			"If the branch has more than 100 messages, the response is a 409 branch_too_long. " +
+			"If the conversation has the maximum number of branches, the response is a 409 branch_limit_reached. A client device can call it.",
 		Extensions: map[string]any{clientAccessibleExtension: true},
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The branch is the conversation"},
-			"409": errorResponse("The conversation changed under the switch, or the branch is too long or out of room"),
-			"410": errorResponse("The branch's copies were deleted"),
-			"503": errorResponse("The conversation's queued messages cannot be written to Stream Chat now"),
+			"409": errorResponse("The conversation changed, the branch is too long, or the conversation has the maximum number of branches"),
+			"410": errorResponse("The messages of the branch were deleted"),
+			"503": errorResponse("The router cannot write the queued messages of the conversation to Stream Chat now"),
 		},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.activateResponse))
 }
 
 type listResponseSiblingsRequest struct {
-	Id         string                `path:"id" doc:"The session, as returned when it was created."`
-	ResponseId string                `path:"response_id" doc:"The response whose alternatives to list, itself among them."`
-	Of         optionalParam[string] `query:"of" enum:"reply,question" doc:"reply lists the answers to the response's question; question lists the questions asked in its place. Omitted is reply."`
-	Limit      optionalParam[int]    `query:"limit" doc:"Up to 100. Omitted is 25." minimum:"1" maximum:"100"`
-	Cursor     optionalParam[string] "query:\"cursor\" doc:\"The `next_cursor` of the previous page, sent with the same filters. Omitted is the first page.\""
+	Id         string                `path:"id" doc:"The ID of the session."`
+	ResponseId string                `path:"response_id" doc:"The ID of the response."`
+	Of         optionalParam[string] `query:"of" enum:"reply,question" doc:"The kind of alternatives. With reply, the list has the answers to the question of the response, the response included. With question, the list has the original question and its edits. Defaults to reply."`
+	Limit      optionalParam[int]    `query:"limit" doc:"The maximum number of alternatives on the page. Defaults to 25." minimum:"1" maximum:"100"`
+	Cursor     optionalParam[string] `query:"cursor" doc:"The next_cursor value of the previous page. Set the same filters as for the previous page."`
 }
 
 type listResponseSiblingsResponse struct {
@@ -367,10 +362,10 @@ type listResponseSiblingsResponse struct {
 }
 
 type getResponseBranchRequest struct {
-	Id         string                `path:"id" doc:"The session, as returned when it was created."`
-	ResponseId string                `path:"response_id" doc:"A response of the branch, as listResponseSiblings names it."`
-	Limit      optionalParam[int]    `query:"limit" doc:"Up to 200. Omitted is 100." minimum:"1" maximum:"200"`
-	Cursor     optionalParam[string] "query:\"cursor\" doc:\"The `next_cursor` of the previous page. Omitted is the first page.\""
+	Id         string                `path:"id" doc:"The ID of the session."`
+	ResponseId string                `path:"response_id" doc:"The ID of a response of the branch, from listResponseSiblings."`
+	Limit      optionalParam[int]    `query:"limit" doc:"The maximum number of messages on the page. Defaults to 100." minimum:"1" maximum:"200"`
+	Cursor     optionalParam[string] `query:"cursor" doc:"The next_cursor value of the previous page."`
 }
 
 type getResponseBranchResponse struct {
@@ -378,8 +373,8 @@ type getResponseBranchResponse struct {
 }
 
 type activateResponseRequest struct {
-	Id         string `path:"id" doc:"The session, as returned when it was created."`
-	ResponseId string `path:"response_id" doc:"A response of the branch to bring back. The branch ends at the newest response under it."`
+	Id         string `path:"id" doc:"The ID of the session."`
+	ResponseId string `path:"response_id" doc:"The ID of a response of the branch. The branch ends at the newest response that follows it."`
 }
 
 type activateResponseResponse struct {
@@ -388,11 +383,11 @@ type activateResponseResponse struct {
 
 // ResponseSibling is one alternative to a response.
 type ResponseSibling struct {
-	Id        string    `json:"id" doc:"The response, which getResponseBranch reads and activateResponse brings back."`
-	Said      *string   `json:"said,omitempty" doc:"The question the response answers."`
+	Id        string    `json:"id" doc:"The ID of the response."`
+	Said      *string   `json:"said,omitempty" doc:"The question of the response."`
 	CreatedAt time.Time `json:"created_at"`
-	Active    bool      `json:"active" doc:"Whether the conversation goes through this sibling now: for a question, through any answer to it."`
-	Index     int       `json:"index" doc:"Its place among the siblings, from 1, oldest first: the i of ‹ i/n ›."`
+	Active    bool      `json:"active" doc:"If true, the conversation uses this alternative now. For a question, the conversation uses one of its answers."`
+	Index     int       `json:"index" doc:"The position among the alternatives, from 1, oldest first."`
 }
 
 func (*ResponseSibling) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -404,34 +399,34 @@ func (*ResponseSibling) TransformSchema(_ huma.Registry, schema *huma.Schema) *h
 type ResponseSiblingPage struct {
 	HasMore    bool              `json:"has_more"`
 	Items      []ResponseSibling `json:"items" nullable:"false"`
-	NextCursor *string           "json:\"next_cursor,omitempty\" doc:\"Pass as `cursor` for the next page. Absent on the last one.\""
+	NextCursor *string           `json:"next_cursor,omitempty" doc:"The value to set as cursor for the next page. It is absent on the last page."`
 }
 
 // BranchMessage is a message of a hidden branch, as Stream Chat showed it.
 type BranchMessage struct {
-	Id          string           `json:"id" doc:"The id the message had in Stream Chat."`
+	Id          string           `json:"id" doc:"The ID of the message in Stream Chat."`
 	Text        string           `json:"text"`
 	Attachments []map[string]any `json:"attachments" nullable:"false"`
-	Custom      map[string]any   `json:"custom" doc:"The message's custom data, as Stream Chat held it, with support_branch saying where it stands among its alternatives now."`
+	Custom      map[string]any   `json:"custom" doc:"The custom data of the message in Stream Chat. support_branch is the current position of the message among its alternatives."`
 	CreatedAt   time.Time        `json:"created_at"`
-	UserId      string           `json:"user_id" doc:"Who wrote it: the person, or the agent's Stream user."`
-	Role        *string          `json:"role,omitempty" doc:"user or assistant, for a message the router wrote. Absent for one somebody else wrote in the channel."`
+	UserId      string           `json:"user_id" doc:"The ID of the user who wrote the message: the person, or the Stream user of the agent."`
+	Role        *string          `json:"role,omitempty" doc:"The role of the message. Available values: \"user\", \"assistant\". It is absent for a message that the router did not write."`
 }
 
 // BranchMessagePage is a page of a branch's messages.
 type BranchMessagePage struct {
-	Active     bool            `json:"active" doc:"The response is on the conversation, which the channel shows: there are no items."`
+	Active     bool            `json:"active" doc:"If true, the response is on the conversation and the list is empty."`
 	HasMore    bool            `json:"has_more"`
 	Items      []BranchMessage `json:"items" nullable:"false"`
-	NextCursor *string         "json:\"next_cursor,omitempty\" doc:\"Pass as `cursor` for the next page. Absent on the last one.\""
+	NextCursor *string         `json:"next_cursor,omitempty" doc:"The value to set as cursor for the next page. It is absent on the last page."`
 }
 
 // ActivatedBranch is what bringing a branch back did.
 type ActivatedBranch struct {
-	LeafResponseId string     `json:"leaf_response_id" doc:"The newest response of the branch, which the next question is answered after."`
-	AlreadyActive  bool       `json:"already_active" doc:"The branch was already the conversation, and nothing changed."`
-	Resent         int        `json:"resent" doc:"How many messages were sent again."`
-	RewoundTo      *RewoundTo `json:"rewound_to,omitempty" doc:"Where the channel was rewound to. Absent when nothing changed."`
+	LeafResponseId string     `json:"leaf_response_id" doc:"The ID of the newest response of the branch. The next answer follows this response."`
+	AlreadyActive  bool       `json:"already_active" doc:"If true, the branch was already the conversation and nothing changed."`
+	Resent         int        `json:"resent" doc:"The number of messages that the router sent again."`
+	RewoundTo      *RewoundTo `json:"rewound_to,omitempty" doc:"The message that the channel was rewound to. It is absent if the channel did not change."`
 }
 
 func (*ActivatedBranch) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -441,15 +436,15 @@ func (*ActivatedBranch) TransformSchema(_ huma.Registry, schema *huma.Schema) *h
 
 // RewoundTo is where a switch rewound a conversation's channel to.
 type RewoundTo struct {
-	MessageId string `json:"message_id" doc:"The message the channel was rewound to. Every message after it is hidden."`
-	Inclusive bool   `json:"inclusive" doc:"The message itself is hidden too."`
+	MessageId string `json:"message_id" doc:"The ID of the message that the channel was rewound to. All messages after it are hidden."`
+	Inclusive bool   `json:"inclusive" doc:"If true, the message itself is hidden too."`
 }
 
 // ResponseBranch is where a response stands among its alternatives.
 type ResponseBranch struct {
-	Of    string `json:"of" enum:"reply,question" doc:"reply counts the answers to one question, a regenerate's; question the questions asked at one point, an edit's."`
-	Index int    `json:"index" doc:"Its place, from 1, oldest first."`
-	Count int    `json:"count" doc:"How many there are."`
+	Of    string `json:"of" enum:"reply,question" doc:"The kind of alternatives. With reply, they are the answers to one question, from regenerates. With question, they are the questions at one point of the conversation, from edits."`
+	Index int    `json:"index" doc:"The position of the response among the alternatives, from 1, oldest first."`
+	Count int    `json:"count" doc:"The number of alternatives."`
 }
 
 func (*ResponseBranch) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

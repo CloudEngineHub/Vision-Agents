@@ -146,34 +146,39 @@ def sync_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | LimitPage]:
-    """List the organization's spend limits
+    """List the spend limits
 
-     Every limit of the caller's organization, by id, with what each can spend once its parents are
-    counted.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Lists the spend limits of the organization of the caller by ID, each with its effective limit. A
+    server-side credential of any app of the organization can read and change all limits of the
+    organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject | Unset): Whose spend a limit counts: the organization, one app, a
-            key, an end user of an app, a usage category across the organization or within one app, or
-            a team across the organization or within one app. A team is the user's team, as its token
-            names it.
-        level (LimitLevel | Unset): Whose ids a limit names. A key's or a user's limit at
-            organization or app level is a default for every key or user there, each counted on its
-            own; at api_key or user level it names one. The most specific level wins. Every other
-            subject has one level: the organization, a category and a team are organization level; an
-            app, and a category or team within one, app level.
+        subject (LimitSubject | Unset): The subject of a limit: the spend that the limit counts.
+            With organization, it is the spend of the organization. With app, it is the spend of one
+            app. With api_key, it is the spend of a key. With user, it is the spend of an end user of
+            an app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
+        level (LimitLevel | Unset): The level of the IDs of a limit. With organization, a limit on
+            api_key or user is a default for each key or user of the organization. With app, a limit
+            on api_key or user is a default for each key or user of the app. For a default, the router
+            counts the spend of each key or user separately. With api_key, the limit is for one key.
+            With user, the limit is for one user. The most specific level applies. The subjects
+            organization, category and team have only the level organization. The subjects app,
+            app_category and app_team have only the level app.
         app_id (str | Unset):
-        api_key_id (str | Unset): Only limits on this key. Named api_key_id because api_key in the
-            query is the caller's credential, which Stream's proxy requires on every call.
+        api_key_id (str | Unset): Only the limits on this key. The name is api_key_id because
+            api_key in the query is the credential of the caller.
         user_id (str | Unset):
         team (str | Unset):
         category (str | Unset):
-        interval (LimitInterval | Unset): The window a limit counts spend over, in UTC: the day,
-            the week from Monday, 14 days counted from Monday 2024-01-01, or the calendar month.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        interval (LimitInterval | Unset): The window of a limit, in UTC. With daily, it is the
+            day. With weekly, it is the week from Monday. With biweekly, it is 14 days, counted from
+            Monday 2024-01-01. With monthly, it is the calendar month.
+        limit (int | Unset): The maximum number of limits on a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -217,34 +222,39 @@ def sync(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | LimitPage | None:
-    """List the organization's spend limits
+    """List the spend limits
 
-     Every limit of the caller's organization, by id, with what each can spend once its parents are
-    counted.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Lists the spend limits of the organization of the caller by ID, each with its effective limit. A
+    server-side credential of any app of the organization can read and change all limits of the
+    organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject | Unset): Whose spend a limit counts: the organization, one app, a
-            key, an end user of an app, a usage category across the organization or within one app, or
-            a team across the organization or within one app. A team is the user's team, as its token
-            names it.
-        level (LimitLevel | Unset): Whose ids a limit names. A key's or a user's limit at
-            organization or app level is a default for every key or user there, each counted on its
-            own; at api_key or user level it names one. The most specific level wins. Every other
-            subject has one level: the organization, a category and a team are organization level; an
-            app, and a category or team within one, app level.
+        subject (LimitSubject | Unset): The subject of a limit: the spend that the limit counts.
+            With organization, it is the spend of the organization. With app, it is the spend of one
+            app. With api_key, it is the spend of a key. With user, it is the spend of an end user of
+            an app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
+        level (LimitLevel | Unset): The level of the IDs of a limit. With organization, a limit on
+            api_key or user is a default for each key or user of the organization. With app, a limit
+            on api_key or user is a default for each key or user of the app. For a default, the router
+            counts the spend of each key or user separately. With api_key, the limit is for one key.
+            With user, the limit is for one user. The most specific level applies. The subjects
+            organization, category and team have only the level organization. The subjects app,
+            app_category and app_team have only the level app.
         app_id (str | Unset):
-        api_key_id (str | Unset): Only limits on this key. Named api_key_id because api_key in the
-            query is the caller's credential, which Stream's proxy requires on every call.
+        api_key_id (str | Unset): Only the limits on this key. The name is api_key_id because
+            api_key in the query is the credential of the caller.
         user_id (str | Unset):
         team (str | Unset):
         category (str | Unset):
-        interval (LimitInterval | Unset): The window a limit counts spend over, in UTC: the day,
-            the week from Monday, 14 days counted from Monday 2024-01-01, or the calendar month.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        interval (LimitInterval | Unset): The window of a limit, in UTC. With daily, it is the
+            day. With weekly, it is the week from Monday. With biweekly, it is 14 days, counted from
+            Monday 2024-01-01. With monthly, it is the calendar month.
+        limit (int | Unset): The maximum number of limits on a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -283,34 +293,39 @@ async def asyncio_detailed(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> Response[ErrorResponse | LimitPage]:
-    """List the organization's spend limits
+    """List the spend limits
 
-     Every limit of the caller's organization, by id, with what each can spend once its parents are
-    counted.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Lists the spend limits of the organization of the caller by ID, each with its effective limit. A
+    server-side credential of any app of the organization can read and change all limits of the
+    organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject | Unset): Whose spend a limit counts: the organization, one app, a
-            key, an end user of an app, a usage category across the organization or within one app, or
-            a team across the organization or within one app. A team is the user's team, as its token
-            names it.
-        level (LimitLevel | Unset): Whose ids a limit names. A key's or a user's limit at
-            organization or app level is a default for every key or user there, each counted on its
-            own; at api_key or user level it names one. The most specific level wins. Every other
-            subject has one level: the organization, a category and a team are organization level; an
-            app, and a category or team within one, app level.
+        subject (LimitSubject | Unset): The subject of a limit: the spend that the limit counts.
+            With organization, it is the spend of the organization. With app, it is the spend of one
+            app. With api_key, it is the spend of a key. With user, it is the spend of an end user of
+            an app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
+        level (LimitLevel | Unset): The level of the IDs of a limit. With organization, a limit on
+            api_key or user is a default for each key or user of the organization. With app, a limit
+            on api_key or user is a default for each key or user of the app. For a default, the router
+            counts the spend of each key or user separately. With api_key, the limit is for one key.
+            With user, the limit is for one user. The most specific level applies. The subjects
+            organization, category and team have only the level organization. The subjects app,
+            app_category and app_team have only the level app.
         app_id (str | Unset):
-        api_key_id (str | Unset): Only limits on this key. Named api_key_id because api_key in the
-            query is the caller's credential, which Stream's proxy requires on every call.
+        api_key_id (str | Unset): Only the limits on this key. The name is api_key_id because
+            api_key in the query is the credential of the caller.
         user_id (str | Unset):
         team (str | Unset):
         category (str | Unset):
-        interval (LimitInterval | Unset): The window a limit counts spend over, in UTC: the day,
-            the week from Monday, 14 days counted from Monday 2024-01-01, or the calendar month.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        interval (LimitInterval | Unset): The window of a limit, in UTC. With daily, it is the
+            day. With weekly, it is the week from Monday. With biweekly, it is 14 days, counted from
+            Monday 2024-01-01. With monthly, it is the calendar month.
+        limit (int | Unset): The maximum number of limits on a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -352,34 +367,39 @@ async def asyncio(
     limit: int | Unset = UNSET,
     cursor: str | Unset = UNSET,
 ) -> ErrorResponse | LimitPage | None:
-    """List the organization's spend limits
+    """List the spend limits
 
-     Every limit of the caller's organization, by id, with what each can spend once its parents are
-    counted.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Lists the spend limits of the organization of the caller by ID, each with its effective limit. A
+    server-side credential of any app of the organization can read and change all limits of the
+    organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject | Unset): Whose spend a limit counts: the organization, one app, a
-            key, an end user of an app, a usage category across the organization or within one app, or
-            a team across the organization or within one app. A team is the user's team, as its token
-            names it.
-        level (LimitLevel | Unset): Whose ids a limit names. A key's or a user's limit at
-            organization or app level is a default for every key or user there, each counted on its
-            own; at api_key or user level it names one. The most specific level wins. Every other
-            subject has one level: the organization, a category and a team are organization level; an
-            app, and a category or team within one, app level.
+        subject (LimitSubject | Unset): The subject of a limit: the spend that the limit counts.
+            With organization, it is the spend of the organization. With app, it is the spend of one
+            app. With api_key, it is the spend of a key. With user, it is the spend of an end user of
+            an app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
+        level (LimitLevel | Unset): The level of the IDs of a limit. With organization, a limit on
+            api_key or user is a default for each key or user of the organization. With app, a limit
+            on api_key or user is a default for each key or user of the app. For a default, the router
+            counts the spend of each key or user separately. With api_key, the limit is for one key.
+            With user, the limit is for one user. The most specific level applies. The subjects
+            organization, category and team have only the level organization. The subjects app,
+            app_category and app_team have only the level app.
         app_id (str | Unset):
-        api_key_id (str | Unset): Only limits on this key. Named api_key_id because api_key in the
-            query is the caller's credential, which Stream's proxy requires on every call.
+        api_key_id (str | Unset): Only the limits on this key. The name is api_key_id because
+            api_key in the query is the credential of the caller.
         user_id (str | Unset):
         team (str | Unset):
         category (str | Unset):
-        interval (LimitInterval | Unset): The window a limit counts spend over, in UTC: the day,
-            the week from Monday, 14 days counted from Monday 2024-01-01, or the calendar month.
-        limit (int | Unset): Up to 200. Omitted is 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        interval (LimitInterval | Unset): The window of a limit, in UTC. With daily, it is the
+            day. With weekly, it is the week from Monday. With biweekly, it is 14 days, counted from
+            Monday 2024-01-01. With monthly, it is the calendar month.
+        limit (int | Unset): The maximum number of limits on a page. Defaults to 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

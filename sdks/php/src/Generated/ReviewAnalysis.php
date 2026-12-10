@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class ReviewAnalysis
 {
     public function __construct(
-        // How many badly reviewed calls were read. Zero means there were none, and nothing was asked.
+        // The number of calls that the analysis read. If it is 0, no call had a bad review, and the router did not ca...
         public int $callsRead,
         /** @var list<ReviewCause> */
         public array $causes,
-        // The whole, in two sentences.
+        // A short summary of the causes.
         public string $summary,
     ) {
     }

@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class RewoundTo
 {
     public function __construct(
-        // The message itself is hidden too.
+        // If true, the message itself is hidden too.
         public bool $inclusive,
-        // The message the channel was rewound to. Every message after it is hidden.
+        // The ID of the message that the channel was rewound to. All messages after it are hidden.
         public string $messageId,
     ) {
     }

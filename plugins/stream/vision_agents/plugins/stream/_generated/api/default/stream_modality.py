@@ -74,96 +74,127 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Route one modality over a socket, for a pipeline running elsewhere
+    """Route a model over a socket
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. This is the routing the agent does,
-    offered a piece at a time: a caller running its own pipeline sends audio or text and gets
-    transcripts, audio or completions back, and the request is failed over and billed exactly as it
-    would be inside a session.
-    Every socket opens with a `start` frame. It names either a `config_id`, a stored router config to
-    take the options from, or the options outright; naming both overrides that config field by field.
-    What it may carry is the modality's own option block - `SttOptions` for speech-to-text, `TtsOptions`
-    for a voice, `LlmOptions` for a model, `StsOptions` for a speech-to-speech model - plus `agent_id`
-    and `call_id` to attribute the work to a conversation and `tags` to bill it.
-    Speech-to-text then takes binary PCM at the `sample_rate` the start frame named, 16 kHz mono by
-    default, and returns `transcript` frames. A model that refuses the session part way through hands it
-    to the next model routed for it, which is announced with another `started` frame naming its
-    `provider` and `model`; what the refusing model had not transcribed yet is lost. Text-to-speech
-    takes `speak` frames and returns binary audio with `synthesis_complete` between utterances: each
-    audio frame opens with a little-endian header of a uint32 sample rate, a uint16 channel count and
-    two reserved bytes, followed by PCM16 samples. Language models take `respond` frames, each naming an
-    `id` and anything from `LlmOptions` for that one response along with its `tools`, and return
-    `delta`, `reasoning_delta` and one `complete` per response; a `complete` reports the `status` the
-    response ended in, what it cost in tokens and how long the caller waited for the first of them.
-    `messages[].content` is a string, or an array of parts `[{type: text|image_url, ...}]`. Assistant
-    messages replay `tool_calls: [{id, name, arguments, signature}]`, with arguments encoded as a JSON
-    string and optional opaque signature, and may replay their thinking as `reasoning: [{text,
-    signature, redacted, after_tool_calls, after_text}]`, the list a `complete` that did not fail
-    reported, unchanged: a provider that signs its thinking (Anthropic) is sent each block again where
-    it stood, after `after_tool_calls` of the turn's tool calls and, before the first of them, after
-    `after_text` bytes (UTF-8) of its text; every other provider ignores it. A position the turn does
-    not have, or out of order, is refused. Send the blocks with what came before them unchanged too (the
-    same instructions, tools and earlier messages, new turns only appended): when that changed, Claude
-    may refuse the request or answer with the block's stale reasoning. Tool-result messages use `role:
-    tool` and `tool_call_id` to correlate their content. Completed tool calls include the same replay
-    fields. A provider that signs its thinking also sends a `reasoning` frame `{id, block}` as each
-    block finishes, between the `delta`s of the text around it, for display: replay only what `complete`
-    reports, which leaves out a failed response's blocks and any block a replay could not put back
-    exactly (one after a tool call when text follows a call, one after a call dropped for arguments that
-    do not parse, one after two texts with no thinking between them, and every block after those). A
-    `complete`'s incomplete status additionally reports `incomplete_reason` (such as
-    `max_output_tokens`). The LLM `started` frame advertises `tool_history: true` when tool replay is
-    supported. Content parts use `[{type: text|image_url, ...}]` with images on `image_url: {url,
-    detail}`. Use `vlm` to select image-capable models. A model that does not accept images is refused
-    with an `error` frame naming the model and the modality, before anything is billed. A response the
-    prompt injection screen refused fails with an `error` frame carrying `code` `prompt_injection`, and
-    its `complete` has status `failed`. An `interrupt` frame naming `response_ids` abandons responses
-    still being generated, which still settle and are still billed for what they produced before being
-    cut off.
-    Speech-to-speech takes binary PCM at the `sample_rate` the start frame named, 16 kHz mono by
-    default, and returns the model's own voice as binary audio alongside JSON frames: `speech_started`
-    and `speech_stopped` (with `segment_id` and optional audio offsets) when the model's own detector
-    hears the caller begin and finish, `input_transcript` and `output_transcript` (each carrying
-    `segment_id`, monotonic `revision`, `mode`, `text`, assembled `snapshot`, `provider_finality`,
-    `group_closed`, `capture_status`, and optional `event_id`, `generation`, `start_ms`, `end_ms`) for
-    what it heard and said, `response_started` and `response_complete` (with assembled `text` and
-    `cost_micros`) around each reply, and `tool_call` and `tool_cancel` when it wants a function run.
-    Each audio frame opens with a sixteen-byte little-endian header of a uint32 sample rate, a uint16
-    channel count, a uint16 header version, a uint32 generation and a uint32 chunk index, so a client
-    can drop audio from a reply that `response_complete` has already reported interrupted. Mid-stream it
-    takes `text` to inject a typed turn, `instructions` and `tools` to change either where the model
-    allows it, `frame` with an `image_url` for a model that sees, `tool_result` with `tool_call_id` and
-    `output` or `error`, and `interrupt` with an optional `played_ms` saying how much of the reply the
-    listener heard. What the routed model cannot do is refused with an `error` frame rather than
-    dropped. All four report failures as `error` frames and end with `closed`. Every `error` frame
-    contains `error` (the message), `code`, `error_type` and `doc_url`, as an HTTP request is refused. A
-    failed model is `model_failed` (`unavailable`). A failed database or network is `unavailable`
-    (`unavailable`). Any other failure of the router is `internal_error` (`internal`). A refusal about
-    money is `account_suspended` (`permission`) for any model. It is `insufficient_credits`,
-    `system_limit_reached` or `spend_limit_reached` (`payment_required`) for a model that costs money.
-    The router still serves a model that costs nothing. After a refusal about money, the socket closes
-    with 1008. A socket that closes on a failure sends the code of the failure as the close reason.
-    A server-side caller is told what each unit cost and when its organization's credit runs low; an end
-    user's device is told neither. A settled `transcript`, a `synthesis_complete` and a `complete` carry
-    `cost_micros`, what that turn, utterance or response cost in millionths of a dollar. What is
-    recorded as the socket closes, such as a transcriber's last audio or a voice's failed utterance,
-    comes on no frame. A `balance` frame, with `balance_micros` and `warning` (`low` or `exhausted`),
-    says the organization's balance went down into that state while the socket was open, the values
-    X-Stream-Balance-Micros and X-Stream-Balance-Warning carry on an answer: once per crossing, and at
-    once after `started` when it already is.
-    Search is answered at `/v1/search` rather than here: one question and its answer need no socket held
-    open between them. Memory and phone are recorded rather than routed, so they are not served either.
+     Opens a WebSocket for a caller that runs its own pipeline. The client sends audio or text and gets
+    transcripts, audio or replies from a routed model. The router selects the model, fails over to the
+    next model and bills the work as it does in a session. Frames are JSON objects with a `type`, or
+    binary audio. A frame from the client must be 5 MiB or smaller.
+    The first frame of the client must be `start`, in 30 seconds or less. A frame without `type` is also
+    a start frame. It must set `target`, the `target` of the option block of the modality (for example
+    `stt.target`) or `config_id`. `config_id` is the ID or the name of a stored router config. A value
+    in the frame replaces the value of the config, field by field. The frame can have the option block
+    of the modality: `stt` (`SttOptions`), `tts` (`TtsOptions`), `llm` (`LlmOptions`) or `sts`
+    (`StsOptions`). It can also have `voice` (tts, sts), `languages` (stt, tts, sts), `keyterms` (stt),
+    `sample_rate` (stt, sts), `tools` (sts), `agent_id`, `call_id` and `tags`. `keyterms` must have 100
+    items or fewer. `agent_id` and `call_id` link the work to a conversation. `tags` are your own cost
+    labels. Then the router sends `started` with `provider` and `model`.
+    For stt, the client sends binary frames of PCM16 mono audio at `sample_rate`. The default
+    `sample_rate` is 16000. The router ignores text frames from the client. It sends `transcript` frames
+    with `text`, `final`, `confidence`, `language`, `speaker`, `provider`, `model`, `processing_time_ms`
+    and `audio_duration_ms`. If the model fails, the router can give the session to the next model. Then
+    it sends `started` again with the `provider` and `model` of the next model.
+    For tts, the client sends `speak` frames with `text` and optional `id`, `final`, `voice` and
+    `language`. `id` must have 128 bytes or fewer. `final` defaults to true. To send an utterance in
+    pieces, use the same `id` and set `final` to false on each piece before the last piece. An
+    `interrupt` frame stops the speech. `started` also has `streaming`, and `voice` if the router knows
+    the voice. The router sends the audio as binary frames. Each binary frame starts with an 8-byte
+    little-endian header: the sample rate as a uint32, the channel count as a uint16 and 2 reserved
+    bytes. PCM16 samples follow the header. After each utterance, the router sends `synthesis_complete`
+    with `id`, `provider`, `model`, `characters`, `audio_duration_ms`, `time_to_first_byte_ms`,
+    `synthesis_time_ms` and `interrupted`.
+    For llm, the client sends `respond` frames. Each frame has an `id` and the fields of one response:
+    `instructions`, `messages`, `tools`, `tool_choice`, `max_output_tokens`, `temperature`,
+    `reasoning_effort`, `format`, `verbosity`, `store`, `previous_response_id`, `conversation`,
+    `prompt_cache_key` and `metadata`. A field that the frame does not set gets the value of the llm
+    block of the start frame or of the config. The format json_schema is not available on the socket:
+    the router uses text. `started` also has `tool_history: true`. For each response, the router sends
+    `delta` and `reasoning_delta` frames, and one `complete` frame at the end. `complete` has `status`
+    (`completed`, `incomplete`, `failed` or `cancelled`), `incomplete_reason`, `text`, `tool_calls`, the
+    token counts and `time_to_first_token_ms`. An `interrupt` frame with `response_ids` stops those
+    responses. A stopped response ends with a `complete` frame with the status `cancelled`, and the
+    router bills the part of the response that the model produced.
+    `messages[].content` is a string or a list of parts: `[{type: text|image_url, ...}]`. An image part
+    has `image_url: {url, detail}`. `url` is an HTTP(S) URL or a data URI. Available values of `detail`:
+    "auto", "low", "high". Use the target `vlm` to select a model that accepts images. If the model does
+    not accept images, the router sends an `error` frame and does not bill the response. A message with
+    the role `assistant` can have `tool_calls: [{id, name, arguments, signature}]`. `arguments` is a
+    JSON string. A message with the role `tool` must have `tool_call_id`.
+    A message with the role `assistant` can also have `reasoning: [{text, signature, redacted,
+    after_tool_calls, after_text}]`. Send the list from the `complete` frame of that response without
+    changes. Only the provider anthropic uses it. The other providers ignore it. `after_tool_calls` is
+    the number of tool calls before the block. For a block before the first tool call, `after_text` is
+    the number of bytes (UTF-8) of the text before the block. The router refuses a position that the
+    message does not have, and blocks that are not in order. Also send the earlier part of the
+    conversation without changes: the same instructions, tools and earlier messages, with new turns only
+    at the end. If it changes, Claude can refuse the request or reply with old reasoning. A provider
+    that signs its reasoning also sends a `reasoning` frame `{id, block}` when each block ends. Use
+    these frames only to show the reasoning. For a replay, use only the blocks in `complete`. `complete`
+    has only the blocks that the router can put back in the correct position, and no blocks for a failed
+    response.
+    For sts, the client sends binary frames of PCM16 mono audio at `sample_rate`. The default
+    `sample_rate` is 16000. `started` also has `sample_rate`, the sample rate of the audio of the model.
+    The router sends the voice of the model as binary frames. Each binary frame starts with a 16-byte
+    little-endian header: the sample rate as a uint32, the channel count as a uint16, the header version
+    as a uint16, the generation of the reply as a uint32 and the chunk index as a uint32. PCM16 samples
+    follow the header. Use the generation to drop the audio of a reply that `response_complete` reported
+    as interrupted. The router also sends `speech_started` and `speech_stopped` when the model hears the
+    caller start or stop speaking, with `segment_id` and the audio offsets if the model gives them. It
+    sends `input_transcript` and `output_transcript` for what the model heard and said. Each has `mode`,
+    `text` and `group_closed`, and `segment_id`, `event_id`, `revision`, `snapshot`,
+    `provider_finality`, `capture_status`, `start_ms` and `end_ms` if the model gives them. For each
+    reply, it sends `response_started` (`id`, `generation`) and `response_complete` (`id`, `generation`,
+    `text`, `interrupted` and the token counts). It sends `tool_call` (`id`, `response`, `name`,
+    `arguments`) when the model calls a function, `tool_cancel` (`ids`) when the model cancels calls,
+    and `session_expiring` (`time_left_ms`) before the vendor ends the session.
+    On sts, the client can send these JSON frames. To send a typed turn, send `text` with `text`. To
+    change the session, if the model allows it, send `instructions` with `instructions`, or `tools` with
+    `tools`. For a model that accepts images, send `frame` with `image_url`, an image as a data URI. To
+    answer a call, send `tool_result` with `tool_call_id` and `output` or `error`. The output must be
+    text. To give the progress of a running call, send `tool_update` with `tool_call_id`, `text` and
+    optional `verbatim`. To hold a call that the model still waits for, send `tool_hold` with
+    `tool_call_id`: the router answers `tool_held` (`id`), or `tool_cancel` if the model does not wait
+    for the call. To stop the reply, send `interrupt` with optional `played_ms`. `played_ms` is the part
+    of the reply that the listener heard, in milliseconds. If the model cannot do the action of a frame,
+    the router sends an `error` frame. The router sends a WebSocket ping every 45 seconds. If the client
+    does not answer for 90 seconds, the router ends the session.
+    Every `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url`
+    (deprecated), with the values of the HTTP response to the same failure. An error of a model also has
+    `context` and `fatal`. For tts, llm and sts, it also has `id`. A failed model has the code
+    `model_failed` (`unavailable`). A failed database or network has the code `unavailable`
+    (`unavailable`). Any other failure of the router has the code `internal_error` (`internal`). A
+    response that the prompt injection screen refused has the code `prompt_injection`, and its
+    `complete` frame has the status `failed`. A refusal about money has a code such as
+    `account_suspended` (`permission`), or `insufficient_credits`, `system_limit_reached` or
+    `spend_limit_reached` (`payment_required`). `account_suspended` applies to every model. The other
+    codes apply only to a model that costs money.
+    After the router reads the config and the tags of the start frame, the last frame is `closed`. Then
+    the router closes the socket with 1000. After a failure, the close code is 1008 if the router
+    refused the routing request, for example an unknown target, or if the refusal is about money. For
+    other failures, the close code is 1011, also for a refused start frame and an unknown `config_id`.
+    The close reason is the `code` of the failure.
+    A settled `transcript`, a `synthesis_complete`, a `complete` and a `response_complete` have
+    `cost_micros`: the cost of that turn, utterance or response, in millionths of a US dollar. A cost
+    that the router records when the socket closes is on no frame, for example the last audio of a
+    transcriber. When the balance of the organization goes down to `low` or `exhausted`, the router
+    sends a `balance` frame with `balance_micros` and `warning`. These are the values of the X-Stream-
+    Balance-Micros and X-Stream-Balance-Warning headers of an HTTP response. The router sends the frame
+    one time for each change of state, and immediately after `started` if the balance is already in that
+    state.
+    The socket serves only stt, tts, llm and sts. For another modality, the response is a 400. Use
+    `/v1/search` for search. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -189,96 +220,127 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Route one modality over a socket, for a pipeline running elsewhere
+    """Route a model over a socket
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. This is the routing the agent does,
-    offered a piece at a time: a caller running its own pipeline sends audio or text and gets
-    transcripts, audio or completions back, and the request is failed over and billed exactly as it
-    would be inside a session.
-    Every socket opens with a `start` frame. It names either a `config_id`, a stored router config to
-    take the options from, or the options outright; naming both overrides that config field by field.
-    What it may carry is the modality's own option block - `SttOptions` for speech-to-text, `TtsOptions`
-    for a voice, `LlmOptions` for a model, `StsOptions` for a speech-to-speech model - plus `agent_id`
-    and `call_id` to attribute the work to a conversation and `tags` to bill it.
-    Speech-to-text then takes binary PCM at the `sample_rate` the start frame named, 16 kHz mono by
-    default, and returns `transcript` frames. A model that refuses the session part way through hands it
-    to the next model routed for it, which is announced with another `started` frame naming its
-    `provider` and `model`; what the refusing model had not transcribed yet is lost. Text-to-speech
-    takes `speak` frames and returns binary audio with `synthesis_complete` between utterances: each
-    audio frame opens with a little-endian header of a uint32 sample rate, a uint16 channel count and
-    two reserved bytes, followed by PCM16 samples. Language models take `respond` frames, each naming an
-    `id` and anything from `LlmOptions` for that one response along with its `tools`, and return
-    `delta`, `reasoning_delta` and one `complete` per response; a `complete` reports the `status` the
-    response ended in, what it cost in tokens and how long the caller waited for the first of them.
-    `messages[].content` is a string, or an array of parts `[{type: text|image_url, ...}]`. Assistant
-    messages replay `tool_calls: [{id, name, arguments, signature}]`, with arguments encoded as a JSON
-    string and optional opaque signature, and may replay their thinking as `reasoning: [{text,
-    signature, redacted, after_tool_calls, after_text}]`, the list a `complete` that did not fail
-    reported, unchanged: a provider that signs its thinking (Anthropic) is sent each block again where
-    it stood, after `after_tool_calls` of the turn's tool calls and, before the first of them, after
-    `after_text` bytes (UTF-8) of its text; every other provider ignores it. A position the turn does
-    not have, or out of order, is refused. Send the blocks with what came before them unchanged too (the
-    same instructions, tools and earlier messages, new turns only appended): when that changed, Claude
-    may refuse the request or answer with the block's stale reasoning. Tool-result messages use `role:
-    tool` and `tool_call_id` to correlate their content. Completed tool calls include the same replay
-    fields. A provider that signs its thinking also sends a `reasoning` frame `{id, block}` as each
-    block finishes, between the `delta`s of the text around it, for display: replay only what `complete`
-    reports, which leaves out a failed response's blocks and any block a replay could not put back
-    exactly (one after a tool call when text follows a call, one after a call dropped for arguments that
-    do not parse, one after two texts with no thinking between them, and every block after those). A
-    `complete`'s incomplete status additionally reports `incomplete_reason` (such as
-    `max_output_tokens`). The LLM `started` frame advertises `tool_history: true` when tool replay is
-    supported. Content parts use `[{type: text|image_url, ...}]` with images on `image_url: {url,
-    detail}`. Use `vlm` to select image-capable models. A model that does not accept images is refused
-    with an `error` frame naming the model and the modality, before anything is billed. A response the
-    prompt injection screen refused fails with an `error` frame carrying `code` `prompt_injection`, and
-    its `complete` has status `failed`. An `interrupt` frame naming `response_ids` abandons responses
-    still being generated, which still settle and are still billed for what they produced before being
-    cut off.
-    Speech-to-speech takes binary PCM at the `sample_rate` the start frame named, 16 kHz mono by
-    default, and returns the model's own voice as binary audio alongside JSON frames: `speech_started`
-    and `speech_stopped` (with `segment_id` and optional audio offsets) when the model's own detector
-    hears the caller begin and finish, `input_transcript` and `output_transcript` (each carrying
-    `segment_id`, monotonic `revision`, `mode`, `text`, assembled `snapshot`, `provider_finality`,
-    `group_closed`, `capture_status`, and optional `event_id`, `generation`, `start_ms`, `end_ms`) for
-    what it heard and said, `response_started` and `response_complete` (with assembled `text` and
-    `cost_micros`) around each reply, and `tool_call` and `tool_cancel` when it wants a function run.
-    Each audio frame opens with a sixteen-byte little-endian header of a uint32 sample rate, a uint16
-    channel count, a uint16 header version, a uint32 generation and a uint32 chunk index, so a client
-    can drop audio from a reply that `response_complete` has already reported interrupted. Mid-stream it
-    takes `text` to inject a typed turn, `instructions` and `tools` to change either where the model
-    allows it, `frame` with an `image_url` for a model that sees, `tool_result` with `tool_call_id` and
-    `output` or `error`, and `interrupt` with an optional `played_ms` saying how much of the reply the
-    listener heard. What the routed model cannot do is refused with an `error` frame rather than
-    dropped. All four report failures as `error` frames and end with `closed`. Every `error` frame
-    contains `error` (the message), `code`, `error_type` and `doc_url`, as an HTTP request is refused. A
-    failed model is `model_failed` (`unavailable`). A failed database or network is `unavailable`
-    (`unavailable`). Any other failure of the router is `internal_error` (`internal`). A refusal about
-    money is `account_suspended` (`permission`) for any model. It is `insufficient_credits`,
-    `system_limit_reached` or `spend_limit_reached` (`payment_required`) for a model that costs money.
-    The router still serves a model that costs nothing. After a refusal about money, the socket closes
-    with 1008. A socket that closes on a failure sends the code of the failure as the close reason.
-    A server-side caller is told what each unit cost and when its organization's credit runs low; an end
-    user's device is told neither. A settled `transcript`, a `synthesis_complete` and a `complete` carry
-    `cost_micros`, what that turn, utterance or response cost in millionths of a dollar. What is
-    recorded as the socket closes, such as a transcriber's last audio or a voice's failed utterance,
-    comes on no frame. A `balance` frame, with `balance_micros` and `warning` (`low` or `exhausted`),
-    says the organization's balance went down into that state while the socket was open, the values
-    X-Stream-Balance-Micros and X-Stream-Balance-Warning carry on an answer: once per crossing, and at
-    once after `started` when it already is.
-    Search is answered at `/v1/search` rather than here: one question and its answer need no socket held
-    open between them. Memory and phone are recorded rather than routed, so they are not served either.
+     Opens a WebSocket for a caller that runs its own pipeline. The client sends audio or text and gets
+    transcripts, audio or replies from a routed model. The router selects the model, fails over to the
+    next model and bills the work as it does in a session. Frames are JSON objects with a `type`, or
+    binary audio. A frame from the client must be 5 MiB or smaller.
+    The first frame of the client must be `start`, in 30 seconds or less. A frame without `type` is also
+    a start frame. It must set `target`, the `target` of the option block of the modality (for example
+    `stt.target`) or `config_id`. `config_id` is the ID or the name of a stored router config. A value
+    in the frame replaces the value of the config, field by field. The frame can have the option block
+    of the modality: `stt` (`SttOptions`), `tts` (`TtsOptions`), `llm` (`LlmOptions`) or `sts`
+    (`StsOptions`). It can also have `voice` (tts, sts), `languages` (stt, tts, sts), `keyterms` (stt),
+    `sample_rate` (stt, sts), `tools` (sts), `agent_id`, `call_id` and `tags`. `keyterms` must have 100
+    items or fewer. `agent_id` and `call_id` link the work to a conversation. `tags` are your own cost
+    labels. Then the router sends `started` with `provider` and `model`.
+    For stt, the client sends binary frames of PCM16 mono audio at `sample_rate`. The default
+    `sample_rate` is 16000. The router ignores text frames from the client. It sends `transcript` frames
+    with `text`, `final`, `confidence`, `language`, `speaker`, `provider`, `model`, `processing_time_ms`
+    and `audio_duration_ms`. If the model fails, the router can give the session to the next model. Then
+    it sends `started` again with the `provider` and `model` of the next model.
+    For tts, the client sends `speak` frames with `text` and optional `id`, `final`, `voice` and
+    `language`. `id` must have 128 bytes or fewer. `final` defaults to true. To send an utterance in
+    pieces, use the same `id` and set `final` to false on each piece before the last piece. An
+    `interrupt` frame stops the speech. `started` also has `streaming`, and `voice` if the router knows
+    the voice. The router sends the audio as binary frames. Each binary frame starts with an 8-byte
+    little-endian header: the sample rate as a uint32, the channel count as a uint16 and 2 reserved
+    bytes. PCM16 samples follow the header. After each utterance, the router sends `synthesis_complete`
+    with `id`, `provider`, `model`, `characters`, `audio_duration_ms`, `time_to_first_byte_ms`,
+    `synthesis_time_ms` and `interrupted`.
+    For llm, the client sends `respond` frames. Each frame has an `id` and the fields of one response:
+    `instructions`, `messages`, `tools`, `tool_choice`, `max_output_tokens`, `temperature`,
+    `reasoning_effort`, `format`, `verbosity`, `store`, `previous_response_id`, `conversation`,
+    `prompt_cache_key` and `metadata`. A field that the frame does not set gets the value of the llm
+    block of the start frame or of the config. The format json_schema is not available on the socket:
+    the router uses text. `started` also has `tool_history: true`. For each response, the router sends
+    `delta` and `reasoning_delta` frames, and one `complete` frame at the end. `complete` has `status`
+    (`completed`, `incomplete`, `failed` or `cancelled`), `incomplete_reason`, `text`, `tool_calls`, the
+    token counts and `time_to_first_token_ms`. An `interrupt` frame with `response_ids` stops those
+    responses. A stopped response ends with a `complete` frame with the status `cancelled`, and the
+    router bills the part of the response that the model produced.
+    `messages[].content` is a string or a list of parts: `[{type: text|image_url, ...}]`. An image part
+    has `image_url: {url, detail}`. `url` is an HTTP(S) URL or a data URI. Available values of `detail`:
+    "auto", "low", "high". Use the target `vlm` to select a model that accepts images. If the model does
+    not accept images, the router sends an `error` frame and does not bill the response. A message with
+    the role `assistant` can have `tool_calls: [{id, name, arguments, signature}]`. `arguments` is a
+    JSON string. A message with the role `tool` must have `tool_call_id`.
+    A message with the role `assistant` can also have `reasoning: [{text, signature, redacted,
+    after_tool_calls, after_text}]`. Send the list from the `complete` frame of that response without
+    changes. Only the provider anthropic uses it. The other providers ignore it. `after_tool_calls` is
+    the number of tool calls before the block. For a block before the first tool call, `after_text` is
+    the number of bytes (UTF-8) of the text before the block. The router refuses a position that the
+    message does not have, and blocks that are not in order. Also send the earlier part of the
+    conversation without changes: the same instructions, tools and earlier messages, with new turns only
+    at the end. If it changes, Claude can refuse the request or reply with old reasoning. A provider
+    that signs its reasoning also sends a `reasoning` frame `{id, block}` when each block ends. Use
+    these frames only to show the reasoning. For a replay, use only the blocks in `complete`. `complete`
+    has only the blocks that the router can put back in the correct position, and no blocks for a failed
+    response.
+    For sts, the client sends binary frames of PCM16 mono audio at `sample_rate`. The default
+    `sample_rate` is 16000. `started` also has `sample_rate`, the sample rate of the audio of the model.
+    The router sends the voice of the model as binary frames. Each binary frame starts with a 16-byte
+    little-endian header: the sample rate as a uint32, the channel count as a uint16, the header version
+    as a uint16, the generation of the reply as a uint32 and the chunk index as a uint32. PCM16 samples
+    follow the header. Use the generation to drop the audio of a reply that `response_complete` reported
+    as interrupted. The router also sends `speech_started` and `speech_stopped` when the model hears the
+    caller start or stop speaking, with `segment_id` and the audio offsets if the model gives them. It
+    sends `input_transcript` and `output_transcript` for what the model heard and said. Each has `mode`,
+    `text` and `group_closed`, and `segment_id`, `event_id`, `revision`, `snapshot`,
+    `provider_finality`, `capture_status`, `start_ms` and `end_ms` if the model gives them. For each
+    reply, it sends `response_started` (`id`, `generation`) and `response_complete` (`id`, `generation`,
+    `text`, `interrupted` and the token counts). It sends `tool_call` (`id`, `response`, `name`,
+    `arguments`) when the model calls a function, `tool_cancel` (`ids`) when the model cancels calls,
+    and `session_expiring` (`time_left_ms`) before the vendor ends the session.
+    On sts, the client can send these JSON frames. To send a typed turn, send `text` with `text`. To
+    change the session, if the model allows it, send `instructions` with `instructions`, or `tools` with
+    `tools`. For a model that accepts images, send `frame` with `image_url`, an image as a data URI. To
+    answer a call, send `tool_result` with `tool_call_id` and `output` or `error`. The output must be
+    text. To give the progress of a running call, send `tool_update` with `tool_call_id`, `text` and
+    optional `verbatim`. To hold a call that the model still waits for, send `tool_hold` with
+    `tool_call_id`: the router answers `tool_held` (`id`), or `tool_cancel` if the model does not wait
+    for the call. To stop the reply, send `interrupt` with optional `played_ms`. `played_ms` is the part
+    of the reply that the listener heard, in milliseconds. If the model cannot do the action of a frame,
+    the router sends an `error` frame. The router sends a WebSocket ping every 45 seconds. If the client
+    does not answer for 90 seconds, the router ends the session.
+    Every `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url`
+    (deprecated), with the values of the HTTP response to the same failure. An error of a model also has
+    `context` and `fatal`. For tts, llm and sts, it also has `id`. A failed model has the code
+    `model_failed` (`unavailable`). A failed database or network has the code `unavailable`
+    (`unavailable`). Any other failure of the router has the code `internal_error` (`internal`). A
+    response that the prompt injection screen refused has the code `prompt_injection`, and its
+    `complete` frame has the status `failed`. A refusal about money has a code such as
+    `account_suspended` (`permission`), or `insufficient_credits`, `system_limit_reached` or
+    `spend_limit_reached` (`payment_required`). `account_suspended` applies to every model. The other
+    codes apply only to a model that costs money.
+    After the router reads the config and the tags of the start frame, the last frame is `closed`. Then
+    the router closes the socket with 1000. After a failure, the close code is 1008 if the router
+    refused the routing request, for example an unknown target, or if the refusal is about money. For
+    other failures, the close code is 1011, also for a refused start frame and an unknown `config_id`.
+    The close reason is the `code` of the failure.
+    A settled `transcript`, a `synthesis_complete`, a `complete` and a `response_complete` have
+    `cost_micros`: the cost of that turn, utterance or response, in millionths of a US dollar. A cost
+    that the router records when the socket closes is on no frame, for example the last audio of a
+    transcriber. When the balance of the organization goes down to `low` or `exhausted`, the router
+    sends a `balance` frame with `balance_micros` and `warning`. These are the values of the X-Stream-
+    Balance-Micros and X-Stream-Balance-Warning headers of an HTTP response. The router sends the frame
+    one time for each change of state, and immediately after `started` if the balance is already in that
+    state.
+    The socket serves only stt, tts, llm and sts. For another modality, the response is a 400. Use
+    `/v1/search` for search. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -299,96 +361,127 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Route one modality over a socket, for a pipeline running elsewhere
+    """Route a model over a socket
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. This is the routing the agent does,
-    offered a piece at a time: a caller running its own pipeline sends audio or text and gets
-    transcripts, audio or completions back, and the request is failed over and billed exactly as it
-    would be inside a session.
-    Every socket opens with a `start` frame. It names either a `config_id`, a stored router config to
-    take the options from, or the options outright; naming both overrides that config field by field.
-    What it may carry is the modality's own option block - `SttOptions` for speech-to-text, `TtsOptions`
-    for a voice, `LlmOptions` for a model, `StsOptions` for a speech-to-speech model - plus `agent_id`
-    and `call_id` to attribute the work to a conversation and `tags` to bill it.
-    Speech-to-text then takes binary PCM at the `sample_rate` the start frame named, 16 kHz mono by
-    default, and returns `transcript` frames. A model that refuses the session part way through hands it
-    to the next model routed for it, which is announced with another `started` frame naming its
-    `provider` and `model`; what the refusing model had not transcribed yet is lost. Text-to-speech
-    takes `speak` frames and returns binary audio with `synthesis_complete` between utterances: each
-    audio frame opens with a little-endian header of a uint32 sample rate, a uint16 channel count and
-    two reserved bytes, followed by PCM16 samples. Language models take `respond` frames, each naming an
-    `id` and anything from `LlmOptions` for that one response along with its `tools`, and return
-    `delta`, `reasoning_delta` and one `complete` per response; a `complete` reports the `status` the
-    response ended in, what it cost in tokens and how long the caller waited for the first of them.
-    `messages[].content` is a string, or an array of parts `[{type: text|image_url, ...}]`. Assistant
-    messages replay `tool_calls: [{id, name, arguments, signature}]`, with arguments encoded as a JSON
-    string and optional opaque signature, and may replay their thinking as `reasoning: [{text,
-    signature, redacted, after_tool_calls, after_text}]`, the list a `complete` that did not fail
-    reported, unchanged: a provider that signs its thinking (Anthropic) is sent each block again where
-    it stood, after `after_tool_calls` of the turn's tool calls and, before the first of them, after
-    `after_text` bytes (UTF-8) of its text; every other provider ignores it. A position the turn does
-    not have, or out of order, is refused. Send the blocks with what came before them unchanged too (the
-    same instructions, tools and earlier messages, new turns only appended): when that changed, Claude
-    may refuse the request or answer with the block's stale reasoning. Tool-result messages use `role:
-    tool` and `tool_call_id` to correlate their content. Completed tool calls include the same replay
-    fields. A provider that signs its thinking also sends a `reasoning` frame `{id, block}` as each
-    block finishes, between the `delta`s of the text around it, for display: replay only what `complete`
-    reports, which leaves out a failed response's blocks and any block a replay could not put back
-    exactly (one after a tool call when text follows a call, one after a call dropped for arguments that
-    do not parse, one after two texts with no thinking between them, and every block after those). A
-    `complete`'s incomplete status additionally reports `incomplete_reason` (such as
-    `max_output_tokens`). The LLM `started` frame advertises `tool_history: true` when tool replay is
-    supported. Content parts use `[{type: text|image_url, ...}]` with images on `image_url: {url,
-    detail}`. Use `vlm` to select image-capable models. A model that does not accept images is refused
-    with an `error` frame naming the model and the modality, before anything is billed. A response the
-    prompt injection screen refused fails with an `error` frame carrying `code` `prompt_injection`, and
-    its `complete` has status `failed`. An `interrupt` frame naming `response_ids` abandons responses
-    still being generated, which still settle and are still billed for what they produced before being
-    cut off.
-    Speech-to-speech takes binary PCM at the `sample_rate` the start frame named, 16 kHz mono by
-    default, and returns the model's own voice as binary audio alongside JSON frames: `speech_started`
-    and `speech_stopped` (with `segment_id` and optional audio offsets) when the model's own detector
-    hears the caller begin and finish, `input_transcript` and `output_transcript` (each carrying
-    `segment_id`, monotonic `revision`, `mode`, `text`, assembled `snapshot`, `provider_finality`,
-    `group_closed`, `capture_status`, and optional `event_id`, `generation`, `start_ms`, `end_ms`) for
-    what it heard and said, `response_started` and `response_complete` (with assembled `text` and
-    `cost_micros`) around each reply, and `tool_call` and `tool_cancel` when it wants a function run.
-    Each audio frame opens with a sixteen-byte little-endian header of a uint32 sample rate, a uint16
-    channel count, a uint16 header version, a uint32 generation and a uint32 chunk index, so a client
-    can drop audio from a reply that `response_complete` has already reported interrupted. Mid-stream it
-    takes `text` to inject a typed turn, `instructions` and `tools` to change either where the model
-    allows it, `frame` with an `image_url` for a model that sees, `tool_result` with `tool_call_id` and
-    `output` or `error`, and `interrupt` with an optional `played_ms` saying how much of the reply the
-    listener heard. What the routed model cannot do is refused with an `error` frame rather than
-    dropped. All four report failures as `error` frames and end with `closed`. Every `error` frame
-    contains `error` (the message), `code`, `error_type` and `doc_url`, as an HTTP request is refused. A
-    failed model is `model_failed` (`unavailable`). A failed database or network is `unavailable`
-    (`unavailable`). Any other failure of the router is `internal_error` (`internal`). A refusal about
-    money is `account_suspended` (`permission`) for any model. It is `insufficient_credits`,
-    `system_limit_reached` or `spend_limit_reached` (`payment_required`) for a model that costs money.
-    The router still serves a model that costs nothing. After a refusal about money, the socket closes
-    with 1008. A socket that closes on a failure sends the code of the failure as the close reason.
-    A server-side caller is told what each unit cost and when its organization's credit runs low; an end
-    user's device is told neither. A settled `transcript`, a `synthesis_complete` and a `complete` carry
-    `cost_micros`, what that turn, utterance or response cost in millionths of a dollar. What is
-    recorded as the socket closes, such as a transcriber's last audio or a voice's failed utterance,
-    comes on no frame. A `balance` frame, with `balance_micros` and `warning` (`low` or `exhausted`),
-    says the organization's balance went down into that state while the socket was open, the values
-    X-Stream-Balance-Micros and X-Stream-Balance-Warning carry on an answer: once per crossing, and at
-    once after `started` when it already is.
-    Search is answered at `/v1/search` rather than here: one question and its answer need no socket held
-    open between them. Memory and phone are recorded rather than routed, so they are not served either.
+     Opens a WebSocket for a caller that runs its own pipeline. The client sends audio or text and gets
+    transcripts, audio or replies from a routed model. The router selects the model, fails over to the
+    next model and bills the work as it does in a session. Frames are JSON objects with a `type`, or
+    binary audio. A frame from the client must be 5 MiB or smaller.
+    The first frame of the client must be `start`, in 30 seconds or less. A frame without `type` is also
+    a start frame. It must set `target`, the `target` of the option block of the modality (for example
+    `stt.target`) or `config_id`. `config_id` is the ID or the name of a stored router config. A value
+    in the frame replaces the value of the config, field by field. The frame can have the option block
+    of the modality: `stt` (`SttOptions`), `tts` (`TtsOptions`), `llm` (`LlmOptions`) or `sts`
+    (`StsOptions`). It can also have `voice` (tts, sts), `languages` (stt, tts, sts), `keyterms` (stt),
+    `sample_rate` (stt, sts), `tools` (sts), `agent_id`, `call_id` and `tags`. `keyterms` must have 100
+    items or fewer. `agent_id` and `call_id` link the work to a conversation. `tags` are your own cost
+    labels. Then the router sends `started` with `provider` and `model`.
+    For stt, the client sends binary frames of PCM16 mono audio at `sample_rate`. The default
+    `sample_rate` is 16000. The router ignores text frames from the client. It sends `transcript` frames
+    with `text`, `final`, `confidence`, `language`, `speaker`, `provider`, `model`, `processing_time_ms`
+    and `audio_duration_ms`. If the model fails, the router can give the session to the next model. Then
+    it sends `started` again with the `provider` and `model` of the next model.
+    For tts, the client sends `speak` frames with `text` and optional `id`, `final`, `voice` and
+    `language`. `id` must have 128 bytes or fewer. `final` defaults to true. To send an utterance in
+    pieces, use the same `id` and set `final` to false on each piece before the last piece. An
+    `interrupt` frame stops the speech. `started` also has `streaming`, and `voice` if the router knows
+    the voice. The router sends the audio as binary frames. Each binary frame starts with an 8-byte
+    little-endian header: the sample rate as a uint32, the channel count as a uint16 and 2 reserved
+    bytes. PCM16 samples follow the header. After each utterance, the router sends `synthesis_complete`
+    with `id`, `provider`, `model`, `characters`, `audio_duration_ms`, `time_to_first_byte_ms`,
+    `synthesis_time_ms` and `interrupted`.
+    For llm, the client sends `respond` frames. Each frame has an `id` and the fields of one response:
+    `instructions`, `messages`, `tools`, `tool_choice`, `max_output_tokens`, `temperature`,
+    `reasoning_effort`, `format`, `verbosity`, `store`, `previous_response_id`, `conversation`,
+    `prompt_cache_key` and `metadata`. A field that the frame does not set gets the value of the llm
+    block of the start frame or of the config. The format json_schema is not available on the socket:
+    the router uses text. `started` also has `tool_history: true`. For each response, the router sends
+    `delta` and `reasoning_delta` frames, and one `complete` frame at the end. `complete` has `status`
+    (`completed`, `incomplete`, `failed` or `cancelled`), `incomplete_reason`, `text`, `tool_calls`, the
+    token counts and `time_to_first_token_ms`. An `interrupt` frame with `response_ids` stops those
+    responses. A stopped response ends with a `complete` frame with the status `cancelled`, and the
+    router bills the part of the response that the model produced.
+    `messages[].content` is a string or a list of parts: `[{type: text|image_url, ...}]`. An image part
+    has `image_url: {url, detail}`. `url` is an HTTP(S) URL or a data URI. Available values of `detail`:
+    "auto", "low", "high". Use the target `vlm` to select a model that accepts images. If the model does
+    not accept images, the router sends an `error` frame and does not bill the response. A message with
+    the role `assistant` can have `tool_calls: [{id, name, arguments, signature}]`. `arguments` is a
+    JSON string. A message with the role `tool` must have `tool_call_id`.
+    A message with the role `assistant` can also have `reasoning: [{text, signature, redacted,
+    after_tool_calls, after_text}]`. Send the list from the `complete` frame of that response without
+    changes. Only the provider anthropic uses it. The other providers ignore it. `after_tool_calls` is
+    the number of tool calls before the block. For a block before the first tool call, `after_text` is
+    the number of bytes (UTF-8) of the text before the block. The router refuses a position that the
+    message does not have, and blocks that are not in order. Also send the earlier part of the
+    conversation without changes: the same instructions, tools and earlier messages, with new turns only
+    at the end. If it changes, Claude can refuse the request or reply with old reasoning. A provider
+    that signs its reasoning also sends a `reasoning` frame `{id, block}` when each block ends. Use
+    these frames only to show the reasoning. For a replay, use only the blocks in `complete`. `complete`
+    has only the blocks that the router can put back in the correct position, and no blocks for a failed
+    response.
+    For sts, the client sends binary frames of PCM16 mono audio at `sample_rate`. The default
+    `sample_rate` is 16000. `started` also has `sample_rate`, the sample rate of the audio of the model.
+    The router sends the voice of the model as binary frames. Each binary frame starts with a 16-byte
+    little-endian header: the sample rate as a uint32, the channel count as a uint16, the header version
+    as a uint16, the generation of the reply as a uint32 and the chunk index as a uint32. PCM16 samples
+    follow the header. Use the generation to drop the audio of a reply that `response_complete` reported
+    as interrupted. The router also sends `speech_started` and `speech_stopped` when the model hears the
+    caller start or stop speaking, with `segment_id` and the audio offsets if the model gives them. It
+    sends `input_transcript` and `output_transcript` for what the model heard and said. Each has `mode`,
+    `text` and `group_closed`, and `segment_id`, `event_id`, `revision`, `snapshot`,
+    `provider_finality`, `capture_status`, `start_ms` and `end_ms` if the model gives them. For each
+    reply, it sends `response_started` (`id`, `generation`) and `response_complete` (`id`, `generation`,
+    `text`, `interrupted` and the token counts). It sends `tool_call` (`id`, `response`, `name`,
+    `arguments`) when the model calls a function, `tool_cancel` (`ids`) when the model cancels calls,
+    and `session_expiring` (`time_left_ms`) before the vendor ends the session.
+    On sts, the client can send these JSON frames. To send a typed turn, send `text` with `text`. To
+    change the session, if the model allows it, send `instructions` with `instructions`, or `tools` with
+    `tools`. For a model that accepts images, send `frame` with `image_url`, an image as a data URI. To
+    answer a call, send `tool_result` with `tool_call_id` and `output` or `error`. The output must be
+    text. To give the progress of a running call, send `tool_update` with `tool_call_id`, `text` and
+    optional `verbatim`. To hold a call that the model still waits for, send `tool_hold` with
+    `tool_call_id`: the router answers `tool_held` (`id`), or `tool_cancel` if the model does not wait
+    for the call. To stop the reply, send `interrupt` with optional `played_ms`. `played_ms` is the part
+    of the reply that the listener heard, in milliseconds. If the model cannot do the action of a frame,
+    the router sends an `error` frame. The router sends a WebSocket ping every 45 seconds. If the client
+    does not answer for 90 seconds, the router ends the session.
+    Every `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url`
+    (deprecated), with the values of the HTTP response to the same failure. An error of a model also has
+    `context` and `fatal`. For tts, llm and sts, it also has `id`. A failed model has the code
+    `model_failed` (`unavailable`). A failed database or network has the code `unavailable`
+    (`unavailable`). Any other failure of the router has the code `internal_error` (`internal`). A
+    response that the prompt injection screen refused has the code `prompt_injection`, and its
+    `complete` frame has the status `failed`. A refusal about money has a code such as
+    `account_suspended` (`permission`), or `insufficient_credits`, `system_limit_reached` or
+    `spend_limit_reached` (`payment_required`). `account_suspended` applies to every model. The other
+    codes apply only to a model that costs money.
+    After the router reads the config and the tags of the start frame, the last frame is `closed`. Then
+    the router closes the socket with 1000. After a failure, the close code is 1008 if the router
+    refused the routing request, for example an unknown target, or if the refusal is about money. For
+    other failures, the close code is 1011, also for a refused start frame and an unknown `config_id`.
+    The close reason is the `code` of the failure.
+    A settled `transcript`, a `synthesis_complete`, a `complete` and a `response_complete` have
+    `cost_micros`: the cost of that turn, utterance or response, in millionths of a US dollar. A cost
+    that the router records when the socket closes is on no frame, for example the last audio of a
+    transcriber. When the balance of the organization goes down to `low` or `exhausted`, the router
+    sends a `balance` frame with `balance_micros` and `warning`. These are the values of the X-Stream-
+    Balance-Micros and X-Stream-Balance-Warning headers of an HTTP response. The router sends the frame
+    one time for each change of state, and immediately after `started` if the balance is already in that
+    state.
+    The socket serves only stt, tts, llm and sts. For another modality, the response is a 400. Use
+    `/v1/search` for search. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -412,96 +505,127 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Route one modality over a socket, for a pipeline running elsewhere
+    """Route a model over a socket
 
-     A WebSocket, which OpenAPI cannot describe past the upgrade. This is the routing the agent does,
-    offered a piece at a time: a caller running its own pipeline sends audio or text and gets
-    transcripts, audio or completions back, and the request is failed over and billed exactly as it
-    would be inside a session.
-    Every socket opens with a `start` frame. It names either a `config_id`, a stored router config to
-    take the options from, or the options outright; naming both overrides that config field by field.
-    What it may carry is the modality's own option block - `SttOptions` for speech-to-text, `TtsOptions`
-    for a voice, `LlmOptions` for a model, `StsOptions` for a speech-to-speech model - plus `agent_id`
-    and `call_id` to attribute the work to a conversation and `tags` to bill it.
-    Speech-to-text then takes binary PCM at the `sample_rate` the start frame named, 16 kHz mono by
-    default, and returns `transcript` frames. A model that refuses the session part way through hands it
-    to the next model routed for it, which is announced with another `started` frame naming its
-    `provider` and `model`; what the refusing model had not transcribed yet is lost. Text-to-speech
-    takes `speak` frames and returns binary audio with `synthesis_complete` between utterances: each
-    audio frame opens with a little-endian header of a uint32 sample rate, a uint16 channel count and
-    two reserved bytes, followed by PCM16 samples. Language models take `respond` frames, each naming an
-    `id` and anything from `LlmOptions` for that one response along with its `tools`, and return
-    `delta`, `reasoning_delta` and one `complete` per response; a `complete` reports the `status` the
-    response ended in, what it cost in tokens and how long the caller waited for the first of them.
-    `messages[].content` is a string, or an array of parts `[{type: text|image_url, ...}]`. Assistant
-    messages replay `tool_calls: [{id, name, arguments, signature}]`, with arguments encoded as a JSON
-    string and optional opaque signature, and may replay their thinking as `reasoning: [{text,
-    signature, redacted, after_tool_calls, after_text}]`, the list a `complete` that did not fail
-    reported, unchanged: a provider that signs its thinking (Anthropic) is sent each block again where
-    it stood, after `after_tool_calls` of the turn's tool calls and, before the first of them, after
-    `after_text` bytes (UTF-8) of its text; every other provider ignores it. A position the turn does
-    not have, or out of order, is refused. Send the blocks with what came before them unchanged too (the
-    same instructions, tools and earlier messages, new turns only appended): when that changed, Claude
-    may refuse the request or answer with the block's stale reasoning. Tool-result messages use `role:
-    tool` and `tool_call_id` to correlate their content. Completed tool calls include the same replay
-    fields. A provider that signs its thinking also sends a `reasoning` frame `{id, block}` as each
-    block finishes, between the `delta`s of the text around it, for display: replay only what `complete`
-    reports, which leaves out a failed response's blocks and any block a replay could not put back
-    exactly (one after a tool call when text follows a call, one after a call dropped for arguments that
-    do not parse, one after two texts with no thinking between them, and every block after those). A
-    `complete`'s incomplete status additionally reports `incomplete_reason` (such as
-    `max_output_tokens`). The LLM `started` frame advertises `tool_history: true` when tool replay is
-    supported. Content parts use `[{type: text|image_url, ...}]` with images on `image_url: {url,
-    detail}`. Use `vlm` to select image-capable models. A model that does not accept images is refused
-    with an `error` frame naming the model and the modality, before anything is billed. A response the
-    prompt injection screen refused fails with an `error` frame carrying `code` `prompt_injection`, and
-    its `complete` has status `failed`. An `interrupt` frame naming `response_ids` abandons responses
-    still being generated, which still settle and are still billed for what they produced before being
-    cut off.
-    Speech-to-speech takes binary PCM at the `sample_rate` the start frame named, 16 kHz mono by
-    default, and returns the model's own voice as binary audio alongside JSON frames: `speech_started`
-    and `speech_stopped` (with `segment_id` and optional audio offsets) when the model's own detector
-    hears the caller begin and finish, `input_transcript` and `output_transcript` (each carrying
-    `segment_id`, monotonic `revision`, `mode`, `text`, assembled `snapshot`, `provider_finality`,
-    `group_closed`, `capture_status`, and optional `event_id`, `generation`, `start_ms`, `end_ms`) for
-    what it heard and said, `response_started` and `response_complete` (with assembled `text` and
-    `cost_micros`) around each reply, and `tool_call` and `tool_cancel` when it wants a function run.
-    Each audio frame opens with a sixteen-byte little-endian header of a uint32 sample rate, a uint16
-    channel count, a uint16 header version, a uint32 generation and a uint32 chunk index, so a client
-    can drop audio from a reply that `response_complete` has already reported interrupted. Mid-stream it
-    takes `text` to inject a typed turn, `instructions` and `tools` to change either where the model
-    allows it, `frame` with an `image_url` for a model that sees, `tool_result` with `tool_call_id` and
-    `output` or `error`, and `interrupt` with an optional `played_ms` saying how much of the reply the
-    listener heard. What the routed model cannot do is refused with an `error` frame rather than
-    dropped. All four report failures as `error` frames and end with `closed`. Every `error` frame
-    contains `error` (the message), `code`, `error_type` and `doc_url`, as an HTTP request is refused. A
-    failed model is `model_failed` (`unavailable`). A failed database or network is `unavailable`
-    (`unavailable`). Any other failure of the router is `internal_error` (`internal`). A refusal about
-    money is `account_suspended` (`permission`) for any model. It is `insufficient_credits`,
-    `system_limit_reached` or `spend_limit_reached` (`payment_required`) for a model that costs money.
-    The router still serves a model that costs nothing. After a refusal about money, the socket closes
-    with 1008. A socket that closes on a failure sends the code of the failure as the close reason.
-    A server-side caller is told what each unit cost and when its organization's credit runs low; an end
-    user's device is told neither. A settled `transcript`, a `synthesis_complete` and a `complete` carry
-    `cost_micros`, what that turn, utterance or response cost in millionths of a dollar. What is
-    recorded as the socket closes, such as a transcriber's last audio or a voice's failed utterance,
-    comes on no frame. A `balance` frame, with `balance_micros` and `warning` (`low` or `exhausted`),
-    says the organization's balance went down into that state while the socket was open, the values
-    X-Stream-Balance-Micros and X-Stream-Balance-Warning carry on an answer: once per crossing, and at
-    once after `started` when it already is.
-    Search is answered at `/v1/search` rather than here: one question and its answer need no socket held
-    open between them. Memory and phone are recorded rather than routed, so they are not served either.
+     Opens a WebSocket for a caller that runs its own pipeline. The client sends audio or text and gets
+    transcripts, audio or replies from a routed model. The router selects the model, fails over to the
+    next model and bills the work as it does in a session. Frames are JSON objects with a `type`, or
+    binary audio. A frame from the client must be 5 MiB or smaller.
+    The first frame of the client must be `start`, in 30 seconds or less. A frame without `type` is also
+    a start frame. It must set `target`, the `target` of the option block of the modality (for example
+    `stt.target`) or `config_id`. `config_id` is the ID or the name of a stored router config. A value
+    in the frame replaces the value of the config, field by field. The frame can have the option block
+    of the modality: `stt` (`SttOptions`), `tts` (`TtsOptions`), `llm` (`LlmOptions`) or `sts`
+    (`StsOptions`). It can also have `voice` (tts, sts), `languages` (stt, tts, sts), `keyterms` (stt),
+    `sample_rate` (stt, sts), `tools` (sts), `agent_id`, `call_id` and `tags`. `keyterms` must have 100
+    items or fewer. `agent_id` and `call_id` link the work to a conversation. `tags` are your own cost
+    labels. Then the router sends `started` with `provider` and `model`.
+    For stt, the client sends binary frames of PCM16 mono audio at `sample_rate`. The default
+    `sample_rate` is 16000. The router ignores text frames from the client. It sends `transcript` frames
+    with `text`, `final`, `confidence`, `language`, `speaker`, `provider`, `model`, `processing_time_ms`
+    and `audio_duration_ms`. If the model fails, the router can give the session to the next model. Then
+    it sends `started` again with the `provider` and `model` of the next model.
+    For tts, the client sends `speak` frames with `text` and optional `id`, `final`, `voice` and
+    `language`. `id` must have 128 bytes or fewer. `final` defaults to true. To send an utterance in
+    pieces, use the same `id` and set `final` to false on each piece before the last piece. An
+    `interrupt` frame stops the speech. `started` also has `streaming`, and `voice` if the router knows
+    the voice. The router sends the audio as binary frames. Each binary frame starts with an 8-byte
+    little-endian header: the sample rate as a uint32, the channel count as a uint16 and 2 reserved
+    bytes. PCM16 samples follow the header. After each utterance, the router sends `synthesis_complete`
+    with `id`, `provider`, `model`, `characters`, `audio_duration_ms`, `time_to_first_byte_ms`,
+    `synthesis_time_ms` and `interrupted`.
+    For llm, the client sends `respond` frames. Each frame has an `id` and the fields of one response:
+    `instructions`, `messages`, `tools`, `tool_choice`, `max_output_tokens`, `temperature`,
+    `reasoning_effort`, `format`, `verbosity`, `store`, `previous_response_id`, `conversation`,
+    `prompt_cache_key` and `metadata`. A field that the frame does not set gets the value of the llm
+    block of the start frame or of the config. The format json_schema is not available on the socket:
+    the router uses text. `started` also has `tool_history: true`. For each response, the router sends
+    `delta` and `reasoning_delta` frames, and one `complete` frame at the end. `complete` has `status`
+    (`completed`, `incomplete`, `failed` or `cancelled`), `incomplete_reason`, `text`, `tool_calls`, the
+    token counts and `time_to_first_token_ms`. An `interrupt` frame with `response_ids` stops those
+    responses. A stopped response ends with a `complete` frame with the status `cancelled`, and the
+    router bills the part of the response that the model produced.
+    `messages[].content` is a string or a list of parts: `[{type: text|image_url, ...}]`. An image part
+    has `image_url: {url, detail}`. `url` is an HTTP(S) URL or a data URI. Available values of `detail`:
+    "auto", "low", "high". Use the target `vlm` to select a model that accepts images. If the model does
+    not accept images, the router sends an `error` frame and does not bill the response. A message with
+    the role `assistant` can have `tool_calls: [{id, name, arguments, signature}]`. `arguments` is a
+    JSON string. A message with the role `tool` must have `tool_call_id`.
+    A message with the role `assistant` can also have `reasoning: [{text, signature, redacted,
+    after_tool_calls, after_text}]`. Send the list from the `complete` frame of that response without
+    changes. Only the provider anthropic uses it. The other providers ignore it. `after_tool_calls` is
+    the number of tool calls before the block. For a block before the first tool call, `after_text` is
+    the number of bytes (UTF-8) of the text before the block. The router refuses a position that the
+    message does not have, and blocks that are not in order. Also send the earlier part of the
+    conversation without changes: the same instructions, tools and earlier messages, with new turns only
+    at the end. If it changes, Claude can refuse the request or reply with old reasoning. A provider
+    that signs its reasoning also sends a `reasoning` frame `{id, block}` when each block ends. Use
+    these frames only to show the reasoning. For a replay, use only the blocks in `complete`. `complete`
+    has only the blocks that the router can put back in the correct position, and no blocks for a failed
+    response.
+    For sts, the client sends binary frames of PCM16 mono audio at `sample_rate`. The default
+    `sample_rate` is 16000. `started` also has `sample_rate`, the sample rate of the audio of the model.
+    The router sends the voice of the model as binary frames. Each binary frame starts with a 16-byte
+    little-endian header: the sample rate as a uint32, the channel count as a uint16, the header version
+    as a uint16, the generation of the reply as a uint32 and the chunk index as a uint32. PCM16 samples
+    follow the header. Use the generation to drop the audio of a reply that `response_complete` reported
+    as interrupted. The router also sends `speech_started` and `speech_stopped` when the model hears the
+    caller start or stop speaking, with `segment_id` and the audio offsets if the model gives them. It
+    sends `input_transcript` and `output_transcript` for what the model heard and said. Each has `mode`,
+    `text` and `group_closed`, and `segment_id`, `event_id`, `revision`, `snapshot`,
+    `provider_finality`, `capture_status`, `start_ms` and `end_ms` if the model gives them. For each
+    reply, it sends `response_started` (`id`, `generation`) and `response_complete` (`id`, `generation`,
+    `text`, `interrupted` and the token counts). It sends `tool_call` (`id`, `response`, `name`,
+    `arguments`) when the model calls a function, `tool_cancel` (`ids`) when the model cancels calls,
+    and `session_expiring` (`time_left_ms`) before the vendor ends the session.
+    On sts, the client can send these JSON frames. To send a typed turn, send `text` with `text`. To
+    change the session, if the model allows it, send `instructions` with `instructions`, or `tools` with
+    `tools`. For a model that accepts images, send `frame` with `image_url`, an image as a data URI. To
+    answer a call, send `tool_result` with `tool_call_id` and `output` or `error`. The output must be
+    text. To give the progress of a running call, send `tool_update` with `tool_call_id`, `text` and
+    optional `verbatim`. To hold a call that the model still waits for, send `tool_hold` with
+    `tool_call_id`: the router answers `tool_held` (`id`), or `tool_cancel` if the model does not wait
+    for the call. To stop the reply, send `interrupt` with optional `played_ms`. `played_ms` is the part
+    of the reply that the listener heard, in milliseconds. If the model cannot do the action of a frame,
+    the router sends an `error` frame. The router sends a WebSocket ping every 45 seconds. If the client
+    does not answer for 90 seconds, the router ends the session.
+    Every `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url`
+    (deprecated), with the values of the HTTP response to the same failure. An error of a model also has
+    `context` and `fatal`. For tts, llm and sts, it also has `id`. A failed model has the code
+    `model_failed` (`unavailable`). A failed database or network has the code `unavailable`
+    (`unavailable`). Any other failure of the router has the code `internal_error` (`internal`). A
+    response that the prompt injection screen refused has the code `prompt_injection`, and its
+    `complete` frame has the status `failed`. A refusal about money has a code such as
+    `account_suspended` (`permission`), or `insufficient_credits`, `system_limit_reached` or
+    `spend_limit_reached` (`payment_required`). `account_suspended` applies to every model. The other
+    codes apply only to a model that costs money.
+    After the router reads the config and the tags of the start frame, the last frame is `closed`. Then
+    the router closes the socket with 1000. After a failure, the close code is 1008 if the router
+    refused the routing request, for example an unknown target, or if the refusal is about money. For
+    other failures, the close code is 1011, also for a refused start frame and an unknown `config_id`.
+    The close reason is the `code` of the failure.
+    A settled `transcript`, a `synthesis_complete`, a `complete` and a `response_complete` have
+    `cost_micros`: the cost of that turn, utterance or response, in millionths of a US dollar. A cost
+    that the router records when the socket closes is on no frame, for example the last audio of a
+    transcriber. When the balance of the organization goes down to `low` or `exhausted`, the router
+    sends a `balance` frame with `balance_micros` and `warning`. These are the values of the X-Stream-
+    Balance-Micros and X-Stream-Balance-Warning headers of an HTTP response. The router sends the frame
+    one time for each change of state, and immediately after `started` if the balance is already in that
+    state.
+    The socket serves only stt, tts, llm and sts. For another modality, the response is a 400. Use
+    `/v1/search` for search. A client device cannot call it.
 
     Args:
-        modality (Modality): What kind of work was done. The first nine are routed across
-            providers; sts is speech to speech, one native audio model in place of a transcriber, a
-            text model and a voice. decision_model is a decision model: it answers named questions
-            about a piece of text with a typed value and the probability behind it rather than with
-            prose, which is what a guardrail asks before a reply is spoken. image is pictures drawn
-            from a prompt, detection is boxes found in one, and ocr is the text of a page read from a
-            picture of it. Memory, knowledge and phone are recorded but not routed, since there is one
-            memory store, one knowledge base and one vendor per number, so the provider paths do not
-            serve them while the statistics paths do.
+        modality (Modality): The kind of model or work. With stt, a model changes speech into
+            text. With tts, a model changes text into speech. With llm, a language model writes text.
+            With sts, one speech-to-speech model hears the user and answers with speech. With search,
+            a provider searches the web. With decision_model, a model answers named questions about a
+            text with a typed value and a probability. With image, a model makes an image from a
+            prompt. With detection, a model finds objects in an image and gives their boxes. With ocr,
+            a model gets the text from an image of a page. With memory, the work is the memory store
+            of the agent. With knowledge, the work is the knowledge base. With phone, the work is
+            phone calls, text messages and 10DLC registration. Only the statistics operations accept
+            memory, knowledge and phone.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

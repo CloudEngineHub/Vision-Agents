@@ -60,10 +60,10 @@ func (s *RoutingSuite) TestAPriorityListEntryTheCallerGotWrongIsRefusedBesideAno
 		providers []string
 		text      string
 	}{
-		"an empty entry": {[]string{"", "unknown"}, "routing: nothing in the priority list , unknown can serve this request: " +
-			"routing: target is required\nrouting: unknown target \"unknown\""},
-		"a model of the customer's own": {[]string{"custom/mine", "unknown"}, "routing: nothing in the priority list custom/mine, unknown can serve this request: " +
-			"routing: \"custom/mine\" was asked for, and this deployment has no models of a customer's own\nrouting: unknown target \"unknown\""},
+		"an empty entry": {[]string{"", "unknown"}, `no model in the priority list ", unknown" can serve the request: ` +
+			"the target must not be empty; the target \"unknown\" does not exist"},
+		"a model of the customer's own": {[]string{"custom/mine", "unknown"}, `no model in the priority list "custom/mine, unknown" can serve the request: ` +
+			"this deployment cannot use the custom model \"custom/mine\"; the target \"unknown\" does not exist"},
 	} {
 		_, _, err := router.Select(s.ctx, Request{CustomerID: "acme", Target: test.providers[0], Providers: test.providers})
 		s.Require().Error(err, name)

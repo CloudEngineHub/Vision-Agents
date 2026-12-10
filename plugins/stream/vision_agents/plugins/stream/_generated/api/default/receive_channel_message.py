@@ -52,6 +52,10 @@ def _parse_response(
 
         return response_500
 
+    if response.status_code == 503:
+        response_503 = cast(Any, None)
+        return response_503
+
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
     else:
@@ -76,11 +80,12 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a message on a channel
 
-     Where WhatsApp, Telnyx and Linq deliver what somebody wrote to one of the app's lines.
-    Unauthenticated because the provider is not a customer: the token in the path names the line, and
-    each delivery is checked against the signing secret that line was connected with. A message that has
-    not been seen before earns a turn from whichever agent names the number under `channels`, and what
-    the agent says goes back over the channel rather than in this response.
+     Receives the messages that people send to a line of the app, from WhatsApp, Telnyx or Linq. The
+    token in the path identifies the line. The router checks each delivery with the signing secret of
+    the line. For each new message with text, the agent config that has the number under `channels`
+    answers, and the answer goes back over the channel. The agent does not answer a message in a group
+    chat. The router drops a message that the provider sends again. The body must be 256 KiB or smaller.
+    It has no authentication. Only the provider calls it.
 
     Args:
         token (str):
@@ -111,11 +116,12 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Receive a message on a channel
 
-     Where WhatsApp, Telnyx and Linq deliver what somebody wrote to one of the app's lines.
-    Unauthenticated because the provider is not a customer: the token in the path names the line, and
-    each delivery is checked against the signing secret that line was connected with. A message that has
-    not been seen before earns a turn from whichever agent names the number under `channels`, and what
-    the agent says goes back over the channel rather than in this response.
+     Receives the messages that people send to a line of the app, from WhatsApp, Telnyx or Linq. The
+    token in the path identifies the line. The router checks each delivery with the signing secret of
+    the line. For each new message with text, the agent config that has the number under `channels`
+    answers, and the answer goes back over the channel. The agent does not answer a message in a group
+    chat. The router drops a message that the provider sends again. The body must be 256 KiB or smaller.
+    It has no authentication. Only the provider calls it.
 
     Args:
         token (str):
@@ -141,11 +147,12 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Receive a message on a channel
 
-     Where WhatsApp, Telnyx and Linq deliver what somebody wrote to one of the app's lines.
-    Unauthenticated because the provider is not a customer: the token in the path names the line, and
-    each delivery is checked against the signing secret that line was connected with. A message that has
-    not been seen before earns a turn from whichever agent names the number under `channels`, and what
-    the agent says goes back over the channel rather than in this response.
+     Receives the messages that people send to a line of the app, from WhatsApp, Telnyx or Linq. The
+    token in the path identifies the line. The router checks each delivery with the signing secret of
+    the line. For each new message with text, the agent config that has the number under `channels`
+    answers, and the answer goes back over the channel. The agent does not answer a message in a group
+    chat. The router drops a message that the provider sends again. The body must be 256 KiB or smaller.
+    It has no authentication. Only the provider calls it.
 
     Args:
         token (str):
@@ -174,11 +181,12 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Receive a message on a channel
 
-     Where WhatsApp, Telnyx and Linq deliver what somebody wrote to one of the app's lines.
-    Unauthenticated because the provider is not a customer: the token in the path names the line, and
-    each delivery is checked against the signing secret that line was connected with. A message that has
-    not been seen before earns a turn from whichever agent names the number under `channels`, and what
-    the agent says goes back over the channel rather than in this response.
+     Receives the messages that people send to a line of the app, from WhatsApp, Telnyx or Linq. The
+    token in the path identifies the line. The router checks each delivery with the signing secret of
+    the line. For each new message with text, the agent config that has the number under `channels`
+    answers, and the answer goes back over the channel. The agent does not answer a message in a group
+    chat. The router drops a message that the provider sends again. The body must be 256 KiB or smaller.
+    It has no authentication. Only the provider calls it.
 
     Args:
         token (str):

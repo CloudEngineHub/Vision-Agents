@@ -11,12 +11,12 @@ T = TypeVar("T", bound="ConnectorBindingUse")
 
 @_attrs_define
 class ConnectorBindingUse:
-    """A binding of an agent config that names a connector.
+    """A connector binding of an agent config that uses the connector.
 
     Attributes:
-        config_id (str): The agent config's id.
-        config_name (str): The agent config's name.
-        name (str): The alias the config binds the connector under.
+        config_id (str): The ID of the agent config.
+        config_name (str): The name of the agent config.
+        name (str): The alias of the connector binding in the agent config.
     """
 
     config_id: str

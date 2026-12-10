@@ -15,8 +15,10 @@ T = TypeVar("T", bound="ScheduledTaskNext")
 class ScheduledTaskNext:
     """
     Attributes:
-        at (str | Unset): The next occurrence as the user's clock reads it, in the task's zone.
-        in_ (str | Unset): How long from now instead, an ISO 8601 duration: PT15M. Example: PT15M.
+        at (str | Unset): The local date and time of the next occurrence, in the timezone of the task. Set exactly one
+            of at and in.
+        in_ (str | Unset): The time from now to the next occurrence, as an ISO 8601 duration, such as "PT15M". Example:
+            PT15M.
     """
 
     at: str | Unset = UNSET

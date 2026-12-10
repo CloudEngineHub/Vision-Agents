@@ -7,10 +7,11 @@ declare(strict_types=1);
 namespace GetStream\VisionAgents\Generated;
 
 /**
- * Why a generation drew nothing, absent when it completed. content_filtered is a safety filter
- * refusing the prompt or the picture; unsupported_option a size, shape or setting no candidate
- * could honour; provider_failed anything else a provider did wrong; timeout the 240 seconds
- * running out; cancelled the caller hanging up.
+ * The reason why an image generation failed. With content_filtered, a safety filter blocked
+ * the prompt or the image. With unsupported_option, no model can use the options of the
+ * request. With provider_failed, the provider failed. With timeout, the generation did not end
+ * in time. A generation has a limit of 240 seconds. With cancelled, the caller stopped the
+ * request.
  */
 enum ImageErrorCode: string
 {

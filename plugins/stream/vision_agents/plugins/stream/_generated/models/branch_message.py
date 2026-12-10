@@ -23,13 +23,13 @@ class BranchMessage:
     Attributes:
         attachments (list[BranchMessageAttachmentsItem]):
         created_at (datetime.datetime):
-        custom (BranchMessageCustom): The message's custom data, as Stream Chat held it, with support_branch saying
-            where it stands among its alternatives now.
-        id (str): The id the message had in Stream Chat.
+        custom (BranchMessageCustom): The custom data of the message in Stream Chat. support_branch is the current
+            position of the message among its alternatives.
+        id (str): The ID of the message in Stream Chat.
         text (str):
-        user_id (str): Who wrote it: the person, or the agent's Stream user.
-        role (str | Unset): user or assistant, for a message the router wrote. Absent for one somebody else wrote in the
-            channel.
+        user_id (str): The ID of the user who wrote the message: the person, or the Stream user of the agent.
+        role (str | Unset): The role of the message. Available values: "user", "assistant". It is absent for a message
+            that the router did not write.
     """
 
     attachments: list[BranchMessageAttachmentsItem]

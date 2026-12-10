@@ -12,23 +12,23 @@ T = TypeVar("T", bound="ConnectorProviderAppFields")
 
 @_attrs_define
 class ConnectorProviderAppFields:
-    """The customer's own provider app a channel's events are verified with.
+    """The provider app of the customer that the router uses to verify the events of a channel.
 
     Attributes:
-        verify_token (bool): True when the provider checks the events URL with a verify token before it delivers events,
-            as Meta does for a webhook. Enter your provider_app_id as the token.
-        events_url_prefix (str | Unset): The URL your provider app delivers events to, without the app's id:
-            ROUTER_PUBLIC_URL followed by /v1/connectors/events/{id}/, where {id} is the connector id. Add your
-            provider_app_id at the end. For a Meta app this is the webhook Callback URL. Absent when ROUTER_PUBLIC_URL is
-            not set.
-        id_description (str | Unset): Where a person finds the app's id at the provider. Absent when the manifest says
-            nothing.
-        id_label (str | Unset): How the provider names the app's id, such as Meta App ID. Absent when the manifest says
-            nothing.
-        secret_description (str | Unset): Where a person finds that secret at the provider. Absent when the manifest
-            says nothing.
-        secret_label (str | Unset): How the provider names the secret it signs the app's events with, such as Meta App
-            Secret. Absent when the manifest says nothing.
+        verify_token (bool): If true, the provider checks the events URL with a verify token before it sends events, as
+            Meta does for a webhook. Use your provider_app_id as the token.
+        events_url_prefix (str | Unset): The URL where your provider app sends events, without the ID of the app:
+            ROUTER_PUBLIC_URL followed by /v1/connectors/events/{id}/, where {id} is the ID of the connector. Add your
+            provider_app_id at the end. For a Meta app, it is the Callback URL of the webhook. It is absent if
+            ROUTER_PUBLIC_URL is not set.
+        id_description (str | Unset): Where a person finds the app ID at the provider. It is absent if the manifest does
+            not give it.
+        id_label (str | Unset): The name of the app ID at the provider, for example Meta App ID. It is absent if the
+            manifest does not give it.
+        secret_description (str | Unset): Where a person finds that secret at the provider. It is absent if the manifest
+            does not give it.
+        secret_label (str | Unset): The name at the provider of the secret that signs the events of the app, for example
+            Meta App Secret. It is absent if the manifest does not give it.
     """
 
     verify_token: bool

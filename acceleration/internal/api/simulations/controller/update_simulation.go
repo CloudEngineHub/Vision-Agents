@@ -21,13 +21,11 @@ var _ endpoint.Controller[*payload.UpdateSimulationInput, *payload.UpdateSimulat
 func (UpdateSimulation) Spec() endpoint.Spec {
 	return endpoint.Spec{
 		Name:    "updateSimulation",
-		Summary: "Replace a simulation",
-		Description: "Every field is written, so the body is what the simulation now asks rather than what " +
-			"changed about it. The runs it already has keep their own copy of what they tested, so " +
-			"an old result still says what it was a result of.\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an end " +
-			"user's device.",
-		StatusDescription: "The simulation as it now is",
+		Summary: "Update a simulation",
+		Description: "Replaces all fields of a simulation. A field that you do not set gets its default value. " +
+			"The update does not change the fields of the existing runs. " +
+			"A client device cannot call it.",
+		StatusDescription: "The updated simulation",
 		Errors: map[int]string{
 			http.StatusBadRequest:   "",
 			http.StatusUnauthorized: "",
@@ -44,7 +42,7 @@ func (c UpdateSimulation) Handle(ctx context.Context, in *payload.UpdateSimulati
 	}
 	existing, err := c.Deps.Store().Simulations.Get(ctx, identity.AppID, in.Id)
 	if err != nil {
-		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, ErrUnknownSimulation)
+		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, simulationNotFound(in.Id))
 	}
 
 	simulation := in.Body.Stored(identity.AppID)
@@ -53,7 +51,7 @@ func (c UpdateSimulation) Handle(ctx context.Context, in *payload.UpdateSimulati
 		return nil, failure
 	}
 	if err := c.Deps.Store().Simulations.Update(ctx, &simulation); err != nil {
-		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, ErrUnknownSimulation)
+		return nil, apierr.UnknownOr(err, store.ErrNoSimulation, simulationNotFound(in.Id))
 	}
 
 	simulation.CreatedAt = existing.CreatedAt

@@ -9,38 +9,37 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What an app sends texts and makes calls for. Saved as a draft and submitted for review once
- * it and the business profile are complete.
+ * A 10DLC use case. It states the purpose of the texts and calls of an app.
  */
 final readonly class UseCaseRequest
 {
     public function __construct(
         public string $name,
         public ?bool $ageGated = null,
-        // What RCS, WhatsApp, iMessage and voice ask for. Reviewed with the rest; not sent to a vendor yet.
+        // The data that RCS, WhatsApp, iMessage and voice registration need. Stream reviews it with the use case.
         public ?UseCaseChannels $channels = null,
-        // What the messages are for, in at least 40 characters.
+        // The purpose of the messages. To submit the use case, it must have 40 or more characters.
         public ?string $description = null,
         public ?bool $directLending = null,
         public ?bool $embeddedLinks = null,
         public ?bool $embeddedPhone = null,
-        // The answer to HELP: who you are and how to reach support.
+        // The reply to HELP: who you are and how to get support.
         public ?string $helpMessage = null,
-        // Send as this use case from every number assigned to no other one. An app's first use case is its default.
+        // If true, the router uses this use case for each number that has no other use case. The first use case of an...
         public ?bool $isDefault = null,
-        // How a recipient opts in, and where a reviewer can see it, in at least 40 characters.
+        // How a recipient opts in, and where a reviewer can see it. To submit the use case, it must have 40 or more c...
         public ?string $messageFlow = null,
-        // Two to five messages as they will be sent.
+        // Samples of the messages that the app sends. To submit the use case, the list must have 2 or more items, eac...
         /** @var list<string>|null */
         public ?array $messageSamples = null,
-        // The app's numbers that send as this use case, in E.164. Omitted on an update leaves them as they are; empty...
+        // The phone numbers of the app that are assigned to this use case, in E.164 format. With an empty list, the u...
         /** @var list<string>|null */
         public ?array $numbers = null,
-        // The answer to START, and the first message after opting in.
+        // The reply to START. If it is empty, the router sends a default reply.
         public ?string $optInMessage = null,
-        // The answer to STOP.
+        // The reply to STOP.
         public ?string $optOutMessage = null,
-        // The campaign registry's use case, such as CUSTOMER_CARE, ACCOUNT_NOTIFICATION, 2FA, MARKETING or MIXED.
+        // The use case type in the campaign registry, for example CUSTOMER_CARE, ACCOUNT_NOTIFICATION, 2FA, MARKETING...
         public ?string $useCaseType = null,
     ) {
     }

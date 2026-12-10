@@ -14,11 +14,10 @@ T = TypeVar("T", bound="ConnectionToolsApproval")
 
 @_attrs_define
 class ConnectionToolsApproval:
-    """The tools of a connection to approve at the schema the provider lists now. An unknown field is refused rather than
-    ignored.
+    """The tools of a connection to approve at their current schema.
 
-        Attributes:
-            tools (list[ConnectionToolApproval] | None): The tools to approve, each named once. Up to 128.
+    Attributes:
+        tools (list[ConnectionToolApproval] | None): The tools to approve. The tool names must be unique.
     """
 
     tools: list[ConnectionToolApproval] | None

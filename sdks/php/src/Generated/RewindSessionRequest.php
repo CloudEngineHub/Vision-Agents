@@ -11,7 +11,7 @@ use GetStream\VisionAgents\Json;
 final readonly class RewindSessionRequest
 {
     public function __construct(
-        // The response to carry on from. It is kept; everything after it is not.
+        // The ID of the response to go back to. The router does not change this response. The later responses are mar...
         public string $responseId,
     ) {
     }

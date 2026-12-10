@@ -9,7 +9,7 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One move a use case made, and who made it. Nothing here is ever changed.
+ * A change of the status of a use case. This record does not change.
  */
 final readonly class UseCaseReview
 {
@@ -19,13 +19,13 @@ final readonly class UseCaseReview
         public UseCaseStatus|string $fromStatus,
         public string $id,
         public UseCaseStatus|string $toStatus,
-        // Who exactly: the reviewer, or the vendor.
+        // The name of the reviewer or of the vendor.
         public ?string $actorName = null,
         public ?\DateTimeImmutable $approvedAt = null,
-        // What the reviewer or vendor said.
+        // The notes of the reviewer or of the vendor.
         public ?string $notes = null,
         public ?\DateTimeImmutable $submittedAt = null,
-        // What the vendor answered, as it came.
+        // The response of the vendor, unchanged.
         /** @var array<string, mixed>|null */
         public ?array $vendorPayload = null,
     ) {

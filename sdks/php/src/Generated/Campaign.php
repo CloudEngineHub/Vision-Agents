@@ -12,15 +12,15 @@ final readonly class Campaign
 {
     public function __construct(
         public CallingHours $callingHours,
-        // How many of these calls may be happening at once.
+        // The maximum number of calls of the campaign at the same time.
         public int $concurrency,
-        // The agent config the calls are made with, the same as the sequence's step names.
+        // The ID of the agent config for the calls. It is the same as the config_id of the step in sequence.
         public string $configId,
         public ContactCounts $contacts,
         public \DateTimeImmutable $createdAt,
-        // The region, as ISO 3166-1 alpha-2, a contact's number without a country code is read in.
+        // The ISO 3166-1 alpha-2 code of the country for contact numbers without a country code. If it is empty, the...
         public string $defaultCountry,
-        // One of the app's own numbers, which is what the person sees.
+        // The phone number of the app that the campaign calls from. The contacts see this number.
         public string $fromNumber,
         public string $id,
         public string $name,
@@ -29,14 +29,14 @@ final readonly class Campaign
         /** @var array<string, string> */
         public array $tags,
         public CampaignType|string $type,
-        // When it had nobody left to ring.
+        // The time when the campaign had no more contacts to call.
         public ?\DateTimeImmutable $completedAt = null,
         public ?\DateTimeImmutable $launchedAt = null,
-        // Why the router paused the campaign itself: the code of what refused its next call, for example telephony_su...
+        // The code of the refusal that made the router pause the campaign. Examples: "telephony_suspended", "account_...
         public ?string $pausedReason = null,
-        // When it was launched to start ringing.
+        // The time when the campaign starts to call, as set at launch.
         public ?\DateTimeImmutable $startAt = null,
-        // When it first rang anybody.
+        // The time when the campaign first went to the state running.
         public ?\DateTimeImmutable $startedAt = null,
         public ?\DateTimeImmutable $stoppedAt = null,
     ) {

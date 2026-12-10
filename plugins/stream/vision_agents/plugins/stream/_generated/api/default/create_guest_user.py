@@ -96,20 +96,28 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: GuestUserRequest | Unset = UNSET,
 ) -> Response[ErrorResponse | GuestUser]:
-    """Mint a guest so somebody can talk to an agent before signing up
+    """Create a guest
 
-     Returns a user id and a Stream token with role guest, which is what the chat and video SDKs connect
-    with, and a refresh_secret to come back with once it has expired. From the router's point of view a
-    guest is an ordinary end user whose name is worth less: their sessions are their own and nobody
-    else's, but a guest id is not evidence of who anybody is, so a guest cannot be handed another
-    guest's conversations by naming their id. A token for an existing guest goes only to the app's
-    backend, to the guest's own still-valid token, or to the refresh_secret the guest was last handed;
-    any other caller naming an id is minted a new guest.
-    Callers may invoke this endpoint authenticated (with a server or guest JWT) or unauthenticated with
-    `?api_key=` (in api_key mode) or a proxy-signed `anonymous` JWT carrying `app_id` (behind a proxy).
-    An app that has turned guests off refuses it, and so does a suspended organization. One address may
-    mint 60 new guests of an app an hour, an IPv6 address counted by its /64; the app's backend is not
-    counted.
+     Creates a guest, so that a person can talk to an agent before they sign up. The response has a user
+    ID, a Stream token with the role guest for the chat and video SDKs, and a refresh_secret to get a
+    new token after this token expires. For the router, a guest is a normal end user: the sessions of a
+    guest belong only to the guest. But a guest ID is not a secret: it is the author of the messages of
+    the guest. So a caller cannot get the conversations of a guest with only the guest ID. The router
+    gives a token for an existing guest to three callers only. These callers are the app backend, a
+    caller with the valid token of the guest, and a caller with the last refresh_secret of the guest.
+    For any other caller with an ID, the router creates a new guest.
+    A refresh_secret works once. If a used secret comes again within 30 seconds of its use, the router
+    creates a new guest, and the current secret of the guest continues to work. If a used secret comes
+    again later, the router deletes all secrets of the guest. Then only the app backend can give the
+    guest a new secret. After a refresh with the token of the guest, the response has no refresh_secret
+    if the guest has a secret that has not expired. That secret continues to work. The response also has
+    no refresh_secret if the router deleted all secrets of the guest.
+    Call it from the app backend with a server-side token, or from a page with the token of the guest.
+    In api_key mode, a page can also call it with only the api_key query parameter, unless the app
+    turned off anonymous callers. In proxy mode, a page can call it with an anonymous token that has
+    app_id. If the app turned off guests, or the organization is suspended, the response is a 403. One
+    IP address can create 60 new guests of an app in an hour, and the router counts an IPv6 address by
+    its /64. The router does not count the requests of the app backend. A client device can call it.
 
     Args:
         body (GuestUserRequest | Unset):
@@ -138,20 +146,28 @@ def sync(
     client: AuthenticatedClient | Client,
     body: GuestUserRequest | Unset = UNSET,
 ) -> ErrorResponse | GuestUser | None:
-    """Mint a guest so somebody can talk to an agent before signing up
+    """Create a guest
 
-     Returns a user id and a Stream token with role guest, which is what the chat and video SDKs connect
-    with, and a refresh_secret to come back with once it has expired. From the router's point of view a
-    guest is an ordinary end user whose name is worth less: their sessions are their own and nobody
-    else's, but a guest id is not evidence of who anybody is, so a guest cannot be handed another
-    guest's conversations by naming their id. A token for an existing guest goes only to the app's
-    backend, to the guest's own still-valid token, or to the refresh_secret the guest was last handed;
-    any other caller naming an id is minted a new guest.
-    Callers may invoke this endpoint authenticated (with a server or guest JWT) or unauthenticated with
-    `?api_key=` (in api_key mode) or a proxy-signed `anonymous` JWT carrying `app_id` (behind a proxy).
-    An app that has turned guests off refuses it, and so does a suspended organization. One address may
-    mint 60 new guests of an app an hour, an IPv6 address counted by its /64; the app's backend is not
-    counted.
+     Creates a guest, so that a person can talk to an agent before they sign up. The response has a user
+    ID, a Stream token with the role guest for the chat and video SDKs, and a refresh_secret to get a
+    new token after this token expires. For the router, a guest is a normal end user: the sessions of a
+    guest belong only to the guest. But a guest ID is not a secret: it is the author of the messages of
+    the guest. So a caller cannot get the conversations of a guest with only the guest ID. The router
+    gives a token for an existing guest to three callers only. These callers are the app backend, a
+    caller with the valid token of the guest, and a caller with the last refresh_secret of the guest.
+    For any other caller with an ID, the router creates a new guest.
+    A refresh_secret works once. If a used secret comes again within 30 seconds of its use, the router
+    creates a new guest, and the current secret of the guest continues to work. If a used secret comes
+    again later, the router deletes all secrets of the guest. Then only the app backend can give the
+    guest a new secret. After a refresh with the token of the guest, the response has no refresh_secret
+    if the guest has a secret that has not expired. That secret continues to work. The response also has
+    no refresh_secret if the router deleted all secrets of the guest.
+    Call it from the app backend with a server-side token, or from a page with the token of the guest.
+    In api_key mode, a page can also call it with only the api_key query parameter, unless the app
+    turned off anonymous callers. In proxy mode, a page can call it with an anonymous token that has
+    app_id. If the app turned off guests, or the organization is suspended, the response is a 403. One
+    IP address can create 60 new guests of an app in an hour, and the router counts an IPv6 address by
+    its /64. The router does not count the requests of the app backend. A client device can call it.
 
     Args:
         body (GuestUserRequest | Unset):
@@ -175,20 +191,28 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: GuestUserRequest | Unset = UNSET,
 ) -> Response[ErrorResponse | GuestUser]:
-    """Mint a guest so somebody can talk to an agent before signing up
+    """Create a guest
 
-     Returns a user id and a Stream token with role guest, which is what the chat and video SDKs connect
-    with, and a refresh_secret to come back with once it has expired. From the router's point of view a
-    guest is an ordinary end user whose name is worth less: their sessions are their own and nobody
-    else's, but a guest id is not evidence of who anybody is, so a guest cannot be handed another
-    guest's conversations by naming their id. A token for an existing guest goes only to the app's
-    backend, to the guest's own still-valid token, or to the refresh_secret the guest was last handed;
-    any other caller naming an id is minted a new guest.
-    Callers may invoke this endpoint authenticated (with a server or guest JWT) or unauthenticated with
-    `?api_key=` (in api_key mode) or a proxy-signed `anonymous` JWT carrying `app_id` (behind a proxy).
-    An app that has turned guests off refuses it, and so does a suspended organization. One address may
-    mint 60 new guests of an app an hour, an IPv6 address counted by its /64; the app's backend is not
-    counted.
+     Creates a guest, so that a person can talk to an agent before they sign up. The response has a user
+    ID, a Stream token with the role guest for the chat and video SDKs, and a refresh_secret to get a
+    new token after this token expires. For the router, a guest is a normal end user: the sessions of a
+    guest belong only to the guest. But a guest ID is not a secret: it is the author of the messages of
+    the guest. So a caller cannot get the conversations of a guest with only the guest ID. The router
+    gives a token for an existing guest to three callers only. These callers are the app backend, a
+    caller with the valid token of the guest, and a caller with the last refresh_secret of the guest.
+    For any other caller with an ID, the router creates a new guest.
+    A refresh_secret works once. If a used secret comes again within 30 seconds of its use, the router
+    creates a new guest, and the current secret of the guest continues to work. If a used secret comes
+    again later, the router deletes all secrets of the guest. Then only the app backend can give the
+    guest a new secret. After a refresh with the token of the guest, the response has no refresh_secret
+    if the guest has a secret that has not expired. That secret continues to work. The response also has
+    no refresh_secret if the router deleted all secrets of the guest.
+    Call it from the app backend with a server-side token, or from a page with the token of the guest.
+    In api_key mode, a page can also call it with only the api_key query parameter, unless the app
+    turned off anonymous callers. In proxy mode, a page can call it with an anonymous token that has
+    app_id. If the app turned off guests, or the organization is suspended, the response is a 403. One
+    IP address can create 60 new guests of an app in an hour, and the router counts an IPv6 address by
+    its /64. The router does not count the requests of the app backend. A client device can call it.
 
     Args:
         body (GuestUserRequest | Unset):
@@ -215,20 +239,28 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: GuestUserRequest | Unset = UNSET,
 ) -> ErrorResponse | GuestUser | None:
-    """Mint a guest so somebody can talk to an agent before signing up
+    """Create a guest
 
-     Returns a user id and a Stream token with role guest, which is what the chat and video SDKs connect
-    with, and a refresh_secret to come back with once it has expired. From the router's point of view a
-    guest is an ordinary end user whose name is worth less: their sessions are their own and nobody
-    else's, but a guest id is not evidence of who anybody is, so a guest cannot be handed another
-    guest's conversations by naming their id. A token for an existing guest goes only to the app's
-    backend, to the guest's own still-valid token, or to the refresh_secret the guest was last handed;
-    any other caller naming an id is minted a new guest.
-    Callers may invoke this endpoint authenticated (with a server or guest JWT) or unauthenticated with
-    `?api_key=` (in api_key mode) or a proxy-signed `anonymous` JWT carrying `app_id` (behind a proxy).
-    An app that has turned guests off refuses it, and so does a suspended organization. One address may
-    mint 60 new guests of an app an hour, an IPv6 address counted by its /64; the app's backend is not
-    counted.
+     Creates a guest, so that a person can talk to an agent before they sign up. The response has a user
+    ID, a Stream token with the role guest for the chat and video SDKs, and a refresh_secret to get a
+    new token after this token expires. For the router, a guest is a normal end user: the sessions of a
+    guest belong only to the guest. But a guest ID is not a secret: it is the author of the messages of
+    the guest. So a caller cannot get the conversations of a guest with only the guest ID. The router
+    gives a token for an existing guest to three callers only. These callers are the app backend, a
+    caller with the valid token of the guest, and a caller with the last refresh_secret of the guest.
+    For any other caller with an ID, the router creates a new guest.
+    A refresh_secret works once. If a used secret comes again within 30 seconds of its use, the router
+    creates a new guest, and the current secret of the guest continues to work. If a used secret comes
+    again later, the router deletes all secrets of the guest. Then only the app backend can give the
+    guest a new secret. After a refresh with the token of the guest, the response has no refresh_secret
+    if the guest has a secret that has not expired. That secret continues to work. The response also has
+    no refresh_secret if the router deleted all secrets of the guest.
+    Call it from the app backend with a server-side token, or from a page with the token of the guest.
+    In api_key mode, a page can also call it with only the api_key query parameter, unless the app
+    turned off anonymous callers. In proxy mode, a page can call it with an anonymous token that has
+    app_id. If the app turned off guests, or the organization is suspended, the response is a 403. One
+    IP address can create 60 new guests of an app in an hour, and the router counts an IPv6 address by
+    its /64. The router does not count the requests of the app backend. A client device can call it.
 
     Args:
         body (GuestUserRequest | Unset):

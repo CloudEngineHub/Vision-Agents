@@ -100,14 +100,13 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a knowledge base
 
-     Everything in it goes, for good: its passages, the documents it was filled with and the pages it was
-    kept filled from. A knowledge base an agent config reads is refused with a 409 naming those agents,
-    so no agent is left looking things up in nothing. One that keeps being written while it is deleted
-    is refused with a 409 too: delete it again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a knowledge base with its passages, documents and web pages. You cannot undo the delete. If
+    an agent config uses the knowledge base, the response is a 409 with the names of the agent configs.
+    If the knowledge base changes while the router deletes it, the response is a 409: delete it again.
+    If the knowledge base does not exist, the response is a 404. A client device cannot call it.
 
     Args:
-        namespace (str): The knowledge base, as it was named when it was filled.
+        namespace (str): The namespace of the knowledge base.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -135,14 +134,13 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Delete a knowledge base
 
-     Everything in it goes, for good: its passages, the documents it was filled with and the pages it was
-    kept filled from. A knowledge base an agent config reads is refused with a 409 naming those agents,
-    so no agent is left looking things up in nothing. One that keeps being written while it is deleted
-    is refused with a 409 too: delete it again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a knowledge base with its passages, documents and web pages. You cannot undo the delete. If
+    an agent config uses the knowledge base, the response is a 409 with the names of the agent configs.
+    If the knowledge base changes while the router deletes it, the response is a 409: delete it again.
+    If the knowledge base does not exist, the response is a 404. A client device cannot call it.
 
     Args:
-        namespace (str): The knowledge base, as it was named when it was filled.
+        namespace (str): The namespace of the knowledge base.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -165,14 +163,13 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Delete a knowledge base
 
-     Everything in it goes, for good: its passages, the documents it was filled with and the pages it was
-    kept filled from. A knowledge base an agent config reads is refused with a 409 naming those agents,
-    so no agent is left looking things up in nothing. One that keeps being written while it is deleted
-    is refused with a 409 too: delete it again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a knowledge base with its passages, documents and web pages. You cannot undo the delete. If
+    an agent config uses the knowledge base, the response is a 409 with the names of the agent configs.
+    If the knowledge base changes while the router deletes it, the response is a 409: delete it again.
+    If the knowledge base does not exist, the response is a 404. A client device cannot call it.
 
     Args:
-        namespace (str): The knowledge base, as it was named when it was filled.
+        namespace (str): The namespace of the knowledge base.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -198,14 +195,13 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Delete a knowledge base
 
-     Everything in it goes, for good: its passages, the documents it was filled with and the pages it was
-    kept filled from. A knowledge base an agent config reads is refused with a 409 naming those agents,
-    so no agent is left looking things up in nothing. One that keeps being written while it is deleted
-    is refused with a 409 too: delete it again.
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Deletes a knowledge base with its passages, documents and web pages. You cannot undo the delete. If
+    an agent config uses the knowledge base, the response is a 409 with the names of the agent configs.
+    If the knowledge base changes while the router deletes it, the response is a 409: delete it again.
+    If the knowledge base does not exist, the response is a 404. A client device cannot call it.
 
     Args:
-        namespace (str): The knowledge base, as it was named when it was filled.
+        namespace (str): The namespace of the knowledge base.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

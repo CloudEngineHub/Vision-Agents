@@ -18,14 +18,12 @@ class TagKeySummary:
     """
     Attributes:
         cost_micros_total (int):
-        coverage (float): The share of the window's requests that carry this key, from 0 to 1. A key on half the traffic
-            breaks down half the bill, which is worth knowing before it is read as the whole of it.
+        coverage (float): The share of the requests of the window that have this key, from 0 to 1.
         key (str):  Example: product.
         request_count (int):
-        top_values (list[TagValueSummary]): The ten largest values, biggest spend first.
-        value_count (int): How many distinct values the key was used with. One means it is context rather than a
-            breakdown; hundreds mean it identifies something, such as an end customer, and only its largest values are worth
-            a chart.
+        top_values (list[TagValueSummary]): The ten values with the largest spend. The value with the largest spend is
+            first.
+        value_count (int): The number of distinct values of the key.
     """
 
     cost_micros_total: int

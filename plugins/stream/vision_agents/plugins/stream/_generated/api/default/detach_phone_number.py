@@ -88,13 +88,15 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Stop a number taking calls, keeping it
+    """Detach a phone number
 
-     Callers stop reaching the agent. The number is kept and still charged, and it keeps placing calls.
-    Attaching it again turns calls back on. Detaching a number that is not attached changes nothing.
+     Stops calls to the number from reaching an agent, and removes the agent config of the number. The
+    number stays yours, and its monthly charge continues. The number can still place calls. To take
+    calls again, attach the number. If the number is not attached, nothing changes. A client device
+    cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -120,13 +122,15 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Stop a number taking calls, keeping it
+    """Detach a phone number
 
-     Callers stop reaching the agent. The number is kept and still charged, and it keeps placing calls.
-    Attaching it again turns calls back on. Detaching a number that is not attached changes nothing.
+     Stops calls to the number from reaching an agent, and removes the agent config of the number. The
+    number stays yours, and its monthly charge continues. The number can still place calls. To take
+    calls again, attach the number. If the number is not attached, nothing changes. A client device
+    cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,13 +151,15 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[Any | ErrorResponse]:
-    """Stop a number taking calls, keeping it
+    """Detach a phone number
 
-     Callers stop reaching the agent. The number is kept and still charged, and it keeps placing calls.
-    Attaching it again turns calls back on. Detaching a number that is not attached changes nothing.
+     Stops calls to the number from reaching an agent, and removes the agent config of the number. The
+    number stays yours, and its monthly charge continues. The number can still place calls. To take
+    calls again, attach the number. If the number is not attached, nothing changes. A client device
+    cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,13 +183,15 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> Any | ErrorResponse | None:
-    """Stop a number taking calls, keeping it
+    """Detach a phone number
 
-     Callers stop reaching the agent. The number is kept and still charged, and it keeps placing calls.
-    Attaching it again turns calls back on. Detaching a number that is not attached changes nothing.
+     Stops calls to the number from reaching an agent, and removes the agent config of the number. The
+    number stays yours, and its monthly charge continues. The number can still place calls. To take
+    calls again, attach the number. If the number is not attached, nothing changes. A client device
+    cannot call it.
 
     Args:
-        e164 (str): The number in +15551234567 form.
+        e164 (str): The phone number in E.164 format, for example +15551234567.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

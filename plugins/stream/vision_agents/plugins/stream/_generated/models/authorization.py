@@ -14,24 +14,20 @@ T = TypeVar("T", bound="Authorization")
 
 @_attrs_define
 class Authorization:
-    """A consent in flight for one connection: the page that starts it in a browser and the token that binds it to that
-    browser.
+    """A started consent for a connection.
 
-        Attributes:
-            expires_at (datetime.datetime): When the attempt ends, 10 minutes after it began. A callback after that is
-                refused.
-            handoff_token (str): Handed to the launch page by postMessage, from the return_url's origin or the dashboard's,
-                and never in a query string. A native app, which has no origin to post from, puts it in launch_url's fragment,
-                which no server and no Referer is sent. It binds the attempt to the first browser that opens launch_url and
-                hands it off; a second handoff is refused.
-            id (str): The attempt.
-            kind (AuthorizationKind): consent for a connection no account was connected to yet, reconnect for one that has
-                been connected before, which must come back with the same provider account.
-            launch_url (str): The router's page to open in a popup from a page of the return_url's origin, or of the
-                dashboard's when the consent was started without one. It asks the opener for handoff_token, from that origin
-                only, and then sends the browser to the provider. A consent whose return_url is a native app's own scheme is
-                opened in the app's web authentication sheet as launch_url#handoff_token=<handoff_token> instead, and the page
-                reads the token from its fragment.
+    Attributes:
+        expires_at (datetime.datetime): The time when the consent expires, 10 minutes after it started. After this time,
+            the router refuses the handoff and the callback.
+        handoff_token (str): The token for the launch page. Send it to the page with postMessage from the origin of
+            return_url or of the dashboard. Do not put it in a query string. A native app puts it in the fragment of
+            launch_url. The router binds the consent to the first browser that sends the token, and refuses a second
+            handoff.
+        id (str): The ID of the consent.
+        kind (AuthorizationKind): The kind of consent. With consent, the connection is pending. With reconnect, the
+            connection was connected before. If it has a provider account, the consent must return the same account.
+        launch_url (str): The URL of the launch page of the router. Open it in a popup from a page with the origin of
+            return_url, or of the dashboard if you did not set return_url. The page then sends the browser to the provider.
     """
 
     expires_at: datetime.datetime

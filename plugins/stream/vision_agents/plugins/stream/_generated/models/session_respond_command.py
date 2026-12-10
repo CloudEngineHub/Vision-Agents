@@ -23,9 +23,9 @@ class SessionRespondCommand:
         text (str):
         type_ (SessionRespondCommandType):
         images (list[ImageSource] | Unset):
-        request_id (str | Unset): Generated and sent by the SDKs, one per question, so a retry is answered once.
-            Required for personal persistent text conversations, and ignored by a session not kept in Stream Chat. With one,
-            images are data URIs, at most 8, uploaded to the conversation's channel and shown on the person's message.
+        request_id (str | Unset): A unique ID for each question. The SDKs make it. A retry with the same ID and content
+            starts no new turn. You must set it in a text conversation that is personal and persistent. A session with no
+            Stream Chat conversation ignores it.
     """
 
     text: str

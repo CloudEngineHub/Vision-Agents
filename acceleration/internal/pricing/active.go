@@ -229,9 +229,9 @@ func (a *Active) wallClock() time.Time {
 func (a *Active) Ready() error {
 	switch {
 	case !a.read.Load():
-		return errors.New("the price list has not been read from the database yet")
+		return errors.New("the price list is not available yet")
 	case a.requireEntries && !a.entries.Load():
-		return errors.New("the price list in the database is empty: the router seeds it at startup")
+		return errors.New("the price list is empty")
 	}
 	return nil
 }

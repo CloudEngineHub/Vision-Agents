@@ -9,15 +9,16 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Which changes to list. A field not listed here is refused rather than ignored.
+ * The changes to list. An entry must match all fields that you set. The filter must not have
+ * other fields.
  */
 final readonly class AuditFilter
 {
     public function __construct(
         public AuditAction|string|null $action = null,
-        // One agent's history: changes to the agent itself and to the skills and knowledge under it.
+        // Only the changes of the agent config with this ID, of its skills and of its knowledge.
         public ?string $agentId = null,
-        // One resource's own history.
+        // Only the changes of the resource with this ID.
         public ?string $resourceId = null,
         public AuditResourceType|string|null $resourceType = null,
         public AuditSource|string|null $source = null,

@@ -162,30 +162,32 @@ def sync_detailed(
     team: list[str] | None | Unset = UNSET,
     category: list[str] | None | Unset = UNSET,
 ) -> Response[ErrorResponse | list[SubjectUsage]]:
-    """Read what subjects spent against their limits
+    """Get the spend of subjects against their limits
 
-     Each subject's current window in every interval: what it spent, the limit in force with its
-    effective amount, its baseline since a reset and its room, and for the organization the operator's
-    spend hard limit, which is what admission refuses first, the same on every subject. Up to 100
-    subjects of one kind, answered in the order asked: repeat the subject's own id (app_id for an app,
-    api_key_id for a key, user_id, team or category), and send app_id once for subjects within one app
-    or once per subject, so every list has one value or one per subject. One subject answers a list of
-    one. Spend is read from the usage records, so it is what admission counts within a few seconds.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Gets the current window of each interval for each subject: the spend, the limit that applies with
+    its effective amount, the baseline after a reset and the remaining amount. It also gives the spend
+    hard limit of the organization, the same for each subject. The request can have 100 subjects or
+    fewer of one subject type, and the response has them in the same order. Set the ID of each subject:
+    app_id for an app, api_key_id for a key, user_id, team or category. Set app_id once for subjects in
+    one app, or once for each subject. Each list must have one value or one value for each subject. The
+    spend comes from the usage records. It can differ for some seconds from the spend that the router
+    uses to admit work. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an
-            end user of an app, a usage category across the organization or within one app, or a team
-            across the organization or within one app. A team is the user's team, as its token names
-            it.
-        app_id (list[str] | None | Unset): The app of each subject, for every subject but
-            organization, category and team. One goes with every subject.
-        api_key_id (list[str] | None | Unset): The key of each subject, for subject api_key. Named
-            api_key_id because api_key in the query is the caller's credential, which Stream's proxy
-            requires on every call.
-        user_id (list[str] | None | Unset): The end user of each subject, for subject user.
+        subject (LimitSubject): The subject of a limit: the spend that the limit counts. With
+            organization, it is the spend of the organization. With app, it is the spend of one app.
+            With api_key, it is the spend of a key. With user, it is the spend of an end user of an
+            app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
+        app_id (list[str] | None | Unset): The ID of the app of each subject, for all subjects
+            except organization, category and team. With one value, it applies to all subjects.
+        api_key_id (list[str] | None | Unset): The key of each subject, for subject api_key. The
+            name is api_key_id because api_key in the query is the credential of the caller.
+        user_id (list[str] | None | Unset): The ID of the end user of each subject, for subject
+            user.
         team (list[str] | None | Unset): The team of each subject, for subject team or app_team.
         category (list[str] | None | Unset): The usage category of each subject, for subject
             category or app_category.
@@ -224,30 +226,32 @@ def sync(
     team: list[str] | None | Unset = UNSET,
     category: list[str] | None | Unset = UNSET,
 ) -> ErrorResponse | list[SubjectUsage] | None:
-    """Read what subjects spent against their limits
+    """Get the spend of subjects against their limits
 
-     Each subject's current window in every interval: what it spent, the limit in force with its
-    effective amount, its baseline since a reset and its room, and for the organization the operator's
-    spend hard limit, which is what admission refuses first, the same on every subject. Up to 100
-    subjects of one kind, answered in the order asked: repeat the subject's own id (app_id for an app,
-    api_key_id for a key, user_id, team or category), and send app_id once for subjects within one app
-    or once per subject, so every list has one value or one per subject. One subject answers a list of
-    one. Spend is read from the usage records, so it is what admission counts within a few seconds.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Gets the current window of each interval for each subject: the spend, the limit that applies with
+    its effective amount, the baseline after a reset and the remaining amount. It also gives the spend
+    hard limit of the organization, the same for each subject. The request can have 100 subjects or
+    fewer of one subject type, and the response has them in the same order. Set the ID of each subject:
+    app_id for an app, api_key_id for a key, user_id, team or category. Set app_id once for subjects in
+    one app, or once for each subject. Each list must have one value or one value for each subject. The
+    spend comes from the usage records. It can differ for some seconds from the spend that the router
+    uses to admit work. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an
-            end user of an app, a usage category across the organization or within one app, or a team
-            across the organization or within one app. A team is the user's team, as its token names
-            it.
-        app_id (list[str] | None | Unset): The app of each subject, for every subject but
-            organization, category and team. One goes with every subject.
-        api_key_id (list[str] | None | Unset): The key of each subject, for subject api_key. Named
-            api_key_id because api_key in the query is the caller's credential, which Stream's proxy
-            requires on every call.
-        user_id (list[str] | None | Unset): The end user of each subject, for subject user.
+        subject (LimitSubject): The subject of a limit: the spend that the limit counts. With
+            organization, it is the spend of the organization. With app, it is the spend of one app.
+            With api_key, it is the spend of a key. With user, it is the spend of an end user of an
+            app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
+        app_id (list[str] | None | Unset): The ID of the app of each subject, for all subjects
+            except organization, category and team. With one value, it applies to all subjects.
+        api_key_id (list[str] | None | Unset): The key of each subject, for subject api_key. The
+            name is api_key_id because api_key in the query is the credential of the caller.
+        user_id (list[str] | None | Unset): The ID of the end user of each subject, for subject
+            user.
         team (list[str] | None | Unset): The team of each subject, for subject team or app_team.
         category (list[str] | None | Unset): The usage category of each subject, for subject
             category or app_category.
@@ -281,30 +285,32 @@ async def asyncio_detailed(
     team: list[str] | None | Unset = UNSET,
     category: list[str] | None | Unset = UNSET,
 ) -> Response[ErrorResponse | list[SubjectUsage]]:
-    """Read what subjects spent against their limits
+    """Get the spend of subjects against their limits
 
-     Each subject's current window in every interval: what it spent, the limit in force with its
-    effective amount, its baseline since a reset and its room, and for the organization the operator's
-    spend hard limit, which is what admission refuses first, the same on every subject. Up to 100
-    subjects of one kind, answered in the order asked: repeat the subject's own id (app_id for an app,
-    api_key_id for a key, user_id, team or category), and send app_id once for subjects within one app
-    or once per subject, so every list has one value or one per subject. One subject answers a list of
-    one. Spend is read from the usage records, so it is what admission counts within a few seconds.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Gets the current window of each interval for each subject: the spend, the limit that applies with
+    its effective amount, the baseline after a reset and the remaining amount. It also gives the spend
+    hard limit of the organization, the same for each subject. The request can have 100 subjects or
+    fewer of one subject type, and the response has them in the same order. Set the ID of each subject:
+    app_id for an app, api_key_id for a key, user_id, team or category. Set app_id once for subjects in
+    one app, or once for each subject. Each list must have one value or one value for each subject. The
+    spend comes from the usage records. It can differ for some seconds from the spend that the router
+    uses to admit work. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an
-            end user of an app, a usage category across the organization or within one app, or a team
-            across the organization or within one app. A team is the user's team, as its token names
-            it.
-        app_id (list[str] | None | Unset): The app of each subject, for every subject but
-            organization, category and team. One goes with every subject.
-        api_key_id (list[str] | None | Unset): The key of each subject, for subject api_key. Named
-            api_key_id because api_key in the query is the caller's credential, which Stream's proxy
-            requires on every call.
-        user_id (list[str] | None | Unset): The end user of each subject, for subject user.
+        subject (LimitSubject): The subject of a limit: the spend that the limit counts. With
+            organization, it is the spend of the organization. With app, it is the spend of one app.
+            With api_key, it is the spend of a key. With user, it is the spend of an end user of an
+            app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
+        app_id (list[str] | None | Unset): The ID of the app of each subject, for all subjects
+            except organization, category and team. With one value, it applies to all subjects.
+        api_key_id (list[str] | None | Unset): The key of each subject, for subject api_key. The
+            name is api_key_id because api_key in the query is the credential of the caller.
+        user_id (list[str] | None | Unset): The ID of the end user of each subject, for subject
+            user.
         team (list[str] | None | Unset): The team of each subject, for subject team or app_team.
         category (list[str] | None | Unset): The usage category of each subject, for subject
             category or app_category.
@@ -341,30 +347,32 @@ async def asyncio(
     team: list[str] | None | Unset = UNSET,
     category: list[str] | None | Unset = UNSET,
 ) -> ErrorResponse | list[SubjectUsage] | None:
-    """Read what subjects spent against their limits
+    """Get the spend of subjects against their limits
 
-     Each subject's current window in every interval: what it spent, the limit in force with its
-    effective amount, its baseline since a reset and its room, and for the organization the operator's
-    spend hard limit, which is what admission refuses first, the same on every subject. Up to 100
-    subjects of one kind, answered in the order asked: repeat the subject's own id (app_id for an app,
-    api_key_id for a key, user_id, team or category), and send app_id once for subjects within one app
-    or once per subject, so every list has one value or one per subject. One subject answers a list of
-    one. Spend is read from the usage records, so it is what admission counts within a few seconds.
-
-    Server-side only: one server-side credential of any app changes every limit of its organization, and
-    a request that is not server-side, reads included, answers 403 server_side_only.
+     Gets the current window of each interval for each subject: the spend, the limit that applies with
+    its effective amount, the baseline after a reset and the remaining amount. It also gives the spend
+    hard limit of the organization, the same for each subject. The request can have 100 subjects or
+    fewer of one subject type, and the response has them in the same order. Set the ID of each subject:
+    app_id for an app, api_key_id for a key, user_id, team or category. Set app_id once for subjects in
+    one app, or once for each subject. Each list must have one value or one value for each subject. The
+    spend comes from the usage records. It can differ for some seconds from the spend that the router
+    uses to admit work. A server-side credential of any app of the organization can read and change all
+    limits of the organization. A client device cannot call it.
 
     Args:
-        subject (LimitSubject): Whose spend a limit counts: the organization, one app, a key, an
-            end user of an app, a usage category across the organization or within one app, or a team
-            across the organization or within one app. A team is the user's team, as its token names
-            it.
-        app_id (list[str] | None | Unset): The app of each subject, for every subject but
-            organization, category and team. One goes with every subject.
-        api_key_id (list[str] | None | Unset): The key of each subject, for subject api_key. Named
-            api_key_id because api_key in the query is the caller's credential, which Stream's proxy
-            requires on every call.
-        user_id (list[str] | None | Unset): The end user of each subject, for subject user.
+        subject (LimitSubject): The subject of a limit: the spend that the limit counts. With
+            organization, it is the spend of the organization. With app, it is the spend of one app.
+            With api_key, it is the spend of a key. With user, it is the spend of an end user of an
+            app. With category, it is the spend of a usage category in the organization. With
+            app_category, it is the spend of a usage category in one app. With team, it is the spend
+            of a team in the organization. With app_team, it is the spend of a team in one app. The
+            token of a user contains the team.
+        app_id (list[str] | None | Unset): The ID of the app of each subject, for all subjects
+            except organization, category and team. With one value, it applies to all subjects.
+        api_key_id (list[str] | None | Unset): The key of each subject, for subject api_key. The
+            name is api_key_id because api_key in the query is the credential of the caller.
+        user_id (list[str] | None | Unset): The ID of the end user of each subject, for subject
+            user.
         team (list[str] | None | Unset): The team of each subject, for subject team or app_team.
         category (list[str] | None | Unset): The usage category of each subject, for subject
             category or app_category.

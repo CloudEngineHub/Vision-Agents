@@ -248,7 +248,7 @@ func (s *ReplicateRepeatSuite) TestARunStopsAtARowThatNamesAnotherAppsRowNamingI
 		err = s.once("acme", full)
 
 		s.Require().ErrorIs(err, store.ErrInvalidImport)
-		s.ErrorContains(err, `agent_responses:{"id":"turn"}`)
+		s.ErrorContains(err, `the row with the key {"id":"turn"} in the table "agent_responses"`)
 		turns, err := s.target.Responses.Select(s.ctx, "acme", "theirs", store.ResponseFilter{})
 		s.Require().NoError(err)
 		s.Empty(turns)

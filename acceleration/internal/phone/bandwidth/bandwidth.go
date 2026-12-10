@@ -154,14 +154,16 @@ func (p *Provider) SearchNumbers(ctx context.Context, search phone.Search) ([]ph
 		return nil, stack.Wrap(phone.Invalid(fmt.Errorf("bandwidth: only the north american inventory is wrapped here, not %s", country)))
 	}
 	if search.Type != "" && search.Type != phone.Local {
-		return nil, stack.Wrap(phone.Invalid(fmt.Errorf("bandwidth: only local numbers are wrapped here, not %s", search.Type)))
+		return nil, stack.Wrap(phone.Invalid(fmt.Errorf("the vendor \"bandwidth\" does not sell %q numbers", search.Type)))
 	}
 	if search.AreaCode == "" && search.Locality == "" && search.AdministrativeArea == "" {
-		return nil, stack.Wrap(phone.Invalid(errors.New("bandwidth: a search needs an area code, a city or a state")))
+		return nil, stack.Wrap(phone.Invalid(errors.New(
+			"the vendor \"bandwidth\" needs area_code, locality or administrative_area: set one of them")))
 	}
 	// Bandwidth requires a state alongside a city, because a city name is not unique.
 	if search.Locality != "" && search.AdministrativeArea == "" {
-		return nil, stack.Wrap(phone.Invalid(errors.New("bandwidth: searching a city needs the state it is in")))
+		return nil, stack.Wrap(phone.Invalid(errors.New(
+			"the vendor \"bandwidth\" needs administrative_area with locality: set administrative_area")))
 	}
 
 	// enableTNDetail is what turns a bare list of numbers into ones that say where they

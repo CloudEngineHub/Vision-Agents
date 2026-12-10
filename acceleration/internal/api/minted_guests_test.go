@@ -405,7 +405,7 @@ func (s *MintedGuestsSuite) TestAnAppThatTakesNoGuestsRefusesTheOnesTheRouterMin
 
 	status, failure := guest.failure(http.MethodPost, "/v1/agents/sessions/query", SessionQuery{})
 	s.Equal(http.StatusForbidden, status)
-	s.Contains(failure, "this app does not accept requests from this level of user")
+	s.Contains(failure, `this app does not accept requests from a caller of the kind "guest"`)
 	s.Equal(http.StatusForbidden, s.lists(guest.on(s.other)))
 	s.Equal(http.StatusForbidden, s.lists(s.data.createGuest()))
 	_, status = guest.watch("/v1/agents/sessions/any/events")
@@ -448,7 +448,7 @@ func (s *MintedGuestsSuite) TestWhileAGuestsRowCannotBeReadAnAppThatTakesNoGuest
 	status, body := own.call(http.MethodPost, "/v1/agents/sessions/query", SessionQuery{})
 	s.Equal(http.StatusInternalServerError, status)
 	s.Contains(string(body), "something went wrong")
-	s.NotContains(string(body), "level of user")
+	s.NotContains(string(body), "a caller of the kind")
 	s.Equal(http.StatusOK, s.lists(account))
 
 	s.failing.value.Store(nil)
@@ -498,7 +498,7 @@ func (s *MintedGuestsSuite) TestBehindAProxyAMintedGuestIsAnsweredA500WhileSetti
 	status, body := guest.call(http.MethodPost, "/v1/agents/sessions/query", SessionQuery{})
 	s.Equal(http.StatusInternalServerError, status)
 	s.Contains(string(body), "something went wrong")
-	s.NotContains(string(body), "level of user", "one answer")
+	s.NotContains(string(body), "a caller of the kind", "one answer")
 	s.Equal(http.StatusOK, s.lists(other))
 	s.Equal(http.StatusOK, s.lists(backend))
 

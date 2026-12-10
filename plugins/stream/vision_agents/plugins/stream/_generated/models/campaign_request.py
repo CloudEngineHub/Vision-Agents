@@ -23,17 +23,21 @@ class CampaignRequest:
     """
     Attributes:
         calling_hours (CallingHours | Unset):
-        concurrency (int | Unset): How many of these calls may be happening at once. Omitted is 1 on create.
-        config_id (str | Unset): The agent config the calls are made with. Setting it sets the sequence's step's too.
-        default_country (str | Unset): The region, as ISO 3166-1 alpha-2, a contact's number without a country code is
-            read in.
-        from_number (str | Unset): One of the app's own numbers, which is what the person sees.
-        name (str | Unset): Required on create.
+        concurrency (int | Unset): The maximum number of calls of the campaign at the same time. Defaults to 1.
+        config_id (str | Unset): The ID of the agent config for the calls. It also sets the config_id of the step in
+            sequence.
+        default_country (str | Unset): The ISO 3166-1 alpha-2 code of the country for contact numbers without a country
+            code. If it is empty, the router uses "US".
+        from_number (str | Unset): The phone number that the campaign calls from. It must be one of the phone numbers of
+            the app. If the campaign is not a draft, it cannot be empty.
+        name (str | Unset): The name of the campaign. It is required when you create a campaign. It must not be only
+            spaces.
         sequence (CampaignSequence | Unset):
         tags (CampaignRequestTags | Unset):
-        type_ (CampaignType | Unset): What a campaign rings. standard rings the contacts it was given before launch, and
-            completes once it is done with them. auto_enroll also takes contacts while scheduled, running or paused, starts
-            each on the first step within calling hours, and runs until it is stopped. Fixed once the campaign is created.
+        type_ (CampaignType | Unset): The type of a campaign. It cannot change after the campaign is created. With
+            standard, the campaign calls the contacts that it got before launch, and completes after the last contact. With
+            auto_enroll, the campaign also accepts contacts when it is scheduled, running or paused, and runs until you stop
+            it.
     """
 
     calling_hours: CallingHours | Unset = UNSET

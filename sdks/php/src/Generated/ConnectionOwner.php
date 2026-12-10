@@ -9,13 +9,13 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Whose a connection is: the app's, which any of its agents may be bound to, or one user's.
+ * The owner of a connection: the app or one user of the app.
  */
 final readonly class ConnectionOwner
 {
     public function __construct(
         public ConnectionOwnerType|string $type,
-        // The user, for a user-owned connection only. It must match the user_id claim in the backend's JWT.
+        // The ID of the user that owns the connection. If type is user, it must be the user in the user_id claim of t...
         public ?string $userId = null,
     ) {
     }

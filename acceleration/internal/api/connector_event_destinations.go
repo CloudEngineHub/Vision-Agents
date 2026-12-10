@@ -12,14 +12,18 @@ import (
 
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/eventforward"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 // errNoEventForwarding is every destination operation on a deployment that forwards nothing:
 // without connectors there is no key to seal a destination's secret with.
-var errNoEventForwarding = notConfigured("connectors", "event destinations are not available: connectors are not enabled on this deployment")
+var errNoEventForwarding = notConfigured("connectors", "this deployment cannot forward events")
 
-const noEventDestination = "the connector has no such event destination"
+func eventDestinationNotFound(connectorID, id string) APIError {
+	return notFound(fmt.Sprintf("the event destination with ID %q of the connector %q does not exist",
+		quote.Value(id), quote.Value(connectorID)))
+}
 
 // ConnectorEventDestination is one URL a connector's raw provider events are forwarded to.
 // Its signing secret is never shown after it is made.
@@ -29,24 +33,15 @@ type ConnectorEventDestination struct {
 	URL         string                `json:"url"`
 	Forward     ConnectorEventForward `json:"forward"`
 	// PreviousSecretUntil is store.EventDestination.PreviousUntil while it is ahead.
-	PreviousSecretUntil *time.Time `json:"previous_secret_until,omitempty" readOnly:"true" doc:"Until when the secret the last rotation replaced still signs beside the current one. Absent when only one secret signs."`
+	PreviousSecretUntil *time.Time `json:"previous_secret_until,omitempty" readOnly:"true" doc:"The end of the period in which the router also signs with the previous secret after a rotation. It is absent if the router signs only with the current secret."`
 	CreatedAt           time.Time  `json:"created_at" readOnly:"true"`
-	UpdatedAt           time.Time  `json:"updated_at" readOnly:"true" doc:"When the secret was last rotated, or the destination made."`
+	UpdatedAt           time.Time  `json:"updated_at" readOnly:"true" doc:"When the secret was last rotated. Before the first rotation, it is the creation time."`
 }
 
 func (*ConnectorEventDestination) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A URL of the app's own that a connector's raw provider events are forwarded to, " +
-		"such as Slack's block_actions or reaction_added. Each forward is a POST of the provider's body as " +
-		"it came, with the provider's own Content-Type, signature and timestamp headers, signed on top in " +
-		"the Standard Webhooks shape (webhook-id, webhook-timestamp, webhook-signature) with the " +
-		"destination's own secret. A 2xx answer is taken; a 5xx, a 429 or no answer is sent again after " +
-		"5 s, 5 min, 30 min and 2 h; any other answer is not sent again. The provider's signature " +
-		"headers come only while the provider's own check would pass them: for Slack, until " +
-		"X-Slack-Request-Timestamp is 5 minutes old, the age Slack Bolt refuses after. A forward sent " +
-		"later, such as the retries after 5 min, 30 min and 2 h, carries Content-Type alone of them: " +
-		"verify it with webhook-signature. webhook-id is the same for every delivery of one provider " +
-		"event (Slack's event_id, or trigger_id for an interaction), and a digest of the body for one " +
-		"that names no id."
+	schema.Description = "A URL of your app that gets the raw provider events of a connector, for example the Slack " +
+		"events block_actions or reaction_added. The router sends each event as a POST, and signs it with the " +
+		"secret of the destination in the Standard Webhooks format."
 	return schema
 }
 
@@ -56,14 +51,13 @@ type ConnectorEventForward string
 
 func (ConnectorEventForward) Schema(registry huma.Registry) *huma.Schema {
 	return namedEnum(registry, "ConnectorEventForward",
-		"Which deliveries a destination is sent. unhandled: the ones the router acts on in no way, such as "+
-			"a Slack button click, a reaction or a modal submission, and a message no agent of the app "+
-			"answers: the app's own code next to the router's agent. all: every verified delivery, "+
-			"messages and grant events included, but the provider's URL handshake: the app runs its own "+
-			"agent. Either way a message an agent of the app answers is still answered there. A Slack reply "+
-			"that does not mention the bot, in a thread the agent is not in yet, is unhandled when it arrives. If the mention that starts "+
-			"the thread arrives within 10 minutes, as when Slack retries the mention, the agent answers the reply too. "+
-			"The forward is not taken back, and no event says that the agent answered it.",
+		"The deliveries that the destination gets. "+
+			"With unhandled, the destination gets the deliveries that the router does not act on, for example a Slack "+
+			"button click, a reaction, a modal submission or a message that no agent of the app answers. Use it if "+
+			"your own code runs next to the agent of the router. "+
+			"With all, the destination gets all verified deliveries, including messages and grant events. It gets "+
+			"no URL handshake of the provider. Use it if your app runs its own agent. "+
+			"With each value, an agent of the app answers its messages.",
 		store.ForwardUnhandled, store.ForwardAll)
 }
 
@@ -72,12 +66,12 @@ func (ConnectorEventForward) Schema(registry huma.Registry) *huma.Schema {
 // The URL's 2048 is the bound CustomConnectorRequest.Endpoint and ConnectorOAuthClientRequest
 // already use here, not a measured one.
 type ConnectorEventDestinationRequest struct {
-	URL     string                `json:"url" minLength:"1" maxLength:"2048" doc:"A public https URL. One that is or resolves to a private, loopback or link-local address is refused."`
+	URL     string                `json:"url" minLength:"1" maxLength:"2048" doc:"The URL of the destination. It must be a public https URL with no userinfo, query or fragment. Its host must not be or resolve to a private, loopback or link-local address."`
 	Forward ConnectorEventForward `json:"forward"`
 }
 
 func (*ConnectorEventDestinationRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "An event destination to create. An unknown field is refused rather than ignored."
+	schema.Description = "An event destination to create. The router refuses an unknown field."
 	schema.AdditionalProperties = false
 	return schema
 }
@@ -85,12 +79,11 @@ func (*ConnectorEventDestinationRequest) TransformSchema(_ huma.Registry, schema
 // ConnectorEventDestinationSecret is a destination with the signing secret just made for it.
 type ConnectorEventDestinationSecret struct {
 	Destination ConnectorEventDestination `json:"destination"`
-	Secret      string                    `json:"secret" doc:"The Standard Webhooks signing secret, whsec_ and 32 random bytes in base64. Shown this once: keep it, no later response carries it."`
+	Secret      string                    `json:"secret" doc:"The Standard Webhooks signing secret: whsec_ and 32 random bytes in base64. Store it: no other response contains it."`
 }
 
 func (*ConnectorEventDestinationSecret) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "An event destination and the secret its forwards are signed with, which no other " +
-		"response carries."
+	schema.Description = "An event destination and its signing secret."
 	return schema
 }
 
@@ -98,24 +91,24 @@ func (*ConnectorEventDestinationSecret) TransformSchema(_ huma.Registry, schema 
 type ConnectorEventDestinationPage struct {
 	Items      []ConnectorEventDestination `json:"items"`
 	HasMore    bool                        `json:"has_more"`
-	NextCursor *string                     `json:"next_cursor,omitempty" doc:"Pass as cursor for the next page. Absent on the last one."`
+	NextCursor *string                     `json:"next_cursor,omitempty" doc:"The cursor for the next page. Set it as cursor to get the next page. It is absent on the last page."`
 }
 
 type createEventDestinationRequest struct {
-	ID   string `path:"id" doc:"The connector, such as slack_bot, or stream for the router's own events."`
+	ID   string `path:"id" doc:"The ID of the connector, for example slack_bot. Use stream to select the events of the router."`
 	Body ConnectorEventDestinationRequest
 }
 
 type listEventDestinationsRequest struct {
-	ID string `path:"id" doc:"The connector, such as slack_bot."`
+	ID string `path:"id" doc:"The ID of the connector, for example slack_bot."`
 	// 200 and 25 are store.EventDestinationLimit's.
-	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"Up to 200. Omitted is 25."`
-	Cursor string `query:"cursor" doc:"The next_cursor of the previous page. Omitted is the first page."`
+	Limit  int    `query:"limit" minimum:"1" maximum:"200" doc:"The maximum number of event destinations on a page. Defaults to 25."`
+	Cursor string `query:"cursor" doc:"The next_cursor of the previous page. The response is the first page by default."`
 }
 
 type eventDestinationRequest struct {
-	ID            string `path:"id" doc:"The connector, such as slack_bot."`
-	DestinationID string `path:"destination_id" doc:"The destination, as returned when it was created."`
+	ID            string `path:"id" doc:"The ID of the connector, for example slack_bot."`
+	DestinationID string `path:"destination_id" doc:"The ID of the event destination."`
 }
 
 type eventDestinationSecretResponse struct {
@@ -132,57 +125,65 @@ type listEventDestinationsResponse struct {
 func (s *Server) registerEventDestinations(route *apirouting.Router) {
 	route.Post("/agents/connectors/{id}/event-destinations", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "createConnectorEventDestination",
-		Summary:       "Forward a connector's provider events to a URL",
+		Summary:       "Create an event destination",
 		DefaultStatus: http.StatusCreated,
-		Description: "Adds a URL the connector's raw provider events are forwarded to, for the " +
-			"deliveries of the app's own provider app, such as its Slack app. A connector takes " +
-			fmt.Sprint(store.MaxEventDestinations) + " destinations at most. The response carries " +
-			"the destination's signing secret, once.\n\n" +
-			"The id `stream` is the router's own events, which need no provider app: " +
-			"`account.balance_low` once the organization's balance is at or below its warning " +
-			"threshold, and `account.balance_exhausted` once it is at or below nothing, each sent " +
-			"once per crossing to every `stream` destination of every app of the organization, " +
-			"whatever its forward. The balance they go by is what was spent: work under way that " +
-			"has not finished does not count, so it can be above X-Stream-Balance-Micros. Any change " +
-			"to the organization's credit re-arms them, a refund or an adjustment as much as a " +
-			"top-up or a grant. The body is " +
-			"`{type, timestamp, data: {organization_id, app_id, balance_micros, threshold_micros, tier}}`, " +
-			"and webhook-id is `balance:<organization>:<kind>:<granted_micros>`.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"201": {Description: "The destination and its secret"}},
+		Description: "Creates an event destination: a URL that gets the raw provider events of the connector. " +
+			"The router forwards only the events of a provider app of your app, for example your Slack app. " +
+			"A connector can have " + fmt.Sprint(store.MaxEventDestinations) + " event destinations or fewer. " +
+			"The response contains the signing secret of the destination. No other response contains it.\n\n" +
+			"The router sends each event as a POST with the body, the Content-Type and the signature and timestamp " +
+			"headers of the provider. It adds the Standard Webhooks headers webhook-id, webhook-timestamp and " +
+			"webhook-signature. After a 2xx response, the router does not send the event again. After a 5xx, a 429 " +
+			"or no response, the router sends the event again after 5 s, 5 min, 30 min and 2 h. After other " +
+			"responses, the router does not send the event again. The signature headers of the provider are " +
+			"present only while the check of the provider accepts them: for Slack, until X-Slack-Request-Timestamp " +
+			"is 5 minutes old. A later send, for example a retry after 5 min, has only the Content-Type header of " +
+			"the provider: verify it with webhook-signature. The webhook-id is the same for all sends of one " +
+			"provider event. The router makes it from the event ID of the provider. For Slack, it is event_id, or " +
+			"trigger_id for an interaction. If the event has no ID, the router makes it from the body.\n\n" +
+			"A Slack reply that does not mention the bot, in a thread that the agent is not in yet, is unhandled when " +
+			"it arrives. If the mention that starts the thread arrives in the next 10 minutes, for example a Slack " +
+			"retry of the mention, the agent also answers the reply. The router does not take back the forward. " +
+			"The router sends no event to report that the agent answered the reply.\n\n" +
+			"With the connector ID `stream`, the destination gets the events of the router. These events need no " +
+			"provider app. The router sends `account.balance_low` when the balance of the organization is at or " +
+			"below its warning threshold. It sends `account.balance_exhausted` when the balance is 0 or lower. " +
+			"The router sends each event once for each crossing, to all `stream` destinations of all apps of the " +
+			"organization. The forward value of the destination has no effect on these events. The balance includes only finished work, so it can be higher " +
+			"than X-Stream-Balance-Micros. After a change to the credit of the organization (a top-up, a grant, " +
+			"a refund or an adjustment), the router can send the events again. The body is " +
+			"`{type, timestamp, data: {organization_id, app_id, balance_micros, threshold_micros, tier}}`. " +
+			"The webhook-id is `balance:<organization>:<kind>:<granted_micros>`.\n\n" +
+			"A client device cannot call it.",
+		Responses: map[string]*huma.Response{"201": {Description: "The event destination and its secret"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
 			http.StatusNotFound, http.StatusConflict},
 	}, s.createEventDestination))
 	route.Get("/agents/connectors/{id}/event-destinations", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listConnectorEventDestinations",
-		Summary:     "List a connector's event destinations",
-		Description: "The connector's event destinations, newest first, without their secrets.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"200": {Description: "A page of destinations"}},
+		Summary:     "List the event destinations of a connector",
+		Description: "Lists the event destinations of the connector, newest first, without their secrets. " +
+			"A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "A page of event destinations"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
 	}, s.listEventDestinations))
 	route.Delete("/agents/connectors/{id}/event-destinations/{destination_id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "deleteConnectorEventDestination",
-		Summary:       "Stop forwarding to an event destination",
+		Summary:       "Delete an event destination",
 		DefaultStatus: http.StatusNoContent,
-		Description: "Removes the destination, and every forward to it not yet sent.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"204": {Description: "The destination is removed"}},
+		Description: "Deletes the event destination and all forwards to it that the router did not send yet. " +
+			"A client device cannot call it.",
+		Responses: map[string]*huma.Response{"204": {Description: "The event destination is deleted"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.deleteEventDestination))
 	route.Post("/agents/connectors/{id}/event-destinations/{destination_id}/rotate-secret", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "rotateConnectorEventDestinationSecret",
-		Summary:     "Rotate an event destination's signing secret",
-		Description: "Makes a new signing secret for the destination and returns it, once. For the " +
-			"next 24 hours every forward is signed with both the new and the old secret, space-" +
-			"separated in webhook-signature, so the receiver can move to the new one without a " +
-			"forward failing its check. A rotation during another drops the oldest secret.\n\n" +
-			"Server-side only: it needs a server-side token, so it cannot be reached from an " +
-			"end user's device.",
-		Responses: map[string]*huma.Response{"200": {Description: "The destination and its new secret"}},
+		Summary:     "Rotate the signing secret of an event destination",
+		Description: "Makes a new signing secret for the event destination and returns it. No other response contains it. " +
+			"For the next 24 hours, the router signs each forward with the new and the old secret. The " +
+			"webhook-signature header contains the two signatures, with a space between them. If you rotate again " +
+			"in these 24 hours, the router deletes the oldest secret. A client device cannot call it.",
+		Responses: map[string]*huma.Response{"200": {Description: "The event destination and its new secret"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
 	}, s.rotateEventDestinationSecret))
 }
@@ -201,13 +202,13 @@ func (s *Server) createEventDestination(ctx context.Context, request *createEven
 	if request.ID != store.StreamSource {
 		definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, request.ID)
 		if errors.Is(err, store.ErrNoConnectorDefinition) {
-			return nil, notFound("no such connector")
+			return nil, connectorNotFound(request.ID)
 		}
 		if err != nil {
 			return nil, err
 		}
 		if definition.Manifest.Channel == nil {
-			return nil, invalidRequest(fmt.Sprintf("%s takes no provider events: its manifest has no channel block", definition.ID))
+			return nil, invalidRequest(fmt.Sprintf("the connector with ID %q does not get provider events", quote.Value(definition.ID)))
 		}
 		connectorID = definition.ID
 	}
@@ -229,8 +230,8 @@ func (s *Server) createEventDestination(ctx context.Context, request *createEven
 	err = s.store.EventDestinations.Insert(ctx, &destination)
 	// 409: the request conflicts with the state of the resource (RFC 9110 section 15.5.10).
 	if errors.Is(err, store.ErrEventDestinationsFull) {
-		return nil, conflict(fmt.Sprintf("%s already has %d event destinations, the most it takes: delete one first",
-			destination.ConnectorID, store.MaxEventDestinations))
+		return nil, conflict(fmt.Sprintf("the connector with ID %q already has the maximum of %d event destinations: delete one first",
+			quote.Value(destination.ConnectorID), store.MaxEventDestinations))
 	}
 	if err != nil {
 		return nil, err
@@ -280,7 +281,7 @@ func (s *Server) deleteEventDestination(ctx context.Context, request *eventDesti
 	}
 	err := s.store.EventDestinations.Delete(ctx, customerID, request.ID, request.DestinationID)
 	if errors.Is(err, store.ErrNoEventDestination) {
-		return nil, notFound(noEventDestination)
+		return nil, eventDestinationNotFound(request.ID, request.DestinationID)
 	}
 	return nil, err
 }
@@ -303,7 +304,7 @@ func (s *Server) rotateEventDestinationSecret(ctx context.Context, request *even
 		secret.Sealed, secret.Version, secret.DataKeyVersion, eventforward.RotationOverlap(time.Now()))
 
 	if errors.Is(err, store.ErrNoEventDestination) {
-		return nil, notFound(noEventDestination)
+		return nil, eventDestinationNotFound(request.ID, request.DestinationID)
 	}
 	if err != nil {
 		return nil, err

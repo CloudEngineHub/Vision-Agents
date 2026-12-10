@@ -21,35 +21,38 @@ T = TypeVar("T", bound="PriceEntryInput")
 class PriceEntryInput:
     """
     Attributes:
-        modality (str): Such as llm, stt, tts, sms or phone.
+        modality (str): The modality, for example llm, stt, tts, sms or phone.
         model (str):
         provider (str):
-        region (str): Where the work runs, such as us or eu: a letter and up to 31 of a-z, 0-9 and hyphens. Work is
-            priced only by an entry of its own region, never another region's.
-        byok (bool | Unset): Work done with the customer's own key, which the vendor bills the customer for: priced only
-            by a BYOK entry, and a BYOK entry prices no other work. Left out of an input, false.
-        free (bool | Unset): The vendor charges nothing for it. A free entry has no price.
-        local (bool | Unset): Refused with invalid_price: a model is local when the routing config says so.
-        price_tiers (list[PriceTier] | None | Unset): What customers are charged for long prompts: one tier for each of
-            tiers, at its threshold and with its meters, or 400 price_tiers_mismatch.
-        prices (PriceEntryInputPrices | Unset): What customers are charged, in the shape of rates: the same meters, or
-            400 price_meters_mismatch. Required with rates; set outright, never worked out from them, a BYOK entry's fee
-            included. Bounded as a rate is.
-        rates (PriceEntryInputRates | Unset): The vendor's cost, by meter, kept for reference: input_tokens,
+        region (str): The region of the work, for example us or eu. The router prices work only with an entry of its own
+            region.
+        byok (bool | Unset): If true, the entry is for work with the customer's own key, which the vendor bills to the
+            customer. Only a BYOK entry prices this work, and a BYOK entry prices no other work.
+        free (bool | Unset): If true, the vendor charges nothing for the item. A free entry must not have prices.
+        local (bool | Unset): Do not set it: the response is a 400 invalid_price. A model is local if the routing config
+            marks it as local.
+        price_tiers (list[PriceTier] | None | Unset): The charges to customers for long prompts. It must have one tier
+            for each tier of tiers, with its threshold and its meters. If it does not, the response is a 400
+            price_tiers_mismatch.
+        prices (PriceEntryInputPrices | Unset): The charges to customers, in the same form as rates. It must have the
+            same meters as rates. Otherwise, the response is a 400 price_meters_mismatch. It is required with rates. The
+            router does not calculate it from rates, including for a BYOK entry in the change. Each price has the same
+            limits as a rate.
+        rates (PriceEntryInputRates | Unset): The cost of the vendor, by meter, for reference: input_tokens,
             cached_input_tokens, cache_write_input_tokens, output_tokens, characters, audio_ms, images, requests,
-            message_segments, call_seconds and the rest pricing knows. Required unless the entry is free or withdrawn. An
-            unknown meter, and a rate of more than $1000 a unit, are refused.
-        sku (str | Unset): The item's SKU. Absent keeps the one the item has, or gives a new item one made from its
-            modality, provider, model, when, region and byok. A new item may take another item's SKU, as a model its vendor
-            renamed keeps the old name's, only when that item is withdrawn in the same change or is no longer in force: else
-            400 sku_in_use. An item in force keeps its SKU: another is 400 sku_changed.
-        tiers (list[PriceTier] | None | Unset): The vendor's cost for long prompts. Each tier rates every meter the
-            entry does.
-        version (str | Unset): Refused with invalid_price: an entry's version is the change that writes it.
-        when (PriceEntryInputWhen | Unset): The item attributes the entry applies to, such as {"service_tier": "flex"}.
-            Absent is the item's default entry.
-        withdrawn (bool | Unset): Stop pricing the item under its when from effective_at on. Its entries under another
-            when are untouched. A withdrawal carries no rate, price or SKU.
+            message_segments, call_seconds and the other meters of pricing. It is required if the entry is not free or
+            withdrawn.
+        sku (str | Unset): The SKU of the item. By default, the item has the SKU that it has now, or a new item gets a
+            SKU from its modality, provider, model, when, region and byok. A new item can use the SKU of another item, for
+            example when the vendor renamed a model.
+        tiers (list[PriceTier] | None | Unset): The cost of the vendor for long prompts. Each tier must have a rate for
+            each meter of the entry.
+        version (str | Unset): Do not set it: the response is a 400 invalid_price. The version of an entry is the price
+            change that writes it.
+        when (PriceEntryInputWhen | Unset): The item attributes of the entry, for example {"service_tier": "flex"}. If
+            it is absent, the entry is the default entry of the item.
+        withdrawn (bool | Unset): If true, the router stops pricing the item from effective_at. The entries of the same
+            item with other when attributes do not change. A withdrawal must not have rates, prices, free or a SKU.
     """
 
     modality: str

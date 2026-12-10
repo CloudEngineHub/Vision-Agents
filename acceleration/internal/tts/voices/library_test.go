@@ -127,25 +127,24 @@ func (s *CatalogueSuite) TestAProviderThatPublishesNoLibraryIsRefusedRatherThanE
 	s.Contains(err.Error(), "breeze")
 }
 
-func (s *CatalogueSuite) TestAProviderWithNoLibraryAndNoNoteIsWordedAsBefore() {
+func (s *CatalogueSuite) TestAProviderWithNoLibraryAndNoNoteIsRefusedWithTheProviderInTheMessage() {
 	_, listed := s.catalogue.List(s.ctx, "breeze")
 	_, previewed := s.catalogue.Preview(s.ctx, "breeze", "x")
 
-	// Both as the base answered them (1b4404556).
-	s.EqualError(listed, "voices: breeze publishes no voice library")
-	s.EqualError(previewed, "voices: breeze publishes no voice library")
+	s.EqualError(listed, `the provider "breeze" has no voice library`)
+	s.EqualError(previewed, `the provider "breeze" has no voice library`)
 }
 
 func (s *CatalogueSuite) TestAskingForFishsLibrarySaysHowToSpeakInAFishVoice() {
-	const told = "voices: fish voices cannot be browsed through the router yet; name a fish voice by its " +
-		"model id (what Fish's API calls reference_id), found in the fish.audio Voice Library"
+	const expected = `the router cannot list the voices of the provider "fish": ` +
+		"set voice to the model ID of a voice from the fish.audio Voice Library"
 
 	found, listed := s.catalogue.List(s.ctx, "fish")
 	_, previewed := s.catalogue.Preview(s.ctx, "fish", "9a9cf47702da476aa4629e2506d4a857")
 
 	s.Empty(found)
-	s.EqualError(listed, told)
-	s.EqualError(previewed, told)
+	s.EqualError(listed, expected)
+	s.EqualError(previewed, expected)
 }
 
 func (s *CatalogueSuite) TestALibraryIsReadAgainOnlyOnceItHasGoneStale() {
@@ -210,8 +209,8 @@ func (s *CatalogueSuite) TestAVoiceTheProviderDoesNotHaveIsRefusedNamingTheClose
 	err := s.catalogue.Check(s.ctx, "elevenlabs", "Sara")
 
 	s.Require().Error(err)
-	s.Equal(`voices: elevenlabs has no voice "Sara"; the closest in its library is `+
-		`"Sarah - Mature, Reassuring, Confident" (EXAVITQu4vr4xnSDxMaL)`, err.Error())
+	s.Equal(`the provider "elevenlabs" has no voice with ID "Sara": use the voice `+
+		`"Sarah - Mature, Reassuring, Confident" with ID "EXAVITQu4vr4xnSDxMaL"`, err.Error())
 }
 
 // The account lists every customer's clones as its own, and a refusal is read by whoever
@@ -238,7 +237,7 @@ func (s *CatalogueSuite) TestAVoiceAskedForByItsNameIsPointedToItsId() {
 	err := s.catalogue.Check(s.ctx, "elevenlabs", "Sarah")
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "(EXAVITQu4vr4xnSDxMaL)")
+	s.Contains(err.Error(), `with ID "EXAVITQu4vr4xnSDxMaL"`)
 }
 
 func (s *CatalogueSuite) TestACapitalisedNameIsMatchedToTheVoiceWithoutRegardToCase() {
@@ -247,7 +246,7 @@ func (s *CatalogueSuite) TestACapitalisedNameIsMatchedToTheVoiceWithoutRegardToC
 	err := s.catalogue.Check(s.ctx, "elevenlabs", "SARAH")
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "(EXAVITQu4vr4xnSDxMaL)")
+	s.Contains(err.Error(), `with ID "EXAVITQu4vr4xnSDxMaL"`)
 }
 
 func (s *CatalogueSuite) TestANameInOtherCaseBeatsAnIdThatIsOneEditAway() {
@@ -257,7 +256,7 @@ func (s *CatalogueSuite) TestANameInOtherCaseBeatsAnIdThatIsOneEditAway() {
 	err := s.catalogue.Check(s.ctx, "elevenlabs", "sarah")
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "(id1)")
+	s.Contains(err.Error(), `with ID "id1"`)
 }
 
 func (s *CatalogueSuite) TestAMistypedIdIsMatchedToTheVoiceItWasMeantToBe() {
@@ -266,7 +265,7 @@ func (s *CatalogueSuite) TestAMistypedIdIsMatchedToTheVoiceItWasMeantToBe() {
 	err := s.catalogue.Check(s.ctx, "elevenlabs", "EXAVITQu4vr4xnSDxMaX")
 
 	s.Require().Error(err)
-	s.Contains(err.Error(), "(EXAVITQu4vr4xnSDxMaL)")
+	s.Contains(err.Error(), `with ID "EXAVITQu4vr4xnSDxMaL"`)
 }
 
 func (s *CatalogueSuite) TestAVoiceInTheListingIsNotLookedUp() {
@@ -303,7 +302,7 @@ func (s *CatalogueSuite) TestAnIdTheProviderSaysIsNotOneOfItsOwnPassesAndLeavesT
 	s.NoError(s.catalogue.Check(s.ctx, "elevenlabs", cartesiaID))
 	finder.err = nil
 
-	s.ErrorContains(s.catalogue.Check(s.ctx, "elevenlabs", "Sara"), `elevenlabs has no voice "Sara"`,
+	s.ErrorContains(s.catalogue.Check(s.ctx, "elevenlabs", "Sara"), `the provider "elevenlabs" has no voice with ID "Sara"`,
 		"an id that is no voice of ElevenLabs' says nothing about ElevenLabs being down")
 }
 
@@ -384,7 +383,7 @@ func (s *CatalogueSuite) TestACallerWhoGaveUpIsNotRememberedAsAVendorFailure() {
 	finder.slow = false
 	err = s.catalogue.Check(s.ctx, "elevenlabs", "Sara")
 	s.Require().Error(err, "the check is still on for everyone else")
-	s.Contains(err.Error(), "(EXAVITQu4vr4xnSDxMaL)", "and the listing is read")
+	s.Contains(err.Error(), `with ID "EXAVITQu4vr4xnSDxMaL"`, "and the listing is read")
 }
 
 func (s *CatalogueSuite) TestACallerWhoseDeadlinePassedIsNotRememberedAsAVendorFailure() {
@@ -400,7 +399,7 @@ func (s *CatalogueSuite) TestACallerWhoseDeadlinePassedIsNotRememberedAsAVendorF
 	finder.slow = false
 	err = s.catalogue.Check(s.ctx, "elevenlabs", "Sara")
 	s.Require().Error(err, "the check is still on for everyone else")
-	s.Contains(err.Error(), "(EXAVITQu4vr4xnSDxMaL)", "and the listing is read")
+	s.Contains(err.Error(), `with ID "EXAVITQu4vr4xnSDxMaL"`, "and the listing is read")
 }
 
 func (s *CatalogueSuite) TestAnUnreadableLibraryStillRefusesButSuggestsNothing() {
@@ -410,7 +409,7 @@ func (s *CatalogueSuite) TestAnUnreadableLibraryStillRefusesButSuggestsNothing()
 	err := s.catalogue.Check(s.ctx, "elevenlabs", "Sara")
 
 	s.Require().Error(err)
-	s.Equal(`voices: elevenlabs has no voice "Sara"`, err.Error())
+	s.Equal(`the provider "elevenlabs" has no voice with ID "Sara"`, err.Error())
 }
 
 func (s *CatalogueSuite) TestAProviderThatCannotLookAVoiceUpIsNotChecked() {

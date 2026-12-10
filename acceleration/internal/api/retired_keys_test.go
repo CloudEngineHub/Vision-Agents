@@ -17,12 +17,11 @@ var retiredKeys = []struct {
 	refusal string
 }{
 	{"plugins", []any{"linear"},
-		"plugins is no longer read: plugins were replaced by connectors, so name the provider under connectors"},
+		"plugins is not accepted: add the provider to connectors"},
 	{"plugin_events", []any{map[string]any{"plugin": "linear", "event": "issue.created"}},
-		"plugin_events is no longer read: plugins were replaced by connectors, so name the provider under connectors"},
+		"plugin_events is not accepted: add the provider to connectors"},
 	{"mcp_servers", []any{map[string]any{"name": "tablejourney", "url": "https://tablejourney.com/mcp"}},
-		"mcp_servers is no longer read: a server named by URL is now a custom connector, so create one for its URL " +
-			"and name it under connectors"},
+		"mcp_servers is not accepted: add a custom connector for each server to connectors"},
 }
 
 func (s *ConfigsSuite) TestACreateNamingAnyRetiredKeyIsRefusedAndStoresNothing() {

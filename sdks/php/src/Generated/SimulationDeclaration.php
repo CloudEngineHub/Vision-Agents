@@ -9,30 +9,29 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * A simulation an agent directory declares in simulations/*.yaml. It runs against the agent
- * being synced.
+ * A simulation from simulations/*.yaml of an agent directory. It tests the agent of the sync.
  */
 final readonly class SimulationDeclaration
 {
     public function __construct(
-        // What has to be true at the end for a run to have passed.
+        // What must be true at the end of the conversation for the run to pass.
         public string $assertion,
-        // Unique among the agent's simulations, and what a sync finds it again by.
+        // The name of the simulation. It must be unique among the simulations of the agent. A sync uses it to find th...
         public string $name,
-        // What the caller wants, in your own words and over as many turns as it takes.
+        // The goal of the simulated caller, in your own words.
         public string $scenario,
         public ?string $callerStt = null,
         public ?string $callerTarget = null,
         public ?string $callerTts = null,
         public ?string $callerVoice = null,
         public ?string $judgeTarget = null,
-        // How many times the caller may speak. Twelve when left out.
+        // The maximum number of times that the caller speaks. Defaults to 12.
         public ?int $maxTurns = null,
-        // Text when left out.
+        // How the simulated caller talks to the agent. With text, the caller sends text. With audio, the caller speak...
         public ?string $mode = null,
         /** @var array<string, string>|null */
         public ?array $tags = null,
-        // How many ways of asking the same thing one run tries.
+        // The number of different wordings of the scenario in one run. The first wording is always the scenario as wr...
         public ?int $variations = null,
     ) {
     }

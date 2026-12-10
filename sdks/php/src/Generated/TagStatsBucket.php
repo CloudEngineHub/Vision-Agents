@@ -15,7 +15,7 @@ final readonly class TagStatsBucket
         public \DateTimeImmutable $bucket,
         public int $cachedInputTokensTotal,
         public int $charactersTotal,
-        // Millionths of a dollar, priced from the configured rates.
+        // The cost, in millionths of a US dollar.
         public int $costMicrosTotal,
         public int $errorCount,
         public int $imagesTotal,

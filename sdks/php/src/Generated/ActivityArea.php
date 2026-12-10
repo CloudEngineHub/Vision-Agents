@@ -11,19 +11,19 @@ use GetStream\VisionAgents\Json;
 final readonly class ActivityArea
 {
     public function __construct(
-        // The area of the API, such as agent_setup or conversations.
+        // The area of the API, for example agent_setup or conversations.
         public string $area,
-        // Who sent the requests: dashboard, cli, sdk or api, the client each request named itself as, or router for w...
+        // The client of the requests. With dashboard, cli, sdk or api, the requests came from this client. With route...
         public string $client,
-        // When the first request arrived.
+        // The time of the first request.
         public \DateTimeImmutable $firstAt,
-        // When the last request arrived.
+        // The time of the last request.
         public \DateTimeImmutable $lastAt,
-        // The error code of the latest refusal, empty when there was none.
+        // The error code of the last refused request. It is empty if no request was refused.
         public string $lastRefusalCode,
-        // How many were answered with a status of 400 or more.
+        // The number of requests with a response status of 400 or higher.
         public int $refused,
-        // How many requests arrived, refused ones included.
+        // The number of requests, including refused requests.
         public int $requests,
     ) {
     }

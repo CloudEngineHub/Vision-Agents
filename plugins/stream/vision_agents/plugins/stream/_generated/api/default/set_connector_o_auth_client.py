@@ -110,25 +110,22 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: ConnectorOAuthClientRequest,
 ) -> Response[ConnectorOAuthClient | ErrorResponse]:
-    """Set the app's own OAuth client for a connector
+    """Set the OAuth client of a connector
 
-     Stores the OAuth client the app registered with the connector's provider, for every consent and
-    refresh of the app's connections to it. Putting it again replaces it: a rotated secret is used from
-    the next refresh of each connection. A new client_id makes the connections consented with the old
-    one need a reconnect, since a refresh token is bound to the client it was issued to (RFC 6749
-    section 6). A connector whose client.registration does not list customer refuses it. With
-    provider_app_id and signing_secret it is also the app's own provider app: the provider's events for
-    the app, posted to /v1/connectors/events/{id}/{provider_app_id}, are verified with that secret and
-    reach the app alone. Both secrets are sealed and never returned. A connector whose connections take
-    no OAuth client, such as linq, takes the provider app alone: provider_app_id and signing_secret
-    without client_id.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores your own OAuth client at the provider of the connector. A consent of a connection to the
+    connector uses this client first. If you set the client again, the new client replaces the old
+    client. A connection uses a new client_secret from its next token refresh. If you change client_id,
+    the connections that the old client connected cannot refresh their tokens: connect them again. If
+    the client.registration of the connector does not include customer, the response is a 400. With
+    provider_app_id and signing_secret, the record is also your own provider app. The router verifies
+    the events at /v1/connectors/events/{id}/{provider_app_id} with the signing secret, and only your
+    app gets them. For a connector that does not use oauth2_code, you can set only provider_app_id and
+    signing_secret. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
-        body (ConnectorOAuthClientRequest): The OAuth client the app registered with the
-            connector's provider. An unknown field is refused rather than ignored.
+        id (str): The ID of the connector, for example github or custom_crm.
+        body (ConnectorOAuthClientRequest): Your own OAuth client at the provider of the
+            connector. The router refuses an unknown field.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,25 +153,22 @@ def sync(
     client: AuthenticatedClient | Client,
     body: ConnectorOAuthClientRequest,
 ) -> ConnectorOAuthClient | ErrorResponse | None:
-    """Set the app's own OAuth client for a connector
+    """Set the OAuth client of a connector
 
-     Stores the OAuth client the app registered with the connector's provider, for every consent and
-    refresh of the app's connections to it. Putting it again replaces it: a rotated secret is used from
-    the next refresh of each connection. A new client_id makes the connections consented with the old
-    one need a reconnect, since a refresh token is bound to the client it was issued to (RFC 6749
-    section 6). A connector whose client.registration does not list customer refuses it. With
-    provider_app_id and signing_secret it is also the app's own provider app: the provider's events for
-    the app, posted to /v1/connectors/events/{id}/{provider_app_id}, are verified with that secret and
-    reach the app alone. Both secrets are sealed and never returned. A connector whose connections take
-    no OAuth client, such as linq, takes the provider app alone: provider_app_id and signing_secret
-    without client_id.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores your own OAuth client at the provider of the connector. A consent of a connection to the
+    connector uses this client first. If you set the client again, the new client replaces the old
+    client. A connection uses a new client_secret from its next token refresh. If you change client_id,
+    the connections that the old client connected cannot refresh their tokens: connect them again. If
+    the client.registration of the connector does not include customer, the response is a 400. With
+    provider_app_id and signing_secret, the record is also your own provider app. The router verifies
+    the events at /v1/connectors/events/{id}/{provider_app_id} with the signing secret, and only your
+    app gets them. For a connector that does not use oauth2_code, you can set only provider_app_id and
+    signing_secret. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
-        body (ConnectorOAuthClientRequest): The OAuth client the app registered with the
-            connector's provider. An unknown field is refused rather than ignored.
+        id (str): The ID of the connector, for example github or custom_crm.
+        body (ConnectorOAuthClientRequest): Your own OAuth client at the provider of the
+            connector. The router refuses an unknown field.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -197,25 +191,22 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: ConnectorOAuthClientRequest,
 ) -> Response[ConnectorOAuthClient | ErrorResponse]:
-    """Set the app's own OAuth client for a connector
+    """Set the OAuth client of a connector
 
-     Stores the OAuth client the app registered with the connector's provider, for every consent and
-    refresh of the app's connections to it. Putting it again replaces it: a rotated secret is used from
-    the next refresh of each connection. A new client_id makes the connections consented with the old
-    one need a reconnect, since a refresh token is bound to the client it was issued to (RFC 6749
-    section 6). A connector whose client.registration does not list customer refuses it. With
-    provider_app_id and signing_secret it is also the app's own provider app: the provider's events for
-    the app, posted to /v1/connectors/events/{id}/{provider_app_id}, are verified with that secret and
-    reach the app alone. Both secrets are sealed and never returned. A connector whose connections take
-    no OAuth client, such as linq, takes the provider app alone: provider_app_id and signing_secret
-    without client_id.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores your own OAuth client at the provider of the connector. A consent of a connection to the
+    connector uses this client first. If you set the client again, the new client replaces the old
+    client. A connection uses a new client_secret from its next token refresh. If you change client_id,
+    the connections that the old client connected cannot refresh their tokens: connect them again. If
+    the client.registration of the connector does not include customer, the response is a 400. With
+    provider_app_id and signing_secret, the record is also your own provider app. The router verifies
+    the events at /v1/connectors/events/{id}/{provider_app_id} with the signing secret, and only your
+    app gets them. For a connector that does not use oauth2_code, you can set only provider_app_id and
+    signing_secret. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
-        body (ConnectorOAuthClientRequest): The OAuth client the app registered with the
-            connector's provider. An unknown field is refused rather than ignored.
+        id (str): The ID of the connector, for example github or custom_crm.
+        body (ConnectorOAuthClientRequest): Your own OAuth client at the provider of the
+            connector. The router refuses an unknown field.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -241,25 +232,22 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: ConnectorOAuthClientRequest,
 ) -> ConnectorOAuthClient | ErrorResponse | None:
-    """Set the app's own OAuth client for a connector
+    """Set the OAuth client of a connector
 
-     Stores the OAuth client the app registered with the connector's provider, for every consent and
-    refresh of the app's connections to it. Putting it again replaces it: a rotated secret is used from
-    the next refresh of each connection. A new client_id makes the connections consented with the old
-    one need a reconnect, since a refresh token is bound to the client it was issued to (RFC 6749
-    section 6). A connector whose client.registration does not list customer refuses it. With
-    provider_app_id and signing_secret it is also the app's own provider app: the provider's events for
-    the app, posted to /v1/connectors/events/{id}/{provider_app_id}, are verified with that secret and
-    reach the app alone. Both secrets are sealed and never returned. A connector whose connections take
-    no OAuth client, such as linq, takes the provider app alone: provider_app_id and signing_secret
-    without client_id.
-
-    Server-side only: it needs a server-side token, so it cannot be reached from an end user's device.
+     Stores your own OAuth client at the provider of the connector. A consent of a connection to the
+    connector uses this client first. If you set the client again, the new client replaces the old
+    client. A connection uses a new client_secret from its next token refresh. If you change client_id,
+    the connections that the old client connected cannot refresh their tokens: connect them again. If
+    the client.registration of the connector does not include customer, the response is a 400. With
+    provider_app_id and signing_secret, the record is also your own provider app. The router verifies
+    the events at /v1/connectors/events/{id}/{provider_app_id} with the signing secret, and only your
+    app gets them. For a connector that does not use oauth2_code, you can set only provider_app_id and
+    signing_secret. A client device cannot call it.
 
     Args:
-        id (str): The connector, such as github or custom_crm.
-        body (ConnectorOAuthClientRequest): The OAuth client the app registered with the
-            connector's provider. An unknown field is refused rather than ignored.
+        id (str): The ID of the connector, for example github or custom_crm.
+        body (ConnectorOAuthClientRequest): Your own OAuth client at the provider of the
+            connector. The router refuses an unknown field.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

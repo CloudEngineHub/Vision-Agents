@@ -16,13 +16,14 @@ T = TypeVar("T", bound="SessionSort")
 class SessionSort:
     """
     Attributes:
-        field (SessionSortField): last_message_at is when the agent last answered, or when the session began if it has
-            not. pinned lists the pinned sessions first: it sorts descending only, comes first, and is followed by
-            last_message_at, descending when left out. review_score is the review's score, sessions without one last either
-            way, and is a server-side caller's only. relevance is the best match first, and is the one sort of a text
-            search.
-        direction (SessionSortDirection | Unset): -1 is descending and 1 ascending. pinned and relevance only sort
-            descending. Default: SessionSortDirection.VALUE_NEGATIVE_1.
+        field (SessionSortField): The sort field. With last_message_at, the sessions sort by the time of the last answer
+            of the agent, or by the start of the session if the agent has not answered. With pinned, the pinned sessions
+            come first, then the sessions sort by last_message_at. The pinned sort must be descending and must be the first
+            sort. With review_score, the sessions sort by the review score, and the sessions with no review come last. Only
+            a server-side caller can use review_score. With relevance, the best match comes first. It is the only sort of a
+            text search.
+        direction (SessionSortDirection | Unset): The direction of the sort: -1 for descending and 1 for ascending. For
+            pinned and relevance, it must be -1. Default: SessionSortDirection.VALUE_NEGATIVE_1.
     """
 
     field: SessionSortField

@@ -680,7 +680,7 @@ func (s *TelnyxChannelSuite) TestAThreadTasksDeliverToCannotChange() {
 	status, raw := s.serverClient.call(http.MethodPatch, path, UpdateScheduledTaskRequest{DeliverTo: pointerTo([]string{"phone"})})
 
 	s.Equal(http.StatusBadRequest, status, string(raw))
-	s.Contains(string(raw), "a task made in a thread is delivered on that thread")
+	s.Contains(string(raw), `the scheduled task with ID \"`+task.ID+`\" was made in a message thread`)
 	stored, err := s.store.ScheduledTasks.Get(context.Background(), task.CustomerID, task.ID)
 	s.Require().NoError(err)
 	s.Equal(task.Channels, stored.Channels)

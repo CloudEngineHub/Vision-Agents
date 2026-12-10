@@ -34,6 +34,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/permission"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/publish"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -916,7 +917,7 @@ func (s *Session) Respond(ctx context.Context, text string, images []llm.ImagePa
 }
 
 // errNothingToAnswer is a follow-up with no text and no images.
-var errNothingToAnswer = invalid(errors.New("there is nothing to answer"))
+var errNothingToAnswer = invalid(errors.New("the request has no question to answer"))
 
 // nothingToAnswer is a follow-up with no text and no images, so the model has nothing to be
 // asked, as on the HTTP answer's 400: a respond a worker from before photos were read sends for
@@ -927,7 +928,7 @@ func nothingToAnswer(text string, images []llm.ImagePart) bool {
 }
 
 // errPersonalNeedsCommand is a question to a personal conversation sent without a command ID.
-var errPersonalNeedsCommand = invalid(errors.New("personal conversations require a command ID"))
+var errPersonalNeedsCommand = invalid(errors.New("request_id must be set for a conversation of an end user"))
 
 // CheckRespond refuses what Respond, or RespondCommand with command id, would refuse a
 // question with a voice note for before its turn starts, for a caller to learn it before work
@@ -1672,7 +1673,7 @@ func (s *Session) SetSettings(ctx context.Context, settings Settings) error {
 	next := s.spec
 	s.labelMu.Unlock()
 	if next.Text && (settings.STT != nil || settings.TTS != nil || settings.STS != nil || settings.Voice != nil) {
-		return stack.Wrap(errors.New("session: a text session has no voice, so it has no speech models to change"))
+		return stack.Wrap(errors.New("a text session cannot change stt, tts, sts or voice: remove them from the request"))
 	}
 	set := func(target *string, value *string) {
 		if value != nil {
@@ -1693,8 +1694,7 @@ func (s *Session) SetSettings(ctx context.Context, settings Settings) error {
 		next.ModelOverwrites.MaxOutputTokens = settings.MaxOutputTokens
 	}
 	if next.Native() && guardrail.Screens(next.Guardrail) {
-		return stack.Wrap(errors.New(
-			"session: a speech-to-speech agent answers the caller directly, so a guardrail cannot screen its turns"))
+		return stack.Wrap(errors.New("an agent with a guardrail cannot use a speech-to-speech model"))
 	}
 	// A speech-to-speech model is handed the history as a transcript in its instructions,
 	// which keeps no system message (agent.openSpeech), so the cards would reach it without
@@ -2597,6 +2597,19 @@ func (s *Session) abandonTurns() {
 	}
 }
 
+// failedParts is the stored error of a turn for each part of the agent that reports a failure
+// (agent.Error.Context), in the words of the session fields. A context not in it stores
+// "the turn failed".
+var failedParts = map[string]string{
+	"llm":        "the session could not use its llm model",
+	"stt":        "the session could not use its stt model",
+	"tts":        "the session could not use its tts model",
+	"sts":        "the session could not use its sts model",
+	"flow":       "the session could not use its flow controller",
+	"edge":       "the agent could not send its audio to the call",
+	"compaction": "the router could not shorten the conversation",
+}
+
 // failTurns records a failure against every turn still in flight and closes them. The turn
 // the prompt injection screen refused, with every reply that continued it, is closed as
 // refused, so what it asked is never replayed to a model; the others failed with it.
@@ -2604,9 +2617,9 @@ func (s *Session) abandonTurns() {
 // which whoever reported it logged. FailureCode gives the code, so the error frame of the same
 // failure has the same code.
 func (s *Session) failTurns(where string, cause error, refusedTurn string) {
-	reason := "the turn failed"
-	if where != "" {
-		reason = where + " failed"
+	reason, named := failedParts[where]
+	if !named {
+		reason = "the turn failed"
 	}
 	switch {
 	case errors.Is(cause, policy.ErrScreenUnchecked):
@@ -2883,7 +2896,7 @@ func (m *Manager) skills(ctx context.Context, spec Spec) (harness.Skills, error)
 	sandboxed := spec.Sandbox != "" || spec.dropped(permission.SandboxRun)
 	for _, skill := range named.Skills {
 		if err := harness.NeedsSandbox(skill.Name, skill.Files, sandboxed); err != nil {
-			return harness.Skills{}, stack.Wrap(invalid(fmt.Errorf("session: %w", err)))
+			return harness.Skills{}, stack.Wrap(invalid(err))
 		}
 	}
 	return named, nil
@@ -2953,7 +2966,7 @@ func (m *Manager) namedSkills(ctx context.Context, customerID, configID string, 
 			skill, known = builtin.Lookup(name)
 		}
 		if !known {
-			return harness.Skills{}, stack.Wrap(invalid(fmt.Errorf("session: there is no skill called %q", name)))
+			return harness.Skills{}, stack.Wrap(invalid(fmt.Errorf("the skill %q does not exist", quote.Value(name))))
 		}
 		resolved.Skills = append(resolved.Skills, skill)
 	}

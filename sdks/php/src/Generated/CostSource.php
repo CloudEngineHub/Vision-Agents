@@ -9,14 +9,14 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * One place a call's cost came from.
+ * A source of the cost of a call.
  */
 final readonly class CostSource
 {
     public function __construct(
-        // Millionths of a dollar. A part of the prompt is given its share of what the prompt cost, by tokens.
+        // The cost in millionths of a dollar. Each part of the prompt gets a share of the prompt cost by its number o...
         public int $costMicros,
-        // For a model billed by tokens, the part of its prompt (instructions, messages, tool_definitions, tool_use, i...
+        // The source of the cost. For a model with tokens, it is a part of the prompt ("instructions", "messages", "t...
         public string $source,
     ) {
     }

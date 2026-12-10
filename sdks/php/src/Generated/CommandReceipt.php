@@ -12,10 +12,10 @@ final readonly class CommandReceipt
 {
     public function __construct(
         public string $assistantMessageId,
-        // True when this command already exists and no new inference was started.
+        // If true, a command with this request_id already exists, and the router started no new turn.
         public bool $duplicate,
         public string $requestId,
-        // Latest locally recorded response state; an interrupted command is never automatically rerun.
+        // The state of the response when the router answered the request: thinking, provider_reasoning, tools, writin...
         public string $state,
         public string $userMessageId,
     ) {

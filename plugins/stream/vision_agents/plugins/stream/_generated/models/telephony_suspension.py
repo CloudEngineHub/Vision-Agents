@@ -14,10 +14,10 @@ T = TypeVar("T", bound="TelephonySuspension")
 class TelephonySuspension:
     """
     Attributes:
-        customer_id (str): The app that is suspended.
-        reason (str): Why, for Stream staff. The app is never shown it.
-        suspended_at (datetime.datetime): When it was suspended, or last changed.
-        suspended_by (str): Who suspended it.
+        customer_id (str): The ID of the suspended app.
+        reason (str): The reason for the suspension, for Stream staff. The app never sees it.
+        suspended_at (datetime.datetime): The time of the suspension or of its last change.
+        suspended_by (str): The person who suspended the app.
     """
 
     customer_id: str

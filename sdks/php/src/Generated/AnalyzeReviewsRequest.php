@@ -11,11 +11,11 @@ use GetStream\VisionAgents\Json;
 final readonly class AnalyzeReviewsRequest
 {
     public function __construct(
-        // Only calls that started at or after this, inclusive.
+        // The start of the period. The analysis includes the calls that started at this time or later.
         public \DateTimeImmutable $from,
-        // Only calls that started before this, exclusive.
+        // The end of the period. The analysis includes only the calls that started before this time. It must be after...
         public \DateTimeImmutable $to,
-        // The model that analyses, a "provider/model" name or a shortcut. Left out, multilingual-high-accuracy.
+        // The model of the analysis, as a provider/model or a shortcut. Defaults to multilingual-high-accuracy.
         public ?string $target = null,
     ) {
     }

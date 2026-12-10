@@ -9,15 +9,15 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What the request read and wrote. The state's tokens are counted once however many questions
- * shared them.
+ * The token usage and the cost of a classification. The tokens of state count once for all
+ * questions.
  */
 final readonly class ClassifyUsage
 {
     public function __construct(
         public int $inputTokens,
         public int $outputTokens,
-        // What the request cost, in millionths of a dollar, as X-Stream-Cost-Micros says: absent when it recorded not...
+        // The cost of the request, in millionths of a US dollar. It has the same value as the X-Stream-Cost-Micros he...
         public ?int $costMicros = null,
     ) {
     }

@@ -11,16 +11,16 @@ use GetStream\VisionAgents\Json;
 final readonly class SipTrunk
 {
     public function __construct(
-        // Audio codecs offered to the trunk, in order of preference.
+        // The audio codecs of the trunk, in order of preference.
         /** @var list<string> */
         public array $codecs,
         public \DateTimeImmutable $createdAt,
-        // Whether a password is stored. The password itself is never returned. False for a trunk that arrived from an...
+        // If true, the trunk has a stored password. The response never contains the password. A trunk without a passw...
         public bool $hasPassword,
-        // The trunk's hostname, without sip: or a port.
+        // The hostname of the trunk, without "sip:" or a port.
         public string $host,
         public string $id,
-        // The trunk accepts an INVITE without SDP.
+        // If true, the trunk accepts an INVITE without SDP.
         public bool $lateOffer,
         public string $name,
         public int $port,

@@ -17,19 +17,20 @@ T = TypeVar("T", bound="OcrResult")
 class OcrResult:
     """
     Attributes:
-        cost_micros (int): Millionths of a dollar, priced per page or per token from what the model billed. Zero when it
-            failed.
-        id (str): This response's own id, for logs. Nothing is stored under it. Example: ocr_1b9d6bcd-
+        cost_micros (int): The cost of the reading, in millionths of a US dollar. It is 0 if the reading failed.
+        id (str): The ID of the response, for your logs. The router does not store the response. Example: ocr_1b9d6bcd-
             bbfd-4b2d-9b5d-ab8dfbbd4bed.
-        markdown (str): The page's text as Markdown, headings, lists and tables kept. Empty for a page with no text on
-            it, or when the reading failed.
-        status (OcrStatus): Whether the page was read. A failed reading says why in error_code and error.
-        error (str | Unset): What went wrong, in words. Absent when the page was read.
-        error_code (OcrErrorCode | Unset): Why a page was not read, absent when it was. provider_failed is every
-            candidate failing; timeout the 150 seconds running out; cancelled the caller hanging up.
+        markdown (str): The text of the page as Markdown, with its headings, lists and tables. It is empty if the page
+            has no text or the reading failed.
+        status (OcrStatus): The status of the reading. With completed, the reading is done. With failed, error_code and
+            error contain the reason.
+        error (str | Unset): Why the reading failed.
+        error_code (OcrErrorCode | Unset): The reason why a reading failed. With provider_failed, all models failed or
+            did not end in time. Each model has a limit of 45 seconds. With timeout, the reading did not end in time. A
+            reading has a limit of 150 seconds. With cancelled, the caller stopped the request.
         model (str | Unset):  Example: mistral-ocr-4-1.
-        provider (str | Unset): Who read it, or who failed to. Absent when nothing got as far as a provider. Example:
-            mistral.
+        provider (str | Unset): The provider of the model that read the page or that failed. It is absent if all models
+            failed. Example: mistral.
     """
 
     cost_micros: int

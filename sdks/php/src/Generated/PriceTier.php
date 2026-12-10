@@ -11,9 +11,9 @@ use GetStream\VisionAgents\Json;
 final readonly class PriceTier
 {
     public function __construct(
-        // A prompt longer than this many input tokens is priced at these rates, for the whole request.
+        // The input token threshold. If a prompt has more input tokens than this value, the router prices the full re...
         public int $aboveInputTokens,
-        // By meter.
+        // The rates, by meter.
         /** @var array<string, mixed> */
         public array $rates,
     ) {

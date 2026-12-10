@@ -64,7 +64,7 @@ func (s *CustomModelsSuite) TestAModelTheCustomerDoesNotHoldIsTheirsToCorrect() 
 	_, _, err := NewCustomModels(s.store, s.sealer, nil, false).CustomModel(s.ctx, s.customerID, "missing")
 
 	s.Require().ErrorIs(err, routing.ErrRequest)
-	s.ErrorContains(err, `"custom/missing" is not one of this customer's models`)
+	s.ErrorContains(err, `the custom model "custom/missing" does not exist`)
 }
 
 // A deployment whose key encryption key changed cannot open what was sealed under the old one.

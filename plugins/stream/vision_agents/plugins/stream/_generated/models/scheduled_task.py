@@ -27,20 +27,24 @@ class ScheduledTask:
         config_id (str):
         consecutive_failures (int):
         created_at (datetime.datetime):
-        created_by (ScheduledTaskCreatedBy): agent when the model made it in a conversation, api when a backend did.
-        deliver_to (list[str]): Where an occurrence is delivered, in order, the first that lands.
+        created_by (ScheduledTaskCreatedBy): The creator of the task. With agent, the model made it in a conversation.
+            With api, a server-side caller made it.
+        deliver_to (list[str]): The channels for each occurrence, in order. The router uses the first channel that
+            delivers.
         id (str):
         instructions (str):
-        last_run_at (None | str): When a run last finished, in UTC. Null when none has.
-        next_run_at (None | str): The next occurrence, RFC 3339 with the offset of the task's own zone. Null when there
-            is none.
+        last_run_at (None | str): When the last run ended, in UTC. It is null if no run ended.
+        next_run_at (None | str): The next occurrence, in RFC 3339 with the offset of the timezone of the task. It is
+            null if the task has no next occurrence.
         schedule (ScheduledTaskSchedule):
-        session_id (str): The conversation the task follows up in. Empty until its first occurrence opens one.
-        state (ScheduledTaskState): active, paused, completed (a one-shot that ran, or a recurrence past its end), or
-            failed (a one-shot whose occurrence failed, or a recurrence auto-paused after five failed occurrences in a row,
-            a run that failed with already_called not counting; resume clears it).
+        session_id (str): The ID of the session that the task follows up in. It is empty until the first occurrence
+            opens a session.
+        state (ScheduledTaskState): The state of the task. With active, the task runs at each occurrence. With paused,
+            no occurrence runs. With completed, the task has no occurrence left. With failed, the final occurrence of the
+            task failed, or 5 occurrences in a row failed. A run with the error already_called does not count as a failure.
+            A resume makes a failed task active.
         title (str):
-        upcoming (list[str]): Up to the next five occurrences, RFC 3339 with the task zone's offset.
+        upcoming (list[str]): The next 5 occurrences or fewer, in RFC 3339 with the offset of the timezone of the task.
         updated_at (datetime.datetime):
         user_id (str):
         custom (ScheduledTaskCustom | Unset):

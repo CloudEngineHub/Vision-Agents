@@ -80,12 +80,12 @@ func (s *Server) askMachine(ctx context.Context, address string, told machinePee
 // say. The peer read the report off a call token, so it is taken as told.
 func (s *Server) tellMachineForPeer(w http.ResponseWriter, r *http.Request) {
 	if !node.Forwarded(r.Context()) {
-		writeError(w, notFound("no such route"))
+		writeError(w, notFound("the route does not exist"))
 		return
 	}
 	var told machinePeerRequest
 	if err := json.NewDecoder(r.Body).Decode(&told); err != nil {
-		writeError(w, invalidRequest("the request could not be read"))
+		writeError(w, invalidRequest("the router cannot read the request"))
 		return
 	}
 	if s.sessions != nil {

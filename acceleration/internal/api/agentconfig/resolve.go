@@ -4,11 +4,13 @@ package agentconfig
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/reqctx"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/schema"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/userteams"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -29,7 +31,7 @@ func Resolve(
 	case id == "" && named == "":
 		return nil, nil
 	case id != "" && named != "":
-		return nil, apierr.InvalidRequest("name an agent by config_id or by agent, not both")
+		return nil, apierr.InvalidRequest("config_id and agent are both set: set only one of them")
 	case st == nil:
 		return nil, apierr.ErrNoConfigs
 	}
@@ -54,15 +56,19 @@ func Resolve(
 		// Refused rather than started unconfigured. A typo in a name would otherwise get a
 		// working session with default instructions, which is far harder to notice than an
 		// error: the agent answers, just not as the agent that was asked for.
-		return nil, apierr.NotFound("there is no agent called " + named)
+		return nil, unknownName(named)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if teams.Refuses(ctx, found) {
-		return nil, apierr.NotFound("there is no agent called " + named)
+		return nil, unknownName(named)
 	}
 	return &found, nil
+}
+
+func unknownName(name string) apierr.APIError {
+	return apierr.NotFound(fmt.Sprintf("the agent config with the name %q does not exist", quote.Value(name)))
 }
 
 // TeamsAnswer turns ErrUnreadable into the API's own error, because any other error would reach

@@ -9,13 +9,13 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * Which OAuth client a connection's grant was issued to, so a client the router registered on
- * the fly (RFC 7591) can be found at the provider. Its secret is never shown.
+ * The OAuth client that the grant of a connection was issued to. The response does not contain
+ * the client secret.
  */
 final readonly class ConnectionClient
 {
     public function __construct(
-        // The client identifier, which is not a secret (RFC 6749 section 2.2). For dcr, the one the provider issued w...
+        // The ID of the OAuth client. It is not a secret (RFC 6749, section 2.2). For dcr, it is the ID that the prov...
         public string $clientId,
         public ConnectorClientRegistrationMethod|string $registration,
     ) {

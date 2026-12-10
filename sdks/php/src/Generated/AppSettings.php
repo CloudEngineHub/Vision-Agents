@@ -9,13 +9,13 @@ namespace GetStream\VisionAgents\Generated;
 use GetStream\VisionAgents\Json;
 
 /**
- * What the router does for the calling app. It never carries a secret.
+ * The settings of the router for the calling app. They never contain a secret.
  */
 final readonly class AppSettings
 {
     public function __construct(
         public StreamSettings $stream,
-        // Which regions the app's work may be placed in. An agent config's own routing_policy wins over closest and u...
+        // The regions where the router can place the work of the app. If the value is closest or us_east, the routing...
         public RoutingPolicy|string $routingPolicy,
     ) {
     }

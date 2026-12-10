@@ -144,38 +144,33 @@ def sync_detailed(
 ) -> Response[ErrorResponse | UsageEventPage]:
     """List the usage events
 
-     Each unit of work that the router recorded for the calling app, newest first. With
-    scope=organization, the list has the work of each app of the organization. Use app_id to narrow the
-    list to one app. The order is by the time of the work, then by usage_id. Each event gives the user,
-    the work, the quantity and the charge to the organization.
-
-    Narrow the list by from and to, meter, origin, user_id, and team or category. For the next page,
-    send the filters again with cursor. Work gets to the list after the router sends it to the usage
-    service. The newest work can appear after a short delay.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the usage events of the calling app, newest first by the time of the work, then by usage_id.
+    With scope=organization, the list has the events of all apps of the organization. For the next page,
+    set cursor and the same filters again. The newest events can appear after a short delay. If the
+    deployment has no usage service, or the app is in no organization, the response is a 400. A
+    suspended organization can also call it. A client device cannot call it.
 
     Args:
-        scope (SpendScope | Unset): Whose spend is counted, or whose usage events are listed: the
-            calling app's, or every app's of its organization. organization is server-side only.
-        app_id (str | Unset): With scope=organization, only this app's events. With scope=app the
-            app is the caller's, and another is refused.
-        from_ (datetime.datetime | Unset): Only events that happened at or after this, inclusive.
-        to (datetime.datetime | Unset): Only events that happened before this, exclusive.
-        meter (str | Unset): Only this kind of work, such as llm or runtime.
-        origin (str | Unset): Only work started with this public API key, or by this origin of
-            work no key started, such as hook:chat.
-        user_id (str | Unset): Only work for this end user of the app. With scope=organization it
-            needs app_id, since a user id is only unique within its app.
-        team (str | Unset): Only work for this team: its users' tokens name it in their team
-            claim. Not with category.
-        category (str | Unset): Only work carrying this usage category, as the tokens name it. Not
-            with team.
-        limit (int | Unset): The most events one page holds. Default: 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        scope (SpendScope | Unset): The apps that the result covers. With app, the result covers
+            only the calling app. With organization, it covers all apps of the organization of the
+            calling app.
+        app_id (str | Unset): The ID of an app. With scope=organization, the list has only the
+            events of this app. With scope=app, it must be the ID of the calling app.
+        from_ (datetime.datetime | Unset): The start of the time range, inclusive.
+        to (datetime.datetime | Unset): The end of the time range, exclusive. It must be after
+            from.
+        meter (str | Unset): Only the events of this type of work, for example llm or runtime.
+        origin (str | Unset): Only the events of this origin: a public API key, or an origin such
+            as hook:chat for work that no key started.
+        user_id (str | Unset): Only the events of this end user of the app. With
+            scope=organization, you must also set app_id.
+        team (str | Unset): Only the events of this team, from the team claim of the user tokens.
+            You cannot set both team and category.
+        category (str | Unset): Only the events with this usage category, from the user tokens.
+            You cannot set both team and category.
+        limit (int | Unset): The maximum number of events on a page. Default: 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -223,38 +218,33 @@ def sync(
 ) -> ErrorResponse | UsageEventPage | None:
     """List the usage events
 
-     Each unit of work that the router recorded for the calling app, newest first. With
-    scope=organization, the list has the work of each app of the organization. Use app_id to narrow the
-    list to one app. The order is by the time of the work, then by usage_id. Each event gives the user,
-    the work, the quantity and the charge to the organization.
-
-    Narrow the list by from and to, meter, origin, user_id, and team or category. For the next page,
-    send the filters again with cursor. Work gets to the list after the router sends it to the usage
-    service. The newest work can appear after a short delay.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the usage events of the calling app, newest first by the time of the work, then by usage_id.
+    With scope=organization, the list has the events of all apps of the organization. For the next page,
+    set cursor and the same filters again. The newest events can appear after a short delay. If the
+    deployment has no usage service, or the app is in no organization, the response is a 400. A
+    suspended organization can also call it. A client device cannot call it.
 
     Args:
-        scope (SpendScope | Unset): Whose spend is counted, or whose usage events are listed: the
-            calling app's, or every app's of its organization. organization is server-side only.
-        app_id (str | Unset): With scope=organization, only this app's events. With scope=app the
-            app is the caller's, and another is refused.
-        from_ (datetime.datetime | Unset): Only events that happened at or after this, inclusive.
-        to (datetime.datetime | Unset): Only events that happened before this, exclusive.
-        meter (str | Unset): Only this kind of work, such as llm or runtime.
-        origin (str | Unset): Only work started with this public API key, or by this origin of
-            work no key started, such as hook:chat.
-        user_id (str | Unset): Only work for this end user of the app. With scope=organization it
-            needs app_id, since a user id is only unique within its app.
-        team (str | Unset): Only work for this team: its users' tokens name it in their team
-            claim. Not with category.
-        category (str | Unset): Only work carrying this usage category, as the tokens name it. Not
-            with team.
-        limit (int | Unset): The most events one page holds. Default: 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        scope (SpendScope | Unset): The apps that the result covers. With app, the result covers
+            only the calling app. With organization, it covers all apps of the organization of the
+            calling app.
+        app_id (str | Unset): The ID of an app. With scope=organization, the list has only the
+            events of this app. With scope=app, it must be the ID of the calling app.
+        from_ (datetime.datetime | Unset): The start of the time range, inclusive.
+        to (datetime.datetime | Unset): The end of the time range, exclusive. It must be after
+            from.
+        meter (str | Unset): Only the events of this type of work, for example llm or runtime.
+        origin (str | Unset): Only the events of this origin: a public API key, or an origin such
+            as hook:chat for work that no key started.
+        user_id (str | Unset): Only the events of this end user of the app. With
+            scope=organization, you must also set app_id.
+        team (str | Unset): Only the events of this team, from the team claim of the user tokens.
+            You cannot set both team and category.
+        category (str | Unset): Only the events with this usage category, from the user tokens.
+            You cannot set both team and category.
+        limit (int | Unset): The maximum number of events on a page. Default: 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -297,38 +287,33 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | UsageEventPage]:
     """List the usage events
 
-     Each unit of work that the router recorded for the calling app, newest first. With
-    scope=organization, the list has the work of each app of the organization. Use app_id to narrow the
-    list to one app. The order is by the time of the work, then by usage_id. Each event gives the user,
-    the work, the quantity and the charge to the organization.
-
-    Narrow the list by from and to, meter, origin, user_id, and team or category. For the next page,
-    send the filters again with cursor. Work gets to the list after the router sends it to the usage
-    service. The newest work can appear after a short delay.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the usage events of the calling app, newest first by the time of the work, then by usage_id.
+    With scope=organization, the list has the events of all apps of the organization. For the next page,
+    set cursor and the same filters again. The newest events can appear after a short delay. If the
+    deployment has no usage service, or the app is in no organization, the response is a 400. A
+    suspended organization can also call it. A client device cannot call it.
 
     Args:
-        scope (SpendScope | Unset): Whose spend is counted, or whose usage events are listed: the
-            calling app's, or every app's of its organization. organization is server-side only.
-        app_id (str | Unset): With scope=organization, only this app's events. With scope=app the
-            app is the caller's, and another is refused.
-        from_ (datetime.datetime | Unset): Only events that happened at or after this, inclusive.
-        to (datetime.datetime | Unset): Only events that happened before this, exclusive.
-        meter (str | Unset): Only this kind of work, such as llm or runtime.
-        origin (str | Unset): Only work started with this public API key, or by this origin of
-            work no key started, such as hook:chat.
-        user_id (str | Unset): Only work for this end user of the app. With scope=organization it
-            needs app_id, since a user id is only unique within its app.
-        team (str | Unset): Only work for this team: its users' tokens name it in their team
-            claim. Not with category.
-        category (str | Unset): Only work carrying this usage category, as the tokens name it. Not
-            with team.
-        limit (int | Unset): The most events one page holds. Default: 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        scope (SpendScope | Unset): The apps that the result covers. With app, the result covers
+            only the calling app. With organization, it covers all apps of the organization of the
+            calling app.
+        app_id (str | Unset): The ID of an app. With scope=organization, the list has only the
+            events of this app. With scope=app, it must be the ID of the calling app.
+        from_ (datetime.datetime | Unset): The start of the time range, inclusive.
+        to (datetime.datetime | Unset): The end of the time range, exclusive. It must be after
+            from.
+        meter (str | Unset): Only the events of this type of work, for example llm or runtime.
+        origin (str | Unset): Only the events of this origin: a public API key, or an origin such
+            as hook:chat for work that no key started.
+        user_id (str | Unset): Only the events of this end user of the app. With
+            scope=organization, you must also set app_id.
+        team (str | Unset): Only the events of this team, from the team claim of the user tokens.
+            You cannot set both team and category.
+        category (str | Unset): Only the events with this usage category, from the user tokens.
+            You cannot set both team and category.
+        limit (int | Unset): The maximum number of events on a page. Default: 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -374,38 +359,33 @@ async def asyncio(
 ) -> ErrorResponse | UsageEventPage | None:
     """List the usage events
 
-     Each unit of work that the router recorded for the calling app, newest first. With
-    scope=organization, the list has the work of each app of the organization. Use app_id to narrow the
-    list to one app. The order is by the time of the work, then by usage_id. Each event gives the user,
-    the work, the quantity and the charge to the organization.
-
-    Narrow the list by from and to, meter, origin, user_id, and team or category. For the next page,
-    send the filters again with cursor. Work gets to the list after the router sends it to the usage
-    service. The newest work can appear after a short delay.
-
-    If the deployment has no usage service, the router answers 400 not_configured. It gives the same
-    answer for an app in no organization. A suspended organization can also use this operation.
-
-    Server-side only: a request that is not server-side answers 403 server_side_only.
+     Lists the usage events of the calling app, newest first by the time of the work, then by usage_id.
+    With scope=organization, the list has the events of all apps of the organization. For the next page,
+    set cursor and the same filters again. The newest events can appear after a short delay. If the
+    deployment has no usage service, or the app is in no organization, the response is a 400. A
+    suspended organization can also call it. A client device cannot call it.
 
     Args:
-        scope (SpendScope | Unset): Whose spend is counted, or whose usage events are listed: the
-            calling app's, or every app's of its organization. organization is server-side only.
-        app_id (str | Unset): With scope=organization, only this app's events. With scope=app the
-            app is the caller's, and another is refused.
-        from_ (datetime.datetime | Unset): Only events that happened at or after this, inclusive.
-        to (datetime.datetime | Unset): Only events that happened before this, exclusive.
-        meter (str | Unset): Only this kind of work, such as llm or runtime.
-        origin (str | Unset): Only work started with this public API key, or by this origin of
-            work no key started, such as hook:chat.
-        user_id (str | Unset): Only work for this end user of the app. With scope=organization it
-            needs app_id, since a user id is only unique within its app.
-        team (str | Unset): Only work for this team: its users' tokens name it in their team
-            claim. Not with category.
-        category (str | Unset): Only work carrying this usage category, as the tokens name it. Not
-            with team.
-        limit (int | Unset): The most events one page holds. Default: 50.
-        cursor (str | Unset): The next_cursor of the previous page, sent with the same filters.
+        scope (SpendScope | Unset): The apps that the result covers. With app, the result covers
+            only the calling app. With organization, it covers all apps of the organization of the
+            calling app.
+        app_id (str | Unset): The ID of an app. With scope=organization, the list has only the
+            events of this app. With scope=app, it must be the ID of the calling app.
+        from_ (datetime.datetime | Unset): The start of the time range, inclusive.
+        to (datetime.datetime | Unset): The end of the time range, exclusive. It must be after
+            from.
+        meter (str | Unset): Only the events of this type of work, for example llm or runtime.
+        origin (str | Unset): Only the events of this origin: a public API key, or an origin such
+            as hook:chat for work that no key started.
+        user_id (str | Unset): Only the events of this end user of the app. With
+            scope=organization, you must also set app_id.
+        team (str | Unset): Only the events of this team, from the team claim of the user tokens.
+            You cannot set both team and category.
+        category (str | Unset): Only the events with this usage category, from the user tokens.
+            You cannot set both team and category.
+        limit (int | Unset): The maximum number of events on a page. Default: 50.
+        cursor (str | Unset): The next_cursor of the previous page. Set the same filters as for
+            the previous page.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -282,10 +282,10 @@ func (s *PoliciesSuite) TestStaffWriteAUsersPolicyByTheCustomersRules() {
 
 	status, failure := s.staff().failure(http.MethodPut, path, map[string]any{"prompt_injection": true})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "a user's policy holds a quota only")
+	s.Contains(failure, "a user policy can have only quota")
 	status, failure = s.staff().failure(http.MethodPut, path, map[string]any{"prompt_injection_fail_closed": true})
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "a user's policy holds a quota only")
+	s.Contains(failure, "a user policy can have only quota")
 	status, body := s.staff().call(http.MethodPut, path, map[string]any{"budget": map[string]any{"limit_micros": 1}})
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(string(body), `"code":"`+codeBudgetMoved+`"`)

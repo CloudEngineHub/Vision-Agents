@@ -11,10 +11,7 @@ T = TypeVar("T", bound="CreateSessionRequestCustom")
 
 @_attrs_define
 class CreateSessionRequestCustom:
-    """Anything the caller wants to remember about the session, handed back untouched and never read by the router.
-    Sessions can be queried by these, which is what makes them worth writing.
-
-    """
+    """Your own data about the session. The router stores it and does not read it. You can query sessions by it."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 

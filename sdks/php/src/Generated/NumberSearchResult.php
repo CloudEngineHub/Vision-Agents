@@ -11,10 +11,10 @@ use GetStream\VisionAgents\Json;
 final readonly class NumberSearchResult
 {
     public function __construct(
-        // What the vendors are offering, cheapest first.
+        // The numbers for sale. In a search of all vendors, the cheapest number is first.
         /** @var list<AvailableNumber> */
         public array $numbers,
-        // Vendors that were not part of the answer. A search that reached two of eight vendors found what two vendors...
+        // The vendors that the search does not include, each with the reason.
         /** @var list<SkippedVendor> */
         public array $skipped,
     ) {

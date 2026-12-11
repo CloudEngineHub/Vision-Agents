@@ -983,7 +983,7 @@ func toConnector(definition store.ConnectorDefinition, publicURL string) Connect
 		sandbox = &ConnectorSandbox{Env: manifest.Sandbox.Env, Hosts: slices.Clone(manifest.Sandbox.Hosts)}
 	}
 	var providerApp *ConnectorProviderAppFields
-	if manifest.Channel != nil && manifest.Channel.Verifier.Secret == core.SecretProviderApp {
+	if signedByProviderApp(manifest.Channel) {
 		text := manifest.ProviderApp
 		providerApp = &ConnectorProviderAppFields{
 			VerifyToken: manifest.Channel.Handshake == core.HandshakeHubChallenge,

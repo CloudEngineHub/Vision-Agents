@@ -341,9 +341,16 @@ func (s *ConnectorProviderAppsSuite) TestTheConfigTokenIsSealedAtRestAndNeverInA
 	s.False(bytes.Contains(sealed, []byte("xoxe")), "the tokens are sealed")
 }
 
+// Stream's bot from the environment gets its events only on the route of the app staff gave
+// it, so an app without a Slack app of its own is told how to give the connector one.
 func (s *ConnectorProviderAppsSuite) TestTheConsentUsesTheAppsOwnClient() {
-	operators := s.authorizeURL(s.connection())
-	s.Equal(s.environment["SLACK_BOT_MCP_CLIENT_ID"], operators.Query().Get("client_id"), "without an app of its own, the operator's")
+	status, failure := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections/"+s.connection()+"/authorizations", nil)
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "no_oauth_client", Message: `the connector with ID "slack_bot" ` +
+		"has no OAuth client: set your own OAuth client with PUT /v1/agents/connectors/slack_bot/oauth-client " +
+		`(client_id, client_secret, provider_app_id, signing_secret), and add the redirect URI "` + providerAppPublicURL +
+		`/v1/agents/connectors/oauth/callback" to the client; or let the router create the app with ` +
+		"PUT /v1/agents/connectors/slack_bot/provider-app (name, config_refresh_token)"}, failure)
 
 	created := s.create("Acme")
 	own := s.authorizeURL(s.connection())
@@ -469,6 +476,9 @@ func (s *ConnectorProviderAppsSuite) TestStaffMakeStreamsOwnAppOneCustomersProvi
 	s.Require().NoError(err)
 	s.True(found)
 	s.Equal(s.environment["SLACK_BOT_MCP_CLIENT_SECRET"], client.Secret)
+
+	consent := s.authorizeURL(s.connection())
+	s.Equal(s.environment["SLACK_BOT_MCP_CLIENT_ID"], consent.Query().Get("client_id"), "the app staff gave Stream's bot")
 
 	other := s.data.createApp()
 	s.Equal(http.StatusConflict, s.staff.do(http.MethodPut, operatorAppPath(other.app.ID), nil, nil), "one customer per app")

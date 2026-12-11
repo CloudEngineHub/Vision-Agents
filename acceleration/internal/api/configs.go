@@ -1208,14 +1208,17 @@ func (s *Server) bindingWarnings(ctx context.Context, customerID string, binding
 	return warnings, nil
 }
 
-// usesOwnClient is whether each user signs in to the connector only with the app's own OAuth
-// client: the consent is oauth2_code and every registration is the app's (customer, managed).
-// With operator, dcr or cimd listed, a user may sign in without one.
+// usesOwnClient is whether each user must sign in with the app's own OAuth client. That holds
+// when the consent is oauth2_code and every registration is customer or managed. A registration
+// of operator also counts when the provider app's secret signs the channel, since the operator's
+// client then goes only to the app that holds its record (ConnectorClients). With dcr or cimd
+// listed, a user may sign in without a client.
 func usesOwnClient(manifest core.Manifest) bool {
 	registrations := manifest.Client.Registration
 	return slices.Contains(manifest.Schemes, oauth2code.Name) && slices.Contains(registrations, core.ClientCustomer) &&
 		!slices.ContainsFunc(registrations, func(method core.ClientRegistrationMethod) bool {
-			return method != core.ClientCustomer && method != core.ClientManaged
+			return method != core.ClientCustomer && method != core.ClientManaged &&
+				(method != core.ClientOperator || !signedByProviderApp(manifest.Channel))
 		})
 }
 

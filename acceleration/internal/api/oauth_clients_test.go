@@ -256,30 +256,101 @@ func (s *OAuthClientsSuite) TestAConnectorConsentedThroughOAuth2CodeNeedsAClient
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 }
 
-// A record without a client is a provider app, which only its signing secret makes one.
-func (s *OAuthClientsSuite) TestAPutWithNeitherAClientIDNorASigningSecretIsRefused() {
-	status, failure := s.serverClient.failure(http.MethodPut, oauthClientPath("linq"),
-		ConnectorOAuthClientRequest{ProviderAppID: "line-" + s.utils.uuid()})
+// linq, telnyx and whatsapp read no OAuth client, so a put that sends one stored fields
+// nothing reads. Each such field is named, and nothing is stored.
+func (s *OAuthClientsSuite) TestAConnectorWithoutOAuth2CodeRefusesEachFieldOfAClient() {
+	for _, connector := range []string{"linq", "telnyx"} {
+		sent := ConnectorOAuthClientRequest{ClientID: "the-apps-client", ClientSecret: "secret",
+			AuthMethod: ConnectorOAuthClientAuthMethod(core.AuthClientSecretPost), ProviderAppID: "line-" + s.utils.uuid(),
+			SigningSecret: "whsec_" + s.utils.uuid()}
 
+		status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath(connector), sent)
+
+		unused := `the connector with ID "` + connector + `" takes no OAuth client: remove this field`
+		s.Equal(http.StatusBadRequest, status, connector)
+		s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+			Message: "validation failed: " + unused + " (body.client_id); " + unused + " (body.client_secret); " +
+				unused + " (body.auth_method)",
+			ExceptionFields: map[string]string{"client_id": unused, "client_secret": unused, "auth_method": unused},
+		}, failure, connector)
+		_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), connector)
+		s.ErrorIs(err, store.ErrNoConnectorOAuthClient, connector)
+	}
+}
+
+// A put that left out the signing secret used to replace the stored record with one that has
+// none, and every event of the app answered 404 from then on.
+func (s *OAuthClientsSuite) TestAProviderAppPutWithoutItsSigningSecretKeepsTheStoredOne() {
+	app, signing := "line-"+s.utils.uuid(), "whsec_"+s.utils.uuid()
+	s.put("linq", ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: signing})
+
+	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app})
+
+	noEvents := `the connector with ID "linq" gets no events without this field: send it`
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, "client_id must not be empty")
-	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "linq")
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+		Message:         "validation failed: " + noEvents + " (body.signing_secret)",
+		ExceptionFields: map[string]string{"signing_secret": noEvents},
+	}, failure)
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", app)
+	s.Require().NoError(err)
+	s.Equal(signing, secret)
+}
+
+// The events route finds the app by provider_app_id, so a put without it is refused too.
+func (s *OAuthClientsSuite) TestAProviderAppPutWithoutItsIDIsRefused() {
+	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("telnyx"),
+		ConnectorOAuthClientRequest{SigningSecret: "c2lnbmluZw=="})
+
+	noEvents := `the connector with ID "telnyx" gets no events without this field: send it`
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+		Message:         "validation failed: " + noEvents + " (body.provider_app_id)",
+		ExceptionFields: map[string]string{"provider_app_id": noEvents},
+	}, failure)
+	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "telnyx")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 }
 
-// A client secret or a method belongs to a client, so the provider app alone takes neither.
-func (s *OAuthClientsSuite) TestAProviderAppWithoutAClientTakesNoClientSecretOrMethod() {
-	for _, sent := range []ConnectorOAuthClientRequest{
-		{ProviderAppID: "line-" + s.utils.uuid(), SigningSecret: "signing", ClientSecret: "secret"},
-		{ProviderAppID: "line-" + s.utils.uuid(), SigningSecret: "signing", AuthMethod: ConnectorOAuthClientAuthMethod(core.AuthNone)},
-	} {
-		status, failure := s.serverClient.failure(http.MethodPut, oauthClientPath("linq"), sent)
+// A put with a client and without the signing secret is refused for both, in one answer.
+func (s *OAuthClientsSuite) TestAWhatsAppPutWithAClientAndNoSigningSecretNamesBoth() {
+	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("whatsapp"),
+		ConnectorOAuthClientRequest{ClientID: "the-apps-client", ProviderAppID: "1" + strings.Repeat("0", 14)})
 
-		s.Equal(http.StatusBadRequest, status)
-		s.Contains(failure, "client_id must not be empty")
-	}
-	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "linq")
+	unused := `the connector with ID "whatsapp" takes no OAuth client: remove this field`
+	noEvents := `the connector with ID "whatsapp" gets no events without this field: send it`
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+		Message:         "validation failed: " + unused + " (body.client_id); " + noEvents + " (body.signing_secret)",
+		ExceptionFields: map[string]string{"client_id": unused, "signing_secret": noEvents},
+	}, failure)
+	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "whatsapp")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+}
+
+// A put with only the provider app creates the record, and a second put replaces it.
+func (s *OAuthClientsSuite) TestAProviderAppAloneIsCreatedThenReplaced() {
+	sent := ConnectorOAuthClientRequest{ProviderAppID: "profile-" + s.utils.uuid(), SigningSecret: "c2lnbmluZw=="}
+
+	s.Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("telnyx"), sent, nil))
+	sent.SigningSecret = "cm90YXRlZA=="
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, oauthClientPath("telnyx"), sent, nil))
+
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "telnyx", sent.ProviderAppID)
+	s.Require().NoError(err)
+	s.Equal("cm90YXRlZA==", secret)
+}
+
+// A put without client_id on an oauth2_code connector still answers with the same 400.
+func (s *OAuthClientsSuite) TestAnOAuth2CodePutWithoutAClientIDAnswersAsOnBase() {
+	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("slack_bot"),
+		ConnectorOAuthClientRequest{ProviderAppID: s.slackAppID()})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request",
+		Message: `client_id must not be empty: for a connector that does not use "oauth2_code", ` +
+			"you can set only provider_app_id and signing_secret"}, failure)
 }
 
 func (s *OAuthClientsSuite) TestAProviderAppThatIsADotSegmentIsRefused() {
@@ -537,6 +608,50 @@ func (s *OAuthClientsSuite) TestTheAppsOwnClientNeverStandsInForTheOperators() {
 	_, ok, err = s.lookup("github", core.ClientOperator)
 	s.Require().NoError(err)
 	s.False(ok, "no operator client in an empty environment")
+}
+
+// slack_bot's events are signed with the Slack app's own secret, so they reach only the app
+// whose record names that Slack app. Stream's bot from the environment therefore goes only to
+// the app staff gave it. slack and github keep the environment's client.
+func (s *OAuthClientsSuite) TestStreamsBotFromTheEnvironmentGoesOnlyToTheAppWithItsRecord() {
+	environment := map[string]string{
+		"SLACK_BOT_MCP_CLIENT_ID": "streams-bot", "SLACK_BOT_MCP_CLIENT_SECRET": "streams-bot-secret",
+		"SLACK_MCP_CLIENT_ID": "streams-slack", "SLACK_MCP_CLIENT_SECRET": "streams-slack-secret",
+		"GITHUB_MCP_CLIENT_ID": "operators", "GITHUB_MCP_CLIENT_SECRET": "operators-secret",
+	}
+	lookup := ConnectorClients(s.store, s.sealer, nil, func(name string) string { return environment[name] })
+
+	_, found, err := lookup(context.Background(), s.ref(), s.resolved("slack_bot"), core.ClientOperator)
+	s.Require().NoError(err)
+	s.False(found, "an app without the operator's record")
+	slack, found, err := lookup(context.Background(), s.ref(), s.resolved("slack"), core.ClientOperator)
+	s.Require().NoError(err)
+	s.True(found)
+	s.Equal(oauth2code.Client{ID: "streams-slack", Secret: "streams-slack-secret"}, slack)
+	github, found, err := lookup(context.Background(), s.ref(), s.resolved("github"), core.ClientOperator)
+	s.Require().NoError(err)
+	s.True(found)
+	s.Equal(oauth2code.Client{ID: "operators", Secret: "operators-secret"}, github)
+
+	record := s.providerApp("slack_bot", core.ClientOperator, "streams-bot-secret", "streams-bot-signing")
+	bot, found, err := lookup(context.Background(), s.ref(), s.resolved("slack_bot"), core.ClientOperator)
+	s.Require().NoError(err)
+	s.True(found, "the app staff gave Stream's bot")
+	s.Equal(oauth2code.Client{ID: record.ClientID, Secret: "streams-bot-secret", AuthMethod: record.AuthMethod}, bot)
+}
+
+// HubSpot's token endpoint takes client_secret_post alone, so a client without a secret used to
+// be stored and then refused at every consent.
+func (s *OAuthClientsSuite) TestAHubSpotClientNeedsASecret() {
+	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("hubspot"),
+		ConnectorOAuthClientRequest{ClientID: "the-apps-client"})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request",
+		Message: `client_secret must not be empty for the auth method "client_secret_post"`}, failure)
+	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "hubspot")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+	s.Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("hubspot"), confidentialClient("secret"), nil))
 }
 
 // TestACustomDefinitionNamingTheOperatorsClientNeverGetsItFromTheEnvironment: a custom

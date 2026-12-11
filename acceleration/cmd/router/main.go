@@ -1025,18 +1025,14 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 	routers := map[routing.Modality]routing.Inspector{}
 	streams := &api.Streams{}
 
-	// One chorus-asr server serves every agent: as a transcriber where one names it, and
-	// to the flow controller of an agent whose floor control opts in, or of every agent that
-	// chose none where agent.floor_control_default says so.
+	// One chorus-asr server serves floor control for every agent whose floor_control opts in,
+	// or every agent that chose none where agent.floor_control_default says so.
 	floor := audiofloor.Open(settings.Agent)
 
 	if section, ok := capabilities[routing.STT]; ok {
 		transcribers := sttrouter.DefaultRegistry()
 		if settings.MockProviders {
 			sttrouter.RegisterMock(transcribers)
-		}
-		if floor != nil {
-			sttrouter.RegisterAudioFloor(transcribers, floor)
 		}
 		speech, err := sttrouter.New(sttrouter.Options{
 			Config:   section,

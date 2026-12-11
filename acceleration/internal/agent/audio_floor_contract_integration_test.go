@@ -65,7 +65,7 @@ func TestAudioFloorContract(t *testing.T) {
 	t.Run("C4 a check-in talked over stops", k.checkInTalkedOver)
 	t.Run("C5 don't stop over the agent: one ruling acted on, no second wait", func(t *testing.T) { k.oneWait(t, "dontstop") })
 	t.Run("C5 no, Porto over the agent: answered at the point, no second wait", func(t *testing.T) { k.oneWait(t, "noporto") })
-	t.Run("C6 no check-in while the caller counts slowly, interims off", k.noCheckInMidTurn)
+	t.Run("C6 no check-in while the caller counts slowly", k.noCheckInMidTurn)
 	t.Run("C6 a member ID dictated with pauses is one turn", k.dictation)
 	t.Run("C7 a turn ended at the first check is answered as its final arrives", k.answeredAtOnce)
 }
@@ -433,12 +433,10 @@ func (k *contract) oneWait(t *testing.T, name string) {
 }
 
 // C6. The agent asks a question, and the caller, after 3 s, counts one to ten a second
-// apart, with interims off as a deployment short of transcription lanes has them: the agent
-// says nothing of its own accord while the model waits on the count, and answers it once,
-// after "ten".
+// apart: the agent says nothing of its own accord while the model waits on the count, and
+// answers it once, after "ten".
 func (k *contract) noCheckInMidTurn(t *testing.T) {
-	client := audiofloor.Open(config.Agent{AudioFloorURL: k.url, AudioFloorAPIKey: os.Getenv("ROUTER_CHORUS_ASR_API_KEY"),
-		AudioFloorInterims: "off"})
+	client := audiofloor.Open(config.Agent{AudioFloorURL: k.url, AudioFloorAPIKey: os.Getenv("ROUTER_CHORUS_ASR_API_KEY")})
 	require.NotNil(t, client)
 	c := k.startWith(t, callSetup{mode: audiofloor.Act, instructions: replayInstructions, languages: []string{"en"}, client: client})
 	c.model.mu.Lock()

@@ -35,12 +35,11 @@ type PlayoutPauser interface {
 	ResumePlayout(participant string)
 }
 
-// Asker is an agent whose transcriber asks the chorus-asr server about each of the caller's
-// pauses on its behalf (Pauses), timed from the audio: the first check of a pause asks for
-// the decision and the words in one pass, so a pause costs one request, and the turn ends
-// when the model says so, counted from the voice's last frame rather than from the words'
-// last change. The words of an utterance that ended go out as its one final, and there are
-// no others: words of a pause the model waited on are kept for its end.
+// Asker is an agent whose floor asks the chorus-asr server about each of the caller's pauses
+// on its behalf (AskOnPauses), timed from the audio: the turn ends when the model says so,
+// counted from the voice's last frame rather than from the words' last change. The words of an
+// utterance that ended (from the other transcriber) go out as its one final, and there are no
+// others: words of a pause the model waited on are kept for its end.
 type Asker interface {
 	// Moment is the call as participant's words would be put to the flow controller now:
 	// what the agent was told, its customer's tools, the conversation and what the agent is
@@ -97,23 +96,16 @@ type Ruled struct {
 	Utterance int64
 }
 
-// Pauses is a transcriber an agent can have ask about each pause.
-type Pauses interface {
-	// AskOnPauses has the transcriber ask about the pauses from now on for agent.
-	AskOnPauses(agent Asker)
-}
-
-// neutralInstructions is what the transcriber's own agent is told, for a session no agent
-// asks on behalf of (AskOnPauses): transcription alone, or an agent that acts on nothing the
-// model says. The point of the model is that it ends turns, and it does so under a prompt,
-// as it was trained to; with no app agent to supply one the transcriber brings its own, so
-// that an utterance still ends when the model says so rather than at the silence cap. The
-// prompt is a plain voice assistant with no tools and no conversation: it names no business
-// and asks for no behaviour, so what it adds to the decision is as near nothing as a prompt
-// can be, and p_eot is the audio's. It goes through POST /v1/agents like any other agent,
-// once per server (the client remembers it by content), and the turn ends by the server's
-// default preset, the point it publishes for an agent that chooses none. Its ruling goes
-// nowhere: what to do with the words is the listener's to decide, as with any transcriber.
+// neutralInstructions is what the floor's own agent is told before an app agent attaches
+// (AskOnPauses). The point of the model is that it ends turns, and it does so under a prompt,
+// as it was trained to; with no app agent to supply one the floor brings its own, so that an
+// utterance still ends when the model says so rather than at the silence cap. The prompt is a
+// plain voice assistant with no tools and no conversation: it names no business and asks for
+// no behaviour, so what it adds to the decision is as near nothing as a prompt can be, and
+// p_eot is the audio's. It goes through POST /v1/agents like any other agent, once per server
+// (the client remembers it by content), and the turn ends by the server's default preset, the
+// point it publishes for an agent that chooses none. Its ruling goes nowhere: what to do with
+// the words is the listener's to decide.
 const neutralInstructions = "You are a voice assistant on a phone call. Listen to what the caller says and answer them."
 
 // neutralAgent is the Asker of a session no agent asks for: the transcriber's own.
@@ -172,14 +164,13 @@ type pause struct {
 	// resumed says speech came while a check was out (resumed): the pause is over unless
 	// that check ended the turn.
 	resumed bool
-	// words are the first check's, once written, and audioMs and wordsMs how much audio
-	// they are of and how long they took. language and speaker preserve metadata from the
-	// underlying transcriber; noise is why the server wrote none, if it said.
+	// words are the other transcriber's settled words for the ended utterance, and audioMs and
+	// wordsMs how much audio they are of and how long settling took. language and speaker
+	// preserve metadata from the underlying transcriber.
 	words            *string
 	language         string
 	speaker          string
 	audioMs, wordsMs float64
-	noise            string
 	// inARow counts consecutive free-floor checks of this pause reaching their bar, and
 	// freePauseNum is this pause's 1-based free-floor pause number within the utterance (0
 	// until a free-floor check of this pause has completed).
@@ -214,8 +205,7 @@ func (p *pause) isEnded() bool {
 
 // pauseCheck is one question about a pause, asked off the session's goroutine. voiced is how
 // much of the utterance so far was speech, and length how long it is, the pause included; talked
-// is the speech in frames, and free says the check was answered with the floor free, which its
-// words then move the clock of a pause the gate can't hear by (stillWords).
+// is the speech in frames.
 type pauseCheck struct {
 	epoch          int64
 	utterance      int64
@@ -225,14 +215,13 @@ type pauseCheck struct {
 	paused         time.Duration
 	voiced, length time.Duration
 	at, talked     int64
-	free           bool
 	participant    stt.Participant
 	audio          harness.Audio
 	asked, began   time.Time
 }
 
-// pendingStop is an over-agent Stop/Shorten ruling awaiting words (from await or external
-// STT) or retrying revised external STT partials after Overheard rejected an early one.
+// pendingStop is an over-agent Stop/Shorten ruling awaiting external STT words or retrying
+// revised external STT partials after Overheard rejected an early one.
 type pendingStop struct {
 	utterance int64
 	fromOver  bool // true for checkOver; false for pause checks (scoped to epoch)
@@ -413,10 +402,6 @@ func (t *Transcriber) checksPause(participant stt.Participant, heard int64) bool
 	p.recheck = false
 	p.state = pauseChecking
 	p.asked, p.participant, p.utterance = t.quiet, participant, t.utterance+1
-	if p.checks == 1 {
-		// The first check writes the words so far, so no interim is due for a while.
-		t.spoken = 0
-	}
 	firstPause := t.freePauses == 0 || p.freePauseNum == 1
 	utLen := time.Duration(heard-t.start) * frame
 	var sid string
@@ -428,13 +413,8 @@ func (t *Transcriber) checksPause(participant stt.Participant, heard int64) bool
 		paused: t.quiet, at: heard, talked: t.talked, voiced: time.Duration(t.talked) * frame, length: utLen,
 		participant: participant, asked: time.Now()}
 	c.began = c.asked.Add(-time.Duration(heard-t.voicedFrom) * frame)
-	// The check that asks for words sends the whole utterance: the model decides on its
-	// last 16 s and writes all of it. The others, and any floor that rules alone (whose
-	// words come from another transcriber), send only what a decision hears.
-	length := c.length
-	if !c.first || t.words != nil {
-		length = min(length, Window)
-	}
+	// Send only what a decision hears (at most Window).
+	length := min(c.length, Window)
 	asker := t.asker
 	t.mu.Unlock()
 	c.audio = t.heard.Last(length)
@@ -469,20 +449,12 @@ func (t *Transcriber) standsOver(asker Asker, heard int64, cap time.Duration) bo
 		p.ended, p.endedAt, p.standing = &ended, heard, nil
 		epoch := p.epoch
 		hadDeferred := t.clearPendingStopLocked()
-		if t.words != nil {
-			t.cutLocked(pauseCheck{epoch: epoch, utterance: p.utterance, participant: p.participant,
-				length: time.Duration(heard-t.start) * frame, asked: time.Now()}, time.Now().Add(-t.quiet))
-		}
+		t.cutLocked(pauseCheck{epoch: epoch, utterance: p.utterance, participant: p.participant,
+			length: time.Duration(heard-t.start) * frame, asked: time.Now()}, time.Now().Add(-t.quiet))
 		t.mu.Unlock()
 		if hadDeferred {
 			t.resumePlayoutIfClear()
 			t.reportDroppedStops()
-		}
-		if t.words == nil && t.startRunning() {
-			goroutine.Go(t.call, func() {
-				defer t.running.Done()
-				t.finish(epoch)
-			})
 		}
 		return true
 	case p.polled > 0 && t.quiet < p.polled+overPoll:
@@ -541,7 +513,7 @@ func (t *Transcriber) resumed(heard int64) {
 		}
 		p.resumedLast = heard
 		p.resumedTalked++
-		if t.words != nil && !p.resumedCut && p.resumedTalked >= resumedCutFrames {
+		if !p.resumedCut && p.resumedTalked >= resumedCutFrames {
 			p.resumedCut = true
 			t.words.cutOnResume(p.utterance)
 		}
@@ -668,9 +640,8 @@ func (t *Transcriber) newUtteranceLocked() bool {
 const overAfter = 350 * time.Millisecond
 
 // overChecks are the checks of the utterance going on asked over the agent, without a pause
-// (checksOver): whether one is out, when the last was asked, in frames, when the agent was
-// last asked whether it is speaking and whether it was, which says whether interims are the
-// checks' to write meanwhile.
+// (checksOver): whether one is out, when the last was asked, in frames, and when the agent
+// was last asked whether it is speaking and whether it was.
 type overChecks struct {
 	inFlight bool
 	taking   bool
@@ -679,8 +650,7 @@ type overChecks struct {
 	speaking bool
 	// utterance is the utterance the checks are of: a new one starts them again.
 	utterance int64
-	// words are the last the checks wrote of it, which its final falls back on if its own
-	// come back empty (finish).
+	// words are the last external STT words observed during an over-agent check.
 	words string
 }
 
@@ -689,30 +659,16 @@ type overChecks struct {
 const overPoll = 100 * time.Millisecond
 
 // overCheck is one question about the caller talking over the agent, asked off the
-// session's goroutine: the utterance so far, up to Window of it, and whether that is all of
-// it, which its words are an interim of, and when the caller began it.
+// session's goroutine: the utterance so far, up to Window of it, and when the caller began it.
 type overCheck struct {
 	participant    stt.Participant
 	utterance      int64
 	sessionID      string
 	audio          harness.Audio
-	whole          bool
 	voiced, length time.Duration
 	asked, began   time.Time
 }
 
-// checksOver asks about the caller talking over the agent, without waiting for a pause,
-// when an agent has the transcriber ask (AskOnPauses) and says it is speaking: once the
-// caller has been voiced for overAfter in the utterance, then every interval of the policy,
-// each once the one before has answered. A pause may never come over the agent: its echo on
-// the caller's line or the room keeps the speech gate open, and a caller who talks straight
-// over it leaves none the policy's first check would catch, so the pause checks alone left
-// the agent talking until its reply ended. On its own echo the model rules ignore and
-// writes the echo's words, which the agent drops as its own, so a line with no echo
-// cancellation costs a decision and the words an interval while the agent talks and
-// nothing is done. It says whether the checks are the words' to write meanwhile, as each
-// asks for them: interims are not asked for besides. It runs on the session's goroutine, on
-// a frame of speech.
 // overAfterTime is how long the caller must be voiced over the agent before the first
 // over-agent check fires: the server policy's OverAfterMs when set, or overAfter otherwise.
 func (t *Transcriber) overAfterTime() time.Duration {
@@ -724,28 +680,36 @@ func (t *Transcriber) overAfterTime() time.Duration {
 	return t.client.policy.OverAfter()
 }
 
-func (t *Transcriber) checksOver(participant stt.Participant, heard int64) bool {
+// checksOver asks about the caller talking over the agent, without waiting for a pause,
+// when an agent has the floor ask (AskOnPauses) and says it is speaking: once the
+// caller has been voiced for overAfter in the utterance, then every interval of the policy,
+// each once the one before has answered. A pause may never come over the agent: its echo on
+// the caller's line or the room keeps the speech gate open, and a caller who talks straight
+// over it leaves none the policy's first check would catch, so the pause checks alone left
+// the agent talking until its reply ended. It runs on the session's goroutine, on a frame
+// of speech.
+func (t *Transcriber) checksOver(participant stt.Participant, heard int64) {
 	if time.Duration(t.talked)*frame < t.overAfterTime() || heard-t.start >= int64(maxUtterance/frame) {
-		return false
+		return
 	}
 	_, every, _ := t.checkTimes()
 	t.mu.Lock()
 	asker, o, pauseEnded, active := t.asker, t.over, t.pause.isEnded(), t.floorMode == floorActive
 	t.mu.Unlock()
 	if asker == nil || !active || pauseEnded {
-		return false
+		return
 	}
 	if o.inFlight || (o.at > 0 && time.Duration(heard-o.at)*frame < every) {
-		return o.speaking
+		return
 	}
 	if !o.speaking && o.polled > 0 && time.Duration(heard-o.polled)*frame < overPoll {
-		return false
+		return
 	}
 	speaking := asker.Speaking()
 	t.mu.Lock()
 	if t.asker == nil || t.floorMode != floorActive || t.pause.isEnded() {
 		t.mu.Unlock()
-		return false
+		return
 	}
 	t.over.speaking, t.over.polled = speaking, heard
 	if !speaking {
@@ -755,7 +719,7 @@ func (t *Transcriber) checksOver(participant stt.Participant, heard int64) bool 
 			t.resumePlayoutIfClear()
 			t.reportDroppedStops()
 		}
-		return false
+		return
 	}
 	t.over.inFlight, t.over.at, t.over.utterance = true, heard, t.utterance+1
 	length := time.Duration(heard-t.start) * frame
@@ -764,12 +728,10 @@ func (t *Transcriber) checksOver(participant stt.Participant, heard int64) bool 
 		sid = t.sessionID(t.utterance+1, length)
 	}
 	c := overCheck{participant: participant, utterance: t.utterance + 1, sessionID: sid,
-		whole: length <= Window, voiced: time.Duration(t.talked) * frame, length: length, asked: time.Now()}
+		voiced: time.Duration(t.talked) * frame, length: length, asked: time.Now()}
 	// The frames come as they are said, so the utterance's first voiced frame was this long
 	// before the one being heard.
 	c.began = c.asked.Add(-time.Duration(heard-t.voicedFrom) * frame)
-	// The check writes the words so far, so no interim is due for a while.
-	t.spoken = 0
 	t.mu.Unlock()
 	c.audio = t.heard.Last(min(length, Window))
 	if !t.startRunning() {
@@ -778,16 +740,14 @@ func (t *Transcriber) checksOver(participant stt.Participant, heard int64) bool 
 			t.over.inFlight = false
 		}
 		t.mu.Unlock()
-		return false
+		return
 	}
 	goroutine.Go(t.call, func() { t.checkOver(asker, c) })
-	return true
 }
 
-// checkOver asks the server about the caller talking over the agent, the decision and the
-// words in one request, and hands a ruling to stop or shorten to the agent at once with the
-// words (Overheard), which it tells its own echo by: a ruling with no words is not acted on.
-// The words are shown meanwhile as an interim when they are of the whole utterance. The
+// checkOver asks the server about the caller talking over the agent and hands a ruling to stop
+// or shorten to the agent at once with the other transcriber's words so far (Overheard), which
+// it tells its own echo by: a ruling with no words yet is parked until Heard receives them. The
 // utterance goes on: when it ends is the pause checks' to say, with the floor free once the
 // agent has stopped.
 func (t *Transcriber) checkOver(asker Asker, c overCheck) {
@@ -810,7 +770,6 @@ func (t *Transcriber) checkOver(asker Asker, c overCheck) {
 	deadline := t.client.HearDeadline(turn)
 	ctx, cancel := context.WithTimeout(t.ctx, deadline)
 	defer cancel()
-	var said <-chan Words
 	var latency time.Duration
 	checked, err := func() (Check, error) {
 		policy, err := t.client.Policy(ctx)
@@ -820,9 +779,8 @@ func (t *Transcriber) checkOver(asker Asker, c overCheck) {
 		agent := Agent{Instructions: turn.Instructions, Tools: turn.Tools, Languages: t.languages}
 		reqTurn := turnOf(turn)
 		reqTurn.SessionID = c.sessionID
-		var answer Answer
 		sent := time.Now()
-		answer, said, err = t.decideWords(ctx, agent, reqTurn, turn.Audio)
+		answer, err := t.client.Decide(ctx, agent, reqTurn, turn.Audio)
 		latency = time.Since(sent)
 		if err != nil {
 			return Check{}, err
@@ -839,8 +797,8 @@ func (t *Transcriber) checkOver(asker Asker, c overCheck) {
 		t.resumePlayoutForOver(c.utterance)
 		return
 	}
-	// Resume immediately on line 1 when floor control lets the agent keep talking;
-	// keep muted while Stop/Shorten awaits line-2 words.
+	// Resume immediately when floor control lets the agent keep talking; keep muted while
+	// Stop/Shorten checks or awaits external STT words.
 	overTakes := checked.Ruling.Disposition != harness.Ignore && checked.Ruling.Floor != harness.Continue
 	if overTakes {
 		t.mu.Lock()
@@ -851,8 +809,8 @@ func (t *Transcriber) checkOver(asker Asker, c overCheck) {
 	} else {
 		t.resumePlayoutForOver(c.utterance)
 	}
-	// The check is reported once it is known whether its ruling was handed to the agent, which
-	// waits for its words, about the reply it was asked over: a stop ends that reply.
+	// The check is reported once it is known whether its ruling was handed to the agent, about
+	// the reply it was asked over: a stop ends that reply.
 	reported := Checked{Participant: c.participant.ID, Turn: turn.ReplyID, Source: t.id, At: c.asked, Latency: latency, OverAgent: true,
 		Answer: checked.Answer}
 	reportDeferred := false
@@ -861,28 +819,10 @@ func (t *Transcriber) checkOver(asker Asker, c overCheck) {
 			asker.Hearer().report(reported)
 		}
 	}()
-	var words Words
-	select {
-	case words = <-said:
-	case <-t.ctx.Done():
-		if overTakes {
-			t.resumePlayoutForOver(c.utterance)
-		}
-		return
-	}
-	if words.Err != nil {
-		if overTakes {
-			t.resumePlayoutForOver(c.utterance)
-		}
-		transcribeFailures.WithLabelValues(failure(words.Err)).Inc()
-		t.logger.Debug("the chorus-asr server did not write the words of a check over the agent, whose ruling is not acted on",
-			"participant", c.participant.ID, "error", words.Err)
-		return
-	}
 	audioMs, wordsMs := float64(c.audio.Duration.Microseconds())/1000, float64(time.Since(c.asked).Microseconds())/1000
-	text := strings.TrimSpace(words.Text)
-	if text == "" && overTakes && t.words != nil {
-		// Re-check external STT under t.mu so words arriving between decideWords and here are
+	text := strings.TrimSpace(t.words.soFar().Text)
+	if text == "" && overTakes {
+		// Re-check external STT under t.mu so words arriving between Decide and here are
 		// delivered immediately; otherwise park the Stop/Shorten ruling until Heard receives them.
 		parked := false
 		t.mu.Lock()
@@ -911,29 +851,11 @@ func (t *Transcriber) checkOver(asker Asker, c overCheck) {
 		}
 		return
 	}
-	spoken := t.sent.establish(c.utterance, words.Language)
-	if words.Language == "" || words.Language == spoken {
-		t.mu.Lock()
-		if t.over.utterance == c.utterance {
-			t.over.words = text
-		}
-		t.mu.Unlock()
+	t.mu.Lock()
+	if t.over.utterance == c.utterance {
+		t.over.words = text
 	}
-	if c.whole && t.interims && (words.Language == "" || words.Language == spoken) && t.sent.over(c.utterance-1) {
-		t.send(stt.Transcript{
-			Participant:      c.participant,
-			Mode:             stt.ModeReplacement,
-			Interim:          true,
-			Utterance:        c.utterance,
-			Text:             text,
-			Language:         words.Language,
-			Speaker:          words.Speaker,
-			Provider:         ProviderName,
-			Model:            t.model,
-			ProcessingTimeMs: wordsMs,
-			AudioDurationMs:  audioMs,
-		})
-	}
+	t.mu.Unlock()
 	if !overTakes {
 		return
 	}
@@ -947,9 +869,7 @@ func (t *Transcriber) checkOver(asker Asker, c overCheck) {
 	acted := asker.Overheard(c.participant, ruled)
 	if acted {
 		t.clearPendingStopAfterAct()
-	}
-	if acted || t.words == nil {
-		reported.Acted = acted
+		reported.Acted = true
 		return
 	}
 	// External STT may still be revising an early partial (e.g. a 1-word non-stop prefix or
@@ -987,7 +907,6 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 	deadline := harness.HearDeadline(turn)
 	ctx, cancel := context.WithTimeout(t.ctx, deadline)
 	defer cancel()
-	var said <-chan Words
 	var policy Policy
 	var latency time.Duration
 	checked, err := func() (Check, error) {
@@ -998,15 +917,8 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 		agent := Agent{Instructions: turn.Instructions, Tools: turn.Tools, Languages: t.languages}
 		reqTurn := turnOf(turn)
 		reqTurn.SessionID = c.sessionID
-		var answer Answer
 		sent := time.Now()
-		if c.first && t.words == nil {
-			answer, said, err = t.client.decideWordsFor(t.ctx, ctx, agent, reqTurn, turn.Audio)
-		} else {
-			// The others' words are written already, and a floor that rules alone has the
-			// other transcriber's.
-			answer, err = t.client.Decide(ctx, agent, reqTurn, turn.Audio)
-		}
+		answer, err := t.client.Decide(ctx, agent, reqTurn, turn.Audio)
 		latency = time.Since(sent)
 		if err != nil {
 			return Check{}, err
@@ -1113,7 +1025,7 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 		if hadPre {
 			t.cancelPreSpeculate(asker, c.participant)
 		}
-		t.logger.Debug("the chorus-asr server did not rule on a pause, its words are asked for alone",
+		t.logger.Debug("the chorus-asr server did not rule on a pause",
 			"participant", c.participant.ID, "error", err)
 		return
 	}
@@ -1135,29 +1047,17 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 	}
 	deferred := false
 	hasDropped := false
-	// A stop is handed over with the pause's words, which the agent tells its own echo by:
-	// the first check's, now if they are written, and otherwise once they are (await), though
-	// the caller is voiced again before then. A floor that rules alone has the other
-	// transcriber's so far.
+	// A stop is handed over with the other transcriber's words so far, which the agent tells
+	// its own echo by; if none have arrived yet, the stop is parked until Heard receives them.
 	if stopping != nil {
-		switch {
-		case t.words != nil:
-			if text := strings.TrimSpace(t.words.soFar().Text); text != "" {
-				stopping.Words, stopping.AudioMs, stopping.WordsMs = text, milliseconds(c.length), milliseconds(time.Since(c.asked))
-			} else {
-				// External STT has not emitted words yet; defer the stop until Heard receives them.
-				stopping.AudioMs = milliseconds(c.length)
-				t.setPendingStopLocked(pendingStop{utterance: c.utterance, epoch: c.epoch, ruled: *stopping, checked: reported})
-				stopping = nil
-				deferred = true
-			}
-		case p.words == nil:
-			// Handed over with the words, if they come (await), where the check is reported.
+		if text := strings.TrimSpace(t.words.soFar().Text); text != "" {
+			stopping.Words, stopping.AudioMs, stopping.WordsMs = text, milliseconds(c.length), milliseconds(time.Since(c.asked))
+		} else {
+			// External STT has not emitted words yet; defer the stop until Heard receives them.
+			stopping.AudioMs = milliseconds(c.length)
 			t.setPendingStopLocked(pendingStop{utterance: c.utterance, epoch: c.epoch, ruled: *stopping, checked: reported})
 			stopping = nil
 			deferred = true
-		default:
-			stopping.Words, stopping.AudioMs, stopping.WordsMs = *p.words, p.audioMs, p.wordsMs
 		}
 	}
 	ended := checked.Ended
@@ -1168,12 +1068,9 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 		p.state = pauseEndedAwaitingWords
 		p.ended, p.endedAt = &Ruled{Check: checked, Speaking: turn.Speaking, Paused: c.paused, Utterance: c.utterance}, c.at
 		t.clearPendingStopLocked()
-		if t.words != nil {
-			t.cutLocked(c, c.asked.Add(-c.paused))
-		}
+		t.cutLocked(c, c.asked.Add(-c.paused))
 	case p.resumed:
-		// Speech came while the check was out, and it did not end the turn: the pause is
-		// over. Its words, if asked for, are still the utterance's so far (await).
+		// Speech came while the check was out, and it did not end the turn: the pause is over.
 		cancelPre = p.preSpeculated
 		t.pause = pause{epoch: p.epoch + 1}
 	case standing:
@@ -1187,12 +1084,7 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 			(checked.Answer.Ruling == nil || checked.Answer.Ruling.Disposition != string(harness.Ignore)) {
 			p.softEOT = true
 			if !p.preSpeculated {
-				switch {
-				case t.words != nil:
-					preSpecText = strings.TrimSpace(t.words.soFar().Text)
-				case p.words != nil:
-					preSpecText = *p.words
-				}
+				preSpecText = strings.TrimSpace(t.words.soFar().Text)
 				if preSpecText != "" {
 					p.preSpeculated = true
 				}
@@ -1222,9 +1114,7 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 		acted := asker.Overheard(c.participant, *stopping)
 		if acted {
 			t.clearPendingStopAfterAct()
-		}
-		if acted || t.words == nil {
-			report(acted)
+			report(true)
 		} else {
 			// External STT may still be revising an early partial (e.g. "Start." -> "Stop.").
 			// Keep the standing stop retryable on subsequent Heard updates until the pause
@@ -1232,13 +1122,6 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 			t.retryOrParkStop(asker, c.participant, c.utterance, false, c.epoch, c.asked, *stopping, reported, false)
 		}
 	}
-	if said != nil {
-		c.free = !turn.Speaking
-		if t.startRunning() {
-			goroutine.Go(t.call, func() { t.await(c, said) })
-		}
-	}
-	t.finish(c.epoch)
 }
 
 // logCheck says what a check asked and what came of it, for a call's debug log: no audio
@@ -1260,125 +1143,6 @@ func (t *Transcriber) logCheck(turn harness.FlowTurn, c pauseCheck, checked Chec
 		"in_a_row", checked.InARow, "ended", checked.Ended, "disposition", checked.Ruling.Disposition, "floor", checked.Ruling.Floor)...)
 }
 
-// await keeps the words of a pause's first check, once written, and shows them meanwhile
-// (Interim) when the check did not end the turn: they are the words so far, written anyway,
-// and the final is as it would be without them. A stop a check of the pause ruled over the
-// agent is handed over with them (Overheard), the pause over or not, while its utterance goes
-// on and no later pause has ended it.
-func (t *Transcriber) await(c pauseCheck, said <-chan Words) {
-	defer t.running.Done()
-	var words Words
-	select {
-	case words = <-said:
-	case <-t.ctx.Done():
-		return
-	}
-	audioMs, wordsMs := float64(c.audio.Duration.Microseconds())/1000, float64(time.Since(c.asked).Microseconds())/1000
-	t.mu.Lock()
-	p := &t.pause
-	// The pause may be over, the caller having gone on: its words are still the utterance's
-	// so far, to show and to say what language it is in, though no final is made of them.
-	same := p.epoch == c.epoch && p.utterance == c.utterance
-	// A stop ruled at the pause waits for no other words. One ruled at a pause the caller went
-	// on from is handed over unless a later pause of the utterance has ended it with a ruling
-	// of its own, which is the one that stands, as for a check over the agent (overtaken).
-	var stopping Ruled
-	var stoppedAt Checked
-	var ruledStop bool
-	if ps := t.pendingStop; ps != nil && !ps.fromOver && ps.epoch == c.epoch {
-		stopping, stoppedAt, ruledStop = ps.ruled, ps.checked, true
-		t.pendingStop = nil
-	}
-	stopped := ruledStop && stopping.Utterance == c.utterance && (same || !p.isEnded())
-	asker := t.asker
-	// The check the stop was ruled at is reported as it is handed over, or not.
-	reportStop := func(acted bool) {
-		if ruledStop && asker != nil {
-			stoppedAt.Acted = acted
-			asker.Hearer().report(stoppedAt)
-		}
-	}
-	if words.Err != nil {
-		var hadPre bool
-		if same {
-			hadPre = p.preSpeculated
-			p.preSpeculated = false
-			if p.resumed || p.resumedTalked > 0 {
-				t.pause = pause{epoch: p.epoch + 1}
-			} else {
-				p.state = pauseFailedFallback
-			}
-		}
-		t.mu.Unlock()
-		if hadPre {
-			t.cancelPreSpeculate(asker, c.participant)
-		}
-		if ruledStop {
-			t.resumePlayoutIfClear()
-		}
-		reportStop(false)
-		transcribeFailures.WithLabelValues(failure(words.Err)).Inc()
-		t.logger.Warn("the chorus-asr server did not write a pause's words, they are asked for alone",
-			"participant", c.participant.ID, "error", words.Err)
-		return
-	}
-	text := strings.TrimSpace(words.Text)
-	if text != "" {
-		t.fallbackText, t.fallbackLang, t.fallbackUtterance = text, words.Language, c.utterance
-	}
-	if c.free && words.Noise == "" {
-		t.wroteLocked(c.utterance, c.at, c.talked, text)
-	}
-	waiting := true
-	var preSpecText string
-	if same {
-		p.words, p.language, p.audioMs, p.wordsMs, p.noise = &text, words.Language, audioMs, wordsMs, words.Noise
-		waiting = !p.isEnded()
-		if waiting && !p.resumed && p.softEOT && !p.preSpeculated && text != "" {
-			p.preSpeculated = true
-			preSpecText = text
-		}
-	}
-	handed := stopped && text != "" && asker != nil
-	t.mu.Unlock()
-	if preSpecText != "" {
-		t.startPreSpeculate(asker, c.participant, c.epoch, preSpecText)
-	}
-	if ruledStop && !handed {
-		t.resumePlayoutIfClear()
-	}
-	if handed {
-		stopping.Words, stopping.AudioMs, stopping.WordsMs = text, audioMs, wordsMs
-		acted := asker.Overheard(c.participant, stopping)
-		reportStop(acted)
-	} else {
-		reportStop(false)
-	}
-	if text == "" {
-		t.finish(c.epoch)
-		return
-	}
-	// The utterance's first words at a pause say what language it is spoken in, which its
-	// interims are held to: a pause's words in another are kept for the final, not shown.
-	// Nor are they shown before the utterance before has had its final.
-	spoken := t.sent.establish(c.utterance, words.Language)
-	if waiting && t.interims && (words.Language == "" || words.Language == spoken) && t.sent.over(c.utterance-1) {
-		t.send(stt.Transcript{
-			Participant:      c.participant,
-			Mode:             stt.ModeReplacement,
-			Interim:          true,
-			Utterance:        c.utterance,
-			Text:             text,
-			Language:         words.Language,
-			Provider:         ProviderName,
-			Model:            t.model,
-			ProcessingTimeMs: wordsMs,
-			AudioDurationMs:  audioMs,
-		})
-	}
-	t.finish(c.epoch)
-}
-
 // finish sends the words of a pause a check ended, once both are in: the ruling to the
 // agent, then the words as the utterance's final. Words that came back empty are nothing
 // heard, and end the utterance with nothing sent.
@@ -1390,20 +1154,9 @@ func (t *Transcriber) finish(epoch int64) {
 		return
 	}
 	p.state = pauseDone
-	ruled, asker, participant, utterance, noise := *p.ended, t.asker, p.participant, p.utterance, p.noise
+	ruled, asker, participant, utterance := *p.ended, t.asker, p.participant, p.utterance
 	language, speaker := p.language, p.speaker
 	ruled.Words, ruled.AudioMs, ruled.WordsMs = *p.words, p.audioMs, p.wordsMs
-	// The words of the pause that ended the utterance may come back empty where a check over
-	// the agent wrote some of it: the utterance is those words, as far as that check heard it.
-	// Not where the server said why it wrote none (a voice in another language, a murmur it
-	// ruled ignored): the pause heard the whole of it, and a check over the agent that heard
-	// less may have taken a room's voice for words in the caller's language.
-	// Only for chorus-asr's own transcription (t.words == nil): a floor backed by another
-	// transcriber snapshots words.soFar() into over.words, which is stale once the cut settles
-	// empty (e.g. a retracted partial or failover).
-	if t.words == nil && ruled.Words == "" && noise == "" && t.over.utterance == utterance && t.over.words != "" {
-		ruled.Words = t.over.words
-	}
 	cancelPre := ruled.Words == "" && p.preSpeculated
 	if cancelPre {
 		p.preSpeculated = false
@@ -1413,17 +1166,13 @@ func (t *Transcriber) finish(epoch int64) {
 		if cancelPre {
 			t.cancelPreSpeculate(asker, participant)
 		}
-		// Nothing is lost where the server wrote no words on purpose, saying why (a murmur over
-		// the agent, "uh-huh", ruled ignored; a voice in another language), or the model ruled
-		// there was nothing to answer. Words it ruled were to be answered, and that came back
-		// as nothing with no reason, were.
 		log := t.logger.Debug
-		if d := ruled.Ruling.Disposition; noise == "" && (d == harness.Respond || d == harness.Clarify) {
+		if d := ruled.Ruling.Disposition; d == harness.Respond || d == harness.Clarify {
 			log = t.logger.Warn
 		}
 		log("an utterance a check ended came back with no words, so nothing of it is sent",
 			"participant", participant.ID, "utterance", utterance, "speaking", ruled.Speaking, "paused_ms", ruled.Paused.Milliseconds(),
-			"disposition", ruled.Ruling.Disposition, "floor", ruled.Ruling.Floor, "noise", noise)
+			"disposition", ruled.Ruling.Disposition, "floor", ruled.Ruling.Floor)
 		t.sent.ended(utterance)
 		return
 	}

@@ -557,19 +557,14 @@ type Agent struct {
 	// FlowJudge routes the flow controller to a decision model, such as
 	// typesafe/jev-latest, in place of a language model. Empty keeps the language model.
 	FlowJudge string `koanf:"flow_judge"`
-	// AudioFloorURL is a chorus-asr server (internal/audiofloor), which it makes available:
-	// its model transcribes for an agent that names stream/chorus-asr as its transcriber, and
-	// rules the floor of an agent whose floor control opts in (store.FloorControl), or of
-	// every agent that chose none where FloorControlDefault says so. AudioFloorAudio is how
-	// the audio is sent: opus (the default) or pcm, for debugging. AudioFloorInterims says whether its transcriber
-	// writes the words so far while the caller talks: on (the default) or off, for a server
-	// short of transcription lanes, where the words come at the turn's end. AudioFloorAPIKey
-	// is sent as a bearer token on every request to a server behind a gateway that asks for
-	// one.
-	AudioFloorURL      string `koanf:"chorus_asr_url"`
-	AudioFloorAPIKey   string `koanf:"chorus_asr_api_key"`
-	AudioFloorAudio    string `koanf:"chorus_asr_audio"`
-	AudioFloorInterims string `koanf:"chorus_asr_interims"`
+	// AudioFloorURL is a chorus-asr server (internal/audiofloor) for floor control: it rules
+	// the floor of an agent whose floor_control opts in (store.FloorControl), or of every agent
+	// that chose none where FloorControlDefault says so. AudioFloorAudio is how the audio is
+	// sent: opus (the default) or pcm, for debugging. AudioFloorAPIKey is sent as a bearer
+	// token on every request to a server behind a gateway that asks for one.
+	AudioFloorURL    string `koanf:"chorus_asr_url"`
+	AudioFloorAPIKey string `koanf:"chorus_asr_api_key"`
+	AudioFloorAudio  string `koanf:"chorus_asr_audio"`
 	// AudioFloorOverlapTimeout is how long the router waits for the server to rule on a
 	// caller talking over the agent, before the flow controller rules instead: 250ms by
 	// default, from 100ms to 450ms, as the agent stops within 800 ms of the caller's first
@@ -808,7 +803,6 @@ var variables = map[string]string{
 	"agent.chorus_asr_url":      "ROUTER_CHORUS_ASR_URL",
 	"agent.chorus_asr_api_key":  "ROUTER_CHORUS_ASR_API_KEY",
 	"agent.chorus_asr_audio":    "ROUTER_CHORUS_ASR_AUDIO",
-	"agent.chorus_asr_interims": "ROUTER_CHORUS_ASR_INTERIMS",
 	"connectors.enabled":        "ROUTER_CONNECTORS_ENABLED",
 	"episodes.idle_after":       "ROUTER_EPISODES_IDLE_AFTER",
 	"phone.agent_join_timeout":  "ROUTER_PHONE_AGENT_JOIN_TIMEOUT",
@@ -1212,11 +1206,6 @@ func (c Config) validate() error {
 	case "", "opus", "pcm":
 	default:
 		return fmt.Errorf("config: agent.chorus_asr_audio (ROUTER_CHORUS_ASR_AUDIO) is opus or pcm, got %q", c.Agent.AudioFloorAudio)
-	}
-	switch c.Agent.AudioFloorInterims {
-	case "", "on", "off":
-	default:
-		return fmt.Errorf("config: agent.chorus_asr_interims (ROUTER_CHORUS_ASR_INTERIMS) is on or off, got %q", c.Agent.AudioFloorInterims)
 	}
 	// The agent stops within 800 ms of a caller's first word over it, and the first check is
 	// asked 350 ms into it: a longer wait than 450 ms can't keep that line whatever the server

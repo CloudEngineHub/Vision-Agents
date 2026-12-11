@@ -140,7 +140,6 @@ func (s *STTRouterSuite) TestRegistryKnowsEveryConfiguredProvider() {
 	router := s.newRouter()
 	registry := DefaultRegistry()
 	RegisterMock(registry)
-	RegisterAudioFloor(registry, audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil))
 
 	for _, provider := range router.Config().Providers {
 		s.Truef(registry.Has(provider.Provider),
@@ -153,9 +152,16 @@ func (s *STTRouterSuite) TestTheMockIsBuiltOnlyWhereItWasAskedFor() {
 		"a deployment that did not ask for mocks should fail to build one rather than route to it")
 }
 
-func (s *STTRouterSuite) TestTheAudioFloorIsBuiltOnlyWhereAServerIsNamed() {
+func (s *STTRouterSuite) TestChorusASRIsNotAnSTTProvider() {
 	s.False(DefaultRegistry().Has(audiofloor.ProviderName),
-		"a deployment with no chorus-asr server should fail to build its transcriber rather than route to it")
+		"chorus-asr is floor control only and must not be registered as an STT provider")
+	router := s.newRouter()
+	for _, provider := range router.Config().Providers {
+		s.NotEqual("stream/chorus-asr", provider.Name(),
+			"stream/chorus-asr must not appear in the STT router config")
+	}
+	_, err := router.Start(s.ctx, Request{Target: "stream/chorus-asr"})
+	s.Require().Error(err, "naming stream/chorus-asr as an STT target must be refused")
 }
 
 func (s *STTRouterSuite) TestRegistryPassesLanguageHintsOnlyToTheMultilingualModel() {
@@ -670,38 +676,6 @@ func (s *STTRouterSuite) TestTheMockIsStreamedAtByNameAndReachedByNoShortcut() {
 		s.Require().NoErrorf(err, "alias %s", alias)
 		for _, candidate := range candidates {
 			s.NotEqualf("mock/mock-stt", candidate.Config.Name(), "alias %s", alias)
-		}
-	}
-}
-
-// An agent reaches the chorus-asr transcriber by naming it, whatever languages it hints
-// at, and no shortcut reaches it.
-func (s *STTRouterSuite) TestTheAudioFloorIsStreamedAtByNameAndReachedByNoShortcut() {
-	config, err := routing.DefaultConfig()
-	s.Require().NoError(err)
-	registry := NewRegistry()
-	RegisterAudioFloor(registry, audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil))
-	router, err := New(Options{Config: config[routing.STT], Registry: registry})
-	s.Require().NoError(err)
-	s.T().Cleanup(router.Close)
-
-	for _, hints := range [][]string{nil, {"en"}, {"es", "fr"}} {
-		served, err := s.startOn(router, Request{Target: "stream/chorus-asr", LanguageHints: hints})
-		s.Require().NoErrorf(err, "hints %v", hints)
-		s.Equal(audiofloor.DefaultModel, served)
-	}
-	var listed []string
-	for _, provider := range router.Providers(s.ctx) {
-		if provider.Config.Name() == "stream/chorus-asr" {
-			listed = provider.Config.Languages
-		}
-	}
-	s.Equal([]string{"en"}, listed, "stream/chorus-asr is listed for English in the provider catalog")
-	for alias := range router.Config().Aliases {
-		candidates, err := router.Resolve(s.ctx, alias, nil)
-		s.Require().NoErrorf(err, "alias %s", alias)
-		for _, candidate := range candidates {
-			s.NotEqualf(audiofloor.ProviderName, candidate.Config.Provider, "alias %s", alias)
 		}
 	}
 }

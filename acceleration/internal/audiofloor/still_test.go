@@ -25,7 +25,7 @@ func (s *transcribing) holding(ms int, voiced bool) (stt.Transcript, time.Durati
 		s.say(20, voiced)
 		s.Eventually(func() bool {
 			s.transcriber.mu.Lock()
-			out := s.transcriber.still.inFlight || s.transcriber.pause.state == pauseChecking || s.transcriber.interimOut.Load()
+			out := s.transcriber.still.inFlight || s.transcriber.pause.state == pauseChecking
 			s.transcriber.mu.Unlock()
 			return !out
 		}, 5*time.Second, time.Millisecond)
@@ -45,48 +45,68 @@ func (s *transcribing) holding(ms int, voiced bool) (stt.Transcript, time.Durati
 	return stt.Transcript{}, 0, false
 }
 
-// saying has the server write words for what the caller has said so far.
-func (s *PausesSuite) saying(words string) {
+// A held check that fails waits the policy's interval (every) before another is asked rather
+// than hammering the server on every voiced frame.
+func (s *PausesSuite) TestAFailedHeldCheckWaitsBeforeTryingAgain() {
 	s.server.mu.Lock()
-	defer s.server.mu.Unlock()
-	s.server.words = words
+	s.server.failDecide = true
+	s.server.mu.Unlock()
+	s.writes(1, stt.ModeFinal, "Two tickets to Bilbao, please.")
+	attempts := func() int {
+		s.server.mu.Lock()
+		defer s.server.mu.Unlock()
+		return len(s.server.decidesAt)
+	}
+	_, _, ended := s.holding(int(stillFor/time.Millisecond)+40, true)
+	s.Require().False(ended, "a failed held check ends nothing")
+	s.Require().Equal(1, attempts(), "first held check fires once words have held still for stillFor")
+
+	// Inside the policy's interval (300 ms), voiced frames must not re-fire a failed held check.
+	_, _, ended = s.holding(240, true)
+	s.Require().False(ended)
+	s.Equal(1, attempts(), "a failed held check waits the policy interval before trying again")
+
+	// Past the interval, another held check is tried.
+	_, _, ended = s.holding(100, true)
+	s.Require().False(ended)
+	s.Equal(2, attempts(), "a failed held check retries once the policy interval has passed")
 }
 
 // freeChecks counts the decisions the server was asked for with the floor free, held checks and
-// pauses' checks, and those that wrote words.
-func (s *PausesSuite) freeChecks() (decisions, withWords int) {
+// pauses' checks.
+func (s *PausesSuite) freeChecks() int {
 	s.server.mu.Lock()
 	defer s.server.mu.Unlock()
+	decisions := 0
 	for _, turn := range s.server.turns {
 		if !turn.Speaking {
 			decisions++
 		}
 	}
-	return decisions, s.server.withWords
+	return decisions
 }
 
 // A caller who finishes in a room that keeps the speech gate voiced, a TV or a street, never
 // pauses: the policy's checks, counted from the voice's last frame, never begin. Their words hold
 // still, and once they have for stillFor, the gate voiced all the while, a held check ends the turn
 // on its own ruling, as the cap would, though the model is unsure in the room (p_eot under every
-// bar). The turn ends within stillFor and the speech one writing of the words takes (heldEvery)
-// after the caller's last word, and not before the words have held still for stillFor.
+// bar). The turn ends once the words have held still for stillFor, and not before.
 func (s *PausesSuite) TestANoisyWordlessTailEndsTheTurnWithinTheBound() {
 	s.ending(0.3)
 	ends := testutil.ToFloat64(stillEnds)
-	s.saying("Two tickets")
-	_, _, ended := s.holding(1200, true)
+	s.writes(1, stt.ModeReplacement, "Two tickets")
+	_, _, ended := s.holding(1000, true)
 	s.Require().False(ended, "not while the caller talks")
-	s.saying("Two tickets to Bilbao, please.")
-	_, _, ended = s.holding(800, true)
-	s.Require().False(ended, "not while the caller talks")
+	s.writes(1, stt.ModeFinal, "Two tickets to Bilbao, please.")
+	_, _, ended = s.holding(600, true)
+	s.Require().False(ended, "not before the words held still for stillFor")
 
-	// The caller has finished; the room holds the gate open, and the server writes nothing more.
-	final, after, ended := s.holding(4000, true)
+	// The caller has finished; the room holds the gate open, and the transcriber writes nothing more.
+	final, after, ended := s.holding(2000, true)
 	s.Require().True(ended, "the turn ends though the gate never heard a pause")
 	s.Equal("Two tickets to Bilbao, please.", final.Text)
-	s.LessOrEqual(after, stillFor+heldEvery+100*time.Millisecond, "within the bound of the caller's last word")
-	s.GreaterOrEqual(after, stillFor, "not before the words held still for stillFor")
+	s.LessOrEqual(600*time.Millisecond+after, stillFor+400*time.Millisecond, "within the bound of the caller's last word")
+	s.GreaterOrEqual(600*time.Millisecond+after, stillFor, "not before the words held still for stillFor")
 	rulings := s.agent.rulings()
 	s.Require().Len(rulings, 1)
 	s.True(rulings[0].Ended)
@@ -97,26 +117,24 @@ func (s *PausesSuite) TestANoisyWordlessTailEndsTheTurnWithinTheBound() {
 
 	// The utterance is over: the room after it is the next one, which has no words and ends nothing,
 	// so that a caller who begins as it would have ended keeps their first word.
-	s.saying("")
 	_, _, ended = s.holding(3000, true)
 	s.False(ended, "words that are none end nothing")
 	s.Equal(ends+1, testutil.ToFloat64(stillEnds), "words that are none end nothing")
 }
 
 // A caller who talks on, their words changing, is not cut however long the gate stays voiced:
-// held checks write their words as they go and end nothing. Their pause ends the turn as ever.
+// no held check is asked while the words grow. Their pause ends the turn as ever.
 func (s *PausesSuite) TestACallerStillSpeakingIsNotCut() {
 	said := []string{"I'd like"}
 	for _, word := range strings.Fields("to book two tickets on the morning crossing to Bilbao on Friday for me and my wife") {
-		s.saying(strings.Join(said, " "))
+		s.writes(1, stt.ModeReplacement, strings.Join(said, " "))
 		_, _, ended := s.holding(400, true)
 		s.Require().False(ended, "cut while still talking at %q", strings.Join(said, " "))
 		said = append(said, word)
 	}
-	decisions, withWords := s.freeChecks()
-	s.GreaterOrEqual(decisions, 4, "held checks wrote the words as they changed")
-	s.Equal(decisions, withWords, "each with its words")
+	s.Zero(s.freeChecks(), "no held check asked while words keep changing")
 
+	s.writes(1, stt.ModeFinal, strings.Join(said[:len(said)-1], " "))
 	final, _, ended := s.holding(400, false)
 	s.Require().True(ended, "their pause ends the turn")
 	s.Equal(strings.Join(said[:len(said)-1], " "), final.Text)
@@ -130,7 +148,7 @@ func (s *PausesSuite) TestASlowDictationStaysAsItWas() {
 	s.ending(0.1)
 	digits := strings.Fields("four one two two")
 	for i := range digits {
-		s.saying(strings.Join(digits[:i+1], " "))
+		s.writes(int64(i+1), stt.ModeFinal, digits[i])
 		_, _, ended := s.holding(300, true)
 		s.Require().False(ended)
 		if i < len(digits)-1 {
@@ -143,8 +161,6 @@ func (s *PausesSuite) TestASlowDictationStaysAsItWas() {
 	s.Equal("four one two two", final.Text)
 	_, _, cap := s.transcriber.checkTimes()
 	s.GreaterOrEqual(after, cap, "at the cap")
-	_, withWords := s.freeChecks()
-	s.Equal(len(digits), withWords, "one writing of the words a pause, its first check's: no held check")
 }
 
 // Coughs in a pause on a quiet line, words unchanged, are no room holding the gate: voiced for less
@@ -154,6 +170,7 @@ func (s *PausesSuite) TestCoughsInAQuietPauseEndNothing() {
 	s.ending(0.1)
 	_, _, ended := s.holding(1000, true)
 	s.Require().False(ended)
+	s.writes(1, stt.ModeFinal, "Two tickets to Bilbao, please.")
 	for range 2 {
 		_, _, ended = s.holding(600, false)
 		s.Require().False(ended, "the model waits")
@@ -165,43 +182,6 @@ func (s *PausesSuite) TestCoughsInAQuietPauseEndNothing() {
 	_, _, cap := s.transcriber.checkTimes()
 	s.GreaterOrEqual(after, cap, "at the cap of the last pause")
 	s.Equal("Two tickets to Bilbao, please.", final.Text)
-	_, withWords := s.freeChecks()
-	s.Equal(3, withWords, "a writing of the words a pause, its first check's: no held check")
-}
-
-// Where interims write the words while the caller talks, they are the clock: no held check is
-// asked to write them, and the one held check is the one that ends the turn, once an interim has
-// read the words again and they have held still for stillFor.
-func (s *PausesSuite) TestInterimsWriteTheWordsAndAHeldCheckOnlyEnds() {
-	s.transcriber.interims = true
-	s.ending(0.3)
-	s.saying("Two tickets")
-	_, _, ended := s.holding(1000, true)
-	s.Require().False(ended)
-	s.saying("Two tickets to Bilbao, please.")
-	_, _, ended = s.holding(1000, true)
-	s.Require().False(ended)
-	final, after, ended := s.holding(4000, true)
-	s.Require().True(ended)
-	s.Equal("Two tickets to Bilbao, please.", final.Text)
-	s.LessOrEqual(after, stillFor+heldEvery+100*time.Millisecond)
-	decisions, _ := s.freeChecks()
-	s.Equal(1, decisions, "the held check that ended the turn, and no other")
-	s.GreaterOrEqual(s.transcribed(), 3, "interims wrote the words")
-}
-
-// A held check that writes nothing, the server failing, is asked again only after heldEvery more
-// of speech, as one that wrote the words is: never at every frame.
-func (s *PausesSuite) TestAHeldCheckThatFailsWaitsOutHeldEvery() {
-	s.server.mu.Lock()
-	s.server.failDecide = true
-	s.server.mu.Unlock()
-	_, _, ended := s.holding(4000, true)
-	s.False(ended)
-	s.agent.mu.Lock()
-	asked := s.agent.asked
-	s.agent.mu.Unlock()
-	s.InDelta(3, asked, 1, "one held check every heldEvery of speech, at 1.1, 2.2 and 3.3 s")
 }
 
 // Over the agent nothing is held: a caller voiced over it is the checks over the agent's to ask
@@ -211,20 +191,19 @@ func (s *PausesSuite) TestNothingIsHeldOverTheAgent() {
 	s.server.mu.Lock()
 	s.server.decision = `{"answer":"continue","answer_probability":0.9,"options":[],"decide_ms":1,"ruling":{"disposition":"ignore","floor":"continue"}}`
 	s.server.mu.Unlock()
+	s.writes(1, stt.ModeReplacement, "uh huh")
 	_, _, ended := s.holding(4000, true)
 	s.False(ended)
-	decisions, _ := s.freeChecks()
-	s.Zero(decisions, "nothing asked with the floor free")
+	s.Zero(s.freeChecks(), "nothing asked with the floor free")
 }
 
-// A session no agent of the app's asks for, transcription alone or an agent that acts on nothing
-// the model says, is as it was: its utterances end by its own agent's checks, and nothing is held.
+// A session no agent of the app's asks for (neutralAgent) has nothing held.
 func (s *PausesSuite) TestNothingIsHeldForATranscriberOfItsOwn() {
 	s.transcriber.AskOnPauses(neutralAgent{hearer: NewHearer(s.client, EndOfTurn{}, slog.New(slog.DiscardHandler))})
+	s.writes(1, stt.ModeFinal, "Two tickets to Bilbao, please.")
 	_, _, ended := s.holding(4000, true)
 	s.False(ended)
-	decisions, _ := s.freeChecks()
-	s.Zero(decisions)
+	s.Zero(s.freeChecks())
 }
 
 // An agent whose point lets a caller who has finished wait longer than stillFor has the words hold
@@ -232,9 +211,13 @@ func (s *PausesSuite) TestNothingIsHeldForATranscriberOfItsOwn() {
 func (s *PausesSuite) TestTheWordsHoldStillAsLongAsTheAgentsPointWaits() {
 	s.agent.hearer = NewHearer(s.client, EndOfTurn{MaxWaitMs: 1400}, slog.New(slog.DiscardHandler))
 	s.ending(0.3)
-	s.saying("Two tickets to Bilbao, please.")
-	_, _, ended := s.holding(1200, true)
+	// First pause check resolves stillBound from the agent's 1400 ms point.
+	s.writes(1, stt.ModeReplacement, "Two tickets")
+	_, _, ended := s.holding(300, true)
 	s.Require().False(ended)
+	_, _, ended = s.holding(240, false)
+	s.Require().False(ended)
+	s.writes(1, stt.ModeFinal, "Two tickets to Bilbao, please.")
 	final, after, ended := s.holding(4000, true)
 	s.Require().True(ended)
 	s.Equal("Two tickets to Bilbao, please.", final.Text)
@@ -301,26 +284,21 @@ func (s *PausesSuite) TestNewUtteranceInvalidatesStaleCheckHeld() {
 // free-floor turn end over the agent.
 func (s *PausesSuite) TestCheckHeldDoesNotEndTurnIfAgentStartedSpeakingInFlight() {
 	s.ending(0.3)
-	s.saying("Two tickets to Bilbao, please.")
-	_, _, ended := s.holding(1200, true)
-	s.Require().False(ended)
+	s.writes(1, stt.ModeFinal, "Two tickets to Bilbao, please.")
 
 	gate := make(chan struct{})
 	release := sync.OnceFunc(func() { close(gate) })
 	s.T().Cleanup(release)
 	s.server.mu.Lock()
-	s.server.wordsGate = gate
+	s.server.decideGate = gate
 	s.server.mu.Unlock()
 
-	// Trigger checkHeld and wait until the server has received the request and parked line-2
-	// words on wordsGate (proving checkHeld passed its initial turn.Speaking guard).
-	s.server.mu.Lock()
-	beforeWithWords := s.server.withWords
-	s.server.mu.Unlock()
+	// Trigger checkHeld and wait until the server has received the decision request and parked
+	// on decideGate (proving checkHeld passed its initial turn.Speaking guard).
 	for range 80 {
 		s.say(20, true)
 		s.server.mu.Lock()
-		reached := s.server.withWords > beforeWithWords
+		reached := s.server.decideHeld > 0
 		s.server.mu.Unlock()
 		if reached {
 			break
@@ -329,12 +307,9 @@ func (s *PausesSuite) TestCheckHeldDoesNotEndTurnIfAgentStartedSpeakingInFlight(
 	s.Eventually(func() bool {
 		s.server.mu.Lock()
 		defer s.server.mu.Unlock()
-		return s.server.withWords > beforeWithWords
-	}, 2*time.Second, time.Millisecond, "checkHeld must reach wordsGate before agent starts speaking")
+		return s.server.decideHeld > 0
+	}, 2*time.Second, time.Millisecond, "checkHeld must reach decideGate before agent starts speaking")
 	s.agent.speaks(true)
-	s.server.mu.Lock()
-	s.server.wordsGate = nil
-	s.server.mu.Unlock()
 	release()
 	s.Eventually(func() bool {
 		s.transcriber.mu.Lock()

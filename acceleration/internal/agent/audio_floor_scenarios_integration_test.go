@@ -55,7 +55,6 @@ func TestAudioFloorScenarios(t *testing.T) {
 	t.Run("S8 the caller goes on after being answered", func(t *testing.T) { s.overTheReply(t, "more", time.Second, replyText) })
 	t.Run("S9a the server slow, a decision over the interval", s.serverSlow)
 	t.Run("S9b the server answering 503 to decisions", s.server503Decide)
-	t.Run("S9c the server answering 503 to the words alone", s.server503Transcribe)
 	t.Run("S10a the agent speaks first, the caller waits", func(t *testing.T) { s.agentSpeaksFirst(t, 0) })
 	t.Run("S10b the agent speaks first, the caller talks over the greeting", func(t *testing.T) { s.agentSpeaksFirst(t, time.Second) })
 	t.Run("S11 a monologue of over 60 s", s.monologue)
@@ -392,38 +391,6 @@ func (s *scenarios) server503Decide(t *testing.T) {
 	assert.True(t, a1.ok, "the first turn was answered, by the flow controller")
 	assert.True(t, a2.ok && !a2.ruled.IsZero(), "the second turn was ruled by the model")
 	s.measured(t, "S9b", a2)
-}
-
-// S9c. The server refusing the words alone: every POST /v1/transcribe is 503, as a server
-// short of transcription lanes answers. Interims are refused and not asked again; the turn's
-// words come with the pause's decision, and the turn is answered as ever.
-func (s *scenarios) server503Transcribe(t *testing.T) {
-	s.faults.set("/v1/transcribe", 0, http.StatusServiceUnavailable, 1<<20)
-	defer s.faults.clear()
-	c := s.start(t, audiofloor.Act, replayInstructions, []string{"en"})
-	c.edge.pause(time.Second)
-	said := c.edge.say("long", s.long)
-	c.edge.pause(5 * time.Second)
-	c.settle(2*time.Second, time.Minute)
-	defer c.report()
-
-	var interims int
-	for _, w := range c.words.all() {
-		if w.T.Interim {
-			interims++
-		}
-	}
-	answered := c.answered(said)
-	finals := c.finals()
-	row(t, "503 to the words alone: %d transcribe requests refused, %d interims shown, %d finals, ruling %s, answered %s after the voice",
-		len(c.requestsTo("/v1/transcribe")), interims, len(finals), since(answered.speechEnd, answered.ruled), since(answered.speechEnd, answered.decided))
-	assert.Empty(t, all[Error](c), "no failure")
-	assert.True(t, answered.ok, "the turn was answered")
-	if assert.Len(t, finals, 1, "one final") {
-		assert.Contains(t, wordsOfText(finals[0].T.Text), "here is my situation", "the final has the turn's beginning")
-	}
-	assert.Empty(t, c.hearerMissed(), "every turn ruled by the Hearer")
-	s.measured(t, "S9c", answered)
 }
 
 // S10. The agent speaks first, its greeting echoed at -30 dB. The caller waits for it to end

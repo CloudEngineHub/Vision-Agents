@@ -1,33 +1,19 @@
 # chorus-asr
 
-chorus-asr is one speech model that hears the caller's last 16 s and answers the flow controller's
-question from the audio: whether the caller has finished, what to do with the words
-(respond, clarify, ignore), what to do about the agent's own speech (stop, shorten,
-continue), and which of the agent's tools is wanted. The same server can write down what
-was said. The router speaks to it as `internal/audiofloor`.
+chorus-asr is a floor-control speech model that hears the caller's last 16 s and answers the
+flow controller's question from the audio: whether the caller has finished, what to do with the
+words (respond, clarify, ignore), what to do about the agent's own speech (stop, shorten,
+continue), and which of the agent's tools is wanted. Another STT transcriber writes the words;
+chorus-asr only controls the floor. The router speaks to it as `internal/audiofloor`.
 
-It plugs in twice, and each is optional:
-
-- **Decisions.** The flow controller's `Hearer` (`internal/harness/hearer.go`), beside
-  `Judge`, for an agent whose floor control opts in
-  ([Floor control](#floor-control-floor_control)). A `Judge` is asked named questions about
-  written state; this model is asked about the audio, in the words it was trained on, which
-  only its server can write.
-- **Transcripts.** The `stream/chorus-asr` transcriber, an `stt.STT` like any other,
-  chosen by an agent that names it as its STT. With it a call runs no other transcriber.
-  The model ends each utterance: the transcriber checks each pause from the voice's last
-  frame, under an agent of its own when no agent acts on the model, and writes the
-  utterance as one final when the model says the turn has ended
-  ([Transcription alone](#transcription-alone)). When to answer stays the flow
-  controller's.
-- **Both, acting.** An agent that acts on the model and names it as its STT has the
-  transcriber ask about each pause on its behalf, under its own instructions and tools,
-  the decision and the words in one request: [Turns from the audio](#turns-from-the-audio).
+It plugs into the flow controller's `Hearer` (`internal/harness/hearer.go`), beside `Judge`,
+for an agent whose floor control opts in ([Floor control](#floor-control-floor_control)), and
+runs a per-participant floor (`audiofloor.NewFloor`) beside the session's STT transcriber to
+time pauses and speech over the agent from the audio.
 
 ## The loop's contract
 
-What a caller can count on from an agent that acts on chorus-asr with `stream/chorus-asr` as
-its STT. Each line is held by checks of the replay ([Test it](#test-it)), named in brackets:
+What a caller can count on from an agent that acts on chorus-asr. Each line is held by checks of the replay ([Test it](#test-it)), named in brackets:
 `TestAudioFloorReplay` by number, `TestAudioFloorScenarios` by S, `TestAudioFloorContract` by
 C. The loop acts on the model's rulings and nothing else: where the model rules wrong, the
 check fails and the failure is the model's, reported as such, not worked around in the router.
@@ -125,10 +111,9 @@ The router makes chorus-asr available, and each agent opts in to it.
 
 | Variable | Purpose |
 | --- | --- |
-| `ROUTER_CHORUS_ASR_URL` | The server, such as `http://floor:8080`, with the path of a gateway it sits behind if it has one ([Behind a gateway](#behind-a-gateway)). Makes chorus-asr available: the `stream/chorus-asr` transcriber, and floor control for an agent that opts in. It rules the floor of no other agent unless `ROUTER_FLOOR_CONTROL_DEFAULT` says so |
+| `ROUTER_CHORUS_ASR_URL` | The server, such as `http://floor:8080`, with the path of a gateway it sits behind if it has one ([Behind a gateway](#behind-a-gateway)). Makes chorus-asr floor control available for an agent that opts in. It rules the floor of no other agent unless `ROUTER_FLOOR_CONTROL_DEFAULT` says so |
 | `ROUTER_CHORUS_ASR_API_KEY` | Optional. Sent as `Authorization: Bearer <key>` on every request, for a server behind a gateway that asks for a key. Never logged, and taken out of what a gateway says back. Send it over `https` |
 | `ROUTER_CHORUS_ASR_AUDIO` | `opus` (default), or `pcm`, 16-bit PCM at 8 to 20 times the bytes, to tell the codec apart from the model when debugging a decision |
-| `ROUTER_CHORUS_ASR_INTERIMS` | `on` (default), which has the transcriber write the words so far while the caller talks ([Live words](#live-words)); or `off`, for a server short of transcription lanes, where the words come at the turn's end |
 | `ROUTER_CHORUS_ASR_OVERLAP_TIMEOUT` | How long the router waits for a ruling while the caller talks over the agent, as a duration: `250ms` (default) up to `450ms`, and at least `100ms`. The router refuses to start outside that. A ruling that comes later is not acted on, and the flow controller rules instead ([Fallbacks](#fallbacks)). The checks of a pause keep their 1 s whatever it says. Set it from the server's round trip ([The wait over the agent](#the-wait-over-the-agent)) |
 | `ROUTER_FLOOR_CONTROL_DEFAULT` | What controls the floor of an agent that chose no `floor_control`: empty (default) or `flow-controller`, the flow controller; or `stream/chorus-asr`, chorus-asr at the server's default point, for every such agent on the router ([The router's default](#the-routers-default-router_floor_control_default)). Without `ROUTER_CHORUS_ASR_URL` the router warns once at start and the flow controller rules; no session is refused for it |
 
@@ -143,14 +128,12 @@ The server is started with its model and the `policy.json` that ships with that 
 `GET /v1/info` hands the policy to the router, so nothing about a checkpoint is in the
 router. A server without one answers 501, and the router never acts on it.
 
-Three ways to use it, each a short Go program in
+A runnable example lives in
 [examples/routers/chorus_asr_example](../../../examples/routers/chorus_asr_example/README.md):
 
 | Use | Router | Agent |
 | --- | --- | --- |
-| [Decisions and transcripts](../../../examples/routers/chorus_asr_example/decide_and_transcribe/main.go): one model hears the caller, writes the words and ends the turn | `ROUTER_CHORUS_ASR_URL` | `floor_control: {model: stream/chorus-asr}`, `stt: stream/chorus-asr`, its own `tts` |
-| [Decisions only](../../../examples/routers/chorus_asr_example/decide_only/main.go): another transcriber writes the words | `ROUTER_CHORUS_ASR_URL` | `floor_control: {model: stream/chorus-asr}`, any `stt` |
-| [Transcription only](../../../examples/routers/chorus_asr_example/transcribe_only/main.go): the words, through the router's STT | `ROUTER_CHORUS_ASR_URL` | a router config naming `stream/chorus-asr` |
+| [Floor control](../../../examples/routers/chorus_asr_example/decide_only/main.go): your transcriber writes the words while chorus-asr controls the floor | `ROUTER_CHORUS_ASR_URL` | `floor_control: {model: stream/chorus-asr}`, any `stt` |
 
 Languages are optional. An agent's language hints, when it has any, are the languages its
 callers speak: the server is told them when the agent is registered, and asked for the words
@@ -181,14 +164,14 @@ one decision, p50 / p90:
   agent misses the 800 ms stop line anyway. An L4 with four calls at once is one: at
   `400ms` it still misses at least one ruling in ten.
 
-`router_chorus_asr_round_trip_seconds` times every request for a decision or for words, by
-`kind` (`over_agent`, `pause` or `transcribe`) and `outcome` (`ok`, `deadline`, `canceled`
+`router_chorus_asr_round_trip_seconds` times every decision request, by
+`kind` (`over_agent` or `pause`) and `outcome` (`ok`, `deadline`, `canceled`
 for newer words or the call's end, or `error`), and is what to set the wait from.
 `router_chorus_asr_deadline_misses_total` counts the requests the router stopped waiting
 for, by `kind`, and each is logged at debug level with its `kind`, `deadline_ms` and
 `took_ms`. `router_chorus_asr_request_errors_total` counts every request that failed by
-`kind` (those three, `agents` and `info`) and `code`: the status the server answered (`404`,
-`429`, `503`...), `busy` or `no_words` (answered without the words), `timeout` or
+`kind` (`over_agent`, `pause`, `agents` and `info`) and `code`: the status the server answered (`404`,
+`429`, `503`...), `timeout` or
 `connection` (nothing answered). `router_chorus_asr_setup_round_trip_seconds` times
 `POST /v1/agents` and `GET /v1/info` by `route` (`agents`, `info`) and `outcome`.
 
@@ -212,10 +195,8 @@ floor_control:
 ```
 
 With `stream/chorus-asr` the agent asks chorus-asr first and acts on its ruling, and the flow
-controller rules a turn it does not answer in time. With `stt: stream/chorus-asr` too, this is
-[the loop's contract](#the-loops-contract). With none, the flow controller rules the floor as
-it does with no such model; chorus-asr still transcribes for an agent whose `stt` is
-`stream/chorus-asr` ([Transcription alone](#transcription-alone)).
+controller rules a turn it does not answer in time. With none, the flow controller rules the
+floor as it does with no such model.
 
 - **Where it is chosen.** A sync (`POST /v1/agents/sync`, as every SDK's folder sync sends
   it), a config's create, replace and patch, and a server-side `createSession` or the session
@@ -312,113 +293,72 @@ callers read out numbers or IDs, or spell names, wants a point that passes.
 
 ### Turns from the audio
 
-Acting (`floor_control: stream/chorus-asr`) with `stream/chorus-asr` as the agent's STT, the
-session's point is applied as it was measured, at the server's check times from the voice's
-last frame, and a pause costs one request:
+Acting (`floor_control: {model: stream/chorus-asr}`), chorus-asr runs a dedicated floor beside
+the agent's configured STT provider; the session's point is applied as it was measured, at the
+server's check times from the voice's last frame:
 
-- **Pauses from the audio.** The transcriber's speech gate (-48 dBFS and the speech
-  detector, below) says when the voice stopped. The transcriber asks about the pause
-  `first_check_ms` (200 ms) after the voice's last frame, then every `interval_ms`, each
-  once the one before has answered, on the agent's behalf: the moment of the call is the
-  one the flow controller would put, and each check is read by the session's Hearer, its
-  point's bars and checks in a row (`audiofloor.Asker`, which the agent hands its
-  transcriber when it opens it).
-- **One request a pause.** The first check of a pause is `POST /v1/decide?agent=ID&transcript=true`
-  with the whole utterance: the server decides on its last 16 s, answers that at once, and
-  writes the words of all of it in the same pass. The rechecks ask for the decision alone,
-  on what a decision hears. The agent is registered with the session's languages, for the
-  words.
-- **One final.** A check that ends the turn hands its ruling to the agent, and its words
-  go out as the utterance's one final, which the conversation takes at once: the policy has
-  had its wait, and the words never change after it. The flow controller's Hearer rules on
-  those words as the check did, with no request of its own, and the reply is asked for at
-  once. Over the agent a pause check says what to do about the floor and not whether the
-  caller has finished: the model's answer there has no p_eot. Whose pause it is says what
-  its ruling means, by when the caller began the utterance, against what they had heard of
-  the agent (as a stop's words are spent, above):
+- **Pauses from the audio.** The floor's speech gate (-48 dBFS and the speech detector, below)
+  says when the voice stopped. The floor asks about the pause `first_check_ms` (200 ms) after
+  the voice's last frame, then every `interval_ms`, each once the one before has answered, on
+  the agent's behalf: the moment of the call is the one the flow controller would put, and each
+  check is read by the session's Hearer, its point's bars and checks in a row (`audiofloor.Asker`).
+- **Decision-only requests.** Every check is `POST /v1/decide?agent=ID` with up to the last
+  16 s of audio (`X-Session-Id` enables incremental KV reuse on sequential checks of the same
+  utterance). The server answers the floor decision only; the caller's words come from the
+  agent's configured STT provider.
+- **One final.** A check that ends the turn hands its ruling to the agent and settles the
+  other transcriber's words into the utterance's one final (`Floor: true`), which the
+  conversation takes at once: the policy has had its wait, and the words never change after it.
+  The flow controller's Hearer rules on those words as the check did, with no request of its
+  own, and the reply is asked for at once. Over the agent a pause check says what to do about
+  the floor and not whether the caller has finished: the model's answer there has no p_eot.
+  Whose pause it is says what its ruling means, by when the caller began the utterance, against
+  what they had heard of the agent (as a stop's words are spent, above):
   - *Begun before they had heard it*, the caller was going on with their own turn, which
     the agent began to answer over. A ruling that the agent may talk on says nothing of
     whether they have finished, so while the agent holds the floor the check ends nothing
     before the policy's `cap_ms`, where the turn has ended whatever the model says, and its
-    ruling stands while the agent talks on, with nothing more asked. Ended at once, a 200 ms
-    pause at the comma of "Last four 9821, 14 Cedar Lane", begun 2 s before the reply could
-    be heard, ended the utterance on its first half, its words written as nothing.
+    ruling stands while the agent talks on, with nothing more asked.
   - *Begun over the agent*, while they could hear it, a ruling that it may talk on ends the
     utterance at that check, as the model let the agent talk through it: a murmur, a cough,
-    its own voice heard back. What the caller says next is an utterance of its own; run on,
-    the agent's echo took the caller's question in with it.
+    its own voice heard back. What the caller says next is an utterance of its own.
 
-  Either way a `stop` or `shorten` is acted on at once, with the pause's words, as over the
-  agent without a pause (below), and the ruling stands. Once the agent is quiet the pause is
-  asked about at once with the floor free, and the point's bars end the turn, its checks in a
-  row counted from the pause's first with the floor free. Once the agent has given the floor
-  up, stopped or playing out the tail of a reply it shortened, a ruling at the caller's pause
-  that they take it (`stop` or `shorten`, which a pause rules `respond`) ends their turn, as
-  the model rules on it with the conversation in view and with the floor free it has none:
-  "And in Lisbon." over a forecast it shortened is answered at the pause's first check, where
-  the checks with the floor free waited on it for 2 s (p_eot 0.04 to 0.23). A ruling that the
-  agent go on ends nothing then. A turn a check ended is over whatever comes next: speech
-  before its words are written, the caller going on or somebody else in the room, is the
-  next utterance's. Its words are the first check of its last pause's; where those come back
-  empty and a check over the agent wrote some of the utterance, they are that check's, as far
-  as it heard, and an utterance with no words at all sends nothing, logged as lost where the
-  model ruled them to be answered and the server gave no reason for writing none.
+  Either way a `stop` or `shorten` is acted on at once with the other transcriber's words so
+  far (or parked until those words arrive), and the ruling stands. Once the agent is quiet the
+  pause is asked about at once with the floor free, and the point's bars end the turn, its
+  checks in a row counted from the pause's first with the floor free. Once the agent has given
+  the floor up, stopped or playing out the tail of a reply it shortened, a ruling at the
+  caller's pause that they take it (`stop` or `shorten`, which a pause rules `respond`) ends
+  their turn. A ruling that the agent go on ends nothing then. A turn a check ended is over
+  whatever comes next: speech arriving while the ended turn settles is the next utterance's.
 - **Over the agent, without a pause.** While the agent speaks, a caller who has been voiced
-  for 350 ms in the utterance is asked about without waiting for a pause, the decision and
-  the words of the utterance so far (up to 16 s) in one request, then every `interval_ms`
-  while they talk on, each once the one before has answered. A pause may never come over
-  the agent: its own echo on the caller's line or the room keeps the speech gate open, and a
-  caller who talks straight over it leaves none `first_check_ms` would catch, so the pause
-  checks alone left the agent talking until its reply ended. A ruling to `stop` or `shorten`
-  is acted on at once, as a provisional ruling about another transcriber's revision is
-  (`OverlapDecided`, then the interruption): the agent drops its own echoed voice from the
-  check's words first, as from any chorus-asr transcript, and an echo alone or a murmur
-  stops nothing. The checks go on every `interval_ms` for as long as the caller's line is
-  voiced over the agent, its own echo included (Limits). A stop ruled while the caller talks on
-  is no turn: the words it was ruled on are spent on it, if the caller began them once some of
-  the agent's answer had gone out (The loop's contract). The utterance runs on, uncut, and
-  ends at its pauses with the floor free, by the agent's point, as the caller may go on
-  after a pause; its final is heard and not answered if it says nothing more than the stop's
-  words, and is the caller's turn if it does. A check that answers once its utterance has ended, a pause check
-  having ruled on it, is not acted on. Shortened, the utterance goes on, its words shown as interims, and ends at
-  a pause, where the item is answered. 350 ms is most of an "uh-huh", so the model rules on a
-  murmur, which it was trained to let the agent talk through, rather than on the first
-  syllable of anything, and a word that stops the agent, "no" or "stop", is said inside it.
+  for 350 ms in the utterance is asked about without waiting for a pause (`POST /v1/decide`
+  on up to 16 s of audio), then every `interval_ms` while they talk on, each once the one
+  before has answered. A pause may never come over the agent: its own echo on the caller's
+  line or the room keeps the speech gate open, and a caller who talks straight over it leaves
+  none `first_check_ms` would catch. A ruling to `stop` or `shorten` is acted on at once with
+  the other transcriber's words so far (`OverlapDecided`, then the interruption): the agent
+  drops its own echoed voice first, and an echo alone or a murmur stops nothing. A stop ruled
+  while the caller talks on is no turn: the words it was ruled on are spent on it if the
+  caller began them once some of the agent's answer had gone out. The utterance runs on, uncut,
+  and ends at its pauses with the floor free, by the agent's point; its final is heard and not
+  answered if it says nothing more than the stop's words, and is the caller's turn if it does.
+  A check that answers once its utterance has ended is not acted on.
 - **A pause the gate can't hear.** A room (a TV, a street, people talking) can keep the
   speech gate voiced after the caller has finished, so that no pause begins, or one begins
-  again at every burst of the room, and the turn waits for the caller to speak again. The
-  level can't tell such a room from the caller, nor can the detector, but the words can: the
-  server writes nothing of the room. With the floor free, every request that writes the
-  utterance's words (a pause's first check, an interim) moves a clock, and while the gate
-  holds the line voiced and nothing has written the words for 1.1 s of speech, the
-  transcriber asks a held check, a pause's first check in all but the pause. A held check
-  whose words, not none, are the same as they have been for 1.1 s, or the agent's point's
-  `max_wait_ms` if longer, with the gate voiced for at least half of that time, ends the turn
-  on its own ruling, as `cap_ms` ends one: the model's disposition and floor, whatever p_eot
-  says. It is logged on the `chorus-asr checked` line with `held=true`, `still_ms` and, when
-  it ended nothing, `why_not`, and counted in `router_chorus_asr_still_ends_total`. A quiet
-  line is as it was: after the caller the gate is quiet and the pause's checks rule; a held
-  check is asked there only in a voiced stretch with no pause and no interim for 1.1 s, and
-  words that change end nothing.
-  Nothing is held over the agent, nor for a transcriber of its own
-  ([Transcription alone](#transcription-alone)). Words a room's voice is written as (a TV
-  read as the caller) keep the clock going, as they keep any transcriber's words changing.
-- **Live words, acted on at the end.** While the caller talks the transcriber shows the
-  words so far, as interims ([Live words](#live-words)), and the agent shows them and acts
-  on none: nothing supersedes a ruling or interrupts a reply about audio already ruled on.
-  Over the agent the checks write the words, and it is their ruling that is acted on.
-  Speech after a pause the model waited on begins another: its first check writes the whole
-  utterance again.
+  again at every burst of the room. With the floor free, every update from the other
+  transcriber moves a clock; while the gate holds the line voiced and the words have held
+  still for 1.1 s (or the agent's point's `max_wait_ms` if longer) with the gate voiced for
+  at least half of that time, the floor asks a held check (`POST /v1/decide`), which ends the
+  turn on its own ruling as `cap_ms` would. It is logged on the `chorus-asr checked` line with
+  `held=true`, `still_ms` and, when it ended nothing, `why_not`, and counted in
+  `router_chorus_asr_still_ends_total`. Nothing is held over the agent. Words a room's voice
+  is written as keep the clock going, as they keep any transcriber's words changing.
 
-With another transcriber a point is applied to the words as they hold still (the first
-check once they have held still for the cadence's 350 ms gap). With `stream/chorus-asr`
-transcribing and no agent acting on the model, with the default flow controller, the
-transcriber checks the pauses all the same, under an agent of its own
-([Transcription alone](#transcription-alone)), and the flow controller takes the final as
-it takes any transcriber's. A check that fails, or no check ending the pause within 1 s
-past `cap_ms`, leaves that pause to the words alone and the flow controller, as before. A
-check that ended the turn is waited on for its words however long they take, which on a
-CPU is seconds for a long turn.
+A check that fails, or no check ending the pause within 1 s past `cap_ms`, leaves that pause
+to the other transcriber's words and the flow controller. If three checks in a row go
+unanswered over at least 8 s, the floor hands turn-taking to the other transcriber until a
+probe succeeds again.
 
 ### What a choice does to a call
 
@@ -497,78 +437,11 @@ the first check often is, stops nothing.
 | S8. "And also, should I bring an umbrella…" 1 s into the reply | The model's first `shorten` with the caller's words in it came 642 ms after the first word, the agent gave way at 669 ms and stopped speaking 250 ms on; the words heard whole, without the echo, and answered 323 ms after the voice |
 | S9a. Every decision 400 ms late | Ruled 662 ms, answered 766 ms, every turn the model's |
 | S9b. 503 to the first two decisions | The first turn answered by the flow controller 726 ms after the voice; the next ruled by the model, 265 ms |
-| S9c. 503 to every `POST /v1/transcribe` | 15 interims refused and the pauses' words shown instead; one final with the turn's beginning, answered 968 ms |
 | S10a. The agent greets first, the caller waits | Answered 391 ms; the greeting's echo nothing heard |
 | S10b. The caller asks 1 s into the greeting | The greeting stopped 1.34 s after the first word, on the model's ruling; the question answered whole, 322 ms after the voice |
 | S11. An 80 s monologue | Three finals, 60.0 s of 210 words, 2.6 s and 17.9 s: the utterance ends at 60 s as it is and is answered then, 62 s in, while the caller talks on; the caller's next words stop that reply, and the rest is answered 81 s in |
 | S12a. Portuguese after English, callers speak `en` | Nothing written, nothing answered: a language the callers don't speak is noise to the server |
 | S12b. Portuguese after English, no languages | Written in Portuguese, live words and final, answered 383 ms |
-
-### Live words
-
-A caller counting slowly for 40 s saw nothing until the turn ended. In every mode the
-transcriber now shows the words so far while the caller talks, as interim transcripts
-(`replacement` of the same utterance, `stt.Transcript.Interim`), as other transcribers do:
-
-- **The words of a pause the model waits on**, which its first check wrote anyway, go out
-  as soon as they are written rather than kept for the turn's end. A caller who pauses
-  between numbers sees each number as they say it, at no extra cost.
-- **About once a second of speech with no pause in it**, the words so far are asked for
-  alone (`POST /v1/transcribe`), the whole utterance so far, which a replacement must be:
-  one at a time per participant, and one the server was too busy for (503, 429 or
-  `transcript_error: busy`) or failed is not asked for again; the next is, a second of
-  speech on. `router_chorus_asr_interims_total` counts each by what became of it:
-  `written`, `late`, `unstable`, `empty`, `foreign`, `refused` or `failed`.
-- **In the utterance's own language.** The server names the language it heard with every
-  transcript (`language`). The words so far are asked for in the language of the
-  utterance's first words at a pause, which the server had a whole phrase to tell, and
-  words that come back in another, named otherwise or refused as one the callers don't
-  speak (`noise: language`), are dropped (`foreign`), as are a pause's words in another
-  language, which wait for the final. With languages declared the words so far are asked
-  for in them until the utterance's language is known, and in it alone from then on. With
-  none declared they are asked for in none, and the server writes what it heard: asked to
-  guess the language of a second of speech, the server has guessed differently from one
-  interim to the next over somebody else talking in the room, and an interim that switches
-  script on the words shown is dropped (`unstable`). The final is the model's, in whatever
-  language it heard the turn.
-- **The line never goes back.** An interim holds up no pause check, no decision and no
-  final: it runs on a goroutine of its own, and one that answers after the final, or after
-  newer words, is dropped (`late`). An interim of the next utterance waits for the last
-  one's final, which a slow server may still be writing. Once the words shown are stable,
-  carried on by the interim after them, an interim that does not carry them on in turn is
-  dropped (`unstable`): fewer words, or an opening and words that are not theirs, as two
-  writings of the same audio over noise can be. Words shown once and never carried on may
-  be anything, the agent's echo or the room, and the next words replace them. No interim
-  brings a script the words shown are not in. The final has the last word, and the turn's
-  end is exactly as it is without interims.
-- **In an agent's call** interims are shown (`Hearing`) under the line the turn is going
-  into and put to nothing: not the cadence, which would read words that hold still for
-  350 ms as a pause, nor the flow controller, an overlap or a backchannel. The agent's own
-  echo is dropped from them as from any chorus-asr transcript. Over the agent the words
-  come with the checks that ask about the caller without a pause
-  ([Turns from the audio](#turns-from-the-audio)), and it is the checks' ruling that is
-  acted on. On the router's STT socket interims are replacements like any transcriber's.
-
-**What it costs.** The words have no 16 s limit, so an interim of a long utterance would
-grow with it. The audio an interim sends a second of speech is therefore bounded by what a
-decision hears: under 16 s of utterance one is asked once a second, past it less often as
-the utterance grows (every 2 s at 32 s, every 3 s at 48 s), so a caller who talks on sends
-at most the words of 16 s a second however long they go on. On the TPU the words of 16 s
-take 50 to 250 ms and those of 43 s about 430 ms, so a caller talking on without a pause
-holds a transcription lane for at most a quarter of the time, and typically a tenth:
-
-| Transcription lanes | Callers talking on at once before interims are refused |
-| ---: | --- |
-| 1 | 4 at 250 ms a second, 20 at 50 ms |
-| 2 | 8 at 250 ms a second, 40 at 50 ms |
-
-A caller who pauses costs less: the pause's first check writes the words and restarts the
-second. Past that, interims are refused and dropped, and the requests that matter, the
-pause's words and a final asked for alone, which are asked again, queue behind the
-interims still running; a deployment short of lanes turns interims off with
-`ROUTER_CHORUS_ASR_INTERIMS=off`, and the words come at the turn's end as they did.
-Decisions run on their own lanes and are unaffected. Interims are not billed: only finals
-are.
 
 ## Wire protocol
 
@@ -628,23 +501,13 @@ An agent of more than 32 KiB of that JSON goes inline only with a decision asked
 404, so that a large one costs a miss a replica rather than its size on every decision. A
 server that doesn't say so is sent the turn and the audio alone.
 
-Every decision and transcription says in `X-Timeout-Ms` how many milliseconds the router will
-go on waiting for its answer, a whole number rounded up, counted from when it sent the request,
-so that a server can drop work nobody waits for. For a transcription it is the request's
-deadline. For a decision it is the decision's own, with `?transcript=true` too: it bounds the
-first line, and the router waits for the words on a clock of their own, 8 s and the audio's
-length more, which the header does not say. A server that ignores it answers as before. A 503
-the router reads once its own deadline has passed, as the server answers a request whose
-`X-Timeout-Ms` ran out before a lane was free, is no sign of load and holds nothing back.
-
-`POST /v1/transcribe?languages=en`: a `multipart/form-data` body of one `audio` part, as a
-decision's, and the languages the callers speak, the session's language hints. A server that
-takes only a raw body here answers 415 ([Behind a gateway](#behind-a-gateway)). The answer is what was
-said, of all of the audio, with no agent, decision or policy:
-
-```
-{"transcript":{"text":"Hi, what's the weather like in Lisbon tomorrow?","language":"English"},"transcript_ms":311.4}
-```
+Every decision says in `X-Timeout-Ms` how many milliseconds the router will go on waiting for
+its answer, a whole number rounded up, counted from when it sent the request, so that a server
+can drop work nobody waits for. A server that ignores it answers as before. A 503 the router
+reads once its own deadline has passed, as the server answers a request whose `X-Timeout-Ms`
+ran out before a lane was free, is no sign of load and holds nothing back. A decision about a
+growing utterance within 16 s also carries `X-Session-Id` so a causal streaming server can
+reuse incremental KV caches across ticks of the same utterance.
 
 The turn's fields are `speaking`, `said` (the agent's reply so far), `unfinished`,
 `speaker` (`caller` or `another_voice`; a participant's name never leaves the router) and
@@ -677,84 +540,11 @@ client in Europe about 120 ms from the gateway, with this router's client and Op
 | Words with the decision, 16 s / 21.5 s / 43 s (15 each) | 1.11 / 1.63 / 1.87 s | 1.12 / 1.65 / 1.90 s | 0.88 / 1.29 / 1.52 s |
 | `GET /v1/info` | 134 ms | 410 ms | |
 
-- **The decision comes first.** The gateway passes each line as the server writes it: on a
-  43 s turn the decision's line arrived at 373 ms (median of 10, HTTP/2) and the words at
-  1.89 s, 1.51 s later, which is the server's `transcript_ms`. Over HTTP/1.1, and asking for
-  no compression, the same.
-- A decision line on a 65 KB turn came 120 ms, one round trip, after one on a 46 KB turn,
-  as an HTTP/2 window of 64 KiB, which Baseten documents, would make it.
 - The gateway takes up to 100 MiB of body, above the server's own bound, and its headers end
   between 8 and 16 KiB, past which it closes the connection (`GOAWAY`, `ENHANCE_YOUR_CALM`).
-- Callers, each with an interim a second while talking and checks at 200, 500, 800 and
-  1,100 ms of each pause, the first with the words: at 1, decisions at 132 ms p99 at the
-  server and interims at 1.16 s; at 2, 135 ms and 1.18 s, 3% of interims turned away; at 3,
-  184 ms. No count holds interims within 1 s, as on a cluster's L4. The interims here asked
-  for a decision too, since `/v1/transcribe` didn't pass then, which costs the GPU more.
 - A model scaled to zero starts on the first request, which waits for it at the gateway: 131 s
   to the first answer, most of it loading the model. The router's checks can't wait that long,
   so a router that acts on the model wants a replica kept up.
-- **Every route sends its audio in a multipart body.** Behind Baseten, every raw body with an
-  `audio/*` type, over HTTP/2 and HTTP/1.1, reached the server as a type it doesn't take, and
-  it answered 415; multipart and JSON bodies passed. So `POST /v1/transcribe` sends its audio
-  as a decision does, in a part named `audio` with its own type. That needs a chorus-asr
-  server whose `/v1/transcribe` takes a multipart body: an older one answers it 415, behind a
-  gateway or not, so its interims are not written, a transcriber whose words come from
-  `/v1/transcribe` alone stops with a fatal error, and the acceptance replay stops in its
-  warm-up. Its decisions, and the words a check asks for with `transcript=true`, still work.
-
-## Transcription alone
-
-The transcriber needs only `ROUTER_CHORUS_ASR_URL`. With its floor control off, as an
-agent's is unless it opts in, an agent that names `stream/chorus-asr` as its `stt` gets the
-model's words and the flow controller it would have had anyway, and so does a router config
-naming it as an STT provider for a pipeline of your own:
-
-```yaml
-stt: stream/chorus-asr
-```
-
-The model still ends the turns. With no agent acting on it there is no prompt to decide
-under, so the transcriber brings one of its own: a plain voice assistant with no tools and
-no conversation, which names no business and asks for no behaviour, so that what it adds to
-the decision is as near nothing as a prompt can be and `p_eot` is the audio's. It is
-registered through `POST /v1/agents` like any other agent, once per server, and its turns
-end by the server's `default` preset. The pauses are checked as they are acting
-([Turns from the audio](#turns-from-the-audio)): the first check of a pause,
-`first_check_ms` after the voice's last frame, is `POST /v1/decide?transcript=true`, the
-decision and the words of the whole utterance in one request, and the utterance goes out
-as one final when the model says the turn has ended, within a check or two of the voice
-on a server that keeps up. Its ruling goes nowhere: what to do with the words is your
-pipeline's, or the flow controller's, as with any transcriber.
-
-Before this the transcriber ended an utterance at a pause of 2.5 s, the policy's cap, and
-a pipeline that answered quickly had its own reply, heard back on the line, written into
-the caller's utterance: "Will it rain in Porto this weekend? Tomorrow in Lisbon it will be
-sunny…" as one final, 3.5 s after the caller stopped. On the replay against the TPU server,
-transcribing alone under the `safe` default, the weather question reached a `p_eot` of
-0.9955 at its first check and was a final 320 ms after the voice; the rain question sat at
-0.965 to 0.975 over its first four checks, under the point's 0.995 bar, and ended at its
-1,100 ms bar, a final 1.17 s after the voice, with the reply's echo a final of its own. An
-agent's own prompt tells the model more: acting, the same question reaches 0.995 at the
-first check ([What a choice does to a call](#what-a-choice-does-to-a-call)).
-
-Decisions never hold the words up. A pause the server does not rule on, because the check
-failed or none ended the pause within 1 s past `cap_ms`, falls to the words alone: the
-utterance so far is written once the pause reaches 200 ms, asked for alone
-(`POST /v1/transcribe`), and the utterance ends at a pause of 2.5 s with one final, as it
-did before. A server started without a policy, which answers 501, is asked once a session
-and transcribes all the same, the words alone from then on. The cap stays the fallback's
-silence: with no model to say otherwise, a shorter silence would cut the pauses a caller
-leaves inside a number or a spelled name, which the policy's points were fitted to leave
-alone, and what a check decides it decides sooner than the cap anyway.
-
-**Echo cancellation is the edge's.** The transcriber writes what is on the caller's line,
-and a line with no acoustic echo cancellation carries the app's own voice back: a phone's
-speaker into its microphone, or a browser without AEC. In an agent's call the router knows
-what its agent said and drops the echo before the conversation sees it (Fallbacks, below).
-Transcribing alone it does not know the app's voice, so the echo comes back as words, as it
-does from any transcriber: a final of its own, after the caller's, rather than part of
-theirs. Run AEC on the device or the media server (WebRTC's, or the SFU's), as every STT
-over a loudspeaker needs.
 
 ### The audio
 
@@ -812,24 +602,10 @@ turn of their own 700 ms later: no final it writes is dropped.
   to the flow controller, language model or judge, with the rest of its deadline. A timeout
   is counted in `router_chorus_asr_deadline_misses_total`. `router_chorus_asr_checks_total`
   counts each check by outcome; acting, every outcome but `answered` and `superseded` is a
-  turn the flow controller decided.
-- **Transcripts.** A pause no check ruled on falls to the words alone, check by check,
-  and a server that can't rule at all (no policy, 501) is asked once a session. A server
-  that is busy, restarting or slow costs a request, not the
-  session: a 5xx, 404, 408 or 429, a timeout or a reset connection is logged and counted in
-  `router_chorus_asr_transcribe_failures_total` by status, `busy` or `no_words` (the server
-  answered without the words: a decision's words answered `busy`), `timeout` or
-  `connection` (nothing answered), and
-  the utterance's words are asked for again, whole, at its end or its next pause after more
-  speech. A server the router is misconfigured for (another 4xx, or no policy where one is
-  needed) is fatal at once, and one that is down for the call is fatal after three requests
-  for words in a row it did not answer at all (refused, reset, timed out, or a 5xx, 404 or
-  408; not a 503 or 429, which is a server shedding load, nor words it answered empty), the
-  last at least 8 s after the first, with none answered in between. Either hands the call to
-  the next transcriber the target names, rather than leave it without words; a target that
-  names this transcriber alone has no next one. Decisions are unaffected: a check the server
-  does not answer falls to the flow controller, check by check, whatever became of the
-  words. A request for words times out at 8 s and the audio's length again.
+  turn the flow controller decided. A server that is misconfigured or answers none of three
+  checks in a row over 8 s causes the floor to step aside (`router_chorus_asr_floor_handovers_total`),
+  handing turn boundaries back to the participant's STT transcriber while probing until the
+  server rules again.
 - **Echo.** A phone with no echo cancellation sends the agent's voice back down the
   caller's line, and the model writes it as the caller's words, or around theirs when they
   speak over it. The agent drops from a chorus-asr transcript every run of its own words,
@@ -920,19 +696,8 @@ in 4.9 ms, or 6.3 ms built with `GOEXPERIMENT=simd`.
 | Decision, 3.4 s of audio | 91.7 ms, 9,397 bytes | 90.9 ms, 90,005 bytes |
 | Decision, a full 16 s window | 373 ms, 15,568 bytes | 372 ms, 512,405 bytes |
 
-Each answer was the same in both. In a later run on a busier machine, where the 3.4 s
-decision took 173 ms, the words alone (`POST /v1/transcribe`, median of 3) took 724 ms
-for 3.4 s of audio and 1.12 s for 16.6 s, and the transcriber, on a recorded "Hi, what's
-the weather like in Lisbon tomorrow?", wrote "Hi." at the pause after it (880 ms of audio,
-in 258 ms), the whole question at its end (2,680 ms, in 655 ms), and ended the utterance
-2.5 s later. Audio with no speech in it is answered without the model, in under a
-millisecond.
-
-**The transcriber's life.** The same recorded question, then 10 s of silence, in real time
-against that server: with digital silence, and with the recording's own room tone, the
-transcriber before this change and after it each wrote 2 replacements and 1 final. With 10 s
-of line noise at -48 dBFS, the level the old gate took for voice, the old one wrote "Hi." and
-never ended the utterance; the new one wrote both replacements and the final.
+Each answer was the same in both. Audio with no speech in it is answered without the model,
+in under a millisecond.
 
 ## Limits
 

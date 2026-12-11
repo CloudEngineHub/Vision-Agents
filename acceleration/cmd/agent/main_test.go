@@ -20,10 +20,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sttrouter"
 )
 
-// The chorus-asr server the router's settings name is a transcriber an agent can name here
-// too, with the default flow controller: it asks the server nothing until there are words
-// to write, and then for the words alone.
-func TestTheAudioFloorTranscribesWithTheDefaultFlowController(t *testing.T) {
+// The chorus-asr server is floor control only and is not registered as an STT transcriber.
+func TestTheAudioFloorIsNotAnSTTTranscriber(t *testing.T) {
 	var asked atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		asked.Add(1)
@@ -42,13 +40,11 @@ func TestTheAudioFloorTranscribesWithTheDefaultFlowController(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, audiofloor.Off, mode)
 
-	routers, cleanup, err := buildRouters(context.Background(), 0, 0, floor, slog.New(slog.DiscardHandler))
+	routers, cleanup, err := buildRouters(context.Background(), 0, 0, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	session, err := routers.stt.Start(context.Background(), sttrouter.Request{Target: "stream/chorus-asr", CustomerID: "acme"})
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = session.Close() })
-	require.Equal(t, audiofloor.DefaultModel, session.Model())
+	_, err = routers.stt.Start(context.Background(), sttrouter.Request{Target: "stream/chorus-asr", CustomerID: "acme"})
+	require.Error(t, err, "stream/chorus-asr must not be startable as an STT target")
 	require.Zero(t, asked.Load(), "no agent, policy or decision")
 }
 

@@ -10,15 +10,12 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// What a request to the server is for, as roundTrips labels it: a decision while the caller
-// talks over the agent, which has the deployment's wait (Client.HearDeadline), any other
-// decision, and the words alone; and as backedOff labels one not sent, the words so far while
-// the caller talks (interims.go), which are asked for alone.
+// What a decision request to the server is for, as roundTrips labels it: a decision while the
+// caller talks over the agent, which has the deployment's wait (Client.HearDeadline), or any
+// other decision (pause).
 const (
-	kindOverAgent  = "over_agent"
-	kindPause      = "pause"
-	kindTranscribe = "transcribe"
-	kindInterim    = "interim"
+	kindOverAgent = "over_agent"
+	kindPause     = "pause"
 )
 
 // The requests that set decisions up, as setupRoundTrips labels them: registering an agent and
@@ -32,17 +29,17 @@ var (
 	roundTrips = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: "router",
 		Name:      "chorus_asr_round_trip_seconds",
-		Help: "How long each request for a decision or for words took the chorus-asr server, from sending it to its answer " +
-			"(a decision's, not the words that follow it), by kind: over_agent (a decision while the caller talks over the agent, " +
-			"waited for ROUTER_CHORUS_ASR_OVERLAP_TIMEOUT), pause (any other decision) or transcribe (the words alone); " +
-			"and by outcome: ok, deadline (the router stopped waiting), canceled (newer words, or the call ended) or error.",
+		Help: "How long each request for a decision took the chorus-asr server, from sending it to its answer, " +
+			"by kind: over_agent (a decision while the caller talks over the agent, waited for " +
+			"ROUTER_CHORUS_ASR_OVERLAP_TIMEOUT) or pause (any other decision); and by outcome: ok, " +
+			"deadline (the router stopped waiting), canceled (newer words, or the call ended) or error.",
 		Buckets: []float64{.01, .025, .05, .075, .1, .15, .2, .25, .3, .35, .4, .45, .5, .75, 1, 2, 4, 8},
 	}, []string{"kind", "outcome"})
 	deadlineMisses = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: "router",
 		Name:      "chorus_asr_deadline_misses_total",
 		Help: "Requests to the chorus-asr server the router stopped waiting for at their deadline, by kind, as " +
-			"chorus_asr_round_trip_seconds labels them: a decision the flow controller made instead, or words asked for again.",
+			"chorus_asr_round_trip_seconds labels them: a decision the flow controller made instead.",
 	}, []string{"kind"})
 	setupRoundTrips = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: "router",
@@ -55,17 +52,17 @@ var (
 	requestErrors = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: "router",
 		Name:      "chorus_asr_request_errors_total",
-		Help: "Requests to the chorus-asr server that failed, by kind (over_agent, pause, transcribe, agents or info) and code: " +
-			"the HTTP status the server answered (404, 429, 503...), busy or no_words (it answered without the words), " +
-			"timeout (the router stopped waiting) or connection (no answer). A decision the server answered 404 is counted " +
-			"before it is asked again, and requests canceled for newer words are not counted.",
+		Help: "Requests to the chorus-asr server that failed, by kind (over_agent, pause, agents or info) and code: " +
+			"the HTTP status the server answered (404, 429, 503...), timeout (the router stopped waiting) or " +
+			"connection (no answer). A decision the server answered 404 is counted before it is asked again, " +
+			"and requests canceled for newer words are not counted.",
 	}, []string{"kind", "code"})
 	backedOff = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: "router",
 		Name:      "chorus_asr_backed_off_total",
 		Help: "Requests the router did not send the chorus-asr server while a Retry-After it answered a 503 or 429 with " +
 			"lasted, by kind: over_agent (a check while the caller talks over the agent, which the flow controller rules on " +
-			"instead) or interim (the words so far while the caller talks). Pauses are asked about all the same.",
+			"instead). Pauses are asked about all the same.",
 	}, []string{"kind"})
 )
 

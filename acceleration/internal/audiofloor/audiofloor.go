@@ -1,7 +1,7 @@
 // Package audiofloor asks the chorus-asr model about a call: one speech model that hears the
-// caller's last 16 s and answers the question the flow controller answers from the words,
-// says which of the agent's tools is wanted, and can write what was said. It is served by an
-// chorus-asr server, which speaks this protocol:
+// caller's last 16 s and answers the question the flow controller answers from the words, and
+// says which of the agent's tools is wanted. It is served by a chorus-asr server, which speaks
+// this protocol:
 //
 //	GET  /v1/info             what the server serves: its prompt template, whether a prompt
 //	                          with the floor free says the conversation, the most tools an
@@ -14,32 +14,24 @@
 //	                          JSON, then an "audio" part, Ogg Opus or 16 kHz mono PCM. The
 //	                          answer is every option's probability, p_eot = 1 - p(wait)
 //	                          with the floor free, and the ruling to act on once the turn
-//	                          has ended. With &transcript=true it is two JSON lines: the
-//	                          decision, about the audio's last 16 s, as soon as it is made,
-//	                          then the words of all of it
-//	POST /v1/transcribe       a multipart body of one "audio" part, as a decision's, and
-//	                          ?languages= the callers speak: what was said, empty when
-//	                          nothing was or the server heard noise
+//	                          has ended
 //
 // A server that says "inline_agents": true in GET /v1/info takes a decision's agent with it: a
 // third part, "agent", after the audio, the JSON POST /v1/agents takes, so that any of several
 // replicas behind one address can answer for an agent another was told. It goes last because a
 // server that does not take it reads the turn and the audio and stops there. An agent of more
 // than maxInlineAgent goes inline only when a decision is asked again after a miss. Every
-// decision and transcription says in X-Timeout-Ms how many milliseconds the router will go on
-// waiting for its answer, from when it was sent: for a decision, its own deadline, the first
-// line with ?transcript=true, whose words the router waits for on a clock of their own. A
-// decision about a growing utterance within Window carries X-Session-Id (printable ASCII, at
-// most 128 bytes) so a causal streaming server reuses incremental KV caches across ticks of the
-// same utterance. A 503 or a 429 with Retry-After has the client send only what decides turns,
-// the pauses' checks and their words, until it has passed: checks over the agent are held back
-// for at most maxOverAgentBackOff of it, and interims for at most maxBackOff.
+// decision says in X-Timeout-Ms how many milliseconds the router will go on waiting for its
+// answer, from when it was sent. A decision about a growing utterance within Window carries
+// X-Session-Id (printable ASCII, at most 128 bytes) so a causal streaming server reuses
+// incremental KV caches across ticks of the same utterance. A 503 or a 429 with Retry-After
+// has the client send only what decides turns (the pauses' checks) until it has passed: checks
+// over the agent are held back for at most maxOverAgentBackOff of it.
 //
 // The server writes the model's prompt, because the model knows only the words it was
 // trained on. The server says what to do with the words; whether a turn with the floor free
 // has ended is the router's to say, from p_eot, the pause and the policy. A server started
-// without a policy for its model answers 501 to the first three, and transcribes all the
-// same.
+// without a policy for its model answers 501.
 package audiofloor
 
 import (
@@ -56,7 +48,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,26 +79,19 @@ const (
 	maxAgents = 1024
 	// responseLimit bounds an answer, a small JSON line.
 	responseLimit = 1 << 20
-	// wordsTimeout bounds the words a decision writes as well, which on a CPU take seconds,
-	// with as long again as the audio lasts.
-	wordsTimeout = 8 * time.Second
-	// TimeoutHeader is how many milliseconds the router will go on waiting for a decision's or
-	// a transcription's answer, counted from when it sent the request: a whole number, at least
-	// 1, rounded up, so that the server never gives a request up before the router does. It is
-	// relative, so that the clocks of the router and the server need not agree. A decision's
-	// is the decision's own deadline, also with ?transcript=true: the words that follow it are
-	// waited for wordsTimeout and the audio's length more, which the header does not say.
+	// TimeoutHeader is how many milliseconds the router will go on waiting for a decision's
+	// answer, counted from when it sent the request: a whole number, at least 1, rounded up,
+	// so that the server never gives a request up before the router does. It is relative, so
+	// that the clocks of the router and the server need not agree.
 	TimeoutHeader = "X-Timeout-Ms"
 	// SessionHeader identifies one caller's streaming utterance for the server's
 	// incremental strict-causal KV cache, so concurrent callers share a pod without
 	// evicting each other's warm audio chunks.
 	SessionHeader = "X-Session-Id"
-	// maxBackOff bounds how long a Retry-After holds interims back, whatever it says, and
-	// maxOverAgentBackOff how long it holds back the checks while a caller talks over the agent:
-	// those are the flow controller's to rule on meanwhile, and on a deployment whose flow
-	// controller fails they are missed stops, so they are held back no longer than a server that
-	// sheds load asks (gophonic's -retry-after, 1 s).
-	maxBackOff          = 30 * time.Second
+	// maxOverAgentBackOff bounds how long a Retry-After holds back the checks while a caller
+	// talks over the agent: those are the flow controller's to rule on meanwhile, and on a
+	// deployment whose flow controller fails they are missed stops, so they are held back no
+	// longer than a server that sheds load asks (gophonic's -retry-after, 1 s).
 	maxOverAgentBackOff = 2 * time.Second
 	// maxInlineAgent is the most of an agent a decision carries inline every time (the JSON
 	// POST /v1/agents takes), about half the audio of a window of speech in Opus. A larger one
@@ -173,30 +157,15 @@ func Misconfigured(err error) bool {
 	return status.Code >= 400 && status.Code < 500
 }
 
-// TranscriptError is a request for words the server answered without them, saying why: it
-// heard noise, or every lane that writes words was busy. The server is up, whatever it said.
-type TranscriptError struct {
-	// Request is which request: transcribe, or a decision's words.
-	Request string
-	Message string
-}
-
-func (e *TranscriptError) Error() string { return "audiofloor: " + e.Request + ": " + e.Message }
-
 // Unreachable says the server did not answer err's request at all: the connection was
 // refused, reset or dropped, the request timed out, or what answered was a 5xx, 404 or 408,
 // as a proxy with nothing behind it answers. A server that answered 503 or 429 is up and
-// shedding load, and one that answered without words (TranscriptError) or refused the
-// request (Misconfigured) is up as well, as is one whose replica did not know an agent
-// another was told (ErrAgentUnknown), and a request held back while it asked for time
-// (ErrBackingOff) says nothing of it. A session that meets nothing else for a while has a
-// server down for the call, rather than restarting.
+// shedding load, and one that refused the request (Misconfigured) is up as well, as is one
+// whose replica did not know an agent another was told (ErrAgentUnknown), and a request held
+// back while it asked for time (ErrBackingOff) says nothing of it. A session that meets
+// nothing else for a while has a server down for the call, rather than restarting.
 func Unreachable(err error) bool {
 	if Misconfigured(err) || errors.Is(err, ErrAgentUnknown) || errors.Is(err, ErrBackingOff) {
-		return false
-	}
-	var transcript *TranscriptError
-	if errors.As(err, &transcript) {
 		return false
 	}
 	var status *StatusError
@@ -346,7 +315,7 @@ const (
 	// bounds a read made in the background, which is on no call's deadline.
 	policyTTL         = 5 * time.Minute
 	policyRetry       = 30 * time.Second
-	policyReadTimeout = wordsTimeout
+	policyReadTimeout = 8 * time.Second
 )
 
 // Client asks one server. It is safe for concurrent use.
@@ -357,8 +326,6 @@ type Client struct {
 	// apiKey, when the server is behind a gateway that asks for one, goes with every
 	// request and in nothing else.
 	apiKey string
-	// interims says its transcribers write the words so far while the caller talks.
-	interims bool
 	// overlapTimeout is how long a ruling on a caller talking over the agent is waited for
 	// (HearDeadline), the flow controller's own share of its deadline when zero.
 	overlapTimeout time.Duration
@@ -370,18 +337,16 @@ type Client struct {
 	mu sync.Mutex
 	// policy is the last one read, nextRead when it is to be read again, and reading says a
 	// read is out, in the background. inline says the server read last takes a decision's agent
-	// with it (GET /v1/info's inline_agents), and decisionOnly says it serves decisions alone
-	// without transcription (GET /v1/info's decision_only).
-	policy       *Policy
-	nextRead     time.Time
-	reading      bool
-	inline       bool
-	decisionOnly bool
-	agents       map[[sha256.Size]byte]registration
-	// overUntil and interimsUntil are, by now, when the last Retry-After the server answered a
-	// 503 or 429 with stops holding back the checks over the agent and the interims, and
-	// heldSince when the run of them began, zero once it is over.
-	overUntil, interimsUntil, heldSince time.Time
+	// with it (GET /v1/info's inline_agents).
+	policy   *Policy
+	nextRead time.Time
+	reading  bool
+	inline   bool
+	agents   map[[sha256.Size]byte]registration
+	// overUntil is, by now, when the last Retry-After the server answered a 503 or 429 with
+	// stops holding back checks over the agent, and heldSince when the run of them began,
+	// zero once it is over.
+	overUntil, heldSince time.Time
 }
 
 // registration is the server's name for an agent, or why it refused it, at at: an agent
@@ -398,7 +363,7 @@ func New(url string, format Format, client *http.Client) *Client {
 	if client == nil {
 		client = serverClient()
 	}
-	return &Client{url: strings.TrimRight(url, "/"), format: format, http: client, interims: true, now: time.Now, logger: slog.Default(),
+	return &Client{url: strings.TrimRight(url, "/"), format: format, http: client, now: time.Now, logger: slog.Default(),
 		agents: map[[sha256.Size]byte]registration{}}
 }
 
@@ -479,7 +444,6 @@ func (c *Client) readPolicy(ctx context.Context) (Policy, error) {
 	var info struct {
 		EndOfTurn    json.RawMessage `json:"end_of_turn"`
 		InlineAgents bool            `json:"inline_agents"`
-		DecisionOnly bool            `json:"decision_only"`
 	}
 	sent := time.Now()
 	_, err = c.do(req, &info)
@@ -497,84 +461,31 @@ func (c *Client) readPolicy(ctx context.Context) (Policy, error) {
 		return Policy{}, stack.Wrap(fmt.Errorf("%w: its end_of_turn is incomplete", ErrUnsupported))
 	}
 	c.mu.Lock()
-	c.policy, c.nextRead, c.inline, c.decisionOnly = &policy, c.now().Add(policyTTL), info.InlineAgents, info.DecisionOnly
+	c.policy, c.nextRead, c.inline = &policy, c.now().Add(policyTTL), info.InlineAgents
 	c.mu.Unlock()
 	return policy, nil
-}
-
-// DecisionOnly reports whether the server advertised decision_only: true in its last GET /v1/info.
-func (c *Client) DecisionOnly() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.decisionOnly
 }
 
 // Decide asks about audio under the moment turn. The agent is registered first if it is
 // new, and again if the server has forgotten it.
 func (c *Client) Decide(ctx context.Context, agent Agent, turn Turn, audio harness.Audio) (Answer, error) {
-	answer, _, err := c.decide(ctx, nil, agent, turn, audio, false)
-	return answer, err
-}
-
-// Words is what a request for words wrote of its audio: all of it, as POST /v1/transcribe
-// does and a decision's pass can, empty when nothing was said or the server heard noise.
-// Language is the language the server heard the words in, by its own name for it
-// ("English"), which it takes back as one of a request's languages; a server that does not
-// say leaves it empty. Noise says why the text is empty when the server heard something it
-// does not write: "language" is words in a language the callers don't speak.
-type Words struct {
-	Text     string
-	Language string
-	Speaker  string
-	Noise    string
-	Ms       float64
-	Err      error
-}
-
-// transcriptJSON is the words as the server writes them, in a transcription's answer and
-// a decision's second line.
-type transcriptJSON struct {
-	Text     string `json:"text"`
-	Language string `json:"language"`
-	Noise    string `json:"noise"`
-}
-
-func (t *transcriptJSON) words(ms float64) Words {
-	return Words{Text: t.Text, Language: t.Language, Noise: t.Noise, Ms: ms}
-}
-
-// DecideWords is Decide that also has the server write the words of all of audio in the
-// same pass, so that a pause costs one request. The answer is back as soon as the decision
-// is, within ctx. The words follow on the channel, once and within wordsTimeout and the
-// audio's length, whatever has become of ctx by then.
-func (c *Client) DecideWords(ctx context.Context, agent Agent, turn Turn, audio harness.Audio) (Answer, <-chan Words, error) {
-	return c.decide(ctx, context.WithoutCancel(ctx), agent, turn, audio, true)
-}
-
-// decideWordsFor behaves like DecideWords, except line-2 word reads inherit sessionCtx's
-// cancellation so closing a session immediately cancels in-flight transcription reads.
-func (c *Client) decideWordsFor(sessionCtx, decisionCtx context.Context, agent Agent, turn Turn, audio harness.Audio) (Answer, <-chan Words, error) {
-	return c.decide(decisionCtx, sessionCtx, agent, turn, audio, true)
-}
-
-func (c *Client) decide(ctx, wordsCtx context.Context, agent Agent, turn Turn, audio harness.Audio, words bool) (Answer, <-chan Words, error) {
 	if len(audio.Data) == 0 {
-		return Answer{}, nil, stack.Wrap(errors.New("audiofloor: no audio heard yet"))
+		return Answer{}, stack.Wrap(errors.New("audiofloor: no audio heard yet"))
 	}
 	// Words still coming are said only over the agent (turnOf).
 	kind := kindPause
 	if turn.Unfinished {
 		kind = kindOverAgent
 	}
-	if kind == kindOverAgent && c.backingOff(kind) {
+	if kind == kindOverAgent && c.backingOff() {
 		// A check over the agent decides no turn: the flow controller has it while the server
 		// asks for time, and the pauses' checks, which do, are what it is asked.
 		backedOff.WithLabelValues(kind).Inc()
-		return Answer{}, nil, stack.Wrap(ErrBackingOff)
+		return Answer{}, stack.Wrap(ErrBackingOff)
 	}
 	key, spec, err := agentKey(agent)
 	if err != nil {
-		return Answer{}, nil, err
+		return Answer{}, err
 	}
 	c.mu.Lock()
 	inline := c.inline
@@ -586,49 +497,43 @@ func (c *Client) decide(ctx, wordsCtx context.Context, agent Agent, turn Turn, a
 	}
 	body, contentType, err := decisionBody(turn, audio, told)
 	if err != nil {
-		return Answer{}, nil, err
+		return Answer{}, err
 	}
 	for attempt := 0; ; attempt++ {
 		id, err := c.register(ctx, key, spec, attempt > 0)
 		if err != nil {
-			return Answer{}, nil, err
+			return Answer{}, err
 		}
 		if attempt > 0 && inline && !small {
 			// An agent too large to go with every decision goes with the one asked again.
 			if body, contentType, err = decisionBody(turn, audio, spec); err != nil {
-				return Answer{}, nil, err
+				return Answer{}, err
 			}
 		}
 		target := c.url + "/v1/decide?agent=" + id
-		var answer Answer
-		var said <-chan Words
-		var status int
-		sent := time.Now()
-		if words {
-			answer, said, status, err = c.decideWords(ctx, wordsCtx, target+"&transcript=true", body, contentType, turn.SessionID, wordsTimeout+audio.Duration)
-		} else {
-			var req *http.Request
-			if req, err = http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body)); err != nil {
-				return Answer{}, nil, stack.Wrap(err)
-			}
-			req.Header.Set("Content-Type", contentType)
-			setDeadline(req.Header, ctx)
-			if turn.SessionID != "" {
-				req.Header.Set(SessionHeader, turn.SessionID)
-			}
-			status, err = c.do(req, &answer)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
+		if err != nil {
+			return Answer{}, stack.Wrap(err)
 		}
+		req.Header.Set("Content-Type", contentType)
+		setDeadline(req.Header, ctx)
+		if turn.SessionID != "" {
+			req.Header.Set(SessionHeader, turn.SessionID)
+		}
+		var answer Answer
+		sent := time.Now()
+		status, err := c.do(req, &answer)
 		if err == nil && answer.Ruling == nil {
 			err = stack.Wrap(errors.New("audiofloor: decide: the answer has no ruling"))
 		}
 		measure(ctx, kind, sent, err)
 		if status != http.StatusNotFound {
-			return answer, said, err
+			return answer, err
 		}
 		if attempt > 0 {
 			// Told again, and still not known where the decision went: another replica than
 			// the one told, as a server that takes no agent inline has. It is up.
-			return Answer{}, nil, fmt.Errorf("%w: %w", ErrAgentUnknown, err)
+			return Answer{}, fmt.Errorf("%w: %w", ErrAgentUnknown, err)
 		}
 		// The replica that answered doesn't know the agent: one restarted, or one of several
 		// behind the address that was never told. That agent alone is told again, the others'
@@ -639,119 +544,6 @@ func (c *Client) decide(ctx, wordsCtx context.Context, agent Agent, turn Turn, a
 		c.rereadLocked()
 		c.mu.Unlock()
 	}
-}
-
-// decideWords asks for a decision and its words, and reads the words on after the decision
-// has come back: the request outlives ctx (which bounds the decision), while still obeying
-// wordsCtx's cancellation (the session's lifetime).
-func (c *Client) decideWords(ctx, wordsCtx context.Context, target string, body []byte, contentType, sessionID string, timeout time.Duration) (Answer, <-chan Words, int, error) {
-	if wordsCtx == nil {
-		wordsCtx = context.WithoutCancel(ctx)
-	}
-	asking, cancel := context.WithTimeout(wordsCtx, timeout)
-	stop := context.AfterFunc(ctx, cancel)
-	req, err := http.NewRequestWithContext(asking, http.MethodPost, target, bytes.NewReader(body))
-	if err != nil {
-		cancel()
-		return Answer{}, nil, 0, stack.Wrap(err)
-	}
-	req.Header.Set("Content-Type", contentType)
-	// What the server is told it has is the decision's deadline, ctx's: past it, nobody
-	// waits for the words either.
-	setDeadline(req.Header, ctx)
-	if sessionID != "" {
-		req.Header.Set(SessionHeader, sessionID)
-	}
-	given := func(err error) error {
-		// The decision's deadline, rather than the request's own, is what ran out.
-		if ctx.Err() != nil {
-			return stack.Wrap(fmt.Errorf("audiofloor: decide: %w", ctx.Err()))
-		}
-		return stack.Wrap(err)
-	}
-	resp, err := c.send(req)
-	if err != nil {
-		stop()
-		cancel()
-		return Answer{}, nil, 0, given(err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		stop()
-		defer cancel()
-		defer resp.Body.Close()
-		return Answer{}, nil, resp.StatusCode, stack.Wrap(c.statusError(ctx, req, resp))
-	}
-	lines := json.NewDecoder(io.LimitReader(resp.Body, responseLimit))
-	var answer Answer
-	if err := lines.Decode(&answer); err != nil {
-		stop()
-		cancel()
-		resp.Body.Close()
-		return Answer{}, nil, resp.StatusCode, given(fmt.Errorf("audiofloor: %s: %w", req.URL.Path, err))
-	}
-	if !stop() {
-		cancel()
-		resp.Body.Close()
-		return Answer{}, nil, resp.StatusCode, given(ctx.Err())
-	}
-	said := make(chan Words, 1)
-	goroutine.Go(wordsCtx, func() {
-		defer cancel()
-		defer resp.Body.Close()
-		var line struct {
-			Transcript *transcriptJSON `json:"transcript"`
-			Error      string          `json:"transcript_error"`
-			Ms         float64         `json:"transcript_ms"`
-		}
-		switch err := lines.Decode(&line); {
-		case err != nil:
-			said <- Words{Err: stack.Wrap(fmt.Errorf("audiofloor: %s: the words: %w", req.URL.Path, err))}
-		case line.Transcript == nil:
-			said <- Words{Err: stack.Wrap(&TranscriptError{Request: req.URL.Path + ": the words", Message: line.Error})}
-		default:
-			said <- line.Transcript.words(line.Ms)
-		}
-	})
-	return answer, said, resp.StatusCode, nil
-}
-
-// Transcribe is what was said in audio, by callers who speak languages, BCP 47 tags or the
-// server's own names for them (Words.Language), or any language when there are none: empty
-// when nothing was, or when the server heard noise.
-func (c *Client) Transcribe(ctx context.Context, audio harness.Audio, languages []string) (Words, error) {
-	if len(audio.Data) == 0 {
-		return Words{}, stack.Wrap(errors.New("audiofloor: no audio heard yet"))
-	}
-	target := c.url + "/v1/transcribe"
-	if len(languages) > 0 {
-		target += "?languages=" + url.QueryEscape(strings.Join(languages, ","))
-	}
-	// The audio goes in a part, as a decision's does: a gateway may change a raw body's type.
-	body, contentType, err := formBody(formPart{"audio", audio.Type, audio.Data})
-	if err != nil {
-		return Words{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
-	if err != nil {
-		return Words{}, stack.Wrap(err)
-	}
-	req.Header.Set("Content-Type", contentType)
-	setDeadline(req.Header, ctx)
-	var said struct {
-		Transcript *transcriptJSON `json:"transcript"`
-		Error      string          `json:"transcript_error"`
-		Ms         float64         `json:"transcript_ms"`
-	}
-	sent := time.Now()
-	_, err = c.do(req, &said)
-	if err == nil && said.Transcript == nil {
-		err = stack.Wrap(&TranscriptError{Request: "transcribe", Message: said.Error})
-	}
-	measure(ctx, kindTranscribe, sent, err)
-	if err != nil {
-		return Words{}, err
-	}
-	return said.Transcript.words(said.Ms), nil
 }
 
 type toolJSON struct {
@@ -820,8 +612,8 @@ func (c *Client) register(ctx context.Context, key [sha256.Size]byte, spec []byt
 }
 
 // send is the one way a request leaves the client. Every request it sends is idempotent:
-// reading the policy, registering an agent by its content hash, and a decision or the words
-// of audio, which change nothing on the server; a route that would change something must not
+// reading the policy, registering an agent by its content hash, and a decision on audio,
+// which change nothing on the server; a route that would change something must not
 // be sent here. So each is marked so, with an Idempotency-Key
 // that is not sent (net/http: a nil value is never written), and net/http sends it again on a
 // new connection when a kept-alive one turns out closed by the server as the request went out
@@ -848,34 +640,30 @@ func setDeadline(header http.Header, ctx context.Context) {
 	}
 }
 
-// backingOff says a Retry-After the server answered with still holds requests of kind back
-// (kindOverAgent or kindInterim).
-func (c *Client) backingOff(kind string) bool {
+// backingOff says a Retry-After the server answered with still holds checks over the agent back.
+func (c *Client) backingOff() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
 	c.endHoldLocked(now)
-	if kind == kindOverAgent {
-		return now.Before(c.overUntil)
-	}
-	return now.Before(c.interimsUntil)
+	return now.Before(c.overUntil)
 }
 
 // endHoldLocked says, once, that a run of Retry-After is over by now: the first request to
 // find it over says so, and the next 503 or 429 with one begins another.
 func (c *Client) endHoldLocked(now time.Time) {
-	if c.heldSince.IsZero() || now.Before(c.interimsUntil) {
+	if c.heldSince.IsZero() || now.Before(c.overUntil) {
 		return
 	}
-	c.logger.Info("the chorus-asr server's Retry-After has passed: checks over the agent and interims are sent again",
-		"held_ms", c.interimsUntil.Sub(c.heldSince).Milliseconds())
+	c.logger.Info("the chorus-asr server's Retry-After has passed: checks over the agent are sent again",
+		"held_ms", c.overUntil.Sub(c.heldSince).Milliseconds())
 	c.heldSince = time.Time{}
 }
 
 // backOff heeds the Retry-After of a 503 or 429 answered with status: seconds, or an HTTP date,
 // by the server's clock read on the router's, holding checks over the agent back for up to
-// maxOverAgentBackOff of it and interims for up to maxBackOff. One that has passed, or that
-// is neither, changes nothing, and none cuts one already heeded short.
+// maxOverAgentBackOff of it. One that has passed, or that is neither, changes nothing, and
+// none cuts one already heeded short.
 func (c *Client) backOff(retryAfter string, status int) {
 	retryAfter = strings.TrimSpace(retryAfter)
 	if retryAfter == "" {
@@ -886,7 +674,7 @@ func (c *Client) backOff(retryAfter string, status int) {
 	now := c.now()
 	var wait time.Duration
 	if seconds, err := strconv.ParseInt(retryAfter, 10, 64); err == nil {
-		wait = time.Duration(min(seconds, int64(maxBackOff/time.Second))) * time.Second
+		wait = time.Duration(min(seconds, int64(maxOverAgentBackOff/time.Second))) * time.Second
 	} else if at, err := http.ParseTime(retryAfter); err == nil {
 		wait = at.Sub(now)
 	}
@@ -895,12 +683,10 @@ func (c *Client) backOff(retryAfter string, status int) {
 	}
 	c.endHoldLocked(now)
 	c.overUntil = later(c.overUntil, now.Add(min(wait, maxOverAgentBackOff)))
-	c.interimsUntil = later(c.interimsUntil, now.Add(min(wait, maxBackOff)))
 	if c.heldSince.IsZero() {
 		c.heldSince = now
-		c.logger.Info("the chorus-asr server asked for time: checks over the agent are held back, and the flow controller rules on them, and interims are not asked for",
-			"status", status, "retry_after", retryAfter, "over_agent_ms", c.overUntil.Sub(now).Milliseconds(),
-			"interims_ms", c.interimsUntil.Sub(now).Milliseconds())
+		c.logger.Info("the chorus-asr server asked for time: checks over the agent are held back, and the flow controller rules on them",
+			"status", status, "retry_after", retryAfter, "over_agent_ms", c.overUntil.Sub(now).Milliseconds())
 	}
 }
 
@@ -1074,7 +860,6 @@ func Open(settings config.Agent) *Client {
 		return nil
 	}
 	client := New(settings.AudioFloorURL, Format(cmp.Or(settings.AudioFloorAudio, string(Opus))), nil).WithAPIKey(settings.AudioFloorAPIKey)
-	client.interims = settings.AudioFloorInterims != "off"
 	client.overlapTimeout = settings.AudioFloorOverlapTimeout
 	return client
 }

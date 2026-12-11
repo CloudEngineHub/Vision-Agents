@@ -364,27 +364,28 @@ func TestFindRuledMatchesWholeWordsNewestFirstAndUtterance(t *testing.T) {
 	require.Equal(t, ignored, got, "stored utterance 0 must still match by whole words")
 }
 
-func TestAudioFloorReusesTranscriberStreamWithoutDoubleEncoding(t *testing.T) {
+func TestAudioFloorReusesFloorStreamWithoutDoubleEncoding(t *testing.T) {
 	client := audiofloor.New("http://127.0.0.1:1", audiofloor.PCM, nil)
 	v := newAudioFloor(client, audiofloor.Act, audiofloor.EndOfTurn{}, quietLogger())
-	tr := audiofloor.NewTranscriber(client, "", nil, quietLogger())
-	require.NoError(t, tr.Start(t.Context()))
-	t.Cleanup(func() { _ = tr.Close() })
+	floor := audiofloor.NewFloor(client, nil, nil, quietLogger())
+	require.NoError(t, floor.Start(t.Context()))
+	t.Cleanup(func() { _ = floor.Close() })
 
-	v.registerTranscriber("alice", tr)
+	v.mu.Lock()
+	v.floors["alice"] = floor
+	v.mu.Unlock()
 	samples := make([]int16, 320)
 	samples[0] = 42
 	frame := InboundAudio{
 		Participant: stt.Participant{ID: "alice"},
 		Audio:       audio.PcmData{Samples: samples, SampleRate: 16000, Channels: 1},
 	}
-	require.NoError(t, tr.ProcessAudio(frame.Audio, frame.Participant))
 	v.heard(frame)
 
 	v.mu.Lock()
 	_, duplicateStream := v.streams["alice"]
 	v.mu.Unlock()
-	require.False(t, duplicateStream, "audioFloor.heard must not allocate a duplicate encoder stream when transcriber owns one")
+	require.False(t, duplicateStream, "audioFloor.heard must not allocate a duplicate encoder stream when floor owns one")
 
 	turn := harness.FlowTurn{ID: "t-1"}
 	v.listen(&turn, "alice", "hello", 1, nil)

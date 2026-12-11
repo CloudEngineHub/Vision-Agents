@@ -1,14 +1,17 @@
 package agent
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
+	"net/http"
 	"runtime"
 	"slices"
 	"strconv"
@@ -1087,9 +1090,6 @@ type AgentSuite struct {
 	// floor is a chorus-asr server the agent asks about turns in floorMode, or nil.
 	floor     *audiofloor.Client
 	floorMode audiofloor.Mode
-	// earsPause has the stub transcriber stand in for chorus-asr's, which an acting agent
-	// has ask about its callers' pauses (pausingSTT).
-	earsPause bool
 	// earsSettlePanics, if set, has the stub transcriber panic when it is told to settle its
 	// words, once the channel is closed (panicsOnSettleSTT).
 	earsSettlePanics chan struct{}
@@ -1259,7 +1259,7 @@ func (s *AgentSuite) SetupTest() {
 	s.duplex = DuplexOptions{}
 	s.speculates = false
 	s.unified = false
-	s.floor, s.floorMode, s.earsPause = nil, "", false
+	s.floor, s.floorMode = nil, ""
 	s.earsSettlePanics = nil
 	s.performing = ""
 	s.voiceName = ""
@@ -1445,9 +1445,6 @@ func (s *AgentSuite) joinWithVoice(streamingVoice bool, wrapVoice func(*stubTTS)
 		}
 		if opened > 1 && s.earsAfter != nil {
 			return s.earsAfter, nil
-		}
-		if s.earsPause {
-			return pausingSTT{s.ears}, nil
 		}
 		if s.earsSettlePanics != nil {
 			return panicsOnSettleSTT{stubSTT: s.ears, release: s.earsSettlePanics}, nil
@@ -1689,19 +1686,48 @@ func (s *AgentSuite) replyWentOut() {
 	}, "the reply never went out")
 }
 
-// actsOnChorusASR has the agent joined next act on the chorus-asr model, at a server that
-// never answers, so the flow controller rules every turn the model is asked about, with the
-// stub transcriber standing in for chorus-asr's (pausingSTT).
-func (s *AgentSuite) actsOnChorusASR() {
-	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
-	s.earsPause = true
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// inMemoryChorusASR returns a chorus-asr client backed by an in-memory RoundTripper (no TCP
+// sockets, so it runs cleanly inside synctest fake-clock tests too) that ends free-floor pauses
+// immediately and shortens over-agent pauses.
+func inMemoryChorusASR() *audiofloor.Client {
+	return audiofloor.New("http://chorus.test", audiofloor.PCM, &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			var body string
+			switch r.URL.Path {
+			case "/v1/info":
+				body = floorInfo
+			case "/v1/agents":
+				body = `{"agent":"a"}`
+			case "/v1/decide":
+				raw, _ := io.ReadAll(r.Body)
+				switch {
+				case bytes.Contains(raw, []byte(`"unfinished":true`)):
+					body = `{"answer":"continue","answer_probability":0.99,"options":[],"decide_ms":1,"ruling":{"disposition":"ignore","floor":"continue"}}`
+				case bytes.Contains(raw, []byte(`"speaking":true`)):
+					body = `{"answer":"shorten","answer_probability":0.99,"options":[],"decide_ms":1,"ruling":{"disposition":"respond","floor":"shorten"}}`
+				default:
+					body = endsAtOnce
+				}
+			default:
+				return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		}),
+	})
 }
 
-// pausingSTT is the stub transcriber standing in for chorus-asr's, which an acting agent has
-// ask about its callers' pauses (audiofloor.Pauses). It asks about none.
-type pausingSTT struct{ *stubSTT }
-
-func (pausingSTT) AskOnPauses(audiofloor.Asker) {}
+// actsOnChorusASR has the agent joined next act on an in-memory chorus-asr floor model.
+func (s *AgentSuite) actsOnChorusASR() {
+	s.floor, s.floorMode = inMemoryChorusASR(), audiofloor.Act
+}
 
 // panicsOnSettleSTT is a stub transcriber that can be told to settle its words. When it is
 // told, it waits until release is closed and then panics, like a provider with a bug in it.
@@ -1723,6 +1749,23 @@ func (s *AgentSuite) says(participant stt.Participant, text string) {
 
 // saysAfter reports a settled turn the transcriber spent the given time deciding on.
 func (s *AgentSuite) saysAfter(participant stt.Participant, text string, processingMs float64) {
+	if s.floor != nil && s.floorMode == audiofloor.Act {
+		line := &callerLine{s: s, participant: participant}
+		line.sayPaced(300, false, 0)
+		s.eventually(s.agent.actsOnChorusASR, "chorus-asr never heard the caller")
+		line.sayPaced(400, true, 0)
+		s.eventually(func() bool { return len(s.edge.inbound) == 0 }, "the agent never read the voiced audio")
+		s.ears.emitter.Send(stt.Transcript{
+			Participant:      participant,
+			Mode:             stt.ModeFinal,
+			Text:             text,
+			Language:         "en",
+			Confidence:       1,
+			ProcessingTimeMs: processingMs,
+		})
+		line.sayPaced(260, false, 0)
+		return
+	}
 	s.ears.emitter.Send(stt.Transcript{
 		Participant:      participant,
 		Mode:             stt.ModeFinal,
@@ -1987,8 +2030,7 @@ func (s *AgentSuite) TestSomebodyLeavingIsNoLongerKeptForTheAudioFloor() {
 		defer v.mu.Unlock()
 		_, inStreams := v.streams[participant.ID]
 		_, inFloors := v.floors[participant.ID]
-		_, inTranscribers := v.transcribers[participant.ID]
-		return inStreams || inFloors || inTranscribers
+		return inStreams || inFloors
 	}
 	s.speak(participant)
 	s.eventually(kept, "the audio never reached what the model hears")
@@ -4144,8 +4186,7 @@ func (s *AgentSuite) TestACorrectionOverAnAnswerIsAnsweredAndTheAnswerIsNotSaidA
 		s.stopsOver(participant, answer, "No wait,")
 		model := s.model
 		s.never(func() bool { return len(model.requests()) > 2 }, "the answer started over while the caller was talking")
-		s.ears.emitter.Send(stt.Transcript{Participant: participant, Mode: stt.ModeFinal, Utterance: 2,
-			Text: "No wait, I meant Lisbon, not Porto.", Provider: audiofloor.ProviderName, Language: "en", Confidence: 1})
+		s.says(participant, "No wait, I meant Lisbon, not Porto.")
 
 		s.eventually(func() bool { return len(model.requests()) == 3 }, "the caller was never answered")
 		reply := model.requests()[2]
@@ -4166,8 +4207,7 @@ func (s *AgentSuite) TestAStopOverAnAnswerIsNotFollowedByTheAnswerAgain() {
 		s.stopsOver(participant, answer, "Stop.")
 		// The reply model is asked whether the stop's words ask anything else, and says not.
 		s.model.reply, s.model.then = []string{"[ignore]"}, []string{"[ignore]"}
-		s.ears.emitter.Send(stt.Transcript{Participant: participant, Mode: stt.ModeFinal, Utterance: 2,
-			Text: "Stop.", Provider: audiofloor.ProviderName, Language: "en", Confidence: 1})
+		s.says(participant, "Stop.")
 		s.eventually(func() bool {
 			return slices.ContainsFunc(s.reported(), func(event Event) bool {
 				d, ok := event.(Decided)
@@ -5225,8 +5265,7 @@ func (s *AgentSuite) TestAStopOverAToolFollowUpIsSpentOnWhatTheReplyBehindItSaid
 		pauseAsker{s.agent}.Overheard(participant, stop)
 		s.eventually(func() bool { return s.agent.abandonedTurn(reply) && s.agent.abandonedTurn(toolTurn) }, "the stop was not acted on")
 
-		s.ears.emitter.Send(stt.Transcript{Participant: participant, Mode: stt.ModeFinal, Utterance: 2, Text: "Wait.",
-			Provider: audiofloor.ProviderName, Language: "en", Confidence: 1})
+		s.says(participant, "Wait.")
 		s.eventually(func() bool {
 			return slices.ContainsFunc(s.reported(), func(event Event) bool {
 				d, ok := event.(Decided)
@@ -5398,7 +5437,7 @@ func (s *AgentSuite) TestTheContractIsKeptWhicheverTranscriberHearsTheCaller() {
 
 	s.edge.attending <- Attendance{Participant: participant, Joined: false}
 	s.eventually(func() bool { return !listening() }, "the caller who left is still listened to")
-	s.ears, s.earsPause = newStubSTT(), false
+	s.ears = newStubSTT()
 	s.edge.attending <- Attendance{Participant: participant, Joined: true}
 	s.eventually(func() bool { return countOf[ParticipantJoined](s.reported()) == 1 }, "the caller never came back")
 	s.speak(participant)
@@ -9615,11 +9654,15 @@ func (s *AgentSuite) TestWordsPutAfterAFailoverCarryTheirFloorChecks() {
 	s.actsOnChorusASR()
 	s.join(true)
 	participant := stt.Participant{ID: "alice"}
-	s.speak(participant)
+	line := &callerLine{s: s, participant: participant}
+	line.sayPaced(300, false, 0)
 	s.eventually(func() bool { return s.listening(participant.ID) }, "the caller is not listened to")
-	s.agent.audioFloor.floorChecked(audiofloor.Checked{Participant: participant.ID, Source: 1, Utterance: 3, At: time.Now(), Paused: 300 * time.Millisecond})
+	line.sayPaced(400, true, 0)
+	s.eventually(func() bool { return len(s.edge.inbound) == 0 }, "the agent never read the voiced audio")
+	s.agent.audioFloor.floorChecked(audiofloor.Checked{Participant: participant.ID, Source: 1, Utterance: 1, At: time.Now(), Paused: 300 * time.Millisecond})
 	s.transcribes(s.ears, participant, stt.ModeReplacement, 3, "book a table")
 	s.transcriberRefuses()
+	line.sayPaced(260, false, 0)
 
 	s.eventually(func() bool {
 		s.agent.audioFloor.mu.Lock()

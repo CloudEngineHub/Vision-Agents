@@ -45,9 +45,9 @@ import (
 )
 
 // The chorus-asr acceptance replay: recorded calls played into an agent in real time, as a
-// call's edge hands them over, with the chorus-asr model as both the transcriber
-// (stream/chorus-asr) and, acting, the flow controller's Hearer, against the real server
-// ROUTER_CHORUS_ASR_URL names. Only the conversation model and the voice are stand-ins:
+// call's edge hands them over, with the chorus-asr model acting as the flow controller's Hearer
+// against the real server ROUTER_CHORUS_ASR_URL names, and another transcriber writing the
+// callers' words. Only the conversation model and the voice are stand-ins:
 // both answer at once, and the voice speaks a recorded reply long enough to talk over.
 //
 //	ROUTER_CHORUS_ASR_URL=http://127.0.0.1:8080 \
@@ -107,15 +107,11 @@ func TestAudioFloorReplay(t *testing.T) {
 	t.Run("2c one final, then line noise at -50 dBFS", func(t *testing.T) { h.oneFinal(t, audiofloor.Act, lineNoise(30*time.Second, -50), 0) })
 	t.Run("2d one final, with the reply echoed at -20 dB", func(t *testing.T) { h.oneFinal(t, audiofloor.Act, nil, echoAt(-20)) })
 	t.Run("2e one final, with the reply echoed at -30 dB", func(t *testing.T) { h.oneFinal(t, audiofloor.Act, nil, echoAt(-30)) })
-	t.Run("2f one final, echoed at -20 dB, transcription alone", func(t *testing.T) { h.oneFinal(t, "", nil, echoAt(-20)) })
 	t.Run("3a trailing breath and noise, callers speak en", func(t *testing.T) { h.trailingNoise(t, []string{"en"}) })
 	t.Run("3b trailing breath and noise, no languages", func(t *testing.T) { h.trailingNoise(t, nil) })
 	t.Run("4 a slow count", h.slowCount)
 	t.Run("5 a long turn", h.longTurn)
 	t.Run("6 a cough alone", h.coughAlone)
-	t.Run("9 transcription alone", h.transcriptionAlone)
-	t.Run("10a live words over another language in the room, no languages", func(t *testing.T) { h.liveWordsOverAnotherLanguage(t, nil) })
-	t.Run("10b live words over another language in the room, callers speak en", func(t *testing.T) { h.liveWordsOverAnotherLanguage(t, []string{"en"}) })
 	t.Run("11 a caller talking over the agent without a pause", h.talkedOver)
 	t.Run("8 latency", h.latency)
 }
@@ -214,13 +210,10 @@ func (h *floorHarness) warm(t *testing.T) {
 	stream, err := h.client.NewStream(audiofloor.Window)
 	require.NoError(t, err)
 	require.NoError(t, stream.Write(append(slices.Clone(h.weather), make([]int16, replayRate/2)...)))
-	said, err := h.client.Transcribe(ctx, stream.Last(audiofloor.Window), []string{"en"})
-	require.NoError(t, err)
 	_, err = audiofloor.NewHearer(h.client, audiofloor.EndOfTurn{}, slog.New(slog.DiscardHandler)).Check(ctx, harness.FlowTurn{
 		Instructions: "A warm-up agent.", Audio: stream.Last(audiofloor.Window), Paused: 500 * time.Millisecond, FirstPause: true,
 	})
 	require.NoError(t, err)
-	t.Logf("warm: %q in %s", said.Text, said.Language)
 }
 
 // 7. A new agent's first turn registers it (POST /v1/agents) inside the Hearer's deadline,
@@ -313,21 +306,10 @@ func (h *floorHarness) oneFinal(t *testing.T, mode audiofloor.Mode, bed []float6
 			assert.Zero(t, echo, "[transcriber] the agent's voice written as the caller's: %q", f.T.Text)
 		}
 		assert.Len(t, utterances, 1, "[transcriber] one utterance")
-		// Interims asked while the caller talked are before this; the turn's words are the
-		// pause's one request.
-		assert.Len(t, c.wordRequestsSince(said.ended().Add(h.firstCheck()/2)), 1, "one request for the words of the turn once the caller stopped")
 	} else {
 		callers, voice, both := byEcho(finals)
 		t.Logf("[transcriber] with the agent's voice echoed, %d finals in %d utterances: the caller's %q, the agent's voice alone %q, the caller's with the agent's voice on the end %q",
 			len(finals), len(utterances), finalTexts(callers), finalTexts(voice), finalTexts(both))
-		if mode == "" {
-			if assert.Len(t, callers, 1, "[transcriber] one final of the caller's words") {
-				wait := callers[0].At.Sub(said.ended())
-				assert.Less(t, wait, h.soon(), "[transcriber] the caller's final came %s after their voice: a turn the model ends is written within a check or two of it", wait.Round(time.Millisecond))
-			}
-			assert.NotEmpty(t, voice, "[transcriber] the agent's voice, heard back on the line, written as a final of its own")
-			assert.Empty(t, both, "[transcriber] the agent's voice written into the caller's final rather than as a final of its own: %q", finalTexts(both))
-		}
 	}
 
 	// After the agent has dropped its own voice: what arrives (Hearing), what was heard
@@ -503,139 +485,6 @@ func (h *floorHarness) coughAlone(t *testing.T) {
 	assert.Empty(t, all[Responding](c), "no answer")
 }
 
-// 9. With floor control off, the chorus-asr transcriber writes a turn by itself: the model ends
-// it under the transcriber's own agent, the decision and the words in one request, within a
-// check or two of the voice, and no words are asked for alone once the caller has stopped.
-func (h *floorHarness) transcriptionAlone(t *testing.T) {
-	c := h.start(t, "", replayInstructions, []string{"en"})
-	c.edge.pause(time.Second)
-	said := c.edge.say("weather", h.weather)
-	c.edge.pause(4 * time.Second)
-	c.settle(2*time.Second, time.Minute)
-	defer c.report()
-
-	finals := c.finals()
-	if assert.Len(t, finals, 1, "one final transcript") {
-		assert.Contains(t, wordsOfText(finals[0].T.Text), "lisbon", "the turn written: %q", finals[0].T.Text)
-		wait := finals[0].At.Sub(said.ended())
-		assert.Less(t, wait, h.soon(), "the final came %s after the voice: the model ended the turn", wait.Round(time.Millisecond))
-	}
-	heard := all[Heard](c)
-	if assert.NotEmpty(t, heard, "the turn reached the conversation") {
-		assert.Contains(t, wordsOfText(heard[0].E.Text), "lisbon")
-	}
-	registered := c.requestsTo("/v1/agents")
-	for _, r := range registered {
-		assert.NotContains(t, r.body, "get_weather", "the transcriber's own agent has no tools: %s", r.body)
-	}
-	stopped := c.wordRequestsSince(said.ended().Add(h.firstCheck() / 2))
-	if assert.Len(t, stopped, 1, "one request for the words once the caller stopped") {
-		assert.Equal(t, "/v1/decide", stopped[0].path, "the decision and the words in one pass: %s %s?%s", stopped[0].method, stopped[0].path, stopped[0].query)
-	}
-	for _, r := range c.requestsTo("/v1/transcribe") {
-		// The words alone are asked for only while the caller talks, as interims.
-		assert.True(t, r.start.Before(stopped[0].start), "words asked for alone once the caller stopped: %s %s at %s", r.method, r.path, c.since(r.start))
-	}
-}
-
-// roomLevel is how far below the caller somebody else talking in the room is heard, in dB:
-// a voice across the room, which the model writes when it is told no language.
-const roomLevel = 18
-
-// roomWords are the words of the room's Portuguese that English speech is never written
-// as, lowercase and without accents as wordsOfText strips them, to tell the room's words
-// from the caller's in what the agent heard.
-var roomWords = map[string]bool{"nao": true, "não": true, "desculpa": true, "buscar": true, "jogo": true, "tenho": true, "aquilo": true,
-	"agora": true, "passava": true, "acho": true, "olha": true, "deixa": true, "depois": true, "trato": true, "disso": true, "onde": true,
-	"tirar": true, "tarde": true, "disse": true, "vem": true, "está": true, "esta": true, "deixar": true, "estar": true}
-
-// fromTheRoom are text's words that are the room's.
-func fromTheRoom(text string) []string {
-	var out []string
-	for _, w := range strings.Fields(wordsOfText(text)) {
-		if roomWords[w] {
-			out = append(out, w)
-		}
-	}
-	return out
-}
-
-// 10. The caller's long turn with somebody else talking in the room, in Portuguese, 18 dB
-// below them: with no languages declared (10a), and with en (10b). The words so far are
-// shown while the caller talks, and no final is in another script. Languages are an add-on:
-// with none declared the words so far are asked for in none until the turn's first words at
-// a pause say which language it is in, and then in that one, so an interim before that pause
-// is the server's guess at the audio so far, which over the room's voice has flipped
-// language and script from one to the next; one that switches script on the words shown is
-// dropped as unstable, and a first one in another script is logged here and not held
-// against the loop. With en declared no interim is in another script. Only a declared
-// language keeps the room's own words out: with none, the README's Limits say they can be
-// written as a turn of their own, which is logged here and not held against the loop.
-//
-// The room falls quiet once the caller has been answered, as in 11. Talking on, it keeps the
-// speech gate open (Limits) and is heard over the reply, which is C1's to hold: the call
-// settled only if a pause of 3 s in the room's checks came before the room's utterance
-// reached the transcriber's 60 s cap, and once it didn't, that utterance was answered and
-// the room's next words stopped the reply, over and over.
-func (h *floorHarness) liveWordsOverAnotherLanguage(t *testing.T, languages []string) {
-	c := h.start(t, audiofloor.Act, replayInstructions, languages)
-	c.edge.background(bedBelow(h.portuguese, h.long, roomLevel), 0)
-	c.edge.pause(time.Second)
-	said := c.edge.say("long", h.long)
-	c.edge.pause(5 * time.Second)
-	// The room keeps the gate open, so the turn ends at the room's pauses, if the model ends
-	// it there, or at the transcriber's 60 s cap on an utterance (Limits).
-	c.until(func() bool { return c.answered(said).ok }, 70*time.Second, "the caller's turn was answered")
-	c.edge.background(nil, 0)
-	c.settle(3*time.Second, time.Minute)
-	defer c.report()
-
-	var interims, finals int
-	for _, w := range c.words.all() {
-		switch {
-		case w.T.Interim:
-			interims++
-		case w.T.Final():
-			finals++
-			assert.False(t, foreign(w.T.Text), "[transcriber] a final in another script: %q", w.T.Text)
-			keepsTheRoomOut(t, languages, w.T.Text, "[transcriber] the room's words in a final")
-		}
-	}
-	t.Logf("[transcriber] %d interims shown and %d finals written of a %s turn", interims, finals, said.ended().Sub(said.began()).Round(time.Second))
-	assert.NotZero(t, interims, "[transcriber] the words so far were shown while the caller talked")
-	assert.NotZero(t, finals, "[transcriber] the turn was written")
-	for _, hearing := range all[Hearing](c) {
-		switch {
-		case !foreign(hearing.E.Text):
-		case len(languages) == 0:
-			t.Logf("[conversation] words in another script shown, with no languages declared: %q", hearing.E.Text)
-		default:
-			t.Errorf("[conversation] words in another script shown: %q", hearing.E.Text)
-		}
-		keepsTheRoomOut(t, languages, hearing.E.Text, "[conversation] the room's words shown as the caller's")
-	}
-	var lines []string
-	for _, heard := range all[Heard](c) {
-		lines = append(lines, heard.E.Text)
-		assert.False(t, foreign(heard.E.Text), "[conversation] a turn in another script: %q", heard.E.Text)
-		keepsTheRoomOut(t, languages, heard.E.Text, "[conversation] the room's words heard as the caller's")
-	}
-	assert.Contains(t, wordsOfText(strings.Join(lines, " ")), "lisbon", "[conversation] the caller's English heard: %q", lines)
-}
-
-// keepsTheRoomOut holds text to having none of the room's words when the callers' languages
-// are declared, and logs them when they aren't.
-func keepsTheRoomOut(t *testing.T, languages []string, text, what string) {
-	t.Helper()
-	switch room := fromTheRoom(text); {
-	case len(room) == 0:
-	case len(languages) == 0:
-		t.Logf("%s, with no languages declared: %q", what, text)
-	default:
-		t.Errorf("%s: %q", what, text)
-	}
-}
-
 // stopWithin is how soon after the caller's first word over the agent the agent is to have
 // stopped: the 350 ms they are voiced before they are asked about, one interval of 300 ms
 // because the first check can hear only the agent's echo and rightly leave it talking, and
@@ -794,23 +643,39 @@ func (h *floorHarness) startWith(t *testing.T, setup callSetup) *call {
 	logger := slog.New(&logHandler{book: logs, json: slog.NewJSONHandler(logs.file, &slog.HandlerOptions{Level: slog.LevelDebug})})
 	c := &call{t: t, h: h, began: time.Now(), words: &wordLog{}, logs: logs}
 
-	// The router's own factory for the transcriber, with what it writes kept as it goes.
-	real := sttrouter.NewRegistry()
-	sttrouter.RegisterAudioFloor(real, client)
 	transcribers := sttrouter.NewRegistry()
-	transcribers.Register(audiofloor.ProviderName, func(spec routing.Spec) (stt.STT, error) {
-		inner, err := real.Build(audiofloor.ProviderName, spec)
-		if err != nil {
-			return nil, err
-		}
-		return teeWords(inner, c.words), nil
-	})
-	config, err := routing.DefaultConfig()
-	require.NoError(t, err)
-	transcribing, target := config[routing.STT], audiofloor.ProviderName+"/"+audiofloor.DefaultModel
+	var transcribing routing.ModalityConfig
+	var target string
 	if h.writer != nil {
-		transcribers.Register("stub", func(routing.Spec) (stt.STT, error) { return h.writer(), nil })
+		transcribers.Register("stub", func(routing.Spec) (stt.STT, error) { return teeWords(h.writer(), c.words), nil })
 		transcribing, target = stubConfig(), "stub/stub-model"
+	} else {
+		config, err := routing.DefaultConfig()
+		require.NoError(t, err)
+		real := sttrouter.DefaultRegistry()
+		transcribers.Probe()
+		seen := map[string]bool{}
+		for _, p := range config[routing.STT].Providers {
+			if seen[p.Provider] || !real.Has(p.Provider) {
+				continue
+			}
+			seen[p.Provider] = true
+			provider := p.Provider
+			var honors []routing.Override
+			for _, ov := range []routing.Override{routing.OverrideAPIKey, routing.OverrideBaseURL, routing.OverrideRegion} {
+				if real.Honors(provider, ov) {
+					honors = append(honors, ov)
+				}
+			}
+			transcribers.Register(provider, func(spec routing.Spec) (stt.STT, error) {
+				inner, err := real.Build(provider, spec)
+				if err != nil {
+					return nil, err
+				}
+				return teeWords(inner, c.words), nil
+			}, honors...)
+		}
+		transcribing, target = config[routing.STT], cmp.Or(os.Getenv("CHORUS_ASR_STT_TARGET"), "en-low-latency")
 	}
 	transcriber, err := sttrouter.New(sttrouter.Options{Config: transcribing, Registry: transcribers, Logger: logger})
 	require.NoError(t, err)
@@ -1014,21 +879,6 @@ func (c *call) asking() bool {
 		}
 	}
 	return false
-}
-
-// wordRequestsSince are the requests for words started at or after at: transcripts, and
-// decisions that wrote words too.
-func (c *call) wordRequestsSince(at time.Time) []exchange {
-	var out []exchange
-	for _, r := range c.requests() {
-		if r.start.Before(at) {
-			continue
-		}
-		if r.path == "/v1/transcribe" || (r.path == "/v1/decide" && strings.Contains(r.query, "transcript=true")) {
-			out = append(out, r)
-		}
-	}
-	return out
 }
 
 func (c *call) requestsTo(path string) []exchange {
@@ -1642,13 +1492,6 @@ func teeWords(inner stt.STT, log *wordLog) *teeSTT {
 
 func (t *teeSTT) Events() <-chan stt.Event { return t.out }
 
-// AskOnPauses passes the agent on to the transcriber, as the router's session does.
-func (t *teeSTT) AskOnPauses(agent audiofloor.Asker) {
-	if pauses, ok := t.STT.(audiofloor.Pauses); ok {
-		pauses.AskOnPauses(agent)
-	}
-}
-
 // timeline is an agent's events, each stamped as it arrived.
 type timeline struct {
 	mu     sync.Mutex
@@ -1966,11 +1809,6 @@ func bedAt(speech []int16, dbfs float64) []float64 {
 		out[i] = float64(s) * gain
 	}
 	return out
-}
-
-// bedBelow is speech as a bed under the line, its voice dbBelow the caller's in reference.
-func bedBelow(speech, reference []int16, dbBelow float64) []float64 {
-	return bedAt(speech, 20*math.Log10(activeLevel(reference))-dbBelow)
 }
 
 // withGapsUnder is speech with every pause in it cut to gap: a caller who runs their words

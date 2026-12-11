@@ -2,6 +2,7 @@ package audiofloor
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -55,18 +56,77 @@ var floorHandovers = promauto.NewCounterVec(prometheus.CounterOpts{
 		"its server answering no check for a while (to=transcriber), and took them back once it answered again (to=chorus-asr).",
 }, []string{"to"})
 
-// NewFloor returns an unstarted transcriber that rules on the floor alone, for a participant
-// whose words another transcriber writes. It hears their audio and asks about each of their
-// pauses as a Transcriber does, for the agent that has it ask (AskOnPauses), and over the
-// agent as well, so that when a turn ends, and what is done about the floor over the agent,
-// are chorus-asr's from the audio whatever writes the words. The server writes none: the
-// decisions are asked alone, and the words are the other transcriber's, handed over as they
-// come (Heard) and shown meanwhile as interims, whichever kind they are, so that nothing is
-// read into how they hold still. A check that ends an utterance asks that transcriber for its
-// final (finalize, where it can be told: stt.Finalizer), and the utterance's words are its
-// finals since the last utterance ended, the one it was asked for or heard last included,
-// waited for up to finalWait. A run of speech the other transcriber ends on its own is a run,
-// not a turn: its words wait for the floor's end.
+// spokenWords are the words another transcriber settled for an utterance ended by the floor.
+type spokenWords struct {
+	Text     string
+	Language string
+	Speaker  string
+	Ms       float64
+}
+
+// sentWords tracks the latest utterance sent on the floor's event channel so no interim goes
+// out after its utterance's final or out of order behind a newer utterance.
+type sentWords struct {
+	mu        sync.Mutex
+	utterance int64
+	text      string
+	final     int64
+}
+
+// send emits transcript unless its utterance has already ended or a newer utterance's words
+// went out first. A final always goes out and marks its utterance ended.
+func (t *Transcriber) send(transcript stt.Transcript) {
+	s := &t.sent
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case transcript.Utterance <= s.final:
+		return
+	case transcript.Final():
+		s.final = transcript.Utterance
+	case transcript.Utterance < s.utterance:
+		return
+	}
+	// Whoever wrote the words, the floor timed them: it ended the utterance.
+	transcript.Floor = true
+	if transcript.Utterance >= s.utterance {
+		s.utterance, s.text = transcript.Utterance, transcript.Text
+	}
+	t.emitter.Send(transcript)
+}
+
+// ended records that utterance is over with nothing more to send (e.g. settled empty).
+func (s *sentWords) ended(utterance int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.final = max(s.final, utterance)
+}
+
+// over says utterance's final has gone out, or it ended with nothing heard.
+func (s *sentWords) over(utterance int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return utterance <= s.final
+}
+
+// wrote says words of utterance have gone out as an interim.
+func (s *sentWords) wrote(utterance int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.utterance == utterance && s.text != ""
+}
+
+// NewFloor returns an unstarted floor that rules on turns for a participant whose words another
+// transcriber writes. It hears their audio and asks chorus-asr about each of their pauses
+// (AskOnPauses), and over the agent as well, so that when a turn ends and what is done about
+// the floor over the agent come from the audio whatever writes the words. The server writes no
+// words: decisions are asked alone, and the words come from the other transcriber via Heard and
+// are shown meanwhile as interims, whichever kind they are, so that nothing is read into how
+// they hold still. A check that ends an utterance asks that transcriber for its final
+// (finalize, where it can be told: stt.Finalizer), and the utterance's words are its finals
+// since the last utterance ended, the one it was asked for or heard last included, waited for
+// up to finalWait. A run of speech the other transcriber ends on its own is a run, not a turn:
+// its words wait for the floor's end.
 //
 // A pause no check can rule on ends at the other transcriber's own end of a run, once the
 // voice has paused, or at endAfter. A server that will never rule (Misconfigured), or that
@@ -84,9 +144,25 @@ var floorHandovers = promauto.NewCounterVec(prometheus.CounterOpts{
 // floor gave up waiting for it or speech too quiet for the gate, are a turn of their own
 // once no voice has begun runLead after them (stray).
 func NewFloor(client *Client, languages []string, finalize func() (bool, error), logger *slog.Logger) *Transcriber {
-	t := NewTranscriber(client, DefaultModel, languages, logger)
-	t.words, t.finalize, t.interims, t.requests, t.done = &spoken{utterance: 1, logger: logger}, finalize, false, nil, nil
-	return t
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Transcriber{
+		id:            transcribers.Add(1),
+		sessionPrefix: rand.Text(),
+		client:        client,
+		model:         DefaultModel,
+		languages:     languages,
+		logger:        logger,
+		emitter:       stt.NewEmitter(eventBuffer),
+		now:           time.Now,
+		words:         &spoken{utterance: 1, logger: logger},
+		finalize:      finalize,
+		asker:         neutralAgent{hearer: NewHearer(client, EndOfTurn{}, logger)},
+		stillBound:    stillFor,
+		probeFirst:    probeFirst,
+		probeCap:      probeCap,
+	}
 }
 
 // floorMode is the failover and retake state of a floor that rules alone (NewFloor).
@@ -114,18 +190,15 @@ func (t *Transcriber) isSteppedAside() bool {
 }
 
 // Active reports whether this floor is currently ruling on pauses and taking the other
-// transcriber's words (i.e. opened with NewFloor and not stepped aside).
+// transcriber's words (not stepped aside).
 func (t *Transcriber) Active() bool {
-	return t.words != nil && !t.isSteppedAside()
+	return !t.isSteppedAside()
 }
 
 // Heard takes a transcript of the participant's audio from the transcriber that writes their
-// words, for a floor that rules alone (NewFloor), and says whether it took it: once the floor
-// has stepped aside it takes none. What the floor makes of the words goes out on Events.
+// words, and says whether it took it: once the floor has stepped aside it takes none. What the
+// floor makes of the words goes out on Events.
 func (t *Transcriber) Heard(transcript stt.Transcript) bool {
-	if t.words == nil {
-		return false
-	}
 	t.mu.Lock()
 	if t.floorMode != floorActive {
 		// The words are the listener's, but whether the transcriber has a run open is what says
@@ -209,9 +282,6 @@ func (t *Transcriber) Heard(transcript stt.Transcript) bool {
 // the session to another, which numbers its runs afresh: the run the last one had open is
 // over, its words as they stand.
 func (t *Transcriber) FailedOver() {
-	if t.words == nil {
-		return
-	}
 	t.mu.Lock()
 	if t.floorMode != floorActive {
 		t.writerOpen = false
@@ -254,12 +324,12 @@ func (t *Transcriber) cutLocked(c pauseCheck, stopped time.Time) {
 
 // settle keeps the words of the utterance check c ended, once the transcriber writing them
 // has settled them, and sends them as its final with the check's ruling (finish).
-func (t *Transcriber) settle(c pauseCheck, said <-chan Words, force bool) {
+func (t *Transcriber) settle(c pauseCheck, said <-chan spokenWords, force bool) {
 	defer t.running.Done()
 	if force {
 		t.force()
 	}
-	var words Words
+	var words spokenWords
 	select {
 	case words = <-said:
 	case <-t.ctx.Done():
@@ -276,15 +346,14 @@ func (t *Transcriber) settle(c pauseCheck, said <-chan Words, force bool) {
 }
 
 // wordsEnded says the pause going on is the end of a run the transcriber writing the words
-// settled, for a floor that rules alone whose checks can't rule on it: the voice has paused,
-// and that transcriber has written its final since.
+// settled, for a floor whose checks can't rule on it: the voice has paused, and that
+// transcriber has written its final since.
 func (t *Transcriber) wordsEnded() bool {
-	return t.words != nil && t.quiet >= writeAfter && t.words.settledSince(time.Now().Add(-t.quiet))
+	return t.quiet >= writeAfter && t.words.settledSince(time.Now().Add(-t.quiet))
 }
 
-// endOnWords ends the utterance being heard with no check's ruling, for a floor that rules
-// alone, and sends its words as its final once the transcriber writing them has settled them.
-// It runs on the session's goroutine.
+// endOnWords ends the utterance being heard with no check's ruling, and sends its words as its
+// final once the transcriber writing them has settled them. It runs on the session's goroutine.
 func (t *Transcriber) endOnWords(participant stt.Participant, heard int64) {
 	utterance, length, asked := t.utterance+1, time.Duration(heard-t.start)*frame, time.Now()
 	said, force := t.words.end(utterance, asked.Add(-t.quiet))
@@ -296,7 +365,7 @@ func (t *Transcriber) endOnWords(participant stt.Participant, heard int64) {
 		if force {
 			t.force()
 		}
-		var words Words
+		var words spokenWords
 		select {
 		case words = <-said:
 		case <-t.ctx.Done():
@@ -309,7 +378,7 @@ func (t *Transcriber) endOnWords(participant stt.Participant, heard int64) {
 // sendWords sends words as the final of utterance, with no check's ruling, the other
 // transcriber's words timed by the floor: an utterance that ended with none is over with
 // nothing sent.
-func (t *Transcriber) sendWords(participant stt.Participant, utterance int64, words Words, length time.Duration, asked time.Time) {
+func (t *Transcriber) sendWords(participant stt.Participant, utterance int64, words spokenWords, length time.Duration, asked time.Time) {
 	text := strings.TrimSpace(words.Text)
 	if text == "" {
 		t.sent.ended(utterance)
@@ -357,7 +426,7 @@ func (t *Transcriber) flushWords(participant stt.Participant, heard int64, why s
 // closed because the other transcriber's session ended mid-call. Safe to call from the
 // listener's goroutine right before Close.
 func (t *Transcriber) Flush(participant stt.Participant) bool {
-	if t.words == nil || t.closed.Load() {
+	if t.closed.Load() {
 		return false
 	}
 	t.mu.Lock()
@@ -387,43 +456,23 @@ func (t *Transcriber) Flush(participant stt.Participant) bool {
 	return true
 }
 
-// writer is the transcriber the session's words are written by: the server, or, for a floor
-// that rules alone, the one that wrote the last of them.
+// writer is the transcriber that wrote the last words.
 func (t *Transcriber) writer() (provider, model string) {
-	if t.words == nil {
-		return ProviderName, t.model
-	}
 	return t.words.writer()
 }
 
-// decideWords asks for a decision about audio and its words in one request, or, for a floor
-// that rules alone, for the decision alone, the words being the other transcriber's so far
-// once it is made.
-func (t *Transcriber) decideWords(ctx context.Context, agent Agent, turn Turn, audio harness.Audio) (Answer, <-chan Words, error) {
-	if t.words == nil {
-		return t.client.decideWordsFor(t.ctx, ctx, agent, turn, audio)
-	}
-	answer, err := t.client.Decide(ctx, agent, turn, audio)
-	if err != nil {
-		return Answer{}, nil, err
-	}
-	said := make(chan Words, 1)
-	said <- t.words.soFar()
-	return answer, said, nil
-}
-
-// checked counts a check of a floor that rules alone, asked of participant within deadline,
-// which err says the server did not rule on, and has the floor step aside once the server is
-// down: it will never rule (Misconfigured), or it answered none of failoverAfter checks in a
-// row, the last at least failoverWindow after the first. A check answered starts the count
-// again. One that ran out of a deadline shorter than a check at a pause has, a check over the
-// agent's (harness.HearDeadline), counts neither way: it says the server took longer than that
-// to answer, not that it is down. Nor does one held back while the server asked for time
-// (ErrBackingOff), which was never asked, or one a replica answered without knowing the agent
-// though it was told again (ErrAgentUnknown): the server is up, but did not rule, so the
-// checks it did not answer before it are still in a row with those after it.
+// checked counts a check of a floor, asked of participant within deadline, which err says the
+// server did not rule on, and has the floor step aside once the server is down: it will never
+// rule (Misconfigured), or it answered none of failoverAfter checks in a row, the last at least
+// failoverWindow after the first. A check answered starts the count again. One that ran out of
+// a deadline shorter than a check at a pause has, a check over the agent's (harness.HearDeadline),
+// counts neither way: it says the server took longer than that to answer, not that it is down.
+// Nor does one held back while the server asked for time (ErrBackingOff), which was never
+// asked, or one a replica answered without knowing the agent though it was told again
+// (ErrAgentUnknown): the server is up, but did not rule, so the checks it did not answer before
+// it are still in a row with those after it.
 func (t *Transcriber) checked(err error, deadline time.Duration, participant stt.Participant) {
-	if t.words == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrBackingOff) || errors.Is(err, ErrAgentUnknown) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, ErrBackingOff) || errors.Is(err, ErrAgentUnknown) {
 		return
 	}
 	if errors.Is(err, context.DeadlineExceeded) && deadline < pauseDeadline() {
@@ -470,7 +519,7 @@ func (t *Transcriber) checked(err error, deadline time.Duration, participant stt
 	// already-delivered previous utterance is still finishing (pauseEndedAwaitingWords) so its
 	// final is not overtaken and dropped as late.
 	var flushedUtterance int64
-	var flushedWords Words
+	var flushedWords spokenWords
 	var hasFlushed bool
 	if t.pause.state != pauseEndedAwaitingWords {
 		flushedUtterance, flushedWords, hasFlushed = t.words.take()
@@ -572,7 +621,7 @@ func (t *Transcriber) aside(pcm stt.PcmData, participant stt.Participant) error 
 	if at, _, _, _, ok := t.endedOnCheck(); ok {
 		t.utterance++
 		t.start, t.ended = at, at
-		t.voiced, t.fresh, t.quiet, t.spoken, t.talked = false, false, 0, 0, 0
+		t.voiced, t.quiet, t.talked = false, 0, 0
 	}
 	t.flushWords(participant, t.heard.Frames(), "aside")
 	spoke := false
@@ -637,7 +686,7 @@ func (t *Transcriber) retake(participant stt.Participant) {
 	t.flushWords(participant, heard, "retake")
 	t.sent.ended(t.utterance + 1)
 	t.utterance = max(t.utterance+1, t.words.currentUtterance()-1)
-	t.start, t.ended, t.voiced, t.fresh, t.quiet, t.spoken, t.talked, t.toldAt = heard, heard, false, false, 0, 0, 0, 0
+	t.start, t.ended, t.voiced, t.quiet, t.talked, t.toldAt = heard, heard, false, 0, 0, 0
 	t.asideQuiet = 0
 	t.mu.Lock()
 	t.newUtteranceLocked()
@@ -710,7 +759,7 @@ type cut struct {
 	run       int64
 	at        time.Time
 	forced    bool
-	said      chan Words
+	said      chan spokenWords
 	// timer gives up on the words at until: finalWait after the cut, or after the run it
 	// waits for began, and runLead after the voice stopped for one with nothing open.
 	timer *time.Timer
@@ -849,7 +898,7 @@ func (w *spoken) heard(transcript stt.Transcript) (interim stt.Transcript, show,
 // otherwise once it writes the final of the run it has open, or of the first it writes, up to
 // finalWait, or, with nothing open and words settled, up to runLead after stopped. It says
 // whether the transcriber is to be asked for that final: it has a run open.
-func (w *spoken) end(utterance int64, stopped time.Time) (<-chan Words, bool) {
+func (w *spoken) end(utterance int64, stopped time.Time) (<-chan spokenWords, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if c := w.cut; c != nil {
@@ -857,9 +906,9 @@ func (w *spoken) end(utterance int64, stopped time.Time) (<-chan Words, bool) {
 		// one before that one's words came: the words are this one's, which goes on from it.
 		c.timer.Stop()
 		w.cut = nil
-		c.said <- Words{}
+		c.said <- spokenWords{}
 	}
-	c := &cut{utterance: utterance, at: time.Now(), said: make(chan Words, 1)}
+	c := &cut{utterance: utterance, at: time.Now(), said: make(chan spokenWords, 1)}
 	if strings.TrimSpace(w.open) == "" && len(w.settled) > 0 && w.finalAt.After(stopped) {
 		w.deliverLocked(c, "settled")
 		return c.said, false
@@ -1039,7 +1088,7 @@ func (w *spoken) cancelCut() bool {
 	if c := w.cut; c != nil {
 		c.timer.Stop()
 		w.cut = nil
-		c.said <- Words{}
+		c.said <- spokenWords{}
 		return true
 	}
 	return false
@@ -1142,11 +1191,11 @@ func bareWord(word string) string {
 // utterance number, for a floor handing its turns over or taking them back: the run still
 // open, if one is, stays, as the transcriber will write its final again, to the listener.
 // Nothing is taken while an utterance the floor ended waits for its words: they are its.
-func (w *spoken) take() (int64, Words, bool) {
+func (w *spoken) take() (int64, spokenWords, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.cut != nil || len(w.settled) == 0 {
-		return 0, Words{}, false
+		return 0, spokenWords{}, false
 	}
 	utterance := w.utterance
 	texts := make([]string, 0, len(w.settled))
@@ -1157,7 +1206,7 @@ func (w *spoken) take() (int64, Words, bool) {
 	if strings.TrimSpace(w.open) == "" {
 		w.began = time.Time{}
 	}
-	return utterance, Words{Text: strings.TrimSpace(strings.Join(texts, " ")), Language: w.language, Speaker: w.speaker}, true
+	return utterance, spokenWords{Text: strings.TrimSpace(strings.Join(texts, " ")), Language: w.language, Speaker: w.speaker}, true
 }
 
 func (w *spoken) currentUtterance() int64 {
@@ -1170,7 +1219,7 @@ func (w *spoken) currentUtterance() int64 {
 // revision alike — for a transcriber session ending before the floor ended the utterance.
 // An in-flight cut waiting for its final is resolved with empty words so its waiter sends
 // nothing, and its utterance number and words are returned for synchronous delivery.
-func (w *spoken) flush() (utterance int64, words Words, resolvedCut, ok bool) {
+func (w *spoken) flush() (utterance int64, words spokenWords, resolvedCut, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	utterance = w.utterance
@@ -1181,13 +1230,13 @@ func (w *spoken) flush() (utterance int64, words Words, resolvedCut, ok bool) {
 		utterance = c.utterance
 		w.cut = nil
 		resolvedCut = true
-		c.said <- Words{}
+		c.said <- spokenWords{}
 	}
 	text := w.textLocked()
 	if text == "" {
-		return 0, Words{}, resolvedCut, false
+		return 0, spokenWords{}, resolvedCut, false
 	}
-	words = Words{Text: text, Language: w.language, Speaker: w.speaker}
+	words = spokenWords{Text: text, Language: w.language, Speaker: w.speaker}
 	w.settled, w.open, w.rawOpen, w.run, w.began = nil, "", "", 0, time.Time{}
 	w.utterance = utterance + 1
 	return utterance, words, resolvedCut, true
@@ -1207,7 +1256,7 @@ func (w *spoken) stray(after time.Duration) bool {
 // deliverLocked hands c its words, the words gathered so far, and begins the next utterance's.
 // w.mu is held.
 func (w *spoken) deliverLocked(c *cut, settled string) {
-	said := Words{Text: w.textLocked(), Language: w.language, Speaker: w.speaker, Ms: milliseconds(time.Since(c.at))}
+	said := spokenWords{Text: w.textLocked(), Language: w.language, Speaker: w.speaker, Ms: milliseconds(time.Since(c.at))}
 	if said.Text == "" && settled != "settled" {
 		settled = "none"
 	}
@@ -1233,10 +1282,10 @@ func (w *spoken) textLocked() string {
 }
 
 // soFar is the words of the utterance being heard as they stand.
-func (w *spoken) soFar() Words {
+func (w *spoken) soFar() spokenWords {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return Words{Text: w.textLocked(), Language: w.language, Speaker: w.speaker}
+	return spokenWords{Text: w.textLocked(), Language: w.language, Speaker: w.speaker}
 }
 
 // of is the words so far of utterance, and whether they are its: none are while an utterance

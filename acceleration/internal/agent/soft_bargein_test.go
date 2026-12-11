@@ -2,7 +2,6 @@ package agent
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,9 +10,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/audiofloor"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/sttrouter"
 )
 
 type pausableTestEdge struct {
@@ -31,7 +28,7 @@ func (p *pausableTestEdge) DropSpeech() {
 	p.loopbackEdge.DropSpeech()
 }
 
-func (s *AgentSuite) startSoftBargeInReply(line1, words string, wordsGate <-chan struct{}) *pausableTestEdge {
+func (s *AgentSuite) startSoftBargeInReply(line1 string) *pausableTestEdge {
 	var edge *pausableTestEdge
 	s.edgeFactory = func(base *loopbackEdge) Edge {
 		edge = &pausableTestEdge{loopbackEdge: base}
@@ -51,33 +48,13 @@ func (s *AgentSuite) startSoftBargeInReply(line1, words string, wordsGate <-chan
 				dec = line1
 			}
 			_, _ = w.Write([]byte(dec + "\n"))
-			if r.URL.Query().Get("transcript") == "true" {
-				if fl, ok := w.(http.Flusher); ok {
-					fl.Flush()
-				}
-				if speaking && wordsGate != nil {
-					<-wordsGate
-				}
-				_, _ = fmt.Fprintf(w, `{"transcript":{"text":%q,"language":"English"},"transcript_ms":2}`+"\n", words)
-			}
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	s.T().Cleanup(srv.Close)
 
-	client := audiofloor.New(srv.URL, audiofloor.Opus, nil)
-	s.floor, s.floorMode = client, audiofloor.Act
-	s.hearingWith = func(hearing *sttrouter.Options) {
-		sttrouter.RegisterAudioFloor(hearing.Registry, client)
-		hearing.Config = routing.ModalityConfig{
-			Providers: []routing.ProviderConfig{{
-				Provider: audiofloor.ProviderName, Model: audiofloor.DefaultModel, Languages: []string{"en"}, Realtime: true,
-			}},
-			Aliases: map[string]routing.Alias{"en-low-latency": {Languages: []string{"en"}, RequireRealtime: true}},
-		}
-	}
-	s.T().Cleanup(func() { s.hearingWith = nil })
+	s.floor, s.floorMode = audiofloor.New(srv.URL, audiofloor.Opus, nil), audiofloor.Act
 	s.join(true)
 
 	edge.holdSpeech(true)
@@ -88,42 +65,33 @@ func (s *AgentSuite) startSoftBargeInReply(line1, words string, wordsGate <-chan
 }
 
 func (s *AgentSuite) TestSoftBargeInPausesOnOnsetAndResumesOnContinue() {
-	wordsGate := make(chan struct{})
-	defer close(wordsGate)
 	const line1 = `{"answer":"continue","answer_probability":0.96,"options":[{"name":"stop","p":0.02},{"name":"shorten","p":0.02},{"name":"continue","p":0.96},{"name":"ignore","p":0}],"ruling":{"disposition":"ignore","floor":"continue"}}`
-	edge := s.startSoftBargeInReply(line1, "uh huh", wordsGate)
+	edge := s.startSoftBargeInReply(line1)
 
 	line := &callerLine{s: s, participant: stt.Participant{ID: "alice"}}
 	line.say(240, false)
 	line.say(40, true)
 	s.eventually(func() bool { return edge.paused.Load() }, "playout did not mute on onset")
 
-	// Line-1 Continue resumes playout before line-2 words unblock.
+	// Continue resumes playout immediately.
 	line.say(360, true)
-	s.eventually(func() bool { return !edge.paused.Load() && edge.resumes.Load() > 0 }, "playout did not resume on line-1 continue")
+	s.eventually(func() bool { return !edge.paused.Load() && edge.resumes.Load() > 0 }, "playout did not resume on continue")
 	s.Zero(edge.drops.Load())
 	s.Zero(countOf[Interrupted](s.reported()))
 }
 
 func (s *AgentSuite) TestSoftBargeInStaysMutedOnStopAndDropsCleanly() {
-	wordsGate := make(chan struct{})
-	released := false
-	defer func() {
-		if !released {
-			close(wordsGate)
-		}
-	}()
 	const line1 = `{"answer":"stop","answer_probability":0.96,"options":[{"name":"stop","p":0.96},{"name":"shorten","p":0.02},{"name":"continue","p":0.02},{"name":"ignore","p":0}],"ruling":{"disposition":"respond","floor":"stop"}}`
-	edge := s.startSoftBargeInReply(line1, "Actually stop right there.", wordsGate)
+	edge := s.startSoftBargeInReply(line1)
 
-	line := &callerLine{s: s, participant: stt.Participant{ID: "alice"}}
+	alice := stt.Participant{ID: "alice"}
+	line := &callerLine{s: s, participant: alice}
 	line.say(240, false)
 	line.say(400, true)
 	s.eventually(func() bool { return edge.paused.Load() }, "playout did not mute on onset")
-	s.never(func() bool { return !edge.paused.Load() }, "playout must stay muted while Stop awaits words")
+	s.never(func() bool { return !edge.paused.Load() }, "playout must stay muted while Stop awaits external STT words")
 
-	released = true
-	close(wordsGate)
+	s.transcriberWrites(alice, 1, stt.ModeReplacement, "Actually stop right there.")
 	s.eventually(func() bool { return edge.drops.Load() > 0 && countOf[Interrupted](s.reported()) == 1 }, "confirmed Stop did not drop")
 	s.False(edge.paused.Load())
 	s.Zero(edge.resumes.Load())

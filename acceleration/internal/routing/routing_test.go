@@ -789,22 +789,22 @@ func (s *RoutingSuite) TestMultilingualAliasExcludesSingleLanguageModels() {
 func (s *RoutingSuite) TestExplicitOnlyModelSkipsShortcutsUnlessNamedInOnly() {
 	config := s.config()
 	config.Providers = append(config.Providers, ProviderConfig{
-		Provider: "stream", Model: "chorus-asr", Languages: []string{"en"}, Realtime: true, ExplicitOnly: true,
+		Provider: "vendor", Model: "explicit-model", Languages: []string{"en"}, Realtime: true, ExplicitOnly: true,
 	})
-	config.Aliases["pinned-explicit"] = Alias{Only: []string{"stream/chorus-asr"}}
+	config.Aliases["pinned-explicit"] = Alias{Only: []string{"vendor/explicit-model"}}
 	router := s.newRouterWithConfig(config, nil)
 
-	byName, err := router.Resolve(s.ctx, "stream/chorus-asr", nil)
+	byName, err := router.Resolve(s.ctx, "vendor/explicit-model", nil)
 	s.Require().NoError(err)
-	s.Equal([]string{"stream/chorus-asr"}, names(byName))
+	s.Equal([]string{"vendor/explicit-model"}, names(byName))
 
 	general, err := router.Resolve(s.ctx, "en-high-accuracy", nil)
 	s.Require().NoError(err)
-	s.NotContains(names(general), "stream/chorus-asr")
+	s.NotContains(names(general), "vendor/explicit-model")
 
 	pinned, err := router.Resolve(s.ctx, "pinned-explicit", nil)
 	s.Require().NoError(err)
-	s.Equal([]string{"stream/chorus-asr"}, names(pinned))
+	s.Equal([]string{"vendor/explicit-model"}, names(pinned))
 }
 
 func (s *RoutingSuite) TestLanguageHintsNarrowTheCandidates() {

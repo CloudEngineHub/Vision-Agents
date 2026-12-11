@@ -33,11 +33,9 @@ type audioFloor struct {
 	mu sync.Mutex
 	// streams holds each participant's, or nil for one that could not be kept.
 	streams map[string]*audiofloor.Stream
-	// floors holds the floor of each participant whose words another transcriber writes
-	// (rules). transcribers holds chorus-asr's own transcriber when it writes the participant's
-	// words directly, so its rolling Opus buffer is reused instead of encoding a second time.
-	floors       map[string]*audiofloor.Transcriber
-	transcribers map[string]*audiofloor.Transcriber
+	// floors holds each participant's chorus-asr floor (rules), whose rolling Opus buffer is
+	// reused instead of encoding a second time.
+	floors map[string]*audiofloor.Transcriber
 	// checked are the rulings the transcriber's pause checks made, acting, each until the
 	// flow controller asks about its words, and settled the candidates they were found for.
 	checked []ruledWords
@@ -100,11 +98,10 @@ func newAudioFloor(client *audiofloor.Client, mode audiofloor.Mode, endOfTurn au
 		client:  client,
 		hearer:  audiofloor.NewHearer(client, endOfTurn, logger),
 		logger:  logger,
-		streams:      map[string]*audiofloor.Stream{},
-		floors:       map[string]*audiofloor.Transcriber{},
-		transcribers: map[string]*audiofloor.Transcriber{},
-		settled:      map[string]harness.Decided{},
-		held:         map[string][]turnCheck{},
+		streams: map[string]*audiofloor.Stream{},
+		floors:  map[string]*audiofloor.Transcriber{},
+		settled: map[string]harness.Decided{},
+		held:    map[string][]turnCheck{},
 	}
 }
 
@@ -362,24 +359,21 @@ func (v *audioFloor) findRuledLocked(said, participant string, utterance int64, 
 	return nil
 }
 
-// heard keeps a frame of a participant's audio, and has their floor hear it, if another
-// transcriber writes their words (rules). It runs once per frame.
+// heard keeps a frame of a participant's audio, and has their floor hear it (rules). It runs
+// once per frame.
 func (v *audioFloor) heard(inbound InboundAudio) {
 	if v == nil || inbound.Audio.SampleRate != audiofloor.SampleRate || inbound.Audio.Channels != 1 {
 		return
 	}
 	v.mu.Lock()
 	floor := v.floors[inbound.Participant.ID]
-	hasTranscriber := floor != nil || v.transcribers[inbound.Participant.ID] != nil
 	v.mu.Unlock()
 	if floor != nil {
 		if err := floor.ProcessAudio(inbound.Audio, inbound.Participant); err != nil {
 			v.logger.Debug("the chorus-asr floor missed a frame", "participant", inbound.Participant.ID, "error", err)
 		}
-	}
-	if hasTranscriber {
-		// The floor or chorus-asr's own transcriber already encodes every frame into its
-		// rolling stream; avoid running a second Opus encoder on the same audio.
+		// The floor already encodes every frame into its rolling stream; avoid running a second
+		// Opus encoder on the same audio.
 		return
 	}
 	stream := v.stream(inbound.Participant.ID)
@@ -391,34 +385,7 @@ func (v *audioFloor) heard(inbound InboundAudio) {
 	}
 }
 
-// registerTranscriber records chorus-asr's own transcriber for participant so heard and listen
-// reuse its rolling encoded stream rather than encoding every frame twice.
-func (v *audioFloor) registerTranscriber(participant string, tr *audiofloor.Transcriber) {
-	if v == nil || tr == nil {
-		return
-	}
-	v.mu.Lock()
-	if v.transcribers == nil {
-		v.transcribers = map[string]*audiofloor.Transcriber{}
-	}
-	v.transcribers[participant] = tr
-	v.mu.Unlock()
-}
-
-// dropTranscriber unregisters participant's chorus-asr transcriber unless another replaced it.
-func (v *audioFloor) dropTranscriber(participant string, tr *audiofloor.Transcriber) {
-	if v == nil || tr == nil {
-		return
-	}
-	v.mu.Lock()
-	if v.transcribers[participant] == tr {
-		delete(v.transcribers, participant)
-	}
-	v.mu.Unlock()
-}
-
-// rules opens a floor of chorus-asr's own for a participant whose words session's transcriber
-// writes, asking about their pauses for asker as chorus-asr's transcriber would
+// rules opens a chorus-asr floor for a participant whose words session's transcriber writes,
 // (audiofloor.NewFloor): it hears their audio (heard), and their words as that transcriber
 // writes them (Agent.consumeSTT), and asks it for its final when it ends an utterance, where
 // it can be told. Nil is one that could not be opened, whose turns that transcriber ends as
@@ -478,7 +445,6 @@ func (v *audioFloor) forget(participant string) {
 	defer v.mu.Unlock()
 	delete(v.streams, participant)
 	delete(v.floors, participant)
-	delete(v.transcribers, participant)
 	delete(v.held, participant)
 	v.checked = slices.DeleteFunc(v.checked, func(r ruledWords) bool { return r.participant == participant })
 }
@@ -499,14 +465,10 @@ func (v *audioFloor) listen(turn *harness.FlowTurn, participant, said string, ut
 	v.claimWords(participant, utterance, turn)
 	v.mu.Lock()
 	floor := v.floors[participant]
-	tr := v.transcribers[participant]
 	stream := v.streams[participant]
 	v.mu.Unlock()
-	switch {
-	case floor != nil:
+	if floor != nil {
 		turn.Audio = floor.LastAudio(audiofloor.Window)
-	case tr != nil:
-		turn.Audio = tr.LastAudio(audiofloor.Window)
 	}
 	if len(turn.Audio.Data) == 0 && stream != nil {
 		turn.Audio = stream.Last(audiofloor.Window)

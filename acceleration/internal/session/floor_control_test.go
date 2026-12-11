@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
@@ -96,12 +96,12 @@ func (c *chorusASR) toldAbout(instructions string) bool {
 // server, and routerDefault as what an agent that chose no floor control gets. Each listener
 // has a transcriber of its own, handed to the test as it is opened, and each agent a voice of
 // its own, so that sessions running at once each hear and speak only on their own call.
-func (s *SessionSuite) floorManager(client *audiofloor.Client, routerDefault string) (*Manager, chan *pausingEars) {
+func (s *SessionSuite) floorManager(client *audiofloor.Client, routerDefault string) (*Manager, chan *stubSTT) {
 	s.manages()
-	opened := make(chan *pausingEars, 8)
+	opened := make(chan *stubSTT, 8)
 	transcription := sttrouter.NewRegistry()
 	transcription.Register("stub", func(routing.Spec) (stt.STT, error) {
-		ears := &pausingEars{stubSTT: &stubSTT{emitter: stt.NewEmitter(64)}}
+		ears := &stubSTT{emitter: stt.NewEmitter(64)}
 		opened <- ears
 		return ears, nil
 	})
@@ -123,21 +123,39 @@ func (s *SessionSuite) floorManager(client *audiofloor.Client, routerDefault str
 	return manager, opened
 }
 
-// pausingEars stands in for chorus-asr's transcriber, which an agent acting on chorus-asr has
-// ask about its callers' pauses (audiofloor.Pauses), and says whether one did.
-type pausingEars struct {
-	*stubSTT
-	asked atomic.Bool
-}
-
-func (p *pausingEars) AskOnPauses(audiofloor.Asker) { p.asked.Store(true) }
-
 // floorCall is a voice session on a call of its own, and the listener its agent opened for
 // the caller once they spoke.
 type floorCall struct {
 	session *Session
 	edge    *quietEdge
-	ears    *pausingEars
+	ears    *stubSTT
+	phase   float64
+	at      int
+	noise   uint32
+}
+
+// sendAudio feeds ms of 16 kHz mono PCM frames (voiced or quiet) into call's edge.
+func (c *floorCall) sendAudio(caller stt.Participant, ms int, voiced bool) {
+	const rate = 16_000
+	for range ms / 20 {
+		frame := make([]int16, rate/50)
+		for i := range frame {
+			c.noise = c.noise*1664525 + 1013904223
+			frame[i] = int16((float64(c.noise>>16)/65535*2 - 1) * 16)
+		}
+		if voiced {
+			for i := range frame {
+				second := float64(c.at) / rate
+				pitch := 150 + 30*math.Sin(2*math.Pi*0.5*second) + 12*math.Sin(2*math.Pi*1.3*second)
+				c.phase += 2 * math.Pi * pitch / rate
+				value := 0.6*math.Sin(c.phase) + 0.25*math.Sin(2*c.phase) + 0.15*math.Sin(3*c.phase)
+				envelope := 0.5 + 0.5*math.Pow(0.5+0.5*math.Sin(2*math.Pi*4.2*second), 1.5)
+				frame[i] += int16(24000 * value * envelope)
+				c.at++
+			}
+		}
+		c.edge.inbound <- agent.InboundAudio{Participant: caller, Audio: audio.PcmData{Samples: frame, SampleRate: rate, Channels: 1}}
+	}
 }
 
 // floorSession opens a voice session told instructions, choosing floor control.
@@ -155,11 +173,11 @@ func (s *SessionSuite) floorSession(manager *Manager, instructions string, chose
 
 // callerAsks has the caller say words on the call, heard by the listener the agent opens for
 // them, and waits for the session to answer.
-func (s *SessionSuite) callerAsks(call *floorCall, opened chan *pausingEars, words string) {
+func (s *SessionSuite) callerAsks(call *floorCall, opened chan *stubSTT, words string) {
 	events, detach := call.session.Watch()
 	defer detach()
 	caller := stt.Participant{ID: "caller", Name: "Caller"}
-	call.edge.inbound <- agent.InboundAudio{Participant: caller, Audio: audio.PcmData{Samples: make([]int16, 3200), SampleRate: 16_000, Channels: 1}}
+	call.sendAudio(caller, 300, false)
 	if call.ears == nil {
 		select {
 		case call.ears = <-opened:
@@ -167,16 +185,18 @@ func (s *SessionSuite) callerAsks(call *floorCall, opened chan *pausingEars, wor
 			s.FailNow("the agent opened no listener for the caller")
 		}
 	}
+	call.sendAudio(caller, 500, true)
+	s.Require().Eventually(func() bool { return len(call.edge.inbound) == 0 }, settleFor, 5*time.Millisecond)
 	call.ears.emitter.Send(stt.Transcript{Participant: caller, Mode: stt.ModeFinal, Text: words, Language: "en", Confidence: 1})
+	call.sendAudio(caller, 260, false)
 	s.NotEmpty(awaitReply(events), "the caller was never answered")
 	s.Require().Eventually(func() bool { return !call.session.Busy() }, settleFor, 10*time.Millisecond)
 }
 
 // Two sessions on one router at once, one whose floor chorus-asr controls and one with the
 // default flow controller, each run by its own floor control: the first's turns are put to the
-// server and its transcriber asks about its caller's pauses, and nothing of the other's
-// reaches the server, as on a router with no chorus-asr, its turns answered by its flow
-// controller all the same.
+// server, and nothing of the other's reaches the server, as on a router with no chorus-asr,
+// its turns answered by its flow controller all the same.
 func (s *SessionSuite) TestEachSessionOnARouterRunsByItsOwnFloorControl() {
 	server, client := newChorusASR(s)
 	manager, opened := s.floorManager(client, "")
@@ -189,9 +209,7 @@ func (s *SessionSuite) TestEachSessionOnARouterRunsByItsOwnFloorControl() {
 	s.callerAsks(acting, opened, "And a cabin for the night.")
 
 	s.Equal(2, server.asked("You sell ferry tickets."), "each of the chorus-asr session's turns was put to chorus-asr")
-	s.True(acting.ears.asked.Load(), "the chorus-asr session's transcriber asks about its caller's pauses")
 	s.False(server.toldAbout("You book clinic visits."), "nothing of the session with none chosen reached chorus-asr")
-	s.False(unset.ears.asked.Load(), "the other's transcriber asks on behalf of no agent")
 }
 
 // A session that chose chorus-asr on a router with no chorus-asr server, as a config written
@@ -200,7 +218,6 @@ func (s *SessionSuite) TestAFloorControlWithNoServerIsTheFlowControllers() {
 	manager, opened := s.floorManager(nil, "")
 	acting := s.floorSession(manager, "You sell ferry tickets.", store.FloorControl{Model: store.FloorControlChorusASR})
 	s.callerAsks(acting, opened, "Two tickets to Bilbao, please.")
-	s.False(acting.ears.asked.Load())
 }
 
 // What controls a session's floor is its agent's own choice, whatever the router's default,
@@ -256,10 +273,8 @@ func (s *SessionSuite) TestTheRoutersDefaultRulesEveryFloorThatChoseNone() {
 	s.callerAsks(acting, opened, "Two tickets to Bilbao, please.")
 
 	s.Equal(1, server.asked("You book clinic visits."), "the session that chose nothing is the router's default, chorus-asr")
-	s.True(unset.ears.asked.Load(), "and its transcriber asks about its caller's pauses")
 	s.Equal(1, server.asked("You sell ferry tickets."), "the session that chose chorus-asr is as it was")
 	s.False(server.toldAbout("You sell garden tools."), "nothing of the session that opted out reached chorus-asr")
-	s.False(optedOut.ears.asked.Load(), "its transcriber asks on behalf of no agent")
 }
 
 // The default asks nothing of a router with no chorus-asr server: the router warns once as
@@ -269,7 +284,6 @@ func (s *SessionSuite) TestTheRoutersDefaultAsksNothingWithoutAServer() {
 	manager, opened := s.floorManager(nil, store.FloorControlChorusASR)
 	unset := s.floorSession(manager, "You book clinic visits.", store.FloorControl{})
 	s.callerAsks(unset, opened, "Can I see a doctor on Friday?")
-	s.False(unset.ears.asked.Load())
 
 	var said bytes.Buffer
 	warned, err := NewManager(ManagerOptions{

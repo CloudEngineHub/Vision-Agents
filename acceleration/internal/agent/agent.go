@@ -2066,24 +2066,14 @@ func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) 
 	a.transcribers[participant.ID] = session
 	a.mu.Unlock()
 	a.converse.renumbered(participant.ID)
-	// Acting on chorus-asr, it times the caller's pauses from the audio and asks about each,
-	// and about the caller talking over the agent, whatever transcriber writes the words. As
-	// chorus-asr's transcriber, it writes the words of each pause in the same pass. With
-	// another, a floor of its own hears the participant beside it (audioFloor.rules), and the
-	// words are that transcriber's, settled as each utterance the floor ended. The contract is
-	// kept while it does (actsOnChorusASR).
+	// Acting on chorus-asr, a floor hears the participant beside their transcriber
+	// (audioFloor.rules), timing pauses and speech over the agent from the audio while the
+	// transcriber's words settle into each utterance the floor ends. The contract is kept while
+	// it does (actsOnChorusASR).
 	asks := false
 	var floor *audiofloor.Transcriber
-	var chorusTR *audiofloor.Transcriber
 	if a.audioFloor.asksOnPauses() {
-		if pauses, ok := session.Serving().(audiofloor.Pauses); ok {
-			pauses.AskOnPauses(pauseAsker{a})
-			if tr, ok := session.Serving().(*audiofloor.Transcriber); ok {
-				chorusTR = tr
-				a.audioFloor.registerTranscriber(participant.ID, tr)
-			}
-			asks = true
-		} else if floor = a.audioFloor.rules(ctx, participant, session, a.options.LanguageHints, pauseAsker{a}); floor != nil {
+		if floor = a.audioFloor.rules(ctx, participant, session, a.options.LanguageHints, pauseAsker{a}); floor != nil {
 			asks = true
 		}
 	}
@@ -2091,7 +2081,6 @@ func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) 
 	a.mu.Lock()
 	if a.closed {
 		a.mu.Unlock()
-		a.audioFloor.dropTranscriber(participant.ID, chorusTR)
 		a.audioFloor.drop(participant.ID, floor)
 		_ = session.Close()
 		return nil, errors.New("agent: closed")
@@ -2101,7 +2090,6 @@ func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) 
 	if _, gone := a.departed[participant.ID]; gone {
 		a.running.Add(1)
 		a.mu.Unlock()
-		a.audioFloor.dropTranscriber(participant.ID, chorusTR)
 		a.audioFloor.drop(participant.ID, floor)
 		goroutine.Go(a.ctx, func() {
 			defer a.running.Done()
@@ -2115,7 +2103,7 @@ func (a *Agent) listen(participant stt.Participant) (*sttrouter.Session, error) 
 	a.mu.Unlock()
 
 	a.running.Add(1)
-	goroutine.Go(a.ctx, func() { a.consumeSTT(participant, session, floor, chorusTR) })
+	goroutine.Go(a.ctx, func() { a.consumeSTT(participant, session, floor) })
 	return session, nil
 }
 
@@ -2157,7 +2145,7 @@ func (a *Agent) closeListener(session *sttrouter.Session) {
 // consumeSTT feeds transcript revisions to the cadence controller, or, where a floor of
 // chorus-asr's own rules on the participant's turns (audioFloor.rules), to that floor, whose
 // utterances the cadence controller is fed instead (consumeFloor).
-func (a *Agent) consumeSTT(participant stt.Participant, session *sttrouter.Session, floor, chorusTR *audiofloor.Transcriber) {
+func (a *Agent) consumeSTT(participant stt.Participant, session *sttrouter.Session, floor *audiofloor.Transcriber) {
 	participantID := participant.ID
 	var floorDone chan struct{}
 	defer a.running.Done()
@@ -2178,7 +2166,6 @@ func (a *Agent) consumeSTT(participant stt.Participant, session *sttrouter.Sessi
 	}()
 	defer a.dropListener(participantID, session)
 	defer a.keepRefusals(participantID, session)
-	defer func() { a.audioFloor.dropTranscriber(participantID, chorusTR) }()
 	if floor != nil {
 		floorDone = make(chan struct{})
 		defer func() {
@@ -2250,22 +2237,6 @@ func (a *Agent) consumeSTT(participant stt.Participant, session *sttrouter.Sessi
 			if floor != nil {
 				floor.FailedOver()
 			} else {
-				a.audioFloor.dropTranscriber(participantID, chorusTR)
-				chorusTR = nil
-				if a.isActiveListener(participantID, session) {
-					asks := false
-					if a.audioFloor.asksOnPauses() {
-						if pauses, ok := session.Serving().(audiofloor.Pauses); ok {
-							pauses.AskOnPauses(pauseAsker{a})
-							if tr, ok := session.Serving().(*audiofloor.Transcriber); ok {
-								chorusTR = tr
-								a.audioFloor.registerTranscriber(participantID, tr)
-							}
-							asks = true
-						}
-					}
-					a.setPausesAsked(participantID, asks)
-				}
 				a.converse.renumbered(participantID)
 			}
 			a.logger.Warn("the transcriber refused the session, the next model took it over",

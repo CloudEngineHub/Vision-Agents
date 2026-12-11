@@ -3,9 +3,14 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"math"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"os"
 	"strings"
 	"sync"
@@ -34,8 +39,9 @@ func TestAudioFloorContractWithAnotherTranscriber(t *testing.T) {
 	h := newFloorHarness(t, url)
 	h.warm(t)
 	// Its own client, so that what it asks the server is not counted as the floor's.
-	words := audiofloor.New(url, audiofloor.Opus, &http.Client{}).WithAPIKey(os.Getenv("ROUTER_CHORUS_ASR_API_KEY"))
-	h.writer = func() stt.STT { return newStreamingSTT(words, []string{"en"}) }
+	apiKey := os.Getenv("ROUTER_CHORUS_ASR_API_KEY")
+	words := audiofloor.New(url, audiofloor.Opus, &http.Client{}).WithAPIKey(apiKey)
+	h.writer = func() stt.STT { return newStreamingSTT(words, url, apiKey, []string{"en"}) }
 	k := &contract{floorHarness: h, clips: map[string][]int16{}}
 	for _, name := range []string{"mmhmm", "okay", "yeah", "stoponly", "wait", "andlisbon", "dontstop", "memberid", "andporto", "noporto", "makeitsix"} {
 		k.clips[name] = fixture(t, name)
@@ -56,7 +62,7 @@ func TestAudioFloorContractWithAnotherTranscriber(t *testing.T) {
 	t.Run("C4 a shortened reply stops within 250 ms of the ruling", func(t *testing.T) { k.shortened(t, "andporto") })
 	t.Run("C5 don't stop over the agent: one ruling acted on, no second wait", func(t *testing.T) { k.oneWait(t, "dontstop") })
 	t.Run("C5 no, Porto over the agent: answered at the point, no second wait", func(t *testing.T) { k.oneWait(t, "noporto") })
-	t.Run("C6 no check-in while the caller counts slowly, interims off", k.noCheckInMidTurn)
+	t.Run("C6 no check-in while the caller counts slowly", k.noCheckInMidTurn)
 	t.Run("C6 a member ID dictated with pauses is one turn", k.dictation)
 }
 
@@ -78,6 +84,9 @@ const (
 // settle the run at once (stt.Finalizer).
 type streamingSTT struct {
 	client    *audiofloor.Client
+	url       string
+	apiKey    string
+	http      *http.Client
 	languages []string
 	emitter   *stt.Emitter
 	jobs      chan streamingJob
@@ -103,9 +112,10 @@ type streamingJob struct {
 	final       bool
 }
 
-func newStreamingSTT(client *audiofloor.Client, languages []string) *streamingSTT {
+func newStreamingSTT(client *audiofloor.Client, baseURL, apiKey string, languages []string) *streamingSTT {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &streamingSTT{client: client, languages: languages, emitter: stt.NewEmitter(64), jobs: make(chan streamingJob, 64),
+	return &streamingSTT{client: client, url: strings.TrimRight(baseURL, "/"), apiKey: apiKey, http: &http.Client{},
+		languages: languages, emitter: stt.NewEmitter(64), jobs: make(chan streamingJob, 64),
 		ctx: ctx, cancel: cancel, done: make(chan struct{})}
 }
 
@@ -190,7 +200,7 @@ func (s *streamingSTT) write() {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(s.ctx, 8*time.Second+job.audio.Duration)
-		said, err := s.client.Transcribe(ctx, job.audio, s.languages)
+		said, err := s.transcribe(ctx, job.audio)
 		cancel()
 		if s.ctx.Err() != nil {
 			return
@@ -198,7 +208,7 @@ func (s *streamingSTT) write() {
 		if job.final {
 			settled = job.run
 		}
-		text := strings.TrimSpace(said.Text)
+		text := strings.TrimSpace(said)
 		if err != nil || text == "" {
 			continue
 		}
@@ -218,6 +228,52 @@ func (s *streamingSTT) Close() error {
 	<-s.done
 	s.emitter.Close()
 	return nil
+}
+
+func (s *streamingSTT) transcribe(ctx context.Context, audio harness.Audio) (string, error) {
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", `form-data; name="audio"; filename="audio"`)
+	if audio.Type != "" {
+		header.Set("Content-Type", audio.Type)
+	}
+	part, err := form.CreatePart(header)
+	if err != nil {
+		return "", err
+	}
+	if _, err := part.Write(audio.Data); err != nil {
+		return "", err
+	}
+	if len(s.languages) > 0 {
+		_ = form.WriteField("languages", strings.Join(s.languages, ","))
+	}
+	if err := form.Close(); err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url+"/v1/transcribe", &body)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	if s.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+s.apiKey)
+	}
+	resp, err := s.http.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("transcribe status %d", resp.StatusCode)
+	}
+	var out struct {
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", err
+	}
+	return out.Text, nil
 }
 
 func (s *streamingSTT) Provider() string { return "stub" }

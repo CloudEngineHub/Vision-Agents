@@ -52,22 +52,19 @@ func TestTheSettingsSayHowLongARulingOverTheAgentIsWaitedFor(t *testing.T) {
 	}
 }
 
-// Every request for a decision or for words is timed, by what it was for and what became of
-// it. A request the client never sent is not.
+// Every decision request is timed, by what it was for and what became of it. A request the
+// client never sent is not.
 func (s *ClientSuite) TestEveryRequestIsTimedByWhatItWasForAndWhatBecameOfIt() {
 	ctx := context.Background()
-	pause, over, words := trips(s.T(), kindPause, "ok"), trips(s.T(), kindOverAgent, "ok"), trips(s.T(), kindTranscribe, "ok")
+	pause, over := trips(s.T(), kindPause, "ok"), trips(s.T(), kindOverAgent, "ok")
 	_, err := s.client.Decide(ctx, booking, Turn{}, some)
 	s.Require().NoError(err)
 	_, err = s.client.Decide(ctx, booking, Turn{Speaking: true}, some)
 	s.Require().NoError(err)
 	_, err = s.client.Decide(ctx, booking, turnOf(overAgent), some)
 	s.Require().NoError(err)
-	_, err = s.client.Transcribe(ctx, some, nil)
-	s.Require().NoError(err)
 	s.Equal(pause+2, trips(s.T(), kindPause, "ok"), "a pause, with the agent talking or not")
 	s.Equal(over+1, trips(s.T(), kindOverAgent, "ok"))
-	s.Equal(words+1, trips(s.T(), kindTranscribe, "ok"))
 
 	failed := trips(s.T(), kindPause, "error")
 	s.server.mu.Lock()
@@ -97,9 +94,9 @@ func (s *PausesSuite) TestACheckOverTheAgentPastTheWaitIsADeadlineMissed() {
 	s.agent.speaks(true)
 	s.server.mu.Lock()
 	s.server.decision = `{"answer":"stop","answer_probability":0.9,"options":[],"decide_ms":1,"ruling":{"disposition":"wait","floor":"stop"}}`
-	s.server.words = "No, stop."
 	s.server.unfinishedAfter = 400 * time.Millisecond
 	s.server.mu.Unlock()
+	s.writes(1, stt.ModeFinal, "No, stop.")
 	s.say(400, true)
 	s.Eventually(func() bool { return missed(kindOverAgent) == misses+1 }, 5*time.Second, time.Millisecond,
 		"given up at the default 250 ms, before the server answered at 400 ms")
@@ -109,7 +106,7 @@ func (s *PausesSuite) TestACheckOverTheAgentPastTheWaitIsADeadlineMissed() {
 	s.agent.speaks(false)
 	s.ending(0.999)
 	s.say(220, false)
-	end := next[stt.Transcript](&s.transcribing)
+	end := s.final()
 	s.Equal(stt.ModeFinal, end.Mode)
 	s.Equal("No, stop.", end.Text)
 	s.Len(s.agent.rulings(), 1, "ended by its pause's check")
@@ -123,9 +120,9 @@ func (s *PausesSuite) TestACheckOverTheAgentHasTheDeploymentsWait() {
 	s.agent.speaks(true)
 	s.server.mu.Lock()
 	s.server.decision = `{"answer":"stop","answer_probability":0.9,"options":[],"decide_ms":1,"ruling":{"disposition":"wait","floor":"stop"}}`
-	s.server.words = "No, stop."
 	s.server.unfinishedAfter = 300 * time.Millisecond
 	s.server.mu.Unlock()
+	s.writes(1, stt.ModeReplacement, "No, stop.")
 	s.say(400, true)
 	s.Eventually(func() bool { return len(s.agent.overheardSoFar()) == 1 }, 5*time.Second, time.Millisecond)
 	s.Equal(harness.Stop, s.agent.overheardSoFar()[0].Ruling.Floor)
@@ -142,8 +139,9 @@ func (s *PausesSuite) TestAPausesCheckKeepsItsOwnDeadline() {
 	s.server.decideAfter = 300 * time.Millisecond
 	s.server.mu.Unlock()
 	s.say(1000, true)
+	s.writes(1, stt.ModeFinal, "Two tickets to Bilbao, please.")
 	s.say(220, false)
-	end := next[stt.Transcript](&s.transcribing)
+	end := s.final()
 	s.Equal(stt.ModeFinal, end.Mode)
 	s.Len(s.agent.rulings(), 1, "ruled in 300 ms, past the wait over the agent")
 	s.Equal(answered+1, trips(s.T(), kindPause, "ok"))

@@ -44,7 +44,6 @@ func (s *FloorSuite) SequentialTests() map[string]bool {
 
 func (s *FloorSuite) SetupTest() {
 	s.settles, s.asked = true, 0
-	s.rulesAlone = true
 	s.finalize = func() (bool, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -64,12 +63,6 @@ func (s *FloorSuite) ending(pEOT float64) {
 	s.server.mu.Lock()
 	defer s.server.mu.Unlock()
 	s.server.decision = fmt.Sprintf(`{"answer":"respond","answer_probability":0.99,"p_eot":%v,"options":[],"decide_ms":1,"ruling":{"disposition":"respond","floor":"continue"}}`, pEOT)
-}
-
-// writes hands the floor what the other transcriber wrote of run, and says whether it took it.
-func (s *FloorSuite) writes(run int64, mode stt.Mode, text string) bool {
-	return s.transcriber.Heard(stt.Transcript{Participant: stt.Participant{ID: "p"}, Mode: mode, Utterance: run, Text: text,
-		Provider: "stub", Model: "stub-1"})
 }
 
 // askedForFinals is how many times the other transcriber was asked for its final.

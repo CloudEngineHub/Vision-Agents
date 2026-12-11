@@ -212,7 +212,7 @@ func run(options options, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	routers, cleanup, err := buildRouters(ctx, options.replyHedge, options.flowHedge, floor, logger)
+	routers, cleanup, err := buildRouters(ctx, options.replyHedge, options.flowHedge, logger)
 	if err != nil {
 		return err
 	}
@@ -540,9 +540,8 @@ type routers struct {
 }
 
 // buildRouters wires all three routers, using Postgres and Redis when they are configured.
-// The demo is useful without them: it just stops recording usage. A chorus-asr server, when
-// there is one, is a transcriber agents can name.
-func buildRouters(ctx context.Context, replyHedge, flowHedge time.Duration, floor *audiofloor.Client, logger *slog.Logger) (routers, func(), error) {
+// The demo is useful without them: it just stops recording usage.
+func buildRouters(ctx context.Context, replyHedge, flowHedge time.Duration, logger *slog.Logger) (routers, func(), error) {
 	config, err := routing.LoadConfig(os.Getenv(configEnvVar))
 	if err != nil {
 		return routers{}, nil, err
@@ -586,9 +585,6 @@ func buildRouters(ctx context.Context, replyHedge, flowHedge time.Duration, floo
 	}
 
 	transcribers := sttrouter.DefaultRegistry()
-	if floor != nil {
-		sttrouter.RegisterAudioFloor(transcribers, floor)
-	}
 	transcriber, err := sttrouter.New(sttrouter.Options{
 		Config:   config[routing.STT],
 		Registry: transcribers,

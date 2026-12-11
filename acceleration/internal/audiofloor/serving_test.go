@@ -408,44 +408,49 @@ func TestTheClientClosesAnIdleConnectionBeforeTheServerDoes(t *testing.T) {
 func TestARequestOnAConnectionTheServerClosedIsSentAgain(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	answer := `{"transcript":{"text":"hello","language":"English"}}` + "\n"
+	agentAnswer := `{"agent":"a"}` + "\n"
+	decideAnswer := `{"answer":"respond","p_eot":0.9,"options":[],"ruling":{"disposition":"respond","floor":"continue"}}` + "\n"
 	go func() {
-		// The first connection answers one request, then is closed as the next comes in on it.
+		// The first connection answers registration and one decision, then closes on the next request.
 		conn, err := listener.Accept()
 		if err != nil {
 			return
 		}
 		read := bufio.NewReader(conn)
-		for i := range 2 {
+		for i := range 3 {
 			req, err := http.ReadRequest(read)
 			if err != nil {
 				break
 			}
 			_, _ = io.Copy(io.Discard, req.Body)
 			if i == 0 {
-				_, _ = fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(answer), answer)
+				_, _ = fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(agentAnswer), agentAnswer)
+			} else if i == 1 {
+				_, _ = fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(decideAnswer), decideAnswer)
 			}
 		}
 		_ = conn.Close()
 		// The connections after it are answered.
 		_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.Copy(io.Discard, r.Body)
-			_, _ = w.Write([]byte(answer))
+			if r.URL.Path == "/v1/agents" {
+				_, _ = w.Write([]byte(agentAnswer))
+				return
+			}
+			_, _ = w.Write([]byte(decideAnswer))
 		}))
 	}()
 	t.Cleanup(func() { _ = listener.Close() })
 	client := New("http://"+listener.Addr().String(), PCM, &http.Client{Transport: &http.Transport{}})
 	for i := range 2 {
-		said, err := client.Transcribe(context.Background(), some, nil)
+		ans, err := client.Decide(context.Background(), booking, Turn{Speaker: caller}, some)
 		require.NoError(t, err, "request %d", i+1)
-		require.Equal(t, "hello", said.Text)
+		require.Equal(t, "respond", ans.Answer)
 	}
 }
 
-// A decision or a transcription tells the server how long the router will wait for its
-// answer (TimeoutHeader), in milliseconds from when it was sent: a decision with its words the
-// decision's own deadline, not the request's, which waits wordsTimeout and the audio's length
-// more for the words. A request with no deadline says none.
+// A decision tells the server how long the router will wait for its answer (TimeoutHeader),
+// in milliseconds from when it was sent. A request with no deadline says none.
 func (s *ClientSuite) TestARequestSaysHowLongItIsWaitedFor() {
 	within := func(timeout time.Duration, ask func(context.Context)) {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -457,27 +462,22 @@ func (s *ClientSuite) TestARequestSaysHowLongItIsWaitedFor() {
 		s.Require().NoError(err)
 	})
 	within(400*time.Millisecond, func(ctx context.Context) {
-		_, said, err := s.client.DecideWords(ctx, booking, Turn{Speaker: caller}, some)
-		s.Require().NoError(err)
-		s.Require().NoError((<-said).Err, "the words came, past nothing the server was told")
-	})
-	within(3*time.Second, func(ctx context.Context) {
-		_, err := s.client.Transcribe(ctx, some, nil)
+		_, err := s.client.Decide(ctx, booking, Turn{Speaker: caller}, some)
 		s.Require().NoError(err)
 	})
-	_, err := s.client.Transcribe(context.Background(), some, nil)
+	_, err := s.client.Decide(context.Background(), booking, Turn{Speaker: caller}, some)
 	s.Require().NoError(err)
 	s.server.mu.Lock()
 	deadlines := append([]string(nil), s.server.deadlines...)
 	s.server.mu.Unlock()
-	s.Require().Len(deadlines, 4)
-	for i, timeout := range []time.Duration{time.Second, 400 * time.Millisecond, 3 * time.Second} {
+	s.Require().Len(deadlines, 3)
+	for i, timeout := range []time.Duration{time.Second, 400 * time.Millisecond} {
 		ms, err := strconv.Atoi(deadlines[i])
 		s.Require().NoError(err, "request %d: %q", i+1, deadlines[i])
 		s.LessOrEqual(ms, int(timeout.Milliseconds()), "request %d", i+1)
 		s.Greater(ms, int(timeout.Milliseconds())-200, "request %d", i+1)
 	}
-	s.Empty(deadlines[3], "no deadline, none said")
+	s.Empty(deadlines[2], "no deadline, none said")
 }
 
 // A 503 with Retry-After has the client hold back what decides no turn until it has passed: a
@@ -491,9 +491,9 @@ func (s *ClientSuite) TestARetryAfterHoldsTheChecksOverTheAgentButNotThePauses()
 	s.Require().NoError(err, "sent before the server asked for time")
 
 	s.server.mu.Lock()
-	s.server.failing, s.server.failWith, s.server.retryAfter = 1, http.StatusServiceUnavailable, "2"
+	s.server.failingDecides, s.server.failWith, s.server.retryAfter = 1, http.StatusServiceUnavailable, "2"
 	s.server.mu.Unlock()
-	_, err = s.client.Transcribe(context.Background(), some, nil)
+	_, err = s.client.Decide(context.Background(), booking, Turn{Speaker: caller}, some)
 	s.Require().Error(err)
 	held := testutil.ToFloat64(backedOff.WithLabelValues(kindOverAgent))
 	asked := s.decisionsAsked()
@@ -509,8 +509,6 @@ func (s *ClientSuite) TestARetryAfterHoldsTheChecksOverTheAgentButNotThePauses()
 	s.Require().NoError(err, "a pause's check is sent")
 	_, err = s.client.Decide(context.Background(), booking, Turn{Speaker: caller, Speaking: true}, some)
 	s.Require().NoError(err, "and one at a pause over the agent")
-	_, err = s.client.Transcribe(context.Background(), some, nil)
-	s.Require().NoError(err, "and the words alone, a pause's or an utterance's end")
 
 	skew.Store(int64(2 * time.Second))
 	_, err = s.client.Decide(context.Background(), booking, over, some)
@@ -524,22 +522,22 @@ func (s *ClientSuite) decisionsAsked() int {
 	return len(s.server.decidesAt)
 }
 
-// A Retry-After is seconds or an HTTP date, heeded up to maxBackOff for interims and up to
-// maxOverAgentBackOff for checks over the agent; one that has passed, is zero or is neither
-// changes nothing, and a shorter one does not cut a longer one short.
+// A Retry-After is seconds or an HTTP date, heeded up to maxOverAgentBackOff for checks over
+// the agent; one that has passed, is zero or is neither changes nothing, and a shorter one
+// does not cut a longer one short.
 func TestARetryAfterIsSecondsOrADateAndBounded(t *testing.T) {
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	for retryAfter, want := range map[string]time.Duration{
 		"1":    time.Second,
-		" 5 ":  5 * time.Second,
-		"3600": maxBackOff,
+		" 5 ":  maxOverAgentBackOff,
+		"3600": maxOverAgentBackOff,
 		"0":    0,
 		"-3":   0,
 		"soon": 0,
 		"":     0,
-		now.Add(7 * time.Second).Format(http.TimeFormat):  7 * time.Second,
+		now.Add(7 * time.Second).Format(http.TimeFormat):  maxOverAgentBackOff,
 		now.Add(-7 * time.Second).Format(http.TimeFormat): 0,
-		now.Add(time.Hour).Format(http.TimeFormat):        maxBackOff,
+		now.Add(time.Hour).Format(http.TimeFormat):        maxOverAgentBackOff,
 	} {
 		client := New("http://floor:8080", PCM, nil)
 		client.now = func() time.Time { return now }
@@ -550,79 +548,69 @@ func TestARetryAfterIsSecondsOrADateAndBounded(t *testing.T) {
 			}
 			return until.Sub(now)
 		}
-		require.Equal(t, want, held(client.interimsUntil), "interims, %q", retryAfter)
-		require.Equal(t, min(want, maxOverAgentBackOff), held(client.overUntil), "over the agent, %q", retryAfter)
+		require.Equal(t, want, held(client.overUntil), "over the agent, %q", retryAfter)
 	}
 	client := New("http://floor:8080", PCM, nil)
 	client.now = func() time.Time { return now }
 	client.backOff("10", http.StatusServiceUnavailable)
 	client.backOff("1", http.StatusServiceUnavailable)
-	require.Equal(t, now.Add(10*time.Second), client.interimsUntil)
 	require.Equal(t, now.Add(maxOverAgentBackOff), client.overUntil)
 }
 
 // However long a Retry-After asks for, checks over the agent are held back for no more than
-// maxOverAgentBackOff of it, as the flow controller rules on them meanwhile and, on a deployment
-// whose flow controller fails, they are stops missed; interims are held back for all of it, up
-// to maxBackOff. When it begins and when it is over is said once each.
-func (s *ClientSuite) TestAChecksOverTheAgentAreHeldBackBrieflyAndInterimsLonger() {
+// maxOverAgentBackOff of it, as the flow controller rules on them meanwhile. When it begins
+// and when it is over is said once each.
+func (s *ClientSuite) TestAChecksOverTheAgentAreHeldBackBriefly() {
 	var skew atomic.Int64
 	s.client.now = skewed(&skew)
 	var logged bytes.Buffer
 	s.client.logger = slog.New(slog.NewTextHandler(&logged, nil))
 	s.server.mu.Lock()
-	s.server.failing, s.server.failWith, s.server.retryAfter = 1, http.StatusServiceUnavailable, "30"
+	s.server.failingDecides, s.server.failWith, s.server.retryAfter = 1, http.StatusServiceUnavailable, "30"
 	s.server.mu.Unlock()
-	_, err := s.client.Transcribe(context.Background(), some, nil)
+	_, err := s.client.Decide(context.Background(), booking, Turn{Speaker: caller}, some)
 	s.Require().Error(err)
 	over := Turn{Speaker: caller, Speaking: true, Unfinished: true}
 	_, err = s.client.Decide(context.Background(), booking, over, some)
 	s.Require().ErrorIs(err, ErrBackingOff)
-	s.True(s.client.backingOff(kindInterim))
 
 	skew.Store(int64(maxOverAgentBackOff))
 	_, err = s.client.Decide(context.Background(), booking, over, some)
 	s.Require().NoError(err, "sent again once maxOverAgentBackOff has passed")
-	s.True(s.client.backingOff(kindInterim), "interims held back still")
-
-	skew.Store(int64(30 * time.Second))
-	s.False(s.client.backingOff(kindInterim))
-	s.False(s.client.backingOff(kindInterim))
+	s.False(s.client.backingOff())
 	s.Equal(1, strings.Count(logged.String(), "asked for time"), logged.String())
 	s.Equal(1, strings.Count(logged.String(), "Retry-After has passed"), logged.String())
 }
 
 // A server that goes on shedding load goes on being given time, each Retry-After counted from
-// the 503 that carried it, and the pauses' words are asked for all the while. Once it answers
-// again nothing more is held back than the last Retry-After it sent: the hold ends by itself,
-// and checks over the agent and interims are sent to the server that recovered.
+// the 503 that carried it, and pause checks are asked all the while. Once it answers again
+// nothing more is held back than the last Retry-After it sent: the hold ends by itself, and
+// checks over the agent are sent to the server that recovered.
 func (s *ClientSuite) TestAHoldLastsWhileTheServerShedsLoadAndEndsOnceItRecovers() {
 	var skew atomic.Int64
 	s.client.now = skewed(&skew)
 	over := Turn{Speaker: caller, Speaking: true, Unfinished: true}
 	s.server.mu.Lock()
-	s.server.failing, s.server.failWith, s.server.retryAfter = 3, http.StatusServiceUnavailable, "1"
+	s.server.failingDecides, s.server.failWith, s.server.retryAfter = 3, http.StatusServiceUnavailable, "1"
 	s.server.mu.Unlock()
 	for i := range 3 {
 		skew.Store(int64(i) * int64(500*time.Millisecond))
-		_, err := s.client.Transcribe(context.Background(), some, nil)
-		s.Require().Error(err, "a pause's words, asked for though the server sheds load")
+		_, err := s.client.Decide(context.Background(), booking, Turn{Speaker: caller}, some)
+		s.Require().Error(err, "a pause check, asked though the server sheds load")
 		_, err = s.client.Decide(context.Background(), booking, over, some)
 		s.Require().ErrorIs(err, ErrBackingOff, "held back %d ms in", i*500)
-		s.True(s.client.backingOff(kindInterim))
 	}
-	asked := s.decisionsAsked()
-	_, err := s.client.Transcribe(context.Background(), some, nil)
+	_, err := s.client.Decide(context.Background(), booking, Turn{Speaker: caller}, some)
 	s.Require().NoError(err, "the server has recovered")
+	asked := s.decisionsAsked()
 	_, err = s.client.Decide(context.Background(), booking, over, some)
 	s.Require().ErrorIs(err, ErrBackingOff, "the last Retry-After has yet to pass")
 	s.Equal(asked, s.decisionsAsked(), "not sent")
 
 	// The last 503 was answered 1 s in, with a Retry-After of 1 s.
 	skew.Store(int64(2 * time.Second))
-	s.False(s.client.backingOff(kindInterim), "interims are asked for again")
 	_, err = s.client.Decide(context.Background(), booking, over, some)
-	s.Require().NoError(err, "and so are checks over the agent")
+	s.Require().NoError(err, "sent again once the hold passed")
 	s.Equal(asked+1, s.decisionsAsked())
 }
 
@@ -646,52 +634,42 @@ func TestABusyAnswerReadPastTheDeadlineHoldsNothingBack(t *testing.T) {
 	require.ErrorAs(t, err, &status)
 	require.Equal(t, http.StatusServiceUnavailable, status.Code)
 	require.False(t, Unreachable(err), "busy, as any 503")
-	require.False(t, client.backingOff(kindOverAgent))
-	require.False(t, client.backingOff(kindInterim))
+	require.False(t, client.backingOff())
 
 	waiting, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	_ = client.statusError(waiting, req, busy())
-	require.True(t, client.backingOff(kindOverAgent), "one read while the router waits is heeded")
+	require.True(t, client.backingOff(), "one read while the router waits is heeded")
 }
 
-// While the server's Retry-After lasts, a transcriber asks no interims and no checks over the
-// agent, and asks about its pauses all the same, a pause's first check the decision and its
-// words in one request, as the pauses decide the turn. Each request held back is counted.
-func (s *PausesSuite) TestARetryAfterHoldsTheInterimsAndTheChecksOverTheAgentButNotThePauses() {
-	s.transcriber.interims = true
+// While the server's Retry-After lasts, a floor asks no checks over the agent and asks about
+// its pauses all the same, as the pauses decide the turn. Each request held back is counted.
+func (s *PausesSuite) TestARetryAfterHoldsTheChecksOverTheAgentButNotThePauses() {
 	s.server.mu.Lock()
-	s.server.failing, s.server.failWith, s.server.retryAfter = 1, http.StatusServiceUnavailable, "30"
+	s.server.failingDecides, s.server.failWith, s.server.retryAfter = 1, http.StatusServiceUnavailable, "30"
 	s.server.mu.Unlock()
-	refused := testutil.ToFloat64(interims.WithLabelValues("refused"))
-	s.say(1000, true)
-	s.Eventually(func() bool { return testutil.ToFloat64(interims.WithLabelValues("refused")) > refused }, 5*time.Second, time.Millisecond,
-		"the first interim, answered 503 with a Retry-After")
-
-	heldInterims, heldOver := testutil.ToFloat64(backedOff.WithLabelValues(kindInterim)), testutil.ToFloat64(backedOff.WithLabelValues(kindOverAgent))
-	s.say(2000, true)
-	s.Greater(testutil.ToFloat64(backedOff.WithLabelValues(kindInterim)), heldInterims, "interims held back")
-	// Over the agent its checks are what write the words so far, and no interim is asked.
 	s.agent.speaks(true)
-	s.say(1000, true)
+	// First check over the agent triggers 503 + Retry-After.
+	s.say(400, true)
+	s.Eventually(func() bool { return s.client.backingOff() }, 5*time.Second, time.Millisecond,
+		"the first check over the agent, answered 503 with a Retry-After")
+
+	heldOver := testutil.ToFloat64(backedOff.WithLabelValues(kindOverAgent))
+	s.say(400, true)
 	s.Eventually(func() bool { return testutil.ToFloat64(backedOff.WithLabelValues(kindOverAgent)) > heldOver }, 5*time.Second, time.Millisecond,
 		"a check over the agent held back")
-	over, _, transcripts := s.asked()
-	s.Equal([2]int{0, 0}, [2]int{over, transcripts}, "no check over the agent and no interim reached the server")
+	over, _ := s.asked()
+	s.Zero(over, "no check over the agent reached the server after Retry-After")
 
-	_, withWords, _ := s.counts()
 	s.say(220, false)
 	s.answered()
-	over, atPauses, _ := s.asked()
+	over, atPauses := s.asked()
 	s.Zero(over)
 	s.Positive(atPauses, "the pause over the agent is asked about")
-	_, now, _ := s.counts()
-	s.Greater(now, withWords, "with its words")
 }
 
-// asked is how many checks the server was asked for over the agent and at pauses over it, and
-// how many requests for words alone.
-func (s *PausesSuite) asked() (over, atPauses, transcripts int) {
+// asked is how many checks the server was asked for over the agent and at pauses over it.
+func (s *PausesSuite) asked() (over, atPauses int) {
 	s.server.mu.Lock()
 	defer s.server.mu.Unlock()
 	for _, turn := range s.server.turns {
@@ -702,31 +680,15 @@ func (s *PausesSuite) asked() (over, atPauses, transcripts int) {
 			atPauses++
 		}
 	}
-	return over, atPauses, len(s.server.audio) - len(s.server.turns)
+	return over, atPauses
 }
 
-// A decision's words the server answered without, every lane that writes them busy, are
-// counted busy: the server answered. They were counted a connection that failed, which had
-// minutes of busy answers in the router's logs show as connection failures.
-func (s *PausesSuite) TestAPausesWordsAnsweredBusyAreBusyNotAConnection() {
-	s.server.mu.Lock()
-	s.server.wordsBusy = true
-	s.server.mu.Unlock()
-	busy, connection := testutil.ToFloat64(transcribeFailures.WithLabelValues("busy")), testutil.ToFloat64(transcribeFailures.WithLabelValues("connection"))
-	s.say(1000, true)
-	s.say(220, false)
-	s.Eventually(func() bool { return testutil.ToFloat64(transcribeFailures.WithLabelValues("busy")) == busy+1 }, 5*time.Second, time.Millisecond)
-	s.Equal(connection, testutil.ToFloat64(transcribeFailures.WithLabelValues("connection")))
-}
-
-// Why a request failed is what the server answered, when it answered: an answer without the
-// words is the server's, busy or not, and only a request nothing answered is a connection.
+// Why a request failed is what the server answered, when it answered: only a request nothing
+// answered is a connection.
 func TestAFailureIsWhatTheServerAnswered(t *testing.T) {
 	for err, want := range map[error]string{
 		&StatusError{Code: http.StatusServiceUnavailable}:                        "503",
 		fmt.Errorf("%w: %w", ErrAgentUnknown, &StatusError{Code: 404}):           "404",
-		&TranscriptError{Request: "/v1/decide: the words", Message: "busy"}:      "busy",
-		&TranscriptError{Request: "transcribe", Message: "transcript_failed"}:    "no_words",
 		fmt.Errorf("audiofloor: decide: %w", context.DeadlineExceeded):           "timeout",
 		&net.OpError{Op: "dial", Err: errors.New("connect: connection refused")}: "connection",
 	} {
@@ -786,16 +748,19 @@ func (s *ClientSuite) TestFailuresAreCountedByStatusAndTheSetUpIsTimed() {
 	s.Equal(info+1, setupTrips(s.T(), routeInfo, "ok"))
 	s.Equal(agents+1, setupTrips(s.T(), routeAgents, "ok"))
 
-	pause, words := requestErrorsOf(kindPause, "500"), requestErrorsOf(kindTranscribe, "503")
+	pause, over := requestErrorsOf(kindPause, "500"), requestErrorsOf(kindOverAgent, "503")
 	s.server.mu.Lock()
-	s.server.failingDecides, s.server.failing, s.server.failWith = 1, 1, http.StatusServiceUnavailable
+	s.server.failingDecides, s.server.failWith = 1, http.StatusInternalServerError
 	s.server.mu.Unlock()
 	_, err = s.client.Decide(context.Background(), booking, Turn{Speaker: caller}, some)
 	s.Require().Error(err)
-	_, err = s.client.Transcribe(context.Background(), some, nil)
+	s.server.mu.Lock()
+	s.server.failingDecides, s.server.failWith = 1, http.StatusServiceUnavailable
+	s.server.mu.Unlock()
+	_, err = s.client.Decide(context.Background(), booking, Turn{Speaker: caller, Speaking: true, Unfinished: true}, some)
 	s.Require().Error(err)
 	s.Equal(pause+1, requestErrorsOf(kindPause, "500"))
-	s.Equal(words+1, requestErrorsOf(kindTranscribe, "503"))
+	s.Equal(over+1, requestErrorsOf(kindOverAgent, "503"))
 
 	missed := requestErrorsOf(kindPause, "404")
 	s.server.mu.Lock()

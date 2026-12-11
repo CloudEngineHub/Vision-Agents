@@ -2,22 +2,16 @@ package audiofloor
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/thesyncim/gopus"
 
-	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
@@ -41,12 +35,9 @@ const (
 	// the windows it adapts for first, as the server's speech gate reads them.
 	speechScore    = 0.5
 	detectorWarmup = 10
-	// writeAfter is the pause at which the utterance so far is written, and endAfter the
-	// pause that ends it, when its words are asked for alone, with no check ruling on the
-	// pause: the end-of-turn policies' first check and cap. The cap stands as the fallback
-	// as it is: with no model to say otherwise, a shorter silence would cut the pauses a
-	// caller leaves inside a number or a spelled name, which the policy's points were fitted
-	// to leave alone, and what a check decides it decides sooner than the cap anyway.
+	// writeAfter is the pause at which a run settled by the transcriber writing the words
+	// ends the utterance when no pause check could rule on it, and endAfter the silence cap
+	// fallback.
 	writeAfter = 200 * time.Millisecond
 	endAfter   = 2500 * time.Millisecond
 	// preroll is the audio kept ahead of an utterance's first voiced frame, so that a gate
@@ -55,17 +46,11 @@ const (
 	// maxUtterance bounds one that never pauses, and with it what a session holds: at it,
 	// the utterance ends as it is.
 	maxUtterance = 60 * time.Second
-	// transcribeTimeout bounds one request for words, which on a CPU take seconds, with
-	// as long again as the audio lasts: the longer the utterance, the longer its words take,
-	// though never as long as it took to say.
-	transcribeTimeout = 8 * time.Second
-	// failoverAfter is how many requests for words in a row the server must not answer
-	// (Unreachable), none answered in between and the last at least failoverWindow after the
-	// first, before the session gives it up as down for the call: one request a pause and one
-	// an utterance's end, so three over the time one request may take is a server that has
-	// not written a word in that long, rather than one restarting between two.
+	// failoverAfter is how many checks in a row the server must not answer (Unreachable),
+	// none answered in between and the last at least failoverWindow after the first, before
+	// the floor steps aside for the call.
 	failoverAfter  = 3
-	failoverWindow = transcribeTimeout
+	failoverWindow = 8 * time.Second
 	// probeFirst is how long a floor that stepped aside waits before it first asks the server
 	// whether it rules again, each wait after it twice the last, up to probeCap; a floor that
 	// steps aside again goes on from the last wait rather than starting over. A stall of the
@@ -77,75 +62,36 @@ const (
 	// rules again takes the floor back: past the other transcriber's final of what they said,
 	// which comes in a few hundred milliseconds, so the utterance it begins is a new one.
 	retakeQuiet = 500 * time.Millisecond
-	// queued is how many requests may wait for a slow server before the next is dropped.
-	queued      = 8
 	eventBuffer = 64
 )
 
-var transcribeFailures = promauto.NewCounterVec(prometheus.CounterOpts{
-	Namespace: "router",
-	Name:      "chorus_asr_transcribe_failures_total",
-	Help:      "Requests for an utterance's words the chorus-asr server did not answer, by why: its status, busy or no_words (it answered without the words: busy, every lane that writes them busy), timeout, or connection (nothing answered). Each is asked again at the utterance's next pause or its end.",
-}, []string{"reason"})
-
 // Isolator preprocesses a 20 ms 16 kHz mono PCM frame for the speech gate alone, leaving the
-// raw audio written to the utterance stream (and sent for transcription) untouched. Separating
-// aggressive noise/background-speaker isolation onto the floor-gating path avoids erasing quiet
-// caller words from ASR while preventing distant speakers or steady room noise from holding the
-// speech gate open.
+// raw audio written to the utterance stream untouched. Separating aggressive
+// noise/background-speaker isolation onto the floor-gating path prevents distant speakers or
+// steady room noise from holding the speech gate open.
 type Isolator interface {
 	Isolate(frame []int16) []int16
 }
 
-// Transcriber writes what a participant says with the chorus-asr server's model, so a call
-// needs no other speech-to-text provider. It is an stt.STT that ends each utterance when the
-// model says the turn has ended, checking each pause from the voice's last frame at the
-// server's policy's times (Pauses): on behalf of the agent that acts on the model, when one
-// asks (AskOnPauses), and otherwise on its own, under an agent of its own with no tools
-// (neutralAgent) and the server's default preset. The first check of a pause asks for the
-// decision and the words of the whole utterance in one request, and a turn that ended goes
-// out as one final. When to answer is the flow controller's to say, as it is with any
-// transcriber. The server writes nothing of noise, and empty words are nothing heard.
-//
-// Decisions never hold the words up. A pause no check could rule on, because the server did
-// not answer or no check ended it within checkGrace of the policy's cap, falls to the words
-// alone: the whole utterance so far is written once the pause reaches writeAfter, as a
-// replacement of the words before, asked for alone (POST /v1/transcribe), and the utterance
-// ends at a pause of endAfter with one final. A server that can't rule at all, with no
-// policy for its model, is asked once a session and the words come alone from then on. The
-// transcriber asks for an utterance's words only when speech has come since it last did, so
-// audio is never written twice, and the next utterance begins after the last one ended.
-//
-// While the caller talks the words so far are shown, as interims (stt.Transcript.Interim):
-// the words of a pause the model waits on, written with its first check anyway, and about
-// once a second of speech with no pause in it, asked for alone, one at a time and never
-// again when the server is busy (interims.go). They hold up no check and no final, which
-// has the last word: an interim answered after it is dropped. The final and the turn's end
-// are as they are without them.
-//
-// A server that is busy, restarting or slow costs a request, not the session: its words are
-// asked for again at the utterance's next pause, or at its end. A misconfigured one, which
-// will never answer (Misconfigured), is a fatal error at once, and one that answers none of
-// failoverAfter requests in a row over failoverWindow (Unreachable) is down for the call and
-// a fatal error then: either hands the call to the next transcriber the routing target
-// names, rather than leave it without words.
+// Transcriber is a chorus-asr floor that rules on a participant's turns (NewFloor) while
+// another transcriber writes their words. It hears the caller's audio, asks chorus-asr about
+// each pause and about speech over the agent, and settles the other transcriber's words into
+// each turn the floor ends.
 type Transcriber struct {
-	// id tells this transcriber's checks from another's (Checked.Source), whose utterances are
-	// numbered alike. sessionPrefix prefixes X-Session-Id for this transcriber's utterances.
+	// id tells this floor's checks from another's (Checked.Source), whose utterances are
+	// numbered alike. sessionPrefix prefixes X-Session-Id for this floor's utterances.
 	id            uint64
 	sessionPrefix string
 	client        *Client
-	model     string
-	languages []string
-	logger    *slog.Logger
-	emitter   *stt.Emitter
-	requests  chan request
+	model         string
+	languages     []string
+	logger        *slog.Logger
+	emitter       *stt.Emitter
 	// now is the clock the failover window is measured by: time.Now, but in tests.
 	now func() time.Time
-	// ctx is the session's lifetime, made in Start, and done closes when transcribe returns.
+	// ctx is the session's lifetime, made in Start.
 	ctx    context.Context
 	cancel context.CancelFunc
-	done   chan struct{}
 	// call is the context of the call that Start got. The goroutines of the session start
 	// under it, so a panic in one of them stops that call.
 	call context.Context
@@ -160,40 +106,33 @@ type Transcriber struct {
 	heard    *Stream
 	// The utterance being heard: its audio is heard's from frame start on, and no earlier
 	// than the frame ended, where the last one ended. voiced says it has had speech, from
-	// frame voicedFrom, fresh that speech has come since its words were last asked for, and
-	// quiet how long the pause going on has lasted.
-	start, ended  int64
-	voiced, fresh bool
-	voicedFrom    int64
-	quiet         time.Duration
-	utterance     int64
-	// interims says the words so far are written while the caller talks (interim), the
-	// client's setting; spoken is the speech since the utterance's words were last asked
-	// for, in frames, talked the speech in the utterance so far, and interimOut says an
-	// interim is out, at most one at a time.
-	interims   bool
-	spoken     int64
-	talked     int64
-	interimOut atomic.Bool
+	// frame voicedFrom, talked counts its voiced frames, and quiet how long the pause going
+	// on has lasted.
+	start, ended int64
+	voiced       bool
+	voicedFrom   int64
+	quiet        time.Duration
+	utterance    int64
+	talked       int64
 	// sent is the last words of the utterance to have gone out, which every transcript is
-	// held to (send): none after the final, and none that go back on words already out.
+	// held to (send): none after the final.
 	sent sentWords
 	// toldAt is when the asker was last told the caller is in an utterance (Hearing), in
 	// frames.
 	toldAt int64
 	// stillOf is the utterance the clock of a pause the gate can't hear is of (still).
 	stillOf int64
-	// words, for a floor that rules alone (NewFloor), are what another transcriber writes of
-	// the participant's audio, which its utterances are made of, and finalize asks that
-	// transcriber for the final of the run it has open. Nil has the server write the words.
+	// words are what another transcriber writes of the participant's audio, which this
+	// floor's utterances are made of, and finalize asks that transcriber for the final of
+	// the run it has open.
 	words    *spoken
 	finalize func() (bool, error)
 	closeMu  sync.Mutex
 	closed   atomic.Bool
 
-	// The checks of the pause going on, asked for asker, the agent's (AskOnPauses) or the
-	// transcriber's own, each run on a goroutine of its own, and how many of the utterance's
-	// free-floor pauses have been checked. Nil asks about none.
+	// The checks of the pause going on, asked for asker (AskOnPauses), each run on a
+	// goroutine of its own, and how many of the utterance's free-floor pauses have been
+	// checked. Nil asks about none.
 	mu            sync.Mutex
 	preSpecMu     sync.Mutex
 	asker         Asker
@@ -203,23 +142,18 @@ type Transcriber struct {
 	running       sync.WaitGroup
 	playoutHolder string
 	// pendingStop is an over-agent Stop/Shorten ruling (from either check or checkOver)
-	// waiting for words to arrive or for external STT to revise an early partial rejected by
-	// Overheard. droppedStops are checks of stops cleared before they could act.
+	// waiting for external STT words or for a revised partial after Overheard rejected an
+	// earlier one. droppedStops are checks of stops cleared before they could act.
 	pendingStop  *pendingStop
 	stopInFlight int
 	droppedStops []Checked
-	// fallbackText remembers words already written by a pause's first check for fallbackUtterance,
-	// so a later fallback /v1/transcribe failure does not discard words already transcribed.
-	fallbackText      string
-	fallbackLang      string
-	fallbackUtterance int64
-	// still is the utterance's words as the requests that wrote them with the floor free last
-	// read them, which end a turn the speech gate held voiced (still.go), and stillBound how long
+	// still is the utterance's words as the other transcriber last wrote them with the floor
+	// free, which end a turn the speech gate held voiced (still.go), and stillBound how long
 	// they must hold still, under the agent's point as its last check resolved it.
 	still      stillWords
 	stillBound time.Duration
-	// unruled counts the checks in a row the server did not rule on, for a floor that rules
-	// alone, and unruledSince is when the first of them was asked (checked).
+	// unruled counts the checks in a row the server did not rule on, and unruledSince is when
+	// the first of them was asked (checked).
 	unruled      int
 	unruledSince time.Time
 
@@ -230,38 +164,14 @@ type Transcriber struct {
 	// asideQuiet is how long the caller has been quiet while stepped aside, owned by the
 	// session's goroutine.
 	asideQuiet time.Duration
-	// Failover and retake state for a floor that rules alone (guarded by mu): asideSince is
-	// when it stepped aside, floorMode tracks probing/ready/waiting-for-writer-close,
-	// writerOpen tracks whether the other transcriber has an unsettled run, and
-	// writerWaitSince bounds floorWaitingWriterClose by finalWait.
+	// Failover and retake state (guarded by mu): asideSince is when it stepped aside,
+	// floorMode tracks probing/ready/waiting-for-writer-close, writerOpen tracks whether
+	// the other transcriber has an unsettled run, and writerWaitSince bounds
+	// floorWaitingWriterClose by finalWait.
 	asideSince      time.Time
 	floorMode       floorMode
 	writerOpen      bool
 	writerWaitSince time.Time
-}
-
-// request is an utterance's words to write, or its end. An end carries the whole
-// utterance's audio, and fresh says speech came since its words were last asked for: the end
-// is written from its audio then, or when the words last asked for were not written, and
-// otherwise on the words last written.
-type request struct {
-	participant stt.Participant
-	utterance   int64
-	audio       harness.Audio
-	final       bool
-	fresh       bool
-}
-
-// NewTranscriber returns an unstarted transcriber asking client, for callers who speak
-// languages, BCP 47 tags, or any language when there are none.
-func NewTranscriber(client *Client, model string, languages []string, logger *slog.Logger) *Transcriber {
-	if model == "" {
-		model = DefaultModel
-	}
-	return &Transcriber{id: transcribers.Add(1), sessionPrefix: rand.Text(), client: client, model: model, languages: languages, logger: logger, now: time.Now, stillBound: stillFor,
-		probeFirst: probeFirst, probeCap: probeCap,
-		asker: neutralAgent{hearer: NewHearer(client, EndOfTurn{}, logger)}, interims: client.interims,
-		emitter: stt.NewEmitter(eventBuffer), requests: make(chan request, queued), done: make(chan struct{})}
 }
 
 // sessionID returns the streaming session key for an utterance whose audio still
@@ -275,7 +185,7 @@ func (t *Transcriber) sessionID(utterance int64, length time.Duration) string {
 }
 
 // WithIsolator sets an optional voice isolator for the speech-gate stream while keeping the
-// raw audio intact for transcription. Call before Start.
+// raw audio intact for decision inference. Call before Start.
 func (t *Transcriber) WithIsolator(isolator Isolator) *Transcriber {
 	t.isolator = isolator
 	return t
@@ -292,9 +202,6 @@ func (t *Transcriber) gateFrame(raw []int16) []int16 {
 
 // Start opens the session. It asks the server nothing.
 func (t *Transcriber) Start(ctx context.Context) error {
-	if t.words == nil && t.client.DecisionOnly() {
-		return stack.Wrap(fmt.Errorf("%w: the server is decision-only and does not transcribe", ErrUnsupported))
-	}
 	t.call = ctx
 	var err error
 	if t.heard, err = t.client.NewStream(maxUtterance); err != nil {
@@ -304,9 +211,6 @@ func (t *Transcriber) Start(ctx context.Context) error {
 		return stack.Wrap(err)
 	}
 	t.ctx, t.cancel = context.WithCancel(context.WithoutCancel(ctx))
-	if t.words == nil {
-		goroutine.Go(t.call, t.transcribe)
-	}
 	t.emitter.Send(stt.Connected{Provider: ProviderName, Model: t.model, At: time.Now()})
 	return nil
 }
@@ -369,9 +273,8 @@ func (t *Transcriber) ProcessAudio(pcm stt.PcmData, participant stt.Participant)
 	return nil
 }
 
-// step reads one frame, speech or not, and asks for the utterance's words: at a pause after
-// speech that came since they were last asked for, once more at its end, and while the
-// caller talks on (interim).
+// step reads one frame, speech or not, and asks chorus-asr about pauses and speech over
+// the agent.
 func (t *Transcriber) step(speech bool, participant stt.Participant) {
 	onset := false
 	if at, rFrom, rLast, rTalked, ok := t.endedOnCheck(); ok {
@@ -382,13 +285,13 @@ func (t *Transcriber) step(speech bool, participant stt.Participant) {
 		t.start, t.ended = at, at
 		if rTalked > 0 {
 			t.start = max(rFrom-int64(preroll/frame), at)
-			t.voiced, t.fresh = true, true
+			t.voiced = true
 			t.voicedFrom = rFrom
-			t.spoken, t.talked = rTalked, rTalked
+			t.talked = rTalked
 			t.quiet = time.Duration(max(t.heard.Frames()-1-rLast, 0)) * frame
 			onset = true
 		} else {
-			t.voiced, t.fresh, t.quiet, t.spoken, t.talked = false, false, 0, 0, 0
+			t.voiced, t.quiet, t.talked = false, 0, 0
 		}
 	}
 	if speech {
@@ -396,62 +299,45 @@ func (t *Transcriber) step(speech bool, participant stt.Participant) {
 			t.voicedFrom = t.heard.Frames()
 			onset = true
 		}
-		t.voiced, t.fresh, t.quiet = true, true, 0
-		t.spoken++
+		t.voiced, t.quiet = true, 0
 		t.talked++
 		t.resumed(t.heard.Frames())
 	} else {
 		t.quiet += frame
 	}
 	if onset {
-		if t.words != nil {
-			// New speech for this utterance must not let a lingering unbound cut from a
-			// previous utterance (e.g. endOnWords waiting out runLead) hijack the new STT run.
-			t.words.settleUnboundCutBefore(t.utterance + 1)
-		}
+		// New speech for this utterance must not let a lingering unbound cut from a
+		// previous utterance (e.g. endOnWords waiting out runLead) hijack the new STT run.
+		t.words.settleUnboundCutBefore(t.utterance + 1)
 		t.pausePlayout(participant.ID)
 	}
 	heard := t.heard.Frames()
 	if t.voiced && t.stillOf != t.utterance+1 {
 		t.newStill()
 	}
-	utterance := func() harness.Audio { return t.heard.Last(time.Duration(heard-t.start) * frame) }
 	switch {
 	case !t.voiced:
 		t.start = max(heard-int64(preroll/frame), t.ended)
-		if t.words != nil && t.words.stray(runLead) {
-			// A floor that rules alone has words the other transcriber settled with no voice
-			// heard since: of a run that came in after the floor gave up waiting for it, or
-			// too quiet for the speech gate. No pause will end an utterance on them, as none
-			// began, so they are a turn of their own once no voice has begun runLead after
-			// them, rather than the next utterance's, which may never come.
+		if t.words.stray(runLead) {
+			// Words the other transcriber settled with no voice heard since: of a run that
+			// came in after the floor gave up waiting for it, or too quiet for the speech
+			// gate. No pause will end an utterance on them, as none began, so they are a
+			// turn of their own once no voice has begun runLead after them, rather than the
+			// next utterance's, which may never come.
 			t.endOnWords(participant, heard)
 			t.nextUtterance(heard)
 		}
 	case t.checksPause(participant, heard):
 		// An agent's checks of the pause end the utterance, with its words.
 	case t.quiet >= endAfter || heard-t.start >= int64(maxUtterance/frame) || t.wordsEnded():
-		if t.words != nil {
-			// A floor that rules alone ends it on the other transcriber's words.
-			t.endOnWords(participant, heard)
-		} else {
-			// Whether the words last asked for were written is transcribe's to know, which
-			// may not have asked for them yet, so the end takes the audio either way.
-			t.ask(request{participant: participant, utterance: t.utterance + 1, audio: utterance(), final: true, fresh: t.fresh})
-		}
+		t.endOnWords(participant, heard)
 		t.nextUtterance(heard)
-	case t.quiet >= writeAfter && t.fresh:
-		// A floor that rules alone shows the other transcriber's words as they come.
-		if t.words == nil {
-			t.ask(request{participant: participant, utterance: t.utterance + 1, audio: utterance()})
-		}
-		t.fresh, t.spoken = false, 0
 	}
 	if t.voiced {
 		t.checksHeld(participant, heard)
 	}
-	if speech && !t.pauseEnded() && !t.checksOver(participant, heard) {
-		t.interim(participant, heard)
+	if speech && !t.pauseEnded() {
+		t.checksOver(participant, heard)
 	}
 	t.hearing(participant, heard)
 }
@@ -467,7 +353,7 @@ func (t *Transcriber) pauseEnded() bool {
 // with no audio and no speech yet. It runs on the session's goroutine.
 func (t *Transcriber) nextUtterance(heard int64) {
 	t.utterance++
-	t.start, t.ended, t.voiced, t.fresh, t.quiet, t.spoken, t.talked = heard, heard, false, false, 0, 0, 0
+	t.start, t.ended, t.voiced, t.quiet, t.talked = heard, heard, false, 0, 0
 	t.mu.Lock()
 	cancelPre, preAsker, preParticipant := t.pause.preSpeculated, t.asker, t.pause.participant
 	t.newUtteranceLocked()
@@ -480,8 +366,7 @@ func (t *Transcriber) nextUtterance(heard int64) {
 }
 
 // hearing tells the asker the caller is in an utterance, every interval of the policy while
-// it lasts: the words come at its pauses or its end, and none at all with interims off, so
-// without it an agent waiting on a caller who has not finished hears a silent line.
+// it lasts, so an agent waiting on a caller who has not finished hears an active line.
 func (t *Transcriber) hearing(participant stt.Participant, heard int64) {
 	if !t.voiced {
 		return
@@ -498,144 +383,6 @@ func (t *Transcriber) hearing(participant stt.Participant, heard int64) {
 	}
 	t.toldAt = heard
 	asker.Hearing(participant)
-}
-
-func (t *Transcriber) ask(r request) {
-	select {
-	case t.requests <- r:
-	default:
-		t.logger.Warn("dropped a request for words, the chorus-asr server is behind", "participant", r.participant.ID, "final", r.final)
-		if r.final {
-			// The utterance is over with its final lost, and nothing more of it is to come.
-			t.sent.ended(r.utterance)
-		}
-	}
-}
-
-// fallbackFor returns the words already written by a pause's first check for utterance, if
-// any, so a failing fallback /v1/transcribe request does not lose them.
-func (t *Transcriber) fallbackFor(utterance int64) (string, string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.fallbackUtterance == utterance && t.fallbackText != "" {
-		return t.fallbackText, t.fallbackLang
-	}
-	return "", ""
-}
-
-// transcribe asks for words one request at a time, so that they arrive in the order said.
-// Words that come back empty write nothing, and an utterance ends on the last words of its
-// own that didn't. Words of an utterance that is over since they were asked for, its final
-// gone out on a pause check's words, are dropped, asked or answered: words after a final
-// would be taken for the next utterance's.
-func (t *Transcriber) transcribe() {
-	defer close(t.done)
-	var last, lastLang string
-	var lastOf int64
-	// failed counts the requests in a row the server did not answer (Unreachable), and
-	// failedSince is when the first of them failed. owed is the utterance whose words were
-	// last asked for and not written, which its end asks for again: a failure costs a
-	// request, and the end is asked for when the pause is, before the pause's words are
-	// written or have failed, as on a server that is slow to fail.
-	var failed int
-	var failedSince time.Time
-	var owed int64
-	for {
-		var r request
-		select {
-		case r = <-t.requests:
-		case <-t.ctx.Done():
-			return
-		}
-		if t.sent.over(r.utterance) {
-			continue
-		}
-		if r.utterance != lastOf {
-			// An utterance whose final was dropped leaves its words behind, which are
-			// not the next one's.
-			last, lastLang, lastOf = "", "", r.utterance
-		}
-		start := time.Now()
-		var words, lang string
-		if len(r.audio.Data) > 0 && (!r.final || r.fresh || owed == r.utterance) {
-			ctx, cancel := context.WithTimeout(t.ctx, transcribeTimeout+r.audio.Duration)
-			said, err := t.client.Transcribe(ctx, r.audio, t.languages)
-			cancel()
-			if t.ctx.Err() != nil {
-				return
-			}
-			if t.sent.over(r.utterance) {
-				continue
-			}
-			switch {
-			case err != nil && Misconfigured(err):
-				t.emitter.Send(stt.Error{Provider: ProviderName, Model: t.model, Err: err, Context: "transcribe", Fatal: true})
-				return
-			case err != nil:
-				// The failure is counted once it is in the run of them, so that a count of
-				// failures is one of failures the failover has weighed.
-				var down time.Duration
-				if Unreachable(err) {
-					if failed++; failed == 1 {
-						failedSince = t.now()
-					}
-					down = t.now().Sub(failedSince)
-				}
-				transcribeFailures.WithLabelValues(failure(err)).Inc()
-				t.logger.Warn("the chorus-asr server did not write an utterance's words, they are asked for again",
-					"participant", r.participant.ID, "utterance", r.utterance, "final", r.final, "error", err)
-				owed = r.utterance
-				if Unreachable(err) && failed >= failoverAfter && down >= failoverWindow {
-					t.emitter.Send(stt.Error{Provider: ProviderName, Model: t.model, Context: "transcribe", Fatal: true,
-						Err: stack.Wrap(fmt.Errorf("audiofloor: the server answered none of %d requests for words in %s, the last: %w",
-							failed, down.Round(time.Second), err))})
-					return
-				}
-			default:
-				failed, owed = 0, 0
-				words = strings.TrimSpace(said.Text)
-				lang = said.Language
-				if words != "" {
-					t.sent.establish(r.utterance, said.Language)
-				}
-			}
-		}
-		if words != "" {
-			last, lastLang = words, lang
-		}
-		if r.final && last == "" {
-			// If a pause's first check already wrote words for this utterance before a later
-			// check failed and fell back here, preserve them if the fallback request also failed.
-			if fb, fbLang := t.fallbackFor(r.utterance); fb != "" {
-				last, lastLang = fb, fbLang
-			}
-		}
-		if last == "" || (words == "" && !r.final) {
-			if r.final {
-				// Over with nothing heard, or its final lost: nothing more of it is to come.
-				t.sent.ended(r.utterance)
-			}
-			continue
-		}
-		mode := stt.ModeReplacement
-		if r.final {
-			mode = stt.ModeFinal
-		}
-		t.send(stt.Transcript{
-			Participant:      r.participant,
-			Mode:             mode,
-			Utterance:        r.utterance,
-			Text:             last,
-			Language:         lastLang,
-			Provider:         ProviderName,
-			Model:            t.model,
-			ProcessingTimeMs: float64(time.Since(start).Microseconds()) / 1000,
-			AudioDurationMs:  float64(r.audio.Duration.Microseconds()) / 1000,
-		})
-		if r.final {
-			last, lastLang = "", ""
-		}
-	}
 }
 
 // Events carries the transcripts back.
@@ -660,9 +407,6 @@ func (t *Transcriber) Close() error {
 	t.closeMu.Unlock()
 	if t.cancel != nil {
 		t.cancel()
-		if t.done != nil {
-			<-t.done
-		}
 		t.running.Wait()
 	}
 	t.mu.Lock()
@@ -678,7 +422,7 @@ func (t *Transcriber) Close() error {
 	return nil
 }
 
-// LastAudio returns up to length of the most recent encoded audio heard by this transcriber,
+// LastAudio returns up to length of the most recent encoded audio heard by this floor,
 // allowing callers to reuse its Opus stream instead of encoding a second copy alongside it.
 func (t *Transcriber) LastAudio(length time.Duration) harness.Audio {
 	if t == nil || t.heard == nil {
@@ -693,22 +437,13 @@ func (t *Transcriber) Provider() string { return ProviderName }
 // Model is the model identifier used in stats.
 func (t *Transcriber) Model() string { return t.model }
 
-// failure is why a request failed, as transcribeFailures and requestErrors count it: the
-// status the server answered; busy when it answered without the words because every lane that
-// writes them was busy, as a decision's words come back from a server shedding load, and
-// no_words when it answered without them for another reason; timeout; and connection when
-// nothing answered. An answer without the words is the server's, and not a connection that
-// failed.
+// failure is why a request failed, as requestErrors counts it: the HTTP status the server
+// answered, timeout, or connection when nothing answered.
 func failure(err error) string {
 	var status *StatusError
-	var transcript *TranscriptError
 	switch {
 	case errors.As(err, &status):
 		return strconv.Itoa(status.Code)
-	case errors.As(err, &transcript) && transcript.Message == "busy":
-		return "busy"
-	case errors.As(err, &transcript):
-		return "no_words"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	}

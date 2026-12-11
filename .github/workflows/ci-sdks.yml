@@ -10,7 +10,6 @@ on:
     paths:
       - 'sdks/go/**'
       - 'sdks/dotnet/**'
-      - 'sdks/rust/**'
       - 'sdks/ruby/**'
       - 'acceleration/api/openapi.yaml'
       - '.github/workflows/ci-sdks.yml'
@@ -29,7 +28,6 @@ on:
     paths:
       - 'sdks/go/**'
       - 'sdks/dotnet/**'
-      - 'sdks/rust/**'
       - 'sdks/ruby/**'
       - 'acceleration/api/openapi.yaml'
       - '.github/workflows/ci-sdks.yml'
@@ -133,39 +131,6 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: sdks/dotnet
         run: dotnet test --no-build
-
-      - name: 'Rust: set up the stable toolchain'
-        if: ${{ !cancelled() }}
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-
-      - name: 'Rust: restore the build cache'
-        if: ${{ !cancelled() }}
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: sdks/rust
-
-      - name: 'Rust: check the generated types are in step with the spec'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/rust
-        run: cargo run -p generate -- --check
-
-      - name: 'Rust: check formatting'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/rust
-        run: cargo fmt --check
-
-      - name: 'Rust: lint'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/rust
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: 'Rust: test'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/rust
-        run: cargo test
 
       - name: 'Ruby: set up Ruby 3.3'
         if: ${{ !cancelled() }}

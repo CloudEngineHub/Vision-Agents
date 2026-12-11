@@ -13,20 +13,19 @@ own workflow, so one can also be released alone, between releases of the repo.
 | --- | --- | --- | --- | --- | --- |
 | .NET | `getstream-calypso` | NuGet | `release-sdk-dotnet.yml` | `X.Y.Z` | `sdk-dotnet-v*` |
 | Ruby | `getstream-vision-agents` | RubyGems | `release-sdk-ruby.yml` | `X.Y.Z` | `sdk-ruby-v*` |
-| Rust | `vision-agents` | crates.io | `release-sdk-rust.yml` | `X.Y.Z` | `sdk-rust-v*` |
 | Dart | `stream_agents_core`, `stream_agents_ui`, `stream_agents_voice` | pub.dev | `release-sdk-dart.yml` | the one in `pubspec.yaml` | `sdk-dart-v*` |
 | Go | `github.com/GetStream/agents-go` | the Go proxy, through `GetStream/agents-go` split repository | `release-sdk-go.yml` + `sync-sdk-go.yml` | nothing: tagged by hand | `sdks/go/v*` |
 
-The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Swift SDK, JavaScript/TypeScript SDK, Python SDK (`stream-agents`), and PHP SDK (`getstream/stream-agents`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python), and [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php)), with their own versions; a release here publishes none of them.
+The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Swift SDK, JavaScript/TypeScript SDK, Python SDK (`stream-agents`), PHP SDK (`getstream/stream-agents`), and Rust SDK (`stream-agents`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python), [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php), and [GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust)), with their own versions; a release here publishes none of them.
 
 ## What publishing a GitHub release starts
 
 One workflow runs on the `release` event of a `vX.Y.Z` tag on `main`:
 
 - `release-sdks.yml` ("Release all SDKs"): starts `release-sdk-<sdk>.yml` on `main` for .NET,
-  Ruby, Rust and Dart, for real, waits and reports one row per SDK with its run.
+  Ruby and Dart, for real, waits and reports one row per SDK with its run.
 
-`release-sdks.yml` publishes nothing itself. NuGet, RubyGems and crates.io trust a workflow
+`release-sdks.yml` publishes nothing itself. NuGet and RubyGems trust a workflow
 by its file name, so every release stays a run of `release-sdk-<sdk>.yml`. Do not turn those
 into reusable workflows called from one file, and do not rename them.
 
@@ -64,8 +63,7 @@ Actions, "Release all SDKs", "Use workflow from" `main`. Or:
 gh workflow run release-sdks.yml -R GetStream/Agents --ref main -f sdks=all -f dry_run=true
 ```
 
-- `sdks`: `all`, or a list such as `ruby,rust`. The names are `dotnet`, `ruby`, `rust`,
-  `dart`.
+- `sdks`: `all`, or a list such as `ruby,dotnet`. The names are `dotnet`, `ruby`, `dart`.
 - `version`: the exact version for every SDK named, such as `0.8.0`. Leave it empty to raise
   each SDK's own last version by `bump` (patch, minor or major) instead.
 - `dry_run`: on by default. A dry run works out every version, tests and packages, and
@@ -82,7 +80,7 @@ One SDK's own workflow takes the same inputs and can be run directly.
 - A tag is pushed after the publish succeeds, so a failed release leaves no tag and the next
   run works out the same version. Dart is the exception, as above. Never move or delete a
   released tag.
-- The version in `version.rb` and `Cargo.toml` is not maintained. The release
+- The version in `version.rb` is not maintained. The release
   writes the one it publishes into the package and commits nothing back. Dart and Go do
   name their version in a file, as above.
 - A job that publishes runs in the `registry-publish` environment and only from `main`, and a
@@ -101,9 +99,6 @@ this. Where a registry asks, the repository is `GetStream/Agents` and the enviro
 - **NuGet**: done.
 - **RubyGems**: on rubygems.org add a trusted publisher for the gem `getstream-vision-agents`
   (a pending one, while the gem does not exist): workflow `release-sdk-ruby.yml`.
-- **crates.io**: publish the first version by hand with a token (`cargo publish`, then
-  `git tag sdk-rust-v<version>`), then add a trusted publisher in the crate's settings:
-  workflow `release-sdk-rust.yml`.
 - **pub.dev**: on each package's admin page (`stream_agents_core`, `stream_agents_ui`,
   `stream_agents_voice`), enable publishing from GitHub Actions: tag pattern
   `sdk-dart-v{{version}}`, `workflow_dispatch` events allowed.

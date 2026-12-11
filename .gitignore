@@ -145,8 +145,4 @@ acceleration/internal/api/.local/
 # The price changes the check_prices skill prepares, handed over rather than committed
 .claude/skills/check_prices/out/
 
-# The JS workspace (package.json, .yarnrc.yml): installed packages and Yarn's own state. The Yarn
-# release under .yarn/releases is committed, so `yarn` runs the same version everywhere.
 node_modules/
-.yarn/*
-!.yarn/releases

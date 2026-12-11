@@ -1,8 +1,8 @@
 # Crew assistant
 
 Crew, the assistant a restaurant's team members talk to from their phone, before, during and
-after a shift. It is forked from [assistant](../assistant) and talked to from the
-React Native app in [app/](app).
+after a shift. It is forked from [assistant](../assistant). This directory is the agent and its
+backend; it has no client app of its own.
 
 ```
 agent.yaml           what runs the agent
@@ -17,7 +17,6 @@ backend/hosted.go    the restaurant's tools, hosted on the router
 backend/http.go      what the phone calls: its token, events, the asked-first tools, the inbox
 backend/roles.go     each person's crew role, kept in their Stream user's custom data
 backend/handbook.go  the handbook's passages, read from the router's knowledge base
-app/                 the React Native app the team member talks to it from
 ```
 
 It runs on Stream's hosted Agents, and is synced and tested with the Stream CLI
@@ -138,6 +137,5 @@ getstream agents simulate ./examples/voice_agents/crew_assistant --force
 `--force` because `configure`'s settings make the CLI count the agent as changed since its sync.
 Name a simulation, such as `"Clock-in fit check"`, to run it alone. The CLI prints each transcript
 and the judge's ruling, and fails on any failed conversation. The phone's four tools
-(`get_local_context` and the three asked-first ones) are declared in three places:
-`agent/crewTools.ts` in the app, `backend/hosted.go` for simulations, and `definitions` in
-`agent.yaml`. Change all three together.
+(`get_local_context` and the three asked-first ones) are declared in two places:
+`backend/hosted.go` for simulations, and `definitions` in `agent.yaml`. Change both together.

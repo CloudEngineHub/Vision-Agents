@@ -10,9 +10,6 @@ Work happens on the `main` branch here, and the agents docs live in getstream.io
 | ----------------- | ----------------------------------------------------------------------- |
 | `acceleration/`   | Go model router: STT, TTS, LLM and search behind one API, plus the agent that joins a call. `cmd/router` serves it |
 | `sdks/python/`    | The Python SDK: `Agent`, `Runner`, the plugin contracts                  |
-| `sdks/js/`        | The JavaScript SDK, one package for Node and the browser: every endpoint typed from the spec, sessions, tools, agent dispatch |
-| `sdks/react/`     | `@stream-io/stream-agents-react`: the React views of a conversation (`AgentSessionView`, `MessageComposer`, the voice views in `./voice`), on the core's `AgentSessionState`, as Swift's `StreamAgentsUI`/`StreamAgentsVoice`. What it shares with React Native is the core's `./react` and `./react/a2ui` |
-| `sdks/react-native/` | `@stream-io/stream-agents-react-native`: the React Native views of a conversation (`AgentSessionView`, `MessageComposer`, `VoiceView` (a voice call over Stream Video) and `VoiceGlow`/`VoiceWave` in `./voice`, A2UI in `./a2ui`), on the core's `AgentSessionState`, with its native modules (dictation, sign-in, install id) and an Expo config plugin. What it shares with the web views is the core's `./react` and `./react/a2ui` |
 | `plugins/`        | 44 Python packages, one per provider. `plugins/stream` is the client for `acceleration/` |
 | `examples/voice_agents/` | Runnable agents. `simple_voice_ai` is the smallest one                  |
 | `tui/`            | Go terminal UI for a conversation with an agent: the terminal counterpart of the Volt dashboard (`GetStream/volt-dashboard`) |
@@ -195,21 +192,6 @@ is never edited by hand.
   differently from its mark fails a test.
 
 There is no hand-written spec any more: every operation, socket included, is declared in Go.
-
-The JavaScript SDK is its own npm package, checked with node 22. It and the JS example apps
-(`react_assistant`, `react_native_assistant`, `crew_assistant/app`, `travel_support_js`) are
-one Yarn workspace: `package.json`, `yarn.lock` and `.yarnrc.yml` at the repository root, Yarn
-itself committed under `.yarn/releases` (no Corepack). The React views (`sdks/react`) are a
-workspace too. The examples depend on both as `workspace:*`, so they run `sdks/js/dist` and
-`sdks/react/dist`, not a release: `yarn sdk:build` builds the core, then the views.
-
-```bash
-yarn install    # anywhere in the repository: the SDK and every example app
-cd sdks/js
-yarn types      # regenerate src/generated/api.ts from the spec; --check in CI
-yarn test       # typecheck, then the suite against a real http and ws server
-yarn dev        # rebuild dist/ and its types on every change, for the example apps
-```
 
 ## Benchmark
 

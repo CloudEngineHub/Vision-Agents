@@ -61,7 +61,7 @@ VISION_AGENTS_CUSTOMER_ID=examples \
 VISION_AGENTS_AGENT=simple_voice_ai \
   dart test -t live
 
-# Keyed-router client posture verification (see sdks/js/README.md for router setup)
+# Keyed-router client posture verification
 INTEGRATION_ROUTER_URL=http://localhost:8099 \
 INTEGRATION_ROUTER_KEY=vak_... \
 INTEGRATION_ROUTER_SECRET=vas_... \

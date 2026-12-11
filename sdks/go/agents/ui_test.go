@@ -172,8 +172,7 @@ func (s *FolderUISuite) TestUnknownUIKeyAndDuplicateBlueprintReportLineNumbers()
 	s.Contains(err.Error(), "line 4: blueprint \"booking\" was already declared")
 }
 
-func (s *FolderUISuite) TestTheSharedFixtureCompilesToTheInstructionsJavaScriptAlsoWrites() {
-	// sdks/js/tests/ui-catalog.test.ts holds the JavaScript SDK to the same file.
+func (s *FolderUISuite) TestTheSharedFixtureCompilesToTheGoldenInstructions() {
 	fixture := filepath.Join("..", "..", "testdata", "ui")
 	golden, err := os.ReadFile(filepath.Join(fixture, "concierge.instructions.txt"))
 	s.Require().NoError(err)

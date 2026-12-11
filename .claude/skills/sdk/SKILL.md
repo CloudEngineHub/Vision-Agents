@@ -208,17 +208,6 @@ the ones from before `notes/` existed; they stay where they are.
 
 What each ships:
 
-* JS: one package, `@stream-io/stream-agents`, for Node and the browser, with chat and video as its `chat` and
-  `video` entry points over the optional peers `stream-chat` and `@stream-io/video-client`. Its `chat` entry has
-  `AgentSessionState`, the conversation as a screen shows it, as Swift's core does. The views are a package of
-  their own, `@stream-io/stream-agents-react` (`sdks/react`): Stream Chat's React AI components ported onto
-  `AgentSessionState`, under Swift's names (`AgentSessionView`, `MessageComposer`, ...), with `./voice`,
-  `./openui` and `./a2ui` entries. Nothing in it depends on `stream-chat-react`. React Native has its own,
-  `@stream-io/stream-agents-react-native` (`sdks/react-native`): stream-chat-react-native's AI components
-  ported onto `AgentSessionState` under the same names, with `./voice` and `./a2ui` entries, its own native
-  modules (dictation, sign-in, install id) and an Expo config plugin. Nothing in it depends on
-  `stream-chat-react-native`. What the two view packages share, everything but how it draws, is
-  the core's: its `./react` entry and, for A2UI, `./react/a2ui`, which both re-export.
 * Swift, in [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift): one package with the products `core` (`StreamAgentsCore`) with chat in it, `voice`
   (`StreamAgentsVoice`), the only one that depends on Stream Video, and `ui` (`StreamAgentsUI`),
   Stream Chat's AI components ported onto the SDK's own types, which show an `AgentSessionState`
@@ -232,17 +221,16 @@ What each ships:
   Chat's AI components (`stream_chat_flutter_ai`), composed in `examples/voice_agents/flutter_demo`.
 
 Swift, Kotlin and Dart generate only the operations the spec marks `x-client-accessible`: each generator audits
-its list against the spec, and posture tests check what the generated client can reach. JS types every
-operation, since it serves Node too, and the router refuses a browser the server-side ones. Stream is set up
+its list against the spec, and posture tests check what the generated client can reach. Stream is set up
 once, as its note below says: the key, user and token from `setUser` are the one identity for the router,
 Stream Chat and Stream Video. Generated code is committed. Kotlin's generator runs in GetStream/stream-agents-android against its copy of the spec; here `.github/workflows/client-sdks.yml` checks that every operation in `acceleration/api/client-operations/kotlin.txt` is still in the spec and client-accessible.
 It also runs Dart's `dart run tool/generate.dart --check` and Swift's `generate.py --check`, which does not
 regenerate. JS's `yarn types --check` runs in `ci-sdks.yml`.
 Stream Chat and Stream Video. Generated code is committed. `.github/workflows/client-sdks.yml` regenerates the Kotlin code and fails on a diff.
 It also runs Dart's `dart run tool/generate.dart --check`. Swift's `generate.py --check`, which does not
-regenerate, runs in GetStream/stream-agents-swift, against this repository's `main` every weekday too. JS's `yarn types --check` runs in `ci-sdks.yml`.
+regenerate, runs in GetStream/stream-agents-swift, against this repository's `main` every weekday too.
 
-Here is an example of the syntax the JS SDK. Do something similar for other SDKs, but keep it aligned with the language best practices
+Here is an example of the client API, sketched in JavaScript. Do something similar for each SDK, but keep it aligned with the language best practices
 
 ```js
 import { Client } from "@stream-io/stream-agents";

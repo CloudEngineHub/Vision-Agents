@@ -8,7 +8,7 @@ permissions:
 
 # Only a release of the whole repo, tagged vX.Y.Z on main and not a pre-release, publishes the
 # Python packages. A release made for another tag, such as the Go SDK's sdks/go/vX.Y.Z,
-# sdk-js-vX.Y.Z, accelerate-vX.Y.Z or sdk-dotnet-vX.Y.Z, runs nothing here. PyPI never takes a
+# accelerate-vX.Y.Z or sdk-dotnet-vX.Y.Z, runs nothing here. PyPI never takes a
 # version back, so the checks are the same as in release-sdks.yml.
 jobs:
   gate:

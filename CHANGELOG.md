@@ -3,6 +3,7 @@
 ## Breaking Changes
 
 - Go SDK: the module path is `github.com/GetStream/agents-go`, from v0.8.0 (mirrored from `sdks/go` in this repository). Change each import and `go get github.com/GetStream/agents-go@latest`. The old paths `github.com/GetStream/Vision-Agents/sdks/go` (v0.6.1) and `github.com/GetStream/Agents/sdks/go` (v0.7.0) are deprecated (AI-4950).
+- JavaScript, React and React Native SDKs: removed from this repository, with the examples built on them (`react_assistant`, `react_native_assistant`, `crew_assistant/app`, `travel_support_js`) and their release workflows. `@stream-io/stream-agents`, `@stream-io/stream-agents-react` and `@stream-io/stream-agents-react-native` are no longer released from here; the versions already on npm stay there.
 - Swift SDK: moved to its own repository, [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), which releases it with versions of its own, from 0.9.0. Change the package URL to `https://github.com/GetStream/stream-agents-swift.git` and each product's `package:` to `stream-agents-swift`. This repository no longer has a `Package.swift` at its root.
 
 - Python SDK: a release publishes only `vision-agents` and `stream-agents` to PyPI. The `vision-agents-plugins-*` packages are no longer published and stay at 0.6.9 there, so `vision-agents[openai]` and the other provider extras install their 0.6.9 plugins.

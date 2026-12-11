@@ -69,6 +69,6 @@ func run(ctx context.Context, dir string) error {
 	fmt.Printf("visible    %v\n", visible)
 	fmt.Printf("skills     %v\n", skills)
 	fmt.Printf("\nnext       STREAM_API_SECRET=<the router's> go run ./backend\n")
-	fmt.Printf("           run an app: android_assistant, flutter_assistant, react_assistant or react_native_assistant\n")
+	fmt.Printf("           run an app: android_assistant or flutter_assistant\n")
 	return nil
 }

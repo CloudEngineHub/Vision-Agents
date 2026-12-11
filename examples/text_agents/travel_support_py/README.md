@@ -1,7 +1,7 @@
 # Travel support chat agent
 
 A customer support chatbot for a travel agency, set up from this directory and tested in the
-dashboard's chat. [`../travel_support_js`](../travel_support_js) is the same agent in Node.
+dashboard's chat.
 
 | File                         | What it is                                                     |
 | ---------------------------- | -------------------------------------------------------------- |

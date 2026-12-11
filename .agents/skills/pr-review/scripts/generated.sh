@@ -33,19 +33,6 @@ stale() {
     echo acceleration/api/openapi.yaml
   fi
   git -C "$co" restore -- acceleration/api/openapi.yaml
-  # The check runs openapi-typescript from node_modules. --ignore-scripts installs it without
-  # running any package's install scripts.
-  if [ ! -d "$co/sdks/js/node_modules" ]; then
-    (cd "$co/sdks/js" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
-  fi
-  if out=$(cd "$co/sdks/js" && npm run --silent types -- --check 2>&1); then
-    :
-  elif grep -q "out of step" <<<"$out"; then
-    echo sdks/js/src/generated/api.ts
-  else
-    echo "$out" >&2
-    return 1
-  fi
   # These are the commands of acceleration/README.md, "Regenerate the HTTP layer". The generators
   # print progress to stdout, and the caller reads stdout as the list of stale files.
   {

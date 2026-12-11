@@ -61,7 +61,7 @@ Why NSwag, and why DTOs only:
   on WebSockets, or an unsigned JWT for a local `noauth` router). A generated client brings a
   runtime that decides those things, and it
   decides them differently. So the generator emits POCOs and `VisionAgentsClient` has one
-  method per HTTP verb (`GetAsync<T>`, `PostAsync<T>`, ...), the way sdk-js does.
+  method per HTTP verb (`GetAsync<T>`, `PostAsync<T>`, ...).
 - **Kiota** was the other serious option. It generates request builders over its own
   abstractions (`Microsoft.Kiota.*` packages at runtime), its models are not plain
   `System.Text.Json` types, and it cannot be told to emit models alone. That is a runtime

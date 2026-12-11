@@ -7,13 +7,8 @@ description: How an agent's interactive UI (OpenUI, A2UI) travels from the model
 
 An agent can answer with a card instead of text: a restaurant with its tables, a trip with a map.
 The model writes the card as a program in a fenced block, the router splits it off its words as it
-streams, and the apps render it with their own renderer (`AIUIHost` in
-`@stream-io/stream-agents-react`, with its `./openui` and `./a2ui` entries, `AIUIHost` in
-`@stream-io/stream-agents-react-native`, with its `./a2ui` entry, `stream_agents_ui`,
-`StreamAgentsUI`). The two React hosts are one, the core's (`@stream-io/stream-agents/react`),
-each package giving it how a link opens, and the A2UI runtime both draw with, the stream, the
-catalogs, the instructions and their check, secrets and the reply's state, is the core's
-`./react/a2ui`. The router knows no UI format beyond OpenUI patches; it carries the program as
+streams, and the apps render it with their own renderer (`stream_agents_ui`,
+`StreamAgentsUI`). The router knows no UI format beyond OpenUI patches; it carries the program as
 text.
 
 ```
@@ -40,9 +35,9 @@ unless the session was opened with `ui: false`, which a device may send. The rou
 `ui_instructions`, so an app that shows no UI leaves the catalog out of every turn and can expect
 prose; this does not prevent the model from producing UI blocks, which are still split off the
 reply. The session row keeps the choice (`agent_sessions.no_ui`), so a reopened or forked
-conversation is not told them either. Go and JavaScript write
-`ui_instructions`. A renderer's own prompt pasted into `instructions.md` (`@stream-io/stream-agents-react/openui`'s
-`openUIInstructions` is OpenUI's, 53 KB, and says the entire reply must be openui-lang) can't be
+conversation is not told them either. Go writes
+`ui_instructions`. A renderer's own prompt pasted into `instructions.md` (OpenUI's own is 53 KB
+and says the entire reply must be openui-lang) can't be
 turned off either and contradicts prose plus one block: use `ui:` instead.
 
 ```yaml
@@ -73,17 +68,14 @@ ui:
 Paths are relative to the agent directory and may not leave it (symlinks included); each file is
 capped at 512 KiB.
 
-Loaded by: Go (`sdks/go/agents/ui.go`, from `Load`, into `Folder.UIInstructions`) and JavaScript (`sdks/js/src/ui-catalog.ts`,
-from `loadFolder` in `folder.ts`). Python, .NET, Ruby, Rust and PHP don't read `ui:` yet (see the
+Loaded by: Go (`sdks/go/agents/ui.go`, from `Load`, into `Folder.UIInstructions`). Python, .NET, Ruby, Rust and PHP don't read `ui:` yet (see the
 note at the end of the `sdk` skill), and the `getstream` CLI refuses it as an unknown key
-(`cli/internal/agentrc/agentrc.go`, `KnownFields`), so `getstream agents sync` fails on it. The two compilers must produce the same bytes for the same
-folder: `sdks/testdata/ui/concierge/` is compiled by a Go test and a JavaScript test, both held to
+(`cli/internal/agentrc/agentrc.go`, `KnownFields`), so `getstream agents sync` fails on it. Every compiler must produce the same bytes for the same
+folder: `sdks/testdata/ui/concierge/` is compiled by a Go test, held to
 `sdks/testdata/ui/concierge.instructions.txt`, which Go writes: what the model is told, the
 instructions and the UI joined by a blank line, as the router joins them. An SDK that adds `ui:` checks itself
-against the same pair. `a2ui` is compiled by Go (`sdks/go/agents/ui_a2ui.go`) and JavaScript
-(`sdks/js/src/ui-a2ui.ts`), both held to `sdks/testdata/ui/concierge-a2ui/` and
-`concierge-a2ui.instructions.txt`. JavaScript parses this YAML by hand; it still differs from yaml.v3 on
-escapes inside quoted strings (`'it''s'`), empty list items, and `ui:` written as a flow mapping.
+against the same pair. `a2ui` is compiled by Go (`sdks/go/agents/ui_a2ui.go`), held to
+`sdks/testdata/ui/concierge-a2ui/` and `concierge-a2ui.instructions.txt`.
 
 ## How the model writes UI
 
@@ -98,9 +90,7 @@ each app component as the renderer has it (`PortableComponent`: its parameters a
 events joining its description). `sdks/go/agents/a2ui/` holds the basic catalog and the protocol as
 the renderer has them, which `a2ui/generate.sh` writes again from a stream-chat-swift checkout; a Go
 test holds the catalog to the one in `assistant/a2ui/instructions.md`, which the renderer
-wrote, so regenerate both together. JavaScript carries the same three files as a module,
-`sdks/js/src/generated/a2ui.ts`, which `npm run a2ui` in `sdks/js` writes from Go's copies; run it
-after `generate.sh`, or a JavaScript test fails. The router's splitter
+wrote, so regenerate both together. The router's splitter
 (`acceleration/internal/agent/ui_stream.go`) reads:
 
 - ```` ```openui-lang ```` and ```` ```openui-patch ```` (OpenUI, replace or patch)
@@ -113,8 +103,7 @@ never shown as prose for a moment.
 
 A patch is statements that replace those with the same identifier, add new ones at the end, or
 remove one with `name = null` (a `$variable` set to `null` stays). `MergeOpenUIStatements`
-(`conversation/ui.go`) and its copies in `sdks/js/src/conversation.ts` and
-`sdks/dart/.../core/conversation.dart` do the merge.
+(`conversation/ui.go`) and its copy in `sdks/dart/.../core/conversation.dart` do the merge.
 
 ## In the router
 
@@ -142,21 +131,20 @@ remove one with `name = null` (a `$variable` set to `null` stays). `MergeOpenUIS
 
 ## In the client SDKs
 
-- `Turn.ui` (JavaScript, Dart, Swift and Kotlin `TurnUI`) is the turn's UI from the socket:
+- `Turn.ui` (Dart, Swift and Kotlin `TurnUI`) is the turn's UI from the socket:
   `format`, `version`, `status` (Swift's and Kotlin's `isStreaming`), `content`, with patches merged onto the transcript's previous
   card. A patch with no card before it in this transcript, as after a reload, sets no `ui`:
   Stream Chat's copy, which the router merged, is the one to show. Kotlin and Dart take a
   patch's base close to the router's: the latest earlier card that was completed and not
   interrupted, in any format (`../sdk/notes/2026-11-23-ui-patch-base.md` lists where they still
   differ). A patch whose base isn't OpenUI shows no `ui`, and `LiveUI` drops the preview it
-  had merged. Swift and JavaScript still merge onto the latest OpenUI card.
+  had merged. Swift still merges onto the latest OpenUI card.
 - `LiveUI` lays the socket's UI over the Stream Chat reply while it is written, so the card draws
-  at socket speed instead of at Chat's 150ms. JavaScript's `AgentChat` applies it to every
-  message it hands out; in Dart, `LiveUI` / `AIChannelSync` does it (`sdks/dart/stream_agents_ui/lib/src/chat`),
+  at socket speed instead of at Chat's 150ms. In Dart, `LiveUI` / `AIChannelSync` does it (`sdks/dart/stream_agents_ui/lib/src/chat`),
   and in Swift too (the Swift assistant's
   `AgentChat.swift`, in GetStream/stream-agents-swift, which publishes each change inside an animation) and Kotlin
   (`AgentSessionState` in GetStream/stream-agents-android, which redraws the conversation when `observe` says
-  what shows changed). Swift's, JavaScript's, Kotlin's and Dart's `TurnUI.content` also hold back
+  what shows changed). Swift's, Kotlin's and Dart's `TurnUI.content` also hold back
   the OpenUI statement no newline has ended yet while it streams, so a card grows a part at a time
   rather than reflowing with every delta, and `LiveUI` leaves a reply its text until one
   statement is finished. The rules, which keep a card from jumping:

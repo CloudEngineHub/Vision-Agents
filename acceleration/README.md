@@ -3503,7 +3503,6 @@ generator, so it is never edited by hand. After changing an operation:
 go run ./cmd/openapi
 (cd ../sdks/go && go generate ./...)
 uv run ../plugins/stream/generate.py
-(cd ../sdks/js && yarn types)
 REPO=$(git rev-parse --show-toplevel)
 docker run --rm -v "$REPO":/repo -v va-nuget:/root/.nuget -w /repo/sdks/dotnet \
   mcr.microsoft.com/dotnet/sdk:10.0 dotnet run --project tools/Generate
@@ -3532,11 +3531,6 @@ filter is not marked `x-client-accessible`, or if the committed client was gener
 another version of the spec's client part. Its `contract-drift.yml` runs that check against
 this repository's `main` every weekday.
 Dropping that mark is therefore the whole of removing an operation from the iOS SDK.
-
-The JavaScript client generates types and no runtime, because one package has to work in a
-browser and on a server and the runtime is the part that differs between them. Its request
-code is hand-written in `sdks/js/src/client.ts` and typed against the generated `paths`, so
-a new operation is reachable there as soon as the types are regenerated.
 
 The three sockets cannot be Huma operations, since an upgrade returns a connection rather than
 a response, and neither can the log stream, the data export and import, which stream, or the

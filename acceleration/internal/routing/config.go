@@ -228,6 +228,9 @@ func (t Tags) Validate() error {
 		if len(t[key]) > tagValueLimit {
 			return stack.Wrap(fmt.Errorf("the value of the tag %q must have %d bytes or fewer", quotes.Value(key), tagValueLimit))
 		}
+		if strings.ContainsRune(t[key], 0) {
+			return stack.Wrap(fmt.Errorf("the value of the tag %q cannot contain a NUL character", quotes.Value(key)))
+		}
 	}
 	return nil
 }

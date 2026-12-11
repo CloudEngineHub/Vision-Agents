@@ -191,6 +191,24 @@ func (r *CreateSessionRequest) validateFields(ctx context.Context) field.Errors 
 	if err := validation.UserID("call.id", callAgentID(*r)); err != nil && actingfor.Applies(ctx, createSessionOperation) {
 		errs = append(errs, *err)
 	}
+	if err := validation.RequestID("agent_id", schema.Value(r.AgentId)); err != nil {
+		errs = append(errs, *err)
+	}
+	if r.Call != nil {
+		if err := validation.RequestID("call.id", r.Call.Id); err != nil {
+			errs = append(errs, *err)
+		}
+	}
+	if r.Tags != nil {
+		if err := routing.Tags(*r.Tags).Validate(); err != nil {
+			errs = append(errs, *field.Invalid("tags", err.Error(), nil))
+		}
+	}
+	if project := schema.Value(r.ProjectId); project != "" {
+		if err := (routing.Tags{"project": project}).Validate(); err != nil {
+			errs = append(errs, *field.Invalid("project_id", err.Error(), nil))
+		}
+	}
 	return errs
 }
 

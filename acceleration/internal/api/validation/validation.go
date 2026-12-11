@@ -3,10 +3,15 @@
 package validation
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 )
+
+// MaxIDBytes is the most UTF-8 bytes a caller-supplied request identifier (agent_id, call_id)
+// may hold: the limit the usage service enforces and well within Postgres's B-tree index bound.
+const MaxIDBytes = 255
 
 // reservedUserIDPrefix starts the user ids Stream keeps for itself, such as anonymous users'.
 const reservedUserIDPrefix = "!"
@@ -27,4 +32,17 @@ func UserID(name, id string) *field.Error {
 		return nil
 	}
 	return field.Invalid(name, `must not start with "`+reservedUserIDPrefix+`"`, id)
+}
+
+// RequestID refuses a caller-supplied agent_id or call_id that contains a NUL character or
+// exceeds MaxIDBytes bytes, and returns nil for any other (including empty). name is the field
+// the id came in, and the error names it.
+func RequestID(name, id string) *field.Error {
+	if strings.ContainsRune(id, 0) {
+		return field.Invalid(name, "cannot contain a NUL character", nil)
+	}
+	if len(id) > MaxIDBytes {
+		return field.Invalid(name, fmt.Sprintf("must have %d bytes or fewer", MaxIDBytes), nil)
+	}
+	return nil
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/schema"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
@@ -868,6 +869,9 @@ func identityComplaint(identity *AgentIdentity) (string, bool) {
 	}
 	if identity.UserId != "" && !conversation.ValidAuthor(identity.UserId) {
 		return "identity.user_id must have only letters, digits, _, . and -, and 128 characters or fewer", false
+	}
+	if err := validation.RequestID("identity.agent_id", identity.AgentId); err != nil {
+		return err.Field + " " + err.Message, false
 	}
 	return "", true
 }

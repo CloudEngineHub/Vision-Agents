@@ -16,6 +16,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/audio"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/detectionrouter"
@@ -122,6 +123,19 @@ type start struct {
 	STS options.STS `json:"sts"`
 }
 
+// Validate refuses a start frame whose tags or request identifiers cannot be recorded.
+func (s start) Validate() error {
+	if err := tagsSent(&s.Tags).Validate(); err != nil {
+		return err
+	}
+	for _, id := range [][2]string{{"agent_id", s.AgentID}, {"call_id", s.CallID}} {
+		if err := validation.RequestID(id[0], id[1]); err != nil {
+			return stack.Wrap(fmt.Errorf("%s %s", err.Field, err.Message))
+		}
+	}
+	return nil
+}
+
 // options merges what the start frame said over what its config holds, filling in the
 // three fields the frame has always carried at the top level so a caller written before
 // the blocks existed keeps working.
@@ -203,6 +217,12 @@ func (s *Server) streamModality(w http.ResponseWriter, r *http.Request) {
 		recordClose(r.Context(), out.end(err))
 		return
 	}
+	if err := opening.Validate(); err != nil {
+		record(err)
+		out.failed(startRefused{err})
+		recordClose(r.Context(), out.end(startRefused{err}))
+		return
+	}
 
 	// The socket's own lifetime bounds the provider session: a caller that hangs up has
 	// stopped paying attention, and a session outliving it would go on being billed.
@@ -228,12 +248,6 @@ func (s *Server) streamModality(w http.ResponseWriter, r *http.Request) {
 		AgentID:    opening.AgentID,
 		CallID:     opening.CallID,
 		Tags:       tagsSent(&opening.Tags),
-	}
-	if err := request.Tags.Validate(); err != nil {
-		record(err)
-		out.failed(startRefused{err})
-		recordClose(r.Context(), out.end(startRefused{err}))
-		return
 	}
 
 	stopWatching := s.watchBalance(ctx, out, customerID, OrganizationFrom(r.Context()))

@@ -1,6 +1,7 @@
 package validation_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -45,4 +46,32 @@ func (s *UserIDSuite) TestAReservedIDIsRefusedInTheFieldThatNamesIt() {
 func (s *UserIDSuite) TestAnOrdinaryIDIsNotRefused() {
 	s.Nil(validation.UserID("user_id", "alice"))
 	s.Nil(validation.UserID("user_id", ""))
+}
+
+type RequestIDSuite struct {
+	suite.Suite
+}
+
+func TestRequestIDSuite(t *testing.T) {
+	suite.Run(t, new(RequestIDSuite))
+}
+
+func (s *RequestIDSuite) TestAnEmptyOrWithinLimitIDIsAccepted() {
+	s.Nil(validation.RequestID("agent_id", ""))
+	s.Nil(validation.RequestID("agent_id", "support-1"))
+	s.Nil(validation.RequestID("call.id", strings.Repeat("a", validation.MaxIDBytes)))
+}
+
+func (s *RequestIDSuite) TestAnOverlongIDIsRefusedInTheFieldThatNamesIt() {
+	s.Equal(&field.Error{
+		Field:   "agent_id",
+		Message: "must have 255 bytes or fewer",
+	}, validation.RequestID("agent_id", strings.Repeat("a", validation.MaxIDBytes+1)))
+}
+
+func (s *RequestIDSuite) TestAnIDWithANULCharacterIsRefusedInTheFieldThatNamesIt() {
+	s.Equal(&field.Error{
+		Field:   "call.id",
+		Message: "cannot contain a NUL character",
+	}, validation.RequestID("call.id", "call\x001"))
 }

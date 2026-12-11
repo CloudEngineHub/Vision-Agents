@@ -14,6 +14,7 @@ import (
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/schema"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/sessions/controller"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/goroutine"
@@ -1669,6 +1670,16 @@ func (*ForkSessionRequest) TransformSchema(_ huma.Registry, schema *huma.Schema)
 	schema.Properties["tool_timeout_ms"].Format = ""
 	schema.Description = "The settings of a fork. They replace the settings of the parent."
 	return schema
+}
+
+// Validate refuses a project_id that cannot be stored as the session's "project" tag.
+func (r *ForkSessionRequest) Validate(context.Context) error {
+	if project := value(r.ProjectId); project != "" {
+		if err := (routing.Tags{"project": project}).Validate(); err != nil {
+			return field.List(field.Invalid("project_id", err.Error(), nil))
+		}
+	}
+	return nil
 }
 
 // ResumeSessionRequest What a caller carrying a conversation on says about its tools, over what it ran with.

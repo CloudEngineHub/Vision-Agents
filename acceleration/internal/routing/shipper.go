@@ -181,7 +181,7 @@ func eventOf(request store.Request, source string) usage.Event {
 		OrganizationTier: cmp.Or(request.OrganizationTier, usage.DefaultTier),
 		AppID:            request.CustomerID,
 		APIKey:           cmp.Or(request.APIKey, Unattributed),
-		UserID:           request.UserID,
+		UserID:           RecordedUser(request.UserID),
 		UsageCategories:  request.UsageCategories,
 		AgentID:          request.AgentID,
 		CallID:           request.CallID,

@@ -8,6 +8,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/refusal"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/socketedge"
 	"github.com/danielgtaylor/huma/v2"
@@ -25,6 +27,14 @@ type startSessionVoiceRequest struct {
 // StartSessionVoiceRequest is what voice is started with.
 type StartSessionVoiceRequest struct {
 	Call *SessionCall `json:"call,omitempty" serverside:"true" doc:"An existing Stream call for the agent to join, in the Stream app of the session. Only a server-side caller can set it. By default, the agent joins the call that voice used last. If voice used no call, the agent joins the call agent:<session id>. You cannot set it for a phone session or a socket session."`
+}
+
+// Validate refuses a call ID that cannot be recorded on usage rows and metering events.
+func (r *StartSessionVoiceRequest) Validate(context.Context) error {
+	if r.Call == nil {
+		return nil
+	}
+	return field.List(validation.RequestID("call.id", r.Call.Id)).Err()
 }
 
 type sessionVoiceResponse struct {

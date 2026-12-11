@@ -118,7 +118,7 @@ Full apps with chat, voice and tools, one per client SDK:
 
 * [Kotlin](https://github.com/GetStream/stream-agents-android/tree/develop/stream-agents-android-sample)
 * [Swift](https://github.com/GetStream/stream-agents-swift/tree/main/DemoApp)
-* [Flutter](examples/voice_agents/flutter_assistant)
+* [Flutter](https://github.com/GetStream/stream-agents-flutter/tree/main/examples/flutter_assistant)
 
 ## Tool Calling
 
@@ -164,7 +164,7 @@ Nora then reviews the context of a user's profile, past abuse etc to make a mode
 ## Simple Examples
 
 * Go examples: [`GetStream/stream-agents-go/examples`](https://github.com/GetStream/stream-agents-go/tree/main/examples) (`quickstart`, `text`, `voice`, `dispatch`, `caregiving`)
-* Flutter examples: [`examples/voice_agents/flutter_assistant`](examples/voice_agents/flutter_assistant), [`examples/voice_agents/flutter_demo`](examples/voice_agents/flutter_demo)
+* Flutter examples: moved to [GetStream/stream-agents-flutter](https://github.com/GetStream/stream-agents-flutter)
 * Python examples: moved to [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python)
 
 ## Features included

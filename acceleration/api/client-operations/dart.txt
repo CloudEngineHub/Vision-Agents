@@ -1,0 +1,28 @@
+# Operations and sockets the Flutter SDK (GetStream/stream-agents-flutter) calls.
+# Each must stay in openapi.yaml and stay x-client-accessible. Keep in step with
+# operations and sockets in that repository's packages/stream_agents_core/tool/generate.dart.
+addSessionTools
+createGuestUser
+createResponse
+createSession
+deleteScheduledTask
+deleteSession
+forkSession
+getScheduledTask
+getSession
+listResponseItems
+listResponses
+listScheduledTaskRuns
+listScheduledTasks
+pauseScheduledTask
+querySessions
+removeSessionTool
+resumeScheduledTask
+rewindSession
+search
+startSessionVoice
+stopSession
+stopSessionVoice
+updateScheduledTask
+updateSession
+watchSession

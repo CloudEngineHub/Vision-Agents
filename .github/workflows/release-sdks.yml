@@ -10,11 +10,9 @@ name: Release all SDKs
 # - By hand from main: choose the SDKs, the version (or the part of each one's last version to
 #   raise), and whether it is a dry run (the default).
 #
-# Dart decides its version itself, whatever is asked for: it releases the version in its
-# pubspec.yaml if that one is not out yet.
-#
-# Not started from here: the Go SDK is released from GetStream/stream-agents-go and the Android
-# SDK from GetStream/stream-agents-android, not from this repository.
+# Not started from here: the Go SDK is released from GetStream/stream-agents-go, the Android
+# SDK from GetStream/stream-agents-android and the Flutter SDK from
+# GetStream/stream-agents-flutter, not from this repository.
 # See the release-sdks skill.
 on:
   release:
@@ -22,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       sdks:
-        description: SDKs to release, comma separated (dotnet, dart), or all
+        description: SDKs to release, comma separated (dotnet), or all
         type: string
         default: all
       version:
@@ -69,7 +67,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          all="dotnet dart"
+          all="dotnet"
           nothing() {
             echo "$1" >> "$GITHUB_STEP_SUMMARY"
             echo "sdks=" >> "$GITHUB_OUTPUT"
@@ -133,10 +131,7 @@ jobs:
           for sdk in $SDKS; do
             workflow="release-sdk-$sdk.yml"
             fields=(-f "dry_run=$DRY_RUN")
-            case "$sdk" in
-              dart) ;;
-              *) if [ -n "$VERSION" ]; then fields+=(-f "version=$VERSION"); else fields+=(-f "bump=$BUMP"); fi ;;
-            esac
+            if [ -n "$VERSION" ]; then fields+=(-f "version=$VERSION"); else fields+=(-f "bump=$BUMP"); fi
             run=
             if before=$(newest "$workflow") && gh workflow run "$workflow" --ref main "${fields[@]}"; then
               for _ in $(seq 1 30); do
@@ -188,7 +183,6 @@ jobs:
           done < "$RUNNER_TEMP/runs"
           {
             echo
-            echo "Dart chooses its own version. A Dart release is published by a second run of release-sdk-dart.yml, on its \`sdk-dart-v\` tag."
-            echo "Not started from here: the Python packages are published by the GitHub release itself, and the Go and Android SDKs are released from GetStream/stream-agents-go and GetStream/stream-agents-android."
+            echo "Not started from here: the Python packages are published by the GitHub release itself, and the Go, Android and Flutter SDKs are released from GetStream/stream-agents-go, GetStream/stream-agents-android and GetStream/stream-agents-flutter."
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"

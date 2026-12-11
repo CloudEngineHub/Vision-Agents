@@ -1,7 +1,7 @@
 # Demo
 
 One agent, configured by Go and talked to by an Android app in [the Android demo sample](https://github.com/GetStream/stream-agents-android/tree/develop/stream-agents-android-demo-sample)
-or a Flutter app in [flutter_demo](../flutter_demo). It is the whole split the SDKs assume: a
+or a Flutter app in [the Flutter demo sample](https://github.com/GetStream/stream-agents-flutter/tree/main/examples/flutter_demo). It is the whole split the SDKs assume: a
 backend decides what an agent is, and a phone only holds conversations with it.
 
 ```

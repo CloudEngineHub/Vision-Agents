@@ -5,9 +5,6 @@ on:
   push:
     branches: [ "main" ]
     paths:
-      - 'sdks/dart/**'
-      - 'examples/voice_agents/flutter_demo/**'
-      - 'examples/voice_agents/flutter_assistant/**'
       - 'acceleration/api/openapi.yaml'
       - 'acceleration/api/client-operations/**'
       - '.github/workflows/client-sdks.yml'
@@ -17,9 +14,6 @@ on:
     # and runs on every push after that. The default types leave out ready_for_review.
     types: [ opened, synchronize, reopened, ready_for_review ]
     paths:
-      - 'sdks/dart/**'
-      - 'examples/voice_agents/flutter_demo/**'
-      - 'examples/voice_agents/flutter_assistant/**'
       - 'acceleration/api/openapi.yaml'
       - 'acceleration/api/client-operations/**'
       - '.github/workflows/client-sdks.yml'
@@ -49,10 +43,8 @@ jobs:
               - 'acceleration/api/client-operations/**'
               - '.github/workflows/client-sdks.yml'
             dart:
-              - 'sdks/dart/**'
-              - 'examples/voice_agents/flutter_demo/**'
-              - 'examples/voice_agents/flutter_assistant/**'
               - 'acceleration/api/openapi.yaml'
+              - 'acceleration/api/client-operations/**'
               - '.github/workflows/client-sdks.yml'
 
   # The Android SDK and its samples live in GetStream/stream-agents-android. Here: the spec
@@ -82,8 +74,8 @@ jobs:
       - name: Operations the Android SDK calls are still client-accessible
         run: uv run acceleration/api/client-operations/check.py acceleration/api/client-operations/kotlin.txt
 
-  # sdks/dart is a Dart pub workspace with three packages: pure-Dart stream_agents_core, Flutter
-  # text/chat stream_agents_ui (zero WebRTC), and Flutter voice/camera stream_agents_voice.
+  # The Flutter SDK and its samples live in GetStream/stream-agents-flutter. Here, as for
+  # Kotlin: the spec still opens every operation that SDK calls.
   dart:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.dart == 'true'
@@ -98,61 +90,13 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           SHA: ${{ github.sha }}
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          channel: stable
+          version: "0.13.6"
 
-      - name: Resolve Dart workspace & check boundaries
-        working-directory: sdks/dart
-        run: |
-          flutter pub get
-          dart format --set-exit-if-changed tool
-          dart run tool/check_boundaries.dart
-
-      # stream_agents_core is strictly pure Dart (no Flutter dependency), so it is checked and
-      # tested with the Dart CLI alone.
-      - name: Check and test stream_agents_core
-        working-directory: sdks/dart/stream_agents_core
-        run: |
-          dart format --set-exit-if-changed .
-          dart analyze
-          dart run tool/generate.dart --check
-          dart test
-          dart pub publish --dry-run
-
-      # The dry run fails on a warning (exit 65), so a missing LICENSE or an exact pin on a
-      # dependency fails here rather than at release.
-      - name: Check and test stream_agents_ui
-        working-directory: sdks/dart/stream_agents_ui
-        run: |
-          dart format --set-exit-if-changed .
-          flutter analyze
-          flutter test
-          flutter pub publish --dry-run
-
-      # stream_agents_voice layers WebRTC voice and camera support on top of stream_agents_ui.
-      - name: Check and test stream_agents_voice
-        working-directory: sdks/dart/stream_agents_voice
-        run: |
-          dart format --set-exit-if-changed .
-          flutter analyze
-          flutter test
-          flutter pub publish --dry-run
-
-      # Against stream_agents_voice / stream_agents_ui / stream_agents_core in this checkout.
-      - name: Check and test flutter_demo
-        working-directory: examples/voice_agents/flutter_demo
-        run: |
-          flutter pub get
-          flutter analyze
-          flutter test
-
-      - name: Check and test flutter_assistant
-        working-directory: examples/voice_agents/flutter_assistant
-        run: |
-          flutter pub get
-          flutter analyze
-          flutter test
+      # The list is kept in step with that repository's generate.dart.
+      - name: Operations the Flutter SDK calls are still client-accessible
+        run: uv run acceleration/api/client-operations/check.py acceleration/api/client-operations/dart.txt
 
 
 concurrency:

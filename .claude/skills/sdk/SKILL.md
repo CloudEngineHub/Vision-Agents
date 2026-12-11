@@ -216,19 +216,16 @@ What each ships:
 * Kotlin: lives in [GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), not here: `core`, `ui`, `voice`, `openui` and
   `a2ui` (`io.getstream.agents.android.*`). A Kotlin change is a pull request there; its `.sdk_update_log` and
   `sdk-kotlin` skill are there too.
-* Dart: one Flutter package, `stream_agents`, with core (state and API), chat (the conversation's Stream
-  Chat channel) and rtc (voice and video over Stream Video) kept apart inside it. Its views are Stream
-  Chat's AI components (`stream_chat_flutter_ai`), composed in `examples/voice_agents/flutter_demo`.
+* Dart: lives in [GetStream/stream-agents-flutter](https://github.com/GetStream/stream-agents-flutter), not here: `stream_agents_core`,
+  `stream_agents_ui` and `stream_agents_voice`, with its sample apps. A Dart change is a pull request there; its
+  `.sdk_update_log` is there too.
 
 Swift, Kotlin and Dart generate only the operations the spec marks `x-client-accessible`: each generator audits
 its list against the spec, and posture tests check what the generated client can reach. Stream is set up
 once, as its note below says: the key, user and token from `setUser` are the one identity for the router,
-Stream Chat and Stream Video. Generated code is committed. Kotlin's generator runs in GetStream/stream-agents-android against its copy of the spec; here `.github/workflows/client-sdks.yml` checks that every operation in `acceleration/api/client-operations/kotlin.txt` is still in the spec and client-accessible.
-It also runs Dart's `dart run tool/generate.dart --check` and Swift's `generate.py --check`, which does not
-regenerate. JS's `yarn types --check` runs in `ci-sdks.yml`.
-Stream Chat and Stream Video. Generated code is committed. `.github/workflows/client-sdks.yml` regenerates the Kotlin code and fails on a diff.
-It also runs Dart's `dart run tool/generate.dart --check`. Swift's `generate.py --check`, which does not
-regenerate, runs in GetStream/stream-agents-swift, against this repository's `main` every weekday too.
+Stream Chat and Stream Video. Generated code is committed. Kotlin's generator runs in GetStream/stream-agents-android against its copy of the spec, and Dart's in GetStream/stream-agents-flutter; here `.github/workflows/client-sdks.yml` checks that every operation in `acceleration/api/client-operations/kotlin.txt` and `dart.txt` is still in the spec and client-accessible.
+Swift's `generate.py --check`, which does not regenerate, runs in GetStream/stream-agents-swift, against
+this repository's `main` every weekday.
 
 Here is an example of the client API, sketched in JavaScript. Do something similar for each SDK, but keep it aligned with the language best practices
 

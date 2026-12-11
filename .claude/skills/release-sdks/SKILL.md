@@ -12,18 +12,17 @@ own workflow, so one can also be released alone, between releases of the repo.
 | SDK | Package | Registry | Workflow | On a release `vX.Y.Z` | Tag |
 | --- | --- | --- | --- | --- | --- |
 | .NET | `getstream-calypso` | NuGet | `release-sdk-dotnet.yml` | `X.Y.Z` | `sdk-dotnet-v*` |
-| Dart | `stream_agents_core`, `stream_agents_ui`, `stream_agents_voice` | pub.dev | `release-sdk-dart.yml` | the one in `pubspec.yaml` | `sdk-dart-v*` |
 
-The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Swift SDK, JavaScript/TypeScript SDK, Python SDK (`stream-agents`), PHP SDK (`getstream/stream-agents`), Rust SDK (`stream-agents`), and Go SDK (`github.com/GetStream/stream-agents-go`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python), [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php), [GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust), and [GetStream/stream-agents-go](https://github.com/GetStream/stream-agents-go)), with their own versions; a release here publishes none of them.
+The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Flutter (Dart) SDK (`stream_agents_core`, `stream_agents_ui` and `stream_agents_voice` on pub.dev), Swift SDK, JavaScript/TypeScript SDK, Python SDK (`stream-agents`), PHP SDK (`getstream/stream-agents`), Rust SDK (`stream-agents`), and Go SDK (`github.com/GetStream/stream-agents-go`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-flutter](https://github.com/GetStream/stream-agents-flutter), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python), [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php), [GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust), and [GetStream/stream-agents-go](https://github.com/GetStream/stream-agents-go)), with their own versions; a release here publishes none of them.
 
 ## What publishing a GitHub release starts
 
 One workflow runs on the `release` event of a `vX.Y.Z` tag on `main`:
 
-- `release-sdks.yml` ("Release all SDKs"): starts `release-sdk-<sdk>.yml` on `main` for .NET
-  and Dart, for real, waits and reports one row per SDK with its run.
+- `release-sdks.yml` ("Release all SDKs"): starts `release-sdk-<sdk>.yml` on `main` for .NET,
+  for real, waits and reports one row per SDK with its run.
 
-`release-sdks.yml` publishes nothing itself. NuGet and pub.dev trust a workflow
+`release-sdks.yml` publishes nothing itself. NuGet trusts a workflow
 by its file name, so every release stays a run of `release-sdk-<sdk>.yml`. Do not turn those
 into reusable workflows called from one file, and do not rename them.
 
@@ -32,15 +31,6 @@ or one whose commit is not on `main` starts no SDK; the run's summary says which
 
 What the version does not move:
 
-- **Dart** releases the version committed in `sdks/dart/stream_agents_core/pubspec.yaml`,
-  `sdks/dart/stream_agents_ui/pubspec.yaml`, and `sdks/dart/stream_agents_voice/pubspec.yaml`, if
-  it has no `sdk-dart-v*` tag yet. To have a release of the repo include Dart, its CHANGELOG pull
-  request also sets `version` in all three `pubspec.yaml` files (plus matching inter-package
-  constraints) and `sdkVersion` in `sdks/dart/stream_agents_core/lib/src/backend.dart` to `X.Y.Z`
-  and adds the packages' `CHANGELOG.md` entries. pub.dev takes a package only from a run on a tag,
-  so the run from `main` tags the commit and starts a second run of `release-sdk-dart.yml` on that
-  tag, which publishes all three in dependency order. If that run fails, run the workflow again
-  from the tag.
 - **Go** is tagged by hand, with `Version` in `stream/backend.go` set first (the `sdk-go` skill).
 
 After publishing a release, check the "Release all SDKs" run beside the checks in step 6 of the
@@ -61,7 +51,7 @@ Actions, "Release all SDKs", "Use workflow from" `main`. Or:
 gh workflow run release-sdks.yml -R GetStream/Agents --ref main -f sdks=all -f dry_run=true
 ```
 
-- `sdks`: `all`, or a list such as `dotnet,dart`. The names are `dotnet`, `dart`.
+- `sdks`: `all`, or a list such as `dotnet`. The names are `dotnet`.
 - `version`: the exact version for every SDK named, such as `0.8.0`. Leave it empty to raise
   each SDK's own last version by `bump` (patch, minor or major) instead.
 - `dry_run`: on by default. A dry run works out every version, tests and packages, and
@@ -76,11 +66,7 @@ One SDK's own workflow takes the same inputs and can be run directly.
 
 - Never create a GitHub release for one SDK's tag.
 - A tag is pushed after the publish succeeds, so a failed release leaves no tag and the next
-  run works out the same version. Dart is the exception, as above. Never move or delete a
-  released tag.
-- The version in `version.rb` is not maintained. The release
-  writes the one it publishes into the package and commits nothing back. Dart and Go do
-  name their version in a file, as above.
+  run works out the same version. Never move or delete a released tag.
 - A job that publishes runs in the `registry-publish` environment and only from `main`, and a
   job that holds a registry's OIDC token restores no dependency cache.
 - A new SDK gets `release-sdk-<sdk>.yml` with `bump`, `version` and `dry_run` inputs, the
@@ -95,9 +81,6 @@ this. Where a registry asks, the repository is `GetStream/Agents` and the enviro
 `registry-publish`.
 
 - **NuGet**: done.
-- **pub.dev**: on each package's admin page (`stream_agents_core`, `stream_agents_ui`,
-  `stream_agents_voice`), enable publishing from GitHub Actions: tag pattern
-  `sdk-dart-v{{version}}`, `workflow_dispatch` events allowed.
 
 ## When a publish fails
 
@@ -109,6 +92,5 @@ this. Where a registry asks, the repository is `GetStream/Agents` and the enviro
 - **Published but not tagged**: the tag step failed after the publish. Tag that run's commit
   `sdk-<sdk>-v<version>` by hand, or the next run tries the same version and the registry
   refuses it.
-- **Dart is "already released"**: the pubspec version has a tag. Raise it in a pull request.
 - **A GitHub release started no SDK**: the run's summary says why (a pre-release, not
   `vX.Y.Z`, or the tag is not on `main`).

@@ -103,7 +103,7 @@ never shown as prose for a moment.
 
 A patch is statements that replace those with the same identifier, add new ones at the end, or
 remove one with `name = null` (a `$variable` set to `null` stays). `MergeOpenUIStatements`
-(`conversation/ui.go`) and its copy in `sdks/dart/.../core/conversation.dart` do the merge.
+(`conversation/ui.go`) and its copy in `stream_agents_core`'s `conversation.dart` (in GetStream/stream-agents-flutter) do the merge.
 
 ## In the router
 
@@ -140,7 +140,7 @@ remove one with `name = null` (a `$variable` set to `null` stays). `MergeOpenUIS
   differ). A patch whose base isn't OpenUI shows no `ui`, and `LiveUI` drops the preview it
   had merged. Swift still merges onto the latest OpenUI card.
 - `LiveUI` lays the socket's UI over the Stream Chat reply while it is written, so the card draws
-  at socket speed instead of at Chat's 150ms. In Dart, `LiveUI` / `AIChannelSync` does it (`sdks/dart/stream_agents_ui/lib/src/chat`),
+  at socket speed instead of at Chat's 150ms. In Dart, `LiveUI` / `AIChannelSync` does it (`stream_agents_ui`, in GetStream/stream-agents-flutter),
   and in Swift too (the Swift assistant's
   `AgentChat.swift`, in GetStream/stream-agents-swift, which publishes each change inside an animation) and Kotlin
   (`AgentSessionState` in GetStream/stream-agents-android, which redraws the conversation when `observe` says

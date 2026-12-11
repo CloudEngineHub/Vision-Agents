@@ -159,8 +159,7 @@ Before judging a change, read the skill for the area it touches: the `go` skill
 - **Generated files.** A change to a Huma operation must ship a regenerated
   `acceleration/api/openapi.yaml` and regenerated clients. Do not review those files or another
   SDK's generated models line by line. When the diff touches `acceleration/internal/api/`,
-  `acceleration/api/`, or one of `sdks/dotnet/`,
-  `sdks/dart/`, run
+  `acceleration/api/`, or `sdks/dotnet/`, run
   `"$SKILL/scripts/generated.sh" <review-dir> <baseRefName>`.
   It checks `openapi.yaml` and the generated code of every SDK that CI checks, at the
   head and at the merge base. It needs Docker and fails without it. It still exits 1 only for

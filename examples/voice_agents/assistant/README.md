@@ -5,7 +5,7 @@ sidebar, a chat that shows its thinking and its steps, a voice mode you switch i
 out of, tools that run on the phone for the things only the phone knows, and the person's own
 Gmail and Linear, connected in the chat the first time the agent needs them. This directory is
 the agent and its backend. It is talked to from Android in [the Android sample](https://github.com/GetStream/stream-agents-android/tree/develop/stream-agents-android-sample)
-and from Flutter in [flutter_assistant](../flutter_assistant). The iOS app is the Swift SDK's demo app, in
+and from Flutter in [the Flutter sample](https://github.com/GetStream/stream-agents-flutter/tree/main/examples/flutter_assistant). The iOS app is the Swift SDK's demo app, in
 [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift/tree/main/DemoApp),
 which keeps a copy of this agent and backend of its own.
 

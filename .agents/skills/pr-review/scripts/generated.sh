@@ -15,7 +15,6 @@ docker info >/dev/null
 # The generated code of each SDK that CI checks.
 GENERATED=(
   sdks/dotnet/src/GetStream.VisionAgents/Generated
-  sdks/dart/stream_agents/lib/src/core/generated
 )
 
 # Prints each generated file that is out of step with its source in checkout $1.
@@ -33,9 +32,6 @@ stale() {
     local REPO=$co
     docker run --rm -v "$REPO":/repo -v va-nuget:/root/.nuget -w /repo/sdks/dotnet \
       mcr.microsoft.com/dotnet/sdk:10.0 dotnet run --project tools/Generate
-    docker run --rm -v "$REPO":/repo -v va-dart-pub:/pub-cache -e PUB_CACHE=/pub-cache \
-      -w /repo/sdks/dart/stream_agents ghcr.io/cirruslabs/flutter:3.44.0 \
-      sh -c 'flutter pub get && dart run tool/generate.dart'
   } >/dev/null
   git -C "$co" status --porcelain --untracked-files=all -- "${GENERATED[@]}" | cut -c4-
   git -C "$co" restore -- "${GENERATED[@]}"

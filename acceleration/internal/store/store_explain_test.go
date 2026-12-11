@@ -543,11 +543,11 @@ func (s *ExplainSuite) TestReads() {
 			return err
 		}},
 		{name: "CallLegs.EndParticipant", index: "call_legs_call_idx", run: func(ctx context.Context, store *Store) error {
-			_, err := store.CallLegs.EndParticipant(ctx, app, "default", "stream-200", "phone-200", s.base)
+			_, err := store.CallLegs.EndParticipant(ctx, app, "default", "stream-200", "phone-200", s.base, s.base)
 			return err
 		}},
 		{name: "CallLegs.EndCall", index: "call_legs_call_idx", run: func(ctx context.Context, store *Store) error {
-			_, err := store.CallLegs.EndCall(ctx, app, "default", "stream-300", s.base)
+			_, err := store.CallLegs.EndCall(ctx, app, "default", "stream-300", s.base, s.base)
 			return err
 		}},
 		{name: "CallLegs.CountOpen", index: "call_legs_open_started_idx", run: func(ctx context.Context, store *Store) error {

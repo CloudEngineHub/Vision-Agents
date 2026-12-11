@@ -227,7 +227,7 @@ func (s *GateSuite) TestTheConcurrentCallLimitCountsOpenLegs() {
 	s.ErrorContains(err, "allow 1 calls at the same time")
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.SMS, "+15125550123"), "a text is no call")
 
-	ended, err := s.money.Store.CallLegs.EndCall(s.ctx, store.AppScope{Unpinned: true}, "default", up, time.Now())
+	ended, err := s.money.Store.CallLegs.EndCall(s.ctx, store.AppScope{Unpinned: true}, "default", up, time.Now(), time.Now())
 	s.Require().NoError(err)
 	s.Require().Len(ended, 1)
 	s.NoError(s.gate.Allow(s.ctx, s.app(), dlc.Voice, "+15125550123"), "once it ended")

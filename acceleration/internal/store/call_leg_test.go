@@ -278,7 +278,7 @@ func (s *StoreSuite) TestALegNotDialledYetRingsForNobody() {
 	_, connection, err := s.store.CallLegs.Connect(s.ctx, scope, "default", "call", "session", "phone", "+15125550199", s.base, nil)
 	s.Require().NoError(err)
 	s.Equal(NothingWaiting, connection)
-	ended, err := s.store.CallLegs.EndCall(s.ctx, scope, "default", "call", s.base.Add(time.Minute))
+	ended, err := s.store.CallLegs.EndCall(s.ctx, scope, "default", "call", s.base.Add(time.Minute), s.base.Add(time.Minute))
 	s.Require().NoError(err)
 	s.Empty(ended)
 	swept, err := s.store.CallLegs.Sweep(s.ctx, s.base.Add(48*time.Hour), time.Hour, 10)
@@ -470,12 +470,12 @@ func (s *StoreSuite) TestCallLegQueryBudgets() {
 		s.Equal(3, inCall)
 	}), "CountOpen")
 	s.Equal(1, s.countQueries(func() {
-		ended, err := s.store.CallLegs.EndParticipant(s.ctx, scope, "default", "call-1", "phone-1", s.base.Add(time.Minute))
+		ended, err := s.store.CallLegs.EndParticipant(s.ctx, scope, "default", "call-1", "phone-1", s.base.Add(time.Minute), s.base.Add(time.Minute))
 		s.Require().NoError(err)
 		s.Len(ended, 1)
 	}), "EndParticipant")
 	s.Equal(1, s.countQueries(func() {
-		ended, err := s.store.CallLegs.EndCall(s.ctx, scope, "default", "call-1", s.base.Add(time.Minute))
+		ended, err := s.store.CallLegs.EndCall(s.ctx, scope, "default", "call-1", s.base.Add(time.Minute), s.base.Add(time.Minute))
 		s.Require().NoError(err)
 		s.Len(ended, 2)
 	}), "EndCall ends every open leg of the call in one statement")
@@ -932,7 +932,7 @@ func (s *StoreSuite) TestACallSomebodyWasOnStaysTheirsAndOneNobodyAnsweredDoesNo
 	s.Require().NoError(err)
 	s.Require().Equal(LegConnected, connection)
 	for _, call := range []string{"held", "rang"} {
-		_, err := s.store.CallLegs.EndCall(s.ctx, scope, "agent", call, s.base.Add(time.Minute))
+		_, err := s.store.CallLegs.EndCall(s.ctx, scope, "agent", call, s.base.Add(time.Minute), s.base.Add(time.Minute))
 		s.Require().NoError(err)
 	}
 
@@ -1101,7 +1101,7 @@ func (s *ShardedStoreSuite) TestACallThatLivesInAnotherShardIsItsCustomersThere(
 // A call's home in this shard says nothing its legs here do not: one nobody answered is anybody's.
 func (s *ShardedStoreSuite) TestACallNobodyAnsweredInThisShardIsAnybodys() {
 	s.onCall("theirs", "call", 0, s.base)
-	_, err := s.store.CallLegs.EndCall(s.ctx, AppScope{Unpinned: true}, "agent", "call", s.base.Add(time.Minute))
+	_, err := s.store.CallLegs.EndCall(s.ctx, AppScope{Unpinned: true}, "agent", "call", s.base.Add(time.Minute), s.base.Add(time.Minute))
 	s.Require().NoError(err)
 
 	s.NoError(s.claimsHere("mine", "call", AppOf(0, 1)))

@@ -217,6 +217,14 @@ func (s *Server) dispatchArrivingCall(w http.ResponseWriter, r *http.Request, or
 	rung, fresh := custom[phone.NumberKey]
 	var number store.PhoneNumber
 	if fresh {
+		// In deployment mode, any call in the shared Stream app can set custom.phone_number.
+		// Require an actual SIP phone participant before routing by custom.phone_number so a
+		// regular video call cannot hijack another tenant's number, agent, or billing.
+		if extractPhoneCaller(event).number == "" {
+			s.logger.Warn("ignored an arriving call claiming a phone number without a SIP phone participant",
+				"call", event.CallCid, "stream_app", origin.app)
+			return true
+		}
 		number, err = s.store.NumberRungInApp(r.Context(), origin.scope(), rung)
 	} else {
 		number, err = s.store.NumberByCallInApp(r.Context(), origin.scope(), callType, callID)

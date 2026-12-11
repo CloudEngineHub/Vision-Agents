@@ -706,7 +706,7 @@ func (s *MeteringSuite) TestRecordingAnEndedLegAgainBillsNothing() {
 	placed := s.place()
 	s.answered(placed.CallType, placed.CallID, "phone-1")
 	s.clock.advance(time.Minute)
-	ended, err := s.store.CallLegs.EndCall(s.ctx, everyApp, placed.CallType, placed.CallID, s.clock.now())
+	ended, err := s.store.CallLegs.EndCall(s.ctx, everyApp, placed.CallType, placed.CallID, s.clock.now(), s.clock.now())
 	s.Require().NoError(err)
 	s.Require().Len(ended, 1)
 
@@ -724,7 +724,7 @@ func (s *MeteringSuite) TestALegWhoseRowWasLostIsRecordedAgainByTheSweep() {
 	placed := s.place()
 	s.answered(placed.CallType, placed.CallID, "phone-1")
 	s.clock.advance(90 * time.Second)
-	_, err := s.store.CallLegs.EndCall(s.ctx, everyApp, placed.CallType, placed.CallID, s.clock.now())
+	_, err := s.store.CallLegs.EndCall(s.ctx, everyApp, placed.CallType, placed.CallID, s.clock.now(), s.clock.now())
 	s.Require().NoError(err)
 	s.clock.advance(10 * time.Minute)
 

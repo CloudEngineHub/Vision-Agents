@@ -1627,16 +1627,30 @@ func (s *Service) call(ctx context.Context, request CallRequest, sent *bool) (Pl
 		return provider.Dial(ctx, outbound)
 	})
 	if err != nil {
+		// dialMeter reserves nothing, so routing.Call fails only in the dial. A request that went
+		// away mid-dial after being sent to the vendor may still ring: keep the call resource,
+		// trunk, and placed leg (opened for billing with the request owner) so a call that
+		// answers is still metered and cleaned up rather than running unbilled.
+		if *sent && ctx.Err() != nil {
+			committed = true
+			s.logger.Warn("dial interrupted after request was sent; keeping placed leg and resources",
+				"call", callID, "vendor", held.Vendor, "error", store.SafeLogText(err.Error()))
+			s.OpenLeg(ctx, request.Owner, store.CallLeg{
+				StreamAppPK: pin, CallType: callType, CallID: callID, Vendor: held.Vendor,
+				Direction: store.Outbound, LocalNumber: request.From, RemoteNumber: request.To, Token: token,
+			}, false)
+			if !shared {
+				if insertErr := s.store.CallResources.Insert(context.WithoutCancel(ctx), resource); insertErr != nil {
+					s.logger.Error("could not record an interrupted call's trunk for cleanup; it may leak",
+						"trunk", trunkID, "call", callID, "error", insertErr)
+				}
+			}
+			return Placed{}, stack.Wrap(err)
+		}
 		if shared {
 			s.forgetCallResource(ctx, resource)
 		}
-		// dialMeter reserves nothing, so routing.Call fails only in the dial. A request that went
-		// away mid-dial is not counted: the phone may be ringing.
-		if ctx.Err() == nil {
-			s.forgetDial(ctx, token, held.Vendor, callID, err)
-		} else {
-			s.forgetOutcome(ctx, token, callID)
-		}
+		s.forgetDial(ctx, token, held.Vendor, callID, err)
 		return Placed{}, stack.Wrap(err)
 	}
 

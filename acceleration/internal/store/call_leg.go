@@ -464,33 +464,43 @@ func (r *CallLegs) HasParticipant(ctx context.Context, scope AppScope, callType,
 	return known, nil
 }
 
-// EndParticipant ends the open leg of a phone that left a call, at at, and returns it.
+// EndParticipant ends the open leg of a phone that left a call, at at (falling back to now
+// if at precedes started_at), and returns it.
 func (r *CallLegs) EndParticipant(ctx context.Context, scope AppScope, callType, callID, participant string,
-	at time.Time) ([]CallLeg, error) {
+	at, now time.Time) ([]CallLeg, error) {
 	return r.endLegs(ctx, func(q *bun.UpdateQuery) *bun.UpdateQuery {
 		return q.Where("call_type = ?", callType).Where("call_id = ?", callID).
 			Where("participant_session = ?", participant).ApplyQueryBuilder(scope.where)
-	}, LegLeft, at)
+	}, LegLeft, at, now)
 }
 
-// EndCall ends the legs of one call still open in one Stream app, at at, and returns them:
-// one whose phone joined is ended, and one still ringing is unanswered. A call's id is only
-// unique within its app. A leg already ended is not ended again, so a repeated event ends
-// nothing.
-func (r *CallLegs) EndCall(ctx context.Context, scope AppScope, callType, callID string, at time.Time) ([]CallLeg, error) {
+// EndCall ends the legs of one call still open in one Stream app, at at (falling back to now
+// if at precedes started_at), and returns them: one whose phone joined is ended, and one still
+// ringing is unanswered. A call's id is only unique within its app. A leg already ended is not
+// ended again, so a repeated event ends nothing.
+func (r *CallLegs) EndCall(ctx context.Context, scope AppScope, callType, callID string, at, now time.Time) ([]CallLeg, error) {
 	return r.endLegs(ctx, func(q *bun.UpdateQuery) *bun.UpdateQuery {
 		return q.Where("call_type = ?", callType).Where("call_id = ?", callID).ApplyQueryBuilder(scope.where)
-	}, LegEnded, at)
+	}, LegEnded, at, now)
 }
 
 // endLegs ends the open legs where narrows to at at, or when each began if that is later, for
-// reason, or as unanswered when the leg's phone never joined.
+// reason, or as unanswered when the leg's phone never joined. If a connected leg receives an
+// end timestamp strictly earlier than started_at (e.g. a backdated hook created_at), it falls
+// back to now rather than clamping the billable duration to zero.
 func (r *CallLegs) endLegs(ctx context.Context, where func(*bun.UpdateQuery) *bun.UpdateQuery, reason string,
-	at time.Time) ([]CallLeg, error) {
+	at, now time.Time) ([]CallLeg, error) {
 	at = at.UTC().Truncate(time.Microsecond)
+	if now.IsZero() {
+		now = time.Now()
+	}
+	now = now.UTC().Truncate(time.Microsecond)
+	if now.Before(at) {
+		now = at
+	}
 	var ended []CallLeg
 	err := where(r.store.shard.NewUpdate().Model((*CallLeg)(nil)).
-		Set("ended_at = GREATEST(?, COALESCE(started_at, dialed_at))", at).
+		Set("ended_at = CASE WHEN started_at IS NOT NULL AND ? < started_at THEN GREATEST(?, started_at) ELSE GREATEST(?, COALESCE(started_at, dialed_at)) END", at, now, at).
 		Set("end_reason = CASE WHEN started_at IS NULL THEN ? ELSE ? END", LegUnanswered, reason).
 		Where("ended_at IS NULL").Where("dialed_at IS NOT NULL")).
 		Returning("*").

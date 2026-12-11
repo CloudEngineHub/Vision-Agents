@@ -7,13 +7,17 @@ description: Cut a release of the whole repo - write its section of the root CHA
 
 A release is one version of the whole repo: the router, the in-repo SDKs, and the apps. It is a
 tag `vX.Y.Z` on a `main` commit and a GitHub release for that tag. The GitHub release starts
-`.github/workflows/release-sdks.yml`, which runs the release workflow of the .NET, Ruby, Rust, PHP
-and Dart SDKs (the `release-sdks` skill). The Android (Kotlin), Swift, JavaScript/TypeScript, and
-Python SDKs are not released from here: they are released, with their own versions, from
+`.github/workflows/release-sdks.yml`, which runs the release workflow of the .NET
+and Dart SDKs (the `release-sdks` skill). The Android (Kotlin), Swift, JavaScript/TypeScript,
+Python, PHP, Rust, and Ruby SDKs are not released from here: they are released, with their own versions, from
 [GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android),
 [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift),
-[GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), and
-[GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python).
+[GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js),
+[GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python),
+[GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php),
+[GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust),
+[GetStream/stream-agents-go](https://github.com/GetStream/stream-agents-go), and
+[GetStream/stream-agents-ruby](https://github.com/GetStream/stream-agents-ruby).
 Router deploy tags (`accelerate-v*`) and SDK tags (`sdk-dotnet-v*`, `sdk-dart-v*`) are not
 releases here and get no CHANGELOG section.
 

@@ -250,6 +250,12 @@ func (s *ConnectionProxySuite) TestNoneOfTheRoutersCredentialsOrCallerNamesReach
 		"X-Customer-Id",
 		"X-Stream-Organization-Id",
 		"X-Stream-App-Id",
+		"X-Stream-Api-Key-Id",
+		"X-Stream-Organization-Tier",
+		"X-Stream-Organization-Kyc",
+		"X-Stream-Usage-Categories",
+		"X-Stream-Future-Header",
+		"Stream-Future-Header",
 		"Sec-WebSocket-Protocol",
 		edgeRegionHeader,
 	}

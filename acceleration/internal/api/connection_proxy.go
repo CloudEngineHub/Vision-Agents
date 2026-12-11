@@ -41,25 +41,14 @@ const proxyBase = "api_base"
 // API reads a body with unless it raises its own. A choice, not a provider limit.
 const maxProxyBody = 1 << 20
 
-// routerHeaders are every header the router reads (or previously read) to authenticate and name
-// the caller. They belong to the router, never to a third-party provider, so none is forwarded.
-// Keep legacy header names here so gateways or older clients still sending them never leak them
-// to external providers. The region of the gateway the request reached first (edgeRegionHeader)
-// is the router's as well.
+// routerHeaders are the non-Stream headers the router reads (or previously read) to authenticate
+// and name the caller. Any X-Stream-* or Stream-* header is also stripped dynamically by prefix in
+// forwardedHeader, so none of the router's headers are ever forwarded to third-party providers.
 var routerHeaders = []string{
 	"Authorization",
-	auth.HookAppHeader,
-	"X-Stream-Server-Token",
-	"X-Stream-Server-Token-Key",
 	"X-Api-Key",
-	"Stream-Auth-Type",
-	"X-Stream-User-Id",
-	"X-Stream-User-Email",
 	"X-Customer-Id",
-	"X-Stream-Organization-Id",
-	"X-Stream-App-Id",
 	"Sec-WebSocket-Protocol",
-	edgeRegionHeader,
 }
 
 // plainHeaders are the caller's headers a direct call may forward and still have its error
@@ -409,6 +398,12 @@ func forwardedHeader(from http.Header) http.Header {
 	for _, names := range [][]string{routerHeaders, hopHeaders, forwardingHeaders} {
 		for _, name := range names {
 			header.Del(name)
+		}
+	}
+	for name := range header {
+		lower := strings.ToLower(name)
+		if strings.HasPrefix(lower, "x-stream-") || strings.HasPrefix(lower, "stream-") {
+			delete(header, name)
 		}
 	}
 	return header

@@ -191,6 +191,24 @@ func (s *ConfigsSuite) TestATestCopyOfAConfigWithAStoredIncorrectTagIsCreated() 
 	}, nil))
 }
 
+// A team tag stored before the team rule is kept on a test copy, as on an update.
+func (s *ConfigsSuite) TestATestCopyOfAConfigWithAStoredIncorrectTeamTagIsCreated() {
+	id := s.storedWith(map[string]any{"name": "assistant"}, func(config *store.AgentConfig) {
+		config.Tags = map[string]string{"team": "customer support"}
+	})
+
+	created := s.serverClient.do(http.MethodPost, "/v1/agents/configs", map[string]any{
+		"name": "assistant-test-a1b2c3", "tags": map[string]any{"team": "customer support", store.DraftOfTag: id},
+	}, nil)
+	status, message := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{
+		"name": "assistant-test-d4e5f6", "tags": map[string]any{"team": "sales team", store.DraftOfTag: id},
+	})
+
+	s.Equal(http.StatusCreated, created)
+	s.Equal(http.StatusBadRequest, status, message)
+	s.Contains(message, `tags.team "sales team" is not a correct team name`)
+}
+
 // toollessLinear binds Linear per session with no tools, no tool_patterns, no events and no
 // sandbox: a binding that gives the agent nothing.
 func toollessLinear() map[string]any {

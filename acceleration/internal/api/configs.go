@@ -199,7 +199,7 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	} else if refused {
 		return nil, failure
 	}
-	if message, ok := teamTagComplaint(config.Tags, nil); !ok {
+	if message, ok := teamTagComplaint(config.Tags, testCopy.Tags); !ok {
 		return nil, invalidRequest(message)
 	}
 	if failure, refused := approvalTitleRefusal(config.ToolGroups, testCopy.ToolGroups); refused {

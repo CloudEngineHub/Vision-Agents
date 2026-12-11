@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/GetStream/agents-go/tools"
+	"github.com/GetStream/stream-agents-go/tools"
 )
 
 // restaurantTools are the tools this backend hosts for every agent: the router offers them to

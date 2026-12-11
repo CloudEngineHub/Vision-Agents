@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # setup.sh: builds perfbench inside the perfbench pod (perfbench.yaml) and gives it the
 # kubectl context `-target benchmark` reads the router's pods with. Rerun after a change to
-# performance_benchmark/, benchmark/ or sdks/go.
+# performance_benchmark/ or benchmark/.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 src=$(mktemp -d)/src.tgz
-COPYFILE_DISABLE=1 tar czf "$src" --exclude='out' --exclude='*.wav' performance_benchmark sdks/go
+COPYFILE_DISABLE=1 tar czf "$src" --exclude='out' --exclude='*.wav' performance_benchmark
 kubectl -n perfbench cp "$src" perfbench:/src.tgz
 kubectl -n perfbench exec perfbench -- bash -c '
 set -e

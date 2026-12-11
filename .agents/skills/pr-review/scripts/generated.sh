@@ -14,7 +14,6 @@ docker info >/dev/null
 
 # The generated code of each SDK that CI checks.
 GENERATED=(
-  sdks/go/acceleration/generated.go
   sdks/dotnet/src/GetStream.VisionAgents/Generated
   sdks/ruby/lib/getstream/vision_agents/generated
   sdks/dart/stream_agents/lib/src/core/generated
@@ -33,7 +32,6 @@ stale() {
   # print progress to stdout, and the caller reads stdout as the list of stale files.
   {
     local REPO=$co
-    (cd "$co/sdks/go" && go generate ./...)
     docker run --rm -v "$REPO":/repo -v va-nuget:/root/.nuget -w /repo/sdks/dotnet \
       mcr.microsoft.com/dotnet/sdk:10.0 dotnet run --project tools/Generate
     docker run --rm -v "$REPO":/repo -w /repo/sdks/ruby ruby:4.0 ruby script/generate

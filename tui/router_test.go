@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GetStream/agents-go/acceleration"
-	"github.com/GetStream/agents-go/agents"
-	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/stream-agents-go/acceleration"
+	"github.com/GetStream/stream-agents-go/agents"
+	"github.com/GetStream/stream-agents-go/stream"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/gorilla/websocket"
@@ -134,8 +134,9 @@ func newRouter(t *testing.T) *router {
 			backend.mu.Unlock()
 			// The router hangs up once a close has ended the session
 			// (acceleration/internal/api/sessionws.go, case "close"), and Leave waits for
-			// that hang-up for up to five seconds (sdks/go/stream/accelerated.go,
-			// awaitHangup). A stand-in that kept reading would hold every close that long.
+			// that hang-up for up to five seconds (stream/accelerated.go, awaitHangup, in
+			// GetStream/stream-agents-go). A stand-in that kept reading would hold every close
+			// that long.
 			if frame["type"] == "close" {
 				return
 			}

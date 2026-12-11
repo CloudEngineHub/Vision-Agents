@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/stream-agents-go/stream"
 )
 
 type ListenerSuite struct {

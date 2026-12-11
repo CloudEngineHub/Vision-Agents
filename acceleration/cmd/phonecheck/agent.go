@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/GetStream/agents-go/acceleration"
-	"github.com/GetStream/agents-go/agents"
-	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/stream-agents-go/acceleration"
+	"github.com/GetStream/stream-agents-go/agents"
+	"github.com/GetStream/stream-agents-go/stream"
 )
 
 // router is everything the tool asks of the router.

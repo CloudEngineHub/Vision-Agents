@@ -140,7 +140,7 @@ loop/profile.sh round-3 512 20      # in a second shell
 
 `run.sh` ends the previous generation's calls and waits a minute first; never ramp onto a
 router still draining the last run, its CPU lands in yours. Rerun `cluster/setup.sh` first
-if `performance_benchmark/` or `sdks/go` changed.
+if `performance_benchmark/` changed.
 
 ## 5. Record
 

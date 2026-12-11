@@ -3501,7 +3501,6 @@ generator, so it is never edited by hand. After changing an operation:
 
 ```bash
 go run ./cmd/openapi
-(cd ../sdks/go && go generate ./...)
 REPO=$(git rev-parse --show-toplevel)
 docker run --rm -v "$REPO":/repo -v va-nuget:/root/.nuget -w /repo/sdks/dotnet \
   mcr.microsoft.com/dotnet/sdk:10.0 dotnet run --project tools/Generate

@@ -1,6 +1,6 @@
 ---
 name: go-testing
-description: How Go tests are written in acceleration/ and sdks/go. Read before adding a test or a test suite.
+description: How Go tests are written in acceleration/. Read before adding a test or a test suite.
 ---
 
 # Go testing

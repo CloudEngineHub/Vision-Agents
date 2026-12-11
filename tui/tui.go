@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/stream-agents-go/stream"
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"

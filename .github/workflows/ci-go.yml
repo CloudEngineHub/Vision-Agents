@@ -1,5 +1,5 @@
 name: CI (Go)
-# The router, the Go SDK, the terminal UI and the load benchmark, tied together by go.work.
+# The router, the terminal UI and the load benchmark, tied together by go.work.
 # Feature branches run through pull_request; a push of the same commit would be a second,
 # uncancellable copy of every job. A push to main runs it on the same paths as a pull request.
 # A pull request that changes none of them never starts this workflow, so its check must not
@@ -9,11 +9,10 @@ on:
     branches: [ "main" ]
     paths:
       - 'acceleration/**'
-      - 'sdks/go/**'
       - 'tui/**'
       - 'performance_benchmark/**'
       # The example modules go.work uses: their requirements take part in the workspace's
-      # version selection, so they change what the router, SDK and TUI build against.
+      # version selection, so they change what the router and TUI build against.
       - 'examples/routers/chorus_asr_example/go.mod'
       - 'examples/routers/chorus_asr_example/go.sum'
       - 'examples/routers/stt_realtime_example/go.mod'
@@ -38,11 +37,10 @@ on:
     types: [ opened, synchronize, reopened, ready_for_review ]
     paths:
       - 'acceleration/**'
-      - 'sdks/go/**'
       - 'tui/**'
       - 'performance_benchmark/**'
       # The example modules go.work uses: their requirements take part in the workspace's
-      # version selection, so they change what the router, SDK and TUI build against.
+      # version selection, so they change what the router and TUI build against.
       - 'examples/routers/chorus_asr_example/go.mod'
       - 'examples/routers/chorus_asr_example/go.sum'
       - 'examples/routers/stt_realtime_example/go.mod'
@@ -132,20 +130,18 @@ jobs:
             go-lint-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ hashFiles('.golangci.yml', '**/go.sum', 'go.work.sum') }}-
             go-lint-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ env.GOLANGCI_LINT_VERSION }}-
 
-      # The spec is rendered from the server's Go operations and the clients are generated
-      # from the spec, so any of them left behind has already drifted from the others.
-      - name: Check the generated code is in step with the spec
+      # The spec is rendered from the server's Go operations, so a spec left behind has
+      # already drifted from them.
+      - name: Check the spec is in step with the server
         run: |
           (cd acceleration && GOEXPERIMENT=simd go run ./cmd/openapi)
-          (cd sdks/go && go generate ./...)
-          git diff --exit-code -- acceleration/api/openapi.yaml sdks/go/acceleration/generated.go
+          git diff --exit-code -- acceleration/api/openapi.yaml
 
       # The backend is built with Go's SIMD experiment, as acceleration/Dockerfile builds it.
       - name: Vet all Go modules
         run: |
           (cd acceleration && GOEXPERIMENT=simd go vet ./...)
           (cd acceleration/cmd/phonecheck && go vet ./...)
-          (cd sdks/go && go vet ./...)
           (cd tui && go vet ./...)
           (cd performance_benchmark && go vet ./...)
 
@@ -180,7 +176,6 @@ jobs:
         run: |
           (cd acceleration && GOEXPERIMENT=simd golangci-lint run --build-tags integration ./...)
           (cd acceleration/cmd/phonecheck && golangci-lint run ./...)
-          (cd sdks/go && golangci-lint run ./...)
           (cd tui && golangci-lint run ./...)
           (cd performance_benchmark && golangci-lint run --build-tags webrtc ./...)
 
@@ -314,10 +309,6 @@ jobs:
       - name: Test phonecheck
         run: go test -race ./...
         working-directory: acceleration/cmd/phonecheck
-
-      - name: Test the SDK
-        run: go test -race ./...
-        working-directory: sdks/go
 
       - name: Test the terminal UI
         run: go test -race ./...

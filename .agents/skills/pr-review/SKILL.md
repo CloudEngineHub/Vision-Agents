@@ -159,7 +159,7 @@ Before judging a change, read the skill for the area it touches: the `go` skill
 - **Generated files.** A change to a Huma operation must ship a regenerated
   `acceleration/api/openapi.yaml` and regenerated clients. Do not review those files or another
   SDK's generated models line by line. When the diff touches `acceleration/internal/api/`,
-  `acceleration/api/`, or one of `sdks/go/`, `sdks/dotnet/`,
+  `acceleration/api/`, or one of `sdks/dotnet/`,
   `sdks/ruby/`, `sdks/dart/`, run
   `"$SKILL/scripts/generated.sh" <review-dir> <baseRefName>`.
   It checks `openapi.yaml` and the generated code of every SDK that CI checks, at the
@@ -169,11 +169,11 @@ Before judging a change, read the skill for the area it touches: the `go` skill
   `acceleration/api/legacy.yaml` is a finding.
 - **Client access.** An operation newly marked `x-client-accessible` can be called from an end
   user's device. Review it as a security change: what a user's token can now read or change.
-- **SDKs.** An SDK change lands in Go first, with a new file in `.claude/skills/sdk/notes/` saying what
+- **SDKs.** An SDK change lands in Go first, in GetStream/stream-agents-go, with a new file in `.claude/skills/sdk/notes/` saying what
   the other SDKs still need; the others catch up in their own PRs. Generated code that CI checks is the exception:
   the PR regenerates it for every SDK. Regenerated code in another SDK is not a finding.
   A non-Go SDK change is a finding only
-  when the Go change is not on the base yet and `notes/` has no note for it. A note added to the end of
+  when the Go change is not in GetStream/stream-agents-go yet and `notes/` has no note for it. A note added to the end of
   `.claude/skills/sdk/SKILL.md` instead of a file, or any edit to the root `CHANGELOG.md` outside a release PR other than one
   breaking-change line under `# Unreleased`, is a finding: both made every two open PRs conflict.
 - **Migrations.** A file under `acceleration/migrations/` must apply to existing rows, not only an

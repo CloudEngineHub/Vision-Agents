@@ -17,7 +17,7 @@ Work happens on the `main` branch here, and the agents docs live in getstream.io
 | `sdks/dotnet/`, `sdks/ruby/` | Server-side SDKs: agents, dispatch, folder sync and the router. Built and tested in Docker; each has an `sdk-<lang>` skill |
 | PHP SDK | Not here: [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php) (`getstream/stream-agents` on Packagist) |
 | Rust SDK | Not here: [GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust) (`stream-agents` on crates.io) |
-| `sdks/go/` | The Go SDK, released from `main` as `sdks/go/vX.Y.Z`. `go.work` ties the Go modules together. See the `sdk-go` skill |
+| Go SDK | Not here: [GetStream/stream-agents-go](https://github.com/GetStream/stream-agents-go) (`github.com/GetStream/stream-agents-go`) |
 | `performance_benchmark/` | Load benchmark: ramps real WebRTC callers against the router's mock models until it breaks |
 
 ## Go

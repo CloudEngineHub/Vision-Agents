@@ -26,7 +26,7 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/stream-agents-go/stream"
 )
 
 const audio = "saturday_seven_thirty.wav"

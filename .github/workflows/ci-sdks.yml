@@ -8,36 +8,22 @@ on:
   push:
     branches: [ "main" ]
     paths:
-      - 'sdks/go/**'
       - 'sdks/dotnet/**'
       - 'sdks/ruby/**'
       - 'acceleration/api/openapi.yaml'
       - '.github/workflows/ci-sdks.yml'
-      - 'sdks/testdata/ui/**'
-      - 'examples/voice_agents/assistant/a2ui/prompt.json'
-      - 'examples/voice_agents/assistant/UIComponents.json'
       - '!**/*.md'
-      # A Markdown file the Go SDK's ui_test.go reads: it must stay after the *.md exclusion,
-      # which would otherwise drop it.
-      - 'examples/voice_agents/assistant/a2ui/instructions.md'
   pull_request:
     branches: [ "**" ]
     # A draft runs nothing: CI starts when the pull request is marked ready (ready_for_review)
     # and runs on every push after that. The default types leave out ready_for_review.
     types: [ opened, synchronize, reopened, ready_for_review ]
     paths:
-      - 'sdks/go/**'
       - 'sdks/dotnet/**'
       - 'sdks/ruby/**'
       - 'acceleration/api/openapi.yaml'
       - '.github/workflows/ci-sdks.yml'
-      - 'sdks/testdata/ui/**'
-      - 'examples/voice_agents/assistant/a2ui/prompt.json'
-      - 'examples/voice_agents/assistant/UIComponents.json'
       - '!**/*.md'
-      # A Markdown file the Go SDK's ui_test.go reads: it must stay after the *.md exclusion,
-      # which would otherwise drop it.
-      - 'examples/voice_agents/assistant/a2ui/instructions.md'
 
 permissions:
   contents: read
@@ -53,15 +39,6 @@ jobs:
   sdks:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    # For the Go SDK, the only Go here: it is installed on its own, with no go.work, by Go as
-    # old as its go directive, so it is checked that way too. GOTOOLCHAIN=local keeps 1.24
-    # from switching to a newer toolchain, which would prove nothing about 1.24: a dependency
-    # raised to one that needs a newer Go fails `go mod tidy -diff` here instead of making
-    # every consumer on 1.24 download a toolchain.
-    env:
-      GOWORK: 'off'
-      GOTOOLCHAIN: local
-      GOFLAGS: ''
     steps:
       # Anonymous checkout: the org IP allow list refuses only signed-in requests, and this job
       # makes no other GitHub call, so it runs on a free standard runner.
@@ -74,37 +51,6 @@ jobs:
         env:
           REPOSITORY: ${{ github.repository }}
           SHA: ${{ github.sha }}
-
-      - name: 'Go SDK: set up the Go its go directive names'
-        if: ${{ !cancelled() }}
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: sdks/go/go.mod
-          cache-dependency-path: sdks/go/go.sum
-
-      - name: 'Go SDK: check formatting'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/go
-        run: test -z "$(gofmt -l .)"
-
-      - name: 'Go SDK: check go.mod and go.sum are tidy and verified'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/go
-        run: |
-          go mod tidy -diff
-          go mod verify
-
-      - name: 'Go SDK: vet, the end-to-end suite included'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/go
-        run: |
-          go vet ./...
-          go vet -tags e2e .
-
-      - name: 'Go SDK: test'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/go
-        run: go test -race ./...
 
       - name: '.NET: set up .NET'
         if: ${{ !cancelled() }}

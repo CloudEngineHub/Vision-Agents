@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GetStream/agents-go/agents"
+	"github.com/GetStream/stream-agents-go/agents"
 )
 
 // What a step is held to. Past any of these the router has stopped holding a

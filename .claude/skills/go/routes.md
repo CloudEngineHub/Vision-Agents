@@ -103,4 +103,4 @@ apiRouter.Bind(httpServer, server.WrapHTTP(apiRouter), wrapUnread)
 - Always `.Name("...")` raw `routing.HTTP` routes so access logs record `operation_type`.
 - Never mutate `huma.Operation` in-place inside a modifier; Huma calls modifiers twice per op.
 - After adding or changing any Huma route, regenerate and verify OpenAPI parity from `acceleration/`:
-  `go run ./cmd/openapi && git diff --exit-code -- api/openapi.yaml ../sdks/go/acceleration/generated.go`
+  `go run ./cmd/openapi && git diff --exit-code -- api/openapi.yaml`

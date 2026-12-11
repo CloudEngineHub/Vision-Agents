@@ -10,6 +10,5 @@ use (
 	./examples/voice_agents/demo/backend
 	./examples/voice_agents/demo/configure
 	./performance_benchmark
-	./sdks/go
 	./tui
 )

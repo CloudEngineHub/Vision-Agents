@@ -22,7 +22,7 @@ Before any change to Go code or Go tests, read the file for what you change, by 
 
 ## Rules
 
-- Check the `go` directive of the nearest `go.mod` before you use a newer feature. The 8 modules pin different versions: `acceleration` is on 1.27, `tui` on 1.26, `sdks/go` on 1.24, the oldest Go its consumers may have.
+- Check the `go` directive of the nearest `go.mod` before you use a newer feature. The modules pin different versions: `acceleration` is on 1.27, `tui` on 1.26.
 - Errors: read `errors.md` beside this file before you make, wrap, log or answer one. In short: `stack.Wrap` once where it enters, handle it once, and never send its text to a caller.
 - Log with `log/slog`. Put the data in key-value fields, not in the message: `logger.Warn("could not store an MCP event subscription", "subscription", sub.ID, "error", err)`.
 - An HTTP handler returns its error and does not log it. `withRequestLog` (`internal/api/server.go`) logs the error with its stack, and a 5xx at error level (see `errors.md` and "HTTP API" in AGENTS.md).

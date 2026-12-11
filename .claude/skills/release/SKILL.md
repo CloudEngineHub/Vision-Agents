@@ -14,8 +14,8 @@ Python SDKs are not released from here: they are released, with their own versio
 [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift),
 [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), and
 [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python).
-Router deploy tags (`accelerate-v*`) and SDK tags (`sdk-dotnet-v*`, `sdk-dart-v*`,
-`sdks/go/v*`) are not releases here and get no CHANGELOG section.
+Router deploy tags (`accelerate-v*`) and SDK tags (`sdk-dotnet-v*`, `sdk-dart-v*`) are not
+releases here and get no CHANGELOG section.
 
 Ask the human before step 4.
 

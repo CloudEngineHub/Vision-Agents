@@ -128,7 +128,6 @@ jobs:
           go-version-file: acceleration/go.mod
           cache-dependency-path: |
             acceleration/go.sum
-            sdks/go/go.sum
             tui/go.sum
 
       - name: Tune Postgres for tests

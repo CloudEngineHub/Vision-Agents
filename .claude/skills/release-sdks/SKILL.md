@@ -14,9 +14,8 @@ own workflow, so one can also be released alone, between releases of the repo.
 | .NET | `getstream-calypso` | NuGet | `release-sdk-dotnet.yml` | `X.Y.Z` | `sdk-dotnet-v*` |
 | Ruby | `getstream-vision-agents` | RubyGems | `release-sdk-ruby.yml` | `X.Y.Z` | `sdk-ruby-v*` |
 | Dart | `stream_agents_core`, `stream_agents_ui`, `stream_agents_voice` | pub.dev | `release-sdk-dart.yml` | the one in `pubspec.yaml` | `sdk-dart-v*` |
-| Go | `github.com/GetStream/agents-go` | the Go proxy, through `GetStream/agents-go` split repository | `release-sdk-go.yml` + `sync-sdk-go.yml` | nothing: tagged by hand | `sdks/go/v*` |
 
-The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Swift SDK, JavaScript/TypeScript SDK, Python SDK (`stream-agents`), PHP SDK (`getstream/stream-agents`), and Rust SDK (`stream-agents`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python), [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php), and [GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust)), with their own versions; a release here publishes none of them.
+The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Swift SDK, JavaScript/TypeScript SDK, Python SDK (`stream-agents`), PHP SDK (`getstream/stream-agents`), Rust SDK (`stream-agents`), and Go SDK (`github.com/GetStream/stream-agents-go`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python), [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php), [GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust), and [GetStream/stream-agents-go](https://github.com/GetStream/stream-agents-go)), with their own versions; a release here publishes none of them.
 
 ## What publishing a GitHub release starts
 
@@ -29,7 +28,7 @@ One workflow runs on the `release` event of a `vX.Y.Z` tag on `main`:
 by its file name, so every release stays a run of `release-sdk-<sdk>.yml`. Do not turn those
 into reusable workflows called from one file, and do not rename them.
 
-A pre-release, a release for another tag (`sdks/go/v*`, `accelerate-v*`)
+A pre-release, a release for another tag (`accelerate-v*`)
 or one whose commit is not on `main` starts no SDK; the run's summary says which.
 
 What the version does not move:

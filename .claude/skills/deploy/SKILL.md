@@ -163,7 +163,7 @@ AI-2461 and AI-2464 apply plan. The chart renders the hold only while `sandboxPr
 Production is three shards, us-east4, us-west1 and europe-west4. Each region has its own hostname,
 `accelerate-<region>.gcp.stream-io-api.com`, that reaches only that shard. All three are published
 (`local.accelerate_prod_regions`); us-east4's is the SDKs' default (`DefaultURL`,
-`sdks/go/stream/backend.go:57`). Any shard serves any app. Each runs the router with its own
+`stream/backend.go` in GetStream/stream-agents-go). Any shard serves any app. Each runs the router with its own
 Postgres and Redis beside the global ones in us-east4 (`acceleration/README.md`, "Shards"). The
 runbook is `infra/docs/accelerate_shards_rollout.md` in the private repo.
 

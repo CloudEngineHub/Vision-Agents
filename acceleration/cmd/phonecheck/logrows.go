@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/GetStream/agents-go/acceleration"
+	"github.com/GetStream/stream-agents-go/acceleration"
 
 	"github.com/GetStream/Vision-Agents/acceleration/cmd/phonecheck/person"
 )

@@ -258,5 +258,5 @@ Because `routes.API` and `routes.Manage` are independent, a dedicated server (fo
 - After adding or changing any Huma route, verify OpenAPI parity from `acceleration/`:
 
 ```bash
-go run ./cmd/openapi && git diff --exit-code -- api/openapi.yaml ../sdks/go/acceleration/generated.go
+go run ./cmd/openapi && git diff --exit-code -- api/openapi.yaml
 ```

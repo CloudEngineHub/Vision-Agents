@@ -5,7 +5,7 @@ A conversation with an agent, in a terminal.
 It is the terminal counterpart of [the dashboard](../dashboard): the same conversation,
 the same tool activity and the same timings, read where the work is being done rather
 than in a browser. The agent is reached through a `Session`, which an
-[`*agents.Session`](../sdks/go/agents) satisfies, so what is shown is whatever the
+[`*agents.Session`](https://github.com/GetStream/stream-agents-go/tree/main/agents) satisfies, so what is shown is whatever the
 backend reports — the answer as it is written, the tools being run to find it and how
 long each took, and whether what was said survived being saved.
 
@@ -134,6 +134,5 @@ terminal and never wider, whatever the header has been asked to say.
 
 ## A note on the module
 
-`sdks/go` carries no module tag of its own, so `go.mod` here replaces it with the checkout
-beside it and the repository's `go.work` ties the two together. A release of this module
-would pin a version instead.
+`go.mod` here requires a released version of the Go SDK, `github.com/GetStream/stream-agents-go`.
+A change that needs a new SDK method is released there first.

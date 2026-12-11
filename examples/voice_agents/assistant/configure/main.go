@@ -20,8 +20,8 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/GetStream/agents-go/acceleration"
-	"github.com/GetStream/agents-go/agents"
+	"github.com/GetStream/stream-agents-go/acceleration"
+	"github.com/GetStream/stream-agents-go/agents"
 )
 
 func main() {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/stream-agents-go/stream"
 )
 
 func TestParseCommandSeparatesTheNameFromWhatFollowsIt(t *testing.T) {

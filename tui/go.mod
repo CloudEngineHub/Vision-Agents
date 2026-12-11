@@ -3,7 +3,6 @@ module github.com/GetStream/Vision-Agents/tui
 go 1.26
 
 require (
-	github.com/GetStream/agents-go v0.0.0
 	github.com/charmbracelet/bubbles v0.21.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/glamour v0.10.0
@@ -15,6 +14,7 @@ require (
 
 require (
 	github.com/GetStream/getstream-go/v5 v5.2.0 // indirect
+	github.com/GetStream/stream-agents-go v0.9.0
 	github.com/alecthomas/chroma/v2 v2.14.0 // indirect
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
@@ -51,7 +51,3 @@ require (
 	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
-
-// sdks/go carries no module tag of its own, so the checkout beside this one is what
-// builds. A release of this module would pin a version instead.
-replace github.com/GetStream/agents-go => ../sdks/go

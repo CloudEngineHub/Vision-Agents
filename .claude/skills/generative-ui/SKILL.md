@@ -58,7 +58,7 @@ ui:
 | Key | What it does |
 | --- | --- |
 | `format` | `openui`, the default, or `a2ui`. Anything else is refused. |
-| `keep` | OpenUI: restricts the built-in catalog (`uiBuiltins` in `sdks/go/agents/ui.go`) to these names plus their required children (`Form` brings `FormControl`, `Buttons`, `Button`); `Card` is always in. A2UI: names the basic catalog's components and functions to offer, and nothing else comes along, as stream-chat-swift's own prompt generator does. Empty offers all of them. A name that is neither built in nor a custom component is refused. |
+| `keep` | OpenUI: restricts the built-in catalog (`uiBuiltins` in `stream-agents-go/agents/ui.go`) to these names plus their required children (`Form` brings `FormControl`, `Buttons`, `Button`); `Card` is always in. A2UI: names the basic catalog's components and functions to offer, and nothing else comes along, as stream-chat-swift's own prompt generator does. Empty offers all of them. A name that is neither built in nor a custom component is refused. |
 | `components` | The app's own components in the portable format every app reads (`UIComponents.json`): `name` (snake_case), `description`, `parameters` (JSON schema with `x-order`, the positional order), `events`, optional `slots`. Each becomes a PascalCase signature: `restaurant_card` -> `RestaurantCard(name: string, ...)`. |
 | `blueprints` | A YAML list of `name`, `when`, `order`, `rules`, `example`. Each is a line telling the model which components, in which order, for which kind of ask. An `example` is a program in the format, checked at load so it renders as written: OpenUI for unknown components, too many arguments and undefined or orphan references, with the line of the problem; A2UI as stream-chat-swift's `A2UIProgram` checks it, for messages it can't read, components and properties the catalog doesn't have, missing required properties, children never defined, components nothing holds, cycles and nesting past 50. |
 | `patch_mode` | OpenUI only: adds the rule to answer a refinement of the previous card with an `openui-patch` block of only the changed statements. Refused with `a2ui`, since only OpenUI patches are merged and an A2UI reply writes a new surface. |
@@ -68,13 +68,13 @@ ui:
 Paths are relative to the agent directory and may not leave it (symlinks included); each file is
 capped at 512 KiB.
 
-Loaded by: Go (`sdks/go/agents/ui.go`, from `Load`, into `Folder.UIInstructions`). Python, .NET, Ruby, Rust and PHP don't read `ui:` yet (see the
+Loaded by: Go (`stream-agents-go/agents/ui.go`, from `Load`, into `Folder.UIInstructions`). Python, .NET, Ruby, Rust and PHP don't read `ui:` yet (see the
 note at the end of the `sdk` skill), and the `getstream` CLI refuses it as an unknown key
 (`cli/internal/agentrc/agentrc.go`, `KnownFields`), so `getstream agents sync` fails on it. Every compiler must produce the same bytes for the same
 folder: `sdks/testdata/ui/concierge/` is compiled by a Go test, held to
 `sdks/testdata/ui/concierge.instructions.txt`, which Go writes: what the model is told, the
 instructions and the UI joined by a blank line, as the router joins them. An SDK that adds `ui:` checks itself
-against the same pair. `a2ui` is compiled by Go (`sdks/go/agents/ui_a2ui.go`), held to
+against the same pair. `a2ui` is compiled by Go (`stream-agents-go/agents/ui_a2ui.go`), held to
 `sdks/testdata/ui/concierge-a2ui/` and `concierge-a2ui.instructions.txt`.
 
 ## How the model writes UI
@@ -87,9 +87,9 @@ own components, then `updateComponents`, `root` first. The prompt is the one str
 renderer writes for itself (`A2UIInstructions`): its protocol and guidelines, then the catalog as
 JSON Schema, the basic catalog's components and functions that `keep` names beside the app's own,
 each app component as the renderer has it (`PortableComponent`: its parameters as properties, its
-events joining its description). `sdks/go/agents/a2ui/` holds the basic catalog and the protocol as
+events joining its description). `stream-agents-go/agents/a2ui/` holds the basic catalog and the protocol as
 the renderer has them, which `a2ui/generate.sh` writes again from a stream-chat-swift checkout; a Go
-test holds the catalog to the one in `assistant/a2ui/instructions.md`, which the renderer
+test holds the catalog to its copy of `assistant/a2ui/instructions.md`, which the renderer
 wrote, so regenerate both together. The router's splitter
 (`acceleration/internal/agent/ui_stream.go`) reads:
 

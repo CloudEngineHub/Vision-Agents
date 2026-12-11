@@ -27,11 +27,11 @@ import (
 // secret is the app secret both sides sign with.
 const secret = "super-secret"
 
-// The scheme as one fixed vector. sdks/go/agents, which is where a customer gets the
-// verifier from, pins the same three inputs to the same digest in a test of its own. The
-// two sides cannot import each other - one is published and the other is internal - so
-// this literal is what holds them to the same bytes: change the signing scheme and both
-// tests fail, which is the point.
+// The scheme as one fixed vector. The Go SDK's agents package (GetStream/stream-agents-go),
+// which is where a customer gets the verifier from, pins the same three inputs to the same
+// digest in a test of its own. The two sides cannot import each other - one is published and
+// the other is internal - so this literal is what holds them to the same bytes: change the
+// signing scheme and both tests fail, which is the point.
 const (
 	vectorTimestamp = "1789000000"
 	vectorBody      = `{"customer_id":"acme","text":"how do I make a pizza"}`

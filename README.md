@@ -163,7 +163,7 @@ Nora then reviews the context of a user's profile, past abuse etc to make a mode
 
 ## Simple Examples
 
-* Go examples: [`sdks/go/examples`](sdks/go/examples) (`quickstart`, `text`, `voice`, `dispatch`, `caregiving`)
+* Go examples: [`GetStream/stream-agents-go/examples`](https://github.com/GetStream/stream-agents-go/tree/main/examples) (`quickstart`, `text`, `voice`, `dispatch`, `caregiving`)
 * Flutter examples: [`examples/voice_agents/flutter_assistant`](examples/voice_agents/flutter_assistant), [`examples/voice_agents/flutter_demo`](examples/voice_agents/flutter_demo)
 * Python examples: moved to [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python)
 

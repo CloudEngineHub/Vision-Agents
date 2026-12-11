@@ -19,9 +19,9 @@ import (
 	"os/signal"
 
 	"github.com/GetStream/Vision-Agents/tui"
-	"github.com/GetStream/agents-go/agents"
-	"github.com/GetStream/agents-go/stream"
-	"github.com/GetStream/agents-go/tools"
+	"github.com/GetStream/stream-agents-go/agents"
+	"github.com/GetStream/stream-agents-go/stream"
+	"github.com/GetStream/stream-agents-go/tools"
 )
 
 const banner = `  ◢◣  VISION

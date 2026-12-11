@@ -67,8 +67,8 @@ func (s *MessageFrameSuite) TestThePhotosSentWithAMessageAreWrittenInOrder() {
 
 	var fields map[string]json.RawMessage
 	s.Require().NoError(json.Unmarshal(s.written(message), &fields))
-	// The SDKs' tests read this same JSON (sdks/go/stream/dispatch_images_test.go): change
-	// one and change the other.
+	// The SDKs' tests read this same JSON (stream/dispatch_images_test.go in
+	// GetStream/stream-agents-go): change one and change the other.
 	s.JSONEq(`[{"url":"https://cdn.example/fault-code.jpg","mime_type":"image/jpeg"},`+
 		`{"url":"https://cdn.example/control-panel.png"}]`, string(fields["images"]))
 	s.JSONEq(`"the screen says error 4"`, string(fields["text"]))

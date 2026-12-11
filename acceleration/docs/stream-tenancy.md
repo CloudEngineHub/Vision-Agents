@@ -49,7 +49,7 @@ From `acceleration/`:
 
 ```
 go test -tags integration ./internal/streamapp ./internal/api ./internal/config ./cmd/router
-go run ./cmd/openapi && git diff --exit-code -- api/openapi.yaml ../sdks/go/acceleration/generated.go
+go run ./cmd/openapi && git diff --exit-code -- api/openapi.yaml
 ```
 
 `StoredSuite` covers the source and forwarded tokens with a stand-in for the gateway's mint endpoint. `ForwardedTokensSuite` covers what the router believes of the gateway's headers. `TenancyGuardSuite` drives every path a customer takes in Stream and checks the deployment's key wrote nothing for a customer with an app of its own.

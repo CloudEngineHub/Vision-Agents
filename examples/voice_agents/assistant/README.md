@@ -140,8 +140,9 @@ Both `instructions.md` files are written from `UIComponents.json` and the `promp
 the Swift SDK's renderers, `StreamAgentsA2UI` and `StreamAgentsOpenUI`, by `DemoApp/prompts` in
 [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), which keeps
 copies of these files. After changing one, change the copy there, regenerate, and bring both
-`instructions.md` files back here. A Go SDK test (`sdks/go/agents/ui_test.go`) holds the A2UI
-catalog in `a2ui/instructions.md` to the one the Go SDK compiles for the same components. Choose
+`instructions.md` files back here. A Go SDK test (`agents/ui_test.go` in GetStream/stream-agents-go) holds its copy of
+`a2ui/instructions.md` to the catalog the Go SDK compiles for the same components: change that
+copy too. Choose
 the format again in an app's settings after regenerating.
 
 ## What does not work yet

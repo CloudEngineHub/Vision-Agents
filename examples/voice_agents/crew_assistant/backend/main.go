@@ -38,8 +38,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GetStream/agents-go/acceleration"
-	"github.com/GetStream/agents-go/stream"
+	"github.com/GetStream/stream-agents-go/acceleration"
+	"github.com/GetStream/stream-agents-go/stream"
 )
 
 // agentName is the agent configure stored from this directory.

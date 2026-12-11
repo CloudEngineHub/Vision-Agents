@@ -756,6 +756,21 @@ func (s *ScheduledTasksSuite) placesACall(detect *bool) string {
 	return to
 }
 
+// The router refuses the call before a vendor is asked, so the caller does not get a 503 call_not_confirmed.
+func (s *ScheduledTasksSuite) TestACallToACountryTheVendorsDoNotCallIsRefused() {
+	s.placingCalls()
+	from := s.lineNumber()
+	s.seedSMSLine(from)
+
+	status, refusal := s.serverClient.failureDetail(http.MethodPost, "/v1/phone/calls", PlaceCallRequest{
+		From: from, To: "+358401234567",
+	})
+
+	s.Equal(http.StatusForbidden, status)
+	s.Equal("call_refused", refusal.Code)
+	s.Equal(`to must be a number in "US" or "CA", not in "FI"`, refusal.Message)
+}
+
 // A call or a transfer that names none of the customer's numbers to dial from is the
 // caller's to fix: a 400 that says so, not the 500 of a failure of the router's own.
 func (s *ScheduledTasksSuite) TestACallOrATransferWithoutANumberToDialFromIsRefused() {

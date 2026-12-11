@@ -44,3 +44,29 @@ func sold(country string) error {
 	return stack.Wrap(Invalid(fmt.Errorf("numbers in the country %q are not for sale: use %q or %q",
 		quote.Value(country), soldIn[0], soldIn[1])))
 }
+
+// calledIn lists the countries the vendor accounts may call. It is separate from soldIn,
+// because each list grows on its own.
+var calledIn = []string{"US", "CA"}
+
+// called refuses a call to a country outside calledIn before a vendor is asked.
+// It lets through calls on a SIP trunk and +1 numbers with no known country.
+func called(vendor, to string) error {
+	if vendor == SIPTrunkVendor {
+		return nil
+	}
+	country := Country(to)
+	if slices.Contains(calledIn, country) {
+		return nil
+	}
+	if country == "" {
+		// The phone library gives no country to a North American area code newer than itself.
+		if strings.HasPrefix(to, "+1") {
+			return nil
+		}
+		return stack.Wrap(notDialable{marked{fmt.Errorf("to must be a number in %q or %q",
+			calledIn[0], calledIn[1]), ErrDestinationRefused}})
+	}
+	return stack.Wrap(notDialable{marked{fmt.Errorf("to must be a number in %q or %q, not in %q",
+		calledIn[0], calledIn[1], country), ErrDestinationRefused}})
+}

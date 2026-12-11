@@ -56,8 +56,8 @@ var ErrNumberSettling = errors.New("phone: the vendor is still setting up this n
 // to be ErrNumberSettling.
 const NumberSettles = time.Minute
 
-// ErrDestinationRefused is a number no call from here may reach, whoever asks: one billed to
-// the caller at a premium rate.
+// ErrDestinationRefused is a number the router does not call: a premium-rate number,
+// or a number in a country outside calledIn.
 var ErrDestinationRefused = errors.New("to must not be a premium-rate number")
 
 // ErrSuspended is an app Stream staff stopped from using the phone. Why stays with Stream.

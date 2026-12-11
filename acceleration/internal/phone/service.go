@@ -1396,6 +1396,9 @@ func (s *Service) call(ctx context.Context, request CallRequest, sent *bool) (Pl
 	if err != nil {
 		return Placed{}, stack.Wrap(err)
 	}
+	if err := called(held.Vendor, request.To); err != nil {
+		return Placed{}, err
+	}
 	provider, trunk, err := s.dialVendor(ctx, held, pin)
 	if err != nil {
 		return Placed{}, stack.Wrap(err)
@@ -2519,6 +2522,9 @@ func (s *Service) Transfer(ctx context.Context, request TransferRequest) (Dialed
 	held, err := s.store.PhoneNumbers.GetByE164(ctx, request.Owner.CustomerID, request.From)
 	if err != nil {
 		return Dialed{}, stack.Wrap(err)
+	}
+	if err := called(held.Vendor, request.To); err != nil {
+		return Dialed{}, err
 	}
 	provider, trunk, err := s.dialVendor(ctx, held, request.StreamApp)
 	if err != nil {

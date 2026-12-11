@@ -45,15 +45,18 @@ func (s *SlackSuite) TestARevision7ConnectionReadsAsRevision8() {
 	s.Equal([]core.ClientRegistrationMethod{core.ClientOperator, core.ClientCustomer}, eight.Client.Registration)
 }
 
-// Revision 9 adds only scopes.narrowable and the tools' needs_scopes to revision 8, whose
-// stored copy is internal/store/testdata/slack-revision-8.json.
-func (s *SlackSuite) TestRevision9OnlyAddsTheSubsetAndTheToolsNeeds() {
-	s.Require().Equal(9, s.manifest.Revision)
+// Revision 9 added scopes.narrowable and the tools' needs_scopes to revision 8, whose stored
+// copy is internal/store/testdata/slack-revision-8.json. Revision 10 only drops the operator
+// from client.registration.
+func (s *SlackSuite) TestRevision10OnlyDropsTheOperatorFromRevision9() {
+	s.Require().Equal(10, s.manifest.Revision)
+	s.Equal([]core.ClientRegistrationMethod{core.ClientCustomer}, s.manifest.Client.Registration)
 	s.True(s.manifest.Scopes.Narrowable)
 	s.NotEmpty(s.manifest.ToolSources[0].Tools)
 
 	without := s.manifest
 	without.Revision, without.Scopes.Narrowable = 8, false
+	without.Client.Registration = []core.ClientRegistrationMethod{core.ClientOperator, core.ClientCustomer}
 	without.ToolSources = slices.Clone(without.ToolSources)
 	without.ToolSources[0].Tools = nil
 
@@ -61,8 +64,8 @@ func (s *SlackSuite) TestRevision9OnlyAddsTheSubsetAndTheToolsNeeds() {
 }
 
 // A connection on revision 8 reads its tools without needs_scopes, so it keeps every tool.
-// Revision 9's tools differ, so the connection shows as outdated.
-func (s *SlackSuite) TestARevision8ConnectionIsOutdatedOnRevision9() {
+// The latest revision's tools differ, so the connection shows as outdated.
+func (s *SlackSuite) TestARevision8ConnectionIsOutdatedOnTheLatestRevision() {
 	eight := s.revision8()
 
 	s.False(eight.ReadsAsConnection(s.manifest))

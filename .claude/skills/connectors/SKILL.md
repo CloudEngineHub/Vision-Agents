@@ -43,7 +43,7 @@ binding on agent config "support": name linear, connection.type session, tools [
 | `ROUTER_PUBLIC_URL` | The provider sends the browser back to `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback`. The dashboard shows this redirect URI on each OAuth connector |
 | `DASHBOARD_BASE_URL` | The consent popup reports back only to this origin, unless the consent was started with a `return_url` (`createAuthorization`'s, or for a login or step-up the chat asks for, the session's own from `createSession`), which then replaces it. Unset, a consent without one reports to the wrong place and the dashboard waits forever |
 | `ROUTER_CORS_ORIGINS` | The dashboard origin, when the browser calls the router directly |
-| `<ENV>_MCP_CLIENT_ID`, `<ENV>_MCP_CLIENT_SECRET` | Stream's own OAuth client for a connector whose manifest lists `operator` (for example `SLACK_MCP_CLIENT_ID` for `slack`, `SLACK_BOT_MCP_CLIENT_ID` for `slack_bot`). Without it, the app must set its own client |
+| `<ENV>_MCP_CLIENT_ID`, `<ENV>_MCP_CLIENT_SECRET` | Stream's own OAuth client for a connector whose manifest lists `operator` (for example `SLACK_BOT_MCP_CLIENT_ID` for `slack_bot`). Without it, the app must set its own client |
 
 Full list: `acceleration/README.md`, «Configuration». Local setup: the `dashboard` skill.
 Restart the router after a change.
@@ -118,10 +118,13 @@ only after its next consent or token save.
 
 ### Your own Slack app for `slack`
 
-By default a `slack` consent goes through Stream's Slack app, so Slack shows Stream's name
-and icon. An app can use its own Slack app instead (revision 8). Slack lets an internal app
-use its MCP server: «Only Marketplace apps and internal apps can use the Slack MCP server»
-([Slack MCP server](https://docs.slack.dev/ai/slack-mcp-server/)).
+A `slack` consent needs the app's own Slack app. Slack's MCP server admits only Marketplace
+apps and internal apps ([Slack MCP server](https://docs.slack.dev/ai/slack-mcp-server/)).
+Stream's Slack app is internal, so it installs only in Stream's own workspace
+([Slack distribution](https://docs.slack.dev/app-management/distribution/): «By default, a newly
+built Slack app can only be installed in its associated workspace») and cannot serve the users of
+another app. Since revision 10, a consent of an app with no client of its own is refused with a
+400 `no_oauth_client` until the app puts one (step 2).
 
 1. **Create the Slack app** in your workspace at https://api.slack.com/apps. In **OAuth &
    Permissions**, add the router's redirect URI (`redirect_uri` of
@@ -139,9 +142,10 @@ use its MCP server: «Only Marketplace apps and internal apps can use the Slack 
    uninstalls it, the router then asks that person to log in again.
 4. **Connect.** New `slack` connections now sign in through your app.
 
-An app without its own client keeps Stream's app, and Stream's events still arrive at
-`/v1/agents/connectors/events/slack`. Stream's own deployment needs `SLACK_MCP_CLIENT_ID`,
-`SLACK_MCP_CLIENT_SECRET` and `SLACK_MCP_SIGNING_SECRET` for that.
+A connection made on revisions 5 to 9 through Stream's app keeps working: it refreshes
+with Stream's client, and Stream's events still arrive at `/v1/agents/connectors/events/slack`.
+Stream's own deployment keeps `SLACK_MCP_CLIENT_ID`, `SLACK_MCP_CLIENT_SECRET` and
+`SLACK_MCP_SIGNING_SECRET` for those connections.
 
 Each Slack app's events end only the logins that app made. An event at
 `/v1/agents/connectors/events/slack` ends logins made through Stream's app. An event at
@@ -158,7 +162,7 @@ Slack needs `chat:write`.
 
 1. `PUT /v1/agents/connectors/slack/scopes` with `{"scopes": ["chat:write"]}`. Each scope must be
    in the connector's `scopes`, and each only once. The answer lists them in the connector's
-   order. It works the same for an app on Stream's Slack app and for one with its own.
+   order.
 2. Every later consent of the app's `slack` connections asks for those scopes only. This
    includes a reconnect after `needs_reauthorization` and a step-up during a call.
    `GET /v1/agents/connectors/slack` shows them as `scope_subset`.

@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -14,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
@@ -34,9 +32,10 @@ func TestConnectorScopeSubsetSuite(t *testing.T) {
 	runSuite(t, new(ConnectorScopeSubsetSuite))
 }
 
-// baseAuthorizeURL is the authorize URL of a slack consent with no subset set, with state and
-// code_challenge removed. The build before subsets printed the same URL for this consent.
-const baseAuthorizeURL = "https://slack.com/oauth/v2_user/authorize?client_id=streams-slack-client&code_challenge=CHALLENGE&code_challenge_method=S256&redirect_uri=https%3A%2F%2Frouter.example%2Fv1%2Fagents%2Fconnectors%2Foauth%2Fcallback&resource=https%3A%2F%2Fmcp.slack.com&response_type=code&scope=search%3Aread.public%2Csearch%3Aread.private%2Csearch%3Aread.mpim%2Csearch%3Aread.im%2Csearch%3Aread.files%2Csearch%3Aread.users%2Cfiles%3Aread%2Cfiles%3Awrite%2Cemoji%3Aread%2Cchat%3Awrite%2Cchannels%3Ahistory%2Cgroups%3Ahistory%2Cmpim%3Ahistory%2Cim%3Ahistory%2Cchannels%3Awrite%2Cgroups%3Awrite%2Cim%3Awrite%2Cmpim%3Awrite%2Creactions%3Awrite%2Ccanvases%3Aread%2Ccanvases%3Awrite%2Cusers%3Aread%2Cusers%3Aread.email%2Cchannels%3Aread%2Cgroups%3Aread%2Cmpim%3Aread%2Cim%3Aread%2Clists%3Aread%2Clists%3Awrite&state=STATE"
+// baseAuthorizeURL is the authorize URL of a slack consent through the app's own Slack app with no
+// subset set, with state and code_challenge removed. The build before subsets printed the same URL
+// for this consent.
+const baseAuthorizeURL = "https://slack.com/oauth/v2_user/authorize?client_id=the-apps-client&code_challenge=CHALLENGE&code_challenge_method=S256&redirect_uri=https%3A%2F%2Frouter.example%2Fv1%2Fagents%2Fconnectors%2Foauth%2Fcallback&resource=https%3A%2F%2Fmcp.slack.com&response_type=code&scope=search%3Aread.public%2Csearch%3Aread.private%2Csearch%3Aread.mpim%2Csearch%3Aread.im%2Csearch%3Aread.files%2Csearch%3Aread.users%2Cfiles%3Aread%2Cfiles%3Awrite%2Cemoji%3Aread%2Cchat%3Awrite%2Cchannels%3Ahistory%2Cgroups%3Ahistory%2Cmpim%3Ahistory%2Cim%3Ahistory%2Cchannels%3Awrite%2Cgroups%3Awrite%2Cim%3Awrite%2Cmpim%3Awrite%2Creactions%3Awrite%2Ccanvases%3Aread%2Ccanvases%3Awrite%2Cusers%3Aread%2Cusers%3Aread.email%2Cchannels%3Aread%2Cgroups%3Aread%2Cmpim%3Aread%2Cim%3Aread%2Clists%3Aread%2Clists%3Awrite&state=STATE"
 
 func (s *ConnectorScopeSubsetSuite) SetupSuite() {
 	provider := fakeprovider.New(s.T())
@@ -62,8 +61,15 @@ func (s *ConnectorScopeSubsetSuite) SetupSuite() {
 	s.seedConnectors()
 }
 
+// SetupTest gives each test an app with its own Slack app, which a slack consent needs although
+// Stream's is in the environment.
 func (s *ConnectorScopeSubsetSuite) SetupTest() {
 	s.useApp(s.data.createApp())
+	s.putOwnClient("slack")
+}
+
+func (s *ConnectorScopeSubsetSuite) putOwnClient(connector string) {
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath(connector), confidentialClient("the-apps-secret"), nil))
 }
 
 func (s *ConnectorScopeSubsetSuite) TestOnlyTheAppsBackendMaySetOrRemoveTheSubset() {
@@ -83,22 +89,9 @@ func (s *ConnectorScopeSubsetSuite) TestAnAppThatSetsNoSubsetAsksForEveryScopeAs
 	s.Nil(connector.ScopeSubset)
 }
 
-func (s *ConnectorScopeSubsetSuite) TestAConsentOnStreamsSlackAppAsksForTheSubset() {
-	var set map[string]any
-	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, scopesPath("slack"),
-		map[string]any{"scopes": []string{"chat:write"}}, &set))
-
-	consent := s.consentURL()
-
-	delete(set, "duration")
-	s.Equal(map[string]any{"scopes": []any{"chat:write"}}, set)
-	s.Equal(authorizeURLAsking("chat%3Awrite"), consent)
-}
-
 // The subset is stored and sent in the order slack.yaml lists the scopes, whatever order it
 // was sent in.
 func (s *ConnectorScopeSubsetSuite) TestAConsentOnTheAppsOwnSlackAppAsksForTheSubset() {
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("slack"), confidentialClient("the-apps-secret"), nil))
 	var set map[string]any
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, scopesPath("slack"),
 		map[string]any{"scopes": []string{"channels:history", "chat:write"}}, &set))
@@ -107,8 +100,7 @@ func (s *ConnectorScopeSubsetSuite) TestAConsentOnTheAppsOwnSlackAppAsksForTheSu
 
 	delete(set, "duration")
 	s.Equal(map[string]any{"scopes": []any{"chat:write", "channels:history"}}, set)
-	s.Equal(strings.Replace(authorizeURLAsking("chat%3Awrite%2Cchannels%3Ahistory"), "client_id="+streamsSlackClient,
-		"client_id=the-apps-client", 1), consent)
+	s.Equal(authorizeURLAsking("chat%3Awrite%2Cchannels%3Ahistory"), consent)
 }
 
 func (s *ConnectorScopeSubsetSuite) TestTheConnectorReadShowsTheSubset() {
@@ -149,6 +141,7 @@ func (s *ConnectorScopeSubsetSuite) TestAnotherAppsConsentAsksForEveryScope() {
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, scopesPath("slack"), map[string]any{"scopes": []string{"chat:write"}}, nil))
 
 	s.useApp(s.data.createApp())
+	s.putOwnClient("slack")
 
 	s.Equal(baseAuthorizeURL, s.consentURL())
 	s.Nil(s.connector("slack").ScopeSubset)
@@ -192,6 +185,7 @@ func (s *ConnectorScopeSubsetSuite) TestAConsentWhoseSubsetReadFailsIsRefused() 
 func (s *ConnectorScopeSubsetSuite) TestARevisionThatTakesNoSubsetAsksForEveryScopeAndReadsNone() {
 	id := "slackcopy" + strings.ReplaceAll(s.utils.uuid(), "-", "")
 	s.seedSlackCopy(id, 1, true)
+	s.putOwnClient(id)
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, scopesPath(id), map[string]any{"scopes": []string{"chat:write"}}, nil))
 	narrowed := s.consentURLAt(id)
 	s.seedSlackCopy(id, 2, false)
@@ -363,12 +357,10 @@ func (s *ConnectorScopeSubsetSuite) seedSlackCopy(id string, revision int, narro
 	_, tail, found := strings.Cut(rest, "\n# [proto]:3-5\n")
 	s.Require().True(found)
 	file = head + "\n# [proto]:3-5\n" + tail
-	file = strings.Replace(file, "\nid: slack\n", "\nid: "+id+"\n", 1)
-	file = regexp.MustCompile(`\nrevision: \d+\n`).ReplaceAllString(file, fmt.Sprintf("\nrevision: %d\n", revision))
 	if !narrowable {
 		file = strings.Replace(file, "  narrowable: true\n", "", 1)
 	}
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.T().Context(), fstest.MapFS{id + ".yaml": {Data: []byte(file)}}))
+	seedSlackAs(s.T(), s.store, file, id, revision, "")
 	s.T().Cleanup(func() {
 		_, err := s.store.GlobalDB().ExecContext(context.Background(), "DELETE FROM connector_definitions WHERE customer_id = ? AND id = ?", store.BuiltinCustomer, id)
 		s.NoError(err)

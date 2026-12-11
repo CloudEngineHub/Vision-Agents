@@ -12,6 +12,8 @@
 #   [handshake]   https://docs.slack.dev/reference/events/url_verification
 #   [revoked]     https://docs.slack.dev/reference/events/tokens_revoked
 #   [uninstalled] https://docs.slack.dev/reference/events/app_uninstalled
+# and, opened December 11, 2026:
+#   [distribution] https://docs.slack.dev/app-management/distribution/
 # Architecture rows cited are «Stress test: 12 awkward providers», row 5, in
 # acceleration/docs/connectors/architecture.md on connectors/planning.
 id: slack
@@ -21,8 +23,9 @@ id: slack
 # where the live token response has it. 6 marks 1 to 4 broken. 7 lists the tools that only
 # read. 8 takes a customer's own Slack app (client.registration customer), whose events reach
 # the app's own Request URL. 9 lets an app ask for a subset of the scopes (scopes.narrowable),
-# and says which scopes each tool needs (tool_sources[].tools).
-revision: 9
+# and says which scopes each tool needs (tool_sources[].tools). 10 drops operator from
+# client.registration, so a consent needs the app's own Slack app.
+revision: 10
 # Revisions 1 to 4 captured user_id at $.authed_user.id. The live oauth.v2.user.access
 # response (token rotation on) has user_id at the top and no authed_user: router log
 # «capture user_id: token_response has no $.authed_user.id» on 2026-10-08, and the shape the
@@ -53,11 +56,11 @@ endpoints:
 # Authorization code: [proto]:7-8 (auth: oauth, oauth_mode: confidential).
 schemes: [oauth2_code]
 client:
-  # Slack MCP needs a registered app with a fixed app id ([mcp]). That is Stream's app
-  # (operator), or a customer's own app put with PUT /v1/agents/connectors/slack/oauth-client
-  # (customer). [mcp] says «Only Marketplace apps and internal apps can use the Slack MCP
-  # server», so a customer's own app must be one of the two.
-  registration: [operator, customer]
+  # Slack's MCP server admits only Marketplace and internal apps ([mcp], opened 2026-12-11).
+  # Stream's Slack app is internal and «by default, a newly built Slack app can only be
+  # installed in its associated workspace» ([distribution]), so it cannot serve another app's
+  # users. Connections made on revisions 5 to 9 still refresh with it.
+  registration: [customer]
   # [proto]:13. [user] prefers HTTP Basic (client_secret_basic); the post form is what the
   # prototype ran live.
   auth_method: client_secret_post
@@ -220,7 +223,7 @@ tool_sources:
       - name: slack_complete_file_upload
         needs_scopes: [files:write]
 # Slack tells the app about its grants as Events API events to the app's Request URL
-# ([revoked], [uninstalled]), which for the operator's app is
+# ([revoked], [uninstalled]), which for the operator's app (connections made on revisions 5 to 9) is
 # POST /v1/agents/connectors/events/slack, and for a customer's own app
 # POST /v1/connectors/events/slack/{app id}. Nobody writes to this connector, so the block has
 # signals and no messages.
@@ -231,10 +234,10 @@ channel:
     # when it is «more than five minutes from local time». Same values as the core's
     # testdata/manifests/slack_bot.yaml.
     kind: hmac_header
-    # The operator's app: its signing secret is SLACK_MCP_SIGNING_SECRET, beside the client id
-    # and secret (api.ConnectorEventSecrets). Since client.registration lists customer, a
-    # customer's app is verified on its own route with the signing_secret put with its client
-    # (core.Manifest.ReadsProviderAppEvents).
+    # The operator's app, which connections made on revisions 5 to 9 still use: its signing secret is
+    # SLACK_MCP_SIGNING_SECRET, beside the client id and secret (api.ConnectorEventSecrets). Since
+    # client.registration lists customer, a customer's app is verified on its own route with the
+    # signing_secret put with its client (core.Manifest.ReadsProviderAppEvents).
     secret: operator
     header: X-Slack-Signature
     algorithm: sha256

@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"strings"
 	"testing"
@@ -180,15 +181,30 @@ func (s *ConnectionTokenSuite) TestASlackGrantIssuedToTheAppsOwnSlackAppIsExport
 	s.Equal("Bearer the-access-token", token.Value)
 }
 
+// A connection made on revision 9 of slack holds a grant of Stream's Slack app, which the
+// router can no longer give to a new connection.
 func (s *ConnectionTokenSuite) TestASlackGrantIssuedToStreamsSlackAppIsRefused() {
-	id := s.connection(appOwned("slack"))
+	id := s.connection(appOwned(s.slackRevisionNine()))
 	s.importGrant(id, "the-access-token", "")
+	stored, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), id)
+	s.Require().NoError(err)
+	s.Require().Equal(9, stored.DefinitionRevision, "the connection must read the revision that listed the operator's client")
 
 	status, body := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
 
 	s.Equal(http.StatusForbidden, status)
 	s.NotContains(string(body), "the-access-token")
 	s.Empty(s.exports(id))
+}
+
+// slackRevisionNine seeds providers/slack.yaml as revision 9 of a built-in of another id, which
+// listed the operator's client, and returns the id.
+func (s *ConnectionTokenSuite) slackRevisionNine() string {
+	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
+	s.Require().NoError(err)
+	id := "slack" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	seedSlackAs(s.T(), s.store, string(raw), id, 9, "[operator, customer]")
+	return id
 }
 
 func (s *ConnectionTokenSuite) TestAGrantIssuedToAClientTheRouterCreatedIsRefused() {

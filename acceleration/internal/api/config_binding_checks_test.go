@@ -299,13 +299,31 @@ func (s *SyncSuite) TestASyncDoesNotWarnOnceTheAppHasItsOAuthClient() {
 }
 
 // TestASyncDoesNotWarnOfAConnectorAUserCanSignInToWithoutTheAppsClient is the control: linear
-// registers a client at each consent (dcr) and slack may use this deployment's (operator), so
-// neither needs the app's own. An app connection never signs a user in. Defect caught: a warning
-// on every OAuth connector the app has no client for.
+// registers a client at each consent (dcr), so it does not need the app's own. An app connection
+// never signs a user in. Defect caught: a warning on every OAuth connector the app has no client for.
 func (s *SyncSuite) TestASyncDoesNotWarnOfAConnectorAUserCanSignInToWithoutTheAppsClient() {
 	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{
-		sessionBinding("linear", "linear"), sessionSlack("inbox"), fixedWhatsApp(s.appWhatsApp("1234567890")),
+		sessionBinding("linear", "linear"), fixedWhatsApp(s.appWhatsApp("1234567890")),
 	}})
+
+	s.Empty(synced.Warnings)
+}
+
+// TestASyncWarnsOfASlackUserConnectionWithoutTheAppsOAuthClient: slack lists only the app's own
+// client, so a sync must warn that each user would be refused at Connect.
+func (s *SyncSuite) TestASyncWarnsOfASlackUserConnectionWithoutTheAppsOAuthClient() {
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{sessionSlack("inbox")}})
+
+	s.Equal([]string{noClientWarning("inbox", "Slack", "slack")}, synced.Warnings)
+}
+
+// TestASyncDoesNotWarnOfSlackOnceTheAppHasItsOAuthClient is the control: the warning goes once
+// the app puts its Slack app.
+func (s *SyncSuite) TestASyncDoesNotWarnOfSlackOnceTheAppHasItsOAuthClient() {
+	status, payload := s.serverClient.call(http.MethodPut, "/v1/agents/connectors/slack/oauth-client", confidentialClient("the-apps-secret"))
+	s.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(payload))
+
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{sessionSlack("inbox")}})
 
 	s.Empty(synced.Warnings)
 }

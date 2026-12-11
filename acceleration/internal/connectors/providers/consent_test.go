@@ -105,15 +105,12 @@ func (s *ConsentSuite) TestGitHubConnectsWithThePreregisteredClientAndRegistersN
 }
 
 // The fake's preregistered client accepts both secret methods, so only the request on the
-// wire shows which one the manifest made the scheme send.
-// The user-token consent through the operator's Slack app, against oauth.v2.user.access's
-// live shape (SlackUserToken): the user is the top-level user_id, and the null enterprise
-// leaves enterprise_id out instead of failing the capture. Revision 4 read $.authed_user.id
-// and failed every consent here.
+// wire shows which one the scheme sends.
+// The user is the top-level user_id, and a null enterprise leaves enterprise_id out; the capture must not fail on it.
 func (s *ConsentSuite) TestSlackConnectsTheUserFromTheLiveUserTokenResponse() {
 	srv := fakeprovider.New(s.T(), fakeprovider.CommaScopes, fakeprovider.SlackUserToken)
 	resolved := s.atFake(srv, s.resolve("slack", nil))
-	scheme := s.scheme(srv, s.preregistered(srv, core.ClientOperator))
+	scheme := s.scheme(srv, s.preregistered(srv, core.ClientCustomer))
 
 	stored, account, err := s.complete(srv, scheme, resolved, s.begin(scheme, resolved))
 	s.Require().NoError(err)

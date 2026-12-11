@@ -19,6 +19,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -531,6 +532,138 @@ type peekedBody struct {
 	io.Closer
 }
 
+// minRedactedKeyLen is the minimum API key length scrubbed from provider error responses and
+// transport errors so short placeholder test keys are not substituted inside prose words.
+const minRedactedKeyLen = 10
+
+// redactedError wraps a transport error with the sent API key scrubbed from Error() while
+// keeping Unwrap intact for errors.Is / errors.As.
+type redactedError struct {
+	err error
+	msg string
+}
+
+func (e *redactedError) Error() string { return e.msg }
+func (e *redactedError) Unwrap() error { return e.err }
+
+func keyNeedles(key string) []string {
+	if len(key) < minRedactedKeyLen {
+		return nil
+	}
+	escaped := url.QueryEscape(key)
+	if escaped != key {
+		return []string{key, escaped}
+	}
+	return []string{key}
+}
+
+func redactKeyFromError(err error, key string) error {
+	needles := keyNeedles(key)
+	if err == nil || len(needles) == 0 {
+		return err
+	}
+	msg := err.Error()
+	replaced := msg
+	for _, needle := range needles {
+		replaced = strings.ReplaceAll(replaced, needle, "[redacted]")
+	}
+	if replaced == msg {
+		return err
+	}
+	return &redactedError{err: err, msg: replaced}
+}
+
+// redactKeyFromResponse scrubs the exact API key sent on this attempt from 4xx/5xx provider
+// response bodies before any SDK, logger, or caller sees them.
+func redactKeyFromResponse(response *http.Response, key string) {
+	if response == nil || response.StatusCode < http.StatusBadRequest || response.Body == nil {
+		return
+	}
+	needles := keyNeedles(key)
+	if len(needles) == 0 {
+		return
+	}
+	maxNeedle := 0
+	for _, n := range needles {
+		if len(n) > maxNeedle {
+			maxNeedle = len(n)
+		}
+	}
+	response.Body = &scrubReadCloser{
+		src:       response.Body,
+		needles:   needles,
+		maxNeedle: maxNeedle,
+	}
+	response.ContentLength = -1
+	response.Header.Del("Content-Length")
+}
+
+// scrubReadCloser streams bytes from src while replacing every occurrence of needles with
+// "[redacted]", holding an overlap tail of maxNeedle-1 bytes across reads so keys split across
+// read boundaries are still scrubbed.
+type scrubReadCloser struct {
+	src       io.ReadCloser
+	needles   []string
+	maxNeedle int
+	buf       []byte
+	ready     []byte
+	eof       bool
+	err       error
+}
+
+func (s *scrubReadCloser) Read(p []byte) (int, error) {
+	for len(s.ready) == 0 && !s.eof && s.err == nil {
+		var tmp [4096]byte
+		n, err := s.src.Read(tmp[:])
+		if n > 0 {
+			s.buf = append(s.buf, tmp[:n]...)
+		}
+		if err == io.EOF {
+			s.eof = true
+		} else if err != nil {
+			s.err = err
+		}
+		s.flush()
+	}
+	if len(s.ready) > 0 {
+		n := copy(p, s.ready)
+		s.ready = s.ready[n:]
+		if len(s.ready) == 0 {
+			s.ready = s.ready[:0]
+		}
+		return n, nil
+	}
+	if s.err != nil {
+		return 0, s.err
+	}
+	return 0, io.EOF
+}
+
+func (s *scrubReadCloser) flush() {
+	if len(s.buf) == 0 {
+		return
+	}
+	replaced := string(s.buf)
+	for _, needle := range s.needles {
+		replaced = strings.ReplaceAll(replaced, needle, "[redacted]")
+	}
+	draining := s.eof || s.err != nil
+	if draining || len(replaced) <= s.maxNeedle-1 {
+		if draining {
+			s.ready = append(s.ready, replaced...)
+			s.buf = nil
+		} else {
+			s.buf = append(s.buf[:0], replaced...)
+		}
+		return
+	}
+	cut := len(replaced) - (s.maxNeedle - 1)
+	s.ready = append(s.ready, replaced[:cut]...)
+	s.buf = append(s.buf[:0], replaced[cut:]...)
+}
+
+func (s *scrubReadCloser) Close() error { return s.src.Close() }
+
 // Send calls send with a key from the pool, and again with the next key for as long as
 // the key it was given is refused and there are keys it has not been given. A refused
 // response it moves past is drained and closed; the last one is returned as it came, so
@@ -547,9 +680,14 @@ func (p *Pool) sendTimes(ctx context.Context, attempts int, send func(key string
 			sent.store(p.ring, key)
 		}
 		response, err := send(key)
-		if err != nil || key == "" {
-			return response, err
+		if err != nil {
+			redactKeyFromResponse(response, key)
+			return response, redactKeyFromError(err, key)
 		}
+		if key == "" {
+			return response, nil
+		}
+		redactKeyFromResponse(response, key)
 		p.observe(key, response)
 		rest, refused := p.refused(response)
 		if refused || rejectsKey(response) {
@@ -813,19 +951,24 @@ func (p *Pool) Dial(
 		if response != nil {
 			p.observe(key, response)
 		}
-		if err == nil || response == nil || key == "" {
-			return conn, response, key, err
+		if err == nil {
+			return conn, response, key, nil
+		}
+		if response == nil || key == "" {
+			return conn, response, key, redactKeyFromError(err, key)
 		}
 		rest, refused := p.refused(response)
 		if refused || rejectsKey(response) {
 			p.countRefused(ctx, refusalStatus(response))
 		}
 		if !refused {
-			return conn, response, key, err
+			redactKeyFromResponse(response, key)
+			return conn, response, key, redactKeyFromError(err, key)
 		}
 		p.Cooldown(key, rest)
 		if attempt >= attempts-1 || ctx.Err() != nil {
-			return conn, response, key, err
+			redactKeyFromResponse(response, key)
+			return conn, response, key, redactKeyFromError(err, key)
 		}
 	}
 }

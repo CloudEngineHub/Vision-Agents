@@ -330,6 +330,14 @@ func TestRedactLogTextTakesAConnectorTokenShape(t *testing.T) {
 		"token in a nested encoded query":          "https://a.example/?next=%3Faccess_token%3Dghp_" + secret,
 		"google api key":                           "google: 403 for AIza" + secret + "-_abcdefghij",
 		"google api key of 35 characters":          "google: 403 for AIza" + secret + secret[:9],
+		"groq api key":                             "groq: 401 for gsk_" + secret,
+		"xai api key":                              "xai: 401 for xai-" + secret,
+		"huggingface token":                        "hf: 401 for hf_" + secret,
+		"perplexity api key":                       "pplx: 401 for pplx-" + secret,
+		"firecrawl api key":                        "firecrawl: 401 for fc-" + secret,
+		"cartesia api key":                         "cartesia: 401 for sk_car_" + secret,
+		"stripe live key":                          "stripe: 401 for sk_live_" + secret,
+		"elevenlabs hex key":                       "elevenlabs: 401 for sk_0123456789abcdef0123456789abcdef",
 		"aws access key id":                        "aws: InvalidClientTokenId for AKIA" + secret[:16],
 		"bare jwt":                                 "provider said " + jwt + " is expired",
 		"bare jwt in quotes":                       `body="` + jwt + `"`,
@@ -382,6 +390,14 @@ func TestRedactLogTextTakesAConnectorTokenShape(t *testing.T) {
 		"token in a nested encoded query":          "https://a.example/?next=%3Faccess_token%3D[redacted]",
 		"google api key":                           "google: 403 for [redacted]",
 		"google api key of 35 characters":          "google: 403 for [redacted]",
+		"groq api key":                             "groq: 401 for [redacted]",
+		"xai api key":                              "xai: 401 for [redacted]",
+		"huggingface token":                        "hf: 401 for [redacted]",
+		"perplexity api key":                       "pplx: 401 for [redacted]",
+		"firecrawl api key":                        "firecrawl: 401 for [redacted]",
+		"cartesia api key":                         "cartesia: 401 for [redacted]",
+		"stripe live key":                          "stripe: 401 for [redacted]",
+		"elevenlabs hex key":                       "elevenlabs: 401 for [redacted]",
 		"aws access key id":                        "aws: InvalidClientTokenId for [redacted]",
 		"bare jwt":                                 "provider said [redacted] is expired",
 		"bare jwt in quotes":                       `body="[redacted]"`,
@@ -1521,4 +1537,24 @@ func BenchmarkLogLine(b *testing.B) {
 // as a private key. kind is "BEGIN" or "END" and label the words before PRIVATE KEY, as "RSA ".
 func pemLine(kind, label string) string {
 	return "-----" + kind + " " + label + "PRIVATE KEY-----"
+}
+
+func TestMayHoldCredentialIgnoresMidWordSkAndFcSubstrings(t *testing.T) {
+	for _, benign := range []string{
+		`{"task_id":"123","disk_usage":42,"ask_approval":true}`,
+		`compliant with rfc-7519 and rfc-3339`,
+	} {
+		require.False(t, mayHoldCredential(benign), "benign text should not trigger credential scan: %q", benign)
+	}
+	for _, secret := range []string{
+		`{"err":"bad sk_0123456789ABCDEF0123456789abcdef"}`,
+		`token=fc-0123456789abcdefghij`,
+		`sk_car_abcdefghijkl`,
+		`https://a.example/?next=%3Dsk_0123456789ABCDEF0123456789abcdef`,
+		`{"msg":"line1\nsk_car_abcdefghijkl"}`,
+		`{"msg":"pair\u0026fc-0123456789abcdefghij"}`,
+	} {
+		require.True(t, mayHoldCredential(secret), "secret prefix at token boundary must trigger scan: %q", secret)
+		require.Contains(t, RedactLogText(secret), "[redacted]")
+	}
 }

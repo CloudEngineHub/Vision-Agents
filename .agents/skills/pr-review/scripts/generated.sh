@@ -15,7 +15,6 @@ docker info >/dev/null
 # The generated code of each SDK that CI checks.
 GENERATED=(
   sdks/go/acceleration/generated.go
-  plugins/stream/vision_agents/plugins/stream/_generated
   sdks/dotnet/src/GetStream.VisionAgents/Generated
   sdks/php/src/Generated
   sdks/rust/src/types.rs
@@ -38,7 +37,6 @@ stale() {
   {
     local REPO=$co
     (cd "$co/sdks/go" && go generate ./...)
-    uv run "$co/plugins/stream/generate.py"
     docker run --rm -v "$REPO":/repo -v va-nuget:/root/.nuget -w /repo/sdks/dotnet \
       mcr.microsoft.com/dotnet/sdk:10.0 dotnet run --project tools/Generate
     docker run --rm -v "$REPO":/repo -v "$REPO/sdks/php/build/composer-cache":/tmp/composer-cache \

@@ -1,14 +1,3 @@
-# Core Framework Components
-agents-core:
-  - changed-files:
-      - any-glob-to-any-file: 'sdks/python/**'
-
-# Plugin System
-plugins:
-  - changed-files:
-      - any-glob-to-any-file: 'plugins/**'
-
-
 # Examples and Demos
 examples:
   - changed-files:
@@ -29,30 +18,16 @@ config:
       - any-glob-to-any-file: '**/*.json'
       - any-glob-to-any-file: '**/*.ini'
       - any-glob-to-any-file: '**/*.cfg'
-      - any-glob-to-any-file: '**/pyproject.toml'
-      - any-glob-to-any-file: '**/pytest.ini'
-      - any-glob-to-any-file: '**/conftest.py'
 
 # CI/CD and GitHub
 ci:
   - changed-files:
       - any-glob-to-any-file: '.github/**'
 
-
 # CLI and Development Tools
 cli:
   - changed-files:
-      - any-glob-to-any-file: '**/cli.py'
-      - any-glob-to-any-file: '**/dev.py'
       - any-glob-to-any-file: '**/DEVELOPMENT.md'
-
-# Dependencies
-dependencies:
-  - changed-files:
-      - any-glob-to-any-file: '**/uv.lock'
-      - any-glob-to-any-file: '**/requirements*.txt'
-      - any-glob-to-any-file: '**/poetry.lock'
-      - any-glob-to-any-file: '**/Pipfile.lock'
 
 # Assets and Resources
 assets:

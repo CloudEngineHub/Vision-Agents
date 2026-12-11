@@ -3502,7 +3502,6 @@ generator, so it is never edited by hand. After changing an operation:
 ```bash
 go run ./cmd/openapi
 (cd ../sdks/go && go generate ./...)
-uv run ../plugins/stream/generate.py
 REPO=$(git rev-parse --show-toplevel)
 docker run --rm -v "$REPO":/repo -v va-nuget:/root/.nuget -w /repo/sdks/dotnet \
   mcr.microsoft.com/dotnet/sdk:10.0 dotnet run --project tools/Generate
@@ -3535,7 +3534,7 @@ Dropping that mark is therefore the whole of removing an operation from the iOS 
 The three sockets cannot be Huma operations, since an upgrade returns a connection rather than
 a response, and neither can the log stream, the data export and import, which stream, or the
 connector consent's launch page, handoff and callback, which a browser reaches. Their handlers are written by hand in `internal/api/sessionws.go`, `streamws.go`,
-`dispatchws.go`, `logs.go`, `datamove.go` and `authorizations.go`, and the Python side of the sockets in `plugins/stream/.../_socket.py`. Each is
+`dispatchws.go`, `logs.go`, `datamove.go` and `authorizations.go`. Each is
 still declared, with its `101` or streamed response, in `internal/api/handwritten.go`, so a
 reader and a client generator know it exists. Its `x-client-accessible` mark only documents
 it. The route is server-side only when `internal/api/routes/api.go` mounts it in the

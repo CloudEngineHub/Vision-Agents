@@ -2,8 +2,7 @@
 
 The Go SDK for agents that run in Stream's [acceleration backend](https://github.com/GetStream/Agents/tree/main/acceleration).
 
-It is the Go counterpart of [plugins/stream](https://github.com/GetStream/Agents/tree/main/plugins/stream), not of
-[sdks/python](https://github.com/GetStream/Agents/tree/main/sdks/python). The backend already runs the whole pipeline: it joins the
+It is the Go counterpart of [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python). The backend already runs the whole pipeline: it joins the
 call, transcribes, answers and speaks. What this does is create the session, hold the events
 socket, run your functions and configure everything.
 

@@ -11,7 +11,6 @@ own workflow, so one can also be released alone, between releases of the repo.
 
 | SDK | Package | Registry | Workflow | On a release `vX.Y.Z` | Tag |
 | --- | --- | --- | --- | --- | --- |
-| Python | `vision-agents` and the plugins | PyPI | `release.yml` | `X.Y.Z`, from the tag | `v*` |
 | .NET | `getstream-calypso` | NuGet | `release-sdk-dotnet.yml` | `X.Y.Z` | `sdk-dotnet-v*` |
 | Ruby | `getstream-vision-agents` | RubyGems | `release-sdk-ruby.yml` | `X.Y.Z` | `sdk-ruby-v*` |
 | Rust | `vision-agents` | crates.io | `release-sdk-rust.yml` | `X.Y.Z` | `sdk-rust-v*` |
@@ -19,13 +18,12 @@ own workflow, so one can also be released alone, between releases of the repo.
 | Dart | `stream_agents_core`, `stream_agents_ui`, `stream_agents_voice` | pub.dev | `release-sdk-dart.yml` | the one in `pubspec.yaml` | `sdk-dart-v*` |
 | Go | `github.com/GetStream/agents-go` | the Go proxy, through `GetStream/agents-go` split repository | `release-sdk-go.yml` + `sync-sdk-go.yml` | nothing: tagged by hand | `sdks/go/v*` |
 
-The Android (Kotlin) SDK, `io.getstream:stream-agents-android-*`, is released from [GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), with its own versions; a release here publishes none of it.
+The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Swift SDK, JavaScript/TypeScript SDK, and Python SDK (`stream-agents`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), and [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python)), with their own versions; a release here publishes none of them.
 
 ## What publishing a GitHub release starts
 
-Two workflows run on the `release` event of a `vX.Y.Z` tag on `main`:
+One workflow runs on the `release` event of a `vX.Y.Z` tag on `main`:
 
-- `release.yml`: the Python packages.
 - `release-sdks.yml` ("Release all SDKs"): starts `release-sdk-<sdk>.yml` on `main` for .NET,
   Ruby, Rust, PHP and Dart, for real, waits and reports one row per SDK with its run.
 

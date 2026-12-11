@@ -14,7 +14,8 @@ Work happens on the `main` branch here, and the agents docs live in getstream.io
 | `tui/`            | Go terminal UI for a conversation with an agent: the terminal counterpart of the Volt dashboard (`GetStream/volt-dashboard`) |
 | Android SDK | Not here: [GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android) (`io.getstream:stream-agents-android-*`), with its sample apps |
 | `sdks/dart/` | Client-side SDK for Flutter: one package, `stream_agents`, with core, chat and rtc kept apart inside it; its views are Stream Chat's AI components (`stream_chat_flutter_ai`) |
-| `sdks/dotnet/`, `sdks/ruby/`, `sdks/rust/`, `sdks/php/` | Server-side SDKs: agents, dispatch, folder sync and the router. Built and tested in Docker; each has an `sdk-<lang>` skill |
+| `sdks/dotnet/`, `sdks/ruby/`, `sdks/rust/` | Server-side SDKs: agents, dispatch, folder sync and the router. Built and tested in Docker; each has an `sdk-<lang>` skill |
+| PHP SDK | Not here: [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php) (`getstream/stream-agents` on Packagist) |
 | `sdks/go/` | The Go SDK, released from `main` as `sdks/go/vX.Y.Z`. `go.work` ties the Go modules together. See the `sdk-go` skill |
 | `performance_benchmark/` | Load benchmark: ramps real WebRTC callers against the router's mock models until it breaks |
 

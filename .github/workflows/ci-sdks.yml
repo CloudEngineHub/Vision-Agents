@@ -10,7 +10,6 @@ on:
     paths:
       - 'sdks/go/**'
       - 'sdks/dotnet/**'
-      - 'sdks/php/**'
       - 'sdks/rust/**'
       - 'sdks/ruby/**'
       - 'acceleration/api/openapi.yaml'
@@ -30,7 +29,6 @@ on:
     paths:
       - 'sdks/go/**'
       - 'sdks/dotnet/**'
-      - 'sdks/php/**'
       - 'sdks/rust/**'
       - 'sdks/ruby/**'
       - 'acceleration/api/openapi.yaml'
@@ -135,33 +133,6 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: sdks/dotnet
         run: dotnet test --no-build
-
-      - name: 'PHP: set up PHP 8.4'
-        if: ${{ !cancelled() }}
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-        with:
-          php-version: '8.4'
-          tools: composer
-
-      - name: 'PHP: install'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/php
-        run: composer install --no-interaction --no-progress
-
-      - name: 'PHP: check the generated classes are in step with the spec'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/php
-        run: composer generate-check
-
-      - name: 'PHP: analyse'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/php
-        run: composer stan
-
-      - name: 'PHP: test'
-        if: ${{ !cancelled() }}
-        working-directory: sdks/php
-        run: composer test
 
       - name: 'Rust: set up the stable toolchain'
         if: ${{ !cancelled() }}

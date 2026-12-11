@@ -16,7 +16,6 @@ docker info >/dev/null
 GENERATED=(
   sdks/go/acceleration/generated.go
   sdks/dotnet/src/GetStream.VisionAgents/Generated
-  sdks/php/src/Generated
   sdks/rust/src/types.rs
   sdks/rust/src/operations.rs
   sdks/ruby/lib/getstream/vision_agents/generated
@@ -39,10 +38,6 @@ stale() {
     (cd "$co/sdks/go" && go generate ./...)
     docker run --rm -v "$REPO":/repo -v va-nuget:/root/.nuget -w /repo/sdks/dotnet \
       mcr.microsoft.com/dotnet/sdk:10.0 dotnet run --project tools/Generate
-    docker run --rm -v "$REPO":/repo -v "$REPO/sdks/php/build/composer-cache":/tmp/composer-cache \
-      -e COMPOSER_CACHE_DIR=/tmp/composer-cache -w /repo/sdks/php composer:2 install
-    docker run --rm -v "$REPO":/repo -w /repo/sdks/php php:8.4-cli \
-      php bin/generate.php ../../acceleration/api/openapi.yaml
     docker run --rm -v "$REPO":/repo -v va-rust-cargo:/usr/local/cargo/registry \
       -v va-rust-rustup:/usr/local/rustup -v va-rust-target:/repo/sdks/rust/target \
       -w /repo/sdks/rust rust:1 cargo run -q -p generate

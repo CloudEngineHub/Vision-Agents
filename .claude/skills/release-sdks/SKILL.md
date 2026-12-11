@@ -14,18 +14,17 @@ own workflow, so one can also be released alone, between releases of the repo.
 | .NET | `getstream-calypso` | NuGet | `release-sdk-dotnet.yml` | `X.Y.Z` | `sdk-dotnet-v*` |
 | Ruby | `getstream-vision-agents` | RubyGems | `release-sdk-ruby.yml` | `X.Y.Z` | `sdk-ruby-v*` |
 | Rust | `vision-agents` | crates.io | `release-sdk-rust.yml` | `X.Y.Z` | `sdk-rust-v*` |
-| PHP | `getstream/vision-agents` | Packagist, through a split repository | `release-sdk-php.yml` | `X.Y.Z` | `sdk-php-v*` |
 | Dart | `stream_agents_core`, `stream_agents_ui`, `stream_agents_voice` | pub.dev | `release-sdk-dart.yml` | the one in `pubspec.yaml` | `sdk-dart-v*` |
 | Go | `github.com/GetStream/agents-go` | the Go proxy, through `GetStream/agents-go` split repository | `release-sdk-go.yml` + `sync-sdk-go.yml` | nothing: tagged by hand | `sdks/go/v*` |
 
-The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Swift SDK, JavaScript/TypeScript SDK, and Python SDK (`stream-agents`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), and [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python)), with their own versions; a release here publishes none of them.
+The Android (Kotlin) SDK (`io.getstream:stream-agents-android-*`), Swift SDK, JavaScript/TypeScript SDK, Python SDK (`stream-agents`), and PHP SDK (`getstream/stream-agents`) are released from their own repositories ([GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android), [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift), [GetStream/stream-agents-js](https://github.com/GetStream/stream-agents-js), [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python), and [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php)), with their own versions; a release here publishes none of them.
 
 ## What publishing a GitHub release starts
 
 One workflow runs on the `release` event of a `vX.Y.Z` tag on `main`:
 
 - `release-sdks.yml` ("Release all SDKs"): starts `release-sdk-<sdk>.yml` on `main` for .NET,
-  Ruby, Rust, PHP and Dart, for real, waits and reports one row per SDK with its run.
+  Ruby, Rust and Dart, for real, waits and reports one row per SDK with its run.
 
 `release-sdks.yml` publishes nothing itself. NuGet, RubyGems and crates.io trust a workflow
 by its file name, so every release stays a run of `release-sdk-<sdk>.yml`. Do not turn those
@@ -65,7 +64,7 @@ Actions, "Release all SDKs", "Use workflow from" `main`. Or:
 gh workflow run release-sdks.yml -R GetStream/Agents --ref main -f sdks=all -f dry_run=true
 ```
 
-- `sdks`: `all`, or a list such as `ruby,rust`. The names are `dotnet`, `ruby`, `rust`, `php`,
+- `sdks`: `all`, or a list such as `ruby,rust`. The names are `dotnet`, `ruby`, `rust`,
   `dart`.
 - `version`: the exact version for every SDK named, such as `0.8.0`. Leave it empty to raise
   each SDK's own last version by `bump` (patch, minor or major) instead.
@@ -105,10 +104,6 @@ this. Where a registry asks, the repository is `GetStream/Agents` and the enviro
 - **crates.io**: publish the first version by hand with a token (`cargo publish`, then
   `git tag sdk-rust-v<version>`), then add a trusted publisher in the crate's settings:
   workflow `release-sdk-rust.yml`.
-- **Packagist**: create the read-only split repository, submit it to Packagist as
-  `getstream/vision-agents`, and set the repository variable `SDK_PHP_SPLIT_REPOSITORY`
-  (`owner/name`) and, in the `registry-publish` environment, the secret `SDK_PHP_SPLIT_TOKEN`
-  (a token that may push to that repository).
 - **pub.dev**: on each package's admin page (`stream_agents_core`, `stream_agents_ui`,
   `stream_agents_voice`), enable publishing from GitHub Actions: tag pattern
   `sdk-dart-v{{version}}`, `workflow_dispatch` events allowed.

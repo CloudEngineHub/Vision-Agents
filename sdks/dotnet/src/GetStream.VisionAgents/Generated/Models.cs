@@ -966,6 +966,9 @@ namespace GetStream.VisionAgents.Models
         [System.Text.Json.Serialization.JsonPropertyName("left_out_connectors")]
         public System.Collections.Generic.List<LeftOutConnector>? LeftOutConnectors { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("limits")]
+        public AgentLimits? Limits { get; set; } = default!;
+
         [System.Text.Json.Serialization.JsonPropertyName("llm")]
         public string? Llm { get; set; } = default!;
 
@@ -1166,6 +1169,12 @@ namespace GetStream.VisionAgents.Models
 
         [System.Text.Json.Serialization.JsonPropertyName("knowledge_namespace")]
         public string? KnowledgeNamespace { get; set; } = default!;
+
+        /// <summary>
+        /// Replaces the stored limits whole. Left out or null, the stored limits stay; an empty object resets every limit back to the router defaults.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("limits")]
+        public AgentLimits? Limits { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("llm")]
         public string? Llm { get; set; } = default!;
@@ -1388,6 +1397,12 @@ namespace GetStream.VisionAgents.Models
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("knowledge_namespace")]
         public string? KnowledgeNamespace { get; set; } = default!;
+
+        /// <summary>
+        /// Safety limits on concurrent sessions, voice session duration, and voice idle timeout. If you do not set it in an update, the stored limits do not change. If you set it, it replaces all stored limits. With an empty object, the router resets every limit to its default.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("limits")]
+        public AgentLimits? Limits { get; set; } = default!;
 
         /// <summary>
         /// The model that answers in the conversation, as a provider/model or a shortcut.
@@ -1734,6 +1749,33 @@ namespace GetStream.VisionAgents.Models
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("user_name")]
         public string? UserName { get; set; } = default!;
+
+    }
+
+    /// <summary>
+    /// Safety limits on concurrent sessions, voice session duration, and voice idle timeout. Omitted fields take the router defaults (100 concurrent, 1800 seconds / 30 minutes duration, 60 seconds idle timeout); 0 means unlimited for max_concurrent and max_duration_seconds, while max_idle_timeout_seconds must be at least 1.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.7.1.0 (NJsonSchema v11.6.1.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class AgentLimits
+    {
+
+        /// <summary>
+        /// Maximum number of concurrent sessions running this agent at once. Omitted is 100; 0 means unlimited.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("max_concurrent")]
+        public int? MaxConcurrent { get; set; } = default!;
+
+        /// <summary>
+        /// Maximum duration of a voice session in seconds before the router ends the call automatically. Omitted is 1800 (30 minutes); 0 means unlimited. Can be overridden per call through the session API.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("max_duration_seconds")]
+        public int? MaxDurationSeconds { get; set; } = default!;
+
+        /// <summary>
+        /// Maximum time in seconds a voice session may remain idle with no conversation activity before the router ends the call automatically. Omitted is 60 (60 seconds). Must be at least 1; 0 is not allowed.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("max_idle_timeout_seconds")]
+        public int? MaxIdleTimeoutSeconds { get; set; } = default!;
 
     }
 
@@ -7230,6 +7272,12 @@ namespace GetStream.VisionAgents.Models
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("llm")]
         public string? Llm { get; set; } = default!;
+
+        /// <summary>
+        /// The maximum duration of a voice call on this session in seconds before the router ends it automatically. It replaces limits.max_duration_seconds of the agent config. Only a server-side caller can set it. By default, the session uses the limit of the config (1800 seconds). The value 0 means unlimited.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("max_duration_seconds")]
+        public int? MaxDurationSeconds { get; set; } = default!;
 
         /// <summary>
         /// The maximum number of tokens in one response of the model. Only a server-side caller can set it.
@@ -14608,6 +14656,12 @@ namespace GetStream.VisionAgents.Models
         [System.Text.Json.Serialization.JsonPropertyName("llm")]
         public string? Llm { get; set; } = default!;
 
+        /// <summary>
+        /// The maximum duration of a voice call on this session in seconds, or 0 for unlimited. It is absent on a text-only session when neither the session nor its agent config set one.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("max_duration_seconds")]
+        public long? MaxDurationSeconds { get; set; } = default!;
+
         [System.Text.Json.Serialization.JsonPropertyName("modality")]
         public string Modality { get; set; } = default!;
 
@@ -16253,6 +16307,12 @@ namespace GetStream.VisionAgents.Models
         [System.Text.Json.Serialization.JsonPropertyName("call")]
         public SessionCall? Call { get; set; } = default!;
 
+        /// <summary>
+        /// The maximum duration of this voice call in seconds before the router ends it automatically. Only a server-side caller can set it. By default, the call keeps the limit of the session or agent config (1800 seconds). The value 0 means unlimited.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("max_duration_seconds")]
+        public int? MaxDurationSeconds { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -16920,6 +16980,12 @@ namespace GetStream.VisionAgents.Models
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("left_out_connectors")]
         public System.Collections.Generic.List<LeftOutConnector>? LeftOutConnectors { get; set; } = default!;
+
+        /// <summary>
+        /// Safety limits on concurrent sessions, voice session duration, and voice idle timeout. It replaces all stored limits. With an empty object, the router resets every limit to its default. If you do not set it, the stored limits do not change.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("limits")]
+        public AgentLimits? Limits { get; set; } = default!;
 
         /// <summary>
         /// The model that answers in the conversation, as a provider/model or a shortcut.
@@ -18635,6 +18701,12 @@ namespace GetStream.VisionAgents.Models
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("llm")]
         public string? Llm { get; set; } = default!;
+
+        /// <summary>
+        /// Maximum duration of a voice call on this session in seconds, measured from when voice started. 0 means unlimited and cancels any active duration timer. Server-side only: a device sending it is refused with a 403.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("max_duration_seconds")]
+        public int? MaxDurationSeconds { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("max_output_tokens")]
         public int? MaxOutputTokens { get; set; } = default!;

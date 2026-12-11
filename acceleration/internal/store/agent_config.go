@@ -123,6 +123,11 @@ type AgentConfig struct {
 	// long a caller may wait once they stop, as the config chose. The zero value, NULL, is no
 	// choice: the router's default rules (session.FloorControlOf).
 	FloorControl FloorControl `bun:"floor_control,type:jsonb,nullzero"`
+	// Limits bounds how many concurrent sessions the config may run, how long a voice session
+	// may last, and how long a voice session may stay idle. The zero value, NULL, applies the
+	// router's defaults (100 concurrent, 30m duration, 60s idle); 0 in max_concurrent or
+	// max_duration_seconds means unlimited.
+	Limits AgentLimits `bun:"limits,type:jsonb,nullzero"`
 	// SyncHash is a fingerprint of the last directory written onto this config. Empty
 	// if it was never synced from a directory.
 	SyncHash  string     `bun:"sync_hash,notnull"`
@@ -256,6 +261,9 @@ func (c *AgentConfig) Validate() error {
 		oneOf("sandbox_provider", c.Sandbox.Provider, "", SandboxDaytona).
 		oneOf("prompt_cache_ttl", c.PromptCacheTTL, "", "5m", "1h").
 		sandboxOptions(c.Sandbox.Options).
+		check(c.Limits.MaxConcurrent == nil || *c.Limits.MaxConcurrent >= 0, "limits.max_concurrent", "is below 0").
+		check(c.Limits.MaxDurationSeconds == nil || *c.Limits.MaxDurationSeconds >= 0, "limits.max_duration_seconds", "is below 0").
+		check(c.Limits.MaxIdleTimeoutSeconds == nil || *c.Limits.MaxIdleTimeoutSeconds >= 1, "limits.max_idle_timeout_seconds", "is below 1").
 		done()
 }
 
@@ -333,7 +341,7 @@ var configColumns = []string{
 	"name", "role", "mode", "region", "routing_policy", "stt", "tts", "sts", "voice", "llm", "llm_fallbacks", "agents", "subagent",
 	"video_source", "video_max_frames", "search", "image", "instructions", "greeting", "greeting_mode", "guardrail", "review_instructions", "ui_instructions",
 	"skills", "connectors", "left_out_connectors", "channels_lines", "channels_chat", "scheduling", "calls", "keyterms", "visible_tools", "knowledge_namespace", "prompt_cache_ttl", "sandbox_provider", "sandbox_options", "harness", "tags",
-	"dispatch_incoming_call", "dispatch_text", "identity_agent_id", "identity_user_id", "identity_user_name", "episode_cards_on", "episode_cards_record", "tool_groups", "resume_history", "floor_control", "sync_hash", "updated_at",
+	"dispatch_incoming_call", "dispatch_text", "identity_agent_id", "identity_user_id", "identity_user_name", "episode_cards_on", "episode_cards_record", "tool_groups", "resume_history", "floor_control", "limits", "sync_hash", "updated_at",
 }
 
 // Insert stores a new config and fills in its id and timestamps. Each connection it binds as

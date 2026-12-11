@@ -65,6 +65,7 @@ type CreateSessionRequest struct {
 	Keyterms             *[]string               `json:"keyterms,omitempty" doc:"Words of your business that the transcriber can get wrong. The list must have 100 items or fewer. A provider with no vocabulary support ignores them."`
 	Languages            *[]string               `json:"languages,omitempty" doc:"Language hints for all modalities."`
 	Llm                  *string                 `json:"llm,omitempty" doc:"The LLM, as provider/model or a capability shortcut. Only a server-side caller can set it. By default, the session uses the llm of the agent config, or llm-fast if there is no config." serverside:"true"`
+	MaxDurationSeconds   *int                    `json:"max_duration_seconds,omitempty" minimum:"0" doc:"The maximum duration of a voice call on this session in seconds before the router ends it automatically. It replaces limits.max_duration_seconds of the agent config. Only a server-side caller can set it. By default, the session uses the limit of the config (1800 seconds). The value 0 means unlimited." serverside:"true"`
 	MaxTokens            *int                    `json:"max_tokens,omitempty" doc:"The maximum number of tokens in one response of the model. Only a server-side caller can set it." serverside:"true"`
 	MaxToolRounds        *int                    `json:"max_tool_rounds,omitempty" doc:"The maximum number of tool rounds after the last user message. After them, the model gets no tools and must answer. With a negative number, the router never removes the tools. Only a server-side caller can set it. Defaults to 8. The value 0 means 8." serverside:"true"`
 	Memory               *SessionMemory          `json:"memory,omitempty" doc:"The memory settings of the session. The session has no memory by default."`
@@ -96,6 +97,7 @@ type CreateSessionRequest struct {
 }
 
 func (*CreateSessionRequest) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	s.Properties["max_duration_seconds"].Format = ""
 	s.Properties["max_tokens"].Format = ""
 	s.Properties["max_tool_rounds"].Format = ""
 	s.Properties["tool_timeout_ms"].Format = ""
@@ -264,48 +266,49 @@ func (*SessionConnectorBinding) TransformSchema(_ huma.Registry, s *huma.Schema)
 
 // Session is the Session schema.
 type Session struct {
-	Agent            *string                  `json:"agent,omitempty" doc:"The name of the agent config that the session started from. It does not change when the config gets a new name."`
-	AgentId          string                   `json:"agent_id"`
-	CallId           string                   `json:"call_id" doc:"The ID of the call while voice runs. It is the session ID, unless the request set call. It is empty while the conversation is in text."`
-	CallOutcome      *SessionCallOutcome      `json:"call_outcome,omitempty" doc:"How the call that the router placed for the session ended. Only a server-side caller gets it."`
-	CallType         string                   `json:"call_type"`
-	ClosedAt         *time.Time               `json:"closed_at,omitempty" doc:"The time when the session ended. It is absent while the session runs."`
-	ConfigId         *string                  `json:"config_id,omitempty" doc:"The ID of the agent config of the session. It is absent for a session with no config."`
-	ContextTruncated *bool                    `json:"context_truncated,omitempty" doc:"If true, the model context does not contain the older history."`
-	ConversationId   *string                  `json:"conversation_id,omitempty" doc:"The Stream Chat channel of the conversation, for text and speech. It is empty for an incognito session."`
-	CreatedAt        time.Time                `json:"created_at"`
-	Custom           *map[string]interface{}  `json:"custom,omitempty"`
-	Description      *string                  `json:"description,omitempty"`
-	EndFault         *schema.SessionEndFault  `json:"end_fault,omitempty" readOnly:"true" doc:"The party that caused end_reason. It is absent while the session runs."`
-	EndReason        *schema.SessionEndReason `json:"end_reason,omitempty" readOnly:"true" doc:"The reason why the session ended. It is absent while the session runs, and for old sessions."`
-	EndStage         *schema.SessionEndStage  `json:"end_stage,omitempty" readOnly:"true" doc:"The stage of the session when it ended. It is absent while the session runs."`
-	ForkedFrom       *string                  `json:"forked_from,omitempty" doc:"The ID of the session that this session continues from. It is absent for a new session."`
-	Id               string                   `json:"id"`
-	Incognito        *bool                    `json:"incognito,omitempty" doc:"If true, the router records nothing about the session."`
-	Instructions     *string                  `json:"instructions,omitempty" doc:"The instructions of the agent: the instructions of the session or of its config. Only a server-side caller gets it."`
-	LastResponseAt   *time.Time               `json:"last_response_at,omitempty" doc:"The time of the last answer of the agent. Use it to sort conversations by recent use."`
-	Llm              *string                  `json:"llm,omitempty" doc:"The provider and model of the LLM, after routing selects one."`
-	Modality         SessionModality          `json:"modality"`
-	Mode             *schema.SessionMode      `json:"mode,omitempty"`
-	ModelOverwrites  *schema.ModelOverwrites  `json:"model_overwrites,omitempty"`
-	PinnedAt         *time.Time               `json:"pinned_at,omitempty" doc:"The time when the session was pinned. It is absent if the session is not pinned."`
-	ProjectId        *string                  `json:"project_id,omitempty"`
-	Region           *string                  `json:"region,omitempty" readOnly:"true" doc:"The shard that stores the session and its logs. It is present on a listed session of a deployment with shards."`
-	ReviewNotes      *string                  `json:"review_notes,omitempty" doc:"The reasons for the review score. Only a server-side caller gets it."`
-	ReviewScore      *int                     `json:"review_score,omitempty" doc:"The review score of the conversation, from 1 to 5. The router writes it a few seconds after the conversation ends. Only a server-side caller gets it."`
-	State            SessionState             `json:"state"`
-	Sts              *string                  `json:"sts,omitempty" doc:"The provider and model of a speech-to-speech conversation, after routing selects one."`
-	Stt              *string                  `json:"stt,omitempty" doc:"The provider and model of the transcriber, after the agent first hears a person."`
-	Subagent         *string                  `json:"subagent,omitempty" doc:"The provider and model of the subagent."`
-	Summary          *string                  `json:"summary,omitempty" doc:"A summary of the conversation from a model. The router writes it a few seconds after the conversation ends. A session with no speech has no summary. Only a server-side caller gets it."`
-	Team             *string                  `json:"team,omitempty" doc:"The team that the usage of the session counts against. It is the team of the token. If the token has no team, it is the team of the request. If the request has no team, it is the team tag of the agent config. It is absent if the session counts against no team."`
-	Text             *bool                    `json:"text,omitempty" doc:"If true, the conversation is in text, with no call."`
-	Title            *string                  `json:"title,omitempty"`
-	Tts              *string                  `json:"tts,omitempty" doc:"The provider and model of the speech."`
-	UserId           string                   `json:"user_id" doc:"The user ID that the agent used to join the call. This user does not own the session."`
-	Usage            *schema.CallUsage        `json:"usage,omitempty" doc:"The usage of all models of the conversation, for text and speech, after the conversation ends. Only a server-side caller gets it."`
-	Video            *schema.SessionVideo     `json:"video,omitempty"`
-	Voice            *string                  `json:"voice,omitempty" doc:"The voice ID of the provider. If the session set no voice, it is the default voice of the provider."`
+	Agent              *string                  `json:"agent,omitempty" doc:"The name of the agent config that the session started from. It does not change when the config gets a new name."`
+	AgentId            string                   `json:"agent_id"`
+	CallId             string                   `json:"call_id" doc:"The ID of the call while voice runs. It is the session ID, unless the request set call. It is empty while the conversation is in text."`
+	CallOutcome        *SessionCallOutcome      `json:"call_outcome,omitempty" doc:"How the call that the router placed for the session ended. Only a server-side caller gets it."`
+	CallType           string                   `json:"call_type"`
+	ClosedAt           *time.Time               `json:"closed_at,omitempty" doc:"The time when the session ended. It is absent while the session runs."`
+	ConfigId           *string                  `json:"config_id,omitempty" doc:"The ID of the agent config of the session. It is absent for a session with no config."`
+	ContextTruncated   *bool                    `json:"context_truncated,omitempty" doc:"If true, the model context does not contain the older history."`
+	ConversationId     *string                  `json:"conversation_id,omitempty" doc:"The Stream Chat channel of the conversation, for text and speech. It is empty for an incognito session."`
+	CreatedAt          time.Time                `json:"created_at"`
+	Custom             *map[string]interface{}  `json:"custom,omitempty"`
+	Description        *string                  `json:"description,omitempty"`
+	EndFault           *schema.SessionEndFault  `json:"end_fault,omitempty" readOnly:"true" doc:"The party that caused end_reason. It is absent while the session runs."`
+	EndReason          *schema.SessionEndReason `json:"end_reason,omitempty" readOnly:"true" doc:"The reason why the session ended. It is absent while the session runs, and for old sessions."`
+	EndStage           *schema.SessionEndStage  `json:"end_stage,omitempty" readOnly:"true" doc:"The stage of the session when it ended. It is absent while the session runs."`
+	ForkedFrom         *string                  `json:"forked_from,omitempty" doc:"The ID of the session that this session continues from. It is absent for a new session."`
+	Id                 string                   `json:"id"`
+	Incognito          *bool                    `json:"incognito,omitempty" doc:"If true, the router records nothing about the session."`
+	Instructions       *string                  `json:"instructions,omitempty" doc:"The instructions of the agent: the instructions of the session or of its config. Only a server-side caller gets it."`
+	LastResponseAt     *time.Time               `json:"last_response_at,omitempty" doc:"The time of the last answer of the agent. Use it to sort conversations by recent use."`
+	Llm                *string                  `json:"llm,omitempty" doc:"The provider and model of the LLM, after routing selects one."`
+	MaxDurationSeconds *int                     `json:"max_duration_seconds,omitempty" doc:"The maximum duration of a voice call on this session in seconds, or 0 for unlimited. It is absent on a text-only session when neither the session nor its agent config set one."`
+	Modality           SessionModality          `json:"modality"`
+	Mode               *schema.SessionMode      `json:"mode,omitempty"`
+	ModelOverwrites    *schema.ModelOverwrites  `json:"model_overwrites,omitempty"`
+	PinnedAt           *time.Time               `json:"pinned_at,omitempty" doc:"The time when the session was pinned. It is absent if the session is not pinned."`
+	ProjectId          *string                  `json:"project_id,omitempty"`
+	Region             *string                  `json:"region,omitempty" readOnly:"true" doc:"The shard that stores the session and its logs. It is present on a listed session of a deployment with shards."`
+	ReviewNotes        *string                  `json:"review_notes,omitempty" doc:"The reasons for the review score. Only a server-side caller gets it."`
+	ReviewScore        *int                     `json:"review_score,omitempty" doc:"The review score of the conversation, from 1 to 5. The router writes it a few seconds after the conversation ends. Only a server-side caller gets it."`
+	State              SessionState             `json:"state"`
+	Sts                *string                  `json:"sts,omitempty" doc:"The provider and model of a speech-to-speech conversation, after routing selects one."`
+	Stt                *string                  `json:"stt,omitempty" doc:"The provider and model of the transcriber, after the agent first hears a person."`
+	Subagent           *string                  `json:"subagent,omitempty" doc:"The provider and model of the subagent."`
+	Summary            *string                  `json:"summary,omitempty" doc:"A summary of the conversation from a model. The router writes it a few seconds after the conversation ends. A session with no speech has no summary. Only a server-side caller gets it."`
+	Team               *string                  `json:"team,omitempty" doc:"The team that the usage of the session counts against. It is the team of the token. If the token has no team, it is the team of the request. If the request has no team, it is the team tag of the agent config. It is absent if the session counts against no team."`
+	Text               *bool                    `json:"text,omitempty" doc:"If true, the conversation is in text, with no call."`
+	Title              *string                  `json:"title,omitempty"`
+	Tts                *string                  `json:"tts,omitempty" doc:"The provider and model of the speech."`
+	UserId             string                   `json:"user_id" doc:"The user ID that the agent used to join the call. This user does not own the session."`
+	Usage              *schema.CallUsage        `json:"usage,omitempty" doc:"The usage of all models of the conversation, for text and speech, after the conversation ends. Only a server-side caller gets it."`
+	Video              *schema.SessionVideo     `json:"video,omitempty"`
+	Voice              *string                  `json:"voice,omitempty" doc:"The voice ID of the provider. If the session set no voice, it is the default voice of the provider."`
 }
 
 // SessionMemory turns memory on for a session and says whose memories it keeps.

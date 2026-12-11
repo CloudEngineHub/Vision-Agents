@@ -666,6 +666,8 @@ components:
             $ref: '#/components/schemas/LeftOutConnector'
           readOnly: true
           type: array
+        limits:
+          $ref: '#/components/schemas/AgentLimits'
         llm:
           type: string
         llm_fallbacks:
@@ -805,6 +807,9 @@ components:
           type: array
         knowledge_namespace:
           type: string
+        limits:
+          $ref: '#/components/schemas/AgentLimits'
+          description: Replaces the stored limits whole. Left out or null, the stored limits stay; an empty object resets every limit back to the router defaults.
         llm:
           type: string
         llm_fallbacks:
@@ -966,6 +971,9 @@ components:
         knowledge_namespace:
           description: The knowledge base that the agent can search. The agent has no knowledge base by default.
           type: string
+        limits:
+          $ref: '#/components/schemas/AgentLimits'
+          description: Safety limits on concurrent sessions, voice session duration, and voice idle timeout. If you do not set it in an update, the stored limits do not change. If you set it, it replaces all stored limits. With an empty object, the router resets every limit to its default.
         llm:
           description: The model that answers in the conversation, as a provider/model or a shortcut.
           type: string
@@ -1192,6 +1200,23 @@ components:
         user_name:
           description: The display name of the user, as the user_name of a session. The router also gives this name to the Chat user of agent_id when it creates that user.
           type: string
+      type: object
+    AgentLimits:
+      additionalProperties: false
+      description: Safety limits on concurrent sessions, voice session duration, and voice idle timeout. Omitted fields take the router defaults (100 concurrent, 1800 seconds / 30 minutes duration, 60 seconds idle timeout); 0 means unlimited for max_concurrent and max_duration_seconds, while max_idle_timeout_seconds must be at least 1.
+      properties:
+        max_concurrent:
+          description: Maximum number of concurrent sessions running this agent at once. Omitted is 100; 0 means unlimited.
+          minimum: 0
+          type: integer
+        max_duration_seconds:
+          description: Maximum duration of a voice session in seconds before the router ends the call automatically. Omitted is 1800 (30 minutes); 0 means unlimited. Can be overridden per call through the session API.
+          minimum: 0
+          type: integer
+        max_idle_timeout_seconds:
+          description: Maximum time in seconds a voice session may remain idle with no conversation activity before the router ends the call automatically. Omitted is 60 (60 seconds). Must be at least 1; 0 is not allowed.
+          minimum: 1
+          type: integer
       type: object
     AgentLog:
       properties:
@@ -4775,6 +4800,10 @@ components:
         llm:
           description: The LLM, as provider/model or a capability shortcut. Only a server-side caller can set it. By default, the session uses the llm of the agent config, or llm-fast if there is no config.
           type: string
+        max_duration_seconds:
+          description: The maximum duration of a voice call on this session in seconds before the router ends it automatically. It replaces limits.max_duration_seconds of the agent config. Only a server-side caller can set it. By default, the session uses the limit of the config (1800 seconds). The value 0 means unlimited.
+          minimum: 0
+          type: integer
         max_tokens:
           description: The maximum number of tokens in one response of the model. Only a server-side caller can set it.
           type: integer
@@ -9877,6 +9906,10 @@ components:
         llm:
           description: The provider and model of the LLM, after routing selects one.
           type: string
+        max_duration_seconds:
+          description: The maximum duration of a voice call on this session in seconds, or 0 for unlimited. It is absent on a text-only session when neither the session nor its agent config set one.
+          format: int64
+          type: integer
         modality:
           $ref: '#/components/schemas/SessionModality'
         mode:
@@ -10004,11 +10037,14 @@ components:
         - customer_credit
       type: string
     SessionEndReason:
-      description: 'The reason why the session ended. Each reason has a fault and a stage: agent_hangup, the agent hung up (fault none, stage conversation); transferred, the agent handed the caller to a person (fault none, stage conversation); hangup, the caller left (fault caller, stage conversation); start, nobody joined the phone call in time (fault carrier, stage ringing); unanswered, the call placed was never answered (fault caller, stage ringing); voicemail, an answering machine picked up the call placed, and the agent left its message or hung up (fault none, stage ringing); closed, the session was closed through the API, or replaced by a newer one (fault none, stage conversation); shutdown, the router ended the session as it shut down (fault router, stage conversation); agent_failed, the agent left the call or answered no turn for a failure of the router''s own (fault router, stage conversation); model_failed, a model vendor failed: the agent left the call or answered no turn (fault vendor, stage conversation); model_config_refused, the model failed on the customer''s own key or model, or refused a setting, and the agent answered no turn (fault customer_config, stage conversation); model_no_credit, the credit or spend limits refused the model''s work, and the agent answered no turn (fault customer_credit, stage conversation).'
+      description: 'The reason why the session ended. Each reason has a fault and a stage: agent_hangup, the agent hung up (fault none, stage conversation); transferred, the agent handed the caller to a person (fault none, stage conversation); hangup, the caller left (fault caller, stage conversation); alone, only the agent was connected to the call for too long (fault caller, stage conversation); max_duration, the voice session reached its maximum duration (fault none, stage conversation); idle, the voice session was idle for too long (fault caller, stage conversation); start, nobody joined the phone call in time (fault carrier, stage ringing); unanswered, the call placed was never answered (fault caller, stage ringing); voicemail, an answering machine picked up the call placed, and the agent left its message or hung up (fault none, stage ringing); closed, the session was closed through the API, or replaced by a newer one (fault none, stage conversation); shutdown, the router ended the session as it shut down (fault router, stage conversation); agent_failed, the agent left the call or answered no turn for a failure of the router''s own (fault router, stage conversation); model_failed, a model vendor failed: the agent left the call or answered no turn (fault vendor, stage conversation); model_config_refused, the model failed on the customer''s own key or model, or refused a setting, and the agent answered no turn (fault customer_config, stage conversation); model_no_credit, the credit or spend limits refused the model''s work, and the agent answered no turn (fault customer_credit, stage conversation).'
       enum:
         - agent_hangup
         - transferred
         - hangup
+        - alone
+        - max_duration
+        - idle
         - start
         - unanswered
         - voicemail
@@ -10970,6 +11006,10 @@ components:
         call:
           $ref: '#/components/schemas/SessionCall'
           description: An existing Stream call for the agent to join, in the Stream app of the session. Only a server-side caller can set it. By default, the agent joins the call that voice used last. If voice used no call, the agent joins the call agent:<session id>. You cannot set it for a phone session or a socket session.
+        max_duration_seconds:
+          description: The maximum duration of this voice call in seconds before the router ends it automatically. Only a server-side caller can set it. By default, the call keeps the limit of the session or agent config (1800 seconds). The value 0 means unlimited.
+          minimum: 0
+          type: integer
       type: object
     StatsBucket:
       properties:
@@ -11414,6 +11454,9 @@ components:
             $ref: '#/components/schemas/LeftOutConnector'
           maxItems: 64
           type: array
+        limits:
+          $ref: '#/components/schemas/AgentLimits'
+          description: Safety limits on concurrent sessions, voice session duration, and voice idle timeout. It replaces all stored limits. With an empty object, the router resets every limit to its default. If you do not set it, the stored limits do not change.
         llm:
           description: The model that answers in the conversation, as a provider/model or a shortcut.
           type: string
@@ -12621,6 +12664,10 @@ components:
         llm:
           description: The LLM, as provider/model or a capability shortcut.
           type: string
+        max_duration_seconds:
+          description: 'Maximum duration of a voice call on this session in seconds, measured from when voice started. 0 means unlimited and cancels any active duration timer. Server-side only: a device sending it is refused with a 403.'
+          minimum: 0
+          type: integer
         max_output_tokens:
           type: integer
         pinned:
@@ -19904,6 +19951,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
           description: A session with this ID already exists, another session has the conversation open, or the call of the phone session ended with no answer (call_unanswered)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: The agent config has reached its maximum concurrent sessions limit (concurrency_limited)
         "500":
           $ref: '#/components/responses/InternalError'
         "503":

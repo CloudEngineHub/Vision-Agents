@@ -317,6 +317,66 @@ func (a AgentScheduling) MaxActive() int {
 	return DefaultMaxActiveTasks
 }
 
+const (
+	// DefaultMaxConcurrent is the cap on concurrent sessions per agent config when unset.
+	DefaultMaxConcurrent = 100
+	// DefaultMaxDurationSeconds is the cap on how long a voice session runs when unset (30m).
+	DefaultMaxDurationSeconds = 30 * 60
+	// DefaultMaxIdleTimeoutSeconds is how long a voice session may be idle before ending when unset (60s).
+	DefaultMaxIdleTimeoutSeconds = 60
+)
+
+// AgentLimits bounds how many sessions an agent config may run at once, how long a voice
+// session may run, and how long a voice session may stay idle, stored in agent_configs.limits.
+// Nil means the router's default (100 concurrent, 30m duration, 60s idle); 0 means unlimited
+// for max_concurrent and max_duration_seconds. max_idle_timeout_seconds cannot be 0.
+type AgentLimits struct {
+	MaxConcurrent         *int `json:"max_concurrent,omitempty"`
+	MaxDurationSeconds    *int `json:"max_duration_seconds,omitempty"`
+	MaxIdleTimeoutSeconds *int `json:"max_idle_timeout_seconds,omitempty"`
+}
+
+// Empty reports whether no limit was set.
+func (l AgentLimits) Empty() bool {
+	return l.MaxConcurrent == nil && l.MaxDurationSeconds == nil && l.MaxIdleTimeoutSeconds == nil
+}
+
+// Equal reports whether l and other carry the same limits.
+func (l AgentLimits) Equal(other AgentLimits) bool {
+	return equalIntPtr(l.MaxConcurrent, other.MaxConcurrent) &&
+		equalIntPtr(l.MaxDurationSeconds, other.MaxDurationSeconds) &&
+		equalIntPtr(l.MaxIdleTimeoutSeconds, other.MaxIdleTimeoutSeconds)
+}
+
+func equalIntPtr(a, b *int) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
+}
+
+// EffectiveMaxConcurrent is the concurrent session cap to enforce, with 0 meaning unlimited.
+func (l AgentLimits) EffectiveMaxConcurrent() int {
+	if l.MaxConcurrent == nil {
+		return DefaultMaxConcurrent
+	}
+	return *l.MaxConcurrent
+}
+
+// EffectiveMaxDuration is how long a voice session may run, with 0 meaning unlimited.
+func (l AgentLimits) EffectiveMaxDuration() time.Duration {
+	if l.MaxDurationSeconds == nil {
+		return DefaultMaxDurationSeconds * time.Second
+	}
+	return time.Duration(*l.MaxDurationSeconds) * time.Second
+}
+
+// EffectiveMaxIdleTimeout is how long a voice session may be idle before the router ends it.
+// Always positive (default 60s).
+func (l AgentLimits) EffectiveMaxIdleTimeout() time.Duration {
+	if l.MaxIdleTimeoutSeconds == nil || *l.MaxIdleTimeoutSeconds <= 0 {
+		return DefaultMaxIdleTimeoutSeconds * time.Second
+	}
+	return time.Duration(*l.MaxIdleTimeoutSeconds) * time.Second
+}
+
 // AgentCalls is an agent config's call tools, stored in agent_configs.calls. A nil tool
 // was never set, which is its default.
 type AgentCalls struct {

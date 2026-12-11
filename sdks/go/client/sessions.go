@@ -53,6 +53,10 @@ type SessionOptions struct {
 	// own, agent:<session id>. False holds the conversation in writing, and Session.Voice
 	// starts it later.
 	StartVoice bool
+	// MaxDurationSeconds overrides the agent's maximum voice session duration in seconds for
+	// this session. Nil keeps the agent config's limit (default 30m); 0 means unlimited.
+	// Server side only.
+	MaxDurationSeconds *int
 	// Call is an existing Stream call for the agent to join, such as the default call the
 	// people are already on. It needs StartVoice. Nil is agent:<session id>. Server side only.
 	Call *acceleration.SessionCall
@@ -479,8 +483,9 @@ func (s *Sessions) requestOf(options SessionOptions) acceleration.CreateSessionR
 		ProjectId:       pointer(options.ProjectID),
 		Incognito:       pointer(options.Incognito),
 		ModelOverwrites: options.ModelOverwrites,
-		StartVoice:      pointer(options.StartVoice),
-		Call:            options.Call,
+		StartVoice:         pointer(options.StartVoice),
+		MaxDurationSeconds: options.MaxDurationSeconds,
+		Call:               options.Call,
 		Instructions:    pointer(options.Instructions),
 		UserId:          pointer(options.UserID),
 		Team:            pointer(options.Team),

@@ -19,6 +19,7 @@ func (s *EndReasonSuite) TestTheReasonsThatEndACallAreTheOnesTheOutcomeCounterKn
 	// fails here until it is decided, rather than counting its calls as dropped unseen.
 	endsTheCall := map[EndReason]bool{
 		EndAgentHangup: true, EndTransferred: true, EndVoicemail: true, TimeoutHangup: true,
+		TimeoutAlone: true, TimeoutMaxDuration: true, TimeoutIdle: true,
 		TimeoutStart: false, TimeoutUnanswered: false, EndClosed: false, EndShutdown: false,
 		EndCreateFailed: false, EndCreateVendorFailed: false, EndCreateConfigRefused: false,
 		EndCreateNoCredit: false, EndCreateNoVideo: false,

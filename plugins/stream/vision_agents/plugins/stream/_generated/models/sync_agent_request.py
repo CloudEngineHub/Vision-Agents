@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from ..models.agent_chat_channel import AgentChatChannel
     from ..models.agent_connector_binding import AgentConnectorBinding
     from ..models.agent_dispatch import AgentDispatch
+    from ..models.agent_limits import AgentLimits
     from ..models.agent_scheduling import AgentScheduling
     from ..models.child_agent import ChildAgent
     from ..models.floor_control import FloorControl
@@ -167,6 +168,10 @@ class SyncAgentRequest:
                 the router places the work in the region that receives the request. With us_only, eu_only or canada_only, the
                 router keeps the work in that geography. It refuses a request that a region outside the geography receives. With
                 an empty value, an agent config uses the policy of the app, and the app uses closest.
+            limits (AgentLimits | Unset): Safety limits on concurrent sessions, voice session duration, and voice idle
+                timeout. Omitted fields take the router defaults (100 concurrent, 1800 seconds / 30 minutes duration, 60 seconds
+                idle timeout); 0 means unlimited for max_concurrent and max_duration_seconds, while max_idle_timeout_seconds
+                must be at least 1.
     """
 
     hash_: str
@@ -215,6 +220,7 @@ class SyncAgentRequest:
     prompt_cache_ttl: PromptCacheTtl | Unset = UNSET
     knowledge_files: list[KnowledgeFileDigest] | Unset = UNSET
     routing_policy: RoutingPolicy | Unset = UNSET
+    limits: AgentLimits | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -417,6 +423,10 @@ class SyncAgentRequest:
         if not isinstance(self.routing_policy, Unset):
             routing_policy = self.routing_policy.value
 
+        limits: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.limits, Unset):
+            limits = self.limits.to_dict()
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -513,6 +523,8 @@ class SyncAgentRequest:
             field_dict["knowledge_files"] = knowledge_files
         if routing_policy is not UNSET:
             field_dict["routing_policy"] = routing_policy
+        if limits is not UNSET:
+            field_dict["limits"] = limits
 
         return field_dict
 
@@ -523,6 +535,7 @@ class SyncAgentRequest:
         from ..models.agent_chat_channel import AgentChatChannel
         from ..models.agent_connector_binding import AgentConnectorBinding
         from ..models.agent_dispatch import AgentDispatch
+        from ..models.agent_limits import AgentLimits
         from ..models.agent_scheduling import AgentScheduling
         from ..models.child_agent import ChildAgent
         from ..models.floor_control import FloorControl
@@ -840,6 +853,13 @@ class SyncAgentRequest:
         else:
             routing_policy = RoutingPolicy._decode(_routing_policy)
 
+        _limits = d.pop("limits", UNSET)
+        limits: AgentLimits | Unset
+        if isinstance(_limits, Unset):
+            limits = UNSET
+        else:
+            limits = AgentLimits.from_dict(_limits)
+
         sync_agent_request = cls(
             hash_=hash_,
             name=name,
@@ -887,6 +907,7 @@ class SyncAgentRequest:
             prompt_cache_ttl=prompt_cache_ttl,
             knowledge_files=knowledge_files,
             routing_policy=routing_policy,
+            limits=limits,
         )
 
         sync_agent_request.additional_properties = d

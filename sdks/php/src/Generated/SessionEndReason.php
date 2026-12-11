@@ -10,24 +10,31 @@ namespace GetStream\VisionAgents\Generated;
  * The reason why the session ended. Each reason has a fault and a stage: agent_hangup, the
  * agent hung up (fault none, stage conversation); transferred, the agent handed the caller to
  * a person (fault none, stage conversation); hangup, the caller left (fault caller, stage
- * conversation); start, nobody joined the phone call in time (fault carrier, stage ringing);
- * unanswered, the call placed was never answered (fault caller, stage ringing); voicemail, an
- * answering machine picked up the call placed, and the agent left its message or hung up
- * (fault none, stage ringing); closed, the session was closed through the API, or replaced by
- * a newer one (fault none, stage conversation); shutdown, the router ended the session as it
- * shut down (fault router, stage conversation); agent_failed, the agent left the call or
- * answered no turn for a failure of the router's own (fault router, stage conversation);
- * model_failed, a model vendor failed: the agent left the call or answered no turn (fault
- * vendor, stage conversation); model_config_refused, the model failed on the customer's own
- * key or model, or refused a setting, and the agent answered no turn (fault customer_config,
- * stage conversation); model_no_credit, the credit or spend limits refused the model's work,
- * and the agent answered no turn (fault customer_credit, stage conversation).
+ * conversation); alone, only the agent was connected to the call for too long (fault caller,
+ * stage conversation); max_duration, the voice session reached its maximum duration (fault
+ * none, stage conversation); idle, the voice session was idle for too long (fault caller,
+ * stage conversation); start, nobody joined the phone call in time (fault carrier, stage
+ * ringing); unanswered, the call placed was never answered (fault caller, stage ringing);
+ * voicemail, an answering machine picked up the call placed, and the agent left its message or
+ * hung up (fault none, stage ringing); closed, the session was closed through the API, or
+ * replaced by a newer one (fault none, stage conversation); shutdown, the router ended the
+ * session as it shut down (fault router, stage conversation); agent_failed, the agent left the
+ * call or answered no turn for a failure of the router's own (fault router, stage
+ * conversation); model_failed, a model vendor failed: the agent left the call or answered no
+ * turn (fault vendor, stage conversation); model_config_refused, the model failed on the
+ * customer's own key or model, or refused a setting, and the agent answered no turn (fault
+ * customer_config, stage conversation); model_no_credit, the credit or spend limits refused
+ * the model's work, and the agent answered no turn (fault customer_credit, stage
+ * conversation).
  */
 enum SessionEndReason: string
 {
     case AgentHangup = 'agent_hangup';
     case Transferred = 'transferred';
     case Hangup = 'hangup';
+    case Alone = 'alone';
+    case MaxDuration = 'max_duration';
+    case Idle = 'idle';
     case Start = 'start';
     case Unanswered = 'unanswered';
     case Voicemail = 'voicemail';

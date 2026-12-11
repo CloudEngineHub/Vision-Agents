@@ -101,6 +101,8 @@ final readonly class AgentConfigRequest
         public ?AgentIdentity $identity = null,
         // How long the provider stores the prompt in its cache. The provider sets the time by default. If you do not...
         public PromptCacheTtl|string|null $promptCacheTtl = null,
+        // Safety limits on concurrent sessions, voice session duration, and voice idle timeout. If you do not set it...
+        public ?AgentLimits $limits = null,
     ) {
     }
 
@@ -154,6 +156,7 @@ final readonly class AgentConfigRequest
             routingPolicy: array_key_exists('routing_policy', $data) && $data['routing_policy'] !== null ? Json::enum($data, 'routing_policy', RoutingPolicy::class) : null,
             identity: array_key_exists('identity', $data) && $data['identity'] !== null ? AgentIdentity::fromArray(Json::object($data, 'identity')) : null,
             promptCacheTtl: array_key_exists('prompt_cache_ttl', $data) && $data['prompt_cache_ttl'] !== null ? Json::enum($data, 'prompt_cache_ttl', PromptCacheTtl::class) : null,
+            limits: array_key_exists('limits', $data) && $data['limits'] !== null ? AgentLimits::fromArray(Json::object($data, 'limits')) : null,
         );
     }
 
@@ -294,6 +297,9 @@ final readonly class AgentConfigRequest
         }
         if ($this->promptCacheTtl !== null) {
             $out['prompt_cache_ttl'] = Json::enumValue($this->promptCacheTtl);
+        }
+        if ($this->limits !== null) {
+            $out['limits'] = $this->limits->toArray();
         }
         return $out;
     }

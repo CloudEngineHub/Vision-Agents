@@ -83,6 +83,8 @@ final readonly class Session
         public ?\DateTimeImmutable $pinnedAt = null,
         // The shard that stores the session and its logs. It is present on a listed session of a deployment with shards.
         public ?string $region = null,
+        // The maximum duration of a voice call on this session in seconds, or 0 for unlimited. It is absent on a text...
+        public ?int $maxDurationSeconds = null,
     ) {
     }
 
@@ -134,6 +136,7 @@ final readonly class Session
             team: array_key_exists('team', $data) && $data['team'] !== null ? Json::string($data, 'team') : null,
             pinnedAt: array_key_exists('pinned_at', $data) && $data['pinned_at'] !== null ? Json::date($data, 'pinned_at') : null,
             region: array_key_exists('region', $data) && $data['region'] !== null ? Json::string($data, 'region') : null,
+            maxDurationSeconds: array_key_exists('max_duration_seconds', $data) && $data['max_duration_seconds'] !== null ? Json::int($data, 'max_duration_seconds') : null,
         );
     }
 
@@ -254,6 +257,9 @@ final readonly class Session
         }
         if ($this->region !== null) {
             $out['region'] = $this->region;
+        }
+        if ($this->maxDurationSeconds !== null) {
+            $out['max_duration_seconds'] = $this->maxDurationSeconds;
         }
         return $out;
     }

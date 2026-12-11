@@ -57,11 +57,12 @@ func (CreateSession) Spec() endpoint.Spec {
 		StatusDescription: "The new session",
 		Access:            endpoint.AccessClientAccessible,
 		Errors: map[int]string{
-			http.StatusBadRequest:   "",
-			http.StatusUnauthorized: "",
-			http.StatusForbidden:    "",
-			http.StatusNotFound:     "",
-			http.StatusConflict:     "A session with this ID already exists, another session has the conversation open, or the call of the phone session ended with no answer (call_unanswered)",
+			http.StatusBadRequest:      "",
+			http.StatusUnauthorized:    "",
+			http.StatusForbidden:       "",
+			http.StatusNotFound:        "",
+			http.StatusConflict:        "A session with this ID already exists, another session has the conversation open, or the call of the phone session ended with no answer (call_unanswered)",
+			http.StatusTooManyRequests: "The agent config has reached its maximum concurrent sessions limit (concurrency_limited)",
 		},
 	}
 }

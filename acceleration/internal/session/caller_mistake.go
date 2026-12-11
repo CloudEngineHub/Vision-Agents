@@ -91,6 +91,8 @@ func FailureCode(err error) (code string) {
 		return errcode.NotFound
 	case errors.Is(err, persistent.ErrAlreadyOpen):
 		return errcode.Conflict
+	case errors.Is(err, ErrConcurrencyLimited):
+		return errcode.ConcurrencyLimited
 	case CallerMistake(err):
 		return errcode.InvalidRequest
 	case errors.Is(err, policy.ErrScreenImages), errors.Is(err, policy.ErrPromptInjection):

@@ -299,6 +299,17 @@ type Session struct {
 	// that was moved or cleared while it was firing does not end the session.
 	timeout      *time.Timer
 	timeoutArmed uint64
+	// Voice safety limits (alone, max duration, idle). Guarded by s.mu, independent from s.timeout.
+	inVoice          bool
+	maxDuration      time.Duration
+	voiceStartedAt   time.Time
+	maxDurationTimer armedTimer
+	idle             voiceIdle
+	// endCall ends the call at Stream when TimeoutAlone, TimeoutMaxDuration, or TimeoutIdle ends the session.
+	endCall func(ctx context.Context, spec Spec) error
+	// callParticipants queries Stream's Video API before ending a call for TimeoutAlone.
+	callParticipants CallParticipants
+	alone            aloneTimings
 	// end ends this session when its timeout is reached (Manager.end).
 	end func(EndReason)
 	// ended is why the session ended, the first reason given (noteEnd).
@@ -1766,19 +1777,25 @@ func (s *Session) Voicing() bool {
 // conversation. The zero Call is the one voice was last on, else agent:<id>. It does nothing
 // when voice is already started on that call, and refuses another one (ErrOnAnotherCall).
 func (s *Session) StartVoice(ctx context.Context, call Call) error {
-	return s.swap(ctx, true, call)
+	return s.swap(ctx, true, call, nil)
+}
+
+// StartVoiceWithMaxDuration is StartVoice with a per-call voice duration override applied
+// atomically before the duration timer starts (0 = unlimited).
+func (s *Session) StartVoiceWithMaxDuration(ctx context.Context, call Call, maxDuration time.Duration) error {
+	return s.swap(ctx, true, call, &maxDuration)
 }
 
 // StopVoice takes the agent off the call and carries the conversation on in writing. It
 // does nothing when voice is not started.
 func (s *Session) StopVoice(ctx context.Context) error {
-	return s.swap(ctx, false, Call{})
+	return s.swap(ctx, false, Call{}, nil)
 }
 
 // swap moves the conversation onto a new agent, on the call or in writing, and closes the
 // one that held it. The new agent is joined before anything changes, so a call that cannot
 // be joined leaves the session as it was, as does a session that begins to close meanwhile.
-func (s *Session) swap(ctx context.Context, voice bool, call Call) error {
+func (s *Session) swap(ctx context.Context, voice bool, call Call, maxDuration *time.Duration) error {
 	moved, err := s.move(ctx)
 	if err != nil {
 		return err
@@ -1795,6 +1812,9 @@ func (s *Session) swap(ctx context.Context, voice bool, call Call) error {
 	if voice == !current.Text {
 		if voice && call.ID != "" && call != (Call{Type: current.CallType, ID: current.CallID}) {
 			return stack.Wrap(ErrOnAnotherCall)
+		}
+		if voice && maxDuration != nil {
+			s.SetMaxDuration(*maxDuration)
 		}
 		return nil
 	}
@@ -1866,6 +1886,7 @@ func (s *Session) swap(ctx context.Context, voice bool, call Call) error {
 	closing = s.state == Closing || s.state == Ended
 	if !closing {
 		s.held.Store(fresh)
+		s.inVoice = voice
 	}
 	s.mu.Unlock()
 	if closing {
@@ -1881,12 +1902,20 @@ func (s *Session) swap(ctx context.Context, voice bool, call Call) error {
 		s.ClearTimeout()
 	}
 	s.labelMu.Lock()
-	s.spec.Text, s.spec.CallID, s.spec.CallType = next.Text, next.CallID, next.CallType
+	s.spec.Text, s.spec.CallID, s.spec.CallType, s.spec.ownCall = next.Text, next.CallID, next.CallType, next.ownCall
 	s.spec.STSTarget, s.spec.heldSTS = next.STSTarget, next.heldSTS
 	s.spec.SubagentTarget, s.spec.heldSubagent = next.SubagentTarget, next.heldSubagent
 	s.spec.STTTarget, s.spec.TTSTarget = next.STTTarget, next.TTSTarget
 	s.spec.heldCall = next.heldCall
 	s.labelMu.Unlock()
+	if voice {
+		if maxDuration != nil {
+			s.setMaxDuration(*maxDuration, false)
+		}
+		s.startVoiceLimits(run, next)
+	} else {
+		s.stopVoiceLimits()
+	}
 	s.mu.Lock()
 	s.transcript = transcript
 	if voice && s.modality == store.ModalityText {
@@ -2181,11 +2210,16 @@ func (s *Session) close() error {
 	wasActive := s.state == Live || s.state == Retiring
 	s.state = Closing
 	s.stopTimeout()
+	s.inVoice = false
+	s.voiceStartedAt = time.Time{}
+	s.maxDurationTimer.stop()
+	s.idle.reset()
 	if s.unwatched != nil {
 		s.unwatched.Stop()
 		s.unwatched = nil
 	}
 	s.mu.Unlock()
+	s.stopAllAlone()
 	s.checked(false)
 	// A card waiting for the caller waits no longer (awaitCaller).
 	s.hearCaller("")
@@ -2270,6 +2304,9 @@ func (s *Session) consume(held *agent.Agent, transcript Transcript, run *presenc
 			transferred = true
 		}
 		s.observe(run, event)
+		if s.current() == held {
+			s.observeIdle(event)
+		}
 		s.observeTurn(event, &lost)
 		s.remember(event)
 		s.record(event)

@@ -455,7 +455,7 @@ func (s *DataMoveSuite) TestASessionsDeleteAndAnImportOfItsTurnsDoNotDeadlock() 
 // the customer, or a reference in dataTables.
 var bareColumns = map[string][]string{
 	"agent_configs": {"agents", "calls", "channels_chat", "channels_lines", "connectors", "floor_control", "keyterms",
-		"left_out_connectors", "llm_fallbacks", "resume_history", "sandbox_options", "scheduling", "skills", "tags", "tool_groups",
+		"left_out_connectors", "limits", "llm_fallbacks", "resume_history", "sandbox_options", "scheduling", "skills", "tags", "tool_groups",
 		"turn_taking", "video", "visible_tools", "voice", "workflow"},
 	"skills":                {"config_id", "files"},
 	"connector_definitions": {"manifest"},

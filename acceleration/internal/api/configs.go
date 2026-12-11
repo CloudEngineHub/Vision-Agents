@@ -377,6 +377,7 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	// enabled and the zone.
 	config.Scheduling = schedulingOr(existing.Scheduling, request.Body.Scheduling)
 	config.Calls = callsOr(existing.Calls, request.Body.Calls)
+	config.Limits = limitsOr(existing.Limits, request.Body.Limits)
 	config.ResumeHistory = resumeHistoryOr(existing.ResumeHistory, request.Body.ResumeHistory)
 	config.FloorControl = floorControlOr(existing.FloorControl, request.Body.FloorControl)
 	if message, ok := schedulingComplaint(config); !ok {
@@ -1850,6 +1851,7 @@ func storedConfig(request AgentConfigRequest, customerID string) store.AgentConf
 	}
 	config.Scheduling = toStoreScheduling(request.Scheduling)
 	config.Calls = toStoreCalls(request.Calls)
+	config.Limits = toStoreLimits(request.Limits)
 	config.ResumeHistory = resumeHistoryOr(store.ResumeHistory{}, request.ResumeHistory)
 	config.FloorControl = floorControlOr(store.FloorControl{}, request.FloorControl)
 	config.ReviewInstructions = resolveReview("", request.Review)
@@ -1949,6 +1951,7 @@ func toAgentConfig(config store.AgentConfig) AgentConfig {
 	rendered.Tools = renderedToolGroups(config.ToolGroups)
 	rendered.Scheduling = renderedScheduling(config.Scheduling)
 	rendered.Calls = renderedCalls(config.Calls)
+	rendered.Limits = renderedLimits(config.Limits)
 	rendered.ResumeHistory = renderedResumeHistory(config.ResumeHistory)
 	rendered.FloorControl = renderedFloorControl(config.FloorControl)
 	if len(config.Skills) > 0 {
@@ -2211,6 +2214,7 @@ type AgentConfigRequest struct {
 	Tools              *[]ToolGroup             `json:"tools,omitempty" maxItems:"64" doc:"The SDK functions that the agent can use, in named groups. The agent can use a function only if a group lists it. If you do not set it in an update, the stored groups do not change."`
 	Scheduling         *AgentScheduling         `json:"scheduling,omitempty" doc:"The settings that let the agent schedule tasks for its users. An update changes only the fields of this object that you set."`
 	Calls              *AgentCalls              `json:"calls,omitempty" doc:"The tools of the agent on a phone call: end the call, press keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool."`
+	Limits             *AgentLimits             `json:"limits,omitempty" doc:"Safety limits on concurrent sessions, voice session duration, and voice idle timeout. If you do not set it in an update, the stored limits do not change. If you set it, it replaces all stored limits. With an empty object, the router resets every limit to its default."`
 	ResumeHistory      *ResumeHistory           `json:"resume_history,omitempty" doc:"How the router sends the conversation history to the model when a session of this agent continues the conversation. Each field that you set has priority over the policies of the app and the organization. An update changes only the fields of this object that you set."`
 	FloorControl       *FloorControl            `json:"floor_control,omitempty" doc:"The model that decides when the agent speaks (the floor) in the sessions of this agent, and the maximum wait after the caller stops. By default, the router uses its own rules. An empty object has the same effect. If you do not set it in an update, the stored value does not change."`
 	EndOfTurn          any                      `json:"end_of_turn,omitempty" hidden:"true"` // refused: floor_control's max_wait_ms replaced it
@@ -2287,6 +2291,7 @@ type AgentConfig struct {
 	Tools              *[]ToolGroup             `json:"tools,omitempty" doc:"The SDK functions that the agent can use, in named groups. If it is empty, the agent uses no SDK function."`
 	Scheduling         *AgentScheduling         `json:"scheduling,omitempty"`
 	Calls              *AgentCalls              `json:"calls,omitempty"`
+	Limits             *AgentLimits             `json:"limits,omitempty"`
 	ResumeHistory      *ResumeHistory           `json:"resume_history,omitempty"`
 	FloorControl       *FloorControl            `json:"floor_control,omitempty" doc:"The model that decides when the agent speaks (the floor) in the sessions of this agent, and the maximum wait after the caller stops. It is absent if the agent uses the default rules of the router."`
 	Connectors         *[]AgentConnectorBinding `json:"connectors,omitempty" doc:"The connector bindings that you set."`
@@ -2645,6 +2650,64 @@ func renderedResumeHistory(stored store.ResumeHistory) *ResumeHistory {
 		rendered.MaxCharacters = &stored.MaxCharacters
 	}
 	return rendered
+}
+
+// AgentLimits bounds how many concurrent sessions an agent may run, how long a voice
+// session may last, and how long a voice session may stay idle.
+type AgentLimits struct {
+	MaxConcurrent         *int `json:"max_concurrent,omitempty" minimum:"0" doc:"Maximum number of concurrent sessions running this agent at once. Omitted is 100; 0 means unlimited."`
+	MaxDurationSeconds    *int `json:"max_duration_seconds,omitempty" minimum:"0" doc:"Maximum duration of a voice session in seconds before the router ends the call automatically. Omitted is 1800 (30 minutes); 0 means unlimited. Can be overridden per call through the session API."`
+	MaxIdleTimeoutSeconds *int `json:"max_idle_timeout_seconds,omitempty" minimum:"1" doc:"Maximum time in seconds a voice session may remain idle with no conversation activity before the router ends the call automatically. Omitted is 60 (60 seconds). Must be at least 1; 0 is not allowed."`
+}
+
+func (*AgentLimits) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "Safety limits on concurrent sessions, voice session duration, and voice idle timeout. Omitted fields take the router defaults (100 concurrent, 1800 seconds / 30 minutes duration, 60 seconds idle timeout); 0 means unlimited for max_concurrent and max_duration_seconds, while max_idle_timeout_seconds must be at least 1."
+	schema.AdditionalProperties = false
+	schema.Properties["max_concurrent"].Format = ""
+	schema.Properties["max_duration_seconds"].Format = ""
+	schema.Properties["max_idle_timeout_seconds"].Format = ""
+	return schema
+}
+
+func cloneInt(p *int) *int {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
+// toStoreLimits turns wire limits into stored ones.
+func toStoreLimits(limits *AgentLimits) store.AgentLimits {
+	if limits == nil {
+		return store.AgentLimits{}
+	}
+	return store.AgentLimits{
+		MaxConcurrent:         cloneInt(limits.MaxConcurrent),
+		MaxDurationSeconds:    cloneInt(limits.MaxDurationSeconds),
+		MaxIdleTimeoutSeconds: cloneInt(limits.MaxIdleTimeoutSeconds),
+	}
+}
+
+// limitsOr is what a caller sent in place of stored: left out or null keeps stored limits,
+// sent replaces them whole, and an empty object resets every limit back to router defaults.
+func limitsOr(stored store.AgentLimits, limits *AgentLimits) store.AgentLimits {
+	if limits == nil {
+		return stored
+	}
+	return toStoreLimits(limits)
+}
+
+// renderedLimits renders stored limits for the wire, and nothing for a config that never set any.
+func renderedLimits(stored store.AgentLimits) *AgentLimits {
+	if stored.Empty() {
+		return nil
+	}
+	return &AgentLimits{
+		MaxConcurrent:         cloneInt(stored.MaxConcurrent),
+		MaxDurationSeconds:    cloneInt(stored.MaxDurationSeconds),
+		MaxIdleTimeoutSeconds: cloneInt(stored.MaxIdleTimeoutSeconds),
+	}
 }
 
 // AgentScheduling is an agent's scheduled-task settings.

@@ -1964,15 +1964,15 @@ module GetStream
           required: %w[type].freeze, open: false
         }.freeze,
         "AgentConfig" => {
-          properties: %w[agents calls channels chat_channels connectors created_at dispatch episode_cards floor_control greeting guardrail harness id identity image instructions keyterms knowledge_namespace left_out_connectors llm llm_fallbacks mode name prompt_cache_ttl region resume_history review role routing_policy sandbox sandbox_options scheduling search skills sts stt subagent sync_hash tags tools tts ui_instructions updated_at video visible_tools voice].freeze,
+          properties: %w[agents calls channels chat_channels connectors created_at dispatch episode_cards floor_control greeting guardrail harness id identity image instructions keyterms knowledge_namespace left_out_connectors limits llm llm_fallbacks mode name prompt_cache_ttl region resume_history review role routing_policy sandbox sandbox_options scheduling search skills sts stt subagent sync_hash tags tools tts ui_instructions updated_at video visible_tools voice].freeze,
           required: %w[created_at id mode name region updated_at].freeze, open: false
         }.freeze,
         "AgentConfigPatch" => {
-          properties: %w[agents calls channels chat_channels connectors dispatch episode_cards floor_control greeting guardrail harness identity image instructions keyterms knowledge_namespace llm llm_fallbacks mcp_servers mode name plugin_events plugins prompt_cache_ttl region resume_history review role routing_policy sandbox sandbox_options scheduling search skills sts stt subagent tags tools tts ui_instructions updated_at video visible_tools voice].freeze,
+          properties: %w[agents calls channels chat_channels connectors dispatch episode_cards floor_control greeting guardrail harness identity image instructions keyterms knowledge_namespace limits llm llm_fallbacks mcp_servers mode name plugin_events plugins prompt_cache_ttl region resume_history review role routing_policy sandbox sandbox_options scheduling search skills sts stt subagent tags tools tts ui_instructions updated_at video visible_tools voice].freeze,
           required: [].freeze, open: false
         }.freeze,
         "AgentConfigRequest" => {
-          properties: %w[agents calls channels chat_channels connectors dispatch episode_cards floor_control greeting guardrail harness identity image instructions keyterms knowledge_namespace llm llm_fallbacks mcp_servers mode name plugin_events plugins prompt_cache_ttl region resume_history review role routing_policy sandbox sandbox_options scheduling search skills sts stt subagent tags tools tts ui_instructions video visible_tools voice].freeze,
+          properties: %w[agents calls channels chat_channels connectors dispatch episode_cards floor_control greeting guardrail harness identity image instructions keyterms knowledge_namespace limits llm llm_fallbacks mcp_servers mode name plugin_events plugins prompt_cache_ttl region resume_history review role routing_policy sandbox sandbox_options scheduling search skills sts stt subagent tags tools tts ui_instructions video visible_tools voice].freeze,
           required: %w[name].freeze, open: false
         }.freeze,
         "AgentConnectorBinding" => {
@@ -1989,6 +1989,10 @@ module GetStream
         }.freeze,
         "AgentIdentity" => {
           properties: %w[agent_id user_id user_name].freeze,
+          required: [].freeze, open: false
+        }.freeze,
+        "AgentLimits" => {
+          properties: %w[max_concurrent max_duration_seconds max_idle_timeout_seconds].freeze,
           required: [].freeze, open: false
         }.freeze,
         "AgentLog" => {
@@ -2504,7 +2508,7 @@ module GetStream
           required: %w[title instructions schedule].freeze, open: false
         }.freeze,
         "CreateSessionRequest" => {
-          properties: %w[agent agent_id backchannel call config_id connector_bindings context_truncated custom description floor_control greeting history id incognito instructions keyterms languages llm max_tokens max_tool_rounds memory min_confidence model_overwrites navigating phone project_id resume_history return_url search start_voice sts stt tags team timezone title tool_timeout_ms tools tts ui user_id user_name video voice].freeze,
+          properties: %w[agent agent_id backchannel call config_id connector_bindings context_truncated custom description floor_control greeting history id incognito instructions keyterms languages llm max_duration_seconds max_tokens max_tool_rounds memory min_confidence model_overwrites navigating phone project_id resume_history return_url search start_voice sts stt tags team timezone title tool_timeout_ms tools tts ui user_id user_name video voice].freeze,
           required: [].freeze, open: false
         }.freeze,
         "CreateSipTrunkRequest" => {
@@ -3168,7 +3172,7 @@ module GetStream
           required: %w[url].freeze, open: false
         }.freeze,
         "Session" => {
-          properties: %w[agent agent_id call_id call_outcome call_type closed_at config_id context_truncated conversation_id created_at custom description end_fault end_reason end_stage forked_from id incognito instructions last_response_at llm modality mode model_overwrites pinned_at project_id region review_notes review_score state sts stt subagent summary team text title tts usage user_id video voice].freeze,
+          properties: %w[agent agent_id call_id call_outcome call_type closed_at config_id context_truncated conversation_id created_at custom description end_fault end_reason end_stage forked_from id incognito instructions last_response_at llm max_duration_seconds modality mode model_overwrites pinned_at project_id region review_notes review_score state sts stt subagent summary team text title tts usage user_id video voice].freeze,
           required: %w[agent_id call_id call_type created_at id modality state user_id].freeze, open: false
         }.freeze,
         "SessionCall" => {
@@ -3304,7 +3308,7 @@ module GetStream
           required: %w[limit_micros spent_micros room_micros window_end].freeze, open: false
         }.freeze,
         "StartSessionVoiceRequest" => {
-          properties: %w[call].freeze,
+          properties: %w[call max_duration_seconds].freeze,
           required: [].freeze, open: false
         }.freeze,
         "StatsBucket" => {
@@ -3336,7 +3340,7 @@ module GetStream
           required: %w[reason suspended_by].freeze, open: false
         }.freeze,
         "SyncAgentRequest" => {
-          properties: %w[agents base_change calls channels chat_channels check_changes connectors dispatch floor_control greeting guardrail harness hash image instructions keyterms knowledge knowledge_files knowledge_urls left_out_connectors llm mcp_servers mode name plugin_events plugins prompt_cache_ttl region resume_history role routing_policy sandbox sandbox_options scheduling search simulations skills sts stt subagent tags tools tts ui_instructions video voice].freeze,
+          properties: %w[agents base_change calls channels chat_channels check_changes connectors dispatch floor_control greeting guardrail harness hash image instructions keyterms knowledge knowledge_files knowledge_urls left_out_connectors limits llm mcp_servers mode name plugin_events plugins prompt_cache_ttl region resume_history role routing_policy sandbox sandbox_options scheduling search simulations skills sts stt subagent tags tools tts ui_instructions video voice].freeze,
           required: %w[name hash].freeze, open: false
         }.freeze,
         "SyncAgentResult" => {
@@ -3464,7 +3468,7 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "UpdateSessionRequest" => {
-          properties: %w[custom description llm max_output_tokens pinned sts stt temperature thinking title tts verbosity voice].freeze,
+          properties: %w[custom description llm max_duration_seconds max_output_tokens pinned sts stt temperature thinking title tts verbosity voice].freeze,
           required: [].freeze, open: false
         }.freeze,
         "UpdateSipTrunkRequest" => {

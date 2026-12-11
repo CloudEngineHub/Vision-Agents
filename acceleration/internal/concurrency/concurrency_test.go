@@ -108,3 +108,36 @@ func (s *SlotsSuite) TestNoLimitTakesEverySlot() {
 
 	s.True(taken)
 }
+
+func (s *SlotsSuite) TestAHeldSlotRenewsUntilReleased() {
+	realSlots := New(s.redis, nil)
+	release, taken := realSlots.Hold(s.ctx, s.key, 1, 90*time.Millisecond)
+	s.Require().True(taken)
+	defer release()
+
+	time.Sleep(150 * time.Millisecond)
+
+	_, second := realSlots.Take(s.ctx, s.key, 1, time.Minute)
+	s.False(second, "the held slot renewed past its first lease")
+
+	release()
+	_, after := realSlots.Take(s.ctx, s.key, 1, time.Minute)
+	s.True(after, "releasing a held slot frees it at once")
+}
+
+func (s *SlotsSuite) TestRenewalDoesNotResurrectAnEvictedSlot() {
+	realSlots := New(s.redis, nil)
+	release, taken := realSlots.Hold(s.ctx, s.key, 1, 60*time.Millisecond)
+	s.Require().True(taken)
+	defer release()
+
+	// Evict the set as if the lease lapsed and was cleared during a pod pause.
+	s.Require().NoError(s.redis.Do(s.ctx, s.redis.B().Del().Key(s.key).Build()).Error())
+
+	// Wait past several renewal ticks; ZADD XX / ZSCORE must not re-add the evicted member.
+	time.Sleep(100 * time.Millisecond)
+
+	count, err := s.redis.Do(s.ctx, s.redis.B().Zcard().Key(s.key).Build()).AsInt64()
+	s.Require().NoError(err)
+	s.Zero(count, "renewal must not resurrect an evicted slot")
+}

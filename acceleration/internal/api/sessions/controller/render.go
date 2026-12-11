@@ -53,6 +53,7 @@ func RenderSession(serverSide bool, found *session.Session) payload.Session {
 	rendered.Voice = schema.Optional(speaking)
 	mode := schema.SessionMode(found.Mode())
 	rendered.Mode = &mode
+	rendered.MaxDurationSeconds = found.MaxDurationSeconds()
 	if instructions != "" && serverSide {
 		rendered.Instructions = &instructions
 	}

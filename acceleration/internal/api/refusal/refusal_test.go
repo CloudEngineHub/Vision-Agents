@@ -304,6 +304,8 @@ func (s *RefusalSuite) TestTheSharedAnswersKeepTheirWords() {
 	s.answers(ErrNoAgentCallType, 400, "invalid_request", "not_configured",
 		`the Stream app has no "agent" call type: create it with `+
 			`getstream api CreateCallType --request '{"name":"agent"}'`, "")
+	s.answers(RefusedRequest(session.ErrConcurrencyLimited), 429, "rate_limited", "concurrency_limited",
+		"maximum concurrent sessions reached for this agent; try again later", "")
 }
 
 // Defect: RefusedRequest gets a new refusal and session.FailureCode does not. The error frame

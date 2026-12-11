@@ -54,6 +54,7 @@ type AgentConfigPatch struct {
 	Tools              *[]ToolGroup             `json:"tools,omitempty" maxItems:"64" doc:"The SDK functions that the agent can use, in named groups. They replace the stored groups. With an empty list, the router removes all groups."`
 	Scheduling         *AgentScheduling         `json:"scheduling,omitempty"`
 	Calls              *AgentCalls              `json:"calls,omitempty"`
+	Limits             *AgentLimits             `json:"limits,omitempty" doc:"Replaces the stored limits whole. Left out or null, the stored limits stay; an empty object resets every limit back to the router defaults."`
 	ResumeHistory      *ResumeHistory           `json:"resume_history,omitempty"`
 	FloorControl       *FloorControl            `json:"floor_control,omitempty" doc:"The floor control settings: the model that decides when the agent speaks (the floor), and the maximum wait. It replaces the stored value. With an empty object, the router uses its default rules. With {model: flow-controller}, the router always uses the flow controller, the model that decides whether the agent answers a turn."`
 	EndOfTurn          any                      `json:"end_of_turn,omitempty" hidden:"true"` // refused: floor_control's max_wait_ms replaced it
@@ -271,6 +272,7 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 	}
 	config.Scheduling = schedulingOr(config.Scheduling, patch.Scheduling)
 	config.Calls = callsOr(config.Calls, patch.Calls)
+	config.Limits = limitsOr(config.Limits, patch.Limits)
 	config.ResumeHistory = resumeHistoryOr(config.ResumeHistory, patch.ResumeHistory)
 	config.FloorControl = floorControlOr(config.FloorControl, patch.FloorControl)
 	if message, ok := schedulingComplaint(config); !ok {

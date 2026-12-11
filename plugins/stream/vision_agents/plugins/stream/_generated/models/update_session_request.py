@@ -42,6 +42,9 @@ class UpdateSessionRequest:
         pinned (bool | Unset): The pin state of the session: true pins it, and false unpins it. A second pin does not
             change the time of the first pin. A pin does not change the place of the session in a last_message_at sort. An
             incognito session cannot be pinned.
+        max_duration_seconds (int | Unset): Maximum duration of a voice call on this session in seconds, measured from
+            when voice started. 0 means unlimited and cancels any active duration timer. Server-side only: a device sending
+            it is refused with a 403.
     """
 
     custom: UpdateSessionRequestCustom | Unset = UNSET
@@ -57,6 +60,7 @@ class UpdateSessionRequest:
     verbosity: UpdateSessionRequestVerbosity | Unset = UNSET
     voice: str | Unset = UNSET
     pinned: bool | Unset = UNSET
+    max_duration_seconds: int | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -92,6 +96,8 @@ class UpdateSessionRequest:
 
         pinned = self.pinned
 
+        max_duration_seconds = self.max_duration_seconds
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
@@ -121,6 +127,8 @@ class UpdateSessionRequest:
             field_dict["voice"] = voice
         if pinned is not UNSET:
             field_dict["pinned"] = pinned
+        if max_duration_seconds is not UNSET:
+            field_dict["max_duration_seconds"] = max_duration_seconds
 
         return field_dict
 
@@ -170,6 +178,8 @@ class UpdateSessionRequest:
 
         pinned = d.pop("pinned", UNSET)
 
+        max_duration_seconds = d.pop("max_duration_seconds", UNSET)
+
         update_session_request = cls(
             custom=custom,
             description=description,
@@ -184,6 +194,7 @@ class UpdateSessionRequest:
             verbosity=verbosity,
             voice=voice,
             pinned=pinned,
+            max_duration_seconds=max_duration_seconds,
         )
 
         update_session_request.additional_properties = d

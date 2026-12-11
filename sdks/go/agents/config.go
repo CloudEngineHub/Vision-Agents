@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"unicode/utf8"
 
@@ -146,7 +147,9 @@ func (a *Agent) syncFolder(ctx context.Context, client *acceleration.ClientWithR
 		}
 		body.Simulations = &declared
 	}
-	declareSettings(&body, folder.Settings)
+	if err := declareSettings(&body, folder.Settings); err != nil {
+		return nil, fmt.Errorf("agents: syncing %s: %w", a.options.Name, err)
+	}
 	bindings, missing, err := connectorBindings(ctx, client, folder.Settings)
 	if err != nil {
 		return nil, err
@@ -238,7 +241,7 @@ func (a *Agent) syncFolder(ctx context.Context, client *acceleration.ClientWithR
 
 // declareSettings carries what agent.yaml declared onto the sync request. Only what the file
 // names is sent, so the router leaves whatever is already stored for the rest.
-func declareSettings(body *acceleration.SyncAgentRequest, settings Settings) {
+func declareSettings(body *acceleration.SyncAgentRequest, settings Settings) error {
 	if settings.Role != "" {
 		role := acceleration.AgentRole(settings.Role)
 		body.Role = &role
@@ -358,6 +361,11 @@ func declareSettings(body *acceleration.SyncAgentRequest, settings Settings) {
 		body.Scheduling = &declared
 	}
 	body.Calls = declareCalls(settings.Calls)
+	limits, err := declareLimits(settings.Limits)
+	if err != nil {
+		return err
+	}
+	body.Limits = limits
 	body.FloorControl = declareFloorControl(settings.FloorControl)
 	if len(settings.Keyterms) > 0 {
 		body.Keyterms = &settings.Keyterms
@@ -387,6 +395,39 @@ func declareSettings(body *acceleration.SyncAgentRequest, settings Settings) {
 		body.Video = &acceleration.SessionVideo{MaxFrames: &settings.Video.MaxFrames}
 		setString(&body.Video.Source, settings.Video.Source)
 	}
+	return nil
+}
+
+// declareLimits carries agent.yaml's limits onto the sync request, as written, or nil when
+// left out (which leaves stored limits untouched). An empty mapping ({}) is sent as an empty
+// object so the router resets every limit back to its defaults.
+func declareLimits(limits *LimitsSettings) (*acceleration.AgentLimits, error) {
+	if limits == nil {
+		return nil, nil
+	}
+	declared := &acceleration.AgentLimits{}
+	if limits.MaxConcurrent != nil {
+		v := *limits.MaxConcurrent
+		if v < 0 || v > math.MaxInt32 {
+			return nil, fmt.Errorf("limits.max-concurrent must be between 0 and %d, not %d", math.MaxInt32, v)
+		}
+		declared.MaxConcurrent = &v
+	}
+	if limits.MaxDuration != nil {
+		seconds, err := parseLimitDuration(*limits.MaxDuration)
+		if err != nil {
+			return nil, fmt.Errorf("limits.max-duration: %w", err)
+		}
+		declared.MaxDurationSeconds = &seconds
+	}
+	if limits.MaxIdleTimeout != nil {
+		seconds, err := parsePositiveLimitDuration(*limits.MaxIdleTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("limits.max-idle-timeout: %w", err)
+		}
+		declared.MaxIdleTimeoutSeconds = &seconds
+	}
+	return declared, nil
 }
 
 // declareCalls always fills the whole block, so a sync resets what a file leaves out.

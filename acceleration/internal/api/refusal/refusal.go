@@ -132,6 +132,8 @@ func RefusedRequest(err error) error {
 		return apierr.ErrUnknownSession
 	case errors.Is(err, conversation.ErrAlreadyOpen):
 		return apierr.Conflict(err.Error())
+	case errors.Is(err, session.ErrConcurrencyLimited):
+		return ErrConcurrencyLimited
 	case errors.Is(err, agent.ErrNoVideo):
 		return errNoVideo
 	case session.CallerMistake(err):
@@ -164,6 +166,14 @@ func wrapRefusal(err, kind error) error {
 		return wrapRefusal(inner, kind)
 	}
 	return nil
+}
+
+// ErrConcurrencyLimited refuses opening or reopening a session when the agent config's
+// max_concurrent active session cap has been reached.
+var ErrConcurrencyLimited = apierr.APIError{
+	Type:    apierr.ErrorTypeRateLimited,
+	Code:    errcode.ConcurrencyLimited,
+	Message: "maximum concurrent sessions reached for this agent; try again later",
 }
 
 // ErrUnkept is the answer for a session that is not incognito, on a deployment whose Stream app

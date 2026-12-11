@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
@@ -92,6 +93,18 @@ func TestAgentConfigValidate(t *testing.T) {
 			c.Sandbox.Options.AllowedDomains = []string{"example.com"}
 			c.Sandbox.Options.NetworkAllowList = []string{"10.0.0.0/8"}
 		},
+		"limits.max_concurrent": func(c *AgentConfig) {
+			v := -1
+			c.Limits.MaxConcurrent = &v
+		},
+		"limits.max_duration_seconds": func(c *AgentConfig) {
+			v := -1
+			c.Limits.MaxDurationSeconds = &v
+		},
+		"limits.max_idle_timeout_seconds": func(c *AgentConfig) {
+			v := 0
+			c.Limits.MaxIdleTimeoutSeconds = &v
+		},
 	} {
 		config := valid()
 		broken(&config)
@@ -99,4 +112,31 @@ func TestAgentConfigValidate(t *testing.T) {
 		require.True(t, errors.As(config.Validate(), &invalid), field)
 		require.Equal(t, field, invalid.Field)
 	}
+}
+
+func TestAgentLimitsDefaultsAndZeroSemantics(t *testing.T) {
+	var unset AgentLimits
+	require.True(t, unset.Empty())
+	require.Equal(t, 100, unset.EffectiveMaxConcurrent())
+	require.Equal(t, 30*time.Minute, unset.EffectiveMaxDuration())
+	require.Equal(t, 60*time.Second, unset.EffectiveMaxIdleTimeout())
+
+	zero := 0
+	idle := 120
+	unlimited := AgentLimits{
+		MaxConcurrent:         &zero,
+		MaxDurationSeconds:    &zero,
+		MaxIdleTimeoutSeconds: &idle,
+	}
+	require.False(t, unlimited.Empty())
+	require.True(t, unset.Equal(AgentLimits{}))
+	require.False(t, unset.Equal(unlimited))
+	require.True(t, unlimited.Equal(AgentLimits{
+		MaxConcurrent:         new(0),
+		MaxDurationSeconds:    new(0),
+		MaxIdleTimeoutSeconds: new(120),
+	}))
+	require.Equal(t, 0, unlimited.EffectiveMaxConcurrent())
+	require.Equal(t, time.Duration(0), unlimited.EffectiveMaxDuration())
+	require.Equal(t, 120*time.Second, unlimited.EffectiveMaxIdleTimeout())
 }

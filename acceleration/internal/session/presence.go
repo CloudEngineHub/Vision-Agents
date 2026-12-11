@@ -43,6 +43,66 @@ type presence struct {
 	// pendingGreeting says the greeting when the first participant joins. It is nil after
 	// the agent says the greeting, or when there is no greeting.
 	pendingGreeting func()
+	// alone watches this voice run and ends the call if only the agent is connected for
+	// aloneTimeout straight, verified via Stream's API. Nil when no participant API exists.
+	alone *aloneMonitor
+}
+
+// reconcilePeople updates run's known non-agent participants from an authoritative Stream API
+// snapshot so missed join or leave events stay in sync with reality. Only newly discovered
+// participants trigger held greetings and phone caller tracking so unchanged periodic polls
+// never clear unrelated session timeouts (such as hangupTimeout after the agent left).
+func (run *presence) reconcilePeople(s *Session, spec Spec, others []stt.Participant) {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	if run.retired {
+		return
+	}
+	next := make(map[string]struct{}, len(others))
+	var added []stt.Participant
+	for _, p := range others {
+		if p.ID == "" {
+			continue
+		}
+		next[p.ID] = struct{}{}
+		if _, known := run.people[p.ID]; !known {
+			added = append(added, p)
+		}
+	}
+	run.people = next
+	if len(added) > 0 {
+		run.noteParticipantsLocked(s, spec, added)
+	}
+}
+
+// noteParticipantsLocked triggers a held greeting and phone caller tracking for non-agent
+// participants in the call. Called holding run.mu.
+func (run *presence) noteParticipantsLocked(s *Session, spec Spec, others []stt.Participant) {
+	// Say the greeting in a different goroutine, because the events of the greeting come
+	// back through this event loop.
+	if greet := run.pendingGreeting; greet != nil {
+		run.pendingGreeting = nil
+		delay := greetingDelay
+		s.running.Go(func() {
+			time.Sleep(delay)
+			greet()
+		})
+	}
+	for _, p := range others {
+		if number, ok := phone.CallerNumber(p.UserID); ok {
+			s.callerSeen.Store(true)
+			// The line's own number is the vendor's leg of a call the agent placed.
+			if !ownLine(spec, number) {
+				s.hearCaller(number)
+			}
+			if spec.Voicemail != nil {
+				s.answered()
+			}
+		}
+	}
+	if run.settled && s.phoneSession(spec) {
+		s.ClearTimeout()
+	}
 }
 
 // holdGreeting keeps the greeting until the first participant joins. Call it before the
@@ -90,18 +150,39 @@ func (s *Session) untrack(held *agent.Agent) {
 	delete(s.runs, held)
 }
 
+func (run *presence) retire() {
+	run.mu.Lock()
+	run.retired = true
+	alone := run.alone
+	run.alone = nil
+	run.mu.Unlock()
+	if alone != nil {
+		alone.stop()
+	}
+}
+
 // retire stops held's run from deciding the session's timeout. Called holding commandMu
 // once the session has moved off it.
 func (s *Session) retire(held *agent.Agent) {
 	s.presenceMu.Lock()
 	run := s.runs[held]
 	s.presenceMu.Unlock()
-	if run == nil {
-		return
+	if run != nil {
+		run.retire()
 	}
-	run.mu.Lock()
-	run.retired = true
-	run.mu.Unlock()
+}
+
+// stopAllAlone stops every active voice run's alone monitor when the session closes.
+func (s *Session) stopAllAlone() {
+	s.presenceMu.Lock()
+	runs := make([]*presence, 0, len(s.runs))
+	for _, run := range s.runs {
+		runs = append(runs, run)
+	}
+	s.presenceMu.Unlock()
+	for _, run := range runs {
+		run.retire()
+	}
 }
 
 // phoneSession is whether the router keeps the session's timeout: it was created with a
@@ -124,52 +205,45 @@ func (s *Session) observe(run *presence, event Event) {
 
 	// Held through the timeout call, so a retire either comes first and drops this, or
 	// comes after and the ClearTimeout that follows it wins.
+	var notifyAlone func()
 	run.mu.Lock()
-	defer run.mu.Unlock()
 	if run.retired {
+		run.mu.Unlock()
 		return
 	}
 	switch reported := event.(type) {
 	case agent.ParticipantJoined:
 		if isAgent(spec.UserID, reported.Participant) {
+			run.mu.Unlock()
 			return
 		}
 		run.people[reported.Participant.ID] = struct{}{}
-		// Say the greeting in a different goroutine, because the events of the greeting come
-		// back through this event loop.
-		if greet := run.pendingGreeting; greet != nil {
-			run.pendingGreeting = nil
-			delay := greetingDelay
-			s.running.Go(func() {
-				time.Sleep(delay)
-				greet()
-			})
-		}
-		if number, ok := phone.CallerNumber(reported.Participant.UserID); ok {
-			s.callerSeen.Store(true)
-			// The line's own number is the vendor's leg of a call the agent placed.
-			if !ownLine(spec, number) {
-				s.hearCaller(number)
-			}
-			if spec.Voicemail != nil {
-				s.answered()
-			}
-		}
-		if run.settled && s.phoneSession(spec) {
-			s.ClearTimeout()
+		run.noteParticipantsLocked(s, spec, []stt.Participant{reported.Participant})
+		if alone := run.alone; alone != nil {
+			notifyAlone = func() { alone.setOccupied(true, true) }
+		} else {
+			s.setIdleActive(true)
 		}
 	case agent.ParticipantLeft:
 		if _, ok := run.people[reported.Participant.ID]; !ok {
+			run.mu.Unlock()
 			return
 		}
 		delete(run.people, reported.Participant.ID)
 		if run.settled && len(run.people) == 0 && s.callerSeen.Load() {
 			s.SetTimeout(hangupTimeout, TimeoutHangup)
 		}
+		hasPeople := len(run.people) > 0
+		if alone := run.alone; alone != nil {
+			notifyAlone = func() { alone.setOccupied(hasPeople, true) }
+		} else if !hasPeople {
+			s.setIdleActive(false)
+		}
 	case agent.Joined:
 		run.settled = true
 		first := !s.settledOnce.Swap(true)
 		if !s.phoneSession(spec) {
+			run.mu.Unlock()
 			return
 		}
 		switch {
@@ -181,6 +255,10 @@ func (s *Session) observe(run *presence, event Event) {
 		case first && spec.Phone != nil:
 			s.SetTimeout(startTimeout(spec.Phone), TimeoutStart)
 		}
+	}
+	run.mu.Unlock()
+	if notifyAlone != nil {
+		notifyAlone()
 	}
 }
 

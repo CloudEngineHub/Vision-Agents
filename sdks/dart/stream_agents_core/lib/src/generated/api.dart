@@ -669,6 +669,7 @@ final class CreateSessionRequest {
     this.keyterms,
     this.languages,
     this.llm,
+    this.maxDurationSeconds,
     this.maxTokens,
     this.maxToolRounds,
     this.memory,
@@ -783,6 +784,10 @@ final class CreateSessionRequest {
       llm: switch (json['llm']) {
         null => null,
         final Object value => _string(value, 'CreateSessionRequest.llm'),
+      },
+      maxDurationSeconds: switch (json['max_duration_seconds']) {
+        null => null,
+        final Object value => _int(value, 'CreateSessionRequest.max_duration_seconds'),
       },
       maxTokens: switch (json['max_tokens']) {
         null => null,
@@ -911,6 +916,7 @@ final class CreateSessionRequest {
   final List<String>? keyterms;
   final List<String>? languages;
   final String? llm;
+  final int? maxDurationSeconds;
   final int? maxTokens;
   final int? maxToolRounds;
   final SessionMemory? memory;
@@ -958,6 +964,7 @@ final class CreateSessionRequest {
     'keyterms': ?keyterms,
     'languages': ?languages,
     'llm': ?llm,
+    'max_duration_seconds': ?maxDurationSeconds,
     'max_tokens': ?maxTokens,
     'max_tool_rounds': ?maxToolRounds,
     if (memory case final value?) 'memory': value.toJson(),
@@ -2014,6 +2021,7 @@ final class Session {
     this.instructions,
     this.lastResponseAt,
     this.llm,
+    this.maxDurationSeconds,
     required this.modality,
     this.mode,
     this.modelOverwrites,
@@ -2108,6 +2116,10 @@ final class Session {
       llm: switch (json['llm']) {
         null => null,
         final Object value => _string(value, 'Session.llm'),
+      },
+      maxDurationSeconds: switch (json['max_duration_seconds']) {
+        null => null,
+        final Object value => _int(value, 'Session.max_duration_seconds'),
       },
       modality: _string(json['modality'], 'Session.modality'),
       mode: switch (json['mode']) {
@@ -2208,6 +2220,7 @@ final class Session {
   final String? instructions;
   final DateTime? lastResponseAt;
   final String? llm;
+  final int? maxDurationSeconds;
   final String modality;
   final String? mode;
   final ModelOverwrites? modelOverwrites;
@@ -2252,6 +2265,7 @@ final class Session {
     'instructions': ?instructions,
     if (lastResponseAt case final value?) 'last_response_at': value.toUtc().toIso8601String(),
     'llm': ?llm,
+    'max_duration_seconds': ?maxDurationSeconds,
     'modality': modality,
     'mode': ?mode,
     if (modelOverwrites case final value?) 'model_overwrites': value.toJson(),
@@ -2759,7 +2773,7 @@ final class SessionVoicemail {
 }
 
 final class StartSessionVoiceRequest {
-  const StartSessionVoiceRequest({this.call});
+  const StartSessionVoiceRequest({this.call, this.maxDurationSeconds});
 
   factory StartSessionVoiceRequest.fromJson(Object? value) {
     final json = _object(value, 'StartSessionVoiceRequest');
@@ -2768,12 +2782,20 @@ final class StartSessionVoiceRequest {
         null => null,
         final Object value => SessionCall.fromJson(value),
       },
+      maxDurationSeconds: switch (json['max_duration_seconds']) {
+        null => null,
+        final Object value => _int(value, 'StartSessionVoiceRequest.max_duration_seconds'),
+      },
     );
   }
 
   final SessionCall? call;
+  final int? maxDurationSeconds;
 
-  Map<String, Object?> toJson() => {if (call case final value?) 'call': value.toJson()};
+  Map<String, Object?> toJson() => {
+    if (call case final value?) 'call': value.toJson(),
+    'max_duration_seconds': ?maxDurationSeconds,
+  };
 }
 
 /// A full-text match, as with $q in Stream.
@@ -2883,6 +2905,7 @@ final class UpdateSessionRequest {
     this.custom,
     this.description,
     this.llm,
+    this.maxDurationSeconds,
     this.maxOutputTokens,
     this.pinned,
     this.sts,
@@ -2909,6 +2932,10 @@ final class UpdateSessionRequest {
       llm: switch (json['llm']) {
         null => null,
         final Object value => _string(value, 'UpdateSessionRequest.llm'),
+      },
+      maxDurationSeconds: switch (json['max_duration_seconds']) {
+        null => null,
+        final Object value => _int(value, 'UpdateSessionRequest.max_duration_seconds'),
       },
       maxOutputTokens: switch (json['max_output_tokens']) {
         null => null,
@@ -2956,6 +2983,7 @@ final class UpdateSessionRequest {
   final Map<String, Object?>? custom;
   final String? description;
   final String? llm;
+  final int? maxDurationSeconds;
   final int? maxOutputTokens;
   final bool? pinned;
   final String? sts;
@@ -2971,6 +2999,7 @@ final class UpdateSessionRequest {
     'custom': ?custom,
     'description': ?description,
     'llm': ?llm,
+    'max_duration_seconds': ?maxDurationSeconds,
     'max_output_tokens': ?maxOutputTokens,
     'pinned': ?pinned,
     'sts': ?sts,

@@ -108,6 +108,10 @@ func NewSessionSpec(
 	spec.MaxTokens = schema.Override(spec.MaxTokens, request.MaxTokens)
 	spec.ToolTimeoutMs = schema.Override(spec.ToolTimeoutMs, request.ToolTimeoutMs)
 	spec.MaxToolRounds = schema.Override(spec.MaxToolRounds, request.MaxToolRounds)
+	if request.MaxDurationSeconds != nil {
+		v := *request.MaxDurationSeconds
+		spec.Limits.MaxDurationSeconds = &v
+	}
 	spec.Backchannel = schema.Override(spec.Backchannel, request.Backchannel)
 	spec.MinConfidence = schema.Override(spec.MinConfidence, request.MinConfidence)
 

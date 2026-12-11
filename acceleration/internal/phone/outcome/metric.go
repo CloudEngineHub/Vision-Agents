@@ -162,10 +162,10 @@ func finalReportKept(c Call) bool {
 }
 
 // endsTheCall are the session end reasons (session.EndReason, internal/session/timeout.go) of a
-// session that ended its call or followed the caller's leaving: agent_hangup and voicemail end
-// the call at Stream, transferred leaves the caller with a person, and hangup comes after the
-// caller left. Written out because session imports this package.
-var endsTheCall = []string{"agent_hangup", "transferred", "voicemail", "hangup"}
+// session that ended its call or followed the caller's leaving: agent_hangup, voicemail, alone,
+// max_duration and idle end the call at Stream, transferred leaves the caller with a person, and
+// hangup comes after the caller left. Written out because session imports this package.
+var endsTheCall = []string{"agent_hangup", "transferred", "voicemail", "hangup", "alone", "max_duration", "idle"}
 
 // EndsTheCall reports whether a session that ended for reason ended its call, or followed the
 // caller's leaving, rather than leaving a caller on the line.

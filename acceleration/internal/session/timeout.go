@@ -19,6 +19,13 @@ const (
 	EndTransferred EndReason = "transferred"
 	// TimeoutHangup ends a phone session after the caller has left.
 	TimeoutHangup EndReason = "hangup"
+	// TimeoutAlone ends a voice session whose agent has been the only participant connected
+	// to the call for too long, verified against Stream's call state.
+	TimeoutAlone EndReason = "alone"
+	// TimeoutMaxDuration ends a voice session once it reaches its maximum duration.
+	TimeoutMaxDuration EndReason = "max_duration"
+	// TimeoutIdle ends a voice session after too long with no conversation activity.
+	TimeoutIdle EndReason = "idle"
 	// TimeoutStart ends a phone session nobody joined in time.
 	TimeoutStart EndReason = "start"
 	// TimeoutUnanswered ends a placed call's session once its vendor says nobody will answer.
@@ -121,6 +128,9 @@ var EndReasons = []EndInfo{
 	{EndAgentHangup, "the agent hung up", FaultNone, StageConversation, false},
 	{EndTransferred, "the agent handed the caller to a person", FaultNone, StageConversation, false},
 	{TimeoutHangup, "the caller left", FaultCaller, StageConversation, false},
+	{TimeoutAlone, "only the agent was connected to the call for too long", FaultCaller, StageConversation, false},
+	{TimeoutMaxDuration, "the voice session reached its maximum duration", FaultNone, StageConversation, false},
+	{TimeoutIdle, "the voice session was idle for too long", FaultCaller, StageConversation, false},
 	{TimeoutStart, "nobody joined the phone call in time", FaultCarrier, StageRinging, true},
 	{TimeoutUnanswered, "the call placed was never answered", FaultCaller, StageRinging, false},
 	{EndVoicemail, "an answering machine picked up the call placed, and the agent left its message or hung up",

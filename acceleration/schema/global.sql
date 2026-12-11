@@ -33,6 +33,7 @@ TABLE agent_configs
     keyterms jsonb NOT NULL DEFAULT '[]'::jsonb
     knowledge_namespace text NOT NULL DEFAULT ''::text
     left_out_connectors jsonb NOT NULL DEFAULT '[]'::jsonb
+    limits jsonb
     llm text NOT NULL DEFAULT ''::text
     llm_fallbacks jsonb
     mode text NOT NULL DEFAULT 'voice'::text

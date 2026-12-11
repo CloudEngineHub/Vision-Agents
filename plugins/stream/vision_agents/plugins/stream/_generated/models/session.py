@@ -58,17 +58,19 @@ class Session:
             organization caused the end.
         end_reason (SessionEndReason | Unset): The reason why the session ended. Each reason has a fault and a stage:
             agent_hangup, the agent hung up (fault none, stage conversation); transferred, the agent handed the caller to a
-            person (fault none, stage conversation); hangup, the caller left (fault caller, stage conversation); start,
-            nobody joined the phone call in time (fault carrier, stage ringing); unanswered, the call placed was never
-            answered (fault caller, stage ringing); voicemail, an answering machine picked up the call placed, and the agent
-            left its message or hung up (fault none, stage ringing); closed, the session was closed through the API, or
-            replaced by a newer one (fault none, stage conversation); shutdown, the router ended the session as it shut down
-            (fault router, stage conversation); agent_failed, the agent left the call or answered no turn for a failure of
-            the router's own (fault router, stage conversation); model_failed, a model vendor failed: the agent left the
-            call or answered no turn (fault vendor, stage conversation); model_config_refused, the model failed on the
-            customer's own key or model, or refused a setting, and the agent answered no turn (fault customer_config, stage
-            conversation); model_no_credit, the credit or spend limits refused the model's work, and the agent answered no
-            turn (fault customer_credit, stage conversation).
+            person (fault none, stage conversation); hangup, the caller left (fault caller, stage conversation); alone, only
+            the agent was connected to the call for too long (fault caller, stage conversation); max_duration, the voice
+            session reached its maximum duration (fault none, stage conversation); idle, the voice session was idle for too
+            long (fault caller, stage conversation); start, nobody joined the phone call in time (fault carrier, stage
+            ringing); unanswered, the call placed was never answered (fault caller, stage ringing); voicemail, an answering
+            machine picked up the call placed, and the agent left its message or hung up (fault none, stage ringing);
+            closed, the session was closed through the API, or replaced by a newer one (fault none, stage conversation);
+            shutdown, the router ended the session as it shut down (fault router, stage conversation); agent_failed, the
+            agent left the call or answered no turn for a failure of the router's own (fault router, stage conversation);
+            model_failed, a model vendor failed: the agent left the call or answered no turn (fault vendor, stage
+            conversation); model_config_refused, the model failed on the customer's own key or model, or refused a setting,
+            and the agent answered no turn (fault customer_config, stage conversation); model_no_credit, the credit or spend
+            limits refused the model's work, and the agent answered no turn (fault customer_credit, stage conversation).
         end_stage (SessionEndStage | Unset): The stage of a session when it ended. With ringing, no person was on the
             line of the phone call yet. With conversation, the session was open.
         forked_from (str | Unset): The ID of the session that this session continues from. It is absent for a new
@@ -107,6 +109,8 @@ class Session:
             pinned.
         region (str | Unset): The shard that stores the session and its logs. It is present on a listed session of a
             deployment with shards.
+        max_duration_seconds (int | Unset): The maximum duration of a voice call on this session in seconds, or 0 for
+            unlimited. It is absent on a text-only session when neither the session nor its agent config set one.
     """
 
     agent_id: str
@@ -151,6 +155,7 @@ class Session:
     team: str | Unset = UNSET
     pinned_at: datetime.datetime | Unset = UNSET
     region: str | Unset = UNSET
+    max_duration_seconds: int | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -262,6 +267,8 @@ class Session:
 
         region = self.region
 
+        max_duration_seconds = self.max_duration_seconds
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -344,6 +351,8 @@ class Session:
             field_dict["pinned_at"] = pinned_at
         if region is not UNSET:
             field_dict["region"] = region
+        if max_duration_seconds is not UNSET:
+            field_dict["max_duration_seconds"] = max_duration_seconds
 
         return field_dict
 
@@ -500,6 +509,8 @@ class Session:
 
         region = d.pop("region", UNSET)
 
+        max_duration_seconds = d.pop("max_duration_seconds", UNSET)
+
         session = cls(
             agent_id=agent_id,
             call_id=call_id,
@@ -543,6 +554,7 @@ class Session:
             team=team,
             pinned_at=pinned_at,
             region=region,
+            max_duration_seconds=max_duration_seconds,
         )
 
         session.additional_properties = d

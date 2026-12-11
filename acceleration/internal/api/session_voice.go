@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/refusal"
@@ -26,7 +27,13 @@ type startSessionVoiceRequest struct {
 
 // StartSessionVoiceRequest is what voice is started with.
 type StartSessionVoiceRequest struct {
-	Call *SessionCall `json:"call,omitempty" serverside:"true" doc:"An existing Stream call for the agent to join, in the Stream app of the session. Only a server-side caller can set it. By default, the agent joins the call that voice used last. If voice used no call, the agent joins the call agent:<session id>. You cannot set it for a phone session or a socket session."`
+	Call               *SessionCall `json:"call,omitempty" serverside:"true" doc:"An existing Stream call for the agent to join, in the Stream app of the session. Only a server-side caller can set it. By default, the agent joins the call that voice used last. If voice used no call, the agent joins the call agent:<session id>. You cannot set it for a phone session or a socket session."`
+	MaxDurationSeconds *int         `json:"max_duration_seconds,omitempty" minimum:"0" serverside:"true" doc:"The maximum duration of this voice call in seconds before the router ends it automatically. Only a server-side caller can set it. By default, the call keeps the limit of the session or agent config (1800 seconds). The value 0 means unlimited."`
+}
+
+func (*StartSessionVoiceRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Properties["max_duration_seconds"].Format = ""
+	return schema
 }
 
 // Validate refuses a call ID that cannot be recorded on usage rows and metering events.
@@ -96,22 +103,28 @@ func (s *Server) startSessionVoice(ctx context.Context, request *startSessionVoi
 		}
 		call = session.Call{Type: named.Type, ID: named.Id}
 	}
-	if err := found.StartVoice(ctx, call); err != nil {
-		if errors.Is(err, session.ErrOnAnotherCall) {
+	var startErr error
+	if request.Body != nil && request.Body.MaxDurationSeconds != nil {
+		startErr = found.StartVoiceWithMaxDuration(ctx, call, time.Duration(*request.Body.MaxDurationSeconds)*time.Second)
+	} else {
+		startErr = found.StartVoice(ctx, call)
+	}
+	if startErr != nil {
+		if errors.Is(startErr, session.ErrOnAnotherCall) {
 			return nil, errVoiceOnAnotherCall
 		}
-		if errors.Is(err, session.ErrVoiceUnavailable) {
+		if errors.Is(startErr, session.ErrVoiceUnavailable) {
 			return nil, errVoiceUnavailable
 		}
-		if errors.Is(err, session.ErrNoAgentCallType) {
+		if errors.Is(startErr, session.ErrNoAgentCallType) {
 			return nil, errNoAgentCallType
 		}
-		if errors.Is(err, socketedge.ErrLeft) {
+		if errors.Is(startErr, socketedge.ErrLeft) {
 			return nil, errSocketVoiceEnded
 		}
 		customerID, _ := CustomerFrom(ctx)
-		s.logNotConfigured(ctx, customerID, err)
-		return nil, refusedRequest(err)
+		s.logNotConfigured(ctx, customerID, startErr)
+		return nil, refusedRequest(startErr)
 	}
 	return &sessionVoiceResponse{Body: renderSession(ctx, found)}, nil
 }

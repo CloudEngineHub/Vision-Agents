@@ -34,6 +34,8 @@ final readonly class UpdateSessionRequest
         public ?string $voice = null,
         // The pin state of the session: true pins it, and false unpins it. A second pin does not change the time of t...
         public ?bool $pinned = null,
+        // Maximum duration of a voice call on this session in seconds, measured from when voice started. 0 means unli...
+        public ?int $maxDurationSeconds = null,
     ) {
     }
 
@@ -56,6 +58,7 @@ final readonly class UpdateSessionRequest
             verbosity: array_key_exists('verbosity', $data) && $data['verbosity'] !== null ? Json::string($data, 'verbosity') : null,
             voice: array_key_exists('voice', $data) && $data['voice'] !== null ? Json::string($data, 'voice') : null,
             pinned: array_key_exists('pinned', $data) && $data['pinned'] !== null ? Json::bool($data, 'pinned') : null,
+            maxDurationSeconds: array_key_exists('max_duration_seconds', $data) && $data['max_duration_seconds'] !== null ? Json::int($data, 'max_duration_seconds') : null,
         );
     }
 
@@ -105,6 +108,9 @@ final readonly class UpdateSessionRequest
         }
         if ($this->pinned !== null) {
             $out['pinned'] = $this->pinned;
+        }
+        if ($this->maxDurationSeconds !== null) {
+            $out['max_duration_seconds'] = $this->maxDurationSeconds;
         }
         return $out;
     }

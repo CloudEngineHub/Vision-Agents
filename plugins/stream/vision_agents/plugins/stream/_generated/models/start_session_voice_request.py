@@ -20,9 +20,13 @@ class StartSessionVoiceRequest:
     """
     Attributes:
         call (SessionCall | Unset): An existing Stream call, by its type and ID.
+        max_duration_seconds (int | Unset): The maximum duration of this voice call in seconds before the router ends it
+            automatically. Only a server-side caller can set it. By default, the call keeps the limit of the session or
+            agent config (1800 seconds). The value 0 means unlimited.
     """
 
     call: SessionCall | Unset = UNSET
+    max_duration_seconds: int | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -30,11 +34,15 @@ class StartSessionVoiceRequest:
         if not isinstance(self.call, Unset):
             call = self.call.to_dict()
 
+        max_duration_seconds = self.max_duration_seconds
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
         if call is not UNSET:
             field_dict["call"] = call
+        if max_duration_seconds is not UNSET:
+            field_dict["max_duration_seconds"] = max_duration_seconds
 
         return field_dict
 
@@ -50,8 +58,11 @@ class StartSessionVoiceRequest:
         else:
             call = SessionCall.from_dict(_call)
 
+        max_duration_seconds = d.pop("max_duration_seconds", UNSET)
+
         start_session_voice_request = cls(
             call=call,
+            max_duration_seconds=max_duration_seconds,
         )
 
         start_session_voice_request.additional_properties = d

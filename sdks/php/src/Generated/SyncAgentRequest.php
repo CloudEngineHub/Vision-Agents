@@ -112,6 +112,8 @@ final readonly class SyncAgentRequest
         public ?array $knowledgeFiles = null,
         // The regions where the router can place the work of the agent. If the routing_policy of the app is us_only,...
         public RoutingPolicy|string|null $routingPolicy = null,
+        // Safety limits on concurrent sessions, voice session duration, and voice idle timeout. It replaces all store...
+        public ?AgentLimits $limits = null,
     ) {
     }
 
@@ -167,6 +169,7 @@ final readonly class SyncAgentRequest
             promptCacheTtl: array_key_exists('prompt_cache_ttl', $data) && $data['prompt_cache_ttl'] !== null ? Json::enum($data, 'prompt_cache_ttl', PromptCacheTtl::class) : null,
             knowledgeFiles: array_key_exists('knowledge_files', $data) && $data['knowledge_files'] !== null ? array_map(KnowledgeFileDigest::fromArray(...), Json::objects($data, 'knowledge_files')) : null,
             routingPolicy: array_key_exists('routing_policy', $data) && $data['routing_policy'] !== null ? Json::enum($data, 'routing_policy', RoutingPolicy::class) : null,
+            limits: array_key_exists('limits', $data) && $data['limits'] !== null ? AgentLimits::fromArray(Json::object($data, 'limits')) : null,
         );
     }
 
@@ -311,6 +314,9 @@ final readonly class SyncAgentRequest
         }
         if ($this->routingPolicy !== null) {
             $out['routing_policy'] = Json::enumValue($this->routingPolicy);
+        }
+        if ($this->limits !== null) {
+            $out['limits'] = $this->limits->toArray();
         }
         return $out;
     }

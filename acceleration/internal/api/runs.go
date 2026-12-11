@@ -164,6 +164,9 @@ func (s *Server) createRun(ctx context.Context, request *createRunRequest) (*cre
 		return nil, err
 	}
 	if notStarted := (session.NotStarted{}); errors.As(err, &notStarted) {
+		if errors.Is(err, session.ErrConcurrencyLimited) {
+			return nil, refusedRequest(err)
+		}
 		// Only a refusal of the config is told: the rest, such as a database that did not
 		// answer, is the router's.
 		if errors.Is(err, session.ErrNoMemory) {

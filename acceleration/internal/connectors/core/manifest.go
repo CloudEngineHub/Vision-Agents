@@ -282,6 +282,36 @@ type ScopePolicy struct {
 	// giving all it gives, so holding one meets that need (Meets). Left out of the JSON when
 	// empty, so the JSON of every manifest stored before it stays as it was.
 	CoveredBy map[string][]string `yaml:"covered_by,omitempty" json:"covered_by,omitempty"`
+	// Narrowable lets an app ask its users for a subset of List (Asked), and offers a
+	// connection of such an app only the tools that subset and its grant cover (Offered).
+	Narrowable bool `yaml:"narrowable,omitempty" json:"narrowable,omitempty"`
+}
+
+// Narrowed returns p with List cut to the scopes that subset names, in List's order.
+func (p ScopePolicy) Narrowed(subset []string) ScopePolicy {
+	p.List = slices.DeleteFunc(slices.Clone(p.List), func(scope string) bool { return !slices.Contains(subset, scope) })
+	return p
+}
+
+// Asked returns the policy a consent asks with when the app asks for subset. A nil subset
+// means every scope, and a policy that is not narrowable takes no subset.
+func (p ScopePolicy) Asked(subset []string) ScopePolicy {
+	if !p.Narrowable || subset == nil {
+		return p
+	}
+	return p.Narrowed(subset)
+}
+
+// Offered returns the policy a connection's tools are offered by: Asked, also cut to the
+// scopes the connection was granted when the app asks for a subset. A grant can hold more than
+// the subset, since a provider may add the scopes of each consent to one token. An empty grant
+// is unknown and cuts nothing.
+func (p ScopePolicy) Offered(subset, granted []string) ScopePolicy {
+	asked := p.Asked(subset)
+	if !p.Narrowable || subset == nil || len(granted) == 0 {
+		return asked
+	}
+	return asked.Narrowed(granted)
 }
 
 // Meets reports whether scopes hold scope or a scope that covers it (CoveredBy).
@@ -927,6 +957,9 @@ func (m Manifest) problems() error {
 
 	if m.Scopes.Separator != "" && !slices.Contains(scopeSeparators, m.Scopes.Separator) {
 		fail("scopes.separator", "%q is not one of %q", m.Scopes.Separator, scopeSeparators)
+	}
+	if m.Scopes.Narrowable && len(m.Scopes.List) == 0 {
+		fail("scopes.narrowable", "must be false if scopes.list is empty")
 	}
 	m.checkCoveredBy(fail)
 

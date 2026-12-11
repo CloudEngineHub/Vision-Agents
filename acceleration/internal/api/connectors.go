@@ -27,7 +27,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
-var errNoConnectors = notConfigured("connectors", "this deployment cannot store connectors")
+var errNoConnectors = apierr.ErrNoConnectors
 
 // customConnectorNotFound answers a delete of an id the app has no custom connector under. A
 // built-in is answered the same, since an app cannot delete one.
@@ -72,6 +72,9 @@ type Connector struct {
 	RevokeOnDelete    bool                    `json:"revoke_on_delete,omitempty" doc:"If true, the router revokes the grant at the provider when it deletes a connection. It is present only for a custom connector."`
 	RefreshTTLSeconds int                     `json:"refresh_ttl_seconds,omitempty" doc:"The lifetime of a refresh token, in seconds. It is present only for a custom connector."`
 	RateLimitPer      ConnectorRateLimitScope `json:"rate_limit_per,omitempty" doc:"The connections that pause together after the provider answers 429. It is present only for a custom connector."`
+
+	ScopesNarrowable bool     `json:"scopes_narrowable,omitempty" readOnly:"true" doc:"If true, the app can set the scopes that a consent asks for, with PUT /v1/agents/connectors/{id}/scopes."`
+	ScopeSubset      []string `json:"scope_subset,omitempty" readOnly:"true" nullable:"false" doc:"The scopes that a consent asks for. Only a get of one connector returns it. It is absent if a consent asks for all the scopes of the connector."`
 }
 
 // ConnectorBindingUse is one binding of an agent config that names a connector.
@@ -551,7 +554,7 @@ func (s *Server) getConnector(ctx context.Context, request *getConnectorRequest)
 	}
 	definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, request.ID)
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil, connectorNotFound(request.ID)
+		return nil, apierr.ConnectorNotFound(quote.Value(request.ID))
 	}
 	if err != nil {
 		return nil, err
@@ -561,6 +564,9 @@ func (s *Server) getConnector(ctx context.Context, request *getConnectorRequest)
 		return nil, err
 	}
 	shown := toConnector(definition, s.publicURL)
+	if shown.ScopeSubset, err = s.store.ConnectorScopeSubsets.Asked(ctx, customerID, definition.ID, definition.Manifest.Scopes); err != nil {
+		return nil, err
+	}
 	if len(uses) > 0 {
 		boundBy := make([]ConnectorBindingUse, 0, len(uses))
 		for _, use := range uses {
@@ -1013,6 +1019,7 @@ func toConnector(definition store.ConnectorDefinition, publicURL string) Connect
 		SyncHash:  definition.SyncHash,
 		CreatedAt: definition.CreatedAt,
 	}
+	shown.ScopesNarrowable = manifest.Scopes.Narrowable
 	// A built-in's protections stay with the router, as its capture rules and limits do.
 	if custom {
 		shown.Sensitive, shown.OwnerEmail, shown.Identity = manifest.Sensitive, manifest.OwnerEmail, slices.Clone(manifest.Identity)

@@ -98,6 +98,13 @@ func (s *ConnectorProviderAppsSuite) TestOnlyTheAppsBackendMayCreateTheProviderA
 	})
 }
 
+func (s *ConnectorProviderAppsSuite) TestAnUnknownConnectorIsNotFound() {
+	status, failure := s.serverClient.failure(http.MethodPut, providerAppPath("custom_nobody"), s.withToken("Acme"))
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(`the connector with ID "custom_nobody" does not exist`, failure)
+}
+
 func (s *ConnectorProviderAppsSuite) TestAPublicURLThatIsNotHTTPSIsRefusedInFixedWords() {
 	public := s.router.publicURL
 	s.T().Cleanup(func() { s.router.publicURL = public })

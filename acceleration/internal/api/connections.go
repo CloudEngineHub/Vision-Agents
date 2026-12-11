@@ -35,10 +35,6 @@ func connectionNotFound(id string) APIError {
 	return notFound(fmt.Sprintf("the connection with ID %q does not exist", quote.Value(id)))
 }
 
-func connectorNotFound(id string) APIError {
-	return notFound(fmt.Sprintf("the connector with ID %q does not exist", quote.Value(id)))
-}
-
 // Connection is one account at one connector, as a caller is shown it. Its stored
 // credentials are never part of it.
 type Connection struct {

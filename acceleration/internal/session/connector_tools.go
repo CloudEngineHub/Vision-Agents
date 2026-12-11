@@ -92,7 +92,8 @@ const (
 	// unavailableTool: the provider no longer offers a granted tool with the schema it was
 	// granted against, or for a grant by name or a pattern match, pinned at for the connection
 	// (pinGrants, patternGrants). The tools it still offers are kept. A tool the connector's
-	// manifest leaves out for a scope it never asks for (AI-1394) is not offered either.
+	// manifest leaves out for a scope it never asks for (AI-1394) is not offered either, nor is
+	// one that needs a scope outside the app's scope subset or the connection's grant.
 	unavailableTool = "tool_unavailable"
 	// unavailableDropped: a fork's or a reopened chat's selection for an alias its config no
 	// longer declares as a session binding.
@@ -143,7 +144,8 @@ var unavailableWhy = map[string]string{
 	unavailableNotConnected: "the connection is not connected",
 	unavailableOpenFailed:   "the list of its tools is not available",
 	unavailableTool: "the provider does not offer a granted tool with the schema of the grant now, " +
-		"or a granted tool needs a scope that the connector does not ask for",
+		"or a granted tool needs a scope that the connector does not ask for, that the app does not ask for, " +
+		"or that the connection was not granted",
 	unavailableSandbox: "the connector revision of its connection gives no access to a sandbox: reconnect the connection",
 }
 
@@ -381,6 +383,10 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 		m.logger.Warn("a connector binding cannot be opened", "connector", binding.Name, "error", err)
 		return unavailableOpenFailed, nil
 	}
+	subset, err := m.options.Store.ConnectorScopeSubsets.Asked(ctx, connection.CustomerID, connection.ConnectorID, manifest.Scopes)
+	if err != nil {
+		return "", err
+	}
 	ref := core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID}
 	resolved := core.ResolvedBinding{
 		// No Timeout: the dispatcher bounds every call itself, the one envelope for every
@@ -390,6 +396,7 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 		Manifest:   manifest,
 		HTTP:       transports.Client(ref, scheme),
 	}
+	resolved.Connection.ScopeSubset = subset
 	var grants []core.ToolGrant
 	var patternMiss []string
 	digests := make(map[string]string, len(binding.Tools))
@@ -794,5 +801,6 @@ func coreConnection(connection store.ConnectorConnection) core.Connection {
 		Inputs:             maps.Clone(connection.Inputs),
 		Metadata:           maps.Clone(connection.Metadata),
 		Status:             connection.Status,
+		GrantedScopes:      slices.Clone(connection.GrantedScopes),
 	}
 }

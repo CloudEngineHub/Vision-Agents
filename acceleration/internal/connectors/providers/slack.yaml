@@ -20,8 +20,9 @@ id: slack
 # block that reads tokens_revoked and app_uninstalled. 5 captures user_id from $.user_id,
 # where the live token response has it. 6 marks 1 to 4 broken. 7 lists the tools that only
 # read. 8 takes a customer's own Slack app (client.registration customer), whose events reach
-# the app's own Request URL.
-revision: 8
+# the app's own Request URL. 9 lets an app ask for a subset of the scopes (scopes.narrowable),
+# and says which scopes each tool needs (tool_sources[].tools).
+revision: 9
 # Revisions 1 to 4 captured user_id at $.authed_user.id. The live oauth.v2.user.access
 # response (token rotation on) has user_id at the top and no authed_user: router log
 # «capture user_id: token_response has no $.authed_user.id» on 2026-10-08, and the shape the
@@ -98,6 +99,11 @@ scopes:
   # Comma-separated: row 5; the prototype joined Slack's scopes with commas
   # (internal/mcp/oauth.go:265-266 at cf62af0d).
   separator: ","
+  # An app may ask its users for fewer of these scopes (PUT /v1/agents/connectors/slack/scopes),
+  # and a connection then gets only the tools whose scopes are in that list and in its grant
+  # (tools below). Slack takes a shorter scope list, and a later consent adds scopes to the
+  # same token (https://docs.slack.dev/authentication/installing-with-oauth/, opened 2026-12-09).
+  narrowable: true
 capture:
   # The live token response, not [user]'s example. A consent through a real Slack app with
   # token rotation on, on 2026-10-08, answered oauth.v2.user.access with these keys (observed
@@ -167,6 +173,52 @@ tool_sources:
       - slack_list_channel_members
       - slack_list_user_channels
       - slack_search_emojis
+    # The scopes each tool needs, from [mcp]'s table «OAuth scopes needed on user token for
+    # different tools», opened 2026-12-09. The table is by feature, not by tool name, so each
+    # tool needs the whole row of its feature: a grant that lacks one scope of the row hides
+    # the tool. Reading a canvas has no row of its own and takes the canvas row. The table's
+    # rows for getting reactions and to-dos need reactions:read, todos:read and todos:write,
+    # which scopes.list does not ask for, so those tools get no needs_scopes and stay offered
+    # as before. Tools whose names no page confirms (draft, schedule, add a reaction, create a
+    # conversation, update a list) get none either. # unverified: those tool names.
+    tools:
+      - name: slack_search_public
+        needs_scopes: [search:read.public, search:read.private, search:read.mpim, search:read.im]
+      - name: slack_search_public_and_private
+        needs_scopes: [search:read.public, search:read.private, search:read.mpim, search:read.im]
+      - name: slack_search_channels
+        needs_scopes: [search:read.public, search:read.private, search:read.mpim, search:read.im]
+      - name: slack_search_users
+        needs_scopes: [search:read.users]
+      - name: slack_search_emojis
+        needs_scopes: [emoji:read]
+      - name: slack_read_channel
+        needs_scopes: [channels:history, groups:history, mpim:history, im:history]
+      - name: slack_read_thread
+        needs_scopes: [channels:history, groups:history, mpim:history, im:history]
+      - name: slack_read_file
+        needs_scopes: [files:read]
+      - name: slack_read_user_profile
+        needs_scopes: [users:read, users:read.email]
+      - name: slack_list_channel_members
+        needs_scopes: [channels:read, groups:read, mpim:read]
+      - name: slack_list_user_channels
+        needs_scopes: [channels:read, groups:read, im:read, mpim:read]
+      - name: slack_read_list
+        needs_scopes: [lists:read, lists:write]
+      - name: slack_read_canvas
+        needs_scopes: [canvases:read, canvases:write]
+      - name: slack_create_canvas
+        needs_scopes: [canvases:read, canvases:write]
+      - name: slack_update_canvas
+        needs_scopes: [canvases:read, canvases:write]
+      - name: slack_send_message
+        needs_scopes: [chat:write]
+      # [mcp] names the two steps of a file upload.
+      - name: slack_get_file_upload_url
+        needs_scopes: [files:write]
+      - name: slack_complete_file_upload
+        needs_scopes: [files:write]
 # Slack tells the app about its grants as Events API events to the app's Request URL
 # ([revoked], [uninstalled]), which for the operator's app is
 # POST /v1/agents/connectors/events/slack, and for a customer's own app

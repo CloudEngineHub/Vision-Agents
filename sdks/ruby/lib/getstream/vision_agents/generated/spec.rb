@@ -308,6 +308,12 @@ module GetStream
           body: nil, body_required: false,
           socket: false, client_accessible: false
         }.freeze,
+        "deleteConnectorScopeSubset" => {
+          method: :delete, path: "/v1/agents/connectors/{id}/scopes",
+          path_params: %w[id].freeze, query: [].freeze,
+          body: nil, body_required: false,
+          socket: false, client_accessible: false
+        }.freeze,
         "deleteCustomModel" => {
           method: :delete, path: "/v1/agents/models/{id}",
           path_params: %w[id].freeze, query: [].freeze,
@@ -1610,6 +1616,12 @@ module GetStream
           body: "ConnectorProviderAppRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
+        "setConnectorScopeSubset" => {
+          method: :put, path: "/v1/agents/connectors/{id}/scopes",
+          path_params: %w[id].freeze, query: [].freeze,
+          body: "ConnectorScopeSubsetRequest", body_required: true,
+          socket: false, client_accessible: false
+        }.freeze,
         "setOperatorProviderApp" => {
           method: :put, path: "/v1/manage/apps/{app_id}/connectors/{id}/provider-app",
           path_params: %w[app_id id].freeze, query: [].freeze,
@@ -2332,7 +2344,7 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "Connector" => {
-          properties: %w[bound_by category channel client created_at custom description id identity inputs name owner_email provider_app rate_limit_per redirect_uri refresh_ttl_seconds revision revoke_on_delete sandbox schemes scopes sensitive setup sources sync_hash tool_sources].freeze,
+          properties: %w[bound_by category channel client created_at custom description id identity inputs name owner_email provider_app rate_limit_per redirect_uri refresh_ttl_seconds revision revoke_on_delete sandbox schemes scope_subset scopes scopes_narrowable sensitive setup sources sync_hash tool_sources].freeze,
           required: %w[id revision name custom schemes inputs scopes sources client channel created_at].freeze, open: false
         }.freeze,
         "ConnectorAuditCredential" => {
@@ -2410,6 +2422,14 @@ module GetStream
         "ConnectorSandbox" => {
           properties: %w[env hosts].freeze,
           required: %w[env hosts].freeze, open: false
+        }.freeze,
+        "ConnectorScopeSubset" => {
+          properties: %w[scopes].freeze,
+          required: %w[scopes].freeze, open: false
+        }.freeze,
+        "ConnectorScopeSubsetRequest" => {
+          properties: %w[scopes].freeze,
+          required: %w[scopes].freeze, open: false
         }.freeze,
         "ConnectorSetup" => {
           properties: %w[steps url].freeze,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
@@ -237,7 +238,7 @@ func (s *Server) setConnectorOAuthClient(ctx context.Context, request *oauthClie
 	}
 	definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, request.ID)
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil, connectorNotFound(request.ID)
+		return nil, apierr.ConnectorNotFound(quote.Value(request.ID))
 	}
 	if err != nil {
 		return nil, err
@@ -282,7 +283,7 @@ func (s *Server) setConnectorOAuthClient(ctx context.Context, request *oauthClie
 	created, err := s.store.ConnectorOAuthClients.Upsert(ctx, record)
 	// Deleted since it was read above (store.ConnectorDefinitions.Delete), so answered as one never made.
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil, connectorNotFound(request.ID)
+		return nil, apierr.ConnectorNotFound(quote.Value(request.ID))
 	}
 	// 409: the request conflicts with the state of the resource (RFC 9110 section 15.5.10).
 	if errors.Is(err, store.ErrOAuthClientRegistration) {

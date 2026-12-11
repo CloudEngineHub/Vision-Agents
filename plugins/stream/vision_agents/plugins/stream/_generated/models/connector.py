@@ -76,6 +76,10 @@ class Connector:
             connector, sorted by config name and then alias. A forced delete does not change them, so read them before a
             forced delete. Only a get of one connector returns it, not the list. It is absent if no agent config binds the
             connector.
+        scope_subset (list[str] | Unset): The scopes that a consent asks for. Only a get of one connector returns it. It
+            is absent if a consent asks for all the scopes of the connector.
+        scopes_narrowable (bool | Unset): If true, the app can set the scopes that a consent asks for, with PUT
+            /v1/agents/connectors/{id}/scopes.
     """
 
     channel: bool
@@ -104,6 +108,8 @@ class Connector:
     revoke_on_delete: bool | Unset = UNSET
     sensitive: bool | Unset = UNSET
     bound_by: list[ConnectorBindingUse] | Unset = UNSET
+    scope_subset: list[str] | Unset = UNSET
+    scopes_narrowable: bool | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -200,6 +206,12 @@ class Connector:
                 bound_by_item = bound_by_item_data.to_dict()
                 bound_by.append(bound_by_item)
 
+        scope_subset: list[str] | Unset = UNSET
+        if not isinstance(self.scope_subset, Unset):
+            scope_subset = self.scope_subset
+
+        scopes_narrowable = self.scopes_narrowable
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -247,6 +259,10 @@ class Connector:
             field_dict["sensitive"] = sensitive
         if bound_by is not UNSET:
             field_dict["bound_by"] = bound_by
+        if scope_subset is not UNSET:
+            field_dict["scope_subset"] = scope_subset
+        if scopes_narrowable is not UNSET:
+            field_dict["scopes_narrowable"] = scopes_narrowable
 
         return field_dict
 
@@ -398,6 +414,10 @@ class Connector:
 
                 bound_by.append(bound_by_item)
 
+        scope_subset = cast(list[str], d.pop("scope_subset", UNSET))
+
+        scopes_narrowable = d.pop("scopes_narrowable", UNSET)
+
         connector = cls(
             channel=channel,
             client=client,
@@ -425,6 +445,8 @@ class Connector:
             revoke_on_delete=revoke_on_delete,
             sensitive=sensitive,
             bound_by=bound_by,
+            scope_subset=scope_subset,
+            scopes_narrowable=scopes_narrowable,
         )
 
         connector.additional_properties = d

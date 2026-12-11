@@ -186,6 +186,9 @@ var dataTables = []dataTable{
 	// Only the customer's own definitions: the built-ins are under no customer, and every
 	// deployment seeds its own. They come before the connections that pin them.
 	{name: "connector_definitions", customer: "customer_id"},
+	// The scopes the app asks its users for. A row holds no secret, so it moves, and a moved app
+	// keeps asking for its subset.
+	{name: "connector_scope_subsets", customer: "customer_id"},
 	// The next consent where it moved to records its client again, and the next validate its
 	// result.
 	{name: "connector_connections", customer: "customer_id", vouched: []string{
@@ -1258,36 +1261,37 @@ type validated interface{ Validate() error }
 // so an imported row is held to what the API holds the same row to. A phone number is checked
 // by importableNumber instead, which takes one given back in the form it was held in then.
 var importedModels = map[string]func() validated{
-	"agent_configs":          func() validated { return &AgentConfig{} },
-	"skills":                 func() validated { return &Skill{} },
-	"connector_definitions":  func() validated { return &ConnectorDefinition{} },
-	"connector_connections":  func() validated { return &ConnectorConnection{} },
-	"router_configs":         func() validated { return &RouterConfig{} },
-	"voices":                 func() validated { return &Voice{} },
-	"sip_trunks":             func() validated { return &SIPTrunk{} },
-	"knowledge_urls":         func() validated { return &KnowledgeURL{} },
-	"knowledge_documents":    func() validated { return &KnowledgeDocument{} },
-	"campaigns":              func() validated { return &Campaign{} },
-	"campaign_contacts":      func() validated { return &Contact{} },
-	"campaign_attempts":      func() validated { return &CampaignAttempt{} },
-	"simulations":            func() validated { return &Simulation{} },
-	"simulation_runs":        func() validated { return &SimulationRun{} },
-	"simulation_cases":       func() validated { return &SimulationCase{} },
-	"scheduled_tasks":        func() validated { return &ScheduledTask{} },
-	"scheduled_task_runs":    func() validated { return &ScheduledTaskRun{} },
-	"opt_outs":               func() validated { return &OptOut{} },
-	"recordings":             func() validated { return &Recording{} },
-	"agent_sessions":         func() validated { return &AgentSession{} },
-	"agent_session_tools":    func() validated { return &agentSessionTools{} },
-	"calls":                  func() validated { return &Call{} },
-	"agent_responses":        func() validated { return &AgentResponse{} },
-	"agent_response_items":   func() validated { return &AgentResponseItem{} },
-	"conversation_documents": func() validated { return &ConversationDocument{} },
-	"agent_branch_switches":  func() validated { return &AgentBranchSwitch{} },
-	"agent_branch_messages":  func() validated { return &AgentBranchMessage{} },
-	"agent_logs":             func() validated { return &AgentLog{} },
-	"requests":               func() validated { return &Request{} },
-	"policies":               func() validated { return &Policy{} },
+	"agent_configs":           func() validated { return &AgentConfig{} },
+	"skills":                  func() validated { return &Skill{} },
+	"connector_definitions":   func() validated { return &ConnectorDefinition{} },
+	"connector_connections":   func() validated { return &ConnectorConnection{} },
+	"connector_scope_subsets": func() validated { return &ConnectorScopeSubset{} },
+	"router_configs":          func() validated { return &RouterConfig{} },
+	"voices":                  func() validated { return &Voice{} },
+	"sip_trunks":              func() validated { return &SIPTrunk{} },
+	"knowledge_urls":          func() validated { return &KnowledgeURL{} },
+	"knowledge_documents":     func() validated { return &KnowledgeDocument{} },
+	"campaigns":               func() validated { return &Campaign{} },
+	"campaign_contacts":       func() validated { return &Contact{} },
+	"campaign_attempts":       func() validated { return &CampaignAttempt{} },
+	"simulations":             func() validated { return &Simulation{} },
+	"simulation_runs":         func() validated { return &SimulationRun{} },
+	"simulation_cases":        func() validated { return &SimulationCase{} },
+	"scheduled_tasks":         func() validated { return &ScheduledTask{} },
+	"scheduled_task_runs":     func() validated { return &ScheduledTaskRun{} },
+	"opt_outs":                func() validated { return &OptOut{} },
+	"recordings":              func() validated { return &Recording{} },
+	"agent_sessions":          func() validated { return &AgentSession{} },
+	"agent_session_tools":     func() validated { return &agentSessionTools{} },
+	"calls":                   func() validated { return &Call{} },
+	"agent_responses":         func() validated { return &AgentResponse{} },
+	"agent_response_items":    func() validated { return &AgentResponseItem{} },
+	"conversation_documents":  func() validated { return &ConversationDocument{} },
+	"agent_branch_switches":   func() validated { return &AgentBranchSwitch{} },
+	"agent_branch_messages":   func() validated { return &AgentBranchMessage{} },
+	"agent_logs":              func() validated { return &AgentLog{} },
+	"requests":                func() validated { return &Request{} },
+	"policies":                func() validated { return &Policy{} },
 }
 
 // validateImported reads the row as the import would write it, with what it forces and fills

@@ -44,6 +44,7 @@ type repos struct {
 	ConnectorDefinitions           *ConnectorDefinitions
 	ConnectorInvocations           *ConnectorInvocations
 	ConnectorOAuthClients          *ConnectorOAuthClients
+	ConnectorScopeSubsets          *ConnectorScopeSubsets
 	ConnectorToolPins              *ConnectorToolPins
 	ContactMapEntries              *ContactMapEntries
 	ConversationDocuments          *ConversationDocuments
@@ -153,6 +154,7 @@ func (s *Store) wire() {
 		ConnectorDefinitions:           &ConnectorDefinitions{store: s},
 		ConnectorInvocations:           &ConnectorInvocations{store: s},
 		ConnectorOAuthClients:          &ConnectorOAuthClients{store: s},
+		ConnectorScopeSubsets:          &ConnectorScopeSubsets{store: s},
 		ConnectorToolPins:              &ConnectorToolPins{store: s},
 		ContactMapEntries:              &ContactMapEntries{store: s},
 		ConversationDocuments:          &ConversationDocuments{store: s},

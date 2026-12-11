@@ -499,6 +499,10 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 	if err != nil {
 		return nil, err
 	}
+	subset, err := s.store.ConnectorScopeSubsets.Asked(ctx, connection.CustomerID, connection.ConnectorID, manifest.Scopes)
+	if err != nil {
+		return nil, err
+	}
 	// A copy of the connection's client, on the same transport and so the same pool, whose
 	// answers the validate reads.
 	client := *s.connectorTransports.Client(ref, scheme)
@@ -508,6 +512,9 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 		Manifest:   manifest,
 		HTTP:       &client,
 	}
+	// The binding carries no grant, so the tools the app's scopes cover are all listed, and
+	// missingScopes reports what the grant lacks as needs_scopes.
+	binding.Connection.ScopeSubset = subset
 	// The source's requests carry an Exchange, which redacts the provider's words for the log
 	// line of a refused credential, as a session's tool call does (session.dispatcher.send).
 	observed, exchange := core.WithExchange(ctx)
@@ -550,6 +557,9 @@ func (s *Server) checkConnection(ctx context.Context, connection store.Connector
 	var checked []string
 	if body != nil {
 		checked = body.Tools
+	}
+	if refusal := toolOutsideSubset(manifest, connection.ConnectorID, subset, checked); refusal != nil {
+		return nil, refusal
 	}
 	missing, err := missingScopes(specs, checked, connection.GrantedScopes, manifest.Scopes)
 	if err != nil {
@@ -721,6 +731,36 @@ func missingScopes(specs []core.ToolSpec, names, granted []string, policy core.S
 	}
 	slices.Sort(missing)
 	return missing, nil
+}
+
+// toolOutsideSubset refuses a checked tool that needs a scope the connector lists but the app
+// does not ask for (subset). A consent cannot ask for that scope, so needs_scopes would send
+// the caller to one that cannot help.
+func toolOutsideSubset(manifest core.ResolvedManifest, connectorID string, subset, names []string) error {
+	rule := core.MCPSource(manifest.ToolSources)
+	if rule == nil {
+		return nil
+	}
+	asked := manifest.Scopes.Asked(subset)
+	for _, name := range names {
+		if len(rule.UnaskedScopes(manifest.Scopes, name)) > 0 {
+			continue
+		}
+		if outside := rule.UnaskedScopes(asked, name); len(outside) > 0 {
+			return scopeSubsetOutdated(fmt.Sprintf("the tool %q needs scopes that the app does not ask for (%s): add them with %s",
+				quote.Value(name), quotedList(outside), scopesOperation(connectorID)))
+		}
+	}
+	return nil
+}
+
+// quotedList is each value quoted, joined by commas.
+func quotedList(values []string) string {
+	quoted := make([]string, 0, len(values))
+	for _, value := range values {
+		quoted = append(quoted, strconv.Quote(quote.Value(value)))
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // lastAnswer is the provider's status for the last request of a validate that was answered, 0

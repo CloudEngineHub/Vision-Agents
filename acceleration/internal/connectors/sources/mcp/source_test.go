@@ -163,6 +163,62 @@ func (s *SourceSuite) TestAToolWhoseScopeAnAskedScopeCoversIsListedAndOffered() 
 	s.Equal("crm__"+contracttest.ToolLarge, set.Tools()[0].Name)
 }
 
+// echo needs channels:read and large needs chat:write. The app asks for both, and the
+// connection was granted chat:write alone, so only large and broken, which needs nothing,
+// are listed and offered.
+func (s *SourceSuite) TestASubsetAndTheGrantCutTheListedTools() {
+	binding := s.narrowable([]string{"channels:read", "chat:write"}, []string{"chat:write"})
+
+	specs, err := s.source.Discover(s.ctx, binding)
+	s.Require().NoError(err)
+	set, err := s.source.Open(s.ctx, binding, s.grants(contracttest.ToolEcho, contracttest.ToolLarge))
+	s.Require().NoError(err)
+	defer set.Close()
+
+	s.ElementsMatch([]string{contracttest.ToolLarge, contracttest.ToolBroken}, specNames(specs))
+	s.Len(set.Tools(), 1)
+	s.Equal("crm__"+contracttest.ToolLarge, set.Tools()[0].Name)
+	_, err = set.Call(s.ctx, llm.ToolCall{Name: "crm__" + contracttest.ToolEcho, Arguments: `{"text":"hi"}`})
+	s.Error(err)
+	s.Zero(s.provider.calls(contracttest.ToolEcho))
+}
+
+// A grant can hold more than the app asks for, so echo, whose channels:read the app does not
+// ask for, stays out.
+func (s *SourceSuite) TestAGrantBeyondTheSubsetListsOnlyTheSubsetsTools() {
+	specs, err := s.source.Discover(s.ctx, s.narrowable([]string{"chat:write"}, []string{"channels:read", "chat:write"}))
+
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{contracttest.ToolLarge, contracttest.ToolBroken}, specNames(specs))
+}
+
+// A connection with no stored grant is unknown, so only the subset cuts its tools.
+func (s *SourceSuite) TestASubsetWithNoStoredGrantListsTheSubsetsTools() {
+	specs, err := s.source.Discover(s.ctx, s.narrowable([]string{"chat:write"}, nil))
+
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{contracttest.ToolLarge, contracttest.ToolBroken}, specNames(specs))
+}
+
+// An app that asks for every scope keeps every tool, whatever the grant, as before subsets.
+func (s *SourceSuite) TestWithoutASubsetTheGrantHidesNoTool() {
+	specs, err := s.source.Discover(s.ctx, s.narrowable(nil, []string{"chat:write"}))
+
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{contracttest.ToolEcho, contracttest.ToolLarge, contracttest.ToolBroken}, specNames(specs))
+}
+
+// Without scopes.narrowable neither the subset nor the grant hides a tool.
+func (s *SourceSuite) TestAConnectorThatIsNotNarrowableListsEveryToolWhateverTheSubset() {
+	binding := s.narrowable([]string{"chat:write"}, []string{"chat:write"})
+	binding.Manifest.Scopes.Narrowable = false
+
+	specs, err := s.source.Discover(s.ctx, binding)
+
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{contracttest.ToolEcho, contracttest.ToolLarge, contracttest.ToolBroken}, specNames(specs))
+}
+
 func (s *SourceSuite) TestEveryRequestCarriesTheConnectionsCredential() {
 	set := s.open(contracttest.ToolEcho)
 	_, err := set.Call(s.ctx, llm.ToolCall{Name: "crm__echo", Arguments: `{"text":"hi"}`})
@@ -374,6 +430,26 @@ func (s *SourceSuite) unasked() core.ResolvedBinding {
 	binding.Manifest.ToolSources[0].Tools = append(binding.Manifest.ToolSources[0].Tools,
 		core.ToolRule{Name: contracttest.ToolLarge, NeedsScopes: []string{"channels:read", "channels:manage"}})
 	return binding
+}
+
+// narrowable is the suite's binding on a manifest whose scopes.list holds channels:read, which
+// echo needs, and chat:write, which large needs. The app asks for subset, and the connection
+// was granted granted.
+func (s *SourceSuite) narrowable(subset, granted []string) core.ResolvedBinding {
+	binding := s.binding()
+	binding.Manifest.Scopes = core.ScopePolicy{List: []string{"channels:read", "chat:write"}, Narrowable: true}
+	binding.Manifest.ToolSources[0].Tools = append(binding.Manifest.ToolSources[0].Tools,
+		core.ToolRule{Name: contracttest.ToolLarge, NeedsScopes: []string{"chat:write"}})
+	binding.Connection.ScopeSubset, binding.Connection.GrantedScopes = subset, granted
+	return binding
+}
+
+func specNames(specs []core.ToolSpec) []string {
+	var names []string
+	for _, spec := range specs {
+		names = append(names, spec.Name)
+	}
+	return names
 }
 
 func (s *SourceSuite) grants(tools ...string) []core.ToolGrant {

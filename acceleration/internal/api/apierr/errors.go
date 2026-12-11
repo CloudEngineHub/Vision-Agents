@@ -15,6 +15,10 @@ var ErrMissingCustomer = APIError{
 // They are stored rather than computed, so there is nothing to serve without one.
 var ErrNoConfigs = NotConfigured("agent_configs", "this deployment cannot store agent configs")
 
+// ErrNoConnectors is returned by the connector routes when the deployment has no database, so
+// no connector definitions exist.
+var ErrNoConnectors = NotConfigured("connectors", "this deployment cannot store connectors")
+
 // ErrUnknownConfig is what a caller is told about a config that is not theirs, which is the
 // same thing they are told about one that never existed.
 var ErrUnknownConfig = NotFound("the agent config does not exist")
@@ -23,6 +27,12 @@ var ErrUnknownConfig = NotFound("the agent config does not exist")
 // cuts id with quote.Value, which this package does not import.
 func AgentConfigNotFound(id string) APIError {
 	return NotFound(fmt.Sprintf("the agent config with ID %q does not exist", id))
+}
+
+// ConnectorNotFound refuses an ID that is neither a built-in connector nor one of the app's own.
+// The caller cuts id with quote.Value, which this package does not import.
+func ConnectorNotFound(id string) APIError {
+	return NotFound(fmt.Sprintf("the connector with ID %q does not exist", id))
 }
 
 // ErrNoSessions is what every session path says on a deployment that only inspects routing.

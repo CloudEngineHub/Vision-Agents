@@ -455,6 +455,87 @@ func (s *AttachConnectorsSuite) TestAGrantedToolTheConnectorLeavesOutSaysSo() {
 	s.ErrorContains(hidden, "is not a tool this session can run", "no schema changed, so nothing says an admin must approve one")
 }
 
+// narrowableConnection is the app's connection to a narrowable connector whose scopes.list is
+// read and write, and whose whoami needs write. The app asks for subset (nil for every scope),
+// and the connection was granted granted.
+func (s *AttachConnectorsSuite) narrowableConnection(subset, granted []string) string {
+	s.connectorID = "custom_crm_narrowable"
+	scoped := strings.Replace(s.crmManifest(s.connectorID, 1), "tool_sources:",
+		"scopes:\n  list: [read, write]\n  narrowable: true\ntool_sources:", 1) +
+		"    tools:\n      - name: whoami\n        needs_scopes: [write]\n"
+	manifest, err := core.ParseManifest([]byte(scoped))
+	s.Require().NoError(err)
+	definition, err := s.store.ConnectorDefinitions.Revise(s.ctx, s.customerID, manifest)
+	s.Require().NoError(err)
+	s.revision = definition.Revision
+	if subset != nil {
+		s.Require().NoError(s.store.ConnectorScopeSubsets.Upsert(s.ctx, &store.ConnectorScopeSubset{
+			CustomerID: s.customerID, ConnectorID: s.connectorID, Scopes: subset}))
+	}
+	app := s.connection("", "primary")
+	s.setState(app, func(state *core.CredentialState) { state.Scopes = granted })
+	return app
+}
+
+// The control: an app that asks for every scope is offered every tool, whatever the grant.
+// The base build offered [crm__secret crm__whoami] for a grant of read on the same connector
+// without scopes.narrowable.
+func (s *AttachConnectorsSuite) TestWithoutASubsetANarrowableConnectorOffersEveryTool() {
+	app := s.narrowableConnection(nil, []string{"read"})
+
+	_, tools, _, err := s.attach(s.spec(s.config(s.fixed("crm", app, "whoami", "secret")), "", nil))
+
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{"crm__secret", "crm__whoami"}, names(tools))
+}
+
+// whoami needs write, which the app asks for but the connection was not granted. The session
+// leaves it out, and a required binding that grants it says why.
+func (s *AttachConnectorsSuite) TestASubsetOffersOnlyTheToolsTheConnectionWasGranted() {
+	app := s.narrowableConnection([]string{"read", "write"}, []string{"read"})
+
+	d, tools, _, optional := s.attach(s.spec(s.config(s.fixed("crm", app, "whoami", "secret")), "", nil))
+	s.Require().NoError(optional)
+	_, hidden := s.call(d, "crm__whoami", "{}")
+	_, _, _, err := s.attach(s.spec(s.config(required(s.fixed("crm", app, "whoami"))), "", nil))
+
+	s.Equal([]string{"crm__secret"}, names(tools))
+	s.ErrorContains(hidden, "is not a tool this session can run")
+	s.ErrorContains(err, "that the app does not ask for, or that the connection was not granted")
+}
+
+// A grant can hold more than the app asks for, as on a shared app. whoami needs write, which
+// the app does not ask for, so it stays out.
+func (s *AttachConnectorsSuite) TestAGrantBeyondTheSubsetOffersOnlyTheSubsetsTools() {
+	app := s.narrowableConnection([]string{"read"}, []string{"read", "write"})
+
+	_, tools, _, err := s.attach(s.spec(s.config(s.fixed("crm", app, "whoami", "secret")), "", nil))
+
+	s.Require().NoError(err)
+	s.Equal([]string{"crm__secret"}, names(tools))
+}
+
+func (s *AttachConnectorsSuite) TestASubsetAndAGrantThatBothHoldAToolsScopesOfferIt() {
+	app := s.narrowableConnection([]string{"read", "write"}, []string{"read", "write"})
+
+	_, tools, _, err := s.attach(s.spec(s.config(s.fixed("crm", app, "whoami", "secret")), "", nil))
+
+	s.Require().NoError(err)
+	s.ElementsMatch([]string{"crm__whoami", "crm__secret"}, names(tools))
+}
+
+// A subset that cannot be read fails the open. It never offers every tool instead.
+func (s *AttachConnectorsSuite) TestASubsetThatCannotBeReadFailsTheOpen() {
+	app := s.narrowableConnection([]string{"read"}, []string{"read"})
+	_, err := s.store.GlobalDB().ExecContext(s.ctx, "UPDATE connector_scope_subsets SET scopes = '[1]'::jsonb WHERE customer_id = ?", s.customerID)
+	s.Require().NoError(err)
+
+	_, _, unavailable, err := s.attach(s.spec(s.config(s.fixed("crm", app, "whoami", "secret")), "", nil))
+
+	s.Require().Error(err)
+	s.Empty(unavailable)
+}
+
 func (s *AttachConnectorsSuite) TestAFixedAliasCannotBeGivenAConnection() {
 	app, alice := s.connection("", "primary"), s.connection("alice", "secondary")
 	config := s.config(s.fixed("crm", app, "whoami"))

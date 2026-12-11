@@ -217,4 +217,9 @@ type Connection struct {
 	Inputs    map[string]string
 	Metadata  map[string]string
 	Status    string
+	// GrantedScopes are the scopes the provider granted at the last consent, empty when unknown.
+	GrantedScopes []string
+	// ScopeSubset is the scopes the app asks its users for at the connector, nil when it asks
+	// for every scope (ScopePolicy.Offered).
+	ScopeSubset []string
 }

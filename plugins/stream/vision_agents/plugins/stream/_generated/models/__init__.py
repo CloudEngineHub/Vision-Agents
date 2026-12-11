@@ -216,6 +216,8 @@ from .connector_provider_app_fields import ConnectorProviderAppFields
 from .connector_provider_app_request import ConnectorProviderAppRequest
 from .connector_rate_limit_scope import ConnectorRateLimitScope
 from .connector_sandbox import ConnectorSandbox
+from .connector_scope_subset import ConnectorScopeSubset
+from .connector_scope_subset_request import ConnectorScopeSubsetRequest
 from .connector_setup import ConnectorSetup
 from .connector_setup_step import ConnectorSetupStep
 from .connector_source import ConnectorSource
@@ -923,6 +925,8 @@ __all__ = (
     "ConnectorProviderAppRequest",
     "ConnectorRateLimitScope",
     "ConnectorSandbox",
+    "ConnectorScopeSubset",
+    "ConnectorScopeSubsetRequest",
     "ConnectorSetup",
     "ConnectorSetupStep",
     "ConnectorSource",

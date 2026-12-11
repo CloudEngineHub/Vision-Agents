@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
@@ -438,7 +439,7 @@ func (s *Server) deleteOperatorProviderApp(ctx context.Context, request *operato
 func (s *Server) managedConnector(ctx context.Context, customerID, id string) (core.Manifest, error) {
 	definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, id)
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return core.Manifest{}, connectorNotFound(id)
+		return core.Manifest{}, apierr.ConnectorNotFound(quote.Value(id))
 	}
 	if err != nil {
 		return core.Manifest{}, err

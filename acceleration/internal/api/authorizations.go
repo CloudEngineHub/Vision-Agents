@@ -444,13 +444,22 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 	if err != nil {
 		return Authorization{}, err
 	}
+	subset, err := c.store.ConnectorScopeSubsets.Asked(ctx, connection.CustomerID, connection.ConnectorID, manifest.Scopes)
+	if err != nil {
+		return Authorization{}, err
+	}
+	if manifest.Scopes, err = askedScopes(connection.ConnectorID, manifest.Scopes, subset); err != nil {
+		return Authorization{}, err
+	}
 	kind := store.AttemptReconnect
 	if connection.Status == store.ConnectionPending {
 		kind = store.AttemptConsent
 	}
 	if stepUp != nil {
 		kind = store.AttemptStepUp
-		manifest = steppedUp(manifest, connection, *stepUp)
+		if manifest, err = steppedUp(manifest, connection, *stepUp, subset); err != nil {
+			return Authorization{}, err
+		}
 	}
 	ref := core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID}
 	begun, err := scheme.Begin(ctx, core.BeginInput{Ref: ref, Manifest: manifest, RedirectURI: connectorCallbackURL(c.publicURL)})
@@ -573,6 +582,30 @@ func hostOf(raw string) string {
 	return u.Host
 }
 
+// askedScopes returns the scopes a consent at the connector asks for: the app's subset if the
+// connector takes one (PUT /v1/agents/connectors/{id}/scopes), otherwise the full list.
+func askedScopes(connectorID string, scopes core.ScopePolicy, subset []string) (core.ScopePolicy, error) {
+	asked := scopes.Asked(subset)
+	// A later revision of the connector can drop every scope the app chose, and a consent that
+	// asks for nothing gets a token for nothing. A connector that lists no scope asks for none.
+	if subset != nil && len(asked.List) == 0 {
+		return core.ScopePolicy{}, scopeSubsetOutdated(fmt.Sprintf(
+			"the connector with ID %q lists none of the scopes that the app asks for: set them again with %s",
+			quote.Value(connectorID), scopesOperation(connectorID)))
+	}
+	return asked, nil
+}
+
+// scopeSubsetOutdated refuses a request that the app's scopes for a connector do not cover.
+func scopeSubsetOutdated(message string) APIError {
+	return APIError{Type: ErrorTypeConflict, Code: codeScopeSubsetOutdated, Message: message}
+}
+
+// scopesOperation is the operation that sets the app's scopes for the connector.
+func scopesOperation(connectorID string) string {
+	return "PUT /v1/agents/connectors/" + quote.Value(connectorID) + "/scopes"
+}
+
 // steppedUp is manifest asking for what a step-up needs (AI-854):
 //
 //   - the scopes the provider asked for (RFC 6750 section 3.1, insufficient_scope's scope),
@@ -584,10 +617,31 @@ func hostOf(raw string) string {
 //     section 5.5, which Microsoft's «Claims challenges, claims requests and client
 //     capabilities» has a client send back as it was decoded
 //     (learn.microsoft.com/en-us/entra/identity-platform/claims-challenge).
-func steppedUp(manifest core.ResolvedManifest, connection store.ConnectorConnection, asked core.Outcome) core.ResolvedManifest {
+//
+// When the app asks for a subset, a step-up asks for no scope outside it. A provider that asked
+// for scopes outside it gets a consent only for the scopes inside it that the connection does
+// not hold yet. With none left there is nothing a consent could add, so it gets no consent.
+func steppedUp(manifest core.ResolvedManifest, connection store.ConnectorConnection, asked core.Outcome, subset []string) (core.ResolvedManifest, error) {
 	scopes := asked.Scopes
 	if manifest.Scopes.StepUpUnion {
 		scopes = slices.Concat(manifest.Scopes.List, connection.GrantedScopes, asked.Scopes)
+	}
+	if subset != nil {
+		outside := slices.DeleteFunc(slices.Clone(asked.Scopes), func(scope string) bool { return slices.Contains(subset, scope) })
+		if len(outside) > 0 {
+			ungranted := slices.DeleteFunc(slices.Clone(asked.Scopes), func(scope string) bool {
+				return !slices.Contains(subset, scope) || manifest.Scopes.Meets(connection.GrantedScopes, scope)
+			})
+			if len(ungranted) == 0 {
+				return core.ResolvedManifest{}, scopeSubsetOutdated(fmt.Sprintf(
+					"the connection with ID %q needs scopes that the app does not ask for (%s): add them with %s",
+					quote.Value(connection.ID), quotedList(outside), scopesOperation(connection.ConnectorID)))
+			}
+			if !manifest.Scopes.StepUpUnion {
+				scopes = ungranted
+			}
+		}
+		scopes = slices.DeleteFunc(slices.Clone(scopes), func(scope string) bool { return !slices.Contains(subset, scope) })
 	}
 	var unique []string
 	for _, scope := range scopes {
@@ -606,7 +660,7 @@ func steppedUp(manifest core.ResolvedManifest, connection store.ConnectorConnect
 		params["claims"] = asked.Claims
 		manifest.AuthorizeParams = params
 	}
-	return manifest
+	return manifest, nil
 }
 
 // launchPage is the router-hosted page a consent starts on. It waits for the page that opened

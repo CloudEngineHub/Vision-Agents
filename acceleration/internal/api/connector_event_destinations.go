@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/eventforward"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
@@ -202,7 +203,7 @@ func (s *Server) createEventDestination(ctx context.Context, request *createEven
 	if request.ID != store.StreamSource {
 		definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, request.ID)
 		if errors.Is(err, store.ErrNoConnectorDefinition) {
-			return nil, connectorNotFound(request.ID)
+			return nil, apierr.ConnectorNotFound(quote.Value(request.ID))
 		}
 		if err != nil {
 			return nil, err

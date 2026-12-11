@@ -45,6 +45,16 @@ func (s *ConnectorEventDestinationsSuite) TestOnlyTheAppsBackendManagesEventDest
 	})
 }
 
+func (s *ConnectorEventDestinationsSuite) TestAnUnknownConnectorIsNotFound() {
+	target := newDestination(s.T())
+
+	status, failure := s.serverClient.failure(http.MethodPost, destinationsPath("custom_nobody"),
+		ConnectorEventDestinationRequest{URL: target.URL, Forward: store.ForwardAll})
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(`the connector with ID "custom_nobody" does not exist`, failure)
+}
+
 func (s *ConnectorEventDestinationsSuite) TestTheSecretIsShownOnCreateAndNeverListed() {
 	target := newDestination(s.T())
 

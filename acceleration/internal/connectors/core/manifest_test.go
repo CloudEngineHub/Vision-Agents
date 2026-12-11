@@ -1061,6 +1061,79 @@ func (s *ManifestSuite) TestUnaskedScopesAreTheOnesScopesListLeavesOut() {
 	s.Empty(rule.UnaskedScopes(m.Scopes, "post_message"), "the manifest does not name it")
 }
 
+// A subset asks for the listed scopes it names, in the list's order, and drops a scope the
+// list does not hold.
+func (s *ManifestSuite) TestANarrowedPolicyAsksForTheSubsetInTheListsOrder() {
+	policy := ScopePolicy{List: []string{"search:read", "chat:write", "files:read"}, Separator: ","}
+
+	narrowed := policy.Narrowed([]string{"files:read", "admin", "search:read"})
+
+	s.Equal(ScopePolicy{List: []string{"search:read", "files:read"}, Separator: ","}, narrowed)
+	s.Equal([]string{"search:read", "chat:write", "files:read"}, policy.List, "the policy it was made from is unchanged")
+}
+
+// A consent refuses such a subset (consents.askedScopes), so it never falls back to every scope.
+func (s *ManifestSuite) TestASubsetThatNamesNoListedScopeLeavesNothingToAskFor() {
+	policy := ScopePolicy{List: []string{"search:read", "chat:write"}, Narrowable: true}
+
+	s.Empty(policy.Narrowed([]string{"admin"}).List)
+	s.Empty(policy.Asked([]string{"admin"}).List)
+}
+
+func (s *ManifestSuite) TestANarrowablePolicyAsksForTheAppsSubset() {
+	policy := ScopePolicy{List: []string{"search:read", "chat:write"}, Narrowable: true}
+
+	s.Equal([]string{"chat:write"}, policy.Asked([]string{"chat:write"}).List)
+	s.Equal(policy, policy.Asked(nil), "no subset asks for every scope")
+}
+
+func (s *ManifestSuite) TestAPolicyThatIsNotNarrowableAsksForItsListWhateverTheSubset() {
+	policy := ScopePolicy{List: []string{"search:read", "chat:write"}}
+
+	s.Equal(policy, policy.Asked([]string{"chat:write"}))
+	s.Equal(policy, policy.Offered([]string{"chat:write"}, []string{"chat:write"}))
+}
+
+// An app that asks for no subset is offered every tool the list covers, whatever the grant.
+func (s *ManifestSuite) TestWithoutASubsetTheGrantCutsNoTool() {
+	policy := ScopePolicy{List: []string{"search:read", "chat:write"}, Narrowable: true}
+
+	s.Equal(policy, policy.Offered(nil, []string{"chat:write"}))
+}
+
+// A grant can hold more than the subset, so the tools follow the scopes both hold.
+func (s *ManifestSuite) TestASubsetOffersTheScopesItAndTheGrantBothHold() {
+	policy := ScopePolicy{List: []string{"search:read", "chat:write", "files:read"}, Narrowable: true}
+
+	offered := policy.Offered([]string{"search:read", "chat:write"}, []string{"files:read", "chat:write", "search:read.im"})
+
+	s.Equal([]string{"chat:write"}, offered.List)
+}
+
+// A connection with no stored grant is unknown, not one granted nothing, so only the subset
+// cuts its tools.
+func (s *ManifestSuite) TestASubsetWithNoStoredGrantOffersTheSubset() {
+	policy := ScopePolicy{List: []string{"search:read", "chat:write"}, Narrowable: true}
+
+	s.Equal([]string{"chat:write"}, policy.Offered([]string{"chat:write"}, nil).List)
+}
+
+func (s *ManifestSuite) TestNarrowableReachesTheResolvedManifest() {
+	m, err := ParseManifest(minimal("scopes:\n  list: [chat:write]\n  narrowable: true\n"))
+	s.Require().NoError(err)
+
+	resolved, err := m.Resolve("oauth2_code", nil, nil)
+
+	s.Require().NoError(err)
+	s.True(resolved.Scopes.Narrowable)
+}
+
+func (s *ManifestSuite) TestANarrowablePolicyWithoutAListIsRejected() {
+	_, err := ParseManifest(minimal("scopes:\n  narrowable: true\n"))
+
+	s.ErrorContains(err, "scopes.narrowable: must be false if scopes.list is empty")
+}
+
 // coveredSource is a manifest asking for files.readonly and files.all, whose create_file needs
 // files.own, which files.all covers; more YAML under scopes.covered_by in extra.
 func coveredSource(extra string) []byte {

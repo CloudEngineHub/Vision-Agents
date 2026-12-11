@@ -54,6 +54,7 @@ const (
 	RoleTaken                = "role_taken"
 	ChannelConnectionTaken   = "channel_connection_taken"
 	NoOAuthClient            = "no_oauth_client"
+	ScopeSubsetOutdated      = "scope_subset_outdated"
 	InvalidConfig            = "invalid_config"
 	ConcurrencyLimited       = "concurrency_limited"
 	ModelFailed              = "model_failed"

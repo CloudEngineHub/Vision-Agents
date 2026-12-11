@@ -169,7 +169,8 @@ Slack needs `chat:write`.
 4. A validate (`POST /v1/agents/connections/{id}/validate`) that names a tool outside the app's
    scopes answers 409 `scope_subset_outdated`. The message names the scopes to add with
    `PUT .../scopes`. A tool inside the app's scopes that the grant lacks answers
-   `needs_scopes`, as on any connector: start a consent.
+   `needs_scopes`, as on any connector: start a consent. A validate with an empty body checks
+   those tools too, so it names the scopes you added that the grant does not have yet.
 
 `DELETE /v1/agents/connectors/slack/scopes` asks for every scope again, and every tool is
 offered again, as before.

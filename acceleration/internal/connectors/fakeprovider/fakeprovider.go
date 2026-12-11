@@ -293,6 +293,8 @@ type Server struct {
 	mcpStatus int
 	// mcpInstructions are what the MCP endpoint says about using its tools (InstructMCP).
 	mcpInstructions string
+	// scopedTool is a tool that tools/list lists only for a token with toolScope (ListOnlyWithScope).
+	scopedTool, toolScope string
 	// mcpHeaders are the headers of every request that reached the MCP endpoint, in order
 	// (MCPHeader).
 	mcpHeaders []http.Header

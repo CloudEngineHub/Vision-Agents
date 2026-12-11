@@ -5433,7 +5433,7 @@ namespace GetStream.VisionAgents.Models
     {
 
         /// <summary>
-        /// The names of the tools for which the router checks the granted scopes. Each name must be a tool of the connection. By default, the router checks all tools of the connection.
+        /// The names of the tools to check the granted scopes for. Leave it out to check every tool the connection lists. A name may also be a tool that the provider lists only once the grant has its scopes. If the app set its scopes with PUT /v1/agents/connectors/{id}/scopes, leaving it out also checks those hidden tools. If you send an empty list, the router checks no tool.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("tools")]
         public System.Collections.Generic.List<string>? Tools { get; set; } = default!;

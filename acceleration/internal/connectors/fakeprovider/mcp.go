@@ -84,6 +84,14 @@ func (s *Server) InstructMCP(instructions string) {
 	s.mcpInstructions = instructions
 }
 
+// ListOnlyWithScope makes tools/list leave tool out for a token without scope, as Slack's MCP
+// server does. Call it with two empty strings to list every tool again.
+func (s *Server) ListOnlyWithScope(tool, scope string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.scopedTool, s.toolScope = tool, scope
+}
+
 // mcp is the MCP endpoint, a protected resource (RFC 6750) in front of a JSON-RPC server
 // that answers each POST with one JSON object (Streamable HTTP).
 func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +224,9 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 			writeRPCError(w, http.StatusOK, request.ID, codeInvalidParams, "invalid cursor")
 			return
 		}
-		listed := tools[page : page+1]
+		listed := slices.DeleteFunc(slices.Clone(tools[page:page+1]), func(tool map[string]any) bool {
+			return tool["name"] == s.scopedTool && !slices.Contains(token.scopes, s.toolScope)
+		})
 		if s.is(SlackUserToken) {
 			listed = describedFor(listed, token.grant.account)
 		}

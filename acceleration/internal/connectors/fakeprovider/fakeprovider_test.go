@@ -823,6 +823,28 @@ func (s *FakeProviderSuite) TestTheMCPEndpointServesTheModernAndTheLegacyEra() {
 	s.Equal(true, fail["result"].(map[string]any)["isError"])
 }
 
+func (s *FakeProviderSuite) TestListOnlyWithScopeHidesTheToolFromATokenWithoutTheScopeUntilReset() {
+	srv := fakeprovider.New(s.T())
+	narrow := s.connect(srv, url.Values{"scope": {"files:read"}})["access_token"].(string)
+	wide := s.connect(srv, url.Values{"scope": {"files:read files:write"}})["access_token"].(string)
+	listed := func(token string) []string {
+		var names []string
+		for _, cursor := range []string{"", "page-2"} {
+			result := s.rpc(srv, token, "2025-11-25", "tools/list", map[string]any{"cursor": cursor})["result"].(map[string]any)
+			for _, tool := range result["tools"].([]any) {
+				names = append(names, tool.(map[string]any)["name"].(string))
+			}
+		}
+		return names
+	}
+
+	srv.ListOnlyWithScope("fail", "files:write")
+	s.Equal([]string{"echo"}, listed(narrow))
+	s.Equal([]string{"echo", "fail"}, listed(wide))
+	srv.ListOnlyWithScope("", "")
+	s.Equal([]string{"echo", "fail"}, listed(narrow))
+}
+
 func (s *FakeProviderSuite) TestAModernRequestWhoseHeaderDisagreesWithItsBodyIsRefused() {
 	srv := fakeprovider.New(s.T())
 	access := s.connect(srv, nil)["access_token"].(string)

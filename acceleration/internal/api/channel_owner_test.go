@@ -124,7 +124,7 @@ func (s *SlackChannelSuite) TestTwoAgentsMayBindAConnectionWhoseChannelReadsNoMe
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack"), &created))
 	for range 2 {
 		body := map[string]any{"name": "slack-tools-" + s.utils.uuid(), "mode": "text", "connectors": []map[string]any{{
-			"name": "slack", "connector_id": "slack", "tools": []map[string]any{},
+			"name": "slack", "connector_id": "slack", "tools": []map[string]any{}, "tool_patterns": []string{"*"},
 			"connection": map[string]any{"type": "fixed", "connection_id": created.ID},
 		}}}
 		status, payload := s.serverClient.call(http.MethodPost, "/v1/agents/configs", body)

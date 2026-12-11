@@ -2341,13 +2341,15 @@ func (s *ConfigsSuite) TestAGitHubSandboxBindingIsStoredAndReadBack() {
 // what the base, a8181c43b, answered and stored for the same request (pr-w13-bind/author-1.md,
 // «Control probe»).
 func (s *ConfigsSuite) TestABindingWithoutSandboxIsReadAsOnTheBase() {
+	code := sessionGitHub("code", false)
+	code["tool_patterns"] = []string{"*"}
 	created := s.createConfig(map[string]any{"name": "builder", "sandbox": "daytona",
-		"connectors": []map[string]any{sessionGitHub("code", false)}})
+		"connectors": []map[string]any{code}})
 
 	read, stored := s.readConnectors(created.Id)
 
-	s.Equal(`[{"name":"code","connector_id":"github","connection":{"type":"session"},"tools":[],"required":false}]`, string(read))
-	s.Equal(`[{"name": "code", "tools": [], "required": false, "connection": {"type": "session"}, "connector_id": "github"}]`, stored)
+	s.Equal(`[{"name":"code","connector_id":"github","connection":{"type":"session"},"tools":[],"tool_patterns":["*"],"required":false}]`, string(read))
+	s.Equal(`[{"name": "code", "tools": [], "required": false, "connection": {"type": "session"}, "connector_id": "github", "tool_patterns": ["*"]}]`, stored)
 }
 
 func (s *ConfigsSuite) TestASandboxBindingToAConnectorWithoutASandboxBlockIsRefused() {
@@ -2405,8 +2407,10 @@ func (s *ConfigsSuite) TestTwoSandboxBindingsToDifferentConnectorsGivingOneEnvVa
 }
 
 func (s *ConfigsSuite) TestTwoBindingsToOneConnectorMayHaveSandboxOnOne() {
+	docs := sessionGitHub("docs", false)
+	docs["tool_patterns"] = []string{"*"}
 	created := s.createConfig(map[string]any{"name": "builder", "sandbox": "daytona",
-		"connectors": []map[string]any{sessionGitHub("code", true), sessionGitHub("docs", false)}})
+		"connectors": []map[string]any{sessionGitHub("code", true), docs}})
 
 	s.Len(value(created.Connectors), 2)
 }
@@ -2527,8 +2531,16 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideAToolPatternBindingIsRefused
 // sandbox key hands code the connector's whole API.
 func (s *ConfigsSuite) TestASensitiveConnectorBesideABindingGrantingNoToolIsAcceptedUnlessItsCodeCallsTheAPI() {
 	s.useInternalApp()
-	s.createConfig(map[string]any{"name": "athena", "sandbox": "daytona",
-		"connectors": []map[string]any{sessionInternal("customers"), sessionGitHub("code", false)}})
+	// A new binding that grants nothing is refused (toollessBindingRefusal), so the config holds
+	// one from before that rule, and a save of another field checks it beside the sensitive one.
+	athena := s.storedWith(map[string]any{"name": "athena", "sandbox": "daytona",
+		"connectors": []map[string]any{sessionInternal("customers")}},
+		func(config *store.AgentConfig) {
+			config.Connectors = append(config.Connectors, store.ConnectorBinding{Name: "code", ConnectorID: "github",
+				Connection: store.ConnectionBinding{Type: "session"}, Tools: []store.ToolGrant{}})
+		})
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+athena,
+		map[string]any{"instructions": "Be brief."}, nil))
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{
 		"name": "builder", "sandbox": "daytona",

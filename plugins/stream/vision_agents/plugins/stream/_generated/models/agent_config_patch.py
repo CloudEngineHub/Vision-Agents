@@ -107,7 +107,10 @@ class AgentConfigPatch:
         stt (str | Unset):
         subagent (str | Unset): The slower model that runs the skills of a voice agent. A text agent must not have a
             subagent. If you change mode to text, the router removes it.
-        tags (AgentConfigPatchTags | Unset):
+        tags (AgentConfigPatchTags | Unset): The cost labels of the agent config. They replace the stored tags. Each key
+            must have 1 to 64 characters from A-Z, a-z, 0-9, _, . and -. Each value must have 256 bytes or fewer. A config
+            can have 16 tags or fewer. A tag that the config already has with the same value can stay, and so can a count
+            over 16 that does not grow.
         tools (list[ToolGroup] | Unset): The SDK functions that the agent can use, in named groups. They replace the
             stored groups. With an empty list, the router removes all groups.
         tts (str | Unset):

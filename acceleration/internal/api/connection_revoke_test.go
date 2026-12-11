@@ -85,7 +85,7 @@ func (s *AuthorizationsSuite) TestARefusedDeleteRevokesNothing() {
 	s.connect(id)
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", map[string]any{
 		"name": "binder-" + s.utils.uuid(), "connectors": []map[string]any{{"name": "crm", "connector_id": s.get(id).ConnectorID,
-			"connection": map[string]any{"type": "fixed", "connection_id": id}, "tools": []map[string]any{}}},
+			"connection": map[string]any{"type": "fixed", "connection_id": id}, "tools": []map[string]any{}, "tool_patterns": []string{"*"}}},
 	}, nil))
 	before := s.provider.Hits(fakeprovider.PathRevoke)
 
@@ -102,7 +102,7 @@ func (s *AuthorizationsSuite) TestAForcedDeleteOfABoundConnectionEndsItsGrantAtT
 	s.connect(id)
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", map[string]any{
 		"name": "binder-" + s.utils.uuid(), "connectors": []map[string]any{{"name": "crm", "connector_id": s.get(id).ConnectorID,
-			"connection": map[string]any{"type": "fixed", "connection_id": id}, "tools": []map[string]any{}}},
+			"connection": map[string]any{"type": "fixed", "connection_id": id}, "tools": []map[string]any{}, "tool_patterns": []string{"*"}}},
 	}, nil))
 	stored, manifest := s.held(id)
 	before := s.provider.Hits(fakeprovider.PathRevoke)

@@ -186,12 +186,20 @@ func (s *Server) createAgentConfig(ctx context.Context, request *createAgentConf
 	if message, ok := callsComplaint(config.Calls); !ok {
 		return nil, invalidRequest(message)
 	}
-	if message, ok := teamTagComplaint(config.Tags, nil); !ok {
-		return nil, invalidRequest(message)
-	}
 	testCopy, err := s.testCopyOf(ctx, customerID, config.Tags)
 	if err != nil {
 		return nil, err
+	}
+	if failure, refused := tagsRefusal(config.Tags, testCopy.Tags); refused {
+		return nil, failure
+	}
+	if failure, refused, err := s.toollessBindingRefusal(ctx, customerID, config.Connectors, testCopy.Connectors); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
+	}
+	if message, ok := teamTagComplaint(config.Tags, nil); !ok {
+		return nil, invalidRequest(message)
 	}
 	if failure, refused := approvalTitleRefusal(config.ToolGroups, testCopy.ToolGroups); refused {
 		return nil, failure
@@ -381,6 +389,14 @@ func (s *Server) tryUpdateAgentConfig(ctx context.Context, request *updateAgentC
 	}
 	if message, ok := callsComplaint(config.Calls); !ok {
 		return nil, invalidRequest(message)
+	}
+	if failure, refused := tagsRefusal(config.Tags, existing.Tags); refused {
+		return nil, failure
+	}
+	if failure, refused, err := s.toollessBindingRefusal(ctx, customerID, config.Connectors, existing.Connectors); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
 	}
 	if message, ok := teamTagComplaint(config.Tags, existing.Tags); !ok {
 		return nil, invalidRequest(message)
@@ -2206,7 +2222,7 @@ type AgentConfigRequest struct {
 	Skills             *[]string                `json:"skills,omitempty" doc:"The names of the skills that the agent can use: your skills or the built-in think, recall and explain. The agent uses the built-in skills by default."`
 	Sts                *string                  `json:"sts,omitempty" doc:"The speech-to-speech model that hears the caller and speaks the answer, in place of stt, tts and llm. By default, a new voice config with no stt, tts, llm, llm_fallbacks, keyterms, floor_control or guardrail uses sts-fast where it is available. With an empty string, the router selects stt, tts and llm."`
 	Stt                *string                  `json:"stt,omitempty" doc:"The speech-to-text model, as a provider/model or a shortcut. A text agent does not use it. The router selects the model by default."`
-	Tags               *map[string]string       `json:"tags,omitempty" doc:"Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters, digits, _, . and -. A config with the tag draft_of is a test copy of the config with that ID."`
+	Tags               *map[string]string       `json:"tags,omitempty" doc:"Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters, digits, _, . and -. Each key must have 1 to 64 characters from A-Z, a-z, 0-9, _, . and -. Each value must have 256 bytes or fewer. A config can have 16 tags or fewer. A config with the tag draft_of is a test copy of the config with that ID."`
 	Subagent           *string                  `json:"subagent,omitempty" doc:"The slower model that runs the skills of a voice agent while the voice model speaks. A text agent must not have a subagent. The router selects the subagent by default."`
 	Tts                *string                  `json:"tts,omitempty"`
 	UiInstructions     *string                  `json:"ui_instructions,omitempty" doc:"The instructions that teach the model to answer with UI, for example the section that the SDK makes from the ui key of agent.yaml. The router adds them after the instructions, unless the session sets ui to false. If you do not set it in an update, the stored instructions do not change."`
@@ -2830,6 +2846,78 @@ func (s *Server) testCopyOf(ctx context.Context, customerID string, tags map[str
 	return copied, err
 }
 
+// tagsRefusal refuses tags that every session of the agent would refuse as it starts
+// (routing.Tags.Validate in session.Spec.Normalize). A tag the config already held with the same
+// value is let through, as is a count over the limit but no higher than the count it had, so a
+// config stored before the rule can still be saved (a sync warns: tagsWarning).
+func tagsRefusal(tags, prior map[string]string) (APIError, bool) {
+	changed := routing.Tags{}
+	for key, value := range tags {
+		if held, kept := prior[key]; !kept || held != value {
+			changed[key] = value
+		}
+	}
+	// Each changed tag is checked alone, so the count is checked only when it grew.
+	var err error
+	for _, key := range slices.Sorted(maps.Keys(changed)) {
+		if err = (routing.Tags{key: changed[key]}).Validate(); err != nil {
+			break
+		}
+	}
+	if err == nil && len(tags) > routing.TagLimit && len(tags) > len(prior) {
+		err = routing.Tags(tags).Validate()
+	}
+	if err == nil {
+		return APIError{}, false
+	}
+	return APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed, Message: "tags: " + err.Error()}.
+		WithExceptionFields(map[string]string{"tags": err.Error()}), true
+}
+
+// tagsWarning is what a sync says about tags that tagsRefusal let through and a session refuses.
+func tagsWarning(tags map[string]string) []string {
+	if err := routing.Tags(tags).Validate(); err != nil {
+		return []string{"tags: " + err.Error() + ": a session of the agent cannot start until you change the tags"}
+	}
+	return nil
+}
+
+// grantsNothing is a binding that gives the agent nothing: no tools, no tool_patterns, no events
+// and no sandbox access.
+func grantsNothing(binding store.ConnectorBinding) bool {
+	return len(binding.Tools) == 0 && (binding.ToolPatterns == nil || len(*binding.ToolPatterns) == 0) &&
+		len(binding.Events) == 0 && !binding.Sandbox
+}
+
+// toollessBindingRefusal refuses a new or changed connector binding that grants nothing. A
+// binding of a connector that answers messages (a channel) grants no tools on purpose: it is
+// how the agent answers on that line. A binding the config already held under the same name and
+// connector, granting nothing too, is let through. err is a store failure.
+func (s *Server) toollessBindingRefusal(ctx context.Context, customerID string, bindings, prior []store.ConnectorBinding) (APIError, bool, error) {
+	for index, binding := range bindings {
+		if !grantsNothing(binding) || slices.ContainsFunc(prior, func(held store.ConnectorBinding) bool {
+			return held.Name == binding.Name && held.ConnectorID == binding.ConnectorID && grantsNothing(held)
+		}) {
+			continue
+		}
+		definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, binding.ConnectorID)
+		if errors.Is(err, store.ErrNoConnectorDefinition) {
+			continue // unboundConnectors refuses it
+		}
+		if err != nil {
+			return APIError{}, false, err
+		}
+		if definition.Manifest.IsChannel() {
+			continue
+		}
+		const rule = "must not be empty: set tools or tool_patterns"
+		return APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed,
+			Message: fmt.Sprintf("the connector binding %q allows no tools: set tools or tool_patterns", quote.Value(binding.Name))}.
+			WithExceptionFields(map[string]string{fmt.Sprintf("connectors.%d.tools", index): rule}), true, nil
+	}
+	return APIError{}, false, nil
+}
+
 // teamTagComplaint refuses a team tag that cannot be a team's name, since the tag is the team
 // the agent's sessions are counted under (session.TeamTag). One the config already held is let
 // through, so a config saved before the tag was a team can still be changed in other ways.
@@ -2858,7 +2946,7 @@ type AgentConnectorBinding struct {
 	Name            string                   `json:"name" pattern:"^[a-z]([a-z0-9_-]{0,61}[a-z0-9-])?$" doc:"The alias of the binding. It must be unique in the config, must not contain __ and must not end with _. The model gets each tool as <name>__<tool>."`
 	ConnectorId     string                   `json:"connector_id" doc:"The ID of a connector that the app can see. It is a built-in connector or one of your custom connectors, whose ID starts with custom_."`
 	Connection      AgentConnectorSelection  `json:"connection"`
-	Tools           []ConnectorToolGrant     `json:"tools" maxItems:"128" nullable:"false" doc:"The tools that the binding allows. The tool names must be unique. With an empty list, the binding allows no tools. If you set tool_patterns, the list must be empty."`
+	Tools           []ConnectorToolGrant     `json:"tools" maxItems:"128" nullable:"false" doc:"The tools that the binding allows. The tool names must be unique. If you set tool_patterns, the list must be empty. The list must not be empty unless the binding has tool_patterns, events or sandbox, or the connector is a channel."`
 	ToolPatterns    *[]string                `json:"tool_patterns,omitempty" minItems:"1" maxItems:"128" doc:"The names or glob patterns of the tools that the binding allows, for example search or linear_*. If you set it, tools must be empty. The first session of a connection pins the schema digest of each matching tool. A later session gets the tool only while the digest is the same."`
 	Required        *bool                    `json:"required,omitempty" default:"false" doc:"If true, a session fails if it cannot open the connector."`
 	TimeoutMs       *int                     `json:"timeout_ms,omitempty" minimum:"1" maximum:"30000" doc:"The maximum duration of one tool call, in milliseconds. By default, the session sets the limit."`

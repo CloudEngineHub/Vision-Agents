@@ -31,8 +31,9 @@ class AgentConnectorBinding:
                 connectors, whose ID starts with custom_.
             name (str): The alias of the binding. It must be unique in the config, must not contain __ and must not end with
                 _. The model gets each tool as <name>__<tool>.
-            tools (list[ConnectorToolGrant]): The tools that the binding allows. The tool names must be unique. With an
-                empty list, the binding allows no tools. If you set tool_patterns, the list must be empty.
+            tools (list[ConnectorToolGrant]): The tools that the binding allows. The tool names must be unique. If you set
+                tool_patterns, the list must be empty. The list must not be empty unless the binding has tool_patterns, events
+                or sandbox, or the connector is a channel.
             events (list[ConnectorBindingEvent] | Unset): The MCP events that the fixed connection of the binding subscribes
                 to. Each event opens a text conversation of the config. Only a fixed binding can have events.
             policy (ConnectorBindingPolicy | Unset): How the tool calls of a binding behave during speech and interruptions.

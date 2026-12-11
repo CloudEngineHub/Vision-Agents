@@ -13,7 +13,9 @@ T = TypeVar("T", bound="SyncAgentRequestTags")
 class SyncAgentRequestTags:
     """Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of
     these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters,
-    digits, _, . and -. A config with the tag draft_of is a test copy of the config with that ID.
+    digits, _, . and -. Each key must have 1 to 64 characters from A-Z, a-z, 0-9, _, . and -. Each value must have 256
+    bytes or fewer. A config can have 16 tags or fewer. A config with the tag draft_of is a test copy of the config with
+    that ID.
 
     """
 

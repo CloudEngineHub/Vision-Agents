@@ -1257,6 +1257,9 @@ namespace GetStream.VisionAgents.Models
         [System.Text.Json.Serialization.JsonPropertyName("subagent")]
         public string? Subagent { get; set; } = default!;
 
+        /// <summary>
+        /// The cost labels of the agent config. They replace the stored tags. Each key must have 1 to 64 characters from A-Z, a-z, 0-9, _, . and -. Each value must have 256 bytes or fewer. A config can have 16 tags or fewer. A tag that the config already has with the same value can stay, and so can a count over 16 that does not grow.
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("tags")]
         public System.Collections.Generic.Dictionary<string, string>? Tags { get; set; } = default!;
 
@@ -1504,7 +1507,7 @@ namespace GetStream.VisionAgents.Models
         public string? Subagent { get; set; } = default!;
 
         /// <summary>
-        /// Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters, digits, _, . and -. A config with the tag draft_of is a test copy of the config with that ID.
+        /// Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters, digits, _, . and -. Each key must have 1 to 64 characters from A-Z, a-z, 0-9, _, . and -. Each value must have 256 bytes or fewer. A config can have 16 tags or fewer. A config with the tag draft_of is a test copy of the config with that ID.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("tags")]
         public System.Collections.Generic.Dictionary<string, string>? Tags { get; set; } = default!;
@@ -1633,7 +1636,7 @@ namespace GetStream.VisionAgents.Models
         public System.Collections.Generic.List<string>? ToolPatterns { get; set; } = default!;
 
         /// <summary>
-        /// The tools that the binding allows. The tool names must be unique. With an empty list, the binding allows no tools. If you set tool_patterns, the list must be empty.
+        /// The tools that the binding allows. The tool names must be unique. If you set tool_patterns, the list must be empty. The list must not be empty unless the binding has tool_patterns, events or sandbox, or the connector is a channel.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("tools")]
         public System.Collections.Generic.List<ConnectorToolGrant> Tools { get; set; } = new System.Collections.Generic.List<ConnectorToolGrant>();
@@ -16967,7 +16970,7 @@ namespace GetStream.VisionAgents.Models
         public string? Subagent { get; set; } = default!;
 
         /// <summary>
-        /// Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters, digits, _, . and -. A config with the tag draft_of is a test copy of the config with that ID.
+        /// Cost labels that the router adds to each request of a session of this agent. The team tag also sets the team of these sessions if the session and its token do not set one. The value of the team tag must be 1 to 59 letters, digits, _, . and -. Each key must have 1 to 64 characters from A-Z, a-z, 0-9, _, . and -. Each value must have 256 bytes or fewer. A config can have 16 tags or fewer. A config with the tag draft_of is a test copy of the config with that ID.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("tags")]
         public System.Collections.Generic.Dictionary<string, string>? Tags { get; set; } = default!;

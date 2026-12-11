@@ -73,7 +73,7 @@ func (s *ConnectionEventsSuite) TestAnOlderConfigThatDeclaresTheEventTakesItsSub
 	for key, value := range binding {
 		quiet[key] = value
 	}
-	delete(quiet, "events")
+	withoutEvents(quiet)
 	older := s.config(quiet)
 	newer := s.config(binding)
 	s.validate(connection)
@@ -125,7 +125,7 @@ func (s *ConnectionEventsSuite) TestAnOlderConfigThatGainsTheEventIsAnsweredBefo
 	for key, value := range binding {
 		quiet[key] = value
 	}
-	delete(quiet, "events")
+	withoutEvents(quiet)
 	older := s.config(quiet)
 	newer := s.config(binding)
 	s.validate(connection)
@@ -156,7 +156,7 @@ func (s *ConnectionEventsSuite) TestACarrierStillTakesADeliveryOnceTheOwnersSubs
 	for key, value := range binding {
 		quiet[key] = value
 	}
-	delete(quiet, "events")
+	withoutEvents(quiet)
 	older := s.config(quiet)
 	newer := s.config(binding)
 	s.validate(connection)
@@ -190,7 +190,7 @@ func (s *ConnectionEventsSuite) TestOneConfigWithTwoBindingsOfAnEventIsSubscribe
 	for key, value := range declaring {
 		quiet[key] = value
 	}
-	delete(quiet, "events")
+	withoutEvents(quiet)
 	second := map[string]any{}
 	for key, value := range declaring {
 		second[key] = value

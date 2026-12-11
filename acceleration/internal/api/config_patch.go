@@ -57,7 +57,7 @@ type AgentConfigPatch struct {
 	ResumeHistory      *ResumeHistory           `json:"resume_history,omitempty"`
 	FloorControl       *FloorControl            `json:"floor_control,omitempty" doc:"The floor control settings: the model that decides when the agent speaks (the floor), and the maximum wait. It replaces the stored value. With an empty object, the router uses its default rules. With {model: flow-controller}, the router always uses the flow controller, the model that decides whether the agent answers a turn."`
 	EndOfTurn          any                      `json:"end_of_turn,omitempty" hidden:"true"` // refused: floor_control's max_wait_ms replaced it
-	Tags               *map[string]string       `json:"tags,omitempty"`
+	Tags               *map[string]string       `json:"tags,omitempty" doc:"The cost labels of the agent config. They replace the stored tags. Each key must have 1 to 64 characters from A-Z, a-z, 0-9, _, . and -. Each value must have 256 bytes or fewer. A config can have 16 tags or fewer. A tag that the config already has with the same value can stay, and so can a count over 16 that does not grow."`
 	Video              *SessionVideo            `json:"video,omitempty"`
 	UpdatedAt          *time.Time               `json:"updated_at,omitempty" doc:"The updated_at of the agent config that you base the change on. If the agent config changed after this time, the request fails with a 409 conflict. By default, the router makes the change with no check."`
 }
@@ -289,6 +289,14 @@ func (s *Server) tryPatchAgentConfig(ctx context.Context, request *patchAgentCon
 		return nil, invalidRequest(message)
 	}
 	config.Tags = override(config.Tags, patch.Tags)
+	if failure, refused := tagsRefusal(config.Tags, original.Tags); refused {
+		return nil, failure
+	}
+	if failure, refused, err := s.toollessBindingRefusal(ctx, customerID, config.Connectors, original.Connectors); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, failure
+	}
 	if message, ok := teamTagComplaint(config.Tags, original.Tags); !ok {
 		return nil, invalidRequest(message)
 	}

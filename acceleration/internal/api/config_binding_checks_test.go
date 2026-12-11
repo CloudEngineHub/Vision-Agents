@@ -14,13 +14,14 @@ import (
 // one that no user can sign in to.
 
 // sessionBinding binds connector through the connection a session's end user picks, granting
-// no tools.
+// every tool: a binding that grants nothing is refused (toollessBindingRefusal).
 func sessionBinding(alias, connector string) map[string]any {
 	return map[string]any{
 		"name": alias, "connector_id": connector,
-		"connection": map[string]any{"type": "session"},
-		"tools":      []map[string]any{},
-		"required":   false,
+		"connection":    map[string]any{"type": "session"},
+		"tools":         []map[string]any{},
+		"tool_patterns": []string{"*"},
+		"required":      false,
 	}
 }
 

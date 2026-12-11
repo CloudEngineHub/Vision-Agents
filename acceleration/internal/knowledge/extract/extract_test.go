@@ -578,6 +578,61 @@ func (s *ExtractSuite) TestALegacyWordDocumentWhosePiecesGoBackIsRefused() {
 	s.Empty(text)
 }
 
+// Monotonic character positions that all point at the same byte offset in the WordDocument
+// stream would amplify a small upload into unbounded text if aliased offsets were allowed.
+func (s *ExtractSuite) TestALegacyWordDocumentWithAliasedPieceOffsetsIsRefused() {
+	const pieceCount = 1000
+	chunk := strings.Repeat("A", 1024)
+	const lw = fibCsw + 4
+	word := make([]byte, lw+4*4+2+(clxIndex+1)*8)
+	binary.LittleEndian.PutUint16(word[fibCsw+2:], 4)
+	binary.LittleEndian.PutUint32(word[lw+12:], uint32(pieceCount*len(chunk)))
+	textAt := len(word)
+	word = append(word, chunk...)
+
+	table := []byte{0x02}
+	table = binary.LittleEndian.AppendUint32(table, uint32(12*pieceCount+4))
+	for i := 0; i <= pieceCount; i++ {
+		table = binary.LittleEndian.AppendUint32(table, uint32(i*len(chunk)))
+	}
+	for range pieceCount {
+		table = binary.LittleEndian.AppendUint16(table, 0)
+		table = binary.LittleEndian.AppendUint32(table, 0x40000000|uint32(textAt)*2)
+		table = binary.LittleEndian.AppendUint16(table, 0)
+	}
+	pair := lw + 4*4 + 2 + clxIndex*8
+	binary.LittleEndian.PutUint32(word[pair+4:], uint32(len(table)))
+
+	text, err := docText(context.Background(), word, table)
+
+	s.Require().Error(err)
+	s.Empty(text)
+}
+
+func (s *ExtractSuite) TestAnRTFDocumentNestedTooDeepIsRefused() {
+	// Exactly maxRTFDepth groups (including the root group) is allowed.
+	okRTF := []byte(`{\rtf1` + strings.Repeat("{", maxRTFDepth-1) + "hello" + strings.Repeat("}", maxRTFDepth-1) + "}")
+	doc, err := s.extractor.Extract(context.Background(), "ok.rtf", okRTF)
+	s.Require().NoError(err)
+	s.Equal(RTF, doc.Format)
+	s.Contains(doc.Pages[0].Text, "hello")
+
+	// One deeper than maxRTFDepth is refused as TooLarge.
+	tooDeep := []byte(`{\rtf1` + strings.Repeat("{", maxRTFDepth) + "hello" + strings.Repeat("}", maxRTFDepth) + "}")
+	_, err = s.extractor.Extract(context.Background(), "deep.rtf", tooDeep)
+	s.requireReason(err, TooLarge)
+
+	// A large bomb of unclosed braces is refused quickly without growing the RTF group stack.
+	bomb := append([]byte(`{\rtf1`), bytes.Repeat([]byte{'{'}, 1<<20)...)
+	_, err = s.extractor.Extract(context.Background(), "bomb.rtf", bomb)
+	s.requireReason(err, TooLarge)
+
+	// Unmatched closing braces fail fast as Corrupt instead of letting depth go negative.
+	unmatched := []byte(`{\rtf1}` + strings.Repeat("}", 300) + strings.Repeat("{", 500) + "hello")
+	_, err = s.extractor.Extract(context.Background(), "unmatched.rtf", unmatched)
+	s.requireReason(err, Corrupt)
+}
+
 // wordStream is the WordDocument and table streams of a .doc holding text as one-byte
 // characters, its piece table cut at the character positions cps, every piece reading
 // from the start of the text.

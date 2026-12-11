@@ -99,6 +99,24 @@ func (s *ResolverSuite) TestARefreshAfterTheClientWasRemovedMovesTheConnectionTo
 	s.Equal(0, s.f.srv.Refreshes(), "nothing was sent")
 }
 
+// A refresh after the operator set a new client_id cannot pass, since the grant belongs to the
+// old client: the connection needs a reconnect instead of staying connected.
+func (s *ResolverSuite) TestARefreshAfterTheClientIDChangedMovesTheConnectionToNeedsReauthorization() {
+	ref := s.f.connected()
+	s.f.clientChanged.Store(true)
+	s.f.due()
+
+	_, err := s.f.router(s.f.srv.Client()).Resolve(s.f.ctx, ref, core.CredentialRequest{})
+	s.ErrorIs(err, resolver.ErrNotConnected)
+	var changed *oauth2code.ClientChangedError
+	s.Require().ErrorAs(err, &changed)
+	s.Equal(core.ClientOperator, changed.Registration)
+	stored := s.f.stored(ref)
+	s.Equal(store.ConnectionNeedsReauthorization, stored.Status)
+	s.Equal(rejectedGrant, stored.LastError)
+	s.Equal(0, s.f.srv.Refreshes(), "nothing was sent")
+}
+
 // salesforceConnection seeds providers/salesforce.yaml as a built-in with every endpoint at
 // the fake, makes an app-owned oauth2_client_credentials connection from it, and connects it
 // as the credentials endpoint (T18) will: Begin, which is Done, then Complete with the

@@ -281,6 +281,10 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
+		if s.refreshRefusal != 0 {
+			s.tokenError(w, s.refreshRefusal, s.refreshRefusalCode, "")
+			return
+		}
 		if s.is(CutOffRefusal) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Content-Length", "64")

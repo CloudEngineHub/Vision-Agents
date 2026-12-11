@@ -74,7 +74,8 @@ var ErrNoLifetime = errors.New("the token response of the provider has no expire
 // https://login.salesforce.com/services/oauth2/token at 2026-10-06T19:21:59Z, HTTP 400) and
 // what Slack's oauth.v2.access lists (fakeprovider's tokenError cites it). For oauth2_code
 // the same codes are a refusal that spends nothing (oauth2code's errorCodes), because the
-// client is not the grant there; here it is.
+// client is not the grant there; here it is. oauth2code ends a grant only when it refreshes a
+// client it registered itself, since that client lives only in the connection.
 var refusedClient = map[string]bool{"invalid_client": true, "unauthorized_client": true, "invalid_client_id": true}
 
 // Config is what the scheme depends on.

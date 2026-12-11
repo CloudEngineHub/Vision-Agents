@@ -138,11 +138,27 @@ type ClientRemovedError struct {
 }
 
 func (e *ClientRemovedError) Error() string {
+	return theClient(e.Registration) + " was removed; the connection needs a reconnect"
+}
+
+// ClientChangedError means the client has another client_id than the one the grant was issued to,
+// so the resolver moves the connection to needs_reauthorization.
+type ClientChangedError struct {
+	Registration core.ClientRegistrationMethod
+}
+
+func (e *ClientChangedError) Error() string {
+	return theClient(e.Registration) + " changed after this connection was made, so the connection needs a reconnect"
+}
+
+// theClient names a connector's preregistered client by who set it up: the operator, or else
+// the app.
+func theClient(registration core.ClientRegistrationMethod) string {
 	whose := "app's"
-	if e.Registration == core.ClientOperator {
+	if registration == core.ClientOperator {
 		whose = "operator's"
 	}
-	return "oauth2code: the " + whose + " OAuth client for this connector was removed; the connection needs a reconnect"
+	return "oauth2code: the " + whose + " OAuth client for this connector"
 }
 
 // ClientError is a preregistered client the scheme cannot use as it is: it changed during the
@@ -154,6 +170,10 @@ type ClientError struct {
 }
 
 func (e *ClientError) Error() string { return e.Reason }
+
+// errClientChanged is what clientSecret returns when the record names another client_id. A
+// consent returns it as it is, and a refresh turns it into ClientChangedError.
+var errClientChanged = &ClientError{Reason: "the OAuth client changed during the consent: start the consent again"}
 
 // clientSecret is c with the secret the token request needs: a preregistered client's is
 // looked up again, so the attempt never carried it.
@@ -178,7 +198,7 @@ func (s *Scheme) clientSecret(ctx context.Context, ref core.ConnectionRef, m cor
 		}
 	}
 	if found.ID != c.ID {
-		return client{}, &ClientError{Reason: "the OAuth client changed during the consent: start the consent again"}
+		return client{}, errClientChanged
 	}
 	c.Secret = found.Secret
 	if c.AuthMethod != core.AuthNone && c.Secret == "" {

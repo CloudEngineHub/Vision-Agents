@@ -393,6 +393,22 @@ func (s *FakeProviderSuite) TestRateLimitedRefusesARefreshWith429AndSpendsNothin
 	s.Equal(http.StatusOK, status, "the refused refresh spent nothing")
 }
 
+func (s *FakeProviderSuite) TestRefuseRefreshesAnswersEveryRefreshWithItsErrorAndSpendsNothing() {
+	srv := fakeprovider.New(s.T())
+	first := s.connect(srv, nil)
+	srv.RefuseRefreshes(http.StatusUnauthorized, "invalid_client")
+
+	status, body := s.refresh(srv, first["refresh_token"].(string))
+	s.Equal(http.StatusUnauthorized, status)
+	s.Equal(map[string]any{"error": "invalid_client"}, body)
+	status, _ = s.exchange(srv, "any-code", "any-verifier")
+	s.Equal(http.StatusBadRequest, status, "a code exchange is answered as before")
+
+	srv.RefuseRefreshes(0, "")
+	status, _ = s.refresh(srv, first["refresh_token"].(string))
+	s.Equal(http.StatusOK, status, "the refused refresh spent nothing")
+}
+
 func (s *FakeProviderSuite) TestLostResponseWithGraceLeavesTheSpentTokenUsableInTheWindow() {
 	srv := fakeprovider.New(s.T())
 	first := s.connect(srv, nil)

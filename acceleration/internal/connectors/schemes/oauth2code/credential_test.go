@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -534,29 +535,221 @@ func (s *OAuth2CodeSuite) TestARefreshAfterTheAppsClientWasRemovedSaysSoAndIsInv
 	s.Equal(0, srv.Refreshes(), "nothing was sent")
 }
 
-// A client record that is there but names another client_id is still the other case: the
-// app registered a new client while the consent was open.
-func (s *OAuth2CodeSuite) TestARefreshWithAnotherClientInTheRecordSaysTheClientChanged() {
+// The app set a new client_id after this connection was made. The old grant cannot refresh, so the
+// refresh sends nothing and returns InvalidGrant.
+func (s *OAuth2CodeSuite) TestARefreshAfterTheAppsClientIDChangedSaysSoAndIsInvalidGrant() {
 	srv := fakeprovider.New(s.T())
 	resolved := s.preregistered(srv)
 	resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientCustomer}
-	id := srv.ClientID
-	lookup := func(context.Context, core.ConnectionRef, core.ResolvedManifest, core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
-		return oauth2code.Client{ID: id, Secret: srv.ClientSecret}, true, nil
-	}
-	scheme := s.scheme(srv.Client(), oauth2code.Config{Clients: lookup, Now: s.clock})
+	scheme, id := s.changingClient(srv, core.ClientCustomer)
 	stored, _, err := s.connect(srv, scheme, resolved)
 	s.Require().NoError(err)
 
-	id = "another-client"
+	*id = "another-client"
 	s.now = s.now.Add(fakeprovider.AccessTTL)
 	_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
-	s.EqualError(err, "the OAuth client changed during the consent: start the consent again")
-	var gone *oauth2code.ClientRemovedError
-	s.False(errors.As(err, &gone))
+	s.Equal(core.Outcome{Kind: core.OutcomeInvalidGrant}, s.outcome(err))
+	var changed *oauth2code.ClientChangedError
+	s.Require().ErrorAs(err, &changed)
+	s.Equal(core.ClientCustomer, changed.Registration)
+	s.EqualError(err, "invalid_grant: oauth2code: the app's OAuth client for this connector changed after this connection was made, so the connection needs a reconnect")
 	var unusable *oauth2code.ClientError
-	s.True(errors.As(err, &unusable), "the router's answer keeps this text")
+	s.False(errors.As(err, &unusable), "no consent is running, so it is not the consent's error")
+	s.Equal(0, srv.Refreshes(), "nothing was sent")
 }
+
+func (s *OAuth2CodeSuite) TestARefreshAfterTheOperatorsClientIDChangedNamesTheOperator() {
+	srv := fakeprovider.New(s.T())
+	resolved := s.preregistered(srv)
+	scheme, id := s.changingClient(srv, core.ClientOperator)
+	stored, _, err := s.connect(srv, scheme, resolved)
+	s.Require().NoError(err)
+
+	*id = "another-client"
+	s.now = s.now.Add(fakeprovider.AccessTTL)
+	_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+	s.Equal(core.OutcomeInvalidGrant, s.outcome(err).Kind)
+	s.EqualError(err, "invalid_grant: oauth2code: the operator's OAuth client for this connector changed after this connection was made, so the connection needs a reconnect")
+}
+
+// The app set a new client_id while a consent was open, so the consent must start again. Complete
+// keeps its old error text.
+func (s *OAuth2CodeSuite) TestACompleteAfterTheClientIDChangedSaysToStartTheConsentAgain() {
+	srv := fakeprovider.New(s.T())
+	resolved := s.preregistered(srv)
+	resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientCustomer}
+	scheme, id := s.changingClient(srv, core.ClientCustomer)
+	out, callback := s.consent(srv, scheme, resolved)
+
+	*id = "another-client"
+	_, _, err := scheme.Complete(s.ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out.State, Query: callback})
+	s.EqualError(err, "the OAuth client changed during the consent: start the consent again")
+	var unusable *oauth2code.ClientError
+	s.True(errors.As(err, &unusable))
+	var outcome *core.OutcomeError
+	s.False(errors.As(err, &outcome))
+}
+
+func (s *OAuth2CodeSuite) TestARevokeAfterTheClientIDChangedSendsNothingAndSaysTheClientChanged() {
+	srv := fakeprovider.New(s.T())
+	resolved := s.preregistered(srv)
+	resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientCustomer}
+	resolved.Endpoints["revoke"] = srv.URL + fakeprovider.PathRevoke
+	scheme, id := s.changingClient(srv, core.ClientCustomer)
+	stored, _, err := s.connect(srv, scheme, resolved)
+	s.Require().NoError(err)
+
+	*id = "another-client"
+	err = scheme.Revoke(s.ctx, stored, resolved)
+	s.EqualError(err, "the OAuth client changed during the consent: start the consent again")
+	var outcome *core.OutcomeError
+	s.False(errors.As(err, &outcome))
+	s.Equal(0, srv.Hits(fakeprovider.PathRevoke))
+}
+
+// A client this scheme registered (dcr) lives only in the connection. When the provider no
+// longer takes it, only a new consent, which registers a new client, helps.
+func (s *OAuth2CodeSuite) TestARefreshOfARegisteredClientTheProviderRefusesIsInvalidGrant() {
+	for _, refusal := range []struct {
+		status int
+		code   string
+	}{
+		{http.StatusUnauthorized, "invalid_client"}, {http.StatusBadRequest, "invalid_client"},
+		{http.StatusUnauthorized, "unauthorized_client"}, {http.StatusBadRequest, "unauthorized_client"},
+	} {
+		srv := fakeprovider.New(s.T())
+		resolved := s.registered(srv)
+		scheme, stored := s.connected(srv, resolved, nil)
+		srv.RefuseRefreshes(refusal.status, refusal.code)
+
+		s.now = s.now.Add(fakeprovider.AccessTTL)
+		_, _, err := scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+		label := fmt.Sprintf("%d %s", refusal.status, refusal.code)
+		s.Equal(core.Outcome{Kind: core.OutcomeInvalidGrant, Code: refusal.code}, s.outcome(err), label)
+		s.Equal(1, srv.Refreshes(), label)
+	}
+}
+
+// A customer, managed or CIMD client that the provider refuses has a secret or setting the app can
+// fix, so its grant stays and the refresh is Transient.
+func (s *OAuth2CodeSuite) TestARefreshOfAClientTheRouterDidNotRegisterThatTheProviderRefusesIsTransient() {
+	for _, code := range []string{"invalid_client", "unauthorized_client"} {
+		srv := fakeprovider.New(s.T())
+		resolved := s.preregistered(srv)
+		resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientCustomer}
+		scheme, _ := s.changingClient(srv, core.ClientCustomer)
+		stored, _, err := s.connect(srv, scheme, resolved)
+		s.Require().NoError(err)
+		srv.RefuseRefreshes(http.StatusUnauthorized, code)
+		s.now = s.now.Add(fakeprovider.AccessTTL)
+		_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+		s.Equal(core.Outcome{Kind: core.OutcomeTransient, Code: code}, s.outcome(err), "customer "+code)
+
+		srv = fakeprovider.New(s.T())
+		resolved = s.preregistered(srv)
+		resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientManaged}
+		scheme, _ = s.changingClient(srv, core.ClientManaged)
+		stored, _, err = s.connect(srv, scheme, resolved)
+		s.Require().NoError(err)
+		named, err := scheme.Client(stored)
+		s.Require().NoError(err)
+		s.Require().Equal(core.ClientManaged, named.Registration)
+		srv.RefuseRefreshes(http.StatusUnauthorized, code)
+		s.now = s.now.Add(fakeprovider.AccessTTL)
+		_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+		s.Equal(core.Outcome{Kind: core.OutcomeTransient, Code: code}, s.outcome(err), "managed "+code)
+
+		srv = fakeprovider.New(s.T(), fakeprovider.ClientMetadataDocuments)
+		scheme, resolved, stored = s.cimdConnected(srv)
+		srv.RefuseRefreshes(http.StatusUnauthorized, code)
+		s.now = s.now.Add(fakeprovider.AccessTTL)
+		_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+		s.Equal(core.Outcome{Kind: core.OutcomeTransient, Code: code}, s.outcome(err), "cimd "+code)
+	}
+
+	// RFC 6749 section 5.2 sends invalid_client with 400 too.
+	srv := fakeprovider.New(s.T())
+	resolved := s.preregistered(srv)
+	resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientCustomer}
+	scheme, _ := s.changingClient(srv, core.ClientCustomer)
+	stored, _, err := s.connect(srv, scheme, resolved)
+	s.Require().NoError(err)
+	srv.RefuseRefreshes(http.StatusBadRequest, "invalid_client")
+	s.now = s.now.Add(fakeprovider.AccessTTL)
+	_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+	s.Equal(core.Outcome{Kind: core.OutcomeTransient, Code: "invalid_client"}, s.outcome(err), "customer 400 invalid_client")
+}
+
+// Only invalid_client and unauthorized_client with status 400 or 401 end a registered client's
+// grant. Other refusals keep the outcome they have for any client.
+func (s *OAuth2CodeSuite) TestARefreshOfARegisteredClientRefusedForAnotherReasonKeepsItsOutcome() {
+	for _, row := range []struct {
+		status int
+		code   string
+		want   core.Outcome
+	}{
+		{http.StatusBadRequest, "invalid_grant", core.Outcome{Kind: core.OutcomeInvalidGrant, Code: "invalid_grant"}},
+		{http.StatusBadRequest, "invalid_scope", core.Outcome{Kind: core.OutcomeTransient, Code: "invalid_scope"}},
+		{http.StatusBadRequest, "invalid_client_metadata", core.Outcome{Kind: core.OutcomeTransient, Code: "invalid_client_metadata"}},
+		{http.StatusServiceUnavailable, "temporarily_unavailable", core.Outcome{Kind: core.OutcomeTransient, Code: "temporarily_unavailable"}},
+		{http.StatusTooManyRequests, "invalid_client", core.Outcome{Kind: core.OutcomeRateLimited, Code: "invalid_client"}},
+		{http.StatusInternalServerError, "invalid_client", core.Outcome{Kind: core.OutcomeTransient, Code: "invalid_client"}},
+		{http.StatusServiceUnavailable, "unauthorized_client", core.Outcome{Kind: core.OutcomeTransient, Code: "unauthorized_client"}},
+		{http.StatusOK, "invalid_client", core.Outcome{Kind: core.OutcomeTransient, Code: "invalid_client"}},
+		{http.StatusForbidden, "invalid_client", core.Outcome{Kind: core.OutcomeTransient, Code: "invalid_client"}},
+		{http.StatusNotFound, "unauthorized_client", core.Outcome{Kind: core.OutcomeTransient, Code: "unauthorized_client"}},
+	} {
+		srv := fakeprovider.New(s.T())
+		resolved := s.registered(srv)
+		scheme, stored := s.connected(srv, resolved, nil)
+		srv.RefuseRefreshes(row.status, row.code)
+
+		s.now = s.now.Add(fakeprovider.AccessTTL)
+		_, _, err := scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+		s.Equal(row.want, s.outcome(err), fmt.Sprintf("%d %s", row.status, row.code))
+	}
+}
+
+// A token endpoint that puts a Bearer challenge on its refusal of the client gets the outcome the
+// challenge names, not the end of the grant: a missing scope is for the app to grant.
+func (s *OAuth2CodeSuite) TestARefreshOfARegisteredClientRefusedWithAScopeChallengeStaysScopeRequired() {
+	for _, refusal := range []struct {
+		status int
+		code   string
+	}{
+		{http.StatusUnauthorized, "invalid_client"}, {http.StatusBadRequest, "invalid_client"},
+		{http.StatusUnauthorized, "unauthorized_client"}, {http.StatusBadRequest, "unauthorized_client"},
+	} {
+		srv := fakeprovider.New(s.T())
+		resolved := s.registered(srv)
+		base := srv.Client().Transport
+		challenge := ""
+		client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			response, err := base.RoundTrip(r)
+			if err == nil && challenge != "" {
+				response.Header.Set("WWW-Authenticate", challenge)
+			}
+			return response, err
+		})}
+		scheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+		stored, _, err := s.connect(srv, scheme, resolved)
+		s.Require().NoError(err)
+		srv.RefuseRefreshes(refusal.status, refusal.code)
+		challenge = `Bearer error="insufficient_scope", scope="files:read files:write"`
+
+		s.now = s.now.Add(fakeprovider.AccessTTL)
+		_, _, err = scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+		label := fmt.Sprintf("%d %s", refusal.status, refusal.code)
+		got := s.outcome(err)
+		s.Equal(core.OutcomeScopeRequired, got.Kind, label)
+		s.Equal([]string{"files:read", "files:write"}, got.Scopes, label)
+	}
+}
+
+// roundTripFunc is an http.RoundTripper made of a function.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // A record that lost its secret while the client authenticates with one is an operator's
 // setting to fix; it is not a removed client.
@@ -970,6 +1163,38 @@ func (s *OAuth2CodeSuite) TestAnExchangeRefusedWithTheCodeAsItsErrorQuotesNoSecr
 	s.NotContains(err.Error(), callback.Get("code"))
 	s.NotContains(err.Error(), srv.ClientSecret)
 	s.Contains(err.Error(), "HTTP 400: [redacted] [redacted] [redacted]", "the code, the verifier and the secret")
+}
+
+// changingClient returns a scheme on the suite's clock. Its lookup finds the fake's client only for
+// registration, under the client_id the returned pointer holds, so a test can change it.
+func (s *OAuth2CodeSuite) changingClient(srv *fakeprovider.Server, registration core.ClientRegistrationMethod) (*oauth2code.Scheme, *string) {
+	id := srv.ClientID
+	lookup := func(_ context.Context, _ core.ConnectionRef, _ core.ResolvedManifest, source core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
+		return oauth2code.Client{ID: id, Secret: srv.ClientSecret}, source == registration, nil
+	}
+	return s.scheme(srv.Client(), oauth2code.Config{Clients: lookup, Now: s.clock}), &id
+}
+
+// cimdConnected is a consent through a client metadata document (CIMD) that a TLS server of
+// the test serves, on the suite's clock.
+func (s *OAuth2CodeSuite) cimdConnected(srv *fakeprovider.Server) (*oauth2code.Scheme, core.ResolvedManifest, core.StoredCredentials) {
+	var clientID string
+	document := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(oauth2code.ClientMetadataDocument(clientID, []string{fakeprovider.RedirectURI}))
+	}))
+	s.T().Cleanup(document.Close)
+	clientID = document.URL + "/oauth/client-metadata.json"
+	srv.FetchClientMetadataWith(document.Client())
+	resolved := s.registered(srv)
+	resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientCIMD}
+	scheme := s.scheme(srv.Client(), oauth2code.Config{ClientMetadataURL: clientID, Now: s.clock})
+	stored, _, err := s.connect(srv, scheme, resolved)
+	s.Require().NoError(err)
+	named, err := scheme.Client(stored)
+	s.Require().NoError(err)
+	s.Require().Equal(core.ClientCIMD, named.Registration)
+	return scheme, resolved, stored
 }
 
 // preregistered is the Slack fixture pointed at the fake, with the fake's preregistered

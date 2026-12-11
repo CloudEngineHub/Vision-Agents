@@ -75,6 +75,9 @@ type fixture struct {
 	// clientRemoved makes the operator's client lookup find nothing, as after its record
 	// or variables are gone.
 	clientRemoved atomic.Bool
+	// clientChanged makes the operator's client lookup find a client with another client_id,
+	// as after the operator set a new one.
+	clientChanged atomic.Bool
 	// endpointRefused, when set, is why the schemes refuse every endpoint.
 	endpointRefused error
 	// logs is what every router's resolver logged.
@@ -173,6 +176,9 @@ func (f *fixture) scheme(client *http.Client) *oauth2code.Scheme {
 		Clients: func(_ context.Context, _ core.ConnectionRef, _ core.ResolvedManifest, method core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
 			if method != core.ClientOperator || f.clientRemoved.Load() {
 				return oauth2code.Client{}, false, nil
+			}
+			if f.clientChanged.Load() {
+				return oauth2code.Client{ID: "another-client", Secret: f.srv.ClientSecret}, true, nil
 			}
 			return oauth2code.Client{ID: f.srv.ClientID, Secret: f.srv.ClientSecret}, true, nil
 		},

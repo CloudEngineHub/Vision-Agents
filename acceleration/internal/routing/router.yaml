@@ -3400,9 +3400,10 @@ llm:
     # served a request at multiplies every rate: flex and batch half, fast twice, and
     # ultrafast, which only GPT-6 Astra, GPT-6.1 Sol and GPT-6.2 Sol and Astra offer, six
     # times. GPT-6.2's ultrafast is three times until 2027-03-01, when it goes to six, and
-    # GPT-6.2 offers no flex. Fast was called priority until July 2026, and GPT-5.6 and
-    # earlier still answer priority for a fast request, so priority is priced as fast. A
-    # tier not named here is priced at the default rates and logged.
+    # GPT-6.2 and GPT-6.3 offer no flex; GPT-6.3 also offers no ultrafast. Fast was called
+    # priority until July 2026, and GPT-5.6 and earlier still answer priority for a fast
+    # request, so priority is priced as fast. A tier not named here is priced at the default
+    # rates and logged.
     - provider: openai
       model: gpt-5.6-luna
       description: "OpenAI's small, fast model. Reads images, and costs little."
@@ -3777,8 +3778,28 @@ llm:
     # policy as GPT-6 Luna above.
     - provider: openai
       model: gpt-6.2-astra
-      description: "OpenAI's most capable model, for the hardest reasoning. Always thinks first."
+      description: "OpenAI's previous most capable model, for the hardest reasoning. Always thinks first."
       benchmark: { output_tokens_per_second: 50 }
+      context_window: 1050000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 30d
+
+    # GPT-6.3 Astra (2026-12-11) is GPT-6.2 Astra's direct upgrade at the same price: $8 in,
+    # $0.40 cached, $10 a 30-minute cache write and $40 out per million; over 272k input tokens
+    # the input and cache rates double and output is 1.5 times, for the whole request; EU
+    # regional processing adds 10% (developers.openai.com/api/docs/pricing, read 2026-12-11).
+    # Supports Batch (0.5x) and Fast/Priority (2x), with no Flex and no Ultrafast. Its efforts
+    # run from low to max: none and minimal are a 400, so the provider asks for low when a
+    # request names no effort. Artificial Analysis has no row for it yet, so there is no
+    # benchmark line here. The same data policy as GPT-6 Luna above.
+    - provider: openai
+      model: gpt-6.3-astra
+      description: "OpenAI's most capable model, for the hardest reasoning. Always thinks first."
       context_window: 1050000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
@@ -4472,8 +4493,23 @@ llm:
       region: eu
       endpoint: https://eu.api.openai.com/v1
       api_key_env: OPENAI_EU_API_KEY
-      description: "OpenAI's most capable model, for the hardest reasoning. Always thinks first."
+      description: "OpenAI's previous most capable model, for the hardest reasoning. Always thinks first."
       benchmark: { output_tokens_per_second: 50 }
+      context_window: 1050000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: 30d
+
+    - provider: openai
+      model: gpt-6.3-astra
+      region: eu
+      endpoint: https://eu.api.openai.com/v1
+      api_key_env: OPENAI_EU_API_KEY
+      description: "OpenAI's most capable model, for the hardest reasoning. Always thinks first."
       context_window: 1050000
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true

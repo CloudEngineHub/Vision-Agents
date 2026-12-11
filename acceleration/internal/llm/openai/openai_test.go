@@ -124,7 +124,7 @@ func (s *OpenAISuite) TestGPT61SolRefusesMax() {
 }
 
 func (s *OpenAISuite) TestGPT62SolAndAstraThinkFromLowToMax() {
-	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra"} {
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
 		for _, effort := range []string{"none", "minimal"} {
 			_, err := New(Options{APIKey: "k", Model: model, ReasoningEffort: effort})
 			s.ErrorContains(err, `["low" "medium" "high" "xhigh" "max"]`, model)

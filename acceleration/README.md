@@ -1056,6 +1056,7 @@ vendor rates in `prices/vendor.json`; customers are charged each entry's price, 
 | `openai/gpt-6.2-sol`              | high-quality | $2.00  | $0.10   | $10.00  |
 | `openai/gpt-6-astra`              | high-quality | $10.00 | $1.00   | $50.00  |
 | `openai/gpt-6.2-astra`            | high-quality | $8.00  | $0.40   | $40.00  |
+| `openai/gpt-6.3-astra`            | high-quality | $8.00  | $0.40   | $40.00  |
 | `gemini/gemini-4-argon`          | high-quality | $4.00  | $0.20   | $20.00  |
 
 Gemma is self-hosted, so its rates are an estimate of what the deployment costs rather than

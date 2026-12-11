@@ -219,6 +219,7 @@ func (p *pause) isEnded() bool {
 type pauseCheck struct {
 	epoch          int64
 	utterance      int64
+	sessionID      string
 	first          bool
 	firstPause     bool
 	paused         time.Duration
@@ -417,9 +418,14 @@ func (t *Transcriber) checksPause(participant stt.Participant, heard int64) bool
 		t.spoken = 0
 	}
 	firstPause := t.freePauses == 0 || p.freePauseNum == 1
-	c := pauseCheck{epoch: p.epoch, utterance: p.utterance,
+	utLen := time.Duration(heard-t.start) * frame
+	var sid string
+	if !t.over.inFlight && !t.still.inFlight {
+		sid = t.sessionID(p.utterance, utLen)
+	}
+	c := pauseCheck{epoch: p.epoch, utterance: p.utterance, sessionID: sid,
 		first: p.checks == 1, firstPause: firstPause,
-		paused: t.quiet, at: heard, talked: t.talked, voiced: time.Duration(t.talked) * frame, length: time.Duration(heard-t.start) * frame,
+		paused: t.quiet, at: heard, talked: t.talked, voiced: time.Duration(t.talked) * frame, length: utLen,
 		participant: participant, asked: time.Now()}
 	c.began = c.asked.Add(-time.Duration(heard-t.voicedFrom) * frame)
 	// The check that asks for words sends the whole utterance: the model decides on its
@@ -688,6 +694,7 @@ const overPoll = 100 * time.Millisecond
 type overCheck struct {
 	participant    stt.Participant
 	utterance      int64
+	sessionID      string
 	audio          harness.Audio
 	whole          bool
 	voiced, length time.Duration
@@ -752,7 +759,11 @@ func (t *Transcriber) checksOver(participant stt.Participant, heard int64) bool 
 	}
 	t.over.inFlight, t.over.at, t.over.utterance = true, heard, t.utterance+1
 	length := time.Duration(heard-t.start) * frame
-	c := overCheck{participant: participant, utterance: t.utterance + 1,
+	var sid string
+	if t.pause.state != pauseChecking && !t.still.inFlight {
+		sid = t.sessionID(t.utterance+1, length)
+	}
+	c := overCheck{participant: participant, utterance: t.utterance + 1, sessionID: sid,
 		whole: length <= Window, voiced: time.Duration(t.talked) * frame, length: length, asked: time.Now()}
 	// The frames come as they are said, so the utterance's first voiced frame was this long
 	// before the one being heard.
@@ -807,9 +818,11 @@ func (t *Transcriber) checkOver(asker Asker, c overCheck) {
 			return Check{}, err
 		}
 		agent := Agent{Instructions: turn.Instructions, Tools: turn.Tools, Languages: t.languages}
+		reqTurn := turnOf(turn)
+		reqTurn.SessionID = c.sessionID
 		var answer Answer
 		sent := time.Now()
-		answer, said, err = t.decideWords(ctx, agent, turnOf(turn), turn.Audio)
+		answer, said, err = t.decideWords(ctx, agent, reqTurn, turn.Audio)
 		latency = time.Since(sent)
 		if err != nil {
 			return Check{}, err
@@ -983,14 +996,16 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 			return Check{}, err
 		}
 		agent := Agent{Instructions: turn.Instructions, Tools: turn.Tools, Languages: t.languages}
+		reqTurn := turnOf(turn)
+		reqTurn.SessionID = c.sessionID
 		var answer Answer
 		sent := time.Now()
 		if c.first && t.words == nil {
-			answer, said, err = t.client.decideWordsFor(t.ctx, ctx, agent, turnOf(turn), turn.Audio)
+			answer, said, err = t.client.decideWordsFor(t.ctx, ctx, agent, reqTurn, turn.Audio)
 		} else {
 			// The others' words are written already, and a floor that rules alone has the
 			// other transcriber's.
-			answer, err = t.client.Decide(ctx, agent, turnOf(turn), turn.Audio)
+			answer, err = t.client.Decide(ctx, agent, reqTurn, turn.Audio)
 		}
 		latency = time.Since(sent)
 		if err != nil {

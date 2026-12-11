@@ -122,10 +122,13 @@ type fakeServer struct {
 	// transcription answered failWith carries; wordsBusy has a decision's words answer that
 	// every lane that writes them is busy; and deadlines are the TimeoutHeader of each
 	// decision and transcription asked for.
-	unknown    bool
-	retryAfter string
-	wordsBusy  bool
-	deadlines  []string
+	unknown          bool
+	retryAfter       string
+	wordsBusy        bool
+	deadlines        []string
+	sessions         []string
+	hasSessionHeader []bool
+	turnRaw          [][]byte
 }
 
 // requests is how many decisions the server was asked for.
@@ -213,6 +216,9 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/v1/decide":
 		f.decidesAt = append(f.decidesAt, time.Now())
 		f.deadlines = append(f.deadlines, r.Header.Get(TimeoutHeader))
+		_, hasSession := r.Header[SessionHeader]
+		f.hasSessionHeader = append(f.hasSessionHeader, hasSession)
+		f.sessions = append(f.sessions, r.Header.Get(SessionHeader))
 		if f.fail || f.failDecide || f.failingDecides > 0 {
 			if f.failingDecides > 0 {
 				f.failingDecides--
@@ -232,6 +238,7 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var turn Turn
 		_ = json.Unmarshal(parts[0], &turn)
+		f.turnRaw = append(f.turnRaw, append([]byte(nil), parts[0]...))
 		f.audio, f.types = append(f.audio, parts[1]), append(f.types, types[1])
 		f.turns = append(f.turns, turn)
 		f.agents = append(f.agents, r.URL.Query().Get("agent"))
@@ -617,6 +624,45 @@ func (s *ClientSuite) TestNoAudioIsNotAsked() {
 	s.Zero(s.server.requests())
 }
 
+func (s *ClientSuite) TestDecideSendsSessionHeaderWithoutAddingItToTurnJSON() {
+	_, err := s.client.Decide(s.T().Context(), booking, Turn{Speaker: caller, SessionID: "stream-abc-1"}, some)
+	s.Require().NoError(err)
+	_, err = s.client.Decide(s.T().Context(), booking, Turn{Speaker: caller}, some)
+	s.Require().NoError(err)
+	_, _, err = s.client.DecideWords(s.T().Context(), booking, Turn{Speaker: caller, SessionID: "stream-words-1"}, some)
+	s.Require().NoError(err)
+	_, _, err = s.client.DecideWords(s.T().Context(), booking, Turn{Speaker: caller}, some)
+	s.Require().NoError(err)
+
+	s.Require().Equal([]string{"stream-abc-1", "", "stream-words-1", ""}, s.server.sessions)
+	s.Require().Equal([]bool{true, false, true, false}, s.server.hasSessionHeader, "empty SessionID must omit X-Session-Id completely")
+	s.Require().Len(s.server.turnRaw, 4)
+	for _, raw := range s.server.turnRaw {
+		var fields map[string]any
+		s.Require().NoError(json.Unmarshal(raw, &fields))
+		s.NotContains(fields, "SessionID")
+		s.NotContains(fields, "session_id")
+	}
+}
+
+func (s *ClientSuite) TestDecisionOnlyServerAdvertisesCapabilityAndFailsTranscriberStart() {
+	s.server.mu.Lock()
+	s.server.info = `{"template":"t","decision_only":true,"end_of_turn":{"first_check_ms":200,"first_pause_logit":0.5,"interval_ms":300,"cap_ms":2500,` +
+		`"default":"safe","presets":{"safe":1100,"fast":500},"frontier":[` + testFrontier + `]}}`
+	s.server.mu.Unlock()
+
+	_, err := s.client.Policy(s.T().Context())
+	s.Require().NoError(err)
+	s.True(s.client.DecisionOnly())
+
+	tr := NewTranscriber(s.client, "", nil, slog.New(slog.DiscardHandler))
+	s.ErrorIs(tr.Start(s.T().Context()), ErrUnsupported, "standalone chorus transcriber must fail fast on decision-only servers")
+
+	floor := NewFloor(s.client, nil, nil, slog.New(slog.DiscardHandler))
+	s.Require().NoError(floor.Start(s.T().Context()), "floor-only mode must still start on decision-only servers")
+	s.Require().NoError(floor.Close())
+}
+
 // The bar is the last of the bars to have begun by the check's time into the pause,
 // raised on the turn's first pause.
 func TestTheBarIsTheOneBegunByTheCheck(t *testing.T) {
@@ -649,6 +695,51 @@ func TestHearerSuite(t *testing.T) {
 func (s *HearerSuite) SetupTest() {
 	s.serverSuite.SetupTest()
 	s.hearer = NewHearer(s.client, EndOfTurn{}, slog.New(slog.DiscardHandler))
+}
+
+func (s *HearerSuite) TestChecksForOneParticipantShareSessionHeaderAndAnotherGetsItsOwn() {
+	s.answering(0.2, `{"disposition":"respond","floor":"continue"}`)
+	// 1-2: same turn (Waited=true, Paused grows) must reuse one session ID.
+	_, err := s.hearer.Check(s.T().Context(), harness.FlowTurn{ParticipantID: "caller-1", Audio: some, Paused: 200 * time.Millisecond})
+	s.Require().NoError(err)
+	_, err = s.hearer.Check(s.T().Context(), harness.FlowTurn{ParticipantID: "caller-1", Audio: some, Waited: true, Paused: 500 * time.Millisecond})
+	s.Require().NoError(err)
+	// 3: new turn for same participant (Waited=false) must rotate the session ID.
+	_, err = s.hearer.Check(s.T().Context(), harness.FlowTurn{ParticipantID: "caller-1", Audio: some, Paused: 200 * time.Millisecond})
+	s.Require().NoError(err)
+	// 4: different participant (with non-ASCII ID) gets an isolated, PII-free ASCII session ID.
+	_, err = s.hearer.Check(s.T().Context(), harness.FlowTurn{ParticipantID: "caller-2-nonascii-é", Audio: some, Paused: 200 * time.Millisecond})
+	s.Require().NoError(err)
+	// 5: full rolling Window (16 s) omits X-Session-Id so sliding windows do not thrash server LRU.
+	fullWindow := harness.Audio{Type: pcmType, Data: some.Data, Duration: Window}
+	_, err = s.hearer.Check(s.T().Context(), harness.FlowTurn{ParticipantID: "caller-1", Audio: fullWindow, Waited: true, Paused: 800 * time.Millisecond})
+	s.Require().NoError(err)
+	// 6: a separate Hearer instance uses an independent random prefix.
+	other := NewHearer(s.client, EndOfTurn{}, slog.New(slog.DiscardHandler))
+	_, err = other.Check(s.T().Context(), harness.FlowTurn{ParticipantID: "caller-1", Audio: some, Paused: 200 * time.Millisecond})
+	s.Require().NoError(err)
+
+	s.Require().Len(s.server.sessions, 6)
+	s.Require().Equal([]bool{true, true, true, true, false, true}, s.server.hasSessionHeader)
+	s.NotEmpty(s.server.sessions[0])
+	s.Equal(s.server.sessions[0], s.server.sessions[1], "repeated ticks of one turn must share X-Session-Id")
+	s.NotEqual(s.server.sessions[0], s.server.sessions[2], "a new turn for the same participant must rotate X-Session-Id")
+	s.NotEqual(s.server.sessions[0], s.server.sessions[3], "another participant must get an isolated streaming session")
+	s.NotEqual(s.server.sessions[2], s.server.sessions[3])
+	s.Empty(s.server.sessions[4], "full-Window rolling audio must omit X-Session-Id")
+	s.NotEqual(s.server.sessions[0], s.server.sessions[5], "separate Hearer instances must not collide")
+	for i, id := range s.server.sessions {
+		if !s.server.hasSessionHeader[i] {
+			continue
+		}
+		s.NotContains(id, "caller-1", "session ID must not expose participant ID")
+		s.NotContains(id, "caller-2", "session ID must not expose participant ID")
+		s.LessOrEqual(len(id), 128)
+		for j := range len(id) {
+			s.GreaterOrEqual(id[j], byte(0x21), "X-Session-Id must be printable non-space ASCII")
+			s.LessOrEqual(id[j], byte(0x7e), "X-Session-Id must be printable ASCII")
+		}
+	}
 }
 
 func (s *HearerSuite) answering(pEOT float64, ruling string) {
@@ -1511,6 +1602,45 @@ func TestAStreamWritesWithoutAllocating(t *testing.T) {
 		require.NoError(t, stream.Write(quiet))
 	}
 	require.Zero(t, testing.AllocsPerRun(100, func() { _ = stream.Write(quiet) }))
+}
+
+// Growing slices of an Opus stream decode to bit-identical leading PCM across completed 1 s chunks,
+// across the 255-frame (5.1 s) Ogg page boundary, and for later utterances starting mid-stream,
+// which is what lets the server's strict-causal encoder cache reuse prior chunks on every tick.
+func TestAnOpusStreamPreservesBitExactLeadingPCMAsAudioGrows(t *testing.T) {
+	stream, err := newStream(Opus, Window)
+	require.NoError(t, err)
+	written := speech(10 * SampleRate)
+
+	var prev []int16
+	at := 0
+	for _, ms := range []int{1200, 1500, 2100, 2700, 3300, 5200, 6000} {
+		end := ms * SampleRate / 1000
+		require.NoError(t, stream.Write(written[at:end]))
+		at = end
+		got := decode(t, stream.Last(time.Duration(ms)*time.Millisecond).Data)
+		if prev != nil {
+			require.Greater(t, len(got), len(prev))
+			require.Equal(t, prev, got[:len(prev)], "leading decoded PCM must stay bit-exact at %d ms", ms)
+		}
+		prev = got
+	}
+
+	// Second utterance starting mid-stream (after 6 s already written): Last(utLen) starts at a
+	// non-zero ring frame offset and must still preserve bit-exact leading PCM as it grows.
+	prev = nil
+	utStart := at
+	for _, utMs := range []int{1200, 1800, 2600, 3400} {
+		end := utStart + utMs*SampleRate/1000
+		require.NoError(t, stream.Write(written[at:end]))
+		at = end
+		got := decode(t, stream.Last(time.Duration(utMs)*time.Millisecond).Data)
+		if prev != nil {
+			require.Greater(t, len(got), len(prev))
+			require.Equal(t, prev, got[:len(prev)], "mid-stream utterance leading PCM must stay bit-exact at %d ms", utMs)
+		}
+		prev = got
+	}
 }
 
 // benchSpeech is CHORUS_ASR_WAV's audio, a 16 kHz mono 16-bit WAV, or the test signal.

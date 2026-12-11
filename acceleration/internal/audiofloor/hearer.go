@@ -2,9 +2,13 @@ package audiofloor
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,9 +57,10 @@ var (
 // harness.Hearer of an agent that acts on the model. It ends a turn with the floor free by the agent's choice of a point, or
 // bars of its own.
 type Hearer struct {
-	client    *Client
-	endOfTurn EndOfTurn
-	logger    *slog.Logger
+	client        *Client
+	endOfTurn     EndOfTurn
+	logger        *slog.Logger
+	sessionPrefix string
 	// unresolved is set once the agent's choice has been found to name nothing the server
 	// publishes, so that it is said once per session rather than at each check, and said
 	// is the name of the Ending last said to be the session's.
@@ -69,6 +74,13 @@ type Hearer struct {
 	watcher  atomic.Pointer[func(Checked)]
 	mu       sync.Mutex
 	answered map[string]Checked
+	turns    map[string]hearerTurn
+	nextGen  int64
+}
+
+type hearerTurn struct {
+	gen    int64
+	paused time.Duration
 }
 
 // maxAnswered bounds the Hearer's checks waiting to hear whether they were acted on: the flow
@@ -152,7 +164,29 @@ func takesFloor(r harness.Decided) bool {
 // NewHearer returns a Hearer asking client, ending a turn with the floor free by endOfTurn,
 // or by the server's default preset when that names nothing the server publishes.
 func NewHearer(client *Client, endOfTurn EndOfTurn, logger *slog.Logger) *Hearer {
-	return &Hearer{client: client, endOfTurn: endOfTurn, logger: logger}
+	return &Hearer{client: client, endOfTurn: endOfTurn, logger: logger, sessionPrefix: rand.Text()}
+}
+
+func (h *Hearer) sessionID(turn harness.FlowTurn) string {
+	// Rolling 16 s windows shift forward on every tick and can never reuse a
+	// leading prefix; omit X-Session-Id so they do not evict warm <16 s sessions.
+	if h.sessionPrefix == "" || turn.Audio.Duration >= Window {
+		return ""
+	}
+	h.mu.Lock()
+	if h.turns == nil || len(h.turns) >= maxAnswered {
+		h.turns = map[string]hearerTurn{}
+	}
+	state := h.turns[turn.ParticipantID]
+	if state.gen == 0 || !turn.Waited || turn.Paused < state.paused {
+		h.nextGen++
+		state.gen = h.nextGen
+	}
+	state.paused = turn.Paused
+	h.turns[turn.ParticipantID] = state
+	h.mu.Unlock()
+	sum := sha256.Sum256([]byte(h.sessionPrefix + ":" + turn.ParticipantID))
+	return h.sessionPrefix + "-" + hex.EncodeToString(sum[:8]) + "-" + strconv.FormatInt(state.gen, 10)
 }
 
 // Check is one question put to the model about a turn, and what came of it.
@@ -228,7 +262,9 @@ func (h *Hearer) check(ctx context.Context, turn harness.FlowTurn) (Check, time.
 		return Check{}, 0, err
 	}
 	sent := time.Now()
-	answer, err := h.client.Decide(ctx, Agent{Instructions: turn.Instructions, Tools: turn.Tools}, turnOf(turn), turn.Audio)
+	reqTurn := turnOf(turn)
+	reqTurn.SessionID = h.sessionID(turn)
+	answer, err := h.client.Decide(ctx, Agent{Instructions: turn.Instructions, Tools: turn.Tools}, reqTurn, turn.Audio)
 	latency := time.Since(sent)
 	if err != nil {
 		return Check{}, latency, err

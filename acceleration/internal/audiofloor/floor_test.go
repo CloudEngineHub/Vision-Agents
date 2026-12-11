@@ -110,6 +110,85 @@ func (s *FloorSuite) noFinal() {
 	}
 }
 
+func (s *FloorSuite) TestFloorChecksOfOneUtteranceShareSessionHeaderAndNextChangesIt() {
+	// Utterance 1: first pause check waits (p_eot=0.1), second ends (p_eot=0.999) — both must carry
+	// the exact same non-empty X-Session-Id so the server reuses the causal streaming KV cache.
+	s.ending(0.1)
+	s.say(600, true)
+	s.True(s.writes(1, stt.ModeFinal, "First utterance."))
+	s.say(220, false)
+	s.answered()
+	s.ending(0.999)
+	s.say(320, false)
+	_ = s.final()
+
+	// Utterance 2: must carry a distinct X-Session-Id.
+	s.say(600, true)
+	s.True(s.writes(2, stt.ModeFinal, "Second utterance."))
+	s.say(220, false)
+	_ = s.final()
+
+	s.server.mu.Lock()
+	sessions := append([]string(nil), s.server.sessions...)
+	hasHeader := append([]bool(nil), s.server.hasSessionHeader...)
+	s.server.mu.Unlock()
+	s.Require().Len(sessions, 3)
+	s.Require().Equal([]bool{true, true, true}, hasHeader)
+	s.NotEmpty(sessions[0])
+	s.Equal(sessions[0], sessions[1], "checks of the same utterance must share X-Session-Id")
+	s.NotEmpty(sessions[2])
+	s.NotEqual(sessions[0], sessions[2], "a new utterance must get a fresh X-Session-Id")
+
+	// A separate floor instance must use an independent random prefix.
+	other := NewFloor(s.client, nil, nil, slog.New(slog.DiscardHandler))
+	s.NotEqual(s.transcriber.sessionPrefix, other.sessionPrefix)
+}
+
+func (s *FloorSuite) TestOverAgentHeldAndLongUtteranceSessionHeaders() {
+	// 1. checkOver (over_agent) carries X-Session-Id, and a subsequent pause check on the same
+	// utterance after the agent stops shares that exact X-Session-Id.
+	s.agent.speaks(true)
+	s.server.mu.Lock()
+	s.server.unfinishedDecision = `{"answer":"continue","answer_probability":0.9,"options":[],"decide_ms":1,"ruling":{"disposition":"wait","floor":"continue"}}`
+	s.server.mu.Unlock()
+	s.say(500, true)
+	s.Eventually(func() bool {
+		decisions, _, _ := s.counts()
+		return decisions >= 1
+	}, 5*time.Second, time.Millisecond)
+	s.idle()
+
+	s.agent.speaks(false)
+	s.True(s.writes(1, stt.ModeFinal, "Wait a second."))
+	s.say(220, false)
+	_ = s.final()
+
+	s.server.mu.Lock()
+	overAndPause := append([]string(nil), s.server.sessions...)
+	overAndPauseHas := append([]bool(nil), s.server.hasSessionHeader...)
+	s.server.mu.Unlock()
+	s.Require().GreaterOrEqual(len(overAndPause), 2)
+	s.True(overAndPauseHas[0], "over_agent check must send X-Session-Id")
+	s.NotEmpty(overAndPause[0])
+	s.Equal(overAndPause[0], overAndPause[len(overAndPause)-1], "over_agent and pause check on one utterance must share X-Session-Id")
+
+	// 2. checkHeld (noisy tail where words hold still) carries X-Session-Id for its utterance.
+	beforeHeld := len(overAndPause)
+	s.ending(0.3)
+	s.writes(2, stt.ModeFinal, "Still speaking in a noisy room.")
+	_, _, ended := s.holding(4000, true)
+	s.Require().True(ended)
+
+	s.server.mu.Lock()
+	afterHeld := append([]string(nil), s.server.sessions...)
+	afterHeldHas := append([]bool(nil), s.server.hasSessionHeader...)
+	s.server.mu.Unlock()
+	s.Require().Greater(len(afterHeld), beforeHeld)
+	s.True(afterHeldHas[beforeHeld], "held check must send X-Session-Id")
+	s.NotEmpty(afterHeld[beforeHeld])
+	s.NotEqual(overAndPause[0], afterHeld[beforeHeld], "held check on utterance 2 must use utterance 2's session ID")
+}
+
 // The server is asked about the pause alone, without the words, which are the other
 // transcriber's: shown as they come, whatever kind they are, and its final since the voice
 // stopped is the utterance's, ended by the check's ruling and timed by the floor's clock.
@@ -161,6 +240,11 @@ func (s *FloorSuite) TestFirstPauseCheckCapsAudioAtWindowWhenFloorRulesAlone() {
 	s.Require().NotEmpty(asked)
 	maxSamples := int(Window/time.Second)*SampleRate + frameSamples*2
 	s.LessOrEqual(asked[0], maxSamples, "NewFloor first pause check must cap audio at Window")
+	s.server.mu.Lock()
+	hasHeader := append([]bool(nil), s.server.hasSessionHeader...)
+	s.server.mu.Unlock()
+	s.Require().NotEmpty(hasHeader)
+	s.False(hasHeader[0], "utterance exceeding Window must omit X-Session-Id to avoid server LRU thrashing")
 }
 
 // A run of speech the other transcriber ends on its own while the caller talks on, as it may at

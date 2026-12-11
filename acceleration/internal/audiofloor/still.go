@@ -102,6 +102,7 @@ type stillWords struct {
 type heldCheck struct {
 	participant    stt.Participant
 	utterance      int64
+	sessionID      string
 	at, talked     int64
 	paused         time.Duration
 	voiced, length time.Duration
@@ -223,13 +224,18 @@ func (t *Transcriber) checksHeld(participant stt.Participant, heard int64) {
 	}
 	s.inFlight, s.asked, s.askedTalked = true, heard, t.talked
 	asker := t.asker
+	utLen := time.Duration(length) * frame
+	var sid string
+	if !t.over.inFlight {
+		sid = t.sessionID(t.utterance+1, utLen)
+	}
 	t.mu.Unlock()
-	audioLen := time.Duration(length) * frame
+	audioLen := utLen
 	if t.words != nil {
 		audioLen = min(audioLen, Window)
 	}
-	c := heldCheck{participant: participant, utterance: t.utterance + 1, at: heard, talked: t.talked, paused: t.quiet,
-		voiced: time.Duration(t.talked) * frame, length: time.Duration(length) * frame, audio: t.heard.Last(audioLen),
+	c := heldCheck{participant: participant, utterance: t.utterance + 1, sessionID: sid, at: heard, talked: t.talked, paused: t.quiet,
+		voiced: time.Duration(t.talked) * frame, length: utLen, audio: t.heard.Last(audioLen),
 		asked: time.Now()}
 	if t.startRunning() {
 		goroutine.Go(t.call, func() { t.checkHeld(asker, c) })
@@ -277,9 +283,11 @@ func (t *Transcriber) checkHeld(asker Asker, c heldCheck) {
 			return Check{}, err
 		}
 		agent := Agent{Instructions: turn.Instructions, Tools: turn.Tools, Languages: t.languages}
+		reqTurn := turnOf(turn)
+		reqTurn.SessionID = c.sessionID
 		var answer Answer
 		sent := time.Now()
-		answer, said, err = t.decideWords(ctx, agent, turnOf(turn), turn.Audio)
+		answer, said, err = t.decideWords(ctx, agent, reqTurn, turn.Audio)
 		latency = time.Since(sent)
 		if err != nil {
 			return Check{}, err

@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/v1/responses",
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Accept-Encoding": [
+      "gzip"
+    ],
+    "Content-Length": [
+      "410"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "OpenAI/Go 3.51.0"
+    ],
+    "X-Stainless-Lang": [
+      "go"
+    ],
+    "X-Stainless-Package-Version": [
+      "3.51.0"
+    ],
+    "X-Stainless-Runtime": [
+      "go"
+    ]
+  },
+  "body": "{\"store\":false,\"input\":[{\"content\":[{\"text\":\"Use tools.\",\"type\":\"input_text\"}],\"role\":\"developer\"},{\"content\":\"Weather in Paris?\",\"role\":\"user\"}],\"model\":\"gpt-5.6-luna\",\"reasoning\":{\"effort\":\"none\"},\"tool_choice\":\"auto\",\"tools\":[{\"parameters\":{\"properties\":{\"city\":{\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"},\"name\":\"weather\",\"description\":\"Looks up the weather.\",\"type\":\"function\"}],\"stream\":true}"
+}

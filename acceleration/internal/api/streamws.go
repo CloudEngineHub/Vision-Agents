@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -1063,18 +1064,27 @@ type respond struct {
 	Conversation       string            `json:"conversation"`
 	PromptCacheKey     string            `json:"prompt_cache_key"`
 	Metadata           map[string]string `json:"metadata"`
+	// AnthropicBeta, Thinking and ContextManagement reach a Claude model as the caller sent
+	// them, and no other model.
+	AnthropicBeta     []string       `json:"anthropic_beta"`
+	Thinking          map[string]any `json:"thinking"`
+	ContextManagement map[string]any `json:"context_management"`
 }
 
 // params turns the frame into a response to generate, with the socket's options behind
 // anything it did not name.
 func (r respond) params(held options.LLM) (llm.ResponseParams, error) {
 	messages := make([]llm.Message, 0, len(r.Messages))
+	// A caller asking for per-turn control wrote its system turns as turns; any other
+	// caller's are told on the user's side, as they always were.
+	relayed := slices.Contains(r.AnthropicBeta, llm.PerTurnControlBeta)
 	for _, message := range r.Messages {
 		text, parts, err := parseContent(message.Content)
 		if err != nil {
 			return llm.ResponseParams{}, err
 		}
 		item := llm.Message{Role: llm.Role(message.Role), ToolCallID: message.ToolCallID}
+		item.Relayed = relayed && item.Role == llm.System
 		if len(message.ToolCalls) > 0 && item.Role != llm.Assistant {
 			return llm.ResponseParams{}, errors.New("only a message with the role assistant can have tool_calls")
 		}
@@ -1125,6 +1135,9 @@ func (r respond) params(held options.LLM) (llm.ResponseParams, error) {
 		Conversation:       r.Conversation,
 		PromptCacheKey:     fallback(r.PromptCacheKey, held.PromptCacheKey),
 		Metadata:           r.Metadata,
+		Anthropic: llm.AnthropicParams{
+			Betas: r.AnthropicBeta, Thinking: r.Thinking, ContextManagement: r.ContextManagement,
+		},
 	}
 	params.Text = llm.TextParams{
 		Format:    socketFormat(fallback(r.Format, held.Format)),

@@ -37,6 +37,33 @@ func (s *AnthropicSuite) TestALaterSystemTurnIsASystemMessageOnAModelThatTakesOn
 	s.Len(body["system"].([]any), 1, "the note stays out of the system prompt")
 }
 
+// relayedNoteTurn is noteTurn with the note sent by the caller as a system turn of its own.
+func relayedNoteTurn() llm.ResponseParams {
+	params := noteTurn()
+	params.Input[3].Relayed = true
+	return params
+}
+
+func (s *AnthropicSuite) TestACallersSystemTurnIsASystemMessageOnSonnet55() {
+	for _, model := range []string{"claude-sonnet-5-5", "claude-sonnet-5-5-20261001", "claude-opus-5-5"} {
+		s.SetupTest()
+		_, err := s.collect(s.provider(Options{Model: model}), relayedNoteTurn())
+		s.Require().NoError(err)
+
+		s.Equal([]string{"user", "assistant", "user", "system"}, roles(s.sent()[0].body), model)
+	}
+}
+
+func (s *AnthropicSuite) TestACallersSystemTurnIsToldOnTheUsersSideOnAModelThatTakesNone() {
+	for _, model := range []string{"claude-haiku-5-5", "claude-sonnet-5", "claude-unknown-9"} {
+		s.SetupTest()
+		_, err := s.collect(s.provider(Options{Model: model}), relayedNoteTurn())
+		s.Require().NoError(err)
+
+		s.Equal([]string{"user", "assistant", "user"}, roles(s.sent()[0].body), model)
+	}
+}
+
 func (s *AnthropicSuite) TestALaterSystemTurnIsToldOnTheUsersSideOnOneThatDoesNot() {
 	for _, model := range []string{"claude-sonnet-5-5", "claude-haiku-5-5", "claude-sonnet-5", "claude-sonnet-5-20260301", "claude-unknown-9"} {
 		s.SetupTest()

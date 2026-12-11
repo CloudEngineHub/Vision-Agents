@@ -353,6 +353,11 @@ func documentHandWritten(api huma.API) {
 			"For llm, the client sends `respond` frames. Each frame has an `id` and the fields of one response: " +
 			"`instructions`, `messages`, `tools`, `tool_choice`, `max_output_tokens`, `temperature`, `reasoning_effort`, " +
 			"`format`, `verbosity`, `store`, `previous_response_id`, `conversation`, `prompt_cache_key` and `metadata`. " +
+			"A frame for a Claude model may also have `anthropic_beta`, `thinking` and `context_management`, which the " +
+			"router sends to Anthropic as given, and a tool may have `defer_loading`. The router sends only the betas it " +
+			"supports and ignores the rest. A `system` message after the first turn stays a system turn on a Claude model " +
+			"that follows one. Sonnet 5.5 follows one only when `anthropic_beta` has `per-turn-control-2026-07-01`; " +
+			"without it the router tells the message on the user's side. " +
 			"A field that the frame does not set gets the value of the llm block of the start frame or of the config. The format " +
 			"json_schema is not available on the socket: the router uses text. `started` also has `tool_history: true`. " +
 			"For each response, the router sends `delta` and `reasoning_delta` frames, and one `complete` frame at the " +

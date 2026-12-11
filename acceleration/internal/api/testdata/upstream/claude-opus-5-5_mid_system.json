@@ -1,0 +1,34 @@
+{
+  "method": "POST",
+  "path": "/v1/messages",
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Accept-Encoding": [
+      "gzip"
+    ],
+    "Anthropic-Version": [
+      "2023-06-01"
+    ],
+    "Content-Length": [
+      "472"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "Anthropic/Go 1.79.0"
+    ],
+    "X-Stainless-Lang": [
+      "go"
+    ],
+    "X-Stainless-Package-Version": [
+      "1.79.0"
+    ],
+    "X-Stainless-Runtime": [
+      "go"
+    ]
+  },
+  "body": "{\"max_tokens\":64000,\"messages\":[{\"content\":[{\"text\":\"hi\",\"cache_control\":{\"type\":\"ephemeral\"},\"type\":\"text\"}],\"role\":\"user\"},{\"content\":[{\"text\":\"Hello.\",\"type\":\"text\"}],\"role\":\"assistant\"},{\"content\":[{\"text\":\"Answer in French from now on.\",\"type\":\"text\"},{\"text\":\"How are you?\",\"cache_control\":{\"type\":\"ephemeral\"},\"type\":\"text\"}],\"role\":\"user\"}],\"model\":\"claude-opus-5-5\",\"system\":[{\"text\":\"Be brief.\",\"cache_control\":{\"type\":\"ephemeral\"},\"type\":\"text\"}],\"stream\":true}"
+}

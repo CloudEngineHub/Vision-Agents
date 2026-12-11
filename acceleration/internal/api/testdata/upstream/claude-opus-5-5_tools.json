@@ -1,0 +1,34 @@
+{
+  "method": "POST",
+  "path": "/v1/messages",
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Accept-Encoding": [
+      "gzip"
+    ],
+    "Anthropic-Version": [
+      "2023-06-01"
+    ],
+    "Content-Length": [
+      "492"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "Anthropic/Go 1.79.0"
+    ],
+    "X-Stainless-Lang": [
+      "go"
+    ],
+    "X-Stainless-Package-Version": [
+      "1.79.0"
+    ],
+    "X-Stainless-Runtime": [
+      "go"
+    ]
+  },
+  "body": "{\"max_tokens\":64000,\"messages\":[{\"content\":[{\"text\":\"Weather in Paris?\",\"cache_control\":{\"type\":\"ephemeral\"},\"type\":\"text\"}],\"role\":\"user\"}],\"model\":\"claude-opus-5-5\",\"system\":[{\"text\":\"Use tools.\",\"cache_control\":{\"type\":\"ephemeral\"},\"type\":\"text\"}],\"tool_choice\":{\"type\":\"auto\"},\"tools\":[{\"input_schema\":{\"properties\":{\"city\":{\"type\":\"string\"}},\"type\":\"object\",\"required\":[\"city\"]},\"name\":\"weather\",\"description\":\"Looks up the weather.\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"stream\":true}"
+}

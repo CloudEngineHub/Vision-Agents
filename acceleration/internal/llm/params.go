@@ -75,6 +75,25 @@ type ResponseParams struct {
 	// Metadata is carried by the provider and returned with the response. It is for the
 	// caller's own bookkeeping and never reaches the model.
 	Metadata map[string]string
+	// Anthropic is what a caller relaying a Messages API request asked for that only
+	// Anthropic has. Every other provider ignores it.
+	Anthropic AnthropicParams
+}
+
+// PerTurnControlBeta is the anthropic-beta a socket caller sends to have its own system
+// messages kept as system turns.
+const PerTurnControlBeta = "per-turn-control-2026-07-01"
+
+// AnthropicParams are Messages API fields passed through as the caller sent them, for a
+// caller such as Claude Code whose prompts are written for them.
+type AnthropicParams struct {
+	// Betas are anthropic-beta header values. The driver sends only those it can read the
+	// stream of.
+	Betas []string
+	// Thinking and ContextManagement are the request's thinking and context_management
+	// objects. Nil sends none.
+	Thinking          map[string]any
+	ContextManagement map[string]any
 }
 
 // PurposeReply is the Purpose of the request that writes the agent's answer to a turn.

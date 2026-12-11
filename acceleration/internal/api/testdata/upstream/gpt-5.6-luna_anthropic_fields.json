@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/v1/responses",
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Accept-Encoding": [
+      "gzip"
+    ],
+    "Content-Length": [
+      "281"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "OpenAI/Go 3.51.0"
+    ],
+    "X-Stainless-Lang": [
+      "go"
+    ],
+    "X-Stainless-Package-Version": [
+      "3.51.0"
+    ],
+    "X-Stainless-Runtime": [
+      "go"
+    ]
+  },
+  "body": "{\"store\":false,\"input\":[{\"content\":\"hi\",\"role\":\"user\"},{\"content\":\"Be brief.\",\"role\":\"developer\"}],\"model\":\"gpt-5.6-luna\",\"reasoning\":{\"effort\":\"none\"},\"tools\":[{\"parameters\":{\"type\":\"object\"},\"name\":\"later\",\"description\":\"Loaded by tool search.\",\"type\":\"function\"}],\"stream\":true}"
+}

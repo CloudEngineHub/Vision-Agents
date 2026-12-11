@@ -97,6 +97,10 @@ type Message struct {
 	// every reply. No provider reads it: the file was screened once, when it arrived, so a
 	// reply's own screen leaves it out.
 	Document bool
+	// Relayed says a System turn is the caller's own, sent as one over the language-model
+	// socket by a caller asking for per-turn control, rather than a note the router wrote. A model that follows a caller's system
+	// turns but not the router's notes is sent it as a system message.
+	Relayed bool
 }
 
 // Tool is something the model may do instead of, or alongside, saying something.
@@ -109,6 +113,9 @@ type Tool struct {
 	// Parameters is a JSON Schema object describing the arguments. It is untyped because
 	// a schema is untyped: the shape is whatever the tool accepts.
 	Parameters map[string]any
+	// DeferLoading keeps the tool out of the model's context until the model's tool search
+	// loads it. Only Anthropic reads it; any other provider offers the tool as usual.
+	DeferLoading bool `json:"defer_loading,omitempty"`
 }
 
 // ToolCall is the model asking for a tool to be run.

@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/v1/responses",
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Accept-Encoding": [
+      "gzip"
+    ],
+    "Content-Length": [
+      "262"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "OpenAI/Go 3.51.0"
+    ],
+    "X-Stainless-Lang": [
+      "go"
+    ],
+    "X-Stainless-Package-Version": [
+      "3.51.0"
+    ],
+    "X-Stainless-Runtime": [
+      "go"
+    ]
+  },
+  "body": "{\"store\":false,\"input\":[{\"content\":\"hi\",\"role\":\"user\"},{\"content\":\"Hello.\",\"role\":\"assistant\"},{\"content\":\"Review it.\",\"role\":\"user\"},{\"content\":\"Launch agents in parallel.\",\"role\":\"developer\"}],\"model\":\"gpt-5.6-luna\",\"reasoning\":{\"effort\":\"none\"},\"stream\":true}"
+}

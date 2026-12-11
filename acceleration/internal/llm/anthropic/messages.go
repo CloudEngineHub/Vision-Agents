@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/url"
 	"os"
 	"regexp"
@@ -59,8 +60,9 @@ type LLM struct {
 	client       anthropic.Client
 	capabilities llm.Capabilities
 	// systemTurns is whether this model takes a system message in the middle of the
-	// conversation (systemTurnModels).
-	systemTurns bool
+	// conversation (systemTurnModels), and relayedSystemTurns whether it takes one the
+	// caller sent as one (relayedSystemTurnModels).
+	systemTurns, relayedSystemTurns bool
 
 	mu sync.Mutex
 	// inFlight cancels the responses that have not settled, so closing the provider
@@ -152,9 +154,10 @@ func newMessages(options Options) (*LLM, error) {
 		client:  anthropic.NewClient(clientOptions...),
 		// Every current Claude model reads images. High is the API's own default effort,
 		// so naming it changes nothing for a request that names none.
-		capabilities: llm.Capabilities{InputModalities: []string{llm.ModalityImage}, CacheTTLs: []time.Duration{5 * time.Minute, time.Hour}, ReasoningEfforts: efforts(options.Model), DefaultEffort: defaultEffort(options.Model), ToolChoices: toolChoices(options.Model), JSONSchema: holdsToSchema(options.Model)},
-		systemTurns:  takesSystemTurns(options.Model),
-		inFlight:     map[uint64]context.CancelFunc{},
+		capabilities:       llm.Capabilities{InputModalities: []string{llm.ModalityImage}, CacheTTLs: []time.Duration{5 * time.Minute, time.Hour}, ReasoningEfforts: efforts(options.Model), DefaultEffort: defaultEffort(options.Model), ToolChoices: toolChoices(options.Model), JSONSchema: holdsToSchema(options.Model)},
+		systemTurns:        takesSystemTurns(systemTurnModels, options.Model),
+		relayedSystemTurns: takesSystemTurns(relayedSystemTurnModels, options.Model),
+		inFlight:           map[uint64]context.CancelFunc{},
 	}, nil
 }
 
@@ -196,6 +199,19 @@ func holdsToSchema(model string) bool {
 // model, measured or not, is told on the user's side, as it always was.
 var systemTurnModels = []string{"claude-opus-5-5", "claude-opus-5"}
 
+// relayedSystemTurnModels also keep a system turn the caller sent as one (llm.Message.Relayed)
+// a system message: that caller wrote its prompt for the turn, as Claude Code does.
+var relayedSystemTurnModels = append([]string{"claude-sonnet-5-5"}, systemTurnModels...)
+
+// betas are the anthropic-beta values a caller may pass on. Any other is dropped: one may
+// change the stream this package reads (thinking-display-updates does) or how a request is
+// billed (context-1m).
+var betas = []string{
+	"claude-code-20250219", "interleaved-thinking-2025-05-14", "context-management-2025-06-27",
+	llm.PerTurnControlBeta, "mid-conversation-tool-changes-2026-07-01",
+	"thinking-token-count-2026-05-13", "effort-2025-11-24",
+}
+
 // xhighModels and maxModels take the efforts above high, by the API's effort page
 // (platform.claude.com/docs/en/build-with-claude/effort): xhigh and max on the first, max
 // alone on the second. Any other Claude model gets low, medium and high.
@@ -234,8 +250,8 @@ func defaultEffort(model string) string {
 // datedModel is a model name pinned to a snapshot date, which is the same model.
 var datedModel = regexp.MustCompile(`-\d{8}$`)
 
-func takesSystemTurns(model string) bool {
-	return slices.Contains(systemTurnModels, datedModel.ReplaceAllString(model, ""))
+func takesSystemTurns(models []string, model string) bool {
+	return slices.Contains(models, datedModel.ReplaceAllString(model, ""))
 }
 
 // Client exposes the underlying SDK client.
@@ -273,7 +289,7 @@ func (l *LLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.Strea
 	l.inFlight[id] = cancel
 	l.mu.Unlock()
 
-	upstream := l.client.Messages.NewStreaming(requestCtx, l.params(params))
+	upstream := l.client.Messages.NewStreaming(requestCtx, l.params(params), passedOn(params.Anthropic)...)
 	if err := upstream.Err(); err != nil {
 		_ = upstream.Close()
 		cancel()
@@ -578,6 +594,33 @@ func incomplete(reason anthropic.StopReason) string {
 	}
 }
 
+// passedOn sends the caller's betas this package supports, and its thinking and
+// context_management objects as given. The driver never sets either itself, and the SDK's
+// Messages params have no field for context_management.
+func passedOn(asked llm.AnthropicParams) []option.RequestOption {
+	var options []option.RequestOption
+	var kept []string
+	for _, beta := range asked.Betas {
+		if slices.Contains(betas, beta) {
+			kept = append(kept, beta)
+		}
+	}
+	if len(kept) > 0 {
+		options = append(options, option.WithHeader("anthropic-beta", strings.Join(kept, ",")))
+	}
+	if asked.Thinking != nil {
+		thinking := maps.Clone(asked.Thinking)
+		if thinking["display"] == "updates" { // needs thinking-display-updates, never passed on
+			delete(thinking, "display")
+		}
+		options = append(options, option.WithJSONSet("thinking", thinking))
+	}
+	if asked.ContextManagement != nil {
+		options = append(options, option.WithJSONSet("context_management", asked.ContextManagement))
+	}
+	return options
+}
+
 // params builds the Messages request from the Responses-shaped one.
 func (l *LLM) params(request llm.ResponseParams) anthropic.MessageNewParams {
 	params := anthropic.MessageNewParams{
@@ -607,7 +650,7 @@ func (l *LLM) params(request llm.ResponseParams) anthropic.MessageNewParams {
 		input = input[1:]
 	}
 	for i, message := range input {
-		if message.Role == llm.System && l.systemTurns && systemTurnFits(params.Messages, input[i+1:]) {
+		if message.Role == llm.System && (l.systemTurns || message.Relayed && l.relayedSystemTurns) && systemTurnFits(params.Messages, input[i+1:]) {
 			params.Messages = appendSystem(params.Messages, message)
 			continue
 		}
@@ -621,6 +664,9 @@ func (l *LLM) params(request llm.ResponseParams) anthropic.MessageNewParams {
 		}
 		if tool.Description != "" {
 			definition.Description = param.NewOpt(tool.Description)
+		}
+		if tool.DeferLoading {
+			definition.DeferLoading = param.NewOpt(true)
 		}
 		params.Tools = append(params.Tools, anthropic.ToolUnionParam{OfTool: &definition})
 	}

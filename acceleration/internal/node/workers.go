@@ -112,6 +112,9 @@ type workReply struct {
 	// Correctable says Failure is a harness.Correctable error, the tool's own words for the
 	// model. A node from before it never sets it, so its failures read as the tool failing.
 	Correctable bool `json:"correctable,omitempty"`
+	// NoWorker says the target node no longer had a connected worker to take the call, so
+	// the caller can immediately reroute to another peer node hosting the tool.
+	NoWorker bool `json:"no_worker,omitempty"`
 	// Update is how the call is going. Hold asks for the call to be held, and is the id
 	// the answer, Held, is sent back by to HoldReplyTo.
 	Update      *callUpdate `json:"update,omitempty"`
@@ -197,11 +200,16 @@ func (w *Workers) HostedTools(customerID, agentID string) ([]dispatch.Tool, time
 }
 
 // RunHosted runs one call on a worker hosting the tool, here if one is, and otherwise on a
-// node whose worker does.
+// node whose worker does. If a local worker disconnects before taking the call, or a peer
+// node no longer has a connected worker, it immediately tries another peer hosting the tool.
 func (w *Workers) RunHosted(ctx context.Context, customerID, agentID string, call dispatch.ToolCall) ([]llm.ContentPart, error) {
 	local, _ := w.pool.HostedTools(customerID, agentID)
 	if slices.ContainsFunc(local, func(tool dispatch.Tool) bool { return tool.Name == call.Name }) && w.here(ctx, customerID) {
-		return w.pool.RunHosted(ctx, customerID, agentID, call)
+		parts, err := w.pool.RunHosted(ctx, customerID, agentID, call)
+		var noWorker dispatch.NoWorkerError
+		if err == nil || !errors.As(err, &noWorker) {
+			return parts, err
+		}
 	}
 
 	var hosts []string
@@ -222,20 +230,28 @@ func (w *Workers) RunHosted(ctx context.Context, customerID, agentID string, cal
 		return nil, dispatch.NoWorkerError{Tool: call.Name}
 	}
 
-	reply, err := w.ask(ctx, hosts[rand.IntN(len(hosts))], workRequest{
-		Kind: toolKind, CustomerID: customerID, AgentID: agentID, Call: &call,
-	}, timeout+replyMargin, call.Progress)
-	if errors.Is(err, harness.ErrCorrectable) {
-		// As a worker here answers: in its own words, for the model to correct the call.
-		return nil, err
+	rand.Shuffle(len(hosts), func(i, j int) { hosts[i], hosts[j] = hosts[j], hosts[i] })
+	for _, host := range hosts {
+		reply, err := w.ask(ctx, host, workRequest{
+			Kind: toolKind, CustomerID: customerID, AgentID: agentID, Call: &call,
+		}, timeout+replyMargin, call.Progress)
+		var noWorker dispatch.NoWorkerError
+		if errors.As(err, &noWorker) {
+			continue
+		}
+		if errors.Is(err, harness.ErrCorrectable) {
+			// As a worker here answers: in its own words, for the model to correct the call.
+			return nil, err
+		}
+		if err != nil {
+			return nil, fmt.Errorf("dispatch: %s: %w", call.Name, err)
+		}
+		if len(reply.Parts) == 0 {
+			return llm.TextParts(reply.Output), nil
+		}
+		return reply.Parts, nil
 	}
-	if err != nil {
-		return nil, fmt.Errorf("dispatch: %s: %w", call.Name, err)
-	}
-	if len(reply.Parts) == 0 {
-		return llm.TextParts(reply.Output), nil
-	}
-	return reply.Parts, nil
+	return nil, dispatch.NoWorkerError{Tool: call.Name}
 }
 
 // AssignMessage gives a message to one of the customer's workers, here if one connected here
@@ -323,6 +339,9 @@ func (w *Workers) ask(ctx context.Context, address string, request workRequest, 
 	select {
 	case reply := <-answer:
 		if reply.Failure != "" {
+			if reply.NoWorker && request.Call != nil {
+				return workReply{}, dispatch.NoWorkerError{Tool: request.Call.Name}
+			}
 			failure := errors.New(reply.Failure)
 			if reply.Correctable {
 				failure = harness.Correctable(failure)
@@ -411,6 +430,8 @@ func (w *Workers) take(ctx context.Context, payload []byte) {
 	if err != nil {
 		reply.Failure = err.Error()
 		reply.Correctable = errors.Is(err, harness.ErrCorrectable)
+		var noWorker dispatch.NoWorkerError
+		reply.NoWorker = errors.As(err, &noWorker)
 	}
 	if err := w.bus.Publish(context.WithoutCancel(ctx), request.ReplyTo, reply); err != nil {
 		w.logger.Error("could not send back what work carried here came to", "kind", request.Kind, "error", err)

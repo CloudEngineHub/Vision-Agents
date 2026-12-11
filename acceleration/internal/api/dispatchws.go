@@ -98,8 +98,12 @@ func (s *Server) dispatchCalls(w http.ResponseWriter, r *http.Request) {
 		if s.workers == nil {
 			return
 		}
+		// r.Context() may already be cancelled when the socket closes; bound cleanup
+		// on a detached context so Redis still withdraws or updates this node's offer.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+		defer cancel()
 		for _, agentID := range hosted {
-			s.workers.Offer(r.Context(), customerID, agentID)
+			s.workers.Offer(cleanupCtx, customerID, agentID)
 		}
 	}()
 	if s.directory != nil {
@@ -264,11 +268,15 @@ func (s *Server) writeCalls(connection *websocket.Conn, worker *dispatch.Worker,
 		case call := <-worker.ToolCalls():
 			connection.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := connection.WriteJSON(toolCallFrame(call)); err != nil {
-				// The session waiting on it is failed when the worker is released, which
-				// returning here leads to.
+				// The call never reached this worker (Delivered was not called), so
+				// releasing the worker marks it undelivered and lets RunHosted reroute
+				// immediately to another connected worker.
 				s.logger.Error("could not hand a tool call to a worker",
 					"worker", worker.ID, "tool", call.Name, "error", err)
 				return writeEnd(err, gone)
+			}
+			if !call.Cancel {
+				worker.Delivered(call.ID)
 			}
 
 		case call := <-worker.Calls():

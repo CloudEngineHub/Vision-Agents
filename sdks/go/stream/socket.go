@@ -11,9 +11,14 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+// closeWriteWait bounds sending the WebSocket close control frame on shutdown so
+// the router notices a clean disconnect immediately rather than waiting out pongWait.
+const closeWriteWait = time.Second
 
 // ErrSocketClosed is returned by a send on a socket that is no longer open.
 var ErrSocketClosed = errors.New("stream: the socket is not open")
@@ -234,7 +239,8 @@ func (s *Socket) Read() (Frame, []byte, error) {
 	}
 }
 
-// Close shuts the socket. Safe to call twice.
+// Close shuts the socket, sending a normal WebSocket close frame first so the
+// router can release the connection immediately. Safe to call twice.
 func (s *Socket) Close() error {
 	s.mu.Lock()
 	connection := s.connection
@@ -243,5 +249,10 @@ func (s *Socket) Close() error {
 	if connection == nil {
 		return nil
 	}
+	_ = connection.WriteControl(
+		websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
+		time.Now().Add(closeWriteWait),
+	)
 	return connection.Close()
 }

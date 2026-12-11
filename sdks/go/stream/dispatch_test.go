@@ -696,3 +696,53 @@ func TestAWorkerWhoseToolsAreRefusedStopsWaiting(t *testing.T) {
 		t.Fatal("a worker nobody will call kept waiting")
 	}
 }
+
+func TestAWorkerStoppingOnContextCancelSendsCloseFrame(t *testing.T) {
+	// On shutdown (e.g. SIGTERM cancelling RunDispatch's ctx), the worker should send a
+	// normal WebSocket close frame before closing TCP so the router deregisters it
+	// immediately instead of leaving it in rotation until pongWait.
+	hosted := make(chan struct{}, 1)
+	closed := make(chan error, 1)
+	router := newPool(t, func(connection *websocket.Conn) {
+		for {
+			var frame Frame
+			if err := connection.ReadJSON(&frame); err != nil {
+				closed <- err
+				return
+			}
+			if frame.Type() == "host_tools" {
+				select {
+				case hosted <- struct{}{}:
+				default:
+				}
+			}
+		}
+	})
+	functions := tools.NewRegistry()
+	if err := tools.Register(functions, "investigate_sdk", "Read SDK source", func(context.Context, struct{}) (any, error) { return "", nil }); err != nil {
+		t.Fatal(err)
+	}
+	worker := waiting(t, router, DispatchOptions{})
+	worker.Host(toolHost{functions}, 0)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	stopped := run(t, ctx, worker)
+	select {
+	case <-hosted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("worker never declared host_tools")
+	}
+
+	cancel()
+	if err := stopped(); err != nil && err != context.Canceled {
+		t.Fatalf("cancelled worker stopped with %v", err)
+	}
+	select {
+	case err := <-closed:
+		if !websocket.IsCloseError(err, websocket.CloseNormalClosure) {
+			t.Fatalf("router read ended with %v, want CloseNormalClosure", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("router never observed the worker's close frame")
+	}
+}

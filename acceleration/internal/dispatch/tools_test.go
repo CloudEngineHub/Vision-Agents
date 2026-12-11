@@ -116,6 +116,53 @@ func TestAHostedCallFailsWhenItsWorkerGoesAway(t *testing.T) {
 	}
 }
 
+func TestAnUndeliveredHostedCallReroutesToAnotherConnectedWorker(t *testing.T) {
+	pool := NewPool()
+	stale, releaseStale := pool.Register("acme", Registration{Capacity: 1})
+	require.NoError(t, pool.Host(stale, "support", []Tool{investigate}, time.Minute))
+	live, _ := pool.Register("acme", Registration{Capacity: 1})
+	require.NoError(t, pool.Host(live, "support", []Tool{investigate}, time.Minute))
+
+	go func() {
+		// Stale worker is released before Delivered is called (e.g. socket write failed).
+		<-stale.ToolCalls()
+		releaseStale()
+	}()
+	go func() {
+		call := <-live.ToolCalls()
+		live.Delivered(call.ID)
+		live.Resolve(call.ID, ToolResult{Output: llm.TextParts("answered by live worker")})
+	}()
+
+	output, err := pool.RunHosted(context.Background(), "acme", "support",
+		ToolCall{ID: "call-1", Name: "investigate_sdk"})
+	require.NoError(t, err)
+	require.Equal(t, "answered by live worker", llm.TextOf(output))
+}
+
+func TestADeliveredHostedCallFailsWithoutReroutingWhenWorkerDisconnects(t *testing.T) {
+	pool := NewPool()
+	first, releaseFirst := pool.Register("acme", Registration{Capacity: 1})
+	require.NoError(t, pool.Host(first, "support", []Tool{investigate}, time.Minute))
+	second, _ := pool.Register("acme", Registration{Capacity: 1})
+	require.NoError(t, pool.Host(second, "support", []Tool{investigate}, time.Minute))
+
+	go func() {
+		call := <-first.ToolCalls()
+		first.Delivered(call.ID)
+		releaseFirst()
+	}()
+
+	_, err := pool.RunHosted(context.Background(), "acme", "support",
+		ToolCall{ID: "call-1", Name: "investigate_sdk"})
+	require.ErrorContains(t, err, "the worker running this tool disconnected")
+	select {
+	case call := <-second.ToolCalls():
+		t.Fatalf("already-delivered call %q was rerouted to second worker", call.ID)
+	default:
+	}
+}
+
 func TestAHostedCallNobodyRunsIsRefusedAtOnce(t *testing.T) {
 	pool := NewPool()
 	if _, err := pool.RunHosted(context.Background(), "acme", "support", ToolCall{ID: "call-1", Name: "investigate_sdk"}); err == nil {

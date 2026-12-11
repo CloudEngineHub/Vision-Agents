@@ -99,6 +99,9 @@ type ToolResult struct {
 	Output []llm.ContentPart
 	// Failure is why the tool did not work, in words for the model. Empty on success.
 	Failure string
+	// Undelivered reports that the call never reached the worker over its socket before
+	// the worker disconnected, so RunHosted may safely reroute it to another worker.
+	Undelivered bool
 }
 
 // hosting is one worker's offer of tools for one agent id.
@@ -131,6 +134,17 @@ func (h *hosting) timeoutOf(name string) time.Duration {
 // the rest of the worker's queues.
 func (w *Worker) ToolCalls() <-chan ToolCall { return w.toolCalls }
 
+// Delivered records that a hosted tool call was written to the worker's socket.
+// Calls not yet delivered when the worker disconnects can be rerouted to another
+// connected worker without risking duplicate execution.
+func (w *Worker) Delivered(id string) {
+	w.mu.Lock()
+	if _, waiting := w.results[id]; waiting {
+		w.delivered[id] = struct{}{}
+	}
+	w.mu.Unlock()
+}
+
 // Resolve hands a worker's answer back to the call waiting for it, reporting whether one was.
 //
 // An answer nobody is waiting on is dropped: the commonest reason for one is a tool that
@@ -139,6 +153,7 @@ func (w *Worker) Resolve(id string, result ToolResult) bool {
 	w.mu.Lock()
 	waiting, found := w.results[id]
 	delete(w.results, id)
+	delete(w.delivered, id)
 	delete(w.progress, id)
 	w.mu.Unlock()
 	if !found {
@@ -271,68 +286,86 @@ func (e NoWorkerError) Error() string {
 // answer, the worker's own timeout, or the caller giving up.
 //
 // It goes to whichever host has the least still to answer, and hosts that are equally busy
-// take turns. One whose queue is full is passed over.
+// take turns. One whose queue is full is passed over. If the chosen worker disconnects before
+// the call is delivered over its socket, RunHosted reroutes immediately to another connected
+// worker instead of waiting out the tool timeout.
 func (p *Pool) RunHosted(ctx context.Context, customerID, agentID string, call ToolCall) ([]llm.ContentPart, error) {
 	if call.ID == "" {
 		return nil, errors.New("dispatch: a hosted call needs an id")
 	}
-	answer := make(chan ToolResult, 1)
 
-	p.mu.Lock()
-	offers := p.hosted[customerID][agentID]
-	key := customerID + "\x00" + agentID + "\x00" + call.Name
-	start := p.toolCursors[key]
-	p.toolCursors[key] = start + 1
-	var (
-		chosen *hosting
-		least  int
-	)
-	for offset := range offers {
-		offer := offers[(start+offset)%len(offers)]
-		if !offer.offers(call.Name) || len(offer.worker.toolCalls) == cap(offer.worker.toolCalls) {
+	tried := map[*Worker]bool{}
+	for {
+		answer := make(chan ToolResult, 1)
+
+		p.mu.Lock()
+		offers := p.hosted[customerID][agentID]
+		key := customerID + "\x00" + agentID + "\x00" + call.Name
+		start := p.toolCursors[key]
+		p.toolCursors[key] = start + 1
+		var (
+			chosen *hosting
+			least  int
+		)
+		for offset := range offers {
+			offer := offers[(start+offset)%len(offers)]
+			if tried[offer.worker] || !offer.offers(call.Name) || len(offer.worker.toolCalls) == cap(offer.worker.toolCalls) {
+				continue
+			}
+			// Strictly fewer, so the first host reached from the cursor keeps a tie.
+			if running := offer.worker.answering(); chosen == nil || running < least {
+				chosen, least = offer, running
+			}
+		}
+		if chosen == nil {
+			p.mu.Unlock()
+			return nil, NoWorkerError{Tool: call.Name}
+		}
+		tried[chosen.worker] = true
+		chosen.worker.mu.Lock()
+		if _, duplicate := chosen.worker.results[call.ID]; duplicate {
+			chosen.worker.mu.Unlock()
+			p.mu.Unlock()
+			return nil, fmt.Errorf("dispatch: %s was already asked for", call.ID)
+		}
+		chosen.worker.results[call.ID] = answer
+		if call.Progress != nil {
+			chosen.worker.progress[call.ID] = listening{sessionID: call.SessionID, progress: call.Progress}
+		}
+		chosen.worker.mu.Unlock()
+		// Cannot block: the queue was not full a moment ago and nothing else writes to it
+		// without this lock.
+		chosen.worker.toolCalls <- call
+		p.mu.Unlock()
+
+		timeout := chosen.timeoutOf(call.Name)
+		deadline, cancel := context.WithTimeout(ctx, timeout)
+		var (
+			result ToolResult
+			timed  bool
+		)
+		select {
+		case result = <-answer:
+		case <-deadline.Done():
+			timed = true
+		}
+		cancel()
+
+		if timed {
+			chosen.worker.forget(call.ID)
+			p.cancelHosted(chosen.worker, call)
+			if err := ctx.Err(); err != nil {
+				return nil, fmt.Errorf("dispatch: %s stopped: %w", call.Name, err)
+			}
+			return nil, fmt.Errorf("dispatch: %s did not answer within %s", call.Name, timeout)
+		}
+		if result.Undelivered {
 			continue
 		}
-		// Strictly fewer, so the first host reached from the cursor keeps a tie.
-		if running := offer.worker.answering(); chosen == nil || running < least {
-			chosen, least = offer, running
-		}
-	}
-	if chosen == nil {
-		p.mu.Unlock()
-		return nil, NoWorkerError{Tool: call.Name}
-	}
-	chosen.worker.mu.Lock()
-	if _, duplicate := chosen.worker.results[call.ID]; duplicate {
-		chosen.worker.mu.Unlock()
-		p.mu.Unlock()
-		return nil, fmt.Errorf("dispatch: %s was already asked for", call.ID)
-	}
-	chosen.worker.results[call.ID] = answer
-	if call.Progress != nil {
-		chosen.worker.progress[call.ID] = listening{sessionID: call.SessionID, progress: call.Progress}
-	}
-	chosen.worker.mu.Unlock()
-	// Cannot block: the queue was not full a moment ago and nothing else writes to it
-	// without this lock.
-	chosen.worker.toolCalls <- call
-	p.mu.Unlock()
-
-	timeout := chosen.timeoutOf(call.Name)
-	deadline, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	select {
-	case result := <-answer:
 		if result.Failure != "" {
 			return nil, harness.Correctable(errors.New(result.Failure))
 		}
 		return result.Output, nil
-	case <-deadline.Done():
-		chosen.worker.forget(call.ID)
-		p.cancelHosted(chosen.worker, call)
-		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("dispatch: %s stopped: %w", call.Name, err)
-		}
-		return nil, fmt.Errorf("dispatch: %s did not answer within %s", call.Name, timeout)
 	}
 }
 
@@ -353,6 +386,7 @@ func (p *Pool) cancelHosted(worker *Worker, call ToolCall) {
 func (w *Worker) forget(id string) {
 	w.mu.Lock()
 	delete(w.results, id)
+	delete(w.delivered, id)
 	delete(w.progress, id)
 	w.mu.Unlock()
 }
@@ -398,10 +432,16 @@ func (p *Pool) unhost(worker *Worker) {
 
 	worker.mu.Lock()
 	waiting := worker.results
+	delivered := worker.delivered
 	worker.results = map[string]chan ToolResult{}
+	worker.delivered = map[string]struct{}{}
 	worker.progress = map[string]listening{}
 	worker.mu.Unlock()
-	for _, answer := range waiting {
-		answer <- ToolResult{Failure: "the worker running this tool disconnected"}
+	for id, answer := range waiting {
+		_, wasDelivered := delivered[id]
+		answer <- ToolResult{
+			Failure:     "the worker running this tool disconnected",
+			Undelivered: !wasDelivered,
+		}
 	}
 }

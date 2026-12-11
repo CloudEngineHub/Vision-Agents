@@ -51,7 +51,8 @@ const threadTurnLease = askTimeout + 30*time.Second
 //	the bridge's inbound worker wrote it               AnswerQueued, on the worker's attempt
 //	  claim (thread channel, turn, Stream message id)    claimed before: nothing
 //	  the rest below, off the worker's slot
-//	message.new, no source, in agent:thread-<uuid>     receiveMessageEvent
+//	message.new, no router's mark,
+//	  in agent:thread-<uuid>                           receiveMessageEvent
 //	  linkedThread: channel_threads row, this app's
 //	  bridged (channelbridge.BridgedField): nothing      the worker answers it
 //	  answerThread, off the request

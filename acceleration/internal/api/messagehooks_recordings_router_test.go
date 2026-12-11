@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -149,13 +150,24 @@ func (s *MessageHooksSuite) TestARecordingARunningSessionCannotHearIsSaidSo() {
 // The voice recording the agent shows on a person's message it wrote itself carries its source,
 // and is never heard back: not by a running session, nor by a worker.
 func (s *MessageHooksSuite) TestARecordingOnAMessageTheAgentWroteIsNotHeard() {
+	s.recordingIsNotHeard(conversation.SourceField)
+}
+
+// An older router marks the message under the old name alone.
+func (s *MessageHooksSuite) TestARecordingOnAMessageAnOlderRouterWroteIsNotHeard() {
+	s.recordingIsNotHeard(conversation.LegacySourceField)
+}
+
+// recordingIsNotHeard delivers a voice recording on a message whose source is under field, and
+// checks that neither a worker nor a running session hears it.
+func (s *MessageHooksSuite) recordingIsNotHeard(field string) {
 	worker := s.workerOf(s.customerID())
 	s.running("vision/vision-model")
 	asked := len(s.vision.requests())
 	since := time.Now().UTC()
 	var message map[string]any
 	s.Require().NoError(json.Unmarshal([]byte(s.recordedMessage(s.namesConfig(), "", s.recordingAt("hello "+s.utils.uuid()))), &message))
-	message["message"].(map[string]any)["source"] = "agent"
+	message["message"].(map[string]any)[field] = "agent"
 	payload, err := json.Marshal(message)
 	s.Require().NoError(err)
 

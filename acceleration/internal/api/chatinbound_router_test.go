@@ -19,8 +19,8 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatinbound/tasks"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/omnichannel/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -161,6 +161,20 @@ func (s *ChatInboundSuite) TestAMessageTheRouterWroteItselfReachesNoWorker() {
 	defer release()
 
 	s.Equal(http.StatusOK, s.delivers(&s.RouterSuite, s.message(suiteStreamApp, s.config(s.customerID()), `"agent"`), s.current))
+
+	s.False(s.reachesWorker(worker.Messages()))
+	s.Zero(s.queued(&s.RouterSuite))
+}
+
+// An older router marks what it stores under the old name alone.
+func (s *ChatInboundSuite) TestAMessageAnOlderRouterWroteReachesNoWorker() {
+	worker, release := s.dispatch.Register(s.customerID(), dispatch.Registration{Capacity: 1})
+	defer release()
+	body := strings.Replace(s.message(suiteStreamApp, s.config(s.customerID()), `"agent"`),
+		strconv.Quote(conversation.SourceField), strconv.Quote(conversation.LegacySourceField), 1)
+	s.Require().Contains(body, strconv.Quote(conversation.LegacySourceField))
+
+	s.Equal(http.StatusOK, s.delivers(&s.RouterSuite, body, s.current))
 
 	s.False(s.reachesWorker(worker.Messages()))
 	s.Zero(s.queued(&s.RouterSuite))
@@ -661,7 +675,7 @@ func (d *chatInbounds) message(app int64, configID, source string) string {
 func (d *chatInbounds) messageAt(app int64, configID, source string, at time.Time) string {
 	marked := ""
 	if source != "" {
-		marked = fmt.Sprintf(`, %q: %s`, chatlog.SourceField, source)
+		marked = fmt.Sprintf(`, %q: %s`, conversation.SourceField, source)
 	}
 	return fmt.Sprintf(`{
   "type": "message.new",

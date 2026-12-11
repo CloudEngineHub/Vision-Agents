@@ -195,6 +195,10 @@ func (s *ReadSuite) TestALineIsFromThePersonOrTheAgentAsItsSourceSays() {
 		"another episode's card":              {message("Episode in progress", map[string]any{"source": "call"}), ""},
 		"a message with no text":              {message("  ", nil), ""},
 		"a deleted message":                   {deleted, ""},
+		"the agent's reply, new name":         {message("hello", map[string]any{conversation.SourceField: "agent", "generating": false}), fromAgent},
+		"speech under the new name":           {message("hi", map[string]any{conversation.SourceField: "speech"}), fromPerson},
+		"a card under the new name":           {message("Episode in progress", map[string]any{conversation.SourceField: "call"}), ""},
+		"a person's own source":               {message("hi", map[string]any{conversation.LegacySourceField: chattest.CustomersSource}), fromPerson},
 		"a conversation's message of no role": {message("x", map[string]any{"source": "agent", "support_message": map[string]any{"role": "tool", "state": "completed"}}), ""},
 	} {
 		from, _, ok := lineOf(tc.message)

@@ -18,6 +18,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatinbound/tasks"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
@@ -89,7 +90,8 @@ func (s *ChatEpisodesSuite) TestAChatMessageWritesOneCardAndTheNextOneKeepsItsEp
 	omni := s.omniChannel()
 	card := s.cards(omni, 1)[0]
 	custom, _ := card["custom"].(map[string]any)
-	s.Equal(store.EpisodeChat, custom["source"])
+	s.Equal(store.EpisodeChat, custom[conversation.SourceField])
+	s.Equal(store.EpisodeChat, custom[conversation.LegacySourceField], "clients that read only the old name must still see it")
 	s.Equal("agent:"+s.channelID, custom["thread_channel"], "the channel the chat is in")
 	s.Equal("in_progress", custom["status"])
 	s.NotContains(custom, "call_id")

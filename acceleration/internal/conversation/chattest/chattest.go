@@ -23,6 +23,10 @@ import (
 	getstream "github.com/GetStream/getstream-go/v5"
 )
 
+// CustomersSource is a "source" a customer's app writes on its own messages, which the router
+// never writes there.
+const CustomersSource = "web"
+
 type store struct {
 	mu       sync.Mutex
 	channels map[string]map[string]any
@@ -98,12 +102,13 @@ type held struct {
 }
 
 // Request is one request the server was sent, and the api key it was made with. Text is the
-// text a message write carries, and SkipEnrich whether it asked Chat not to build a URL preview
-// (skip_enrich_url).
+// text a message write carries, SkipEnrich whether it asked Chat not to build a URL preview
+// (skip_enrich_url), and Set the fields a partial or ephemeral update of a message sets.
 type Request struct {
 	Method, Path, APIKey string
 	Text                 string
 	SkipEnrich           bool
+	Set                  map[string]any
 }
 
 // Writes reports whether a request changes anything in Stream, rather than reading it: a
@@ -831,6 +836,7 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 	asked := &db.asked[len(db.asked)-1]
 	asked.SkipEnrich, _ = body["skip_enrich_url"].(bool)
 	asked.Text = writtenText(body)
+	asked.Set, _ = body["set"].(map[string]any)
 	parts := strings.Split(r.URL.Path, "/")
 	result := map[string]any{}
 	switch {

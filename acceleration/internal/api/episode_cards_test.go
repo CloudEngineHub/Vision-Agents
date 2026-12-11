@@ -13,6 +13,7 @@ import (
 
 	getstream "github.com/GetStream/getstream-go/v5"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/omnichannel"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/phone"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -60,7 +61,8 @@ func (s *EpisodeCardsSuite) TestACallMakesOneCardWithSourceCallLinkedToItsCallCh
 	card := s.cards(omni, 1)[0]
 	s.Never(func() bool { return len(s.chat.Stored(omni)) > 1 }, dropped, 20*time.Millisecond)
 	custom, _ := card["custom"].(map[string]any)
-	s.Equal("call", custom["source"])
+	s.Equal("call", custom[conversation.SourceField])
+	s.Equal("call", custom[conversation.LegacySourceField], "clients that read only the old name must still see it")
 	s.Equal(call, custom["call_id"])
 	s.Equal("agent:"+call, custom["thread_channel"], "the call channel the transcript is in")
 	s.Equal("in_progress", custom["status"])

@@ -571,6 +571,49 @@ func SessionCommandChannel(channelType, id string, custom map[string]any) bool {
 const TriggerField = "support_trigger"
 const SessionCommandTrigger = "session_commands"
 
+// SourceField marks every message the router writes as its own, so the router never answers its own
+// messages. The name is the router's own because a customer's app may put a "source" field on a message it wants
+// answered.
+const SourceField = "stream_agents_source"
+
+// LegacySourceField is the old name of SourceField. The router still writes it with the same value, because
+// clients and Stream Chat's delivery filter still read it.
+const LegacySourceField = "source"
+
+// SetSource marks fields as written by the router, under both names.
+func SetSource(fields map[string]any, source any) {
+	fields[SourceField] = source
+	fields[LegacySourceField] = source
+}
+
+// What chatlog and the conversation write under SourceField. An episode card holds its episode's source instead
+// (store.EpisodeSources).
+const (
+	// SourceSpeech is a participant's turn, transcribed.
+	SourceSpeech = "speech"
+	// SourceAgent is anything the agent wrote.
+	SourceAgent = "agent"
+)
+
+// legacySources are the values the router writes under LegacySourceField. A customer's app may write any value
+// there, so only these mark a message as the router's.
+var legacySources = append([]string{SourceSpeech, SourceAgent}, store.EpisodeSources...)
+
+// SourceOf is the source of a message the router wrote, and false for any other message. A message with
+// SourceField is the router's, whatever the value. A message with only LegacySourceField is the router's when the
+// value is one the router writes: an older router and the Python agent write only that name. Its cost: a
+// customer's own "source": "agent" is taken as the router's too.
+func SourceOf(custom map[string]any) (any, bool) {
+	if source, sourced := custom[SourceField]; sourced {
+		return source, true
+	}
+	source, _ := custom[LegacySourceField].(string)
+	if !slices.Contains(legacySources, source) {
+		return nil, false
+	}
+	return source, true
+}
+
 // RefusedField marks a reply the prompt injection screen refused. It is a field of its own
 // rather than a state, because a client waiting for a reply to settle knows the states it
 // settles in, and a refused reply has failed as far as it is concerned.
@@ -2554,7 +2597,8 @@ func (c *Conversation) sendWith(ctx context.Context, client *getstream.Stream, o
 		return err
 	}
 	runtime := runtimeOf(wire)
-	fields := map[string]any{"text": text, "generating": m.FinishedAt == nil, "source": "agent", "support_message": metadata, "support_runtime": runtime}
+	fields := map[string]any{"text": text, "generating": m.FinishedAt == nil, "support_message": metadata, "support_runtime": runtime}
+	SetSource(fields, SourceAgent)
 	if ui != nil {
 		fields["ai_ui"] = ui
 	}
@@ -2586,8 +2630,9 @@ func (c *Conversation) sendWith(ctx context.Context, client *getstream.Stream, o
 		fields["attachments"] = attachments
 	}
 	if op.Create {
-		custom := map[string]any{"source": "agent", "generating": m.FinishedAt == nil,
+		custom := map[string]any{"generating": m.FinishedAt == nil,
 			"support_message": metadata, "support_runtime": runtime}
+		SetSource(custom, SourceAgent)
 		if m.ClientID != "" {
 			custom["client_id"] = m.ClientID
 		}

@@ -117,12 +117,23 @@ func (s *RouterSuite) replies(cid string) int {
 // The agent's own reply carries a source, as everything it stores does: answering it would be
 // the agent talking to itself.
 func (s *AppHooksSuite) TestTheAgentsOwnReplyInAChannelOfTheTypeIsNotAnswered() {
+	s.ownReplyIsNotAnswered(conversation.SourceField)
+}
+
+// An older router marks its reply under the old name alone.
+func (s *AppHooksSuite) TestAnOlderRoutersReplyInAChannelOfTheTypeIsNotAnswered() {
+	s.ownReplyIsNotAnswered(conversation.LegacySourceField)
+}
+
+// ownReplyIsNotAnswered delivers the agent's reply in a channel of a type it answers in, its
+// source under field, and checks that nobody answers it.
+func (s *AppHooksSuite) ownReplyIsNotAnswered(field string) {
 	s.holdsType("callouts", memberWrites)
 	config := s.answeringIn("callouts")
 	channel := s.groupChannel("callouts", nil)
 	own := strings.Replace(s.groupMessage("callouts", channel, nil), `"user": {"id": "anya", "name": "Anya"}`,
-		fmt.Sprintf(`"user": {"id": %q, "name": "Rota"}, %q: "agent"`, config.ID, chatlog.SourceField), 1)
-	s.Require().Contains(own, chatlog.SourceField)
+		fmt.Sprintf(`"user": {"id": %q, "name": "Rota"}, %q: "agent"`, config.ID, field), 1)
+	s.Require().Contains(own, field)
 
 	s.Equal(http.StatusOK, s.fromApp(s.appPath("/v1/chat/hooks/stream"), own))
 

@@ -215,11 +215,11 @@ func (s *CloserSuite) TestASummaryWithholdsWhatARefusedReplyWasAsked() {
 		s.Require().NoError(err)
 	}
 	send(opened.Episode.StartedAt.Add(2*time.Minute), "agent", "It ships on Friday.", map[string]any{
-		chatlog.SourceField: chatlog.SourceAgent, "generating": false,
+		conversation.SourceField: chatlog.SourceAgent, "generating": false,
 	})
 	send(opened.Episode.StartedAt.Add(3*time.Minute), "slack-author", injected, nil)
 	send(opened.Episode.StartedAt.Add(4*time.Minute), "agent", "", map[string]any{
-		chatlog.SourceField: chatlog.SourceAgent, conversation.RefusedField: true,
+		conversation.SourceField: chatlog.SourceAgent, conversation.RefusedField: true,
 		"support_message": map[string]any{"role": "assistant", "state": "failed"},
 	})
 	send(opened.Episode.StartedAt.Add(5*time.Minute), "slack-author", "and order 13?", nil)
@@ -250,12 +250,12 @@ func (s *CloserSuite) TestASummaryWithholdsEveryLineARefusedReplyWasAskedFromThe
 		s.Require().NoError(err)
 	}
 	send(opened.Episode.StartedAt.Add(2*time.Minute), "agent", "", map[string]any{
-		chatlog.SourceField: chatlog.SourceAgent, conversation.RefusedField: true,
+		conversation.SourceField: chatlog.SourceAgent, conversation.RefusedField: true,
 		"support_message": map[string]any{"role": "assistant", "state": "failed"},
 	})
 	send(opened.Episode.StartedAt.Add(3*time.Minute), "slack-author", "where is my order 12?", nil)
 	send(opened.Episode.StartedAt.Add(4*time.Minute), "agent", "It ships on Friday.", map[string]any{
-		chatlog.SourceField: chatlog.SourceAgent, "generating": false,
+		conversation.SourceField: chatlog.SourceAgent, "generating": false,
 	})
 
 	s.Require().NoError(s.closer.Sweep(s.ctx))

@@ -1126,12 +1126,12 @@ func agentLines(read []TranscriptMessage) map[string]bool {
 }
 
 // markedAsTheAgents writes a line as speaker into a channel inChannelAs made, carrying the source
-// the agent's own lines carry (chatlog.SourceField).
+// the agent's own lines carry (conversation.SourceField).
 func (s *CallsSuite) markedAsTheAgents(channel, speaker string, at time.Time, text string) {
 	s.chat.At(at)
 	_, err := s.chat.Client.Chat().SendMessage(context.Background(), chatlog.ChannelType, channel,
 		&getstream.SendMessageRequest{Message: getstream.MessageRequest{Text: &text, UserID: &speaker,
-			Custom: map[string]any{chatlog.SourceField: chatlog.SourceAgent}}})
+			Custom: map[string]any{conversation.SourceField: chatlog.SourceAgent}}})
 	s.Require().NoError(err)
 }
 

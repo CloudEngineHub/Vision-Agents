@@ -287,9 +287,9 @@ func (s *EpisodeReadingSuite) writePhoto(cid, user, text string) {
 // agent's reply.
 func said(agentSpoke bool) map[string]any {
 	if agentSpoke {
-		return map[string]any{chatlog.SourceField: chatlog.SourceAgent, "generating": false}
+		return map[string]any{persistent.SourceField: chatlog.SourceAgent, "generating": false}
 	}
-	return map[string]any{chatlog.SourceField: chatlog.SourceSpeech}
+	return map[string]any{persistent.SourceField: chatlog.SourceSpeech}
 }
 
 // episode opens an episode of the person and writes its card, as the bridge and the call

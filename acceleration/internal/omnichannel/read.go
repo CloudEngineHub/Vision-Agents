@@ -212,7 +212,8 @@ func (c *Cards) alone(ctx context.Context, reading Reading) (bool, error) {
 // them, must be that user alone, or that user and the agent (Reading.ChatAgent), who writes
 // the session's replies there: a team channel, one with any other member, or one whose members
 // are not listed has no person. Every person's message the
-// session reads there, and every message with no source, which the router hands out whether
+// session reads there, and every message without the router's mark (conversation.SourceOf),
+// which the router hands out whether
 // it is a line or not (a voice recording alone, api.addressed), must be by that user: a
 // channel somebody else wrote in has no person, and Alice's cards are never read for Bob. A
 // hand-out naming nobody has none either. A row made in another Stream app of the customer is
@@ -230,7 +231,7 @@ func (c *Cards) chatContact(ctx context.Context, reading Reading) (store.Contact
 		return store.ContactMapEntry{}, stack.Wrap(store.ErrNoContact)
 	}
 	for _, message := range window.Messages {
-		_, sourced := message.Custom[chatlog.SourceField]
+		_, sourced := conversation.SourceOf(message.Custom)
 		if from, _, _ := lineOf(message); (from == fromPerson || !sourced) && message.User.ID != reading.ChatUser {
 			return store.ContactMapEntry{}, stack.Wrap(store.ErrNoContact)
 		}
@@ -512,8 +513,8 @@ func theirs(custom map[string]any, card store.EpisodeCard) bool {
 }
 
 // lineOf is who a thread channel's message is from: the person for one a person wrote (no
-// source, as the channel bridge writes it) or said (source speech, as chatlog writes it); for
-// one with source agent, the agent, unless the conversation that wrote it says it is a user
+// router's mark, as conversation.SourceOf reads it) or said (source speech, as chatlog writes
+// it); for one with source agent, the agent, unless the conversation that wrote it says it is a user
 // turn (support_message.role). Its text is the message's, followed for a person's message on
 // the bridge by the note of the photos sent with it, as the session's own history says it
 // (conversation.ThreadPhotoNote): a photo sent alone is a line of the person too, so a thread
@@ -524,7 +525,7 @@ func lineOf(message getstream.MessageResponse) (string, string, bool) {
 		return "", "", false
 	}
 	text := message.Text
-	source, sourced := message.Custom[chatlog.SourceField]
+	source, sourced := conversation.SourceOf(message.Custom)
 	if note := conversation.ThreadPhotoNote(message.Attachments); !sourced && note != "" {
 		if text != "" {
 			text += "\n\n"

@@ -208,7 +208,7 @@ func (s *ChatInboundRefusalSuite) TestANewMessageWithoutAnIDIsABadRequest() {
 
 // A delivery the router cannot queue is one Stream Chat must make again, not one it took.
 func (s *ChatInboundRefusalSuite) TestAMessageWithNoDatabaseToQueueItInAsksForARetry() {
-	body := strings.Replace(s.message(deliveryApp), `, "source": "agent"`, "", 1)
+	body := strings.Replace(s.message(deliveryApp), `, "stream_agents_source": "agent"`, "", 1)
 
 	s.Equal(http.StatusServiceUnavailable, s.send(s.signed(body, s.current)))
 }
@@ -286,7 +286,7 @@ func (s *ChatInboundRefusalSuite) TestTheLinesOfASignedDeliveryNameItsApp() {
 }
 
 func (s *ChatInboundRefusalSuite) TestTheLineOfADeliveryThatCouldNotBeQueuedNamesItsApp() {
-	body := strings.Replace(s.message(deliveryApp), `, "source": "agent"`, "", 1)
+	body := strings.Replace(s.message(deliveryApp), `, "stream_agents_source": "agent"`, "", 1)
 
 	status, line := s.logLine(s.signed(body, s.current))
 
@@ -472,7 +472,7 @@ func (s *ChatInboundRefusalSuite) message(app int64) string {
   "app_id": ` + strconv.FormatInt(app, 10) + `,
   "channel_type": "agent",
   "channel_id": "chat-1",
-  "message": {"id": "message-1", "text": "it left this morning", "user": {"id": "agent", "name": "Agent"}, "source": "agent"}
+  "message": {"id": "message-1", "text": "it left this morning", "user": {"id": "agent", "name": "Agent"}, "stream_agents_source": "agent"}
 }`
 }
 

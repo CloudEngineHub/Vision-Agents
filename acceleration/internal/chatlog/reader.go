@@ -66,7 +66,7 @@ type Read struct {
 	// Customer is who is reading. A channel stamped for another customer reads as empty.
 	Customer string
 	// Agent is the agent's id, which is who the conversation service writes its replies
-	// as. A line with no source written as it is the agent's.
+	// as. A line with no router's mark (conversation.SourceOf) written as it is the agent's.
 	Agent string
 	// Writer is the user the agent wrote its spoken lines as (Options.Agent). A line marked as
 	// the agent's (SourceAgent) is only the agent's when this user or Agent wrote it: a member
@@ -139,7 +139,7 @@ func (r *Reader) Transcript(ctx context.Context, read Read) ([]Spoken, error) {
 		if !read.To.IsZero() && line.At.After(read.To) {
 			continue
 		}
-		source, sourced := stored.Custom[SourceField]
+		source, sourced := conversation.SourceOf(stored.Custom)
 		marked := source == SourceAgent &&
 			(read.Writer == "" || stored.User.ID == read.Writer || stored.User.ID == read.Agent)
 		line.Agent = marked || (!sourced && read.Agent != "" && stored.User.ID == read.Agent)

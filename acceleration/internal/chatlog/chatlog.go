@@ -70,18 +70,14 @@ const streamInterval = 200 * time.Millisecond
 // Python agent writes the same field, so a client can watch either.
 const generatingField = "generating"
 
-// SourceField says where a message came from, so a message the agent has already dealt with
-// is not mistaken for one addressed to it. Everything this package writes carries it, and a
-// message without it is one a person typed.
-const SourceField = "source"
-
-// What SourceField holds.
+// What conversation.SourceField holds. Everything this package writes carries it, so a message the agent has
+// already dealt with is not mistaken for one addressed to it.
 const (
 	// SourceSpeech is a participant's turn, transcribed. The agent answered it as it was
 	// said, so it is here as a record rather than as a question.
-	SourceSpeech = "speech"
+	SourceSpeech = conversation.SourceSpeech
 	// SourceAgent is anything the agent wrote.
-	SourceAgent = "agent"
+	SourceAgent = conversation.SourceAgent
 )
 
 // purposeField says why the agent said a line unasked: one of purposes.
@@ -239,7 +235,7 @@ type message struct {
 	// purpose is why the agent said a line unasked, empty for an answer.
 	purpose string
 	kind    kind
-	// source is what the message is written as, one of the SourceField values.
+	// source is what the message is written as, one of the conversation.SourceField values.
 	source string
 	// receiptID is the tool call an artifact card or a tool event is for. It keeps a card's
 	// identity stable.
@@ -793,9 +789,11 @@ func (w *writer) storeArtifacts(queued message) {
 	ctx, cancel := context.WithTimeout(w.ctx, writeTimeout)
 	defer cancel()
 	id := fmt.Sprintf("voice-artifact-%x", sha256.Sum256([]byte(w.log.channel+"\x00"+queued.turnID+"\x00"+queued.receiptID)))
+	custom := map[string]any{generatingField: false, aiGeneratedField: true}
+	conversation.SetSource(custom, SourceAgent)
 	_, err := w.log.client.Chat().SendMessage(ctx, w.log.channelType, w.log.channel, &getstream.SendMessageRequest{
 		Message: getstream.MessageRequest{ID: &id, UserID: &queued.author.ID, Attachments: conversation.ChatAttachments(queued.artifacts),
-			Custom: map[string]any{generatingField: false, SourceField: SourceAgent, aiGeneratedField: true}},
+			Custom: custom},
 		SkipEnrichUrl: skipEnrich(SourceAgent),
 	})
 	if err != nil {
@@ -836,8 +834,9 @@ func (w *writer) showOne(writing *reply, source string, key, id string) {
 		writing.messageID, err = w.send(ctx, writing.author, writing.text, true, false, source, named)
 	} else {
 		set := map[string]any{
-			"text": writing.text, generatingField: true, SourceField: source,
+			"text": writing.text, generatingField: true,
 		}
+		conversation.SetSource(set, source)
 		if ui != nil {
 			set["ai_ui"] = ui
 		}
@@ -939,8 +938,9 @@ func (w *writer) settle(turnID, text string) {
 
 	// The pieces were ephemeral, so this is the write that leaves the reply behind.
 	finished := map[string]any{
-		"text": text, generatingField: false, interruptedField: false, SourceField: SourceAgent,
+		"text": text, generatingField: false, interruptedField: false,
 	}
+	conversation.SetSource(finished, SourceAgent)
 	if writing.named.purpose != "" {
 		finished[purposeField] = writing.named.purpose
 	}
@@ -1105,8 +1105,9 @@ func (w *writer) patchWith(writing *reply, text string, interrupted bool, source
 	ctx, cancel := context.WithTimeout(w.ctx, writeTimeout)
 	defer cancel()
 	set := map[string]any{
-		"text": text, generatingField: false, interruptedField: interrupted, SourceField: source,
+		"text": text, generatingField: false, interruptedField: interrupted,
 	}
+	conversation.SetSource(set, source)
 	maps.Copy(set, more)
 	_, err := w.log.client.Chat().UpdateMessagePartial(ctx, writing.messageID,
 		&getstream.UpdateMessagePartialRequest{UserID: &writing.author.ID, Set: set, SkipEnrichUrl: skipEnrich(source)})
@@ -1349,8 +1350,9 @@ func (w *writer) send(ctx context.Context, author User, text string, generating,
 	}
 
 	custom := map[string]any{
-		generatingField: generating, interruptedField: interrupted, SourceField: source,
+		generatingField: generating, interruptedField: interrupted,
 	}
+	conversation.SetSource(custom, source)
 	if source == SourceAgent {
 		custom[aiGeneratedField] = true
 	}

@@ -4,7 +4,7 @@
 //
 // The inbound half takes the messages a verified provider event carries, links each external
 // thread to a thread channel of its own, and writes the message there as the person who sent
-// it, without a source, so Router's message hook wakes or starts the session as it does for
+// it, without the router's mark, so Router's message hook wakes or starts the session as it does for
 // any message written to an agent. The outbound half takes the agent's reply in a linked
 // thread channel, which the message hook hands it, and sends it to the same external thread
 // through the reply template of the connector's manifest, with the connection's credential.
@@ -60,7 +60,7 @@ const agentField = "support_agent_id"
 // writes into a thread channel: the message hook skips a message that has it, since the
 // worker hands that message to the agent itself (Answer). Stream Chat keeps a message's custom
 // fields and its message.new carries them at the top level of the message, as it does the
-// source the agent writes on its own (chatlog.SourceField), which the hook reads the same way.
+// source the agent writes on its own (conversation.SourceField), which the hook reads the same way.
 // The field is in the customer's Stream app, where the customer's own clients write custom
 // fields too, so its name is this router's own: a customer's plain bridged: true marks nothing.
 const BridgedField = "stream_agents_bridged"
@@ -1133,7 +1133,7 @@ func uploads(media []core.Media) []getstream.Attachment {
 // never a provider's URL that needs the connection's credential.
 func (b *Bridge) writeInto(ctx context.Context, target streamThread, thread store.ChannelThread, message core.InboundMessage, id string, uploaded []getstream.Attachment) (Written, error) {
 	attachments := append(photos(message.Media), uploaded...)
-	// No source: the conversation reads a message without one as the person's
+	// No router's mark: the conversation reads a message without one as the person's
 	// (conversation.messageFromThread). Bridged: the message hook leaves it to the worker.
 	request := getstream.MessageRequest{ID: &id, Text: &message.Text, UserID: &target.author, Attachments: attachments,
 		Custom: map[string]any{BridgedField: true}}

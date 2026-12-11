@@ -3,7 +3,7 @@
 //
 // The contact map turns how a person is known, a phone number or a Slack user, into their
 // omni-channel: one agent channel for each person and agent. Each episode, one call or one
-// run of messages on one external thread, gets one card there: a message with a source, the
+// run of messages on one external thread, gets one card there: a message with the router's mark, the
 // episode's status, when it started and the channel that holds its raw text. The raw text
 // stays in the thread channel or the call channel. The channel bridge writes a card on a
 // thread's first message, the session manager when a call's session starts, and the message
@@ -39,8 +39,8 @@ const omniChannelPrefix = "omni-"
 
 // configField is the custom field on an agent channel naming the agent config it belongs to:
 // api.ConfigField, which this package cannot import. On an omni-channel it is what makes a
-// message without a source one the message hook hands to a worker, so the card's source is
-// what keeps a card from starting anything.
+// message without the router's mark one the message hook hands to a worker, so the card's
+// source is what keeps a card from starting anything.
 const configField = "agent_config_id"
 
 // agentField is the channel custom field naming the channel's agent user
@@ -48,7 +48,7 @@ const configField = "agent_config_id"
 // channel's own id, as a thread channel's does (channelbridge).
 const agentField = "support_agent_id"
 
-// The card's custom fields beside chatlog.SourceField (channels.md, «Fields of the card»).
+// The card's custom fields beside conversation.SourceField (channels.md, «Fields of the card»).
 const (
 	statusField        = "status"
 	startedAtField     = "started_at"
@@ -236,8 +236,8 @@ func (c *Cards) Open(ctx context.Context, episode Episode) (Opened, error) {
 
 // Write writes the card of an episode Open opened into the person's omni-channel, making the
 // channel the first time. An episode Open found already open has its card, and nothing is
-// written. The card has a source, so the message hook, which answers only a message without
-// one (api.addressed), starts no session for it.
+// written. The card has the router's mark, so the message hook, which answers only a message
+// without one (api.addressed), starts no session for it.
 func (c *Cards) Write(ctx context.Context, opened Opened) error {
 	if !opened.New {
 		return nil
@@ -270,12 +270,12 @@ func (c *Cards) Write(ctx context.Context, opened Opened) error {
 	}
 	episode := opened.Episode
 	custom := map[string]any{
-		chatlog.SourceField: episode.Source,
-		statusField:         episode.Status,
-		startedAtField:      episode.StartedAt.UTC().Format(time.RFC3339),
-		threadChannelField:  episode.ThreadChannel,
-		episodeField:        episode.ID,
+		statusField:        episode.Status,
+		startedAtField:     episode.StartedAt.UTC().Format(time.RFC3339),
+		threadChannelField: episode.ThreadChannel,
+		episodeField:       episode.ID,
 	}
+	conversation.SetSource(custom, episode.Source)
 	if episode.CallID != "" {
 		custom[callIDField] = episode.CallID
 	}

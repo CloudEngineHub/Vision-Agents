@@ -92,6 +92,25 @@ func (s *ThreadChannelSuite) TestThePeoplesMessagesAreHistoryOnceAnswered() {
 	}, history)
 }
 
+// A customer's app may put its own "source" field on a person's message. Only a value the
+// router writes there marks a message as the router's, so this one is the person's.
+func (s *ThreadChannelSuite) TestAPersonsMessageWithTheirOwnSourceIsHistoryOnceAnswered() {
+	text, user := "is the build green?", "U1"
+	_, err := s.chat.Client.Chat().SendMessage(context.Background(), "agent", s.channel, &getstream.SendMessageRequest{
+		Message: getstream.MessageRequest{Text: &text, UserID: &user, Custom: map[string]any{conversation.LegacySourceField: chattest.CustomersSource}},
+	})
+	s.Require().NoError(err)
+	s.reopenedAfter(text, "It is.")
+
+	_, history, _, err := s.service.Open(s.routerOpens(), "customer", "", s.cid)
+
+	s.Require().NoError(err)
+	s.Equal([]llm.Message{
+		{Role: llm.User, Content: "is the build green?", Author: "U1"},
+		{Role: llm.Assistant, Content: "It is."},
+	}, history)
+}
+
 // AI-2095: a photo sent in the thread is history once answered as a note that it was sent,
 // not the photo again: the reply to it saw it, and says what it showed.
 func (s *ThreadChannelSuite) TestAPhotoSentWithTextIsHistoryAsANoteOnceAnswered() {

@@ -53,6 +53,24 @@ func (s *ChatLogSuite) useChat() *chattest.Server {
 	return chat
 }
 
+// sourcedAs checks that custom carries source under both field names, the new one and the old one.
+func (s *ChatLogSuite) sourcedAs(source string, custom map[string]any) {
+	s.Equal(source, custom[conversation.SourceField])
+	s.Equal(source, custom[conversation.LegacySourceField], "clients that read only the old name must still see it")
+}
+
+// updates are the fields each update of a message set, oldest first: the ephemeral ones, or the
+// partial updates that are stored.
+func (s *ChatLogSuite) updates(chat *chattest.Server, ephemeral bool) []map[string]any {
+	var sets []map[string]any
+	for _, asked := range chat.Requests(chat.Key) {
+		if asked.Set != nil && strings.HasSuffix(asked.Path, "/ephemeral") == ephemeral {
+			sets = append(sets, asked.Set)
+		}
+	}
+	return sets
+}
+
 // queued returns what is waiting to be written. Nothing is started, so nothing drains it.
 func (s *ChatLogSuite) queued() []message {
 	var waiting []message
@@ -240,7 +258,7 @@ func (s *ChatLogSuite) TestASavedArtifactIsStoredEvenWithoutASpokenReply() {
 	response, err := s.log.client.Chat().GetMessage(context.Background(), id, &getstream.GetMessageRequest{})
 	s.Require().NoError(err)
 	stored := response.Data.Message
-	s.Equal(SourceAgent, stored.Custom[SourceField])
+	s.sourcedAs(SourceAgent, stored.Custom)
 	s.Equal(false, stored.Custom[generatingField])
 	s.Require().Len(stored.Attachments, 1)
 	s.Equal("canvas", *stored.Attachments[0].Type)
@@ -320,7 +338,7 @@ func (s *ChatLogSuite) TestAScriptedLineIsStoredOnceItIsSaid() {
 	stored := s.channel()
 	s.Require().Len(stored, 1)
 	s.Equal("Hi, thanks for getting in touch.", stored[0].Text)
-	s.Equal(SourceAgent, stored[0].Custom[SourceField])
+	s.sourcedAs(SourceAgent, stored[0].Custom)
 }
 
 func (s *ChatLogSuite) TestANativePartialAfterInterruptIsKeptAsInterrupted() {
@@ -457,7 +475,7 @@ func (s *ChatLogSuite) TestWhatAParticipantIsSayingIsOneMessageThatSettles() {
 	s.Require().Len(stored, 1, "revisions update the message rather than adding one each")
 	s.Equal("Where is my order 1042?", stored[0].Text)
 	s.Equal(false, stored[0].Custom[generatingField])
-	s.Equal(SourceSpeech, stored[0].Custom[SourceField])
+	s.sourcedAs(SourceSpeech, stored[0].Custom)
 	s.Empty(writer.listening)
 }
 
@@ -491,6 +509,21 @@ func (s *ChatLogSuite) TestALineHeardAgainGrownIsWrittenOverRatherThanStoredTwic
 	s.Require().Len(stored, 1, "the line carried on is the same line")
 	s.Equal("Woah. This is weird.", stored[0].Text)
 	s.Equal(false, stored[0].Custom[generatingField])
+}
+
+func (s *ChatLogSuite) TestWhatAParticipantIsSayingIsShownUnderBothNames() {
+	chat := s.useChat()
+	writer := newWriter(s.T().Context(), s.log)
+	alice := User{ID: "alice"}
+	writer.handle(message{author: alice, text: "where is", kind: hearing, source: SourceSpeech})
+	writer.show()
+	writer.handle(message{author: alice, text: "where is my order", kind: hearing, source: SourceSpeech})
+	writer.show()
+
+	shown := s.updates(chat, true)
+
+	s.Require().Len(shown, 1, "the second revision reaches watchers without a write")
+	s.sourcedAs(SourceSpeech, shown[0])
 }
 
 func (s *ChatLogSuite) TestTwoLinesUnderOneUserAreKeptApart() {
@@ -1006,7 +1039,7 @@ func (s *ChatLogSuite) TestAMembersLineMarkedAsTheAgentsIsTheMembersOnceTheWrite
 	} {
 		_, err := chat.Client.Chat().SendMessage(context.Background(), ChannelType, s.log.channel,
 			&getstream.SendMessageRequest{Message: getstream.MessageRequest{Text: &marked.text, UserID: &marked.user,
-				Custom: map[string]any{SourceField: SourceAgent}}})
+				Custom: map[string]any{conversation.SourceField: SourceAgent}}})
 		s.Require().NoError(err)
 	}
 	s.typed(chat, "agent-1", "the conversation's own reply")
@@ -2082,4 +2115,102 @@ func (s *ChatLogSuite) TestResponseDeltaReplaceOverwritesInsteadOfAppending() {
 	writer.show()
 
 	s.Equal([]string{"I can't"}, chat.Messages(s.log.channel))
+}
+
+func (s *ChatLogSuite) TestAReplyShownAsItIsWrittenIsMarkedUnderBothNames() {
+	chat := s.useChat()
+	writer := newWriter(s.T().Context(), s.log)
+
+	writer.handle(message{author: s.log.agent, text: "Your order", turnID: "turn-1", kind: piece, source: SourceAgent})
+	writer.show()
+	writer.handle(message{author: s.log.agent, text: " ships today", turnID: "turn-1", kind: piece, source: SourceAgent})
+	writer.show()
+
+	stored := s.channel()
+	s.Require().Len(stored, 1)
+	s.sourcedAs(SourceAgent, stored[0].Custom)
+	shown := s.updates(chat, true)
+	s.Require().Len(shown, 1, "the second revision reaches watchers without a write")
+	s.sourcedAs(SourceAgent, shown[0])
+}
+
+func (s *ChatLogSuite) TestASpokenReplyIsMarkedUnderBothNamesWhenItSettles() {
+	chat := s.useChat()
+	writer := newWriter(s.T().Context(), s.log)
+
+	writer.handle(message{author: s.log.agent, text: "Your order", turnID: "turn-1", kind: piece, source: SourceAgent})
+	writer.show()
+	writer.handle(message{author: s.log.agent, text: "Your order ships today.", turnID: "turn-1", kind: prepared, source: SourceAgent})
+	writer.handle(message{author: s.log.agent, turnID: "turn-1", kind: spoken, source: SourceAgent})
+
+	settled := s.updates(chat, false)
+	s.Require().NotEmpty(settled)
+	s.Equal("Your order ships today.", settled[len(settled)-1]["text"])
+	s.sourcedAs(SourceAgent, settled[len(settled)-1])
+}
+
+func (s *ChatLogSuite) TestAnInterruptedReplyIsMarkedUnderBothNamesWhenItIsClosed() {
+	chat := s.useChat()
+	writer := newWriter(s.T().Context(), s.log)
+
+	writer.handle(message{author: s.log.agent, text: "Your order", turnID: "turn-1", kind: piece, source: SourceAgent})
+	writer.show()
+	writer.handle(message{author: s.log.agent, text: "Your order ships today.", turnID: "turn-1", kind: prepared, source: SourceAgent})
+	writer.handle(message{author: s.log.agent, turnID: "turn-1", kind: interrupt, source: SourceAgent})
+
+	closed := s.updates(chat, false)
+	s.Require().NotEmpty(closed)
+	s.Equal(true, closed[len(closed)-1][interruptedField])
+	s.sourcedAs(SourceAgent, closed[len(closed)-1])
+}
+
+func (s *ChatLogSuite) TestWhatAParticipantSaidIsMarkedUnderBothNamesWhenItSettles() {
+	chat := s.useChat()
+	writer := newWriter(s.T().Context(), s.log)
+	alice := User{ID: "alice"}
+
+	writer.handle(message{author: alice, text: "where is", kind: hearing, source: SourceSpeech})
+	writer.show()
+	writer.handle(message{author: alice, text: "Where is my order?", kind: heard, source: SourceSpeech})
+
+	settled := s.updates(chat, false)
+	s.Require().NotEmpty(settled)
+	s.Equal("Where is my order?", settled[len(settled)-1]["text"])
+	s.sourcedAs(SourceSpeech, settled[len(settled)-1])
+}
+
+func (s *ChatLogSuite) TestALineStoredBeforeTheMarkHadItsOwnNameIsStillTheAgents() {
+	chat := s.useChat()
+	text := "Your order ships today."
+	_, err := chat.Client.Chat().SendMessage(context.Background(), ChannelType, s.log.channel,
+		&getstream.SendMessageRequest{Message: getstream.MessageRequest{Text: &text, UserID: &s.log.agent.ID,
+			Custom: map[string]any{conversation.LegacySourceField: SourceAgent, generatingField: false}}})
+	s.Require().NoError(err)
+
+	said, err := NewReaderFromClient(chat.Client).Transcript(context.Background(), Read{Channel: s.log.channel})
+
+	s.Require().NoError(err)
+	s.Require().Len(said, 1)
+	s.True(said[0].Agent)
+}
+
+// A customer's own "source" is no mark of the router's, so a line that carries one reads by its
+// author, as a line with no source does.
+func (s *ChatLogSuite) TestALineWithTheCustomersOwnSourceReadsByItsAuthor() {
+	chat := s.useChat()
+	for _, line := range []struct{ user, text string }{{"agent-1", "Your order ships today."}, {"alice", "Where is my order?"}} {
+		_, err := chat.Client.Chat().SendMessage(context.Background(), ChannelType, s.log.channel,
+			&getstream.SendMessageRequest{Message: getstream.MessageRequest{Text: &line.text, UserID: &line.user,
+				Custom: map[string]any{conversation.LegacySourceField: chattest.CustomersSource, generatingField: false}}})
+		s.Require().NoError(err)
+	}
+
+	said, err := NewReaderFromClient(chat.Client).Transcript(context.Background(), Read{Channel: s.log.channel, Agent: "agent-1"})
+
+	s.Require().NoError(err)
+	agent := map[string]bool{}
+	for _, line := range said {
+		agent[line.Speaker] = line.Agent
+	}
+	s.Equal(map[string]bool{"agent-1": true, "alice": false}, agent)
 }

@@ -24,7 +24,7 @@ import (
 // A channel of a type an agent config names (store.AgentConfig.Channels.Chat), such as a team's
 // group channel, is answered by the Router itself, as a thread channel is:
 //
-//	message.new, no source, in callouts:team-1          receiveMessageEvent, receiveChatInbound
+//	message.new, no router's mark, in callouts:team-1   receiveMessageEvent, receiveChatInbound
 //	  addressedIn: the hook's app's own customer has a    a shared app, a type no config names,
 //	    config naming callouts (chatChannelConfig),         a failed read: nothing
 //	    mentioning the agent when it answers only its       no mention there: nothing; the

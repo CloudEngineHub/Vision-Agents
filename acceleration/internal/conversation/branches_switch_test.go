@@ -185,7 +185,8 @@ func (s *BranchesSuite) TestActivatingABranchSendsItAgainUnderNewIDs() {
 	askedCustom := asked["custom"].(map[string]any)
 	s.Equal(second.UserMessageID, askedCustom[conversation.ResentFromField])
 	s.Equal(question, askedCustom["support_runtime"].(map[string]any)["command_id"], "a person's message is stored under its request id")
-	s.Equal("agent", askedCustom["source"], "the router does not answer a message it sent again")
+	s.Equal("agent", askedCustom[conversation.SourceField], "the router does not answer a message it sent again")
+	s.Equal("agent", askedCustom[conversation.LegacySourceField])
 	s.Equal("resp-2", askedCustom[conversation.BranchField].(map[string]any)["response_id"])
 
 	answered := s.stored(reply)

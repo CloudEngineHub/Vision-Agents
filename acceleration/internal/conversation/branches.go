@@ -1152,6 +1152,11 @@ func resentMessage(m store.AgentBranchMessage, remap map[string]string) getstrea
 			}
 		}
 	}
+	// A copy of a message stored before SourceField existed has only the old name. Both names are set, so the
+	// copy carries the new name for clients, and for the release that stops reading the old one.
+	if source, sourced := SourceOf(held.Custom); sourced {
+		SetSource(held.Custom, source)
+	}
 	held.Custom[ResentFromField] = m.OriginalMessageID
 	id, user := remap[m.OriginalMessageID], m.AuthorID
 	return getstream.MessageRequest{ID: &id, UserID: &user, Text: &held.Text, Custom: held.Custom, Attachments: held.Attachments}

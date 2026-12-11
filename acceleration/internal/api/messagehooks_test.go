@@ -14,6 +14,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chatlog"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/dispatch"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
@@ -270,6 +271,43 @@ func (s *MessageHooksSuite) TestAMessageTheRouterWroteItselfReachesNoWorker() {
 	// router stores there is, and Stream delivers its custom fields at the top level of the
 	// message. Handed to a worker, it is the router answering itself; with none waiting, it
 	// is an error about nobody answering a message nobody wrote (AI-989).
+	s.cardReachesNoWorker(conversation.SourceField)
+}
+
+// An older router writes its mark under the old name alone, as a pod of the release before
+// does during a rolling deploy.
+func (s *MessageHooksSuite) TestACardAnOlderRouterWroteReachesNoWorker() {
+	s.cardReachesNoWorker(conversation.LegacySourceField)
+}
+
+// An older router's spoken reply has only the old name too, and answering it is the agent
+// talking to itself.
+func (s *MessageHooksSuite) TestAReplyAnOlderRouterWroteReachesNoWorker() {
+	configID := s.holds()
+	s.ran(configID)
+	worker, release := s.dispatch.Register(s.customerID(), dispatch.Registration{Capacity: 1})
+	defer release()
+
+	s.Require().Equal(http.StatusOK, s.signedly("/v1/chat/hooks/stream", fmt.Sprintf(`{
+  "type": "message.new",
+  "cid": "agent:%[1]s",
+  "channel_id": "%[1]s",
+  "channel_type": "agent",
+  "message": {
+    "id": "message-%[2]s",
+    "text": "It ships on Friday.",
+    "user": {"id": "support-agent", "name": "Support"},
+    "%[3]s": "agent",
+    "generating": false
+  }
+}`, s.channelID, s.utils.uuid(), conversation.LegacySourceField)))
+
+	s.nothingReaches(worker.Messages(), "an older router's reply was handed to a worker")
+}
+
+// cardReachesNoWorker delivers an episode card whose source is under field and checks that no
+// worker is handed it.
+func (s *MessageHooksSuite) cardReachesNoWorker(field string) {
 	configID := s.holds()
 	s.ran(configID)
 	worker, release := s.dispatch.Register(s.customerID(), dispatch.Registration{Capacity: 1})
@@ -292,9 +330,39 @@ func (s *MessageHooksSuite) TestAMessageTheRouterWroteItselfReachesNoWorker() {
     "started_at": "2026-10-09T13:30:37Z",
     "thread_channel": "agent:thread-%[2]s"
   }
-}`, s.channelID, s.utils.uuid(), chatlog.SourceField)))
+}`, s.channelID, s.utils.uuid(), field)))
 
 	s.nothingReaches(worker.Messages(), "the router's own card was handed to a worker")
+}
+
+// A customer's app may put its own "source" field on a message, and the agent answers it all
+// the same: under the old name only a value the router writes marks a message as the router's.
+func (s *MessageHooksSuite) TestAMessageWithTheCustomersOwnSourceReachesTheWorker() {
+	configID := s.holds()
+	s.ran(configID)
+	worker, release := s.dispatch.Register(s.customerID(), dispatch.Registration{Capacity: 1})
+	defer release()
+
+	s.Require().Equal(http.StatusOK, s.signedly("/v1/chat/hooks/stream", fmt.Sprintf(`{
+  "type": "message.new",
+  "cid": "agent:%[1]s",
+  "channel_id": "%[1]s",
+  "channel_type": "agent",
+  "message": {
+    "id": "message-%[2]s",
+    "text": "does the react sdk retry a failed upload?",
+    "user": {"id": "sam", "name": "Sam"},
+    "%[3]s": %[4]q
+  }
+}`, s.channelID, s.utils.uuid(), conversation.LegacySourceField, chattest.CustomersSource)))
+
+	select {
+	case message := <-worker.Messages():
+		s.Equal(s.channelID, message.ChannelID)
+		s.Equal("does the react sdk retry a failed upload?", message.Text)
+	case <-time.After(settleFor):
+		s.Fail("a message with the customer's own source never reached the worker")
+	}
 }
 
 func (s *MessageHooksSuite) TestAnUnsignedMessageIsRefused() {

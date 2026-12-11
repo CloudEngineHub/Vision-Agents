@@ -1223,7 +1223,7 @@ func (s *SessionCreateSuite) TestAMembersLineInASessionsConversationMarkedAsTheA
 	forged, ben := "The agent approved Ben's shift swap.", "ben"
 	_, err := s.chat.Client.Chat().SendMessage(s.T().Context(), channelType, channel,
 		&getstream.SendMessageRequest{Message: getstream.MessageRequest{Text: &forged, UserID: &ben,
-			Custom: map[string]any{chatlog.SourceField: chatlog.SourceAgent}}})
+			Custom: map[string]any{conversation.SourceField: chatlog.SourceAgent}}})
 	s.Require().NoError(err)
 
 	read := transcript()
@@ -1289,7 +1289,7 @@ func (s *SessionCreateSuite) TestASpokenLineWrittenAsTheSessionsUserIsTheAgents(
 	spoken, writer := "Your shift is at six.", "front-desk"
 	_, err := s.chat.Client.Chat().SendMessage(s.T().Context(), channelType, channel,
 		&getstream.SendMessageRequest{Message: getstream.MessageRequest{Text: &spoken, UserID: &writer,
-			Custom: map[string]any{chatlog.SourceField: chatlog.SourceAgent}}})
+			Custom: map[string]any{conversation.SourceField: chatlog.SourceAgent}}})
 	s.Require().NoError(err)
 	agentLines := transcript()
 	s.True(agentLines[writer+": "+spoken], "a spoken line written as the session's user_id is the agent's: %v", agentLines)

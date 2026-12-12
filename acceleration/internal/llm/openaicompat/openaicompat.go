@@ -167,6 +167,11 @@ type Options struct {
 	// ReplayReasoning sends each earlier assistant turn's thinking back with it, for a model
 	// trained on conversations that kept it.
 	ReplayReasoning bool
+	// ReasoningBlocks reports whether a request thinks in plain text the model reads back: its
+	// thinking before the answer is then reported as one PlainSignature block, and such blocks
+	// on earlier turns are sent back in reasoning_content. It is given the effort already
+	// resolved against the model's capabilities. Nil means never.
+	ReasoningBlocks func(params llm.ResponseParams, effort string) bool
 	// SystemTurnsAsUser sends a system message that comes after the conversation has started
 	// as a user message, for a server whose chat template refuses a system turn anywhere but
 	// first, or lifts it into the system prompt, which would change the prefix every turn.
@@ -333,6 +338,7 @@ func (l *LLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.Strea
 			llm: l, id: id, turn: params.ID, upstream: upstream, cancel: cancel, ctx: requestCtx,
 			firstToken: firstToken, debug: l.logger.Enabled(ctx, slog.LevelDebug),
 			channel: l.channelSplitter(), toolText: l.toolCallSplitter(params),
+			plain: l.plainBlock(params),
 		},
 	), nil
 }
@@ -694,6 +700,10 @@ type puller struct {
 	debug bool
 	raw   strings.Builder
 
+	// plain gathers the thinking before the answer, to report as one block once the answer
+	// starts. It is nil when no block is wanted, or once it has been reported.
+	plain *strings.Builder
+
 	// slots maps the index a provider streamed a call under to where it is recorded, and
 	// ids the call recorded at each slot.
 	slots map[int64]int64
@@ -733,10 +743,15 @@ func (p *puller) Advance(w *llm.ResponseWriter) bool {
 			p.keep(call.Function.Name)
 			p.keep(call.Function.Arguments)
 		}
+		thought := reasoning(choice.Delta.JSON.ExtraFields)
+		if p.plain != nil {
+			p.think(w, thought, choice.Delta.Content != "" || len(choice.Delta.ToolCalls) > 0)
+			thought = ""
+		}
 		// The SDK's strings point into the JSON object around them, which holds fields we do not
 		// count. Copy the text the response keeps so it does not hold that whole object.
 		p.text(w, strings.Clone(choice.Delta.Content))
-		w.ReasoningText(reasoning(choice.Delta.JSON.ExtraFields))
+		w.ReasoningText(thought)
 		for _, call := range choice.Delta.ToolCalls {
 			id := strings.Clone(call.ID)
 			w.FunctionCall(
@@ -878,6 +893,60 @@ func said(chunk openai.ChatCompletionChunk) bool {
 	return false
 }
 
+// plainBlocks reports whether a request's thinking goes out and comes back as plain blocks.
+func (l *LLM) plainBlocks(params llm.ResponseParams) bool {
+	return l.options.ReasoningBlocks != nil && l.options.ReasoningBlocks(params, l.options.Capabilities.Effort(params))
+}
+
+// plainBlock is where a response's thinking is gathered into a block, or nil when it is not
+// reported as one.
+func (l *LLM) plainBlock(params llm.ResponseParams) *strings.Builder {
+	if !l.plainBlocks(params) {
+		return nil
+	}
+	return &strings.Builder{}
+}
+
+// plainThought is the thinking an earlier assistant turn is sent back with: the plain blocks
+// it was reported in. Another provider's signed thinking is not this model's to read.
+func (l *LLM) plainThought(request llm.ResponseParams, message llm.Message) string {
+	if !l.plainBlocks(request) {
+		return ""
+	}
+	var thought strings.Builder
+	for _, block := range message.ReasoningBlocks {
+		if block.Signature == llm.PlainSignature {
+			thought.WriteString(block.Text)
+		}
+	}
+	return thought.String()
+}
+
+// think streams a piece of thinking and gathers it into the block, which is reported as soon
+// as the answer starts so it stands before all of it.
+//
+// shortcut: thinking after the answer has started streams but stays out of the block, which
+// is all a model that thinks once, first, writes; give it a block of its own if one
+// interleaves.
+func (p *puller) think(w *llm.ResponseWriter, thought string, answering bool) {
+	w.ReasoningText(thought)
+	p.plain.WriteString(thought)
+	if answering {
+		p.endThought(w)
+	}
+}
+
+// endThought reports the thinking gathered so far as the response's block, once.
+func (p *puller) endThought(w *llm.ResponseWriter) {
+	if p.plain == nil {
+		return
+	}
+	if p.plain.Len() > 0 {
+		w.ReasoningBlock(llm.ReasoningBlock{Text: p.plain.String(), Signature: llm.PlainSignature})
+	}
+	p.plain = nil
+}
+
 // Err is the provider failure that ended the stream, if there was one.
 func (p *puller) Err() error { return stack.Wrap(p.err) }
 
@@ -892,6 +961,7 @@ func (p *puller) Close() error {
 func (p *puller) finish(w *llm.ResponseWriter) {
 	p.done = true
 	p.llm.logger.Debug("the model streamed", "turn", p.turn, "raw", p.raw.String())
+	p.endThought(w)
 	if p.channel != nil {
 		answer, thought := p.channel.Flush()
 		w.ReasoningText(thought)
@@ -971,8 +1041,16 @@ func (l *LLM) params(request llm.ResponseParams) openai.ChatCompletionNewParams 
 			messages = append(messages, openai.SystemMessage(messageText(message)))
 		case llm.Assistant:
 			assistant := assistantMessage(message, l.options.UnsignedCall)
-			if l.options.ReplayReasoning && message.Reasoning != "" && assistant.OfAssistant != nil {
-				assistant.OfAssistant.SetExtraFields(map[string]any{replayedReasoningField: message.Reasoning})
+			// SetExtraFields replaces the whole map, so both replay fields go in one call.
+			extra := map[string]any{}
+			if l.options.ReplayReasoning && message.Reasoning != "" {
+				extra[replayedReasoningField] = message.Reasoning
+			}
+			if thought := l.plainThought(request, message); thought != "" {
+				extra[reasoningField] = thought
+			}
+			if len(extra) > 0 && assistant.OfAssistant != nil {
+				assistant.OfAssistant.SetExtraFields(extra)
 			}
 			messages = append(messages, assistant)
 		case llm.ToolResult:

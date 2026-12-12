@@ -71,6 +71,21 @@ func (s *DeepSeekSuite) TestAnEffortTurnsThinkingOnForThatRequest() {
 	}, requestFields("DeepSeek-V4-Pro-0813", false)(llm.ResponseParams{}, "low"))
 }
 
+func (s *DeepSeekSuite) TestACapOnTheThinkingGoesOutAsReasoningMaxTokens() {
+	capped := llm.ResponseParams{Reasoning: llm.ReasoningParams{MaxTokens: 3000}}
+	s.Equal(map[string]any{
+		"chat_template_kwargs": map[string]any{"thinking": true, "reasoning_effort": "high"},
+		"reasoning":            map[string]any{"max_tokens": 3000},
+	}, requestFields("DeepSeek-V4.1-Flash", false)(capped, "high"))
+	s.Equal(map[string]any{
+		"thinking":         map[string]any{"type": "enabled"},
+		"reasoning_effort": "high",
+		"reasoning":        map[string]any{"max_tokens": 3000},
+	}, requestFields("DeepSeek-V4-Pro-0813", false)(capped, "high"))
+	s.NotContains(requestFields("DeepSeek-V4.1-Flash", false)(llm.ResponseParams{}, "high"), "reasoning")
+	s.NotContains(requestFields("DeepSeek-V4.1-Flash", false)(capped, ""), "reasoning", "a model not thinking is sent no cap")
+}
+
 func (s *DeepSeekSuite) TestThinkingCanBeTurnedOn() {
 	provider, err := New(Options{APIKey: "k", Thinking: true, ReasoningEffort: "high"})
 	s.Require().NoError(err)

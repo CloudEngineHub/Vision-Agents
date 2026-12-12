@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Accept-Encoding": [
+      "gzip"
+    ],
+    "Content-Length": [
+      "362"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "OpenAI/Go 3.51.0"
+    ],
+    "X-Stainless-Lang": [
+      "go"
+    ],
+    "X-Stainless-Package-Version": [
+      "3.51.0"
+    ],
+    "X-Stainless-Runtime": [
+      "go"
+    ]
+  },
+  "body": "{\"messages\":[{\"content\":\"Be brief.\",\"role\":\"system\"},{\"content\":\"hi\",\"role\":\"user\"},{\"content\":\"Hello.\",\"role\":\"assistant\"},{\"content\":\"Answer in French from now on.\",\"role\":\"user\"},{\"content\":\"How are you?\",\"role\":\"user\"}],\"model\":\"deepseek-ai/DeepSeek-V4.1-Flash\",\"stream_options\":{\"include_usage\":true},\"chat_template_kwargs\":{\"thinking\":false},\"stream\":true}"
+}

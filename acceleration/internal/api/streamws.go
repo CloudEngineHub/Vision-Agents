@@ -1143,7 +1143,7 @@ func (r respond) params(held options.LLM) (llm.ResponseParams, error) {
 		ToolChoice:         fallback(r.ToolChoice, held.ToolChoice),
 		MaxOutputTokens:    firstSet(r.MaxOutputTokens, r.MaxTokens, count(held.MaxOutputTokens)),
 		Temperature:        pick(r.Temperature, held.Temperature),
-		Reasoning:          llm.ReasoningParams{Effort: fallback(r.ReasoningEffort, held.ReasoningEffort)},
+		Reasoning:          thinking(r.Thinking, fallback(r.ReasoningEffort, held.ReasoningEffort)),
 		Store:              truthy(pick(r.Store, held.Store)),
 		PreviousResponseID: r.PreviousResponseID,
 		Conversation:       r.Conversation,
@@ -1161,6 +1161,17 @@ func (r respond) params(held options.LLM) (llm.ResponseParams, error) {
 		params.Metadata = held.Metadata
 	}
 	return params, nil
+}
+
+// thinking is how hard to think, capped by the budget_tokens of Anthropic's thinking field
+// when the caller sent one.
+func thinking(field map[string]any, effort string) llm.ReasoningParams {
+	params := llm.ReasoningParams{Effort: effort}
+	// A JSON number decoded into any is a float64.
+	if budget, ok := field["budget_tokens"].(float64); ok && budget > 0 && field["type"] == "enabled" {
+		params.MaxTokens = int(budget)
+	}
+	return params
 }
 
 // socketFormat is the format a socket caller named. json_schema needs a schema a socket

@@ -888,7 +888,7 @@ func withThinking(text string, calls []anthropic.ContentBlockParamUnion, thinkin
 	think := func(after int) {
 		for ; next < len(thinking) && min(thinking[next].AfterToolCalls, len(calls)) <= after; next++ {
 			block := thinking[next]
-			if block.Redacted == "" && block.Signature == "" {
+			if block.Redacted == "" && (block.Signature == "" || block.Signature == llm.PlainSignature) {
 				continue
 			}
 			if after == 0 {

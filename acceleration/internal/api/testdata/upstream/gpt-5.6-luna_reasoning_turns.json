@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/v1/responses",
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Accept-Encoding": [
+      "gzip"
+    ],
+    "Content-Length": [
+      "503"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "OpenAI/Go 3.51.0"
+    ],
+    "X-Stainless-Lang": [
+      "go"
+    ],
+    "X-Stainless-Package-Version": [
+      "3.51.0"
+    ],
+    "X-Stainless-Runtime": [
+      "go"
+    ]
+  },
+  "body": "{\"max_output_tokens\":4000,\"store\":false,\"input\":[{\"content\":\"Weather in Paris?\",\"role\":\"user\"},{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"call_id\":\"call_1\",\"name\":\"weather\",\"type\":\"function_call\"},{\"call_id\":\"call_1\",\"output\":\"18C, sunny\",\"type\":\"function_call_output\"}],\"model\":\"gpt-5.6-luna\",\"reasoning\":{\"effort\":\"high\"},\"tools\":[{\"strict\":false,\"parameters\":{\"properties\":{\"city\":{\"type\":\"string\"}},\"type\":\"object\"},\"name\":\"weather\",\"description\":\"Looks up the weather.\",\"type\":\"function\"}],\"stream\":true}"
+}

@@ -358,6 +358,9 @@ func documentHandWritten(api huma.API) {
 			"supports and ignores the rest. A `system` message after the first turn stays a system turn on a Claude model " +
 			"that follows one. Sonnet 5.5 follows one only when `anthropic_beta` has `per-turn-control-2026-07-01`; " +
 			"without it the router tells the message on the user's side. " +
+			"When a DeepSeek model thinks, `complete` has its reasoning as a block with the signature `plain`, and " +
+			"the router sends such blocks back to DeepSeek. With `thinking` of the type `enabled`, `budget_tokens` " +
+			"limits the reasoning tokens of a DeepSeek model that thinks. " +
 			"A field that the frame does not set gets the value of the llm block of the start frame or of the config. The format " +
 			"json_schema is not available on the socket: the router uses text. `started` also has `tool_history: true`. " +
 			"For each response, the router sends `delta` and `reasoning_delta` frames, and one `complete` frame at the " +
@@ -373,7 +376,7 @@ func documentHandWritten(api huma.API) {
 			"message with the role `tool` must have `tool_call_id`.\n" +
 			"A message with the role `assistant` can also have `reasoning: [{text, signature, redacted, " +
 			"after_tool_calls, after_text}]`. Send the list from the `complete` frame of that response without changes. " +
-			"Only the provider anthropic uses it. The other providers ignore it. `after_tool_calls` is the number of " +
+			"Only the provider anthropic uses it, and deepseek its `plain` blocks. The other providers ignore it. `after_tool_calls` is the number of " +
 			"tool calls before the block. For a block before the first tool call, `after_text` is the number of bytes " +
 			"(UTF-8) of the text before the block. The router refuses a position that the message does not have, and " +
 			"blocks that are not in order. Also send the earlier part of the conversation without changes: the same " +

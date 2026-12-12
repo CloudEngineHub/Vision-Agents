@@ -82,13 +82,16 @@ func New(options Options) (*openaicompat.LLM, error) {
 		// on writing the note and then close a think block it never opened, all in the
 		// answer, on Flash and Pro alike. A later one goes on the user's side instead.
 		SystemTurnsAsUser: true,
-		Provider:          ProviderName,
-		Model:             upstreamModel(options.Model),
-		StatsModel:        options.Model,
-		APIKey:            options.APIKey,
-		KeyVar:            apiKeyEnvVar,
-		BaseURL:           options.BaseURL,
-		Capabilities:      model,
+		// V4 thinks in plain text and is to be sent it back during tool calls:
+		// https://api-docs.deepseek.com/guides/thinking_mode
+		ReasoningBlocks: func(_ llm.ResponseParams, effort string) bool { return thinks(options.Thinking, effort) },
+		Provider:        ProviderName,
+		Model:           upstreamModel(options.Model),
+		StatsModel:      options.Model,
+		APIKey:          options.APIKey,
+		KeyVar:          apiKeyEnvVar,
+		BaseURL:         options.BaseURL,
+		Capabilities:    model,
 		// The chat template decides whether the model thinks, so the switch travels as a
 		// template argument rather than as a standard request field.
 		RequestFields: requestFields(options.Model, options.Thinking),
@@ -99,25 +102,39 @@ func New(options Options) (*openaicompat.LLM, error) {
 // requestFields matches the request shape Baseten documents for each V4 model. Flash
 // takes its thinking switch inside chat_template_kwargs; Pro exposes top-level thinking
 // and reasoning_effort fields. Keeping this distinction here prevents a model-specific
-// payload from leaking into router aliases or callers.
+// payload from leaking into router aliases or callers. Both take a cap on the thinking
+// alone as reasoning.max_tokens.
 func requestFields(model string, configured bool) func(llm.ResponseParams, string) map[string]any {
 	if strings.Contains(model, "DeepSeek-V4-Pro-0813") {
-		return func(_ llm.ResponseParams, effort string) map[string]any {
-			thinking := configured || effort != ""
+		return func(params llm.ResponseParams, effort string) map[string]any {
+			thinking := thinks(configured, effort)
 			fields := map[string]any{"thinking": map[string]any{"type": map[bool]string{false: "disabled", true: "enabled"}[thinking]}}
 			if effort != "" {
 				fields["reasoning_effort"] = effort
 			}
-			return fields
+			return withBudget(fields, params, thinking)
 		}
 	}
-	return func(_ llm.ResponseParams, effort string) map[string]any {
-		args := map[string]any{"thinking": configured || effort != ""}
+	return func(params llm.ResponseParams, effort string) map[string]any {
+		thinking := thinks(configured, effort)
+		args := map[string]any{"thinking": thinking}
 		if effort != "" {
 			args["reasoning_effort"] = effort
 		}
-		return map[string]any{"chat_template_kwargs": args}
+		return withBudget(map[string]any{"chat_template_kwargs": args}, params, thinking)
 	}
+}
+
+// thinks reports whether the model thinks: configured to, or asked to by an effort.
+func thinks(configured bool, effort string) bool { return configured || effort != "" }
+
+// withBudget adds the cap a request puts on the thinking. Without one Baseten allows three
+// quarters of max_tokens.
+func withBudget(fields map[string]any, params llm.ResponseParams, thinking bool) map[string]any {
+	if thinking && params.Reasoning.MaxTokens > 0 {
+		fields["reasoning"] = map[string]any{"max_tokens": params.Reasoning.MaxTokens}
+	}
+	return fields
 }
 
 // upstreamModel returns the id Baseten expects, leaving an already-qualified one alone.

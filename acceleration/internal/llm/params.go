@@ -164,6 +164,9 @@ func (p ResponseParams) Overwrite(over options.LLM) ResponseParams {
 // Capabilities rather than fixed here.
 type ReasoningParams struct {
 	Effort string
+	// MaxTokens caps the thinking alone, for a model that takes such a cap. Zero leaves the
+	// provider's own.
+	MaxTokens int
 }
 
 // TextFormat is the shape of the answer.

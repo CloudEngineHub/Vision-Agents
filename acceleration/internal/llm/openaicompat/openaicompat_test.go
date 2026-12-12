@@ -1573,6 +1573,93 @@ func (s *OpenAICompatSuite) TestEarlierThinkingIsSentBackOnlyToAProviderThatRepl
 	}
 }
 
+// plainWhenThinking reports plain blocks for a request that names an effort.
+func plainWhenThinking(_ llm.ResponseParams, effort string) bool { return effort != "" }
+
+func (s *OpenAICompatSuite) TestThinkingIsReportedAsAPlainBlockAheadOfTheAnswerWhenTheModelSaysSo() {
+	ask := func(options Options, effort string) (llm.Response, []llm.Event) {
+		options.Capabilities = llm.Capabilities{ReasoningEfforts: []string{"high"}}
+		s.frames = []string{
+			reasoningFrame("Look it "), reasoningFrame("up."),
+			toolFrame(0, "call-1", "lookup", "{}"),
+			textFrame("Looking."),
+			usageFrame(20, 0, 9, 4, "tool_calls"),
+		}
+		return s.ask(s.provider(options), llm.ResponseParams{
+			Input: []llm.Message{{Role: llm.User, Content: "find roses"}}, Reasoning: llm.ReasoningParams{Effort: effort},
+		})
+	}
+
+	response, events := ask(Options{ReasoningBlocks: plainWhenThinking}, "high")
+	s.Equal([]llm.ReasoningBlock{{Text: "Look it up.", Signature: llm.PlainSignature}}, response.ReasoningBlocks)
+	s.Equal("Look it up.", response.ReasoningText)
+	var kinds []string
+	for _, event := range events {
+		switch event.(type) {
+		case llm.ReasoningTextDelta:
+			kinds = append(kinds, "thinking")
+		case llm.ReasoningBlockDone:
+			kinds = append(kinds, "block")
+		case llm.OutputTextDelta:
+			kinds = append(kinds, "text")
+		}
+	}
+	s.Equal([]string{"thinking", "thinking", "block", "text"}, kinds, "the block stands before all of the answer")
+
+	for _, c := range []struct {
+		options Options
+		effort  string
+	}{{Options{}, "high"}, {Options{ReasoningBlocks: plainWhenThinking}, ""}} {
+		response, events := ask(c.options, c.effort)
+		s.Empty(response.ReasoningBlocks, "%+v", c)
+		s.Equal("Look it up.", response.ReasoningText, "the thinking still streams")
+		for _, event := range events {
+			s.NotEqual("llm.ReasoningBlockDone", fmt.Sprintf("%T", event))
+		}
+	}
+}
+
+func (s *OpenAICompatSuite) TestPlainBlocksAreSentBackOnlyWhenTheModelSaysSo() {
+	input := []llm.Message{
+		{Role: llm.User, Content: "find roses"},
+		{Role: llm.Assistant, ToolCalls: []llm.ToolCall{{ID: "call-1", Name: "lookup", Arguments: "{}"}}, ReasoningBlocks: []llm.ReasoningBlock{
+			{Text: "Look it up.", Signature: llm.PlainSignature},
+			{Text: "Claude's.", Signature: "sig-1"},
+		}},
+		{Role: llm.ToolResult, ToolCallID: "call-1", Content: "found"},
+	}
+	for _, c := range []struct {
+		options Options
+		effort  string
+		want    any
+	}{
+		{Options{ReasoningBlocks: plainWhenThinking}, "high", "Look it up."},
+		{Options{ReasoningBlocks: plainWhenThinking}, "", nil},
+		{Options{}, "high", nil},
+	} {
+		c.options.Capabilities = llm.Capabilities{ReasoningEfforts: []string{"high"}}
+		s.frames = []string{textFrame("done"), usageFrame(30, 0, 4, 0, "stop")}
+		s.ask(s.provider(c.options), llm.ResponseParams{Input: input, Reasoning: llm.ReasoningParams{Effort: c.effort}})
+		sent := s.sentMessages(len(s.requests) - 1)[1]
+		s.Equal(c.want, sent["reasoning_content"], "%+v", c)
+		s.NotContains(sent, "reasoning")
+	}
+}
+
+func (s *OpenAICompatSuite) TestBothReplayFieldsAreSentWhenAProviderReplaysBoth() {
+	options := Options{ReplayReasoning: true, ReasoningBlocks: plainWhenThinking, Capabilities: llm.Capabilities{ReasoningEfforts: []string{"high"}}}
+	s.frames = []string{textFrame("done"), usageFrame(30, 0, 4, 0, "stop")}
+	s.ask(s.provider(options), llm.ResponseParams{Input: []llm.Message{
+		{Role: llm.User, Content: "find roses"},
+		{Role: llm.Assistant, ToolCalls: []llm.ToolCall{{ID: "call-1", Name: "lookup", Arguments: "{}"}}, Reasoning: "Router note.",
+			ReasoningBlocks: []llm.ReasoningBlock{{Text: "Look it up.", Signature: llm.PlainSignature}}},
+		{Role: llm.ToolResult, ToolCallID: "call-1", Content: "found"},
+	}, Reasoning: llm.ReasoningParams{Effort: "high"}})
+	sent := s.sentMessages(len(s.requests) - 1)[1]
+	s.Equal("Router note.", sent["reasoning"])
+	s.Equal("Look it up.", sent["reasoning_content"])
+}
+
 func (s *OpenAICompatSuite) TestCallsAnotherModelMadeAreSignedForAProviderThatRefusesThemUnsigned() {
 	provider := s.provider(Options{UnsignedCall: "skip"})
 	s.frames = []string{textFrame("done"), usageFrame(30, 0, 4, 0, "stop")}

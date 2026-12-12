@@ -565,6 +565,7 @@ func (s *AnthropicSuite) TestReplayedThinkingGoesBackInPlaceBeforeTheTextAndBetw
 				{Redacted: "enc-1"},
 				{Signature: "sig-2", AfterToolCalls: 1},
 				{Text: "unsigned", AfterToolCalls: 1},
+				{Text: "another model's", Signature: llm.PlainSignature, AfterToolCalls: 1},
 				{Signature: "sig-3", AfterToolCalls: 5},
 			},
 		},

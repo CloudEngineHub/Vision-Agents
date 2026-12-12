@@ -70,6 +70,13 @@ var upstreamFrames = map[string]string{
 				"reasoning":[{"text":"Look it up first.","signature":"sig-abc"}]},
 			{"role":"tool","tool_call_id":"call_1","content":"18C, sunny"}],
 		"tools":[{"name":"weather","description":"Looks up the weather.","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}]}`,
+	// A model not asked to think, on a conversation whose earlier turn carries plain thinking.
+	"plain_turns": `{"type":"respond","id":"r1","max_output_tokens":4000,
+		"messages":[{"role":"user","content":"Weather in Paris?"},
+			{"role":"assistant","content":"","tool_calls":[{"id":"call_1","name":"weather","arguments":"{\"city\":\"Paris\"}"}],
+				"reasoning":[{"text":"Look it up first.","signature":"plain"}]},
+			{"role":"tool","tool_call_id":"call_1","content":"18C, sunny"}],
+		"tools":[{"name":"weather","description":"Looks up the weather.","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}]}`,
 }
 
 // routerNote is what a hosted session sends: its own note to the model mid-conversation,
@@ -104,6 +111,12 @@ func deepSeekModel(name string) func(string) (llm.LLM, error) {
 	}
 }
 
+func basetenModel(name string) func(string) (llm.LLM, error) {
+	return func(baseURL string) (llm.LLM, error) {
+		return baseten.New(openweights.Options{APIKey: "test", BaseURL: baseURL + "/v1", Model: name})
+	}
+}
+
 var upstreamModels = []upstreamModel{
 	{name: "claude-opus-5-5", skipped: map[string]bool{"anthropic_fields": true}},
 	{name: "claude-sonnet-5-5", skipped: map[string]bool{"anthropic_fields": true}},
@@ -113,9 +126,9 @@ var upstreamModels = []upstreamModel{
 	{name: "gpt-5.6-luna", provider: openAIModel("gpt-5.6-luna")},
 	{name: "DeepSeek-V4.1-Flash", provider: deepSeekModel("DeepSeek-V4.1-Flash")},
 	{name: "DeepSeek-V4-Pro-0813", provider: deepSeekModel("DeepSeek-V4-Pro-0813")},
-	{name: "GLM-5.3", provider: func(baseURL string) (llm.LLM, error) {
-		return baseten.New(openweights.Options{APIKey: "test", BaseURL: baseURL + "/v1", Model: "zai-org/GLM-5.3"})
-	}, skipped: map[string]bool{"metadata": true}},
+	{name: "GLM-5.3", provider: basetenModel("zai-org/GLM-5.3"), skipped: map[string]bool{"metadata": true}},
+	{name: "GLM-5.3-Flash", provider: basetenModel("zai-org/GLM-5.3-Flash"), skipped: map[string]bool{"metadata": true}},
+	{name: "Kimi-K3.1-Pro", provider: basetenModel("moonshotai/Kimi-K3.1-Pro"), skipped: map[string]bool{"metadata": true}},
 	{name: "qwen4-max", provider: func(baseURL string) (llm.LLM, error) {
 		return qwen.New(qwen.Options{APIKey: "test", BaseURL: baseURL + "/v1", Model: "qwen4-max"})
 	}, skipped: map[string]bool{"metadata": true}},

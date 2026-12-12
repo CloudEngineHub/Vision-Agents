@@ -31,6 +31,10 @@ type Host struct {
 	BaseURLEnvVar string
 	// DefaultBaseURL is the public endpoint, up to and including /v1.
 	DefaultBaseURL string
+	// ReplaysReasoning reports a thinking request's reasoning as a plain block and sends such
+	// blocks back on the earlier turns of a tool loop, for a model whose template reads them
+	// (ReadsReasoningBack). Set only for a host seen to pass them through to the template.
+	ReplaysReasoning bool
 }
 
 // Options configures one of this host's models.
@@ -73,6 +77,11 @@ func (h Host) New(options Options) (*openaicompat.LLM, error) {
 		options.BaseURL = h.DefaultBaseURL
 	}
 
+	var reasoningBlocks func(llm.ResponseParams, string) bool
+	if h.ReplaysReasoning && ReadsReasoningBack(options.Model) {
+		reasoningBlocks = func(_ llm.ResponseParams, effort string) bool { return thinks(options.Thinking, effort) }
+	}
+
 	return openaicompat.New(openaicompat.Options{
 		// The weights' own chat template renders the conversation, and these templates
 		// expect a system message only first. DeepSeek V4's, given one after the caller,
@@ -85,6 +94,7 @@ func (h Host) New(options Options) (*openaicompat.LLM, error) {
 		BaseURL:           options.BaseURL,
 		Capabilities:      Capabilities(options.Model, options.Thinking, options.ReasoningEffort),
 		RequestFields:     RequestFields(options.Model, options.Thinking),
+		ReasoningBlocks:   reasoningBlocks,
 		Logger:            options.Logger,
 	})
 }
@@ -156,6 +166,19 @@ func Efforts(model string) []string {
 // turn off.
 func Thinks(model string) bool { return FamilyOf(model) != FamilyNone }
 
+// ReadsReasoningBack reports whether a family's template reads an earlier assistant turn's
+// reasoning_content, which Kimi and GLM ask to be sent back during tool calls:
+// https://platform.kimi.ai/docs/guide/use-thinking-models.md,
+// https://docs.z.ai/guides/capabilities/thinking-mode
+func ReadsReasoningBack(model string) bool {
+	family := FamilyOf(model)
+	return family == FamilyKimi || family == FamilyGLM
+}
+
+// thinks reports whether a request thinks: the model is configured to, or the request names
+// an effort.
+func thinks(configured bool, effort string) bool { return configured || effort != "" }
+
 // Sees reports whether the weights take images. Every host keeps the VL that open-weight
 // vision models carry in their name, Qwen3-VL and Nemotron-3.5-Super-VL alike.
 func Sees(model string) bool {
@@ -177,7 +200,7 @@ func RequestFields(model string, configured bool) func(llm.ResponseParams, strin
 	}
 
 	return func(_ llm.ResponseParams, effort string) map[string]any {
-		thinking := configured || effort != ""
+		thinking := thinks(configured, effort)
 		switch family {
 		case FamilyGLM, FamilyMiniMax:
 			return map[string]any{"thinking": map[string]any{"type": switchWord(thinking)}}

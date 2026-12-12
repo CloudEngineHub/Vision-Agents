@@ -1,6 +1,11 @@
 package openweights
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -146,5 +151,75 @@ func (s *OpenWeightsSuite) TestOnlyAVisionModelAcceptsImages() {
 	}
 	for _, id := range []string{"nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B", "zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V4.1-Flash"} {
 		s.False(Capabilities(id, false, "").Accepts(llm.ModalityImage), id)
+	}
+}
+
+// thinkOnce sends params to a model of host and reports the earlier assistant turn's
+// reasoning_content as sent, and the reasoning blocks of the reply, which thinks then answers.
+func (s *OpenWeightsSuite) thinkOnce(host Host, model string, thinking bool, params llm.ResponseParams) (string, []llm.ReasoningBlock) {
+	var sent string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body struct {
+			Messages []map[string]any `json:"messages"`
+		}
+		s.NoError(json.Unmarshal(raw, &body))
+		for _, message := range body.Messages {
+			if message["role"] == "assistant" {
+				sent, _ = message["reasoning_content"].(string)
+			}
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunk := `data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":%s}]}` + "\n\n"
+		_, _ = io.WriteString(w, fmt.Sprintf(chunk, `{"reasoning_content":"look it up"}`)+fmt.Sprintf(chunk, `{"content":"ok"}`)+
+			`data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[],"usage":{"prompt_tokens":5,"completion_tokens":1,"total_tokens":6}}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	host.Provider, host.APIKeyEnvVar, host.BaseURLEnvVar = "host", "UNUSED_KEY", "UNUSED_URL"
+	provider, err := host.New(Options{APIKey: "k", Model: model, BaseURL: server.URL, Thinking: thinking})
+	s.Require().NoError(err)
+	defer provider.Close()
+	stream, err := provider.Create(s.T().Context(), params)
+	s.Require().NoError(err)
+	for stream.Next() {
+	}
+	s.Require().NoError(stream.Err())
+	return sent, stream.Response().ReasoningBlocks
+}
+
+func (s *OpenWeightsSuite) TestAHostThatReplaysReasoningSendsPlainThinkingBackWhenTheRequestThinks() {
+	loop := func(effort string) llm.ResponseParams {
+		return llm.ResponseParams{Reasoning: llm.ReasoningParams{Effort: effort}, Input: []llm.Message{
+			{Role: llm.User, Content: "weather?"},
+			{Role: llm.Assistant, ToolCalls: []llm.ToolCall{{ID: "c1", Name: "weather", Arguments: "{}"}},
+				ReasoningBlocks: []llm.ReasoningBlock{{Text: "check it", Signature: llm.PlainSignature}, {Text: "not ours", Signature: "sig"}}},
+			{Role: llm.ToolResult, ToolCallID: "c1", Content: "rain"},
+		}}
+	}
+	replays := Host{ReplaysReasoning: true}
+	plain := []llm.ReasoningBlock{{Text: "look it up", Signature: llm.PlainSignature}}
+
+	for _, model := range []string{"zai-org/GLM-5.3", "zai-org/GLM-5.3-Flash", "moonshotai/Kimi-K3.1-Pro"} {
+		sent, blocks := s.thinkOnce(replays, model, false, loop("high"))
+		s.Equal("check it", sent, "%s: an effort turns thinking on, and only plain blocks go back", model)
+		s.Equal(plain, blocks, model)
+
+		sent, blocks = s.thinkOnce(replays, model, true, loop(""))
+		s.Equal("check it", sent, "%s: configured to think", model)
+		s.Equal(plain, blocks, model)
+
+		sent, blocks = s.thinkOnce(replays, model, false, loop(""))
+		s.Empty(sent, "%s: a request that does not think is sent as before", model)
+		s.Empty(blocks, model)
+
+		sent, blocks = s.thinkOnce(Host{}, model, false, loop("high"))
+		s.Empty(sent, "%s: a host not seen to read it back is sent as before", model)
+		s.Empty(blocks, model)
+	}
+	for _, model := range []string{"Qwen/Qwen3.8-27B", "MiniMaxAI/MiniMax-M3", "nvidia/NVIDIA-Nemotron-3.5-Super-VL", "deepseek-ai/DeepSeek-V4.1-Flash"} {
+		sent, blocks := s.thinkOnce(replays, model, false, loop("high"))
+		s.Empty(sent, "%s: a family not seen to read it back is sent as before", model)
+		s.Empty(blocks, model)
 	}
 }

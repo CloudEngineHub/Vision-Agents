@@ -19,8 +19,9 @@ var Host = openweights.Host{
 	APIKeyEnvVar: "BASETEN_API_KEY",
 	// Not BASETEN_BASE_URL: that one already names a dedicated deployment of a single
 	// model, and pointing the shared Model APIs at it would send every model here.
-	BaseURLEnvVar:  "BASETEN_INFERENCE_BASE_URL",
-	DefaultBaseURL: "https://inference.baseten.co/v1",
+	BaseURLEnvVar:    "BASETEN_INFERENCE_BASE_URL",
+	DefaultBaseURL:   "https://inference.baseten.co/v1",
+	ReplaysReasoning: true,
 }
 
 // New builds the provider, reading the API key from the environment when it is not given.

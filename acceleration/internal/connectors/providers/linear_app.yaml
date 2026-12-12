@@ -23,11 +23,23 @@
 id: linear_app
 # A new revision for any change to what this file says; see AGENTS.md. 2 (AI-2082) adds sandbox,
 # so code in a session's sandbox reads Linear's GraphQL API with the connection's token. 3 lists
-# the tools that only read.
-revision: 3
+# the tools that only read. 4 adds the setup steps.
+revision: 4
 name: Linear (own OAuth app)
 category: Project management
 description: Search issues and projects, read workspace context, update work, and call Linear's GraphQL API with your own Linear OAuth app.
+setup:
+  # [oauth], opened December 11, 2026, says to create a new OAuth2 application, set its redirect
+  # callback URLs, and find its settings page under Settings → API. It does not say where the
+  # client ID is shown. # unverified
+  url: https://linear.app/settings/api/applications/new
+  steps:
+    - title: Create an OAuth app in Linear
+      description: Open Settings, API in Linear and create a new OAuth2 application.
+    - title: Add the redirect URI
+      description: Set the redirect callback URL to the redirect URI shown on this page.
+    - title: Save the client
+      description: Copy the app's client ID and client secret from its settings page. Save them as this connector's OAuth client here, or with PUT /v1/agents/connectors/linear_app/oauth-client.
 endpoints:
   # [oauth], «Redirect user access requests to Linear» and «Exchange code for an access
   # token»; the same in [as]. Pinned, so Begin fetches nothing (discovery.go, discover).

@@ -15,12 +15,32 @@
 #         client_secret_post], code_challenge_methods_supported [S256], no revocation_endpoint.
 id: gong
 # A new revision for any change to what this file says; see AGENTS.md. 2 renames
-# client.policy to client.registration. 3 lists the tools that only read.
-revision: 3
+# client.policy to client.registration. 3 lists the tools that only read. 4 adds the setup steps
+# and sets client.auth_method, so a client with no secret is refused when it is put.
+revision: 4
 # [proto]:86-88
 name: Gong
 category: Revenue
 description: Review recorded conversations, transcripts, and revenue intelligence.
+setup:
+  # [setup], opened December 11, 2026: «Admin center» in the left sidebar, then the Settings tab,
+  # «MCP» under Ecosystem, the MCP servers tab and «New MCP server integration»; the fields
+  # «Integration name», «Redirect URI» (one URL per line) and the registration type. It lists
+  # «Tech admin» under «Who can use this», and «You can't change this setting after you submit
+  # the integration».
+  url: https://help.gong.io/docs/create-an-integration-to-connect-to-the-mcp-server
+  steps:
+    - title: Ask a Gong tech admin to add the router
+      description: In Gong, a tech admin opens Admin center, Settings, MCP, MCP servers, and chooses New MCP server integration. Until then Gong refuses every sign-in.
+    - title: Add the redirect URI
+      description: Name the integration and paste the redirect URI shown on this page.
+    - title: Choose the registration type
+      # [setup] says Automatic needs no client ID or secret, and that with Manual Gong issues
+      # them. It also says the type cannot be changed after the integration is saved.
+      description: Choose Automatic if the router may register its own client. Choose Manual to get a client ID and secret from Gong. You cannot change the type later.
+    - title: Save a Manual client
+      # A Manual client is the customer's own, so the step sends it to PUT oauth-client.
+      description: For Manual, copy the Client ID and Client secret that Gong shows after you save. Save them as this connector's OAuth client here, or with PUT /v1/agents/connectors/gong/oauth-client. For Automatic, there is nothing more to do.
 endpoints:
   # «Gong MCP server URL: https://mcp.gong.io/mcp»: [setup]; [proto]:89. Authorize and token
   # are not written: oauth2_code discovers them through [prm] and [as], which name the same
@@ -32,20 +52,24 @@ client:
   # [setup]'s two integration types: manual («Gong issues a client ID and secret»), which a
   # customer's Gong admin creates, so the customer's client; and automatic («No client ID or
   # secret setup is needed. Any matching client can connect»), registration at [as]'s
-  # registration_endpoint. [proto]:91 (customer_dcr) is the same pair. No auth_method: [as]
-  # lists client_secret_basic and client_secret_post and oauth2_code picks basic, which is
-  # what [proto]:94 pinned.
+  # registration_endpoint. [proto]:91 (customer_dcr) is the same pair.
   # Either way a Gong tech admin first adds the router in Gong ([setup], opened October 16,
   # 2026): Admin center > Settings > MCP (under Ecosystem) > MCP servers > New MCP server
   # integration, with the router's redirect URI and registration type Automatic for dcr (it
   # cannot be changed later). Until then Gong refuses the consent with unauthorized_client,
   # «This MCP client is not authorized for your company» (staging, 2026-10-16T15:11:14Z,
-  # AI-1379). A comment only: the manifest means the same, so no new revision.
+  # AI-1379). The setup steps above say the same.
   registration: [customer, dcr]
+  # [as] lists client_secret_basic and client_secret_post (fetched again on December 11, 2026).
+  # We pick basic so a client with no secret is refused when it is put. The router already sends
+  # basic to Gong and registers its own client with it, so no request to Gong changes.
+  auth_method: client_secret_basic
 scopes:
-  # All of [prm]'s scopes_supported, as MCP 2025-11-25 «Scope Selection Strategy» asks; [as]
-  # lists the same two. [about] says «The MCP server is read-only», so what mcp:write grants
-  # is unverified. The prototype asked for none ([proto]:85-94).
+  # All of [prm]'s scopes_supported when this was written, as MCP 2025-11-25 «Scope Selection
+  # Strategy» asks; [as] listed the same two. Gong's metadata fetched on December 11, 2026 lists
+  # a third scope, mcp:destructive, in both, which we do not ask for yet. [about] says «The MCP
+  # server is read-only», so what mcp:write grants is unverified. The prototype asked for none
+  # ([proto]:85-94).
   list: [mcp:read, mcp:write]
 # No identity, capture or refresh policy: neither page documents the token response, its
 # lifetimes or rotation. # unverified

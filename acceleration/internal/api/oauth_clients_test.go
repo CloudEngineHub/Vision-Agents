@@ -654,6 +654,20 @@ func (s *OAuthClientsSuite) TestAHubSpotClientNeedsASecret() {
 	s.Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("hubspot"), confidentialClient("secret"), nil))
 }
 
+// Gong's token endpoint takes client_secret_basic or client_secret_post, both with a secret, so
+// a client without one used to be stored and then refused at every consent.
+func (s *OAuthClientsSuite) TestAGongClientNeedsASecret() {
+	status, failure := s.serverClient.failureDetail(http.MethodPut, oauthClientPath("gong"),
+		ConnectorOAuthClientRequest{ClientID: "the-apps-client"})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request",
+		Message: `client_secret must not be empty for the auth method "client_secret_basic"`}, failure)
+	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "gong")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+	s.Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("gong"), confidentialClient("secret"), nil))
+}
+
 // TestACustomDefinitionNamingTheOperatorsClientNeverGetsItFromTheEnvironment: a custom
 // definition stored with registration operator and client.env GITHUB, as an import stored them
 // before it was held to the API's rules, gets no client. The built-in github, with the same

@@ -231,6 +231,22 @@ func (s *ConsentSuite) TestGongUsesTheCustomersClientBeforeRegisteringOne() {
 	s.Equal(http.StatusOK, s.call(srv, s.accessToken(stored)))
 }
 
+// Gong's token endpoint takes a client secret, so a customer's client without one never gets
+// a token: the consent ends in a refusal, and the router registers no other client in its place.
+func (s *ConsentSuite) TestGongRefusesACustomersClientWithoutASecret() {
+	srv := fakeprovider.New(s.T())
+	resolved := s.atFake(srv, s.resolve("gong", nil))
+	scheme := s.scheme(srv, s.answering(core.ClientCustomer, oauth2code.Client{ID: srv.ClientID}))
+	out := s.begin(scheme, resolved)
+
+	_, _, err := s.complete(srv, scheme, resolved, out)
+
+	var refused *oauth2code.ClientError
+	s.Require().ErrorAs(err, &refused)
+	s.Contains(refused.Reason, `no client_secret for the client authentication "client_secret_basic"`)
+	s.Equal(0, srv.Hits(fakeprovider.PathRegister))
+}
+
 func (s *ConsentSuite) TestGongRegistersAClientWhenTheCustomerHasNone() {
 	srv := fakeprovider.New(s.T())
 	resolved := s.atFake(srv, s.resolve("gong", nil))
@@ -704,11 +720,16 @@ func (s *ConsentSuite) atFake(srv *fakeprovider.Server, m core.ResolvedManifest)
 // preregistered answers the fake's preregistered client for source, and no client for any
 // other source.
 func (s *ConsentSuite) preregistered(srv *fakeprovider.Server, source core.ClientRegistrationMethod) oauth2code.ClientLookup {
+	return s.answering(source, oauth2code.Client{ID: srv.ClientID, Secret: srv.ClientSecret})
+}
+
+// answering answers client for source, and no client for any other source.
+func (s *ConsentSuite) answering(source core.ClientRegistrationMethod, client oauth2code.Client) oauth2code.ClientLookup {
 	return func(_ context.Context, _ core.ConnectionRef, _ core.ResolvedManifest, asked core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
 		if asked != source {
 			return oauth2code.Client{}, false, nil
 		}
-		return oauth2code.Client{ID: srv.ClientID, Secret: srv.ClientSecret}, true, nil
+		return client, true, nil
 	}
 }
 

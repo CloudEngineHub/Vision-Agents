@@ -43,7 +43,7 @@ binding on agent config "support": name linear, connection.type session, tools [
 | `ROUTER_PUBLIC_URL` | The provider sends the browser back to `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback`. The dashboard shows this redirect URI on each OAuth connector |
 | `DASHBOARD_BASE_URL` | The consent popup reports back only to this origin, unless the consent was started with a `return_url` (`createAuthorization`'s, or for a login or step-up the chat asks for, the session's own from `createSession`), which then replaces it. Unset, a consent without one reports to the wrong place and the dashboard waits forever |
 | `ROUTER_CORS_ORIGINS` | The dashboard origin, when the browser calls the router directly |
-| `<ENV>_MCP_CLIENT_ID`, `<ENV>_MCP_CLIENT_SECRET` | Stream's own OAuth client for a connector whose manifest lists `operator` (for example `SLACK_BOT_MCP_CLIENT_ID` for `slack_bot`). Without it, the app must set its own client |
+| `<ENV>_MCP_CLIENT_ID`, `<ENV>_MCP_CLIENT_SECRET` | Stream's own OAuth client for a connector whose manifest lists `operator` (for example `GITHUB_MCP_CLIENT_ID` for `github`). Without it, the app must set its own client. `slack_bot` is the exception. `SLACK_BOT_MCP_CLIENT_ID` works only for an app that Stream staff linked to Stream's Slack bot with `PUT /v1/manage/apps/{app_id}/connectors/slack_bot/provider-app` (management JWT). That also needs `SLACK_BOT_MCP_APP_ID` and `SLACK_BOT_MCP_SIGNING_SECRET`. Slack signs the bot's events with each Slack app's own secret, so every other app sets its own Slack app (section 4) |
 
 Full list: `acceleration/README.md`, «Configuration». Local setup: the `dashboard` skill.
 Restart the router after a change.
@@ -107,8 +107,12 @@ tools:
 Gong needs its tech admin first. In Gong: **Admin center › Settings › MCP** (under Ecosystem) **› MCP
 servers › New MCP server integration**
 ([Gong's guide](https://help.gong.io/docs/create-an-integration-to-connect-to-the-mcp-server)).
-Set the redirect URI to the connector's `redirect_uri`, and the registration type to
-**Automatic** for `dcr` (Manual issues your own client id and secret; the type cannot be changed later). Until then Gong refuses every consent with
+Set the redirect URI to the connector's `redirect_uri`, then choose the registration type.
+**Automatic** is for `dcr`: the router registers its own client. **Manual** is for your own
+client: Gong shows a client id and secret after you save, and you send them with
+`PUT /v1/agents/connectors/gong/oauth-client` (`client_id` and `client_secret`; the PUT refuses a
+missing secret when `auth_method` is left out). You cannot change the type later.
+Until the integration exists, Gong refuses every consent with
 `unauthorized_client`, «This MCP client is not authorized for your company». The connection
 stays pending, and its last validation says why.
 
@@ -560,7 +564,7 @@ Check the router log first (`docker compose logs -f router` locally).
 |---|---|---|
 | `GET /v1/agents/connections?owner_type=user` lists every user's connections instead of one user's | The server JWT omitted the `user_id` claim, which lists every user's connections | Set the `user_id` claim in the backend's server JWT |
 | The consent popup finishes, the dashboard keeps waiting | `DASHBOARD_BASE_URL` is unset or another origin | Set it to the dashboard origin |
-| «no OAuth client available» on consent | No Stream client (`<ENV>_MCP_CLIENT_ID`) and no app client | Set one of them |
+| `no_oauth_client` (400) on consent: «the connector with ID "<id>" has no OAuth client: set your own OAuth client with PUT /v1/agents/connectors/<id>/oauth-client (client_id, client_secret), and add the redirect URI "<url>" to the client». If the provider refused a registration, the text starts with «the provider did not register an OAuth client» and then gives the provider's reason | The app has no OAuth client for this connector. For `slack` and `slack_bot` the text also names `provider_app_id` and `signing_secret`. For `slack_bot` on a deployment that serves provider apps, it also offers `PUT …/provider-app` | Set the app's own client with `PUT /v1/agents/connectors/<id>/oauth-client` and add the redirect URI to it. For `slack_bot`, `PUT …/provider-app` also works. On your own deployment, a connector that lists `operator` can use `<ENV>_MCP_CLIENT_ID` and `<ENV>_MCP_CLIENT_SECRET` instead (variables table, section 1; for `slack_bot` only an app linked there) |
 | 409 «Another customer's record already names this provider app» | That Slack app is registered to another customer on this router | Use another Slack app, or remove the old record |
 | A 401 on `/v1/connectors/events/…` with the text `api_key is required` | The gateway in front does not allow the route. The router's own refusal is a different body: it checks the provider's signature | Allowlist the events routes on the gateway |
 | A message written straight into the thread channel gets no reply (a Slack message does not need delivery: step 4.5). The router you expect logs nothing, and the router the hook points at logs «an arriving message's channel names a config nobody in its app holds» | Stream Chat delivers the app's messages to another router (the shard's `AGENTS_ROUTER_URL`), or an old message hook of the app still points at one | Delivery goes to the router the shard names (step 4.5); drop an old message hook with `phone hooks -remove`. Also check that two configs do not bind the connection, and, for a Slack message, that the mention did not come from an app (steps 4.4, 4.6) |

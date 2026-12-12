@@ -100,7 +100,7 @@ func (s *ToolsetSuite) TestMetabaseOffersOnlyTheToolsItsScopesReach() {
 		"collection_write", "dashboard_write", "document_write", "duplicate_content", "execute_query",
 		"execute_sql", "get_content", "get_parameter_values", "glossary", "learn", "measure_write",
 		"metric_write", "question_write", "run_saved_question", "search", "segment_write", "subscription_write")
-	resolved, err := s.manifest("metabase").Resolve(oauth2code.Name, map[string]string{"host": "metabase.example.com"}, nil)
+	resolved, err := builtInManifest(s.T(), "metabase").Resolve(oauth2code.Name, map[string]string{"host": "metabase.example.com"}, nil)
 	s.Require().NoError(err)
 	resolved.Endpoints["mcp"] = srv.URL
 
@@ -130,7 +130,7 @@ var gmailTools = []string{"apply_sensitive_message_label", "apply_sensitive_thre
 // write drafts or send mail are not.
 func (s *ToolsetSuite) TestGmailOffersOnlyTheToolsItsScopesReach() {
 	srv := s.listing("gmail", gmailTools...)
-	manifest := s.manifest("gmail")
+	manifest := builtInManifest(s.T(), "gmail")
 	resolved, err := manifest.Resolve(oauth2code.Name, nil, nil)
 	s.Require().NoError(err)
 	resolved.Endpoints["mcp"] = srv.URL
@@ -162,7 +162,7 @@ func (s *ToolsetSuite) TestEveryToolMetabaseOffersOnlyReads() {
 		"execute_sql", "get_content", "get_parameter_values", "glossary", "learn", "measure_write",
 		"metric_write", "question_write", "render_drill_through", "run_saved_question", "search",
 		"segment_write", "subscription_write", "visualize_query")
-	manifest := s.manifest("metabase")
+	manifest := builtInManifest(s.T(), "metabase")
 	resolved, err := manifest.Resolve(oauth2code.Name, map[string]string{"host": "metabase.example.com"}, nil)
 	s.Require().NoError(err)
 	resolved.Endpoints["mcp"] = srv.URL
@@ -182,7 +182,7 @@ func (s *ToolsetSuite) TestEveryToolMetabaseOffersOnlyReads() {
 // MCP server, https://mcp.linear.app/mcp, so a tool only reads on one when it does on the other
 // (AI-2777).
 func (s *ToolsetSuite) TestLinearAppListsTheReadOnlyToolsLinearDoes() {
-	app, linear := s.manifest("linear_app"), s.manifest("linear")
+	app, linear := builtInManifest(s.T(), "linear_app"), builtInManifest(s.T(), "linear")
 
 	s.Equal(linear.Endpoints["mcp"], app.Endpoints["mcp"])
 	s.Require().Len(app.ToolSources, 1)
@@ -208,7 +208,7 @@ func (s *ToolsetSuite) TestAGrantOfDriveMeetsWhatGoogleWriteToolsNeed() {
 			"https://www.googleapis.com/auth/drive.file"},
 	} {
 		s.Run(c.id, func() {
-			resolved, err := s.manifest(c.id).Resolve(oauth2code.Name, nil, nil)
+			resolved, err := builtInManifest(s.T(), c.id).Resolve(oauth2code.Name, nil, nil)
 			s.Require().NoError(err)
 
 			s.True(resolved.Scopes.Meets([]string{drive}, c.needed))
@@ -237,7 +237,7 @@ func (s *ToolsetSuite) TestGoogleDriveAndDocsOfferTheirWriteTools() {
 	} {
 		s.Run(c.id, func() {
 			srv := s.listing(c.id, c.tools...)
-			resolved, err := s.manifest(c.id).Resolve(oauth2code.Name, nil, nil)
+			resolved, err := builtInManifest(s.T(), c.id).Resolve(oauth2code.Name, nil, nil)
 			s.Require().NoError(err)
 			resolved.Endpoints["mcp"] = srv.URL
 			binding := core.ResolvedBinding{Binding: core.Binding{Name: c.id}, Manifest: resolved, HTTP: srv.Client()}
@@ -298,22 +298,14 @@ func (s *ToolsetSuite) listing(name string, tools ...string) *httptest.Server {
 	return srv
 }
 
-func (s *ToolsetSuite) manifest(id string) core.Manifest {
-	raw, err := fs.ReadFile(providers.FS, id+".yaml")
-	s.Require().NoError(err)
-	manifest, err := core.ParseManifest(raw)
-	s.Require().NoError(err)
-	return manifest
-}
-
 func (s *ToolsetSuite) hasMCPSource(id string) bool {
-	return slices.ContainsFunc(s.manifest(id).ToolSources, func(rule core.SourceRule) bool { return rule.Kind == mcp.Kind })
+	return slices.ContainsFunc(builtInManifest(s.T(), id).ToolSources, func(rule core.SourceRule) bool { return rule.Kind == mcp.Kind })
 }
 
 // binding is the built-in id resolved with its first scheme, its mcp endpoint the fake's, and
 // a client that sends a token from the fake's client credentials grant.
 func (s *ToolsetSuite) binding(srv *fakeprovider.Server, id string) core.ResolvedBinding {
-	manifest := s.manifest(id)
+	manifest := builtInManifest(s.T(), id)
 	// The built-ins whose endpoints take an input, each with a value its pattern accepts.
 	inputs := map[string]map[string]string{
 		"shopify":  {"shop": "mystore.myshopify.com"},

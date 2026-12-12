@@ -372,9 +372,19 @@ func (l *LLM) open(ctx context.Context, params llm.ResponseParams, capped bool) 
 	}
 	if err != nil {
 		_ = upstream.Close()
-		return nil, withBody(err)
+		return nil, rateLimited(withBody(err))
 	}
 	return upstream, nil
+}
+
+// rateLimited names a 429 that refused the request before its stream began as transient, as
+// named does one sent inside the stream. The client already asked again as Retry-After said,
+// so a 429 here is one that outlasted that. Every other status is left as the client gave it.
+func rateLimited(err error) error {
+	if refused, ok := errors.AsType[*openai.Error](err); ok && refused.StatusCode == http.StatusTooManyRequests {
+		return &llm.ProviderFailure{Err: err, Transient: true}
+	}
+	return err
 }
 
 // defaultCap is the cap DefaultMaxTokens puts on a request the caller left uncapped, zero

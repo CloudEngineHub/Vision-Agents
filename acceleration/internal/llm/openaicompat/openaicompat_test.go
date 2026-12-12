@@ -108,6 +108,8 @@ func (s *OpenAICompatSuite) SetupTest() {
 		}
 
 		if s.status != 0 {
+			// The client's own retries would only slow the test down.
+			w.Header().Set("X-Should-Retry", "false")
 			w.WriteHeader(s.status)
 			if s.errorBody != "" {
 				fmt.Fprint(w, s.errorBody)
@@ -411,6 +413,40 @@ func (s *OpenAICompatSuite) TestAnErrorSentAsAListStillSaysWhy() {
 	var apiError *openai.Error
 	s.Require().ErrorAs(err, &apiError, "the router still tells a refused request from an outage")
 	s.Equal(http.StatusBadRequest, apiError.StatusCode)
+}
+
+// A 429 before the stream began is the provider's rate limit, which passes, as one sent inside
+// the stream is. The client's error stays in the chain for the router's fallback to read.
+func (s *OpenAICompatSuite) TestARateLimitBeforeTheStreamIsTransient() {
+	s.status = http.StatusTooManyRequests
+
+	_, err := s.provider(Options{}).Create(s.T().Context(), hello())
+
+	s.Require().Error(err)
+	s.True(llm.Transient(err))
+	apiError, ok := errors.AsType[*openai.Error](err)
+	s.Require().True(ok)
+	s.Equal(http.StatusTooManyRequests, apiError.StatusCode)
+}
+
+// Every other status refused before the stream began is returned as the client gave it, so
+// nothing reads it differently from before.
+func (s *OpenAICompatSuite) TestAnyOtherStatusBeforeTheStreamIsLeftAsTheClientGaveIt() {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusPaymentRequired,
+		http.StatusForbidden, http.StatusNotFound, http.StatusRequestTimeout, http.StatusInternalServerError,
+		http.StatusServiceUnavailable} {
+		s.status = status
+
+		_, err := s.provider(Options{}).Create(s.T().Context(), hello())
+
+		s.Require().Error(err, status)
+		_, named := errors.AsType[*llm.ProviderFailure](err)
+		s.False(named, status)
+		s.False(llm.Transient(err), status)
+		apiError, ok := errors.AsType[*openai.Error](err)
+		s.Require().True(ok, status)
+		s.Equal(status, apiError.StatusCode)
+	}
 }
 
 func (s *OpenAICompatSuite) TestStreamedDeltasAssembleIntoTheAnswer() {

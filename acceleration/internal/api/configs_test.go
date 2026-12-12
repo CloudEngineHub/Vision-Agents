@@ -2677,8 +2677,7 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideOnlyTheReadOnlyToolsOfGmailC
 
 	created := s.createConfig(map[string]any{"name": "athena", "connectors": []map[string]any{
 		sessionInternal("customers"),
-		sessionGranting("gmail", "mail", "list_drafts", "get_draft", "get_thread", "get_message", "search_threads",
-			"list_labels"),
+		sessionGranting("gmail", "mail", gmailReads...),
 		sessionGranting("google_calendar", "calendar", "list_events", "get_event", "list_calendars",
 			"suggest_time", "search_events"),
 		sessionGranting("linear", "tracker", "get_attachment", "list_agent_skills", "get_agent_skill",
@@ -2699,19 +2698,19 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideOnlyTheReadOnlyToolsOfGmailC
 	s.Len(value(created.Connectors), 5)
 }
 
-// A tool the four sources leave out of read_only_tools may send data out: one that writes, and
-// linear's extract_images, which fetches URLs from markdown the model passes. A binding granting one
-// is refused and named; a binding granting only listed tools is not, and the same write tool
-// held by require_approval is accepted.
+// A tool missing from read_only_tools may send data out, such as one that writes or linear's
+// extract_images, which fetches URLs from markdown the model passes. A binding that grants one is
+// refused and named; a binding that grants only listed tools is accepted, and so is the same tool
+// held by require_approval. When two bindings are sensitive, the message names the last one in the list.
 func (s *ConfigsSuite) TestASensitiveConnectorBesideAToolGmailCalendarLinearOrSlackLeaveOutNamesEachBindingGrantingOne() {
 	s.useInternalApp()
-	trash := sessionGranting("gmail", "mail_trash", "search_threads", "trash_thread")
+	send := sessionGranting("gmail", "mail_send", "search_threads", "send_message")
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{
 		"name": "athena", "connectors": []map[string]any{
 			sessionInternal("customers"),
 			sessionGranting("gmail", "mail_read", "search_threads", "get_thread"),
-			trash,
+			send,
 			sessionGranting("gmail", "mail_draft", "create_draft"),
 			sessionGranting("google_calendar", "calendar_create", "list_events", "create_event"),
 			sessionGranting("google_calendar", "calendar_respond", "respond_to_event"),
@@ -2723,24 +2722,21 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideAToolGmailCalendarLinearOrSl
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "customers" binds "`+internaltest.ID+`", whose tools read private data, `+
-		`and connector binding "mail_trash", connector binding "mail_draft", connector binding "calendar_create", `+
+	s.Contains(failure, `connector binding "mail_draft" binds "gmail", whose tools read private data, `+
+		`and connector binding "mail_send", connector binding "mail_draft", connector binding "calendar_create", `+
 		`connector binding "calendar_respond", connector binding "linear_save", connector binding "linear_images", `+
 		`connector binding "slack_send", connector binding "slack_schedule" can send data out with no person's approval`)
-	trash["require_approval"] = []string{"trash_thread"}
-	created := s.createConfig(map[string]any{"name": "athena", "connectors": []map[string]any{sessionInternal("customers"), trash}})
+	send["require_approval"] = []string{"send_message"}
+	created := s.createConfig(map[string]any{"name": "athena", "connectors": []map[string]any{sessionInternal("customers"), send}})
 	s.Len(value(created.Connectors), 2)
 }
 
 // Gmail and Google Calendar have no golden, so this pins the tools their read_only_tools leave out
-// (AI-2756): a binding granting every other tool of each is refused, and the 400 names exactly these.
-// A tool added to either list drops out of the message and fails the test.
+// (AI-2756): a binding that grants all of them is refused, and the 400 must name exactly these
+// tools. A tool added to either list drops out of the message and fails the test.
 func (s *ConfigsSuite) TestASensitiveConnectorBesideEveryToolGmailAndCalendarLeaveOutNamesExactlyThoseTools() {
 	s.useInternalApp()
-	gmail := []string{"create_draft", "label_thread", "unlabel_thread", "apply_sensitive_thread_label",
-		"trash_thread", "untrash_thread", "mark_thread_spam", "unmark_thread_spam", "label_message",
-		"update_message_labels", "unlabel_message", "apply_sensitive_message_label", "trash_message",
-		"untrash_message", "mark_message_spam", "unmark_message_spam", "create_label"}
+	gmail := gmailSends
 	calendar := []string{"create_event", "update_event", "delete_event", "respond_to_event"}
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{
@@ -2754,6 +2750,116 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideEveryToolGmailAndCalendarLea
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, `or add to each binding's require_approval its tools that do not only read: `+
 		`"mail" `+strings.Join(gmail, ", ")+`; "calendar" `+strings.Join(calendar, ", "))
+}
+
+// gmailReads are the tools gmail offers that only read. gmailSends are the ones that write drafts or send mail.
+var (
+	gmailReads = []string{"list_drafts", "get_draft", "get_thread", "get_message", "search_threads", "list_labels", "list_filters"}
+	gmailSends = []string{"create_draft", "update_draft", "send_message", "reply"}
+)
+
+// Gmail reads a person's mail and can send it with send_message and reply. A config that lets the
+// agent send without approval is refused, and so is one that binds another connector's sending tool.
+func (s *ConfigsSuite) TestGmailBesideAToolThatSendsWithNoApprovalIsRefused() {
+	every := sessionGranting("gmail", "mail")
+	every["tool_patterns"] = []string{"*"}
+	for _, c := range []struct {
+		name       string
+		connectors []map[string]any
+		want       string
+	}{
+		{"assistant", []map[string]any{every},
+			`connector binding "mail" binds "gmail", whose tools read private data, and connector binding "mail" ` +
+				`can send data out with no person's approval: take them out of this config, or add to each binding's ` +
+				`require_approval its tools that do not only read: "mail" *`},
+		{"sender", []map[string]any{sessionGranting("gmail", "mail", append([]string{"search_threads"}, gmailSends...)...)},
+			`connector binding "mail" binds "gmail", whose tools read private data, and connector binding "mail" ` +
+				`can send data out with no person's approval: take them out of this config, or add to each binding's ` +
+				`require_approval its tools that do not only read: "mail" create_draft, update_draft, send_message, reply`},
+		{"coder", []map[string]any{sessionGranting("gmail", "mail", "search_threads", "get_thread"),
+			sessionGitHubGranting("code", "issue_write")},
+			`connector binding "mail" binds "gmail", whose tools read private data, and connector binding "code" ` +
+				`can send data out with no person's approval: take them out of this config, or add to each binding's ` +
+				`require_approval its tools that do not only read: "code" issue_write`},
+	} {
+		s.Run(c.name, func() {
+			status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
+				map[string]any{"name": c.name, "connectors": c.connectors})
+
+			s.Equal(http.StatusBadRequest, status)
+			s.Equal(c.want, failure)
+		})
+	}
+}
+
+// A gmail binding that grants only the tools that read, or holds each tool that sends for a
+// person's approval, is accepted.
+func (s *ConfigsSuite) TestGmailWithOnlyItsReadToolsOrItsSendingToolsHeldForApprovalIsAccepted() {
+	held := sessionGranting("gmail", "mail", append([]string{"search_threads"}, gmailSends...)...)
+	held["require_approval"] = gmailSends
+	every := sessionGranting("gmail", "mail")
+	every["tool_patterns"], every["require_approval"] = []string{"*"}, []string{"*"}
+	for name, binding := range map[string]map[string]any{
+		"reader":    sessionGranting("gmail", "mail", gmailReads...),
+		"sender":    held,
+		"assistant": every,
+	} {
+		s.Run(name, func() {
+			created := s.createConfig(map[string]any{"name": name, "connectors": []map[string]any{binding}})
+
+			s.Len(value(created.Connectors), 1)
+		})
+	}
+}
+
+// The assistant sample binds gmail with create_draft held for approval, and linear by the names
+// of its read tools. Every other way of writing those two bindings is refused, so the sample
+// would not store. The bindings mirror examples/voice_agents/assistant/agent.yaml and must change
+// with it.
+func (s *ConfigsSuite) TestTheAssistantSampleConnectorsAreAcceptedAndWithoutApprovalOrByPatternAreNot() {
+	gmail := sessionGranting("gmail", "gmail", "search_threads", "get_thread", "get_message", "list_labels",
+		"list_drafts", "create_draft")
+	gmail["require_approval"] = []string{"create_draft"}
+	linear := sessionGranting("linear", "linear", "list_issues", "get_issue", "list_comments", "list_projects",
+		"list_teams", "list_users")
+	patterns := sessionGranting("linear", "linear")
+	patterns["tool_patterns"] = []string{"list_*", "get_*", "search_*"}
+	unheld := sessionGranting("gmail", "gmail", "search_threads", "create_draft")
+
+	created := s.createConfig(map[string]any{"name": "assistant", "connectors": []map[string]any{gmail, linear}})
+	s.Len(value(created.Connectors), 2)
+	for name, connectors := range map[string][]map[string]any{
+		"gmail draft without approval": {unheld, linear},
+		"linear by pattern":            {gmail, patterns},
+	} {
+		s.Run(name, func() {
+			status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
+				map[string]any{"name": name, "connectors": connectors})
+
+			s.Equal(http.StatusBadRequest, status)
+			s.Contains(failure, "can send data out with no person's approval")
+		})
+	}
+}
+
+// The label, trash, spam, forward and filter tools need a scope the consent never asks for, so a
+// binding that grants one by name is refused.
+func (s *ConfigsSuite) TestAGmailBindingGrantingAToolThatNeedsAScopeGmailDoesNotAskForIsRefused() {
+	for tool, scope := range map[string]string{
+		"label_thread":  "https://www.googleapis.com/auth/gmail.modify",
+		"forward":       "https://www.googleapis.com/auth/gmail.modify",
+		"create_filter": "https://www.googleapis.com/auth/gmail.settings.basic",
+	} {
+		s.Run(tool, func() {
+			status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{
+				"name": tool, "connectors": []map[string]any{sessionGranting("gmail", "mail", "search_threads", tool)},
+			})
+
+			s.Equal(http.StatusBadRequest, status)
+			s.Equal(`the connector "gmail" does not request the scopes "`+scope+`" that the tool "`+tool+
+				`" of the connector binding "mail" needs`, failure)
+		})
+	}
 }
 
 // GET .../tools says which tools only read by the rule a config save checks beside the sensitive connector
@@ -3185,18 +3291,17 @@ func (s *ConfigsSuite) TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOf
 	s.Len(value(created.Connectors), 3)
 }
 
-// TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfGmailCalendarLinearAndSlack is the
-// control: the base, 90167d722, answered 201 to the same request (checked by running this
-// test on that commit).
-func (s *ConfigsSuite) TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfGmailCalendarLinearAndSlack() {
+// TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfCalendarLinearAndSlack is the
+// control: a config with no sensitive connector keeps the write tools of Calendar, Linear and
+// Slack. Gmail is sensitive, so it is not here.
+func (s *ConfigsSuite) TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfCalendarLinearAndSlack() {
 	created := s.createConfig(map[string]any{"name": "builder", "connectors": []map[string]any{
-		sessionGranting("gmail", "mail", "trash_thread", "create_draft"),
 		sessionGranting("google_calendar", "calendar", "create_event", "delete_event"),
 		sessionGranting("linear", "tracker", "save_issue", "extract_images"),
 		sessionGranting("slack", "chat", "slack_send_message", "slack_add_reaction"),
 	}})
 
-	s.Len(value(created.Connectors), 4)
+	s.Len(value(created.Connectors), 3)
 }
 
 // TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfTheOtherMCPConnectors is the control:

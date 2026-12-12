@@ -115,6 +115,43 @@ func (s *ToolsetSuite) TestMetabaseOffersOnlyTheToolsItsScopesReach() {
 		"glossary", "learn", "run_saved_question", "search"}, names)
 }
 
+// gmailTools are the 30 tools https://developers.google.com/workspace/gmail/api/reference/mcp
+// lists on 2026-12-11 (gmail.yaml, [tools]).
+var gmailTools = []string{"apply_sensitive_message_label", "apply_sensitive_thread_label", "create_draft",
+	"create_filter", "create_label", "forward", "get_draft", "get_message", "get_thread", "label_message",
+	"label_thread", "list_drafts", "list_filters", "list_labels", "mark_message_spam", "mark_thread_spam", "reply",
+	"search_threads", "send_message", "trash_message", "trash_thread", "unlabel_message", "unlabel_thread",
+	"unmark_message_spam", "unmark_thread_spam", "untrash_message", "untrash_thread", "update_draft",
+	"update_label", "update_message_labels"}
+
+// Against a server that lists every tool, gmail offers the 11 tools that gmail.readonly or
+// gmail.compose can run. The label, trash, spam, forward and filter tools need gmail.modify or
+// gmail.settings.basic, so they are left out. Seven of the 11 are read_only_tools, and the 4 that
+// write drafts or send mail are not.
+func (s *ToolsetSuite) TestGmailOffersOnlyTheToolsItsScopesReach() {
+	srv := s.listing("gmail", gmailTools...)
+	manifest := s.manifest("gmail")
+	resolved, err := manifest.Resolve(oauth2code.Name, nil, nil)
+	s.Require().NoError(err)
+	resolved.Endpoints["mcp"] = srv.URL
+
+	specs, err := mcp.New().Discover(s.ctx, core.ResolvedBinding{Binding: core.Binding{Name: "gmail"}, Manifest: resolved, HTTP: srv.Client()})
+
+	s.Require().NoError(err)
+	var names []string
+	for _, spec := range specs {
+		names = append(names, spec.Name)
+	}
+	reads := []string{"get_draft", "get_message", "get_thread", "list_drafts", "list_filters", "list_labels", "search_threads"}
+	writes := []string{"create_draft", "update_draft", "send_message", "reply"}
+	s.ElementsMatch(append(slices.Clone(reads), writes...), names)
+	s.ElementsMatch(reads, manifest.ToolSources[0].ReadOnlyTools)
+	s.True(manifest.Sensitive)
+	for _, tool := range writes {
+		s.True(manifest.SendsOutTool(tool), tool)
+	}
+}
+
 // TestEveryToolMetabaseOffersOnlyReads (AI-2777): against a server listing the 23 tools
 // https://www.metabase.com/docs/latest/ai/mcp-tools lists on 2026-11-05, the 11 that revision 3
 // offers are the 11 that page marks «Read-only.», and its read_only_tools names those and no

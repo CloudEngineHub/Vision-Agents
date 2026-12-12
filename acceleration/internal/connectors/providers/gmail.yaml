@@ -13,24 +13,36 @@
 #         2026-10-07T14:28:24Z, as google_calendar.yaml quotes it.
 # Opened October 16, 2026:
 #   [mcp]    https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server: the
-#            server's tools, create_draft among them and none that sends, and its two scopes,
-#            gmail.readonly and gmail.compose.
+#            server's two scopes, gmail.readonly and gmail.compose.
 #   [scopes] https://developers.google.com/workspace/gmail/api/auth/scopes: gmail.compose,
 #            «Manage drafts and send emails», restricted.
 #   [send]   https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send:
 #            POST https://gmail.googleapis.com/gmail/v1/users/{userId}/messages/send, which
 #            gmail.compose may call.
+# Opened December 11, 2026:
+#   [tools]  https://developers.google.com/workspace/gmail/api/reference/mcp («Last updated
+#            2026-11-26»): 30 tools, among them send_message, reply and forward, which send mail.
+#            Each tool's page, tools_list/<tool> under it, names the scopes it «Requires one of»
+#            and whether it is «Read Only Hint».
+#   [oauth]  https://developers.google.com/identity/protocols/oauth2, «Refresh token expiration».
+#   [scopes] again: gmail.readonly and gmail.compose are restricted, and «If you store restricted
+#            scope data on servers (or transmit), then you must go through a security assessment».
 id: gmail
 # A new revision for any change to what this file says; see AGENTS.md. 2 stores rotating:
 # false, which revision 1 was stored without (refresh.rotating became a pointer). 3 asks for
 # gmail.compose and gives the REST API as api_base, so a backend can send mail through the
 # connection proxy, which the MCP server cannot ([mcp]). 4 lists the tools that only read. 5
-# drops the operator's client (client.registration).
-revision: 5
+# drops the operator's client (client.registration). 6 marks gmail sensitive, since the server
+# now sends mail ([tools]), leaves out the tools whose scopes it does not ask for, and says in the
+# setup what an External app needs.
+revision: 6
 # [plugin]
 name: Gmail
 category: Communication
-description: Search, read and label email threads, and write drafts. A backend sends mail through the connection proxy.
+description: Search and read email threads, write drafts, and send mail with a person's approval.
+# The agent reads the person's mail, and send_message and reply send mail out ([tools]). So a
+# config that binds gmail must hold every tool that sends for a person's approval.
+sensitive: true
 setup:
   # [plugin] setup_url and setup_steps.
   url: https://console.cloud.google.com/auth/clients
@@ -40,7 +52,9 @@ setup:
       # Workspace Developer Preview Program».
       description: In a Google Cloud project of your own, enable gmail.googleapis.com and gmailmcp.googleapis.com in the API Library. The server is in the Workspace Developer Preview, so enroll the project's number at developers.google.com/workspace/preview.
     - title: Set up the consent screen
-      description: Under Google Auth Platform, Branding, name the app and give a support email. Choose Internal to let only your Workspace's accounts in, without Google's review.
+      # [oauth]: an External app in Testing «is issued a refresh token expiring in 7 days».
+      # [scopes]: both scopes are restricted.
+      description: Under Google Auth Platform, Branding, name the app and give a support email. Choose Internal to let only your Workspace's accounts in, without Google's review. Choose External to let other Google accounts in. While an External app is in Testing, Google ends each refresh token after 7 days, so publish the app. gmail.readonly and gmail.compose are restricted scopes. Before you publish, Google must verify the app, and the app must pass a security assessment.
     - title: Add the scope
       # [setup] adds gmail.readonly and gmail.compose.
       description: Under Data Access, add https://www.googleapis.com/auth/gmail.readonly and https://www.googleapis.com/auth/gmail.compose, which writes drafts and sends mail.
@@ -71,8 +85,8 @@ authorize_params:
   prompt: consent
 scopes:
   # [plugin] scopes: read only, kept first so a moved grant keeps what it was granted.
-  # gmail.compose is the server's other scope ([mcp]): create_draft, and sending through the
-  # proxy ([scopes], [send]).
+  # gmail.compose is the server's other scope ([mcp]): it writes drafts and sends mail, with
+  # send_message and reply ([tools]) and through the proxy ([scopes], [send]).
   list:
     - https://www.googleapis.com/auth/gmail.readonly
     - https://www.googleapis.com/auth/gmail.compose
@@ -87,16 +101,50 @@ rate_limit:
 tool_sources:
   - kind: mcp
     endpoint: mcp
-    # The tools that only read, from the tool list at
-    # https://developers.google.com/workspace/gmail/api/reference/mcp (opened 2026-11-04, «Last
-    # updated 2026-07-21»): each tool's page under tools_list/ marks it «Read Only Hint».
-    # list_drafts reads the person's own drafts and sends nothing. create_draft, the label
-    # tools and create_label change the mailbox, so they are left out. The server also offers
-    # tools that page does not list (the trash, spam and sensitive-label tools); with no
-    # vendor page saying what they do, they are left out, as is a tool added later. get_draft
-    # is on none of those pages either; the server's tools/list, read 2026-11-04, describes it
-    # as retrieving one draft by id, in the format asked for, with a link to open it in Gmail,
-    # so it reads the same drafts list_drafts does and is listed.
+    # These tools need a scope we do not ask for, so the agent is never offered them. Each
+    # tool's page ([tools]) takes neither gmail.readonly nor gmail.compose. Each takes
+    # gmail.modify, except create_filter, which takes gmail.settings.basic.
+    tools:
+      - name: label_thread
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: label_message
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: unlabel_thread
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: unlabel_message
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: update_message_labels
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: apply_sensitive_thread_label
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: apply_sensitive_message_label
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: create_label
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: update_label
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: trash_thread
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: trash_message
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: untrash_thread
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: untrash_message
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: mark_thread_spam
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: mark_message_spam
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: unmark_thread_spam
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: unmark_message_spam
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: forward
+        needs_scopes: [https://www.googleapis.com/auth/gmail.modify]
+      - name: create_filter
+        needs_scopes: [https://www.googleapis.com/auth/gmail.settings.basic]
+    # The tools that only read: each tool's page ([tools]) marks them «Read Only Hint». The
+    # others may change the mailbox or send mail, so they are left out, as is a tool added later.
     read_only_tools:
       - list_drafts
       - get_draft
@@ -104,3 +152,4 @@ tool_sources:
       - get_message
       - search_threads
       - list_labels
+      - list_filters

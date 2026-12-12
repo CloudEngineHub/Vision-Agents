@@ -28,6 +28,8 @@
 # Opened October 22, 2026:
 #   [remotes] https://docs.github.com/en/get-started/git-basics/about-remote-repositories
 #   [install] https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation
+# Opened December 11, 2026:
+#   [toolscopes] https://github.com/github/github-mcp-server/blob/4a307cb0dcac677c66d1df04b346a3745bcceefb/README.md
 # And the servers' own metadata, fetched on October 2, 2026 («[prm]» and «[as]»):
 #   [prm] GET https://api.githubcopilot.com/.well-known/oauth-protected-resource/mcp/ at
 #         2026-10-02T21:06:34Z: resource https://api.githubcopilot.com/mcp/,
@@ -52,8 +54,9 @@ id: github
 # broker code in the sandbox reads only, and git clone and fetch read with a POST. 9 adds the
 # GraphQL endpoint as a read of queries alone, so gh reads through it. 10 lists the tools that
 # only read. 11 adds Git LFS's batch API as a read of downloads alone, so git lfs pull reads
-# through it.
-revision: 11
+# through it. 12 asks only for the scopes the offered tools use, and stops asking for
+# write:packages, project, gist and notifications.
+revision: 12
 # [proto]:78-80
 name: GitHub
 category: Developer tools
@@ -115,26 +118,21 @@ client:
   # [proto]:84
   env: GITHUB
 scopes:
-  # All of [prm]'s scopes_supported, as MCP 2025-11-25 «Scope Selection Strategy» asks. An
-  # OAuth App takes them; a GitHub App's user token has fine-grained permissions instead and
-  # its scope «will always be an empty string» ([user]). The prototype asked for none
-  # ([proto]:77-84, docs/connector-design.md:148 there), before [prm] listed them.
-  # offline_access is [as]'s one scope: with it «you will receive an expiring access token
-  # and a refresh token even if your app is not configured to use expiring tokens», and it
-  # «will not alter the scope behavior» ([oauth], opened October 2, 2026). So an OAuth App
-  # gets the 8-hour token and rotating refresh token below rather than a token that never
-  # expires. What a GitHub App does with it is not on [user]. # unverified
+  # We ask only for the scopes the default and actions toolsets use, since X-MCP-Toolsets below
+  # asks for those two ([toolscopes]). Their tools need repo and read:org, and only a workflow
+  # file or a repository delete needs workflow or delete_repo, so we leave those out. The other
+  # read scopes of [prm] stay, since code in the sandbox and a backend calling the REST API
+  # may read with them. An OAuth App takes these scopes; a GitHub App's scope «will always be
+  # an empty string» ([user]). offline_access gives an OAuth App an expiring token and a
+  # refresh token ([oauth], opened October 2, 2026). What a GitHub App does with it is not
+  # on [user]. # unverified
   list:
     - repo
     - read:org
     - read:user
     - user:email
     - read:packages
-    - write:packages
     - read:project
-    - project
-    - gist
-    - notifications
     - offline_access
   # No separator, so a space: [oauth] («A space-delimited list of scopes»). The token
   # response answers granted scopes with commas («"scope":"repo,gist"», [oauth]), which one

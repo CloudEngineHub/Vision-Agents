@@ -18,13 +18,18 @@
 #   [copy]   https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/copy_file
 # And the Drive API's scope table, opened October 25, 2026 («Last updated 2026-09-03»):
 #   [scopes] https://developers.google.com/workspace/drive/api/guides/api-specific-auth
+# Opened December 11, 2026:
+#   [oauth]  https://developers.google.com/identity/protocols/oauth2, «Refresh token expiration».
+#   [scopes] again: drive.readonly is under «Restricted scopes», and «If you store restricted
+#            scope data on servers (or transmit), then you must go through a security assessment».
 id: google_drive
 # A new revision for any change to what this file says; see AGENTS.md. 2 stores rotating:
 # false, which revision 1 was stored without (refresh.rotating became a pointer). 3 lists the
 # tools that only read. 4 asks for drive.file, so create_file and copy_file work (AI-1933). 5 adds
 # the sandbox block (AI-1958). 6 takes a grant of drive in place of drive.file (scopes.covered_by).
-# 7 drops the operator's client (client.registration).
-revision: 7
+# 7 drops the operator's client (client.registration). 8 says in the setup what an External app
+# needs.
+revision: 8
 # [plugin]
 name: Google Drive
 category: Documents
@@ -38,7 +43,9 @@ setup:
       # The Drive API's service name, drive.googleapis.com, is not quoted there. # unverified
       description: In a Google Cloud project of your own, enable drive.googleapis.com and drivemcp.googleapis.com in the API Library.
     - title: Set up the consent screen
-      description: Under Google Auth Platform, Branding, name the app and give a support email. Choose Internal to let only your Workspace's accounts in, without Google's review.
+      # [oauth]: an External app in Testing «is issued a refresh token expiring in 7 days».
+      # [scopes]: drive.readonly is restricted.
+      description: Under Google Auth Platform, Branding, name the app and give a support email. Choose Internal to let only your Workspace's accounts in, without Google's review. Choose External to let other Google accounts in. While an External app is in Testing, Google ends each refresh token after 7 days, so publish the app. drive.readonly is a restricted scope. Before you publish, Google must verify the app, and the app must pass a security assessment.
     - title: Add the scopes
       # [setup] (opened 2026-10-23, «Last updated 2026-10-12»): «paste the scopes for the
       # Google Drive MCP server», drive.readonly and drive.file.

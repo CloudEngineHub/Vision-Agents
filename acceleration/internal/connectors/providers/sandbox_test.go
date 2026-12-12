@@ -28,10 +28,10 @@ func TestSandboxSuite(t *testing.T) {
 // (https://docs.github.com/en/graphql/guides/forming-calls-with-graphql). Revision 10 keeps them.
 // From revision 11 git lfs pull reads with a POST of downloads to the LFS batch API
 // (https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md), and fetches the objects from
-// the host its answer names, which gets no token.
+// the host its answer names, which gets no token. Revision 12 keeps them.
 func (s *SandboxSuite) TestGitHubGivesASandboxItsTokenForTheRESTAPIAndGitHosts() {
 	github := s.manifest("github")
-	s.Equal(11, github.Revision)
+	s.Equal(12, github.Revision)
 
 	for _, scheme := range github.Schemes {
 		resolved, err := github.Resolve(scheme, nil, nil)
@@ -45,16 +45,14 @@ func (s *SandboxSuite) TestGitHubGivesASandboxItsTokenForTheRESTAPIAndGitHosts()
 	}
 }
 
-// Revisions 8, 9 and 11 add reads alone, which a session takes from the latest revision, so a
-// connection pinned to revision 7 reads as one on 11 and is not marked outdated, as on 10, which
-// adds read_only_tools. The LFS read's download host rides in the read, so it needs no reconnect
-// either.
+// A revision that only adds reads takes effect for every session, since a session takes them from
+// the latest revision. So the file without them, pinned as revision 7, is not marked outdated.
 func (s *SandboxSuite) TestGitHubsReadsNeedNoReconnect() {
 	raw, err := fs.ReadFile(providers.FS, "github.yaml")
 	s.Require().NoError(err)
 	before, _, found := strings.Cut(string(raw), "  reads:\n")
 	s.Require().True(found)
-	seven, err := core.ParseManifest([]byte(strings.Replace(before, "revision: 11\n", "revision: 7\n", 1)))
+	seven, err := core.ParseManifest([]byte(strings.Replace(before, "revision: 12\n", "revision: 7\n", 1)))
 	s.Require().NoError(err)
 	s.Equal(7, seven.Revision)
 	s.Nil(seven.Sandbox.Reads)
@@ -65,7 +63,7 @@ func (s *SandboxSuite) TestGitHubsReadsNeedNoReconnect() {
 // From revision 5, Google Drive's REST API host (AI-1958).
 func (s *SandboxSuite) TestGoogleDriveGivesASandboxItsTokenForTheRESTAPIHost() {
 	drive := s.manifest("google_drive")
-	s.Equal(7, drive.Revision)
+	s.Equal(8, drive.Revision)
 	s.Require().NotEmpty(drive.Schemes)
 
 	for _, scheme := range drive.Schemes {
@@ -116,7 +114,7 @@ func (s *SandboxSuite) TestALinearAppConnectionOfRevisionOneNeedsAReconnect() {
 // POST (AI-2114).
 func (s *SandboxSuite) TestBigQueryGivesASandboxItsTokenForSELECTsOfTheRESTAPI() {
 	bigquery := s.manifest("bigquery")
-	s.Equal(5, bigquery.Revision)
+	s.Equal(6, bigquery.Revision)
 	s.Require().NotEmpty(bigquery.Schemes)
 
 	for _, scheme := range bigquery.Schemes {
@@ -136,7 +134,7 @@ func (s *SandboxSuite) TestABigQueryConnectionOfRevisionThreeNeedsAReconnect() {
 	s.Require().NoError(err)
 	before, _, found := strings.Cut(string(raw), "\nsandbox:\n")
 	s.Require().True(found)
-	three, err := core.ParseManifest([]byte(strings.Replace(before, "revision: 5\n", "revision: 3\n", 1)))
+	three, err := core.ParseManifest([]byte(strings.Replace(before, "revision: 6\n", "revision: 3\n", 1)))
 	s.Require().NoError(err)
 	s.Equal(3, three.Revision)
 	s.Nil(three.Sandbox)

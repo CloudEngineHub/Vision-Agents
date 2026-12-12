@@ -78,7 +78,9 @@ The credentials stay sealed in the router, and the apps never see them. Every co
 this way, Gmail included. The router writes the sign-in on the call's `ai_tool_call` step
 (`awaiting_authorization`, with an `authorization`), which the apps show with Connect and Not now.
 
-Google's Gmail MCP server searches, reads, labels and drafts, but cannot send, so sending is
+The agent grants Gmail's tools that search, read and draft, and a draft waits for the person's
+approval (`require_approval` in `agent.yaml`). Gmail can send mail, so the router refuses a config
+that grants a Gmail tool that does more than read without `require_approval`. Sending is
 `send_email`, a tool on the phone that asks first and has the backend post to Gmail's REST API
 through the router's proxy for the same connection. Asked to send before Gmail is connected, it
 tells the agent to call a Gmail tool first, which asks for the sign-in.

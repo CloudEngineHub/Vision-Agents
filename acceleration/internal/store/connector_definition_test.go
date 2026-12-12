@@ -152,7 +152,7 @@ func (s *StoreSuite) TestMetabaseRevisionTwoSeedsOverTheRevisionOneTheBuildBefor
 }
 
 // TestGoogleDriveRevisionSixSeedsOverTheRevisionFourTheBuildBeforeStored: revision 6 takes a
-// grant of drive in place of drive.file (AI-1935), and the latest (7) keeps it.
+// grant of drive in place of drive.file (AI-1935), and the latest (8) keeps it.
 // testdata/google_drive-revision-4.yaml is the file a database already holds.
 func (s *StoreSuite) TestGoogleDriveRevisionSixSeedsOverTheRevisionFourTheBuildBeforeStored() {
 	four, err := os.ReadFile("testdata/google_drive-revision-4.yaml")
@@ -166,7 +166,7 @@ func (s *StoreSuite) TestGoogleDriveRevisionSixSeedsOverTheRevisionFourTheBuildB
 
 	now, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "google_drive")
 	s.Require().NoError(err)
-	s.Equal(7, now.Revision)
+	s.Equal(8, now.Revision)
 	s.NotEmpty(now.Manifest.Scopes.CoveredBy)
 }
 
@@ -229,13 +229,13 @@ func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeS
 // TestTheReadOnlyToolsSeedOverTheRevisionsTheBuildBeforeStored (AI-2777): each of these files
 // lists read_only_tools at the revision here, which is a change, so a new revision rather than
 // an edit the seeder refuses. The build before held each file without the list, one revision
-// down. Every other built-in stays. github's list came at 10 and its file is at 11 (an LFS read),
-// so its build before is taken as 11 without the list, at 10: the table is emptied for each test,
-// and a list added at a new revision is what this checks. hubspot's list came at revision 2 and
-// revision 3 added client.auth_method, so its build before is revision 3 without the list,
-// stored at 2.
+// down. Every other built-in stays. github's list came at 10 and its file is at 12 (an LFS read,
+// then fewer scopes), so its build before is taken as 12 without the list, at 11: the table is
+// emptied for each test, and a list added at a new revision is what this checks. hubspot's list
+// came at revision 2 and revision 3 added client.auth_method, so its build before is revision 3
+// without the list, stored at 2.
 func (s *StoreSuite) TestTheReadOnlyToolsSeedOverTheRevisionsTheBuildBeforeStored() {
-	listed := map[string]int{"calcom": 3, "calendly": 3, "github": 11, "gong": 3, "hubspot": 3, "linear_app": 3,
+	listed := map[string]int{"calcom": 3, "calendly": 3, "github": 12, "gong": 3, "hubspot": 3, "linear_app": 3,
 		"metabase": 3, "notion": 2, "sentry": 2}
 	before := fstest.MapFS{}
 	files, err := fs.ReadDir(providers.FS, ".")

@@ -3,7 +3,7 @@
 // It holds what a phone may not. The Stream secret signs the token the phone is its user
 // with, as in the demo sample. And only a server-side caller may reach a person's connections
 // on the router, so the phone asks this to send a mail they approved. The send goes through
-// the router's connection proxy: Gmail's MCP server writes drafts but cannot send, and the
+// the router's connection proxy: the agent's Gmail tools write drafts but do not send, and the
 // router adds the person's Google credential, which neither this nor the phone sees. The
 // person connects Gmail in the chat, where the router asks for the sign-in itself.
 //

@@ -10,11 +10,14 @@
 #         [https://www.googleapis.com/auth/bigquery].
 #   [as]  GET https://accounts.google.com/.well-known/oauth-authorization-server, as
 #         google_calendar.yaml quotes it.
+# Opened December 11, 2026:
+#   [oauth]  https://developers.google.com/identity/protocols/oauth2, «Refresh token expiration».
 id: bigquery
 # A new revision for any change to what this file says; see AGENTS.md. 2 lists the tools
 # that only read. 3 takes execute_sql_readonly out of them. 4 adds the sandbox block (AI-2114). 5
-# drops the operator's client (client.registration).
-revision: 5
+# drops the operator's client (client.registration). 6 says in the setup what an External app
+# needs.
+revision: 6
 name: BigQuery
 category: Analytics
 # [setup]: «running queries, getting metadata, and listing resources».
@@ -32,7 +35,8 @@ setup:
       # [setup], «Required roles».
       description: Give each person who will connect MCP Tool User (roles/mcp.toolUser), BigQuery Job User (roles/bigquery.jobUser) and BigQuery Data Viewer (roles/bigquery.dataViewer) on the project.
     - title: Set up the consent screen
-      description: Under Google Auth Platform, Branding, name the app and give a support email. Choose Internal to let only your Workspace's accounts in, without Google's review.
+      # [oauth]: an External app in Testing «is issued a refresh token expiring in 7 days».
+      description: Under Google Auth Platform, Branding, name the app and give a support email. Choose Internal to let only your Workspace's accounts in, without Google's review. Choose External to let other Google accounts in. While an External app is in Testing, Google ends each refresh token after 7 days, so publish the app.
     - title: Add the scope
       description: Under Data Access, add https://www.googleapis.com/auth/bigquery.
     - title: Create a web client

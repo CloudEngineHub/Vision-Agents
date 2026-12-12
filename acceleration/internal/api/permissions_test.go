@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -28,6 +29,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
 )
 
 // PermissionsSuite is about what the kind of an end user's device lets it call, with
@@ -185,29 +187,16 @@ func (s *PermissionsSuite) TestTheBackendActingForAUserIsRefusedNothing() {
 	s.NotEqual(http.StatusForbidden, acting.do(http.MethodPost, "/v1/search", SearchRequest{Query: "anything"}, nil))
 }
 
-// refusedSocketHandshake dials the voice socket as client and returns the refusal that came instead of the upgrade.
-func (s *RouterSuite) refusedSocketHandshake(client *testClient) (*http.Response, ErrorResponse) {
-	connection, response, err := client.dial("/v1/agents/socket")
-	if err == nil {
-		_ = connection.Close()
+// A guest tries the agent before signing up, often by voice, so a guest and an anonymous device may open the voice
+// socket.
+func (s *PermissionsSuite) TestAGuestOpensTheVoiceSocket() {
+	for _, device := range []*testClient{s.guestClient, s.anonymousClient} {
+		connection := device.opens("/v1/agents/socket")
+
+		s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": map[string]any{}}))
+
+		s.NotEmpty(s.await(connection, "session"), string(device.kind))
 	}
-	s.Require().Error(err, "the handshake was accepted")
-	s.Require().NotNil(response)
-	payload, err := readAll(response)
-	s.Require().NoError(err)
-	var answered ErrorResponse
-	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
-	return response, answered
-}
-
-// The voice socket is served by hand, outside Huma: a check made only in Huma's operations would
-// let a guest open it and talk.
-func (s *PermissionsSuite) TestAGuestIsRefusedTheVoiceSocketBeforeTheUpgrade() {
-	response, answered := s.refusedSocketHandshake(s.guestClient)
-
-	s.Equal(http.StatusForbidden, response.StatusCode)
-	s.Equal(errcode.PermissionDenied, answered.Error.Code)
-	s.Contains(answered.Error.Message, `"session.voice"`)
 }
 
 // The events socket is opened with session.read alone, and its tool_approval frame answers the
@@ -319,16 +308,130 @@ func (s *PermissionsSuite) TestAGuestsCloseFrameEndsTheSession() {
 	}, settleFor, 10*time.Millisecond, "the guest's close did not end the session")
 }
 
-// A guest has no session.voice: without the session check it would open a voice session, whose
-// speech the app pays for by the minute. A text session it may still open.
-func (s *PermissionsSuite) TestAGuestIsRefusedVoiceAndKeepsText() {
-	status, code, message := s.refusedWith(s.guestClient, http.MethodPost, "/v1/agents/sessions",
-		CreateSessionRequest{StartVoice: pointerTo(true)})
+// A guest tries the agent before signing up, often by voice, so a guest and an anonymous device may open a session
+// with start_voice.
+func (s *PermissionsSuite) TestAGuestOpensAVoiceSession() {
+	for _, device := range []*testClient{s.guestClient, s.anonymousClient} {
+		status, payload := device.call(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{StartVoice: pointerTo(true)})
+		s.Require().Equal(http.StatusCreated, status, "%s: %s", device.kind, payload)
 
-	s.Equal(http.StatusForbidden, status)
-	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`the permissions of a guest do not include "session.voice": sign the user in, or send the request from your server`, message)
-	s.guestClient.createSession(CreateSessionRequest{})
+		var opened Session
+		s.Require().NoError(json.Unmarshal(payload, &opened))
+		s.False(s.heldSession(opened.Id).Spec().Text, "%s: the session is a voice session", device.kind)
+	}
+}
+
+// A device's session joins the call named after its id. When the app's backend already has a session
+// on that call, the device is refused as if the id were taken, so its agent cannot join that call.
+func (s *PermissionsSuite) TestADevicesVoiceSessionCannotJoinACallAnotherSessionIsOn() {
+	for _, device := range []func() *testClient{s.data.createGuest, s.data.createAnonymous, s.data.createUser} {
+		call := s.callOfABackendSession(streamapp.AgentCallType)
+		device := device()
+
+		status, code, message := s.refusedWith(device, http.MethodPost, "/v1/agents/sessions",
+			CreateSessionRequest{Id: &call, StartVoice: pointerTo(true)})
+
+		s.Equal(http.StatusConflict, status, device.kind)
+		s.Equal(errcode.Conflict, code, device.kind)
+		s.Equal(fmt.Sprintf(`the session with ID %q already exists`, call), message, device.kind)
+	}
+}
+
+// The app's own phone call on the call is as much on it as a session: no device's session joins it
+// either, and the app's own customer is no exception.
+func (s *PermissionsSuite) TestADevicesSessionCannotJoinACallOfTheAppsOwnPhoneLeg() {
+	for _, device := range []func() *testClient{s.data.createGuest, s.data.createAnonymous, s.data.createUser} {
+		call := s.callOfAnOwnPhoneLeg()
+		device := device()
+
+		status, code, message := s.refusedWith(device, http.MethodPost, "/v1/agents/sessions",
+			CreateSessionRequest{Id: &call, StartVoice: pointerTo(true)})
+
+		s.Equal(http.StatusConflict, status, device.kind)
+		s.Equal(errcode.Conflict, code, device.kind)
+		s.Equal(fmt.Sprintf(`the session with ID %q already exists`, call), message, device.kind)
+	}
+}
+
+// A text session of a device is refused the same way: a signed-in user may turn it into a voice session
+// later, and that takes no hold on the call, so the id is refused here.
+func (s *PermissionsSuite) TestADevicesTextSessionCannotJoinACallAnotherSessionIsOn() {
+	for _, device := range []func() *testClient{s.data.createGuest, s.data.createUser} {
+		call := s.callOfABackendSession(streamapp.AgentCallType)
+		device := device()
+
+		status, code, _ := s.refusedWith(device, http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{Id: &call})
+
+		s.Equal(http.StatusConflict, status, device.kind)
+		s.Equal(errcode.Conflict, code, device.kind)
+	}
+}
+
+// The control: with nothing on the call, a device's text session opens on it.
+func (s *PermissionsSuite) TestADevicesTextSessionOpensOnACallNoSessionIsOn() {
+	call := s.callNoSessionIsOn()
+
+	opened := s.data.createGuest().createSession(CreateSessionRequest{Id: &call})
+
+	s.Equal(call, opened.Id)
+	s.True(s.heldSession(opened.Id).Spec().Text)
+}
+
+// The control: with no session on the call, the same request opens the device's session.
+func (s *PermissionsSuite) TestADevicesVoiceSessionOpensOnACallNoSessionIsOn() {
+	call := s.callNoSessionIsOn()
+
+	opened := s.data.createGuest().createSession(CreateSessionRequest{Id: &call, StartVoice: pointerTo(true)})
+
+	s.Equal(call, s.heldSession(opened.Id).Spec().CallID)
+}
+
+// A call of another type is another call, even with the same id: the device's session opens.
+func (s *PermissionsSuite) TestADevicesVoiceSessionOpensBesideABackendSessionOnACallOfAnotherType() {
+	call := s.callOfABackendSession("default")
+
+	opened := s.data.createGuest().createSession(CreateSessionRequest{Id: &call, StartVoice: pointerTo(true)})
+
+	s.Equal(call, s.heldSession(opened.Id).Spec().CallID)
+}
+
+// The backend may still put a second session on a call it has a session on.
+func (s *PermissionsSuite) TestTheBackendsVoiceSessionOpensOnACallItsOtherSessionIsOn() {
+	call := s.callOfABackendSession(streamapp.AgentCallType)
+
+	opened := s.serverClient.createSession(CreateSessionRequest{Id: &call, StartVoice: pointerTo(true)})
+
+	s.Equal(call, s.heldSession(opened.Id).Spec().CallID)
+}
+
+// callOfABackendSession is the id of a call of callType that a voice session of the backend is on.
+func (s *PermissionsSuite) callOfABackendSession(callType string) string {
+	call := s.callNoSessionIsOn()
+	s.serverClient.createSession(CreateSessionRequest{
+		Call: &SessionCall{Type: callType, Id: call}, StartVoice: pointerTo(true),
+	})
+	return call
+}
+
+// callOfAnOwnPhoneLeg is the id of an agent call that the test app's own phone leg is on, with no session.
+func (s *PermissionsSuite) callOfAnOwnPhoneLeg() string {
+	call := s.callNoSessionIsOn()
+	at := time.Now()
+	s.Require().NoError(s.store.CallLegs.PlaceOn(context.Background(), &store.CallLeg{
+		Token: s.utils.uuid(), CustomerID: s.customerID(), OrganizationID: s.utils.uuid(), StreamAppPK: s.appID(),
+		CallType: streamapp.AgentCallType, CallID: call, Vendor: "telnyx", Direction: store.Outbound,
+		LocalNumber: s.utils.number(), RemoteNumber: s.utils.number(), PlacedAt: &at,
+	}, store.NamedCall{Scope: store.AppOf(s.appID(), 0)}, nil))
+	return call
+}
+
+// callNoSessionIsOn is the id of a new agent call, in a Stream app of the test app's own: only such
+// an app may name a call.
+func (s *PermissionsSuite) callNoSessionIsOn() string {
+	app := streamAppID()
+	s.useApp(s.numberedApp(app))
+	s.giveApp(s.customerID(), app, "key-"+s.customerID())
+	return "call-" + s.utils.uuid()
 }
 
 // A video source that the agent config sets is the app's choice, and a guest cannot change it. Refusing it would leave
@@ -415,32 +518,27 @@ func (s *PermissionsSuite) TestASignedInUsersSettingsAndFileAreNotRefused() {
 	}
 }
 
-// A voice note is recorded voice that the router pays to transcribe, so it needs session.voice. A guest does not
-// have it.
-func (s *PermissionsSuite) TestAGuestIsRefusedAVoiceNoteAndItIsNotHeard() {
+// A guest may talk to the agent, so its voice note is heard and answered.
+func (s *PermissionsSuite) TestAGuestsVoiceNoteIsHeardAndAnswered() {
 	s.useApp(s.data.createApp())
 	opened := s.guestClient.createSession(CreateSessionRequest{})
 	since := time.Now().UTC()
 
-	status, code, message := s.refusedWith(s.guestClient, http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/responses", s.voiceNote("guest"))
+	status, body := s.guestClient.call(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/responses", s.voiceNote("guest"))
 
-	s.Equal(http.StatusForbidden, status)
-	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`the permissions of a guest do not include "session.voice": sign the user in, or send the request from your server`, message)
-	s.heardNoNote(since)
+	s.Equal(http.StatusAccepted, status, string(body))
+	s.meteredRows(routing.STT, since, 1)
 }
 
-func (s *PermissionsSuite) TestAnAnonymousUserIsRefusedAVoiceNoteAndItIsNotHeard() {
+func (s *PermissionsSuite) TestAnAnonymousUsersVoiceNoteIsHeardAndAnswered() {
 	s.useApp(s.data.createApp())
 	opened := s.anonymousClient.createSession(CreateSessionRequest{})
 	since := time.Now().UTC()
 
-	status, code, message := s.refusedWith(s.anonymousClient, http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/responses", s.voiceNote("anonymous"))
+	status, body := s.anonymousClient.call(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/responses", s.voiceNote("anonymous"))
 
-	s.Equal(http.StatusForbidden, status)
-	s.Equal(errcode.PermissionDenied, code)
-	s.Equal(`the permissions of an anonymous user do not include "session.voice": sign the user in, or send the request from your server`, message)
-	s.heardNoNote(since)
+	s.Equal(http.StatusAccepted, status, string(body))
+	s.meteredRows(routing.STT, since, 1)
 }
 
 // The control: a check that refused every device's voice note would refuse the signed-in user's too.
@@ -465,14 +563,6 @@ func (s *PermissionsSuite) TestTheBackendsVoiceNoteIsHeardAndAnswered() {
 
 	s.Equal(http.StatusAccepted, status, string(body))
 	s.meteredRows(routing.STT, since, 1)
-}
-
-// A refused note never reaches the transcriber, which bills per note. The billing rows are written after the
-// request returns, so the test checks that the signed-in user's note is the only one billed.
-func (s *PermissionsSuite) heardNoNote(since time.Time) {
-	opened := s.client.createSession(CreateSessionRequest{})
-	s.Require().Equal(http.StatusAccepted, s.client.do(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/responses", s.voiceNote("control"), nil))
-	s.Equal(opened.Id, s.meteredRows(routing.STT, since, 1)[0].SessionID, "only the signed-in user's note was heard")
 }
 
 // A video source in the guest's own request is refused, even on a config with a video of its own. The guest asked for
@@ -697,7 +787,7 @@ func (s *PermissionsSuite) TestAGuestResumingABackendOpenedSessionWithoutToolsIs
 }
 
 // Starting voice on a backend's session carried on is refused too. The operation check refuses it
-// before the session is reopened: startSessionVoice needs session.voice.
+// before the session is reopened: startSessionVoice needs session.update, which a guest does not have.
 func (s *PermissionsSuite) TestAGuestStartingVoiceOnABackendOpenedSessionIsRefused() {
 	configID, guest := s.schedulingConfig(), s.data.createGuest()
 	acting := s.serverClient.actingFor(guest)
@@ -708,7 +798,7 @@ func (s *PermissionsSuite) TestAGuestStartingVoiceOnABackendOpenedSessionIsRefus
 
 	s.Equal(http.StatusForbidden, status)
 	s.Equal(errcode.PermissionDenied, code)
-	s.Contains(message, `"session.voice"`)
+	s.Equal(`the permissions of a guest do not include "session.update": sign the user in, or send the request from your server`, message)
 }
 
 // Who opened a session decides how a carry-on of it is checked, not who carried it on last: a
@@ -867,21 +957,6 @@ func (s *ShadowPermissionsSuite) TestAMintedGuestsToolApprovalFromAnotherNodeIsC
 	s.Equal(1.0, testutil.ToFloat64(counted)-before)
 }
 
-// A guest's voice socket is refused once in enforce, before the upgrade. If the session check
-// counted session.voice again, the metric would show two refusals for each socket.
-func (s *ShadowPermissionsSuite) TestAGuestsVoiceSocketIsCountedOnce() {
-	operation := permission.WouldRefuse.WithLabelValues(permission.CheckOperation, string(auth.KindGuest), permission.OpenSocketSession)
-	feature := permission.WouldRefuse.WithLabelValues(permission.CheckSessionRefuse, string(auth.KindGuest), string(permission.SessionVoice))
-	operations, features := testutil.ToFloat64(operation), testutil.ToFloat64(feature)
-	connection := s.guestClient.opens("/v1/agents/socket")
-
-	s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": map[string]any{}}))
-
-	s.NotEmpty(s.await(connection, "session"), "shadow opens the guest's socket session")
-	s.Equal(1.0, testutil.ToFloat64(operation)-operations)
-	s.Equal(0.0, testutil.ToFloat64(feature)-features)
-}
-
 // In shadow a frame that enforce would refuse is applied, and counted once.
 func (s *ShadowPermissionsSuite) TestARespondFrameIsOnlyCounted() {
 	counted := permission.WouldRefuse.WithLabelValues(permission.CheckOperation, "", permission.CreateResponse)
@@ -954,26 +1029,6 @@ func (s *ShadowPermissionsSuite) TestAGuestIsOnlyCountedInAnAppNotListedForEnfor
 	s.Equal(1.0, testutil.ToFloat64(counted)-before)
 }
 
-// The voice socket is served by hand. Its Permitted call makes the check, so it must get the app id.
-func (s *ShadowPermissionsSuite) TestAGuestIsRefusedTheVoiceSocketInAnAppListedForEnforce() {
-	s.enforcingTheApp()
-
-	response, answered := s.refusedSocketHandshake(s.guestClient)
-
-	s.Equal(http.StatusForbidden, response.StatusCode)
-	s.Equal(errcode.PermissionDenied, answered.Error.Code)
-}
-
-// The control: the voice socket of an app that is not on the list opens in shadow.
-func (s *ShadowPermissionsSuite) TestAGuestsVoiceSocketOpensInAnAppNotListedForEnforce() {
-	s.enforcingApps(config.PermissionsShadow, s.utils.uuid())
-
-	connection := s.guestClient.opens("/v1/agents/socket")
-
-	s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": map[string]any{}}))
-	s.NotEmpty(s.await(connection, "session"))
-}
-
 // A close frame that is refused does not end the socket as the caller's own close. If the socket were marked closed
 // before the check, the access line would say client_closed for a session that is still running.
 func (s *ShadowPermissionsSuite) TestARefusedCloseFrameIsNotTheCallersClose() {
@@ -1021,16 +1076,16 @@ func (s *ShadowPermissionsSuite) TestShadowDropsNothing() {
 	}
 	searches := testutil.ToFloat64(counted(permission.CheckSessionDrop, permission.SearchRun))
 	schedules := testutil.ToFloat64(counted(permission.CheckSessionDrop, permission.TaskManage))
-	voices := testutil.ToFloat64(counted(permission.CheckSessionRefuse, permission.SessionVoice))
+	memories := testutil.ToFloat64(counted(permission.CheckSessionRefuse, permission.SessionMemory))
 
 	guests := s.heldSession(s.guestClient.createSession(CreateSessionRequest{ConfigId: &configID}).Id)
-	s.guestClient.createSession(CreateSessionRequest{ConfigId: &configID, StartVoice: pointerTo(true)})
+	s.guestClient.createSession(CreateSessionRequest{ConfigId: &configID, Memory: &SessionMemory{Enabled: true}})
 
 	s.Contains(guests.Tools(), "search")
 	s.True(guests.Spec().Scheduling.Enabled)
 	s.Equal(2.0, testutil.ToFloat64(counted(permission.CheckSessionDrop, permission.SearchRun))-searches)
 	s.Equal(2.0, testutil.ToFloat64(counted(permission.CheckSessionDrop, permission.TaskManage))-schedules)
-	s.Equal(1.0, testutil.ToFloat64(counted(permission.CheckSessionRefuse, permission.SessionVoice))-voices)
+	s.Equal(1.0, testutil.ToFloat64(counted(permission.CheckSessionRefuse, permission.SessionMemory))-memories)
 }
 
 // In shadow mode no feature is ever taken out of a session. When a guest or its backend continues a
@@ -1086,21 +1141,6 @@ func (s *ShadowPermissionsSuite) TestAGuestsSettingsAndFileAreOnlyCounted() {
 		s.NotEqual(errcode.PermissionDenied, code, variant)
 		s.Equal(1.0, testutil.ToFloat64(counted)-before, variant)
 	}
-}
-
-// In shadow a guest's voice note is heard and answered, and is counted as the refusal that enforce makes.
-func (s *ShadowPermissionsSuite) TestAGuestsVoiceNoteIsOnlyCounted() {
-	s.useApp(s.data.createApp())
-	counted := permission.WouldRefuse.WithLabelValues(permission.CheckOperation, string(auth.KindGuest), permission.ResponseAudio)
-	before := testutil.ToFloat64(counted)
-	opened := s.guestClient.createSession(CreateSessionRequest{})
-	since := time.Now().UTC()
-
-	status := s.guestClient.do(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/responses", s.voiceNote("shadow"), nil)
-
-	s.Equal(http.StatusAccepted, status)
-	s.meteredRows(routing.STT, since, 1)
-	s.Equal(1.0, testutil.ToFloat64(counted)-before)
 }
 
 // Shadow keeps the memory the backend chose in a guest's fork, and counts it as the feature enforce

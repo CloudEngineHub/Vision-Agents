@@ -51,7 +51,7 @@ func (s *CheckSuite) counted(check string, name string) float64 {
 func (s *CheckSuite) TestEnforceRefusesAGuestEachFeatureItAskedForInOrder() {
 	result := decideSession(config.PermissionsEnforce, s.guest, s.every, Features{}, nil)
 
-	s.Equal([]Name{SessionVoice, SessionVideo, SessionIncognito, SessionNavigate, SessionMemory,
+	s.Equal([]Name{SessionVideo, SessionIncognito, SessionNavigate, SessionMemory,
 		SessionTools, SessionConnectors, SearchRun, TaskManage}, result.Missing)
 	s.Nil(result.Drop())
 	s.Equal(&DeniedError{Kind: auth.KindGuest, Missing: result.Missing}, result.Err())
@@ -64,7 +64,7 @@ func (s *CheckSuite) TestEnforceDropsEachFeatureOfTheConfigSorted() {
 
 	s.NoError(result.Err())
 	s.Equal([]Name{SearchRun, SessionConnectors, SessionIncognito, SessionMemory, SessionNavigate,
-		SessionTools, SessionVideo, SessionVoice, TaskManage}, result.Drop())
+		SessionTools, SessionVideo, TaskManage}, result.Drop())
 }
 
 // Catches a feature both the request and the config turn on being taken out: the device asked for
@@ -88,8 +88,8 @@ func (s *CheckSuite) TestAFeatureThatIsOffIsNeitherDroppedNorRefused() {
 // Catches a carry-on asked again for what the session it carries on already used, asked for or
 // turned on by the config.
 func (s *CheckSuite) TestInheritedPermissionsAreNotAskedForAgain() {
-	result := decideSession(config.PermissionsEnforce, s.guest, Features{SessionVoice, SessionTools},
-		Features{SearchRun, SessionVideo}, []Name{SessionVoice, SearchRun})
+	result := decideSession(config.PermissionsEnforce, s.guest, Features{SessionMemory, SessionTools},
+		Features{SearchRun, SessionVideo}, []Name{SessionMemory, SearchRun})
 
 	s.Equal([]Name{SessionTools}, result.Missing)
 	s.Equal([]Name{SessionVideo}, result.Drop())
@@ -105,13 +105,13 @@ func (s *CheckSuite) TestASignedInUserKeepsEveryFeature() {
 
 // Catches off still refusing, dropping or counting.
 func (s *CheckSuite) TestOffChecksNothing() {
-	refused, dropped := s.counted(CheckSessionRefuse, string(SessionVoice)), s.counted(CheckSessionDrop, string(SessionVoice))
+	refused, dropped := s.counted(CheckSessionRefuse, string(SessionVideo)), s.counted(CheckSessionDrop, string(SessionVideo))
 
 	result := s.checker(config.PermissionsOff).Session(s.T().Context(), s.guest, s.every, s.every, nil, "app", "session")
 
 	s.Equal(SessionResult{}, result)
-	s.Equal(refused, s.counted(CheckSessionRefuse, string(SessionVoice)))
-	s.Equal(dropped, s.counted(CheckSessionDrop, string(SessionVoice)))
+	s.Equal(refused, s.counted(CheckSessionRefuse, string(SessionVideo)))
+	s.Equal(dropped, s.counted(CheckSessionDrop, string(SessionVideo)))
 }
 
 // Catches the apps in enforce_apps still refused when the mode is off: off is what an operator sets
@@ -126,20 +126,20 @@ func (s *CheckSuite) TestOffWinsOverTheAppsInEnforce() {
 
 // Catches shadow refusing or dropping, or not saying and counting what enforce would.
 func (s *CheckSuite) TestShadowRefusesAndDropsNothingButCountsIt() {
-	voice, search := s.counted(CheckSessionRefuse, string(SessionVoice)), s.counted(CheckSessionDrop, string(SearchRun))
-	voiceDropped, searchRefused := s.counted(CheckSessionDrop, string(SessionVoice)), s.counted(CheckSessionRefuse, string(SearchRun))
+	video, search := s.counted(CheckSessionRefuse, string(SessionVideo)), s.counted(CheckSessionDrop, string(SearchRun))
+	videoDropped, searchRefused := s.counted(CheckSessionDrop, string(SessionVideo)), s.counted(CheckSessionRefuse, string(SearchRun))
 
-	result := s.checker(config.PermissionsShadow).Session(s.T().Context(), s.guest, Features{SessionVoice},
+	result := s.checker(config.PermissionsShadow).Session(s.T().Context(), s.guest, Features{SessionVideo},
 		Features{SearchRun}, nil, "app", "session")
 
 	s.NoError(result.Err())
 	s.Nil(result.Drop())
 	s.True(result.Shadow)
-	s.Equal([]Name{SessionVoice}, result.Missing)
+	s.Equal([]Name{SessionVideo}, result.Missing)
 	s.Equal([]Name{SearchRun}, result.Dropped)
-	s.Equal(1.0, s.counted(CheckSessionRefuse, string(SessionVoice))-voice)
+	s.Equal(1.0, s.counted(CheckSessionRefuse, string(SessionVideo))-video)
 	s.Equal(1.0, s.counted(CheckSessionDrop, string(SearchRun))-search)
-	s.Equal(voiceDropped, s.counted(CheckSessionDrop, string(SessionVoice)), "the refusal is counted as a drop")
+	s.Equal(videoDropped, s.counted(CheckSessionDrop, string(SessionVideo)), "the refusal is counted as a drop")
 	s.Equal(searchRefused, s.counted(CheckSessionRefuse, string(SearchRun)), "the drop is counted as a refusal")
 }
 
@@ -257,12 +257,12 @@ func (s *CheckSuite) TestAnAppInEnforceIsRefusedInShadow() {
 	before := s.counted(CheckOperation, "search")
 
 	s.True(checker.Operation(s.T().Context(), s.guest, "search", "listed").Refuse)
-	s.Error(checker.Session(s.T().Context(), s.guest, Features{SessionVoice}, Features{}, nil, "listed", "s1").Err())
+	s.Error(checker.Session(s.T().Context(), s.guest, Features{SessionVideo}, Features{}, nil, "listed", "s1").Err())
 	other := checker.Operation(s.T().Context(), s.guest, "search", "other")
 
 	s.False(other.Refuse)
 	s.True(other.Shadow)
-	s.NoError(checker.Session(s.T().Context(), s.guest, Features{SessionVoice}, Features{}, nil, "other", "s2").Err())
+	s.NoError(checker.Session(s.T().Context(), s.guest, Features{SessionVideo}, Features{}, nil, "other", "s2").Err())
 	s.Equal(1.0, s.counted(CheckOperation, "search")-before, "only the other app is counted")
 }
 
@@ -276,8 +276,8 @@ func (s *CheckSuite) TestShadowLogsOnceAMinutePerAppAndOperation() {
 	checker.Operation(s.T().Context(), s.guest, "search", "a")
 	checker.Operation(s.T().Context(), s.guest, "search", "b")
 	checker.Operation(s.T().Context(), s.guest, "deleteAgent", "a")
-	checker.Session(s.T().Context(), s.guest, Features{SessionVoice}, Features{}, nil, "a", "s1")
-	checker.Session(s.T().Context(), s.guest, Features{SessionVoice}, Features{}, nil, "a", "s2")
+	checker.Session(s.T().Context(), s.guest, Features{SessionVideo}, Features{}, nil, "a", "s1")
+	checker.Session(s.T().Context(), s.guest, Features{SessionVideo}, Features{}, nil, "a", "s2")
 
 	s.Equal(3, strings.Count(logs.String(), "would refuse a device an operation"))
 	s.Equal(1, strings.Count(logs.String(), "would refuse a device a session feature"))
@@ -309,7 +309,7 @@ func (s *CheckSuite) TestShadowLinesNameTheApp() {
 	logs.Reset()
 
 	checker.Operation(s.T().Context(), s.guest, "search", "app-1")
-	checker.Session(s.T().Context(), s.guest, Features{SessionVoice}, Features{SearchRun}, nil, "app-1", "s1")
+	checker.Session(s.T().Context(), s.guest, Features{SessionVideo}, Features{SearchRun}, nil, "app-1", "s1")
 
 	s.Equal(3, strings.Count(logs.String(), " app_id=app-1 "), logs.String())
 }

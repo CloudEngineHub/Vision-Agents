@@ -309,7 +309,7 @@ func documentHandWritten(api huma.API) {
 			"the `code` and `type` of the `createSession` response for the same refusal.\n" +
 			"If the caller used all of the daily quota, the router refuses the upgrade with a 429 and " +
 			"`Retry-After`. A speech-to-speech session ends when the caller uses all of the daily quota. " +
-			"If the user cannot open a voice session, for example a guest, the router refuses the upgrade " +
+			"If the user cannot open a voice session, the router refuses the upgrade " +
 			"with a 403 and the code `permission_denied`.\n" +
 			"The session ends when the socket closes or when the client sends `stop`. When the session " +
 			"ends, the router closes the socket. A client device can call it.",

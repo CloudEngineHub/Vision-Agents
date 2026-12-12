@@ -35,7 +35,7 @@ func TestSocketSessionSuite(t *testing.T) {
 }
 
 // ShadowSocketSessionSuite reruns, with ROUTER_PERMISSIONS_MODE=shadow, the tests of
-// SocketSessionSuite in which enforce refuses a guest or an anonymous caller the socket.
+// SocketSessionSuite that open the socket as a guest or an anonymous caller.
 type ShadowSocketSessionSuite struct{ SocketSessionSuite }
 
 func TestShadowSocketSessionSuite(t *testing.T) {
@@ -53,20 +53,6 @@ func (s *ShadowSocketSessionSuite) BeforeTest(suiteName, testName string) {
 		"TestADeviceOpensASocketSessionWithoutAHistory", "TestAnAnonymousSocketCannotMoveAUsersTimezone",
 		"TestASocketSessionNamingTheConfigIsTheAgentItNames")
 	s.SocketSessionSuite.BeforeTest(suiteName, testName)
-}
-
-// holdingASocket is those of devices that may open the session socket. In enforce a guest or
-// an anonymous caller has no session.voice: it is checked to be refused the socket, and left out.
-func (s *SocketSessionSuite) holdingASocket(devices ...*testClient) []*testClient {
-	var holding []*testClient
-	for _, device := range devices {
-		if device.onTheGuestLine() && s.enforced() {
-			s.assertRefusedTheVoiceSocket(device)
-			continue
-		}
-		holding = append(holding, device)
-	}
-	return holding
 }
 
 func (s *SocketSessionSuite) SetupTest() {
@@ -394,18 +380,24 @@ func (s *SocketSessionSuite) TestADeviceMayNotHandTheSocketAMemoryUserId() {
 }
 
 // A device's socket session remembers under the user of its token, as createSession's does, and an
-// anonymous caller's remembers nothing.
+// anonymous caller's remembers nothing. In enforce a guest has no session.memory, so the socket refuses it.
 func (s *SocketSessionSuite) TestADevicesSocketSessionRemembersUnderTheUserOfItsToken() {
-	for _, device := range s.holdingASocket(s.client, s.guestClient) {
+	remembering := []*testClient{s.client}
+	if s.enforced() {
+		s.assertSocketRefuses(s.guestClient, map[string]any{"memory": map[string]any{"enabled": true}}, APIError{
+			Message: `the permissions of a guest do not include "session.memory": sign the user in, or send the request from your server`,
+		})
+	} else {
+		remembering = append(remembering, s.guestClient)
+	}
+	for _, device := range remembering {
 		answered := s.socketStartedWith(device, map[string]any{"memory": map[string]any{"enabled": true}})
 
 		s.Equal(device.userID, s.memoryUserOf(answered["id"].(string)), string(device.kind))
 	}
-	for _, device := range s.holdingASocket(s.anonymousClient) {
-		answered := s.socketStartedWith(device, map[string]any{"memory": map[string]any{"enabled": true}})
-		s.Empty(s.memoryUserOf(answered["id"].(string)))
-	}
-	answered := s.socketStartedWith(s.client, map[string]any{"memory": map[string]any{"enabled": false}})
+	answered := s.socketStartedWith(s.anonymousClient, map[string]any{"memory": map[string]any{"enabled": true}})
+	s.Empty(s.memoryUserOf(answered["id"].(string)))
+	answered = s.socketStartedWith(s.client, map[string]any{"memory": map[string]any{"enabled": false}})
 	s.Empty(s.memoryUserOf(answered["id"].(string)))
 }
 
@@ -454,7 +446,7 @@ func (s *SocketSessionSuite) TestAnAnonymousCallerMayNotHandTheSocketAConversati
 // a device's voice session, on the socket or by createSession, is given an agent id nobody
 // chose, while a backend's keeps its id.
 func (s *SocketSessionSuite) TestADevicesVoiceSessionIsNotKeyedUnderTheIdItChose() {
-	for _, device := range s.holdingASocket(s.client, s.guestClient, s.anonymousClient) {
+	for _, device := range []*testClient{s.client, s.guestClient, s.anonymousClient} {
 		chosen := "someone-" + s.utils.uuid()
 
 		answered := s.socketStartedWith(device, map[string]any{"id": chosen})
@@ -470,15 +462,6 @@ func (s *SocketSessionSuite) TestADevicesVoiceSessionIsNotKeyedUnderTheIdItChose
 	}
 	chosen := "backend-" + s.utils.uuid()
 	s.Equal(chosen, s.socketStartedWith(s.serverClient, map[string]any{"id": chosen})["agent_id"])
-	if s.enforced() {
-		for _, device := range []*testClient{s.guestClient, s.anonymousClient} {
-			called := "someone-" + s.utils.uuid()
-			status, failure := device.failure(http.MethodPost, "/v1/agents/sessions",
-				CreateSessionRequest{Id: &called, StartVoice: pointerTo(true)})
-			s.Equal(http.StatusForbidden, status, "createSession, %s", device.kind)
-			s.Contains(failure, `"session.voice"`, "createSession, %s", device.kind)
-		}
-	}
 }
 
 // socketStartedWith starts a socket session asked for as asked and returns the session it was
@@ -492,39 +475,32 @@ func (s *SocketSessionSuite) socketStartedWith(client *testClient, asked map[str
 }
 
 // A start frame naming a conversation's channel is refused a caller whose name nobody checked,
-// as createSession refuses it. In enforce the caller has no session.voice and is refused the
-// socket before it can send one.
+// as createSession refuses it.
 func (s *SocketSessionSuite) TestAStartFrameFromANameWithoutATokenOpensNoConversation() {
 	alice := s.data.createUser()
 	opened := alice.createSession(textSession(nil))
 	alice.stopSession(opened.Id)
 	s.Require().NotNil(opened.ConversationId)
 
-	for _, claiming := range s.holdingASocket(s.data.claiming(alice.userID)) {
-		connection := claiming.opens("/v1/agents/socket")
-		s.Require().NoError(connection.WriteJSON(map[string]any{
-			"type": "start", "session": map[string]any{"conversation_id": *opened.ConversationId},
-		}))
-		refused := s.readFrame(connection)
+	connection := s.data.claiming(alice.userID).opens("/v1/agents/socket")
+	s.Require().NoError(connection.WriteJSON(map[string]any{
+		"type": "start", "session": map[string]any{"conversation_id": *opened.ConversationId},
+	}))
+	refused := s.readFrame(connection)
 
-		s.Equal("error", refused["type"], "the socket answered %v", refused)
-		s.Equal("forbidden", refused["code"])
-		s.Contains(refused["error"], "conversation_id")
-	}
+	s.Equal("error", refused["type"], "the socket answered %v", refused)
+	s.Equal("forbidden", refused["code"])
+	s.Contains(refused["error"], "conversation_id")
 }
 
 // assertSocketRefuses checks a device's start frame is refused as its create was, and that
-// both say the field's own refusal rather than another field's. In enforce a device with no
-// session.voice is refused the socket itself, before it can send a start frame.
+// both say the field's own refusal rather than another field's.
 func (s *SocketSessionSuite) assertSocketRefuses(device *testClient, sent map[string]any, refusal APIError) {
 	status, body := device.call(http.MethodPost, "/v1/agents/sessions", sent)
 	s.Require().Equal(http.StatusForbidden, status, "createSession refuses the device")
 	var created ErrorResponse
 	s.Require().NoError(json.Unmarshal(body, &created))
 	s.Equal(refusal.Message, created.Error.Message)
-	if len(s.holdingASocket(device)) == 0 {
-		return
-	}
 
 	connection := device.opens("/v1/agents/socket")
 	s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": sent}))
@@ -693,7 +669,7 @@ func (s *SocketSessionSuite) TestTheBackendMayHandTheSocketAHistory() {
 
 // The control: a device sending only what it may send still holds a session on the socket.
 func (s *SocketSessionSuite) TestADeviceOpensASocketSessionWithoutAHistory() {
-	for _, device := range s.holdingASocket(s.client, s.guestClient, s.anonymousClient) {
+	for _, device := range []*testClient{s.client, s.guestClient, s.anonymousClient} {
 		s.Run(string(device.kind), func() {
 			greeting := s.utils.uuid()
 			connection := device.opens("/v1/agents/socket")
@@ -745,9 +721,7 @@ func (s *SocketSessionSuite) TestAnAnonymousSocketCannotMoveAUsersTimezone() {
 	s.Require().NoError(err)
 	s.Equal("Europe/Amsterdam", zone, "a signed-in user's socket records their zone")
 
-	for _, claiming := range s.holdingASocket(s.data.claiming(user.userID)) {
-		s.opensIn(claiming, "Asia/Tokyo")
-	}
+	s.opensIn(s.data.claiming(user.userID), "Asia/Tokyo")
 
 	zone, err = s.store.Users.GetTimezone(context.Background(), s.customerID(), user.userID)
 	s.Require().NoError(err)

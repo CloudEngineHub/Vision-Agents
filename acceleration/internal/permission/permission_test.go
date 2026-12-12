@@ -53,9 +53,9 @@ var (
 		SessionConnectors, SessionTools, ToolApprove, TurnCreate, TurnRewrite, TurnSettings, TurnFiles,
 		TaskRead, TaskManage, SearchRun, SandboxRun, ImageGenerate, AgentDelegate,
 	}
-	grantedToGuests    = []Name{SessionCreate, SessionRead, SessionList, SessionStop, TurnCreate}
+	grantedToGuests    = []Name{SessionCreate, SessionRead, SessionList, SessionStop, SessionVoice, TurnCreate}
 	notGrantedToGuests = []Name{
-		SessionUpdate, SessionDelete, SessionVoice, SessionVideo, SessionMemory, SessionIncognito, SessionNavigate,
+		SessionUpdate, SessionDelete, SessionVideo, SessionMemory, SessionIncognito, SessionNavigate,
 		SessionConnectors, SessionTools, ToolApprove, TurnRewrite, TurnSettings, TurnFiles, TaskRead, TaskManage,
 		SearchRun, SandboxRun, ImageGenerate, AgentDelegate,
 	}
@@ -98,13 +98,15 @@ func (s *PermissionSuite) TestDeclaredNamesReadsEveryWayToDeclareAName() {
 	s.ElementsMatch([]Name{"a.one", "b.two", "c.three", "d.four"}, s.declaredNames())
 }
 
-func (s *PermissionSuite) TestGuestAndAnonymousCanDoExactlyTheGuestFive() {
+func (s *PermissionSuite) TestGuestAndAnonymousCanDoExactlyTheGuestPermissions() {
 	for _, kind := range []auth.Kind{auth.KindGuest, auth.KindAnonymous} {
 		set := For(kind, routing.Caller{})
 		for _, name := range All {
 			s.Equal(s.contains(grantedToGuests, name), set.Can(name), "%s %s", kind, name)
 		}
-		s.False(set.Can(SessionVoice))
+		// A guest tries the agent before signing up, and the website's demo does that by voice.
+		s.True(set.Can(SessionVoice))
+		s.False(set.Can(SessionVideo))
 	}
 }
 
@@ -117,25 +119,25 @@ func (s *PermissionSuite) TestAnUnknownKindCanDoNothing() {
 }
 
 func (s *PermissionSuite) TestForReadsServerSideAsTheBackend() {
-	s.True(For(auth.KindGuest, routing.Caller{ServerSide: true}).Can(SessionVoice))
+	s.True(For(auth.KindGuest, routing.Caller{ServerSide: true}).Can(SessionVideo))
 }
 
 func (s *PermissionSuite) TestForReadsARouterMintedGuestAsAGuest() {
 	set := For(auth.KindAuthenticated, routing.Caller{Guest: true})
-	s.False(set.Can(SessionVoice))
+	s.False(set.Can(SessionVideo))
 	s.True(set.Can(TurnCreate))
 	s.Equal(auth.KindGuest, set.CallerKind())
 }
 
 func (s *PermissionSuite) TestMissingNamesOnlyWhatIsMissing() {
-	need := []Name{TurnCreate, SessionVoice, SearchRun}
-	s.Equal([]Name{SessionVoice, SearchRun}, For(auth.KindGuest, routing.Caller{}).Missing(need))
+	need := []Name{TurnCreate, SessionVideo, SearchRun}
+	s.Equal([]Name{SessionVideo, SearchRun}, For(auth.KindGuest, routing.Caller{}).Missing(need))
 	s.Nil(For(auth.KindAuthenticated, routing.Caller{}).Missing(need))
 }
 
 func (s *PermissionSuite) TestDeniedErrorNamesEachPermissionAndWhatToDo() {
-	err := &DeniedError{Kind: auth.KindGuest, Missing: []Name{SessionVoice, SearchRun}}
-	s.Equal(`the permissions of a guest do not include "session.voice", "search.run": sign the user in, or send the request from your server`,
+	err := &DeniedError{Kind: auth.KindGuest, Missing: []Name{SessionVideo, SearchRun}}
+	s.Equal(`the permissions of a guest do not include "session.video", "search.run": sign the user in, or send the request from your server`,
 		err.Error())
 }
 

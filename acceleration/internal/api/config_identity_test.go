@@ -156,15 +156,9 @@ func (s *ConfigsSuite) TestAnEndUsersDeviceMayNotSetAnAgentIdentity() {
 func (s *SessionOwnershipSuite) TestADevicesSessionNamingTheConfigIsTheAgentItNames() {
 	name, identity := s.identifiedConfig()
 	for _, device := range []*testClient{s.data.createGuest(), s.data.createUser(), s.data.createAnonymous()} {
-		opened := map[string]Session{"text": device.createSession(CreateSessionRequest{Agent: &name})}
-		voice := CreateSessionRequest{Agent: &name, StartVoice: pointerTo(true)}
-		if device.onTheGuestLine() {
-			// A guest or an anonymous caller has no session.voice.
-			status, failure := device.failure(http.MethodPost, "/v1/agents/sessions", voice)
-			s.Equal(http.StatusForbidden, status, "%s voice", device.kind)
-			s.Contains(failure, `"session.voice"`, "%s voice", device.kind)
-		} else {
-			opened["voice"] = device.createSession(voice)
+		opened := map[string]Session{
+			"text":  device.createSession(CreateSessionRequest{Agent: &name}),
+			"voice": device.createSession(CreateSessionRequest{Agent: &name, StartVoice: pointerTo(true)}),
 		}
 
 		for kind, opened := range opened {
@@ -424,7 +418,7 @@ func (s *SocketSessionSuite) TestASocketSessionNamingTheConfigIsTheAgentItNames(
 	name := "support-" + s.utils.uuid()
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs",
 		map[string]any{"name": name, "identity": identity}, nil))
-	for _, device := range s.holdingASocket(s.client, s.guestClient, s.anonymousClient) {
+	for _, device := range []*testClient{s.client, s.guestClient, s.anonymousClient} {
 		answered := s.socketStartedWith(device, map[string]any{"agent": name})
 
 		s.Equal(identity.AgentId, answered["agent_id"], string(device.kind))

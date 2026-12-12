@@ -240,15 +240,11 @@ func (s *SessionEventsSuite) TestAUsersDeviceCannotMakeTheAgentSpeakWordsTheMode
 	s.NotContains(s.voice.spoken(), said, "a refused say never reaches the voice")
 }
 
-// A guest has no session.voice, so its backend opens the call for it.
 func (s *SessionEventsSuite) TestAGuestsDeviceCannotMakeTheAgentSpeak() {
-	s.assertSayIsRefusedTo(s.guestClient,
-		s.serverClient.actingFor(s.guestClient).createSession(CreateSessionRequest{StartVoice: pointerTo(true)}))
+	s.assertSayIsRefusedTo(s.guestClient, s.guestClient.createSession(CreateSessionRequest{StartVoice: pointerTo(true)}))
 }
 
-// An anonymous device has no session.voice, and a session its backend opens for the name it goes
-// by is not its own, so it sends say on a written session of its own: say is refused a device
-// whatever the session.
+// An anonymous device sends say on a written session of its own: say is refused a device whatever the session.
 func (s *SessionEventsSuite) TestAnAnonymousDeviceCannotMakeTheAgentSpeak() {
 	s.assertSayIsRefusedTo(s.anonymousClient, s.anonymousClient.createSession(CreateSessionRequest{}))
 }

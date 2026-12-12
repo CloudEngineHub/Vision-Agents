@@ -2729,9 +2729,12 @@ func (m *Manager) stream(ctx context.Context, spec Spec, newCall bool) (streamap
 // claimCall says the session's customer is on the call it is named after, agent:<id> in the
 // Stream app it acts in, until the func it returns is called. Of a named session it is refused
 // with ErrSessionExists when the call is another customer's, by its legs or by a session some node
-// runs, and with store.ErrCallUnchecked when that cannot be told. An id the router made names
-// nobody else's call, and a reopened session's is its own, so theirs is only said. A session of no
-// Stream app has no call.
+// runs, and with store.ErrCallUnchecked when that cannot be told. A device's named session is also
+// refused when a session of its own customer is on the call: a device names only its own call. An
+// id the router made names nobody else's call, and a reopened session's is its own, so theirs is
+// only said. A session of no Stream app has no call.
+//
+// What is said is the call the session is on: an agent call its caller named, else agent:<id>.
 func (m *Manager) claimCall(ctx context.Context, spec Spec, named bool, onLost func()) (func(), error) {
 	if spec.StreamApp == store.ForeignStreamApp {
 		return func() {}, nil
@@ -2744,13 +2747,17 @@ func (m *Manager) claimCall(ctx context.Context, spec Spec, named bool, onLost f
 	if app == deployment {
 		app = 0
 	}
-	on := store.NamedCall{Scope: store.AppOf(app, deployment)}
+	on := store.NamedCall{Scope: store.AppOf(app, deployment), Alone: spec.openedByDevice()}
+	held := spec.ID
+	if spec.CallType == streamapp.AgentCallType && spec.CallID != "" {
+		held = spec.CallID
+	}
 	hold := func(context.Context) error { return nil }
 	release := func() {}
 	if directory != nil {
 		on.Holder = func(ctx context.Context) (string, error) { return directory.CallHolder(ctx, app, spec.ID) }
 		hold = func(ctx context.Context) error {
-			said, err := directory.HoldCall(ctx, spec.CustomerID, app, spec.ID, onLost)
+			said, err := directory.HoldCall(ctx, spec.CustomerID, app, held, onLost)
 			release = sync.OnceFunc(func() { said(context.WithoutCancel(ctx)) })
 			return err
 		}

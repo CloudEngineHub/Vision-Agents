@@ -71,7 +71,8 @@ var userPermissions = of(
 )
 
 // guestPermissions is written out for the same reason: a new permission is denied to a guest until someone grants it.
-var guestPermissions = of(SessionCreate, SessionRead, SessionList, SessionStop, TurnCreate)
+// A guest may talk to the agent by voice: a guest is someone who tries the agent before signing up.
+var guestPermissions = of(SessionCreate, SessionRead, SessionList, SessionStop, SessionVoice, TurnCreate)
 
 // permissionsByCallerKind is the only place that gives permissions. A caller kind that is not here
 // gets nothing.

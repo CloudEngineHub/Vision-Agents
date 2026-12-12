@@ -101,14 +101,9 @@ func (s *ProjectTagSuite) TestAnAgentsProjectTagStandsOverADevicesProject() {
 	s.Equal([]string{"support"}, s.answered(owner, opened.Id))
 }
 
-// A guest or an anonymous caller has no session.voice, so it holds no socket session to tag.
 func (s *ProjectTagSuite) TestASocketDevicesProjectTagsNoUsage() {
 	for _, device := range s.devices() {
 		s.Run(string(device.kind), func() {
-			if device.onTheGuestLine() {
-				s.assertRefusedTheVoiceSocket(device)
-				return
-			}
 			s.Equal([]string{""}, s.spokenOnASocket(device))
 		})
 	}

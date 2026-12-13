@@ -53,12 +53,15 @@ func (s *ProxySuite) open(target, credential string) (int, string, net.Conn) {
 }
 
 // opensAgain says a CONNECT to target by the test's sandbox gets its tunnel within a few seconds:
-// a closed tunnel gives its place back once the proxy has seen it end.
-func (s *ProxySuite) opensAgain(target string) {
+// a closed tunnel gives its place back once the proxy has seen it end. It returns that tunnel.
+func (s *ProxySuite) opensAgain(target string) net.Conn {
+	var tunnel net.Conn
 	s.Eventually(func() bool {
-		status, _, _ := s.open(target, s.credential)
+		status, _, conn := s.open(target, s.credential)
+		tunnel = conn
 		return status == http.StatusOK
 	}, 5*time.Second, 20*time.Millisecond, "the closed tunnel's place was not given back")
+	return tunnel
 }
 
 // TestASandboxHoldsAtMostItsLimitOfTunnels: tunnels to a granted host and to an allowed domain
@@ -227,14 +230,14 @@ func (s *ProxySuite) TestATunnelThatCannotBeTakenOverGivesItsPlaceBack() {
 
 // TestAGrantsTunnelThatSpeaksPlainHTTPGivesBackOnlyItsPlace: a sandbox that sends plain HTTP in a
 // granted tunnel has it closed by the TLS server twice (the 400 to the bare connection, then the
-// server's own close); only its one place comes back.
+// server's own close); only its one place comes back. The place comes back a moment after the
+// sandbox reads the close, so the second tunnel waits for it.
 func (s *ProxySuite) TestAGrantsTunnelThatSpeaksPlainHTTPGivesBackOnlyItsPlace() {
 	s.capped(2)
 	held, _, _ := s.open("api.github.test:443", s.credential)
 	s.Require().Equal(http.StatusOK, held)
 	for range 2 {
-		status, _, conn := s.open("api.github.test:443", s.credential)
-		s.Require().Equal(http.StatusOK, status)
+		conn := s.opensAgain("api.github.test:443")
 		_, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: api.github.test\r\n\r\n")
 		s.Require().NoError(err)
 		s.Require().NoError(conn.SetReadDeadline(time.Now().Add(5 * time.Second)))

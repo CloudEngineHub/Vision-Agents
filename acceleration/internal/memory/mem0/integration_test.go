@@ -68,16 +68,15 @@ func (s *Mem0IntegrationSuite) TestWhatIsToldToMem0CanBeRecalledAfterwards() {
 	ctx, cancel := context.WithTimeout(context.Background(), extractionBound+2*time.Minute)
 	defer cancel()
 
-	err := s.remember(ctx, s.scope, []llm.Message{
+	s.rememberExtracted(ctx, conversation{s.scope, []llm.Message{
 		{Role: llm.User, Content: "I am allergic to peanuts and I live in Amsterdam."},
 		{Role: llm.Assistant, Content: "Noted, no peanuts."},
-	})
-	s.Require().NoError(err)
-	s.extracted(ctx)
+	}})
 
 	// Extraction is asynchronous, so this polls rather than asserting straight away.
 	deadline := time.Now().Add(extractionGrace)
 	var recalled []memory.Memory
+	var err error
 	for time.Now().Before(deadline) {
 		recalled, err = s.recall(ctx, memory.Query{
 			Scope: s.scope,
@@ -120,13 +119,14 @@ func (s *Mem0IntegrationSuite) TestForgettingASessionKeepsTheOthersAndTruncating
 	first, second := user, user
 	first.RunID += "-first"
 	second.RunID += "-second"
-	s.Require().NoError(s.remember(ctx, first, []llm.Message{
-		{Role: llm.User, Content: "I am allergic to peanuts."}, {Role: llm.Assistant, Content: "Noted."},
-	}))
-	s.Require().NoError(s.remember(ctx, second, []llm.Message{
-		{Role: llm.User, Content: "My dog is called Rex."}, {Role: llm.Assistant, Content: "Noted."},
-	}))
-	s.extracted(ctx)
+	s.rememberExtracted(ctx,
+		conversation{first, []llm.Message{
+			{Role: llm.User, Content: "I am allergic to peanuts."}, {Role: llm.Assistant, Content: "Noted."},
+		}},
+		conversation{second, []llm.Message{
+			{Role: llm.User, Content: "My dog is called Rex."}, {Role: llm.Assistant, Content: "Noted."},
+		}},
+	)
 	recalled := s.recallsAtLeast(ctx, user, 2)
 
 	_, err := s.store.ForgetRun(ctx, user.AppID, first.RunID)
@@ -156,13 +156,14 @@ func (s *Mem0IntegrationSuite) TestALabelledRecallFindsTurnTaggedMemoriesAndForg
 	user.UserID += "-turns"
 	first, second := user, user
 	first.TurnID, second.TurnID = "turn-peanuts", "turn-rex"
-	s.Require().NoError(s.remember(ctx, first, []llm.Message{
-		{Role: llm.User, Content: "I am allergic to peanuts."}, {Role: llm.Assistant, Content: "Noted."},
-	}))
-	s.Require().NoError(s.remember(ctx, second, []llm.Message{
-		{Role: llm.User, Content: "My dog is called Rex."}, {Role: llm.Assistant, Content: "Noted."},
-	}))
-	s.extracted(ctx)
+	s.rememberExtracted(ctx,
+		conversation{first, []llm.Message{
+			{Role: llm.User, Content: "I am allergic to peanuts."}, {Role: llm.Assistant, Content: "Noted."},
+		}},
+		conversation{second, []llm.Message{
+			{Role: llm.User, Content: "My dog is called Rex."}, {Role: llm.Assistant, Content: "Noted."},
+		}},
+	)
 	s.recallsAtLeast(ctx, user, 2)
 
 	_, err := s.store.ForgetTurns(ctx, user.AppID, user.RunID, []string{first.TurnID})
@@ -213,15 +214,30 @@ func (s *Mem0IntegrationSuite) recallsAtLeast(ctx context.Context, scope memory.
 	return recalled
 }
 
-// extracted waits until mem0 has finished every conversation handed to it since the last
-// wait: the log lines before that belong to tests that have waited for theirs already.
-func (s *Mem0IntegrationSuite) extracted(ctx context.Context) {
-	events := s.log.unread()
+// conversation is what a test tells mem0 for one scope.
+type conversation struct {
+	scope    memory.Scope
+	messages []llm.Message
+}
+
+// rememberExtracted hands the conversations to mem0 and waits until mem0 has finished all of
+// them, handing one over again when mem0 fails it. Each hand-over reads only the events it
+// queued, since the earlier ones were waited for already.
+func (s *Mem0IntegrationSuite) rememberExtracted(ctx context.Context, conversations ...conversation) {
 	wait := extractionWait{
 		client: s.store.client, baseURL: s.store.baseURL, apiKey: s.store.apiKey,
 		bound: extractionBound, every: 2 * time.Second,
 	}
-	s.Require().NoError(wait.until(ctx, events))
+	var hands []func() ([]string, error)
+	for _, c := range conversations {
+		hands = append(hands, func() ([]string, error) {
+			if err := s.remember(ctx, c.scope, c.messages); err != nil {
+				return nil, err
+			}
+			return s.log.unread(), nil
+		})
+	}
+	s.Require().NoError(wait.handedOver(ctx, hands...))
 }
 
 func (s *Mem0IntegrationSuite) TestAnotherUsersMemoriesAreNotRecalled() {

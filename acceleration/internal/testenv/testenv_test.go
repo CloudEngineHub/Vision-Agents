@@ -5,8 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/campaign"
 )
 
 type DatabaseSuite struct {
@@ -69,4 +72,24 @@ func (s *DatabaseSuite) TestLoadDotEnvStopsAtRepoRoot() {
 	loadDotEnvFrom(pkg)
 
 	s.Equal("from-repo", os.Getenv("TESTENV_REPO_VAR"), "a .env inside the repo root is still loaded")
+}
+
+type CallingZoneSuite struct {
+	suite.Suite
+}
+
+func TestCallingZoneSuite(t *testing.T) {
+	suite.Run(t, new(CallingZoneSuite))
+}
+
+func (s *CallingZoneSuite) TestACampaignOpenAllDayIsOpenAMinuteAfterAnyTimeOfTheDay() {
+	hours := campaign.LegacyCallingHours()
+	// A machine's clock is in its own zone, which is not UTC.
+	machine := time.FixedZone("UTC+5", 5*60*60)
+	for minute := range 24 * 60 {
+		now := time.Date(2026, time.December, 14, 0, minute, 30, 0, time.UTC).In(machine)
+		hours.TimeZone.Fixed = CallingZone(now)
+
+		s.Truef(hours.Open(now.Add(time.Minute), hours.Zone("", "")), "a minute after %s", now.Format(time.TimeOnly))
+	}
 }

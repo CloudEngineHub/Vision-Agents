@@ -561,7 +561,9 @@ func (s *DrainSuite) TestTheDrainWaitsForACampaignCallInFlight() {
 	customerID := "customer-" + uuid.NewString()
 	sequence, err := json.Marshal(campaign.DefaultSequence("config-1"))
 	s.Require().NoError(err)
-	hours, err := json.Marshal(campaign.LegacyCallingHours())
+	allDay := campaign.LegacyCallingHours()
+	allDay.TimeZone.Fixed = testenv.CallingZone(time.Now())
+	hours, err := json.Marshal(allDay)
 	s.Require().NoError(err)
 	created := store.Campaign{CustomerID: customerID, Name: "renewals", ConfigID: "config-1",
 		FromNumber: "+15550100000", Concurrency: 1, Sequence: sequence, CallingHours: hours}

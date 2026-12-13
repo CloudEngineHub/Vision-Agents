@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 
@@ -152,4 +153,14 @@ func createDatabase(dsn string) {
 		return nil
 	})
 	_ = err
+}
+
+// CallingZone is a time zone where it is not close to midnight at now: UTC in the morning and UTC+12 after
+// noon. A calling window closes a minute before its end, so a campaign that is open all day places no call
+// at 23:59 in its zone.
+func CallingZone(now time.Time) string {
+	if now.UTC().Hour() < 12 {
+		return "UTC"
+	}
+	return "Etc/GMT-12"
 }

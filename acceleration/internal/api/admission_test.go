@@ -35,6 +35,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stt"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 )
 
@@ -912,7 +913,7 @@ func (s *AdmissionSuite) campaign(concurrency int) Campaign {
 		E164: from, Vendor: "twilio", Country: "US", CustomerID: s.customerID(), PurchasedAt: time.Now().UTC(),
 	}))
 	always := []CallingWindow{{Start: "00:00", End: "24:00"}}
-	utc := "UTC"
+	utc, zone := "UTC", testenv.CallingZone(time.Now())
 	var created Campaign
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/campaigns", CampaignRequest{
 		Name: pointerTo("campaign-" + s.utils.uuid()), ConfigId: pointerTo(s.data.createAgentConfig().Id),
@@ -922,7 +923,7 @@ func (s *AdmissionSuite) campaign(concurrency int) Campaign {
 				"monday": always, "tuesday": always, "wednesday": always, "thursday": always,
 				"friday": always, "saturday": always, "sunday": always,
 			},
-			TimeZone:      CampaignTimeZone{Mode: "fixed", Fallback: utc, Fixed: &utc},
+			TimeZone:      CampaignTimeZone{Mode: "fixed", Fallback: utc, Fixed: &zone},
 			ExcludedDates: []string{},
 		},
 	}, &created))

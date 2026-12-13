@@ -66,7 +66,8 @@ func DefaultCallingHours() CallingHours {
 	}
 }
 
-// LegacyCallingHours is what campaigns made before calling hours got: always open.
+// LegacyCallingHours is what campaigns made before calling hours got: open all day.
+// A window closes a minute before its end, so these hours take no new call in the last minute of the UTC day.
 // It must marshal as the migration wrote it, with "excluded_dates": [] and not null.
 func LegacyCallingHours() CallingHours {
 	windows := map[string][]Window{}

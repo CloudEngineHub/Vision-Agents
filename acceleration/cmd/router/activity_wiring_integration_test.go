@@ -15,6 +15,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/campaign"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
 )
 
 // countingSettings is a router that runs the work it counts for an app on its own: the
@@ -98,7 +99,9 @@ func (s *RouterStartSuite) TestARunningRouterCountsTheEventForwardsItEnds() {
 func (s *RouterStartSuite) TestARunningRouterCountsTheDialsOfItsCampaigns() {
 	sequence, err := json.Marshal(campaign.LegacySequence("config-1"))
 	s.Require().NoError(err)
-	hours, err := json.Marshal(campaign.LegacyCallingHours())
+	allDay := campaign.LegacyCallingHours()
+	allDay.TimeZone.Fixed = testenv.CallingZone(time.Now())
+	hours, err := json.Marshal(allDay)
 	s.Require().NoError(err)
 	customer := "customer-" + uuid.NewString()
 	row := store.Campaign{CustomerID: customer, Name: "renewals", ConfigID: "config-1", FromNumber: "+15550100000", Concurrency: 1, Sequence: sequence, CallingHours: hours}

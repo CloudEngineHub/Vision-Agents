@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -230,7 +231,7 @@ func (c *credentialed) RoundTrip(request *http.Request) (*http.Response, error) 
 		exchange.sending(request.URL.Host, redact, secret)
 		response, err := c.scheme.Wrap(c.base, credential).RoundTrip(request)
 		if err != nil {
-			exchange.answered(0, err)
+			exchange.answered(0, CutByDeadline(request, err))
 		} else {
 			exchange.answered(response.StatusCode, nil)
 			// The start of a 4xx's or a 5xx's body is kept for the dispatcher's log line, as
@@ -355,4 +356,14 @@ func replay(request *http.Request) (*http.Request, bool) {
 	}
 	again.Body = body
 	return again, true
+}
+
+// CutByDeadline marks a failure after the request's own deadline as a timeout.
+// The client's Timeout can surface as "request canceled", which errors.Is does not read as a
+// timeout.
+func CutByDeadline(request *http.Request, err error) error {
+	if deadline, ok := request.Context().Deadline(); ok && !time.Now().Before(deadline) {
+		return fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
+	}
+	return err
 }

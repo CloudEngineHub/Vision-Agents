@@ -733,7 +733,7 @@ func (a *mcpAnswer) RoundTrip(request *http.Request) (*http.Response, error) {
 	}
 	if err != nil {
 		a.mu.Lock()
-		a.failed = err
+		a.failed = core.CutByDeadline(request, err)
 		a.mu.Unlock()
 		return response, err
 	}

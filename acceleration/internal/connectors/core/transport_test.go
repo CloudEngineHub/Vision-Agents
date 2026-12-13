@@ -157,6 +157,66 @@ func (s *TransportsSuite) TestAnExchangeRecordsARequestThatLeftAndItsStatus() {
 	s.False(exchange.TimedOut())
 }
 
+// canceledText is what net/http's transport reports when Request.Cancel stops a request.
+const canceledText = "net/http: request canceled"
+
+// transportsOver is Transports with timeout whose client sends every request through fake.
+func (s *TransportsSuite) transportsOver(timeout time.Duration, fake roundTripperFunc) *core.Transports {
+	transports, err := core.NewTransports(core.TransportsConfig{Resolver: s.resolver, Timeout: timeout,
+		NewClient: func(timeout time.Duration, wrap func(http.RoundTripper) http.RoundTripper) *http.Client {
+			return &http.Client{Timeout: timeout, Transport: wrap(fake)}
+		}})
+	s.Require().NoError(err)
+	return transports
+}
+
+// The client's Timeout cancels a request by its context and by Request.Cancel. The transport
+// below may report "request canceled" instead of the deadline.
+func (s *TransportsSuite) TestAnExchangeRecordsARequestTheClientsTimeoutCutAsTimedOut() {
+	transports := s.transportsOver(50*time.Millisecond, func(request *http.Request) (*http.Response, error) {
+		select {
+		case <-request.Cancel:
+			return nil, errors.New(canceledText)
+		case <-time.After(requestTimeout):
+			return nil, errors.New("the client's timeout never cut the request")
+		}
+	})
+	ctx, exchange := core.WithExchange(context.Background())
+
+	_, err := s.postWith(ctx, transports.Client(s.ref, s.scheme), s.provider.URL+"/mcp")
+
+	s.Require().Error(err)
+	s.True(exchange.TimedOut())
+}
+
+func (s *TransportsSuite) TestAnExchangeDoesNotRecordAFailureBeforeTheDeadlineAsTimedOut() {
+	transports := s.transportsOver(requestTimeout, func(*http.Request) (*http.Response, error) {
+		return nil, errors.New(canceledText)
+	})
+	ctx, exchange := core.WithExchange(context.Background())
+
+	_, err := s.postWith(ctx, transports.Client(s.ref, s.scheme), s.provider.URL+"/mcp")
+
+	s.Require().Error(err)
+	s.False(exchange.TimedOut())
+}
+
+// A caller that hangs up before the deadline cancels the request; that is not a timeout.
+func (s *TransportsSuite) TestAnExchangeDoesNotRecordARequestItsCallerCanceledAsTimedOut() {
+	transports := s.transportsOver(requestTimeout, func(request *http.Request) (*http.Response, error) {
+		<-request.Context().Done()
+		return nil, request.Context().Err()
+	})
+	ctx, hangUp := context.WithCancel(context.Background())
+	ctx, exchange := core.WithExchange(ctx)
+	time.AfterFunc(10*time.Millisecond, hangUp)
+
+	_, err := s.postWith(ctx, transports.Client(s.ref, s.scheme), s.provider.URL+"/mcp")
+
+	s.Require().Error(err)
+	s.False(exchange.TimedOut())
+}
+
 func (s *TransportsSuite) TestAnExchangeRecordsTheResolversRefusalAndNothingSent() {
 	s.resolver.disconnect()
 	ctx, exchange := core.WithExchange(context.Background())

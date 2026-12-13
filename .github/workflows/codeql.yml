@@ -1,0 +1,53 @@
+name: CodeQL
+# Code scanning of the workflows and the Python, on every pull request, push to main and weekly.
+# Neither needs a build. It replaces default setup for these languages; codeql-go.yml scans Go,
+# only when Go changes.
+# Default setup must be off (Settings > Code security): while it is on, GitHub refuses the
+# results of this workflow.
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+    # A draft runs nothing: scanning starts when the pull request is marked ready
+    # (ready_for_review) and runs on every push after that.
+    types: [ opened, synchronize, reopened, ready_for_review ]
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel in-flight runs for the same branch/PR when new commits arrive
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    if: github.event.pull_request.draft != true
+    name: analyze (${{ matrix.language }})
+    # Uploading results needs a signed-in GitHub call, which the org IP allow list refuses
+    # from standard runners.
+    runs-on: { group: github-public-amd64 }
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ actions, python ]
+    steps:
+      - uses: actions/checkout@v7
+
+      # The category is default setup's, so the alerts it raised carry over.
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

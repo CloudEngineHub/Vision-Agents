@@ -1,0 +1,72 @@
+name: CodeQL (Go)
+# Code scanning of the Go modules. It replaces default setup's Go analysis, which ran on every
+# pull request: extracting the whole workspace takes 7-8 minutes on a paid runner whatever the
+# pull request changes. This runs only when Go code or a module file changes, and weekly so new
+# queries reach main. codeql.yml scans the other languages.
+# A pull request that changes no Go never starts this workflow, so its check must not be made
+# required: it would wait forever on such a pull request.
+# Default setup must be off (Settings > Code security): while it is on, GitHub refuses the
+# results of this workflow.
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - '**/*.go'
+      - '**/go.mod'
+      - '**/go.sum'
+      - 'go.work'
+      - 'go.work.sum'
+      - '.github/workflows/codeql-go.yml'
+  pull_request:
+    branches: [ "main" ]
+    # A draft runs nothing: scanning starts when the pull request is marked ready
+    # (ready_for_review) and runs on every push after that.
+    types: [ opened, synchronize, reopened, ready_for_review ]
+    paths:
+      - '**/*.go'
+      - '**/go.mod'
+      - '**/go.sum'
+      - 'go.work'
+      - 'go.work.sum'
+      - '.github/workflows/codeql-go.yml'
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel in-flight runs for the same branch/PR when new commits arrive
+concurrency:
+  group: codeql-go-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    if: github.event.pull_request.draft != true
+    name: analyze (go)
+    # Uploading results needs a signed-in GitHub call, which the org IP allow list refuses
+    # from standard runners.
+    runs-on: { group: github-public-amd64 }
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: acceleration/go.mod
+          cache: false
+
+      # The category is default setup's, so the alerts it raised carry over.
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: go
+          build-mode: autobuild
+          dependency-caching: true
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:go

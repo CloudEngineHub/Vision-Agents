@@ -194,8 +194,8 @@ update finds the few fields it has to add. After updating an SDK, write the ids 
 for a blob, and for `notes` run `git add .claude/skills/sdk/notes` and then
 `git write-tree --prefix=.claude/skills/sdk/notes/`.
 
-Generated code that CI checks is the exception. Regenerate it for every SDK in the same PR, with the commands in
-«Regenerate the HTTP layer» in `acceleration/README.md`. The note is for hand-written code only.
+The spec is the exception. Regenerate `acceleration/api/openapi.yaml` in the same PR, with «Regenerate the HTTP
+layer» in `acceleration/README.md`. Each SDK regenerates its own code in its own repository.
 A note for the other SDKs is a new file in `notes/`, named `<YYYY-MM-DD>-<ticket or short slug>.md`, never
 a paragraph added to this file: with one file per PR, two open PRs never conflict over their notes. A later
 PR that settles part of a note for some SDKs edits that note's file. The notes further down this file are

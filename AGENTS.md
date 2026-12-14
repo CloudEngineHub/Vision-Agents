@@ -14,7 +14,7 @@ Work happens on the `main` branch here, and the agents docs live in getstream.io
 | `tui/`            | Go terminal UI for a conversation with an agent: the terminal counterpart of the Volt dashboard (`GetStream/volt-dashboard`) |
 | Android SDK | Not here: [GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android) (`io.getstream:stream-agents-android-*`), with its sample apps |
 | Flutter SDK | Not here: [GetStream/stream-agents-flutter](https://github.com/GetStream/stream-agents-flutter) (`stream_agents_core`, `stream_agents_ui`, `stream_agents_voice`), with its sample apps |
-| `sdks/dotnet/` | Server-side SDK: agents, dispatch, folder sync and the router. Built and tested in Docker; see the `sdk-dotnet` skill |
+| .NET SDK | Not here: [GetStream/stream-agents-dotnet](https://github.com/GetStream/stream-agents-dotnet) (`stream-agents` on NuGet) |
 | PHP SDK | Not here: [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php) (`getstream/stream-agents` on Packagist) |
 | Ruby SDK | Not here: [GetStream/stream-agents-ruby](https://github.com/GetStream/stream-agents-ruby) (`stream-agents` on RubyGems) |
 | Rust SDK | Not here: [GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust) (`stream-agents` on crates.io) |
@@ -42,10 +42,7 @@ Leave a note that the other SDKs also need to update, as a new file in `.claude/
 (see «SDK updates» in the sdk skill). Never add it to the end of the skill itself.
 We run this periodically, you don't need to change all SDKs at once.
 Go goes first, and later on we update the others.
-Generated code that CI checks is the exception. Regenerate it for every SDK in the same PR, with the commands in «Regenerate the HTTP layer» in `acceleration/README.md`. The note is for hand-written code only.
-
-To publish every SDK at once, or one of them, read the `release-sdks` skill
-(`.claude/skills/release-sdks/SKILL.md`). A release of the whole repo publishes them all.
+The spec is the exception. Regenerate `acceleration/api/openapi.yaml` in the same PR, with «Regenerate the HTTP layer» in `acceleration/README.md`. Each SDK regenerates its own code in its own repository.
 
 ## Local dev
 

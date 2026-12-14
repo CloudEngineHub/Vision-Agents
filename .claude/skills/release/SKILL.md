@@ -1,16 +1,13 @@
 ---
 name: release
-description: Cut a release of the whole repo - write its section of the root CHANGELOG.md, tag `vX.Y.Z` on main and publish the GitHub release, which publishes the in-repo SDKs. Read before tagging a release, or when asked to update CHANGELOG.md. Not for router deploy tags (`accelerate-v*`, the `deploy` skill) or SDK tags (each `sdk-<lang>` skill).
+description: Cut a release of the whole repo - write its section of the root CHANGELOG.md, tag `vX.Y.Z` on main and publish the GitHub release. Read before tagging a release, or when asked to update CHANGELOG.md. Not for router deploy tags (`accelerate-v*`, the `deploy` skill) or SDK tags (each `sdk-<lang>` skill).
 ---
 
 # Release
 
-A release is one version of the whole repo: the router, the in-repo SDKs, and the apps. It is a
-tag `vX.Y.Z` on a `main` commit and a GitHub release for that tag. The GitHub release starts
-`.github/workflows/release-sdks.yml`, which runs the release workflow of the .NET SDK (the
-`release-sdks` skill). The Android (Kotlin), Flutter (Dart), Swift, JavaScript/TypeScript,
-Python, PHP, Rust, Go and Ruby SDKs are not released from here: they are released, with their
-own versions, from
+A release is one version of the whole repo: the router and the apps. It is a
+tag `vX.Y.Z` on a `main` commit and a GitHub release for that tag. The GitHub release publishes
+no SDK. Each SDK is released, with its own version, from its own repository:
 [GetStream/stream-agents-android](https://github.com/GetStream/stream-agents-android),
 [GetStream/stream-agents-flutter](https://github.com/GetStream/stream-agents-flutter),
 [GetStream/stream-agents-swift](https://github.com/GetStream/stream-agents-swift),
@@ -18,9 +15,10 @@ own versions, from
 [GetStream/stream-agents-python](https://github.com/GetStream/stream-agents-python),
 [GetStream/stream-agents-php](https://github.com/GetStream/stream-agents-php),
 [GetStream/stream-agents-rust](https://github.com/GetStream/stream-agents-rust),
-[GetStream/stream-agents-go](https://github.com/GetStream/stream-agents-go), and
-[GetStream/stream-agents-ruby](https://github.com/GetStream/stream-agents-ruby).
-Router deploy tags (`accelerate-v*`) and SDK tags (`sdk-dotnet-v*`) are not
+[GetStream/stream-agents-go](https://github.com/GetStream/stream-agents-go),
+[GetStream/stream-agents-ruby](https://github.com/GetStream/stream-agents-ruby), and
+[GetStream/stream-agents-dotnet](https://github.com/GetStream/stream-agents-dotnet).
+Router deploy tags (`accelerate-v*`) are not
 releases here and get no CHANGELOG section.
 
 Ask the human before step 4.
@@ -57,8 +55,6 @@ In the root `CHANGELOG.md`:
   ending with the PR number, e.g. `(#2207)`. Since AI-3557, PRs add only breaking-change lines,
   so most of the entries are written here. Skip docs-only, CI-only, test-only and skill-only PRs.
 
-Before tagging, run "Release all SDKs" as a dry run with `version` `X.Y.Z` (the `release-sdks` skill).
-
 Open the PR with the title `Release vX.Y.Z: CHANGELOG`. It needs one approving review. Merge it
 before you tag.
 
@@ -85,9 +81,3 @@ gh release create vX.Y.Z -R GetStream/Agents --verify-tag --title vX.Y.Z \
 The body is GitHub's generated list of merged PRs, with the `--notes` line before it
 (`gh release create --help`: "Additional release notes can be prepended to automatically
 generated notes by using the `--notes` flag"). The CHANGELOG section is not copied into the body.
-
-## 5. Check what was published
-
-- `gh run list -R GetStream/Agents --workflow release-sdks.yml --event release --limit 1` must
-  show `success`. Its summary has one row per SDK; a failed one is released again alone (the
-  `release-sdks` skill).

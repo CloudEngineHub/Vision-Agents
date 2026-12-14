@@ -10,12 +10,6 @@ if [ $# -ne 2 ]; then
 fi
 DIR=$(cd "$1" && pwd)
 BASE=$2
-docker info >/dev/null
-
-# The generated code of each SDK that CI checks.
-GENERATED=(
-  sdks/dotnet/src/GetStream.VisionAgents/Generated
-)
 
 # Prints each generated file that is out of step with its source in checkout $1.
 stale() {
@@ -26,16 +20,6 @@ stale() {
     echo acceleration/api/openapi.yaml
   fi
   git -C "$co" restore -- acceleration/api/openapi.yaml
-  # These are the commands of acceleration/README.md, "Regenerate the HTTP layer". The generators
-  # print progress to stdout, and the caller reads stdout as the list of stale files.
-  {
-    local REPO=$co
-    docker run --rm -v "$REPO":/repo -v va-nuget:/root/.nuget -w /repo/sdks/dotnet \
-      mcr.microsoft.com/dotnet/sdk:10.0 dotnet run --project tools/Generate
-  } >/dev/null
-  git -C "$co" status --porcelain --untracked-files=all -- "${GENERATED[@]}" | cut -c4-
-  git -C "$co" restore -- "${GENERATED[@]}"
-  git -C "$co" clean -fdq -- "${GENERATED[@]}"
 }
 
 WORK=$(mktemp -d)

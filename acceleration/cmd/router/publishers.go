@@ -40,12 +40,20 @@ func balanceNoticeEnqueuer(db *store.Store, notified func(), logger *slog.Logger
 	return policy.NewBalanceNotices(db, notified, logger)
 }
 
-// limitHitPublisher is where a refusal at a money limit goes: the operator's Slack channel.
-func limitHitPublisher(notices *limitnotice.Notifier) publish.Publisher[policy.LimitHit] {
-	if notices == nil {
+// limitHitPublisher is where a refusal at a money limit goes: the operator's Slack channel, and
+// the counter of the organizations limits.refusals_by_app_organizations names.
+func limitHitPublisher(notices *limitnotice.Notifier, organizations []string) publish.Publisher[policy.LimitHit] {
+	var to publish.Fanout[policy.LimitHit]
+	if notices != nil {
+		to = append(to, notices)
+	}
+	if refusals := policy.NewRefusalsByApp(organizations); refusals != nil {
+		to = append(to, refusals)
+	}
+	if len(to) == 0 {
 		return nil
 	}
-	return notices
+	return to
 }
 
 // agentLogFor is the process's agent log: what sessions did, as rows the SSE logs stream reads.

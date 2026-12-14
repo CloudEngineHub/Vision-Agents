@@ -1107,6 +1107,40 @@ func (s *ConfigSuite) TestAnAppInEnforceMayBeDigitsOrLettersAndDotsDashes() {
 	}
 }
 
+func (s *ConfigSuite) TestTheRefusalsByAppOrganizationsAreACommaSeparatedListAndExported() {
+	s.T().Setenv("ROUTER_LIMITS_REFUSALS_BY_APP_ORGANIZATIONS", " org-1, org-2,,")
+
+	config, _, err := Load("")
+
+	s.Require().NoError(err)
+	s.Equal([]string{"org-1", "org-2"}, config.Limits.RefusalsByAppOrganizations)
+	s.Equal("org-1,org-2", os.Getenv("ROUTER_LIMITS_REFUSALS_BY_APP_ORGANIZATIONS"))
+}
+
+// A file is not split like a variable, so an id with spaces or an empty one would never match an organization.
+func (s *ConfigSuite) TestARefusalsByAppOrganizationWithSpacesOrNoIDIsRefused() {
+	for _, organizations := range []string{`[" org-1"]`, `["org-1", ""]`} {
+		path := filepath.Join(s.T().TempDir(), "router.yaml")
+		s.Require().NoError(os.WriteFile(path, []byte("limits:\n  refusals_by_app_organizations: "+organizations+"\n"), 0o600))
+
+		_, _, err := Load(path)
+
+		s.Require().ErrorContains(err, "limits.refusals_by_app_organizations (ROUTER_LIMITS_REFUSALS_BY_APP_ORGANIZATIONS)", organizations)
+	}
+}
+
+// A file is not split at commas either, so "o1,o2", "o1 o2" or "o1;o2" would be one id that matches no organization.
+func (s *ConfigSuite) TestARefusalsByAppOrganizationWithACommaIsRefused() {
+	for _, organizations := range []string{`"org-1,org-2"`, `["org-1,org-2"]`, `["o1 o2"]`, `["o1;o2"]`, `["o1\to2"]`} {
+		path := filepath.Join(s.T().TempDir(), "router.yaml")
+		s.Require().NoError(os.WriteFile(path, []byte("limits:\n  refusals_by_app_organizations: "+organizations+"\n"), 0o600))
+
+		_, _, err := Load(path)
+
+		s.Require().ErrorContains(err, "limits.refusals_by_app_organizations holds one organization id per item", organizations)
+	}
+}
+
 // Catches an empty item in enforce_apps passing as an id, or getting the message for a bad character.
 func (s *ConfigSuite) TestAnEmptyAppInEnforceIsRefused() {
 	path := filepath.Join(s.T().TempDir(), "router.yaml")

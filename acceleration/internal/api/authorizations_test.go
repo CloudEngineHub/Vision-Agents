@@ -2264,14 +2264,11 @@ func (s *AuthorizationsSuite) revise(connector string, change func(*core.Manifes
 	s.Require().Equal(latest.Revision+1, revised.Revision)
 }
 
-// slackAtFake stores the built-in Slack manifest (providers/slack.yaml) as a connector of the
-// test's app, with its endpoints at the fake and the fake's client as the app's own: its scopes,
-// capture and identity are the built-in's own. The channel block is left out, since the
-// consent does not read it, and so are the broken revisions, which name the built-in's
-// earlier revisions and not the custom one's.
+// slackAtFake stores the built-in Slack manifest as a custom connector of the test's app, with its endpoints at the fake and the fake's client as the app's own.
+// It drops the provider_app text and the channel block after it, which the consent never reads, and the broken revisions, which name revisions the custom connector does not have.
 func (s *AuthorizationsSuite) slackAtFake() string {
 	id := "custom_slack" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	manifest, _, found := strings.Cut(s.slackFileAtFake(id), "\nchannel:\n")
+	manifest, _, found := strings.Cut(s.slackFileAtFake(id), "\nprovider_app:\n")
 	s.Require().True(found)
 	manifest = regexp.MustCompile(`(?m)^broken_revisions:\n(  .*\n)+`).ReplaceAllString(manifest, "")
 	parsed, err := core.ParseManifest([]byte(manifest))

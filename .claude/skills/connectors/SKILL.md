@@ -138,8 +138,10 @@ another app. Since revision 10, a consent of an app with no client of its own is
    its consent was tested live with rotation on.
 2. **Give the router the app.** `PUT /v1/agents/connectors/slack/oauth-client` with
    `client_id`, `client_secret`, `provider_app_id` (the App ID on **Basic Information**) and
-   `signing_secret` (the Signing Secret there). Do this before the next step: Slack checks
-   the Request URL at once, and the router needs the signing secret to answer.
+   `signing_secret` (the Signing Secret there). In the dashboard, the Connect dialog of
+   Library › Connectors › Slack asks for all four and saves them when you click Connect; once
+   a client is stored, change them in the connector's OAuth client dialog. Save them before the
+   next step: Slack checks the Request URL at once, and the router needs the signing secret to answer.
 3. **Turn on events.** In **Event Subscriptions**, set the Request URL to
    `<ROUTER_PUBLIC_URL>/v1/connectors/events/slack/<slack app id>`, and subscribe to
    `tokens_revoked` and `app_uninstalled`. When a person revokes the app, or a workspace

@@ -129,7 +129,7 @@ type Manifest struct {
 // These fields do not count, each with what reads it instead:
 //   - the revision's own number, and broken_revisions: only the seeder reads them;
 //   - category, description, setup, provider_app, and each input's label and description: only
-//     the catalog shows them, from the connector's latest revision (connectorOf,
+//     the catalog shows them, from the connector's latest revision (toConnector,
 //     internal/api/connectors.go);
 //   - sensitive, each source's outbound and read_only_tools, and each http tool's read_only: the
 //     sensitive-connector check and a connection's tools read them from the latest revision
@@ -788,8 +788,9 @@ func (m Manifest) problems() error {
 		}
 	}
 
-	if m.ProviderApp != (ProviderAppText{}) && (m.Channel == nil || m.Channel.Verifier.Secret != SecretProviderApp) {
-		fail("provider_app", "names a provider app, which only a channel.verifier.secret provider_app has")
+	if m.ProviderApp != (ProviderAppText{}) && !m.ReadsProviderAppEvents() {
+		fail("provider_app", "is only for a channel that reads events from the customer's own app: "+
+			"set channel.verifier.secret to provider_app, or add customer to client.registration")
 	}
 
 	inputs := map[string]Input{}

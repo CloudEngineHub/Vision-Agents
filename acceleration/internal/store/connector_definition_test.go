@@ -191,7 +191,7 @@ func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeS
 	s.Require().True(found)
 	_, rest, found := strings.Cut(marks, "\n# [proto]:3-5\n")
 	s.Require().True(found)
-	five = strings.Replace(five, "\nrevision: 10\n", "\nrevision: 5\n", 1) + "\n# [proto]:3-5\n" + rest
+	five = strings.Replace(five, "\nrevision: 11\n", "\nrevision: 5\n", 1) + "\n# [proto]:3-5\n" + rest
 	before["slack.yaml"] = &fstest.MapFile{Data: []byte(five)}
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, before))
 	latest := func() map[string]int {
@@ -212,7 +212,7 @@ func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeS
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, providers.FS), "the marks are a new revision, not refused")
 
 	now := latest()
-	s.Equal(10, now["slack"])
+	s.Equal(11, now["slack"])
 	delete(was, "slack")
 	delete(now, "slack")
 	s.Equal(was, now)
@@ -678,6 +678,35 @@ func (s *StoreSuite) TestWhatsAppRevisionSevenLeavesAConnectionOnRevisionSixCurr
 	s.Require().NoError(err)
 	s.Equal(7, latest.Revision)
 	s.Equal("Phone number ID", latest.Manifest.Inputs[0].Label)
+	statuses, err = s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
+	s.Require().NoError(err)
+	s.Equal(want, statuses)
+}
+
+// slack.yaml revision 11 is revision 10 (testdata/slack-revision-10.json) with the provider app's
+// text, which only the catalog shows. A router that ships it, on a database the build before it
+// seeded with revision 10, stores 11 as the latest and leaves a connection pinned to 10 current.
+// A connection pinned to 8, whose tools differ, is outdated before and after.
+func (s *StoreSuite) TestSlackRevisionElevenLeavesAConnectionOnRevisionTenCurrent() {
+	for _, file := range []string{"testdata/slack-revision-8.json", "testdata/slack-revision-10.json"} {
+		raw, err := os.ReadFile(file)
+		s.Require().NoError(err)
+		s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"slack.yaml": {Data: raw}}), file)
+	}
+	pinned := []ConnectorConnection{pinnedTo("slack 8", "slack", 8), pinnedTo("slack 10", "slack", 10)}
+	want := map[string]DefinitionStatus{"slack 8": {Status: DefinitionOutdated}, "slack 10": {Status: DefinitionCurrent}}
+	statuses, err := s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
+	s.Require().NoError(err)
+	s.Require().Equal(want, statuses)
+	eleven, err := fs.ReadFile(providers.FS, "slack.yaml")
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"slack.yaml": {Data: eleven}}))
+
+	latest, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "slack")
+	s.Require().NoError(err)
+	s.Equal(11, latest.Revision)
+	s.Equal("Slack App ID", latest.Manifest.ProviderApp.IDLabel)
 	statuses, err = s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
 	s.Require().NoError(err)
 	s.Equal(want, statuses)

@@ -319,21 +319,36 @@ func (s *ChannelSuite) TestAHandshakeNeedsAProviderAppSecret() {
 	s.ErrorContains(err, "channel.handshake: needs a provider_app secret")
 }
 
-// AI-2915: provider_app names the fields of the customer's own provider app, which only a
-// channel verified with a provider_app secret has: each of its four fields is refused on a
-// manifest with no channel and on one verified with the operator's secret.
-func (s *ChannelSuite) TestProviderAppTextNeedsAProviderAppSecret() {
-	s.Require().NoError(s.variant("channel:\n", "provider_app:\n  id_label: App ID\n  secret_label: App Secret\nchannel:\n"))
-	operator := "client:\n  env: EXAMPLE\n" + strings.Replace(baseChannel, "secret: provider_app", "secret: operator", 1)
-	s.Require().NoError(func() error { _, err := ParseManifest(minimal(operator)); return err }())
+// provider_app is allowed only on a channel that reads events from the customer's own app, since only then does the router verify with that app's secret.
+// A manifest with no channel, or with the operator's secret and no customer in client.registration, is refused.
+func (s *ChannelSuite) TestProviderAppTextNeedsAChannelThatReadsTheCustomersOwnApp() {
+	const text = "provider_app:\n  id_label: App ID\n  secret_label: App Secret\n"
+	operator := strings.Replace(baseChannel, "secret: provider_app", "secret: operator", 1)
+	for name, rest := range map[string]string{
+		"a provider_app secret":             baseChannel,
+		"an operator's secret and customer": "client:\n  registration: [customer]\n  env: EXAMPLE\n" + operator,
+		"operator, customer":                "client:\n  registration: [operator, customer]\n  env: EXAMPLE\n" + operator,
+	} {
+		parsed, err := ParseManifest(minimal(text + rest))
+		s.Require().NoError(err, name)
+		s.Equal(ProviderAppText{IDLabel: "App ID", SecretLabel: "App Secret"}, parsed.ProviderApp, name)
+	}
 
 	for _, field := range []string{"id_label", "id_description", "secret_label", "secret_description"} {
 		text := "provider_app:\n  " + field + ": Some text\n"
-		for name, rest := range map[string]string{"no channel": "", "an operator's secret": operator} {
+		for name, rest := range map[string]string{
+			"no channel":           "",
+			"an operator's secret": "client:\n  env: EXAMPLE\n" + operator,
+			"operator only":        "client:\n  registration: [operator]\n  env: EXAMPLE\n" + operator,
+			"operator, managed":    "client:\n  registration: [operator, managed]\n  env: EXAMPLE\n" + operator,
+		} {
 			_, err := ParseManifest(minimal(text + rest))
-			s.ErrorContains(err, "provider_app: names a provider app, which only a channel.verifier.secret provider_app has", field+", "+name)
+			s.ErrorContains(err, "provider_app: is only for a channel that reads events from the customer's own app: "+
+				"set channel.verifier.secret to provider_app, or add customer to client.registration", field+", "+name)
 		}
 	}
+	_, err := ParseManifest(minimal("client:\n  registration: [operator]\n  env: EXAMPLE\n" + operator))
+	s.NoError(err, "the same manifest without provider_app loads")
 }
 
 // hubQuery is a hub_challenge handshake's query (PubSubHubbub 0.3, 6.2.1; Meta's webhooks).

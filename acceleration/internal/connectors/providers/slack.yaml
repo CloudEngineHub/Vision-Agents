@@ -14,6 +14,10 @@
 #   [uninstalled] https://docs.slack.dev/reference/events/app_uninstalled
 # and, opened December 11, 2026:
 #   [distribution] https://docs.slack.dev/app-management/distribution/
+# and, opened December 13, 2026:
+#   [deeplink] https://docs.slack.dev/interactivity/deep-linking/
+#   [requrl]   https://docs.slack.dev/apis/events-api/using-http-request-urls
+#   [events]   https://docs.slack.dev/apis/events-api/
 # Architecture rows cited are «Stress test: 12 awkward providers», row 5, in
 # acceleration/docs/connectors/architecture.md on connectors/planning.
 id: slack
@@ -24,8 +28,9 @@ id: slack
 # read. 8 takes a customer's own Slack app (client.registration customer), whose events reach
 # the app's own Request URL. 9 lets an app ask for a subset of the scopes (scopes.narrowable),
 # and says which scopes each tool needs (tool_sources[].tools). 10 drops operator from
-# client.registration, so a consent needs the app's own Slack app.
-revision: 10
+# client.registration, so a consent needs the app's own Slack app. 11 adds provider_app, so a
+# dashboard asks for the Slack app's ID and signing secret beside its client.
+revision: 11
 # Revisions 1 to 4 captured user_id at $.authed_user.id. The live oauth.v2.user.access
 # response (token rotation on) has user_id at the top and no authed_user: router log
 # «capture user_id: token_response has no $.authed_user.id» on 2026-10-08, and the shape the
@@ -222,6 +227,23 @@ tool_sources:
         needs_scopes: [files:write]
       - name: slack_complete_file_upload
         needs_scopes: [files:write]
+# The customer's own Slack app: provider_app_id is its App ID and signing_secret its Signing Secret.
+# [deeplink] puts the App ID under Basic Information; the label "App ID" is # unverified, since no fetched page quotes it.
+# [verify], opened again on December 13, 2026, puts the Signing Secret under Basic Info.
+# [requrl] says to turn on Event Subscriptions and enter the request URL.
+# [events] says app events need no OAuth scope, so the two events need no scope beyond scopes.list.
+# The labels start with "Slack", so the form says whose app it asks for.
+provider_app:
+  id_label: Slack App ID
+  id_description: >-
+    In your Slack app's settings, open Basic Information and copy the App ID. Save the ID and
+    the Signing Secret here first, since Slack checks the Request URL at once. Then open Event
+    Subscriptions, turn events on and set the Request URL to the Callback URL shown here, which
+    ends with this ID. Subscribe to the events app_uninstalled and tokens_revoked.
+  secret_label: Slack Signing Secret
+  secret_description: >-
+    In your Slack app's settings, open Basic Information and copy the Signing Secret. Slack
+    signs every event with it, so the router can check that an event came from Slack.
 # Slack tells the app about its grants as Events API events to the app's Request URL
 # ([revoked], [uninstalled]), which for the operator's app (connections made on revisions 5 to 9) is
 # POST /v1/agents/connectors/events/slack, and for a customer's own app

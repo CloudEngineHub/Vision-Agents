@@ -46,7 +46,10 @@ What the table is saying:
 - **Three of the four speak one wire.** xAI and Alibaba send OpenAI's event names, so
   [`internal/sts/openairealtime`](../../../acceleration/internal/sts/openairealtime) is one
   package registered three times, differing in a `Vendor` value that says how the session
-  frame is spelled and what rate to feed. Gemini is its own package, and shares no code with
+  frame is spelled and what rate to feed. Fish Audio's `realtime-1-mini` is a fourth
+  registration, outside the table: OpenAI's session frame, with only a semantic turn
+  detector, a reply to a tool result that nobody asks for, a `response.create` dropped while
+  a reply is open, and a bill for the seconds the session is open. Gemini is its own package, and shares no code with
   the transcriber on the same socket on purpose: the transcriber must never reconnect, and
   a conversation must.
 - **Only one of them reads the words.** `semantic_turns` is a term because a caller who

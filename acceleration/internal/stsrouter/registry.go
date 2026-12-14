@@ -16,7 +16,7 @@ func NewRegistry() *Registry { return routing.NewRegistry[sts.STS]() }
 func DefaultRegistry() *Registry {
 	registry := NewRegistry()
 
-	// Three vendors, one package: xAI and Alibaba speak OpenAI's events, and differ from
+	// Four vendors, one package: xAI, Alibaba and Fish speak OpenAI's events, and differ from
 	// it only in how a session is configured, which the vendor value says. OpenAI's Live
 	// models are the exception: same vendor, different API, so the model says which.
 	openaiRealtime := realtime(openairealtime.OpenAI)
@@ -39,6 +39,7 @@ func DefaultRegistry() *Registry {
 	})
 	registry.Register(openairealtime.XAI.Provider, realtime(openairealtime.XAI))
 	registry.Register(openairealtime.Qwen.Provider, realtime(openairealtime.Qwen))
+	registry.Register(openairealtime.Fish.Provider, realtime(openairealtime.Fish))
 
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (sts.STS, error) {
 		settings := geminiSettings{}
@@ -111,6 +112,8 @@ func capabilitiesFor(provider, model string) (sts.Capabilities, bool) {
 		return openairealtime.CapabilitiesFor(openairealtime.XAI, model), true
 	case openairealtime.Qwen.Provider:
 		return openairealtime.CapabilitiesFor(openairealtime.Qwen, model), true
+	case openairealtime.Fish.Provider:
+		return openairealtime.CapabilitiesFor(openairealtime.Fish, model), true
 	case gemini.ProviderName:
 		return gemini.CapabilitiesFor(model), true
 	default:

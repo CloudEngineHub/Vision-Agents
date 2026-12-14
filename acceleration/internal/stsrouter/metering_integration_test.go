@@ -436,6 +436,50 @@ func (s *MeteringSuite) TestAGPTLiveReportAheadOfTheClockLeavesNothingUnreported
 	s.Equal([]int64{13}, billed)
 }
 
+// TestFishRealtimeBillsTheSecondsItsSessionWasOpenAndNotItsTokens: Fish reports the tokens of
+// a reply (the usage here is realtime-1-mini's own, 2026-12-14) and bills none of them, and
+// reports no seconds, which are the bill. The provider counts them from the session's opening
+// to its close, the last one rounded up, so nothing is left for the router's clock to estimate.
+func (s *MeteringSuite) TestFishRealtimeBillsTheSecondsItsSessionWasOpenAndNotItsTokens() {
+	socket := s.vendorSocket(`{"type":"session.created","session":{"id":"sess_1"}}`, map[string]string{
+		"session.update": `{"type":"session.updated","session":{"id":"sess_1"}}`,
+	})
+	provider, err := openairealtime.New(openairealtime.Options{
+		Vendor: openairealtime.Fish, APIKey: "k", URL: socket.url(), HandshakeTimeout: 5 * time.Second,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	s.Require().NoError(err)
+	session, recorder, customer := s.session(provider, "fish/realtime-1-mini")
+	<-socket.open
+
+	socket.send(`{"type":"response.created","response":{"id":"resp_1"}}`)
+	socket.send(`{"type":"response.done","response":{"id":"resp_1","status":"completed",` +
+		`"usage":{"total_tokens":223,"input_tokens":137,"output_tokens":86}}}`)
+	for event := range session.Events() {
+		if _, ok := event.(sts.ResponseComplete); ok {
+			break
+		}
+	}
+	time.Sleep(1100 * time.Millisecond)
+	opened := time.Since(session.openedAt)
+	s.closed(session, recorder)
+	open := time.Since(session.openedAt)
+
+	var billed, total int64
+	for _, row := range s.rows(customer) {
+		billed += row.Meters[pricing.SessionSeconds]
+		total += row.CostMicros
+		s.Empty(row.Attributes[routing.AttributeUsageEstimated], "the provider's count, not the router's clock")
+		s.requireAttributed(row)
+	}
+	s.GreaterOrEqual(billed, int64(math.Ceil(opened.Seconds())), "every second begun before the close")
+	s.LessOrEqual(billed, int64(math.Ceil(open.Seconds())))
+	s.Equal(s.priced(routing.STS, "fish/realtime-1-mini", pricing.Quantities{pricing.SessionSeconds: billed}), total,
+		"the seconds at $1.20 an hour, and nothing for the reply's tokens")
+	s.Positive(total)
+	s.Equal(total, s.spent(routing.STS, customer))
+}
+
 // TestXAIVoiceBillsTheAudioXAICountsAndTypedTurns plays back a recorded push-to-talk session
 // on grok-voice-3.0: billable_audio_seconds at 2, 7, 9, 11 and 13 over five replies, a typed
 // turn before the first, third and fifth, and a tool's result before the fourth. The caller

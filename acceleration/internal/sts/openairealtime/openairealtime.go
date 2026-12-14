@@ -1,8 +1,8 @@
 // Package openairealtime implements the sts.STS contract over the OpenAI Realtime API's
-// WebSocket, and over the two vendors that speak the same events: xAI's Voice Agent API and
-// Alibaba's Qwen realtime models.
+// WebSocket, and over the three vendors that speak the same events: xAI's Voice Agent API,
+// Alibaba's Qwen realtime models and Fish Audio's Realtime API.
 //
-// The three agree on everything that arrives: the caller's audio goes up in
+// They agree on everything that arrives: the caller's audio goes up in
 // input_audio_buffer.append frames, and speech, transcripts, tool calls and the end of a
 // reply come back under the same event names. Where they disagree is how a session is
 // configured, so the setup frame is spelled per vendor and the rest is shared.
@@ -60,6 +60,11 @@ const (
 	// a transcriber it picks itself, tools nested under function the way Chat Completions
 	// nests them, and a semantic turn detector called smart_turn.
 	DialectQwenAudio Dialect = "qwen-audio"
+	// DialectFish is DialectOpenAI's session with Fish's own rules behind it: one turn
+	// detector, which reads the words, one transcriber, a reply to a tool result that nobody
+	// asks for, a request for a reply dropped while another is open, and a bill for the
+	// seconds the session is open.
+	DialectFish Dialect = "fish"
 )
 
 // qwenAudioPrefix is what the model ids speaking DialectQwenAudio at the Qwen vendor
@@ -119,6 +124,16 @@ var (
 		OutputSampleRate: 24_000,
 		Dialect:          DialectQwen,
 	}
+	// Fish takes the caller's audio at any rate from 8 to 48 kHz, so it is fed as it arrives.
+	Fish = Vendor{
+		Provider:         "fish",
+		URL:              "wss://api.fish.audio/v1/realtime",
+		Model:            "realtime-1-mini",
+		APIKeyEnvVar:     "FISH_API_KEY",
+		InputSampleRate:  sts.InputSampleRate,
+		OutputSampleRate: 24_000,
+		Dialect:          DialectFish,
+	}
 )
 
 // qwenTranscriber is the transcription model Qwen's realtime sessions take, which is the
@@ -129,6 +144,10 @@ const qwenTranscriber = "gummy-realtime-v1"
 // OpenAI refuses a transcription block with no model in it, where xAI takes the empty
 // block as yes.
 const openaiTranscriber = "gpt-4o-mini-transcribe"
+
+// fishTranscriber is the one transcriber Fish's realtime sessions have: any other name is
+// answered with this one.
+const fishTranscriber = "transcribe-2-pro"
 
 // Client event types.
 const (
@@ -524,6 +543,10 @@ type STS struct {
 	// billedSeconds is the last running total of billable audio xAI reported, which each
 	// reply reports the growth since.
 	billedSeconds float64
+	// openedAt is when the server opened the session, which a vendor billing the session's
+	// seconds counts from, and finalSeconds whether the last count has been reported.
+	openedAt     time.Time
+	finalSeconds bool
 }
 
 // New validates the settings and returns an unstarted provider.
@@ -559,6 +582,9 @@ func New(settings Options) (*STS, error) {
 		return nil, stack.Wrap(fmt.Errorf("%s: manual turns are not supported", settings.Vendor.Provider))
 	default:
 		return nil, stack.Wrap(fmt.Errorf("%s: unknown turn detection %q", settings.Vendor.Provider, settings.TurnDetection))
+	}
+	if !capabilities.Endpointing && (settings.TurnDetection == options.TurnServerVAD || settings.Threshold != nil || settings.SilenceMs != nil || settings.PrefixPaddingMs != nil) {
+		return nil, stack.Wrap(fmt.Errorf("%s: %s has no silence timer", settings.Vendor.Provider, settings.Model))
 	}
 	if len(settings.Tools) > 0 && !capabilities.Tools {
 		return nil, stack.Wrap(fmt.Errorf("%s: %s does not call tools", settings.Vendor.Provider, settings.Model))
@@ -649,6 +675,21 @@ func CapabilitiesFor(vendor Vendor, model string) sts.Capabilities {
 			OutputTranscript: true,
 			Endpointing:      true,
 			Usage:            true,
+		}
+	case DialectFish:
+		// Fish ends a turn by the words alone and ignores a silence timer's settings. Its
+		// replies count tokens it does not bill: the bill is the seconds the session is open.
+		// It is not FullDuplex: a caller who speaks stops the reply.
+		return sts.Capabilities{
+			Text:                   true,
+			Tools:                  true,
+			InputTranscript:        true,
+			OutputTranscript:       true,
+			SemanticTurns:          true,
+			InstructionsMidSession: true,
+			ToolsMidSession:        true,
+			Usage:                  true,
+			SessionBilled:          true,
 		}
 	case DialectQwenAudio:
 		// Qwen-Audio hears no images and reports no usage on response.done. Nothing says
@@ -827,7 +868,7 @@ func (s *STS) SetInstructions(text string) error {
 		return err
 	}
 	update := &session{Instructions: text}
-	if s.dialect == DialectOpenAI {
+	if s.dialect == DialectOpenAI || s.dialect == DialectFish {
 		update.Type = "realtime"
 	}
 	return s.send(clientEvent{Type: eventSessionUpdate, Session: update})
@@ -845,14 +886,14 @@ func (s *STS) SetTools(tools []llm.Tool) error {
 		return err
 	}
 	update := &session{Tools: toolsOf(s.dialect, tools)}
-	if s.dialect == DialectOpenAI {
+	if s.dialect == DialectOpenAI || s.dialect == DialectFish {
 		update.Type = "realtime"
 	}
 	return s.send(clientEvent{Type: eventSessionUpdate, Session: update})
 }
 
 // Answer returns a tool's result and asks the model to carry on, which this protocol does
-// not do on its own.
+// not do on its own. Fish does, and answers a request for it with a second, empty reply.
 func (s *STS) Answer(callID string, output string, err error) error {
 	return s.answerCall(callID, output, err, nil)
 }
@@ -887,6 +928,9 @@ func (s *STS) answerCall(callID string, output string, err error, response *resp
 		Output: output,
 	}}); sendErr != nil {
 		return sendErr
+	}
+	if s.dialect == DialectFish {
+		return nil
 	}
 	return s.ask(clientEvent{Type: eventResponseCreate, Response: response})
 }
@@ -950,8 +994,9 @@ func (s *STS) Interrupt(playedMs int) error {
 	if err := s.send(clientEvent{Type: eventResponseCancel}); err != nil {
 		return err
 	}
-	// Qwen-Audio has no truncate: a cancel keeps what was generated, heard or not.
-	if itemID == "" || s.dialect == DialectQwenAudio {
+	// Qwen-Audio has no truncate: a cancel keeps what was generated, heard or not. Fish cuts
+	// the reply at what it sent by itself, and a truncate changes nothing.
+	if itemID == "" || s.dialect == DialectQwenAudio || s.dialect == DialectFish {
 		return nil
 	}
 	if playedMs <= 0 {
@@ -1029,6 +1074,7 @@ func (s *STS) Close() error {
 	goroutine.Go(call, func() {
 		defer s.emitter.Close()
 		s.settleAll(deadline)
+		s.billed(true, deadline)
 	})
 	return nil
 }
@@ -1111,6 +1157,9 @@ func (s *STS) handshake(ctx context.Context, conn *websocket.Conn) error {
 	if created.Type != eventSessionCreated {
 		return stack.Wrap(fmt.Errorf("%s: expected %s, got %s", s.options.Vendor.Provider, eventSessionCreated, created.Type))
 	}
+	s.mu.Lock()
+	s.openedAt = time.Now()
+	s.mu.Unlock()
 
 	if err := s.sendOn(conn, clientEvent{Type: eventSessionUpdate, Session: s.session()}); err != nil {
 		return stack.Wrap(fmt.Errorf("%s: send session: %w", s.options.Vendor.Provider, err))
@@ -1163,7 +1212,7 @@ func (s *STS) session() *session {
 	}
 
 	switch s.dialect {
-	case DialectOpenAI:
+	case DialectOpenAI, DialectFish:
 		configured.Type = "realtime"
 		configured.OutputModalities = []string{"audio"}
 		configured.Audio = &audioConfig{
@@ -1216,6 +1265,9 @@ func (s *STS) transcription() *transcription {
 	if model == "" && s.dialect == DialectOpenAI {
 		model = openaiTranscriber
 	}
+	if s.dialect == DialectFish {
+		model = fishTranscriber
+	}
 	configured := &transcription{Model: model}
 	if s.dialect == DialectOpenAI && s.options.Language != "" {
 		// OpenAI Realtime accepts ISO-639-1 ("en"), rejecting BCP-47 region tags ("en-US").
@@ -1227,6 +1279,17 @@ func (s *STS) transcription() *transcription {
 
 // turnDetection is the detector the session was asked for, or nil for the vendor's own.
 func (s *STS) turnDetection() *turnDetection {
+	if s.dialect == DialectFish {
+		// Fish has the one detector, and reads any other type as it.
+		if s.options.TurnDetection == "" && s.options.Eagerness == "" && s.options.InterruptResponse == nil {
+			return nil
+		}
+		return &turnDetection{
+			Type:              "semantic_vad",
+			Eagerness:         s.options.Eagerness,
+			InterruptResponse: s.options.InterruptResponse,
+		}
+	}
 	switch s.options.TurnDetection {
 	case options.TurnSemantic:
 		if s.dialect == DialectQwenAudio {
@@ -1344,6 +1407,7 @@ func (s *STS) handleReadError(err error) {
 	}
 
 	s.settleAll(time.Time{})
+	s.billed(true, time.Time{})
 	if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
 		s.emitter.Send(sts.Disconnected{
 			Provider: s.options.Vendor.Provider,
@@ -1767,9 +1831,41 @@ func (s *STS) finishTurn(event serverEvent) {
 		s.calm()
 	}
 
+	s.billed(false, time.Time{})
+
 	if owed != nil {
 		s.answer(*owed)
 	}
+}
+
+// billed reports the seconds the session has been open, for a vendor that bills them. Fish
+// sends no count of its own: it bills every second from session.created until the socket
+// closes, silence included, the last one rounded up, so the count is that rule on this
+// side's clock. Nothing follows the final report, and one with a deadline is given up on
+// when nobody reads it by then.
+func (s *STS) billed(final bool, deadline time.Time) {
+	if !s.capabilities.SessionBilled {
+		return
+	}
+	s.mu.Lock()
+	opened, reported := s.openedAt, s.finalSeconds
+	s.finalSeconds = reported || final
+	s.mu.Unlock()
+	if opened.IsZero() || reported {
+		return
+	}
+	seconds := time.Since(opened).Seconds()
+	if final {
+		seconds = math.Ceil(seconds)
+	}
+	event := sts.SessionUsage{Seconds: int64(seconds), Final: final}
+	if !deadline.IsZero() {
+		if !s.emitter.SendWithin(event, time.Until(deadline)) {
+			s.logger.Warn("the session's last seconds were not reported: its events were not read")
+		}
+		return
+	}
+	s.emitter.Send(event)
 }
 
 // settleTurn closes the reply in flight, if there is one, and reports it.
@@ -1906,6 +2002,13 @@ func (s *STS) ask(event clientEvent) error {
 	event.EventID = clientResponse
 	s.mu.Lock()
 	s.asked = event
+	// Fish drops a request made while a reply is open and refuses nothing, so there is no
+	// refusal to ask again on: the request is owed from the start.
+	if s.dialect == DialectFish && s.turn != nil {
+		s.owed = &event
+		s.mu.Unlock()
+		return nil
+	}
 	s.mu.Unlock()
 	return s.send(event)
 }

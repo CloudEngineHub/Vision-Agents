@@ -1129,6 +1129,7 @@ target. The agent's `llm` field and its optional `subagent` do not select that b
 | `qwen/qwen3.5-omni-plus-realtime`         | low-latency  | the caller's audio: $0.03 an hour            |
 | `openai/gpt-realtime-2.1`                 | high-quality | tokens: $32.00 in, $0.40 cached, $64.00 out  |
 | `openai/gpt-realtime-2`                   | high-quality | tokens: $32.00 in, $0.40 cached, $64.00 out  |
+| `fish/realtime-1-mini`                    | high-quality | the open session: $1.20 an hour              |
 
 The vendors price audio in, audio out and text at different rates, and where a vendor reports
 its tokens by modality (OpenAI Realtime, Gemini Live) each is priced at its own rate in

@@ -3330,6 +3330,28 @@ sts:
         trains_on_data: "no"
         retention: unspecified
 
+    # Fish Audio's Realtime1-Mini (2026-12-14), on a socket that speaks OpenAI's Realtime
+    # events. Fifth on the Artificial Analysis speech-to-speech index at 85, with 1.45s to
+    # first audio there. It ends a turn by the words alone, ignores a silence timer's
+    # settings, stops its reply when the caller speaks, and does not see. A voice is the id of one in
+    # Fish's Voice Library; Reese is the one a session gets by default. Fish have evaluated
+    # it on English calls only. It is $1.20 an hour of open session, silence included,
+    # billed per second from the session's opening to the socket's close on this side's
+    # clock, since Fish report no count (docs.fish.audio, Realtime1-Mini, read 2026-12-14).
+    # The same account and terms as the Fish voices and transcribers.
+    - provider: fish
+      model: realtime-1-mini
+      description: "Fish Audio's Realtime1-Mini: ends a turn by the caller's words and is billed by the hour the session is open. English only, and cannot see."
+      languages: [en]
+      voices:
+        - { id: 2321552f1b0d4120b89e59a108bfa9d7, name: Reese, description: "American English", gender: female, default: true }
+      realtime: true
+      tier: high-quality
+      supports: [semantic_turns, tools, text, input_transcript, output_transcript]
+      data_policy:
+        trains_on_data: "yes"
+        retention: unspecified
+
   # A title offers a shortcut to someone picking a model, in the order written here, so
   # the one a conversation gets by default comes first.
   aliases:

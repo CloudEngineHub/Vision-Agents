@@ -53,6 +53,14 @@ func TestQwenIntegrationSuite(t *testing.T) {
 	suite.Run(t, &QwenIntegrationSuite{Suite: realtimeSuite(t, Qwen)})
 }
 
+type FishIntegrationSuite struct {
+	stssuite.Suite
+}
+
+func TestFishIntegrationSuite(t *testing.T) {
+	suite.Run(t, &FishIntegrationSuite{Suite: realtimeSuite(t, Fish)})
+}
+
 type QwenAudioIntegrationSuite struct {
 	stssuite.Suite
 }

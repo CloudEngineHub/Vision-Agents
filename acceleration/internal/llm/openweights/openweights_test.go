@@ -200,7 +200,7 @@ func (s *OpenWeightsSuite) TestAHostThatReplaysReasoningSendsPlainThinkingBackWh
 	replays := Host{ReplaysReasoning: true}
 	plain := []llm.ReasoningBlock{{Text: "look it up", Signature: llm.PlainSignature}}
 
-	for _, model := range []string{"zai-org/GLM-5.3", "zai-org/GLM-5.3-Flash", "moonshotai/Kimi-K3.1-Pro"} {
+	for _, model := range []string{"zai-org/GLM-5.3", "zai-org/GLM-5.3-Flash", "zai-org/GLM-5.4", "moonshotai/Kimi-K3.1-Pro"} {
 		sent, blocks := s.thinkOnce(replays, model, false, loop("high"))
 		s.Equal("check it", sent, "%s: an effort turns thinking on, and only plain blocks go back", model)
 		s.Equal(plain, blocks, model)

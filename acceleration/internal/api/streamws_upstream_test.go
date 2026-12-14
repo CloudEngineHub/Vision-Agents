@@ -125,9 +125,11 @@ var upstreamModels = []upstreamModel{
 	{name: "claude-sonnet-5-5", vertex: true, skipped: map[string]bool{"anthropic_fields": true}},
 	{name: "gpt-5.6-luna", provider: openAIModel("gpt-5.6-luna")},
 	{name: "DeepSeek-V4.1-Flash", provider: deepSeekModel("DeepSeek-V4.1-Flash")},
+	{name: "DeepSeek-V4.1-Flash-1017", provider: deepSeekModel("DeepSeek-V4.1-Flash-1017")},
 	{name: "DeepSeek-V4-Pro-0813", provider: deepSeekModel("DeepSeek-V4-Pro-0813")},
 	{name: "GLM-5.3", provider: basetenModel("zai-org/GLM-5.3"), skipped: map[string]bool{"metadata": true}},
 	{name: "GLM-5.3-Flash", provider: basetenModel("zai-org/GLM-5.3-Flash"), skipped: map[string]bool{"metadata": true}},
+	{name: "GLM-5.4", provider: basetenModel("zai-org/GLM-5.4"), skipped: map[string]bool{"metadata": true}},
 	{name: "Kimi-K3.1-Pro", provider: basetenModel("moonshotai/Kimi-K3.1-Pro"), skipped: map[string]bool{"metadata": true}},
 	{name: "qwen4-max", provider: func(baseURL string) (llm.LLM, error) {
 		return qwen.New(qwen.Options{APIKey: "test", BaseURL: baseURL + "/v1", Model: "qwen4-max"})

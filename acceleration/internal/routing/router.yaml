@@ -3974,6 +3974,16 @@ llm:
         trains_on_data: "no"
         retention: none
 
+    # The same 1017 weights on Baseten, through the deepseek provider like V4.1 Flash, at
+    # V4.1 Flash's price.
+    - provider: deepseek
+      model: DeepSeek-V4.1-Flash-1017
+      description: "DeepSeek V4.1 Flash 1017 on Baseten, the October update with shorter answers and stronger agent benchmarks."
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+
     # The two models the fast tier already runs on, somewhere else. Baseten serves both
     # through the deepseek provider above, so this is the failover for that host being
     # down rather than for the model being wrong.
@@ -4074,6 +4084,16 @@ llm:
       data_policy:
         trains_on_data: "no"
         retention: unspecified
+
+    # GLM 5.4 is the frontier release after 5.3, at 5.3's input and output price; cache
+    # reads cost a little more.
+    - provider: baseten
+      model: zai-org/GLM-5.4
+      description: "Z.ai's newest frontier GLM, at 5.3's input and output price."
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
 
     # GLM 5.2 is the previous frontier release and costs exactly what 5.3 does, so it is
     # here for a caller that named it rather than as a cheaper alternative.

@@ -55,6 +55,9 @@ type Manifest struct {
 	// sending out what it read (AI-1545). Left out of the JSON when false, so the JSON of every
 	// manifest stored before it stays as it was.
 	Sensitive bool `yaml:"sensitive,omitempty" json:"sensitive,omitempty"`
+	// Owners are the owners a connection to the connector may have (OwnerApp, OwnerUser). When the
+	// manifest leaves it out, a connection may have either, and the stored JSON stays as it was.
+	Owners []string `yaml:"owners,omitempty" json:"owners,omitempty"`
 	// Setup is what a person does at the provider before the first consent, as the removed plugin
 	// catalog's setup_url and setup_steps said it, so a
 	// dashboard's setup page can show it over a connector (architecture doc on
@@ -135,6 +138,9 @@ type Manifest struct {
 //     sensitive-connector check and a connection's tools read them from the latest revision
 //     (ConfigComplaint, internal/connectors/sensitive; listConnectionTools,
 //     internal/api/connection_tools.go);
+//   - owners: the owner checks read it from the latest revision (ownerStillTaken,
+//     internal/api/connections.go; the session open, internal/session/connector_tools.go), so a
+//     connection stays current when only owners changes and is refused when the latest drops its owner;
 //   - sandbox.reads: a session reads it from the latest revision (sandboxGrant,
 //     internal/session/sandbox_grants.go);
 //   - channel.reply.flags: a reply reads it from the latest revision (Bridge.send,
@@ -158,7 +164,7 @@ func (m Manifest) ReadsAsConnection(other Manifest) bool {
 
 // connectionReads is m without the fields ReadsAsConnection leaves out.
 func (m Manifest) connectionReads() Manifest {
-	m.Revision, m.BrokenRevisions, m.Sensitive = 0, nil, false
+	m.Revision, m.BrokenRevisions, m.Sensitive, m.Owners = 0, nil, false, nil
 	m.Category, m.Description, m.Setup, m.ProviderApp = "", "", Setup{}, ProviderAppText{}
 	m.Inputs = slices.Clone(m.Inputs)
 	for i := range m.Inputs {
@@ -201,6 +207,51 @@ func (m Manifest) Broken() map[int]string {
 		}
 	}
 	return broken
+}
+
+// The two owners a connection can have: the app, or one user of the app.
+const (
+	OwnerApp  = "app"
+	OwnerUser = "user"
+)
+
+// ConnectionOwners is every owner a connection can have, in the order a catalog shows them.
+func ConnectionOwners() []string {
+	return []string{OwnerApp, OwnerUser}
+}
+
+// AllowedOwners are the owners a connection to the connector may have: Owners, or both when the
+// manifest leaves it out.
+func (m Manifest) AllowedOwners() []string {
+	if len(m.Owners) == 0 {
+		return ConnectionOwners()
+	}
+	return slices.Clone(m.Owners)
+}
+
+// AllowsOwner reports whether a connection to the connector may have owner.
+func (m Manifest) AllowsOwner(owner string) bool {
+	return slices.Contains(m.AllowedOwners(), owner)
+}
+
+// OwnerRule is the start of every owner refusal, so all callers use the same words. It names the
+// one owner the connector takes: there are two owners, and the caller's was refused.
+func (m Manifest) OwnerRule(connectorID string) string {
+	return fmt.Sprintf("the connector with ID %q takes only connections with owner.type %q",
+		quote.Value(connectorID), m.AllowedOwners()[0])
+}
+
+// OwnerComplaint says why the binding is refused when the manifest leaves out the owner its
+// selection needs: app for fixed, user for session.
+func (m Manifest) OwnerComplaint(connectorID, binding, selection string) (string, bool) {
+	owner, fix := OwnerUser, "set connection.type of the connector binding %q to fixed and connection.connection_id to an app connection"
+	if selection == "fixed" {
+		owner, fix = OwnerApp, "set connection.type of the connector binding %q to session"
+	}
+	if m.AllowsOwner(owner) {
+		return "", true
+	}
+	return m.OwnerRule(connectorID) + ": " + fmt.Sprintf(fix, quote.Value(binding)), false
 }
 
 // Setup is a provider's setup page and the steps a person takes there.
@@ -775,6 +826,17 @@ func (m Manifest) problems() error {
 	}
 	if m.Name == "" {
 		fail("name", "must not be empty")
+	}
+	if m.Owners != nil && len(m.Owners) == 0 {
+		fail("owners", "must list %s, %s or both: leave it out to allow both", OwnerApp, OwnerUser)
+	}
+	for i, owner := range m.Owners {
+		field := fmt.Sprintf("owners[%d]", i)
+		if !slices.Contains(ConnectionOwners(), owner) {
+			fail(field, "%q is not one of %v", owner, ConnectionOwners())
+		} else if slices.Index(m.Owners, owner) < i {
+			fail(field, "%q is listed twice", owner)
+		}
 	}
 
 	if m.Setup.URL != "" {

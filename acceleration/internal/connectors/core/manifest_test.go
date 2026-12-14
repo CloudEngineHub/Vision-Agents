@@ -63,6 +63,149 @@ func minimal(extra string) []byte {
 	return []byte("id: example\nrevision: 1\nname: Example\nschemes: [oauth2_code]\n" + extra)
 }
 
+// A manifest that leaves owners out, or sets it to null, takes both owners, as every manifest did
+// before the field. Defect caught: a missing list read as "nobody", which would refuse every connection.
+func (s *ManifestSuite) TestAManifestWithoutOwnersTakesBothOwners() {
+	for _, extra := range []string{"", "owners:\n", "owners: null\n"} {
+		parsed, err := ParseManifest(minimal(extra))
+		s.Require().NoError(err, extra)
+
+		s.Nil(parsed.Owners, extra)
+		s.Equal([]string{"app", "user"}, parsed.AllowedOwners(), extra)
+		s.True(parsed.AllowsOwner("app"), extra)
+		s.True(parsed.AllowsOwner("user"), extra)
+		s.False(parsed.AllowsOwner("org"), extra)
+	}
+}
+
+func (s *ManifestSuite) TestAManifestListingOneOwnerTakesOnlyThatOwner() {
+	user, err := ParseManifest(minimal("owners: [user]\n"))
+	s.Require().NoError(err)
+	app, err := ParseManifest(minimal("owners: [app]\n"))
+	s.Require().NoError(err)
+
+	s.Equal([]string{"user"}, user.AllowedOwners())
+	s.True(user.AllowsOwner("user"))
+	s.False(user.AllowsOwner("app"))
+	s.Equal([]string{"app"}, app.AllowedOwners())
+	s.True(app.AllowsOwner("app"))
+	s.False(app.AllowsOwner("user"))
+}
+
+func (s *ManifestSuite) TestAManifestListingBothOwnersTakesBothInItsOrder() {
+	parsed, err := ParseManifest(minimal("owners: [user, app]\n"))
+	s.Require().NoError(err)
+
+	s.Equal([]string{"user", "app"}, parsed.AllowedOwners())
+	s.True(parsed.AllowsOwner("app"))
+	s.True(parsed.AllowsOwner("user"))
+}
+
+// AllowedOwners hands out a copy, so a caller that changes it changes no manifest.
+func (s *ManifestSuite) TestAllowedOwnersIsACopy() {
+	listed, err := ParseManifest(minimal("owners: [user]\n"))
+	s.Require().NoError(err)
+	both, err := ParseManifest(minimal(""))
+	s.Require().NoError(err)
+
+	listed.AllowedOwners()[0] = "app"
+	both.AllowedOwners()[0] = "user"
+
+	s.Equal([]string{"user"}, listed.AllowedOwners())
+	s.Equal([]string{"app", "user"}, both.AllowedOwners())
+}
+
+// A fixed binding uses the app's connection and a session binding the session user's own, so
+// each is refused only where the manifest leaves out that owner.
+func (s *ManifestSuite) TestOwnerComplaintRefusesTheBindingWhoseOwnerTheManifestLeavesOut() {
+	user, err := ParseManifest(minimal("owners: [user]\n"))
+	s.Require().NoError(err)
+	app, err := ParseManifest(minimal("owners: [app]\n"))
+	s.Require().NoError(err)
+	both, err := ParseManifest(minimal(""))
+	s.Require().NoError(err)
+
+	fixed, fixedOK := user.OwnerComplaint("chat", "inbox", "fixed")
+	session, sessionOK := app.OwnerComplaint("line", "sms", "session")
+
+	s.False(fixedOK)
+	s.Equal(`the connector with ID "chat" takes only connections with owner.type "user": `+
+		`set connection.type of the connector binding "inbox" to session`, fixed)
+	s.False(sessionOK)
+	s.Equal(`the connector with ID "line" takes only connections with owner.type "app": `+
+		`set connection.type of the connector binding "sms" to fixed and connection.connection_id to an app connection`, session)
+	for name, kept := range map[string]struct {
+		manifest  Manifest
+		selection string
+	}{
+		"a session binding of a user-only connector": {user, "session"},
+		"a fixed binding of an app-only connector":   {app, "fixed"},
+		"a fixed binding of a connector taking both": {both, "fixed"},
+		"a session binding of one taking both":       {both, "session"},
+	} {
+		message, ok := kept.manifest.OwnerComplaint("chat", "inbox", kept.selection)
+		s.True(ok, name)
+		s.Empty(message, name)
+	}
+}
+
+// An empty list would refuse every connection, so it is refused rather than read as "both".
+func (s *ManifestSuite) TestAnEmptyOwnersListIsRefused() {
+	_, err := ParseManifest(minimal("owners: []\n"))
+
+	s.ErrorContains(err, `manifest "example": owners: must list app, user or both: leave it out to allow both`)
+}
+
+func (s *ManifestSuite) TestAnOwnerThatIsNotAppOrUserIsRefused() {
+	for value, want := range map[string]string{
+		"[app, org]": `owners[1]: "org" is not one of [app user]`,
+		"[App]":      `owners[0]: "App" is not one of [app user]`,
+		`[""]`:       `owners[0]: "" is not one of [app user]`,
+		"[1]":        `owners[0]: "1" is not one of [app user]`,
+	} {
+		_, err := ParseManifest(minimal("owners: " + value + "\n"))
+
+		s.ErrorContains(err, want, value)
+	}
+}
+
+// owners is a list of names: a bare name or an object is not one.
+func (s *ManifestSuite) TestOwnersThatIsNotAListOfNamesIsRefused() {
+	for _, value := range []string{"app", "{app: true}", "[{type: app}]", "[[app]]"} {
+		_, err := ParseManifest(minimal("owners: " + value + "\n"))
+
+		s.ErrorContains(err, "cannot unmarshal", value)
+	}
+}
+
+func (s *ManifestSuite) TestAnOwnerListedTwiceIsRefused() {
+	_, err := ParseManifest(minimal("owners: [app, user, app]\n"))
+
+	s.ErrorContains(err, `owners[2]: "app" is listed twice`)
+	s.NotContains(err.Error(), "owners[0]")
+	s.NotContains(err.Error(), "owners[1]")
+}
+
+// A stored manifest keeps owners in its JSON and reads it back, and one without owners has no
+// owners key, so its JSON is the bytes it was stored with.
+func (s *ManifestSuite) TestOwnersIsStoredOnlyWhenTheManifestListsThem() {
+	listed, err := ParseManifest(minimal("owners: [app]\n"))
+	s.Require().NoError(err)
+	both, err := ParseManifest(minimal(""))
+	s.Require().NoError(err)
+
+	stored, err := json.Marshal(listed)
+	s.Require().NoError(err)
+	var read Manifest
+	s.Require().NoError(json.Unmarshal(stored, &read))
+	plain, err := json.Marshal(both)
+	s.Require().NoError(err)
+
+	s.Contains(string(stored), `"owners":["app"]`)
+	s.Equal([]string{"app"}, read.Owners)
+	s.NotContains(string(plain), "owners")
+}
+
 func (s *ManifestSuite) TestASetupPageIsHTTPSAndEveryStepHasATitleAndADescription() {
 	parsed, err := ParseManifest(minimal("setup:\n  url: https://example.com/apps\n  steps:\n    - title: Create an app\n      description: Make one.\n"))
 	s.Require().NoError(err)
@@ -290,7 +433,7 @@ func (s *ManifestSuite) TestARevisionThatReplacesAClientRegistrationReadsOtherwi
 // field of Manifest, Input or SourceRule counts, so one added later counts until it is named here
 // with the check that reads it.
 var readsAsConnectionIgnores = map[string]bool{
-	"Revision": true, "BrokenRevisions": true, "Sensitive": true,
+	"Revision": true, "BrokenRevisions": true, "Sensitive": true, "Owners": true,
 	"Category": true, "Description": true, "Setup": true, "ProviderApp": true,
 	"Input.Label": true, "Input.Description": true,
 	"SourceRule.Outbound": true, "SourceRule.ReadOnlyTools": true,

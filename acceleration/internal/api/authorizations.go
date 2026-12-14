@@ -224,9 +224,10 @@ func (s *Server) registerAuthorizations(route *apirouting.Router) {
 			"last email that the backend set for the user. " +
 			"The consent uses the latest revision of the connector. After the consent connects the connection, the " +
 			"connection uses that revision. If the caller cannot read the connection, the response is a 404. " +
+			ownerNoLongerTakenDoc +
 			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"201": {Description: "The started consent"}},
-		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 	}, s.createAuthorization))
 }
 
@@ -387,6 +388,9 @@ func (c consents) connectionFor(ctx context.Context, request session.ConsentRequ
 	if err != nil {
 		return store.ConnectorConnection{}, err
 	}
+	if !definition.Manifest.AllowsOwner(store.OwnerUser) {
+		return store.ConnectorConnection{}, ownerNotAllowed(definition, definition.Manifest.OwnerRule(definition.ID))
+	}
 	// The chat cannot ask for a scheme or an input, so only a connector that needs neither is
 	// connected from it, as createConnection takes one with neither named.
 	scheme, found := defaultScheme(definition.Manifest, c.registry.Schemes)
@@ -438,6 +442,11 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 	// leaves it reading what its grant was made with.
 	latest, err := c.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
 	if err != nil {
+		return Authorization{}, err
+	}
+	// We refuse a consent here, since it would connect a connection whose owner type the connector
+	// no longer takes.
+	if err := ownerTakenBy(latest, connection); err != nil {
 		return Authorization{}, err
 	}
 	manifest, err := connectionManifest(ctx, c.store, connection, latest.Revision)
@@ -985,6 +994,19 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 	if err != nil {
 		s.logger.Error("could not read the connection a consent finished for", "connection", row.ConnectionID,
 			"connector", sealed.ConnectorID, "error", err)
+		return consentFailed
+	}
+	latest, err := s.store.ConnectorDefinitions.Latest(ctx, row.CustomerID, connection.ConnectorID)
+	if err != nil {
+		s.logger.Error("could not read the connector a consent finished for", "connection", row.ConnectionID,
+			"connector", sealed.ConnectorID, "error", err)
+		return consentFailed
+	}
+	// A consent begun before the connector stopped taking this owner type stores no grant, as begin
+	// would refuse it now.
+	if !latest.Manifest.AllowsOwner(connection.OwnerType) {
+		s.logger.Info("a consent ended for a connection whose owner type the connector no longer takes",
+			"connection", row.ConnectionID, "connector", sealed.ConnectorID)
 		return consentFailed
 	}
 	manifest, err := s.connectionManifest(ctx, connection, sealed.DefinitionRevision)

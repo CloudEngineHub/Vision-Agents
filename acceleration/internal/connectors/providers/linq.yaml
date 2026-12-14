@@ -18,7 +18,11 @@ id: linq
 # Revision 3 (AI-2094): a media part is a file of the message (media).
 # Revision 4 (AI-4837): a validate lists the account's phone numbers with the key
 # (endpoints.credential_check), so a key Linq refuses is caught before the first reply.
-revision: 4
+# Revision 5: only the app may own a connection (owners).
+revision: 5
+# Only the app may own a connection: the channel bridge delivers a message only to an app
+# connection, so a user connection would never get one.
+owners: [app]
 name: Linq
 category: Communication
 description: Answer people over iMessage on the customer's own Linq line.

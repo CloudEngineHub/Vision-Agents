@@ -29,8 +29,16 @@ id: slack
 # the app's own Request URL. 9 lets an app ask for a subset of the scopes (scopes.narrowable),
 # and says which scopes each tool needs (tool_sources[].tools). 10 drops operator from
 # client.registration, so a consent needs the app's own Slack app. 11 adds provider_app, so a
-# dashboard asks for the Slack app's ID and signing secret beside its client.
-revision: 11
+# dashboard asks for the Slack app's ID and signing secret beside its client. 12 lets only a
+# user own a connection (owners). 13 marks it sensitive and says in the description that a send
+# needs approval.
+revision: 13
+# Only a user may own a connection, since its token is one person's Slack user token and an app
+# connection would share that person's messages with every user of the app.
+owners: [user]
+# A Slack user token reads one person's DMs and private channels, so a config that binds slack
+# must hold every tool that sends data out for a person's approval.
+sensitive: true
 # Revisions 1 to 4 captured user_id at $.authed_user.id. The live oauth.v2.user.access
 # response (token rotation on) has user_id at the top and no authed_user: router log
 # «capture user_id: token_response has no $.authed_user.id» on 2026-10-08, and the shape the
@@ -42,7 +50,7 @@ broken_revisions:
 # [proto]:3-5
 name: Slack
 category: Communication
-description: Search the workspace, read and send messages, and look people up.
+description: Search the workspace, read messages, send them with a person's approval, and look people up.
 endpoints:
   # [mcp]; [proto]:10-11
   authorize: https://slack.com/oauth/v2_user/authorize

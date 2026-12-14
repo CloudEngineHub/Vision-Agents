@@ -1517,7 +1517,7 @@ func (s *ConfigsSuite) createConfig(body map[string]any) AgentConfig {
 }
 
 func (s *ConfigsSuite) TestAConfigsBindingsAreReadBackExactlyAsTheyWereWritten() {
-	bindings := []map[string]any{fixedSlack("crm", s.connection("")), sessionSlack("inbox")}
+	bindings := []map[string]any{fixedLinear("crm", s.connection("")), sessionSlack("inbox")}
 	created := s.createConfig(map[string]any{"name": "support", "connectors": bindings})
 
 	status, raw := s.serverClient.call(http.MethodGet, "/v1/agents/configs/"+created.Id, nil)
@@ -1548,7 +1548,7 @@ func (s *ConfigsSuite) readConnectors(id string) (json.RawMessage, string) {
 func (s *ConfigsSuite) TestABindingsPolicyIsReadBackExactlyAsItWasWritten() {
 	speaking := sessionSlack("inbox")
 	speaking["policy"] = map[string]any{"pre_speech": "Let me look in Slack.", "on_interrupt": "wait", "cancellable": false}
-	waiting := fixedSlack("crm", s.connection(""))
+	waiting := fixedLinear("crm", s.connection(""))
 	waiting["policy"] = map[string]any{"on_interrupt": "cancel"}
 	bindings := []map[string]any{speaking, waiting}
 
@@ -1653,7 +1653,7 @@ func (s *ConfigsSuite) TestAFixedBindingToAUsersConnectionIsRefused() {
 	connection := s.connection(s.utils.uuid())
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
-		map[string]any{"name": "support", "connectors": []map[string]any{fixedSlack("crm", connection)}})
+		map[string]any{"name": "support", "connectors": []map[string]any{fixedLinear("crm", connection)}})
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, `"crm"`)
@@ -1667,7 +1667,7 @@ func (s *ConfigsSuite) TestAFixedBindingToAnotherAppsConnectionIsRefused() {
 	s.useApp(mine)
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
-		map[string]any{"name": "support", "connectors": []map[string]any{fixedSlack("crm", theirs)}})
+		map[string]any{"name": "support", "connectors": []map[string]any{fixedLinear("crm", theirs)}})
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, theirs)
@@ -1678,14 +1678,14 @@ func (s *ConfigsSuite) TestAFixedBindingToADeletedConnectionIsRefused() {
 	s.Require().NoError(s.store.ConnectorConnections.Delete(context.Background(), s.customerID(), connection))
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
-		map[string]any{"name": "support", "connectors": []map[string]any{fixedSlack("crm", connection)}})
+		map[string]any{"name": "support", "connectors": []map[string]any{fixedLinear("crm", connection)}})
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, connection)
 }
 
 func (s *ConfigsSuite) TestAFixedBindingNeedsAConnection() {
-	binding := fixedSlack("crm", "")
+	binding := fixedLinear("crm", "")
 	binding["connection"] = map[string]any{"type": "fixed"}
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
@@ -1781,18 +1781,18 @@ func (s *ConfigsSuite) TestAToolGrantedTwiceIsRefused() {
 // digest is pinned per connection on first use, and the config is read back without one.
 func (s *ConfigsSuite) TestASessionBindingMayGrantAToolByNameAlone() {
 	binding := sessionSlack("inbox")
-	binding["tools"] = []map[string]any{{"name": "search"}, {"name": "fetch", "schema_digest": toolDigest}}
+	binding["tools"] = []map[string]any{{"name": slackReadTool}, {"name": "slack_search_users", "schema_digest": toolDigest}}
 
 	created := s.createConfig(map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
-	s.Equal([]ConnectorToolGrant{{Name: "search"}, {Name: "fetch", SchemaDigest: toolDigest}},
+	s.Equal([]ConnectorToolGrant{{Name: slackReadTool}, {Name: "slack_search_users", SchemaDigest: toolDigest}},
 		value(s.read(created.Id).Connectors)[0].Tools)
 }
 
 // TestAFixedBindingCannotGrantAToolByNameAlone: its connection is the app's own, whose tools
 // the developer lists and grants at their digests.
 func (s *ConfigsSuite) TestAFixedBindingCannotGrantAToolByNameAlone() {
-	binding := fixedSlack("inbox", s.connection(""))
+	binding := fixedLinear("inbox", s.connection(""))
 	binding["tools"] = []map[string]any{{"name": "search"}}
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
@@ -1817,7 +1817,7 @@ func (s *ConfigsSuite) TestASessionBindingGrantingAToolItsConnectorLeavesOutIsRe
 }
 
 func (s *ConfigsSuite) TestAFixedBindingGrantingAToolItsConnectorLeavesOutIsRefused() {
-	binding := fixedSlack("metabase", s.connectionTo("metabase", ""))
+	binding := fixedLinear("metabase", s.connectionTo("metabase", ""))
 	binding["connector_id"] = "metabase"
 	binding["tools"] = []map[string]any{{"name": "execute_sql", "schema_digest": toolDigest}}
 
@@ -1890,8 +1890,9 @@ func (s *ConfigsSuite) TestReplacingOrPatchingInAToolTheConnectorLeavesOutIsRefu
 // TestABindingGrantingOnlyToolsItsConnectorOffersIsStored is the control: the same bindings
 // without execute_sql are stored, as on the base b7cea98f.
 func (s *ConfigsSuite) TestABindingGrantingOnlyToolsItsConnectorOffersIsStored() {
-	fixed := fixedSlack("analytics", s.connectionTo("metabase", ""))
+	fixed := fixedLinear("analytics", s.connectionTo("metabase", ""))
 	fixed["connector_id"] = "metabase"
+	fixed["tools"] = []map[string]any{{"name": "search", "schema_digest": toolDigest}}
 
 	created := s.createConfig(map[string]any{
 		"name": "support", "connectors": []map[string]any{fixed, sessionMetabase("search")},
@@ -1944,7 +1945,7 @@ func (s *ConfigsSuite) TestAnEmptyToolPatternsListIsRefused() {
 
 	kept := value(s.read(created.Id).Connectors)[0]
 	s.Nil(kept.ToolPatterns)
-	s.Equal([]ConnectorToolGrant{{Name: "search", SchemaDigest: toolDigest}}, kept.Tools)
+	s.Equal([]ConnectorToolGrant{{Name: slackReadTool, SchemaDigest: toolDigest}}, kept.Tools)
 }
 
 func (s *ConfigsSuite) TestPatternsAndToolsTogetherAreRefused() {
@@ -1987,9 +1988,10 @@ func (s *ConfigsSuite) TestMoreThan128ToolPatternsAreRefused() {
 }
 
 func (s *ConfigsSuite) TestAFixedBindingWithPatternsAndNoDigestsIsAccepted() {
-	binding := fixedSlack("inbox", s.connection(""))
+	binding := fixedLinear("inbox", s.connection(""))
 	binding["tools"] = []map[string]any{}
 	binding["tool_patterns"] = []string{"search", "linear_*"}
+	binding["require_approval"] = []string{"search", "linear_*"}
 
 	created := s.createConfig(map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
@@ -2002,6 +2004,7 @@ func (s *ConfigsSuite) TestGetAndListAnswerToolPatterns() {
 	binding := sessionSlack("inbox")
 	binding["tools"] = []map[string]any{}
 	binding["tool_patterns"] = []string{"*"}
+	binding["require_approval"] = []string{"*"}
 	created := s.createConfig(map[string]any{"name": "patterned", "connectors": []map[string]any{binding}})
 
 	s.Equal([]string{"*"}, value(value(s.read(created.Id).Connectors)[0].ToolPatterns))
@@ -2016,6 +2019,7 @@ func (s *ConfigsSuite) TestPutAndPatchStoreToolPatterns() {
 	put := sessionSlack("inbox")
 	put["tools"] = []map[string]any{}
 	put["tool_patterns"] = []string{"search_*"}
+	put["require_approval"] = []string{"search_*"}
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/configs/"+created.Id,
 		map[string]any{"name": "support", "connectors": []map[string]any{put}}, nil))
@@ -2024,6 +2028,7 @@ func (s *ConfigsSuite) TestPutAndPatchStoreToolPatterns() {
 	patched := sessionSlack("crm")
 	patched["tools"] = []map[string]any{}
 	patched["tool_patterns"] = []string{"*"}
+	patched["require_approval"] = []string{"*"}
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+created.Id,
 		map[string]any{"connectors": []map[string]any{patched}}, nil))
 
@@ -2042,7 +2047,7 @@ func (s *ConfigsSuite) TestABindingWithOnlyToolsIsAnsweredWithoutToolPatterns() 
 
 	s.Require().Equal(http.StatusOK, status)
 	s.NotContains(string(raw), "tool_patterns")
-	s.Equal([]ConnectorToolGrant{{Name: "search", SchemaDigest: toolDigest}}, value(s.read(created.Id).Connectors)[0].Tools)
+	s.Equal([]ConnectorToolGrant{{Name: slackReadTool, SchemaDigest: toolDigest}}, value(s.read(created.Id).Connectors)[0].Tools)
 }
 
 func (s *ConfigsSuite) TestThirtySecondsIsTheLongestATimeoutMayBe() {
@@ -2136,7 +2141,7 @@ func (s *ConfigsSuite) TestPatchingBindingsReplacesTheOnesStored() {
 	connection := s.connection("")
 
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+created.Id,
-		map[string]any{"connectors": []map[string]any{fixedSlack("crm", connection)}}, nil))
+		map[string]any{"connectors": []map[string]any{fixedLinear("crm", connection)}}, nil))
 
 	bindings := value(s.read(created.Id).Connectors)
 	s.Require().Len(bindings, 1)
@@ -2148,7 +2153,7 @@ func (s *ConfigsSuite) TestPatchingAFixedBindingToAUsersConnectionIsRefused() {
 	created := s.createConfig(map[string]any{"name": "support"})
 
 	status, failure := s.serverClient.failure(http.MethodPatch, "/v1/agents/configs/"+created.Id,
-		map[string]any{"connectors": []map[string]any{fixedSlack("crm", s.connection(s.utils.uuid()))}})
+		map[string]any{"connectors": []map[string]any{fixedLinear("crm", s.connection(s.utils.uuid()))}})
 
 	s.Equal(http.StatusBadRequest, status)
 	s.Contains(failure, "belongs to a user: set connection.type to session")
@@ -2159,12 +2164,17 @@ func (s *ConfigsSuite) TestPatchingAFixedBindingToAUsersConnectionIsRefused() {
 // tools it would pin.
 var toolDigest = strings.Repeat("ab", 32)
 
-// fixedSlack binds Slack through a connection named in the config.
-func fixedSlack(alias, connectionID string) map[string]any {
+// slackReadTool is a tool slack.yaml lists in read_only_tools. Slack is sensitive, so a binding
+// that grants a tool outside that list is refused unless it holds the tool in require_approval.
+const slackReadTool = "slack_search_public"
+
+// fixedLinear binds Linear, which takes app and user connections, through a connection named in
+// the config. It grants a tool linear.yaml lists in read_only_tools, so it may sit beside slack.
+func fixedLinear(alias, connectionID string) map[string]any {
 	return map[string]any{
-		"name": alias, "connector_id": "slack",
+		"name": alias, "connector_id": "linear",
 		"connection": map[string]any{"type": "fixed", "connection_id": connectionID},
-		"tools":      []map[string]any{{"name": "search", "schema_digest": toolDigest}},
+		"tools":      []map[string]any{{"name": "list_comments", "schema_digest": toolDigest}},
 		"required":   true, "timeout_ms": 5000,
 	}
 }
@@ -2174,7 +2184,7 @@ func sessionSlack(alias string) map[string]any {
 	return map[string]any{
 		"name": alias, "connector_id": "slack",
 		"connection": map[string]any{"type": "session"},
-		"tools":      []map[string]any{{"name": "search", "schema_digest": toolDigest}},
+		"tools":      []map[string]any{{"name": slackReadTool, "schema_digest": toolDigest}},
 		"required":   false,
 	}
 }
@@ -2192,11 +2202,10 @@ func sessionMetabase(tools ...string) map[string]any {
 	return binding
 }
 
-// connection stores a Slack connection of the suite's app, the app's own when owner is
-// empty and that user's otherwise, and returns its id. It is written through the store,
-// since no endpoint makes one yet.
+// connection stores a Linear connection of the suite's app through the store and returns its id. It
+// is the app's own when owner is empty, and that user's otherwise.
 func (s *ConfigsSuite) connection(owner string) string {
-	return s.connectionTo("slack", owner)
+	return s.connectionTo("linear", owner)
 }
 
 // connectionTo is connection to another built-in connector.
@@ -2243,9 +2252,8 @@ func (s *ConfigsSuite) TestAnAliasEndingInAnUnderscoreIsRefused() {
 }
 
 func (s *ConfigsSuite) TestAFixedBindingThroughAnotherConnectorsConnectionIsRefused() {
-	slack := s.connection("")
-	binding := fixedSlack("crm", slack)
-	binding["connector_id"] = "linear"
+	slack := s.connectionTo("slack", "")
+	binding := fixedLinear("crm", slack)
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
 		map[string]any{"name": "support", "connectors": []map[string]any{binding}})
@@ -2689,10 +2697,7 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideOnlyTheReadOnlyToolsOfGmailC
 			"get_user", "get_workspace", "get_diff", "list_diffs", "get_diff_threads",
 			"whoami", "list_customers", "list_customer_needs", "list_initiatives", "get_initiative",
 			"list_initiative_labels", "get_status_updates"),
-		sessionGranting("slack", "chat", "slack_search_public", "slack_search_public_and_private",
-			"slack_search_channels", "slack_search_users", "slack_read_channel", "slack_read_thread",
-			"slack_read_canvas", "slack_read_user_profile", "slack_read_list", "slack_read_file",
-			"slack_list_channel_members", "slack_list_user_channels", "slack_search_emojis"),
+		sessionGranting("slack", "chat", slackReads...),
 	}})
 
 	s.Len(value(created.Connectors), 5)
@@ -2722,7 +2727,7 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideAToolGmailCalendarLinearOrSl
 	})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(failure, `connector binding "mail_draft" binds "gmail", whose tools read private data, `+
+	s.Contains(failure, `connector binding "slack_schedule" binds "slack", whose tools read private data, `+
 		`and connector binding "mail_send", connector binding "mail_draft", connector binding "calendar_create", `+
 		`connector binding "calendar_respond", connector binding "linear_save", connector binding "linear_images", `+
 		`connector binding "slack_send", connector binding "slack_schedule" can send data out with no person's approval`)
@@ -3291,17 +3296,15 @@ func (s *ConfigsSuite) TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOf
 	s.Len(value(created.Connectors), 3)
 }
 
-// TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfCalendarLinearAndSlack is the
-// control: a config with no sensitive connector keeps the write tools of Calendar, Linear and
-// Slack. Gmail is sensitive, so it is not here.
-func (s *ConfigsSuite) TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfCalendarLinearAndSlack() {
+// TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfCalendarAndLinear is the control. Gmail
+// and Slack are sensitive, so the config has neither.
+func (s *ConfigsSuite) TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfCalendarAndLinear() {
 	created := s.createConfig(map[string]any{"name": "builder", "connectors": []map[string]any{
 		sessionGranting("google_calendar", "calendar", "create_event", "delete_event"),
 		sessionGranting("linear", "tracker", "save_issue", "extract_images"),
-		sessionGranting("slack", "chat", "slack_send_message", "slack_add_reaction"),
 	}})
 
-	s.Len(value(created.Connectors), 3)
+	s.Len(value(created.Connectors), 2)
 }
 
 // TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOfTheOtherMCPConnectors is the control:

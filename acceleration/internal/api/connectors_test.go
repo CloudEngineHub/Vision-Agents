@@ -157,7 +157,7 @@ func (s *ConnectorsSuite) TestAMovedPluginShowsItsSetupSteps() {
 func (s *ConnectorsSuite) TestWhatsAppShowsItsFieldsLabelsAndSetupSteps() {
 	whatsapp := s.get("whatsapp")
 
-	s.Equal(7, whatsapp.Revision)
+	s.Equal(8, whatsapp.Revision)
 	s.Require().Len(whatsapp.Inputs, 2)
 	s.Equal("phone_number_id", whatsapp.Inputs[0].Name)
 	s.Equal("Phone number ID", whatsapp.Inputs[0].Label)
@@ -392,7 +392,7 @@ func (s *ConnectorsSuite) TestACustomConnectorsEndpointIsNeverShown() {
 // Without ROUTER_PUBLIC_URL the answer has no redirect URI, so these are the keys of a built-in on such a router.
 func (s *ConnectorsSuite) TestABuiltInReadsAsBeforeOnARouterWithoutAPublicURL() {
 	keys := []string{"category", "channel", "client", "created_at", "custom", "description", "duration", "id", "inputs",
-		"name", "revision", "schemes", "scopes", "sources", "tool_sources"}
+		"name", "owners", "revision", "schemes", "scopes", "sources", "tool_sources"}
 	// slack allows a scope subset from revision 9; linear does not.
 	slack := slices.Sorted(slices.Values(append(slices.Clone(keys), "provider_app", "scopes_narrowable")))
 	for id, want := range map[string][]string{"slack": slack, "linear": keys, "telnyx": slices.Sorted(slices.Values(append(slices.Clone(keys), "provider_app")))} {
@@ -1282,10 +1282,8 @@ WHERE datname = current_database() AND wait_event_type = 'Lock'
 	return count
 }
 
-// TestAnMCPConnectorIsAnsweredAsBefore is the control for AI-3676: a custom MCP connector's
-// create, and the refusals of its endpoint, answer as on 5a798ad5d, probed there with this
-// request (AI-3676/base-probe.txt): the same keys and values, and the same messages. The
-// changes are AI-3871's sources and AI-4574's tool_sources, which holds the same.
+// A custom MCP connector's create and endpoint refusals answer as before, except for sources,
+// tool_sources and owners.
 func (s *ConnectorsSuite) TestAnMCPConnectorIsAnsweredAsBefore() {
 	id := s.customID()
 	status, raw := s.serverClient.call(http.MethodPost, "/v1/agents/connectors", s.customConnector(id))
@@ -1293,13 +1291,13 @@ func (s *ConnectorsSuite) TestAnMCPConnectorIsAnsweredAsBefore() {
 	s.Require().Equal(http.StatusOK, status)
 	var shown map[string]any
 	s.Require().NoError(json.Unmarshal(raw, &shown))
-	s.Equal([]string{"channel", "client", "created_at", "custom", "duration", "id", "inputs", "name", "revision", "schemes", "scopes", "sources",
-		"tool_sources"}, slices.Sorted(maps.Keys(shown)))
+	s.Equal([]string{"channel", "client", "created_at", "custom", "duration", "id", "inputs", "name", "owners", "revision", "schemes", "scopes",
+		"sources", "tool_sources"}, slices.Sorted(maps.Keys(shown)))
 	for _, key := range []string{"created_at", "duration"} {
 		delete(shown, key)
 	}
 	s.Equal(map[string]any{"channel": false, "client": map[string]any{"registration": []any{"dcr"}}, "custom": true, "id": id,
-		"inputs": []any{}, "name": "Our CRM", "revision": float64(1), "schemes": []any{"oauth2_code"}, "scopes": []any{},
+		"inputs": []any{}, "name": "Our CRM", "owners": []any{"app", "user"}, "revision": float64(1), "schemes": []any{"oauth2_code"}, "scopes": []any{},
 		"sources": []any{map[string]any{"kind": "mcp"}}, "tool_sources": []any{map[string]any{"kind": "mcp"}}}, shown)
 
 	for endpoint, message := range map[string]string{

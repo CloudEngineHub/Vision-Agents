@@ -30,7 +30,11 @@ id: slack_bot
 # token, captures bot_user_id, and starts a thread in a channel only on a mention of the bot.
 # 5 (AI-958) adds endpoints.api_base, so a backend can call Slack's Web API through the
 # connection proxy. 6 (AI-4172) asks Slack for no link preview in a reply (channel.reply.flags).
-revision: 6
+# 7 lets only the app own a connection (owners).
+revision: 7
+# Only the app may own a connection: the channel bridge delivers a message only to an app
+# connection, so a user connection would never get one.
+owners: [app]
 name: Slack bot
 category: Communication
 description: Answer people in Slack threads as the workspace's own bot.

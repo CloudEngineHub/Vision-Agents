@@ -122,7 +122,7 @@ type ConnectionOwnerType string
 func (ConnectionOwnerType) Schema(registry huma.Registry) *huma.Schema {
 	ref := namedEnum(registry, "ConnectionOwnerType",
 		"The owner type of a connection. With app, the app owns the connection. "+
-			"With user, one user of the app owns the connection.", store.OwnerApp, store.OwnerUser)
+			"With user, one user of the app owns the connection.", core.ConnectionOwners()...)
 	// AgentLogSource has user too. When two enums share a constant name oapi-codegen prefixes
 	// both with their type (enumsConflict, pkg/codegen/codegen.go:1553 in v2.8.0), which would
 	// rename the Go SDK's User, Agent, System and Tool. Naming these constants keeps the
@@ -259,6 +259,7 @@ func (s *Server) registerConnections(route *apirouting.Router) {
 			"An oauth2_code connection must have a grant that was issued to your own OAuth client, and this " +
 			"client must still be the OAuth client of the connector. Otherwise, and for other auth schemes, " +
 			"the response is a 403. If the connection has no credential, the response is a 409. " +
+			ownerNoLongerTakenDoc +
 			"The router records each export in the connector audit as token_export. " +
 			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The access credential"}},
@@ -311,6 +312,9 @@ func (s *Server) createConnection(ctx context.Context, request *createConnection
 		return nil, err
 	}
 	nameConnector(ctx, definition.ID)
+	if !definition.Manifest.AllowsOwner(string(sent.Owner.Type)) {
+		return nil, ownerNotAllowed(definition, newOwnerRefusal(definition)).Because("the connector does not take a connection of this owner type")
+	}
 	scheme := sent.AuthScheme
 	if scheme == "" {
 		chosen, found := defaultScheme(definition.Manifest, s.connectors.Schemes)
@@ -771,6 +775,63 @@ func resolveConnectionOwner(ctx context.Context, owner ConnectionOwner) (string,
 	default:
 		return "", stack.Wrap(fmt.Errorf("owner.type must be %q or %q", store.OwnerApp, store.OwnerUser))
 	}
+}
+
+// ownerNotAllowed refuses a new connection whose owner type the connector's manifest does not
+// list, with message.
+func ownerNotAllowed(definition store.ConnectorDefinition, message string) APIError {
+	return APIError{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed, Message: message}.
+		WithExceptionFields(map[string]string{"owner.type": ownerField(definition.Manifest)})
+}
+
+// newOwnerRefusal is the message for a new connection whose owner.type the caller sent.
+func newOwnerRefusal(definition store.ConnectorDefinition) string {
+	return definition.Manifest.OwnerRule(definition.ID) + fmt.Sprintf(": set owner.type to %q", definition.Manifest.AllowedOwners()[0])
+}
+
+// storedOwnerRefusal is the message for a connection the caller did not send an owner.type for.
+// The owner of a stored connection never changes, so only a new connection fixes it.
+func storedOwnerRefusal(definition store.ConnectorDefinition) string {
+	return definition.Manifest.OwnerRule(definition.ID) +
+		fmt.Sprintf(": delete the connection and create one with owner.type %q", definition.Manifest.AllowedOwners()[0])
+}
+
+// ownerField is the exception_fields text of each refusal of the owner rule.
+func ownerField(manifest core.Manifest) string {
+	return fmt.Sprintf("the connector takes only connections with owner.type %q", manifest.AllowedOwners()[0])
+}
+
+// ownerNoLongerTakenDoc is the sentence of each operation that answers ownerNoLongerTaken.
+const ownerNoLongerTakenDoc = "If the connector no longer takes the owner.type of the connection, the response is a 409. "
+
+// ownerStillTaken refuses a connection whose owner type the connector's latest manifest no longer
+// lists, with ownerNoLongerTaken. Its other error is a store failure.
+func ownerStillTaken(ctx context.Context, db *store.Store, connection store.ConnectorConnection) error {
+	latest, err := db.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
+	// If the app can no longer see the connector (for example an internal one), skip this check so
+	// the caller's own read handles the error.
+	if errors.Is(err, store.ErrNoConnectorDefinition) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return ownerTakenBy(latest, connection)
+}
+
+// ownerTakenBy is ownerStillTaken for a caller that has read the latest definition already.
+func ownerTakenBy(latest store.ConnectorDefinition, connection store.ConnectorConnection) error {
+	if !latest.Manifest.AllowsOwner(connection.OwnerType) {
+		return ownerNoLongerTaken(latest)
+	}
+	return nil
+}
+
+// ownerNoLongerTaken refuses a stored connection whose owner type the connector's latest manifest
+// does not list: a new grant, a token export, a direct call or a validate.
+func ownerNoLongerTaken(latest store.ConnectorDefinition) APIError {
+	return conflict(storedOwnerRefusal(latest)).
+		Because("the connector no longer takes a connection of this owner type")
 }
 
 // actingUser is the user a server-side caller acts for, and empty for anyone else. A device

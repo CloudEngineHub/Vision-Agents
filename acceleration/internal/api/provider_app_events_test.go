@@ -524,7 +524,7 @@ func (s *SlackChannelSuite) TestAConnectionPinnedToRevisionFiveAsksSlackForNoLin
 	s.Require().NoError(err)
 	flags := "    flags:\n      unfurl_links: false\n      unfurl_media: false\n"
 	s.Require().Contains(string(raw), flags)
-	older := strings.Replace(strings.Replace(string(raw), flags, "", 1), "\nrevision: 6\n", "\nrevision: 5\n", 1)
+	older := strings.Replace(strings.Replace(withoutOwners(s.T(), string(raw)), flags, "", 1), "\nrevision: 7\n", "\nrevision: 5\n", 1)
 	manifest, err := core.ParseManifest([]byte(older))
 	s.Require().NoError(err)
 	s.Require().Equal(5, manifest.Revision)

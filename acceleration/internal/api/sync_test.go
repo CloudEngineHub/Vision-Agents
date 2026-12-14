@@ -25,6 +25,8 @@ type SyncSuite struct {
 	RouterSuite
 	// between runs a test's step in the middle of a sync, before a query of its choosing.
 	between *beforeQuery
+	// definitionReads counts the reads of a connector's definitions while a test has it count.
+	definitionReads *definitionReads
 }
 
 // beforeQuery runs a test's step once, just before the first query that holds its marker, as
@@ -55,7 +57,8 @@ func (s *SyncSuite) SetupSuite() {
 	s.speechToSpeech = true
 	s.withKnowledgeURLs = true
 	s.between = &beforeQuery{}
-	s.queryHooks = append(s.queryHooks, s.between)
+	s.definitionReads = &definitionReads{}
+	s.queryHooks = append(s.queryHooks, s.between, s.definitionReads)
 	s.RouterSuite.SetupSuite()
 	s.seedConnectors()
 }
@@ -1145,6 +1148,7 @@ func (s *SyncSuite) TestASyncAnswersToolPatterns() {
 	binding := sessionSlack("inbox")
 	binding["tools"] = []map[string]any{}
 	binding["tool_patterns"] = []string{"*"}
+	binding["require_approval"] = []string{"*"}
 
 	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{binding}})
 

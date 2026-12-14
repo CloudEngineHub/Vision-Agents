@@ -18,8 +18,8 @@ import (
 // The two owners a connection can have (architecture doc, one-way door 8). An app-owned
 // connection has no owner id; a user-owned one names the user. The migration checks it too.
 const (
-	OwnerApp  = "app"
-	OwnerUser = "user"
+	OwnerApp  = core.OwnerApp
+	OwnerUser = core.OwnerUser
 )
 
 // Connection statuses, the prototype's (internal/store/connectors.go on codex/connector-support

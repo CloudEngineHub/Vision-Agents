@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -116,19 +117,16 @@ func (s *SlackChannelSuite) TestASessionBindingOfTheBotIsNotRefusedAsTakingTheCo
 	s.Equal(userChannelRefusal("slack", "slack_bot"), failure.Message)
 }
 
-// TestTwoAgentsMayBindAConnectionWhoseChannelReadsNoMessages: slack's channel block reads
-// signals only (slack.yaml: «Nobody writes to this connector»), so its connection answers no
-// message, and any number of configs may bind it, as on base.
+// TestTwoAgentsMayBindAConnectionWhoseChannelReadsNoMessages: slack's channel reads only signals, so
+// many configs may bind one connection. The test stores the configs itself, since the API refuses them.
 func (s *SlackChannelSuite) TestTwoAgentsMayBindAConnectionWhoseChannelReadsNoMessages() {
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack"), &created))
+	slack := s.storedConnection("slack", oauth2code.Name, "")
 	for range 2 {
-		body := map[string]any{"name": "slack-tools-" + s.utils.uuid(), "mode": "text", "connectors": []map[string]any{{
-			"name": "slack", "connector_id": "slack", "tools": []map[string]any{}, "tool_patterns": []string{"*"},
-			"connection": map[string]any{"type": "fixed", "connection_id": created.ID},
-		}}}
-		status, payload := s.serverClient.call(http.MethodPost, "/v1/agents/configs", body)
-		s.Equal(http.StatusCreated, status, string(payload))
+		var created AgentConfig
+		s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs",
+			map[string]any{"name": "slack-tools-" + s.utils.uuid(), "mode": "text"}, &created))
+
+		s.storeBindings(created.Id, storedFixedBinding("slack", "slack", slack))
 	}
 }
 

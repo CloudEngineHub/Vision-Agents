@@ -47,7 +47,11 @@ id: whatsapp
 # (endpoints.credential_check), so a token Meta refuses is caught before the first reply.
 # Revision 7: revision 6 with labels and descriptions for the inputs and the provider app, and
 # the setup steps. Only the catalog shows them, so a connection on revision 6 stays current.
-revision: 7
+# Revision 8: only the app may own a connection (owners).
+revision: 8
+# Only the app may own a connection: the channel bridge delivers a message only to an app
+# connection, so a user connection would never get one.
+owners: [app]
 name: WhatsApp
 category: Communication
 description: Answer people on WhatsApp from the customer's own business number.

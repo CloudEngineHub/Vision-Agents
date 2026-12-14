@@ -68,21 +68,52 @@ func (s *SlackSuite) TestRevision10OnlyDropsTheOperatorFromRevision9() {
 // on revision 10 stays current. Defects caught: a change a connection reads slipped into 11, or
 // a label or a step the dashboard needs left out.
 func (s *SlackSuite) TestRevision11OnlyAddsTheProviderAppTextToRevision10() {
-	ten := s.stored(10)
-	s.Require().Equal(11, s.manifest.Revision)
-	s.Equal("Slack App ID", s.manifest.ProviderApp.IDLabel)
-	s.Equal("Slack Signing Secret", s.manifest.ProviderApp.SecretLabel)
+	ten, eleven := s.stored(10), s.stored(11)
+	s.Equal("Slack App ID", eleven.ProviderApp.IDLabel)
+	s.Equal("Slack Signing Secret", eleven.ProviderApp.SecretLabel)
 	for _, step := range []string{"Basic Information", "App ID", "Event Subscriptions", "Request URL", "app_uninstalled", "tokens_revoked"} {
-		s.Contains(s.manifest.ProviderApp.IDDescription, step)
+		s.Contains(eleven.ProviderApp.IDDescription, step)
 	}
-	s.Contains(s.manifest.ProviderApp.SecretDescription, "Basic Information")
-	s.Contains(s.manifest.ProviderApp.SecretDescription, "Signing Secret")
-	s.True(s.manifest.ReadsProviderAppEvents())
-	s.True(ten.ReadsAsConnection(s.manifest))
+	s.Contains(eleven.ProviderApp.SecretDescription, "Basic Information")
+	s.Contains(eleven.ProviderApp.SecretDescription, "Signing Secret")
+	s.True(eleven.ReadsProviderAppEvents())
+	s.True(ten.ReadsAsConnection(eleven))
 
-	without := s.manifest
+	without := eleven
 	without.Revision, without.ProviderApp = 10, core.ProviderAppText{}
 	s.Equal(ten, without)
+}
+
+// Revision 12 only adds owners to revision 11, so connections on 10 and 11 stay current and the
+// provider app's text stays. Defects caught: a change a connection reads, or the text dropped.
+func (s *SlackSuite) TestRevision12OnlyAddsOwnersToRevision11() {
+	ten, eleven, twelve := s.stored(10), s.stored(11), s.stored(12)
+	s.Equal([]string{core.OwnerUser}, twelve.Owners)
+	s.True(ten.ReadsAsConnection(twelve))
+	s.True(eleven.ReadsAsConnection(twelve))
+
+	without := twelve
+	without.Revision, without.Owners = 11, nil
+	s.Equal(eleven, without)
+}
+
+// Revision 13 only marks slack sensitive and rewords its description, so connections on 10 to 12
+// stay current. Defects caught: a change a connection reads, or the mark left off.
+func (s *SlackSuite) TestRevision13OnlyMarksRevision12Sensitive() {
+	s.Require().Equal(13, s.manifest.Revision)
+	s.True(s.manifest.Sensitive)
+	for _, revision := range []int{10, 11, 12} {
+		old := s.stored(revision)
+		s.False(old.Sensitive, revision)
+		s.True(old.ReadsAsConnection(s.manifest), revision)
+	}
+
+	without := s.manifest
+	without.Revision, without.Sensitive = 12, false
+	s.Equal("Search the workspace, read messages, send them with a person's approval, and look people up.",
+		without.Description)
+	without.Description = s.stored(12).Description
+	s.Equal(s.stored(12), without)
 }
 
 // A connection on revision 8 reads its tools without needs_scopes, so it keeps every tool.

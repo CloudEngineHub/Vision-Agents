@@ -551,9 +551,10 @@ func (s *WhatsAppChannelSuite) TestALineWithoutTemplatesOrAWABAIsNotOfferedTheTo
 	s.Empty(s.meta.reads())
 
 	unit = s.templateLine("", confirmationTemplate)
-	// A binding that names no connection matches no line, even one that cannot send templates.
-	s.config.Connectors = append(s.config.Connectors, store.ConnectorBinding{Name: "whatsapp_session", ConnectorID: "whatsapp",
-		Connection: store.ConnectionBinding{Type: "session"}, Templates: []store.WhatsAppTemplate{confirmationTemplate}})
+	// The binding of another line, which can send templates, does not offer the tool on this line.
+	_, other := s.connectNumber(s.digits())
+	s.config.Connectors = append(s.config.Connectors, store.ConnectorBinding{Name: "whatsapp_other", ConnectorID: "whatsapp",
+		Connection: store.ConnectionBinding{Type: "fixed", ConnectionID: other}, Templates: []store.WhatsAppTemplate{confirmationTemplate}})
 	s.Require().NoError(s.store.AgentConfigs.Update(context.Background(), &s.config))
 	s.templateTurn(unit, "16505551235", 2)
 	s.Equal([]string{}, s.everyToolOffered())

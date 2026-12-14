@@ -58,6 +58,12 @@ In the Volt dashboard: **Library › Connectors**. It has two tabs.
 2. **Connections**: **New connection**. Pick the connector, the owner (the app, or an end
    user id) and the auth: OAuth opens a consent popup; a bearer token or API key is typed
    in. **Validate** checks the credential at the provider.
+   The connector's `owners` in the catalog lists the owners it takes: `slack` takes only a
+   user, and `slack_bot`, `telnyx`, `whatsapp` and `linq` only the app. Another owner is a 400.
+   A consent, new credentials, a token export, a direct call or a validate for an older connection
+   with another owner is a 409.
+   A config save and a session open follow `owners` too: a `fixed` binding needs a connector that
+   takes the app, and a `session` binding one that takes a user.
 
 The same with the API (operations in `acceleration/api/openapi.yaml`):
 
@@ -271,6 +277,7 @@ the call, and an answer after that is a 404 (`answerHosted`, `api/threadhooks.go
 no round to say why, so the reply ends with a line that the approval expired, that the step
 waiting did not run (an earlier call of the reply may have), and that the person can ask again, and the step says "Not allowed in time" (`ExpireApprovals`, `conversation/parts.go`, AI-3302). An entry must match a tool the
 binding grants, and `sandbox: true` is refused beside it (`session/connector_approval.go`).
+Gmail and Slack are sensitive connectors, since each reads one person's private messages.
 Beside a sensitive connector, a binding's write tool needs `require_approval`: the
 config is refused unless each tool it grants only reads (`read_only_tools`, or an http tool's
 `read_only` at the digest the grant pins: one granted by name or at another revision's digest
@@ -334,11 +341,16 @@ The Python, Ruby, Rust, .NET and PHP SDKs read the block too, and refuse the syn
 when a `connection:` names no app connection. In every SDK, `connection: user`, or no
 `connection`, is a session binding (a user connection, each user signs in); Go and Python warn
 about a missing key when they sync. An app connection labelled `user` is named by its id.
-Every config write (create, update, patch, sync) refuses a new or changed session binding to a
-channel (`whatsapp`, `telnyx`, `linq`, `slack_bot`: `channel` is true) with a 400
-`validation_failed`; one the config already stores is kept, and a sync warns about it. A sync also
-warns about a session binding whose users sign in only with the app's own OAuth client when the app
-has none (`unboundConnectors`, `bindingWarnings` in `internal/api/configs.go`).
+Every config write (create, update, patch, sync) follows the connector's `owners`. A `fixed`
+binding needs a connector that takes the app, and a `session` binding one that takes a user. So a
+session binding to `whatsapp`, `telnyx`, `linq` or `slack_bot`, and a fixed binding to `slack`, are
+refused with a 400 `validation_failed`. A binding the config already stores, with the same name,
+connector and connection, still saves on an unrelated edit, and a sync that writes the config warns about it. A session
+open refuses such a config, even when the binding is optional. It also refuses a fixed binding
+whose stored connection has an owner the connector does not take. A sync also warns about a session
+binding whose users sign in only with the app's own OAuth client when the app has none
+(`unboundConnectors`, `bindingWarnings` in `internal/api/configs.go`, `attachConnectors` and
+`openBinding` in `internal/session/connector_tools.go`).
 
 ### Sandbox access
 

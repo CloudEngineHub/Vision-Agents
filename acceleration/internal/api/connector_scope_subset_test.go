@@ -152,10 +152,9 @@ func (s *ConnectorScopeSubsetSuite) TestAnotherAppsConsentAsksForEveryScope() {
 func (s *ConnectorScopeSubsetSuite) TestASubsetThatNamesNoScopeOfTheConnectorRefusesTheConsent() {
 	s.Require().NoError(s.store.ConnectorScopeSubsets.Upsert(s.T().Context(), &store.ConnectorScopeSubset{
 		CustomerID: s.customerID(), ConnectorID: "slack", Scopes: []string{"chat:write.dropped"}}))
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack"), &created))
+	id, as := s.userConnection("slack")
 
-	status, body := s.serverClient.call(http.MethodPost, "/v1/agents/connections/"+created.ID+"/authorizations", nil)
+	status, body := as.call(http.MethodPost, "/v1/agents/connections/"+id+"/authorizations", nil)
 
 	s.Equal(http.StatusConflict, status, string(body))
 	var answered ErrorResponse
@@ -169,11 +168,10 @@ func (s *ConnectorScopeSubsetSuite) TestASubsetThatNamesNoScopeOfTheConnectorRef
 
 // A failed read of the app's scopes refuses the consent: it never falls back to every scope.
 func (s *ConnectorScopeSubsetSuite) TestAConsentWhoseSubsetReadFailsIsRefused() {
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack"), &created))
+	id, as := s.userConnection("slack")
 	s.failQueries(subsetTable)
 
-	status, body := s.serverClient.call(http.MethodPost, "/v1/agents/connections/"+created.ID+"/authorizations", nil)
+	status, body := as.call(http.MethodPost, "/v1/agents/connections/"+id+"/authorizations", nil)
 
 	s.Equal(http.StatusInternalServerError, status, string(body))
 	s.Contains(string(body), `"code":"internal_error"`)
@@ -242,12 +240,11 @@ func (s *ConnectorScopeSubsetSuite) TestAStepUpWhollyOutsideTheSubsetStartsNoCon
 func (s *ConnectorScopeSubsetSuite) TestAStepUpWhoseInsidePartIsGrantedOnTheConnectionStartsNoConsent() {
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, scopesPath("slack"),
 		map[string]any{"scopes": []string{"chat:write", "files:read"}}, nil))
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack"), &created))
+	id, _ := s.userConnection("slack")
 	_, err := s.store.GlobalDB().ExecContext(s.T().Context(),
-		`UPDATE connector_connections SET granted_scopes = '["files:read"]'::jsonb WHERE id = ?`, created.ID)
+		`UPDATE connector_connections SET granted_scopes = '["files:read"]'::jsonb WHERE id = ?`, id)
 	s.Require().NoError(err)
-	connection, err := s.store.ConnectorConnections.Get(s.T().Context(), s.customerID(), created.ID)
+	connection, err := s.store.ConnectorConnections.Get(s.T().Context(), s.customerID(), id)
 	s.Require().NoError(err)
 	c := consents{store: s.store, registry: s.connectors, secrets: s.sealer, publicURL: s.publicURL}
 
@@ -331,10 +328,9 @@ func (s *ConnectorScopeSubsetSuite) consentURL() string {
 }
 
 func (s *ConnectorScopeSubsetSuite) consentURLAt(connector string) string {
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(connector), &created))
+	id, as := s.userConnection(connector)
 	var started Authorization
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections/"+created.ID+"/authorizations", nil, &started))
+	s.Require().Equal(http.StatusCreated, as.do(http.MethodPost, "/v1/agents/connections/"+id+"/authorizations", nil, &started))
 	response := newBrowser(&s.RouterSuite, nil).post(started.LaunchURL, consentPublicURL, map[string]string{"handoff_token": started.HandoffToken})
 	defer response.Body.Close()
 	s.Require().Equal(http.StatusOK, response.StatusCode)
@@ -343,6 +339,15 @@ func (s *ConnectorScopeSubsetSuite) consentURLAt(connector string) string {
 	}
 	s.Require().NoError(json.NewDecoder(response.Body).Decode(&answered))
 	return withoutNonces(answered.AuthorizationURL)
+}
+
+// userConnection creates a connection of the suite's user to connector and returns it with the
+// backend acting for that user, since slack takes only user connections.
+func (s *ConnectorScopeSubsetSuite) userConnection(connector string) (string, *testClient) {
+	as := s.serverClient.actingFor(s.client)
+	var created Connection
+	s.Require().Equal(http.StatusCreated, as.do(http.MethodPost, "/v1/agents/connections", userOwned(connector, s.client), &created))
+	return created.ID, as
 }
 
 // seedSlackCopy seeds slack.yaml as the built-in id, at revision. It marks no revision broken,
@@ -367,13 +372,11 @@ func (s *ConnectorScopeSubsetSuite) seedSlackCopy(id string, revision int, narro
 	})
 }
 
-// stepUpURL begins a step-up on a new app-owned slack connection for the scopes the provider
-// asked for, and returns the Slack authorize URL it leads to, with state and code_challenge
-// removed.
+// stepUpURL starts a step-up on a new user-owned slack connection for the scopes the provider asked
+// for. It returns the Slack authorize URL without state and code_challenge.
 func (s *ConnectorScopeSubsetSuite) stepUpURL(asked ...string) (string, error) {
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack"), &created))
-	connection, err := s.store.ConnectorConnections.Get(s.T().Context(), s.customerID(), created.ID)
+	id, _ := s.userConnection("slack")
+	connection, err := s.store.ConnectorConnections.Get(s.T().Context(), s.customerID(), id)
 	s.Require().NoError(err)
 	c := consents{store: s.store, registry: s.connectors, secrets: s.sealer, publicURL: s.publicURL}
 	begun, err := c.begin(s.T().Context(), connection, &core.Outcome{Kind: core.OutcomeScopeRequired, Scopes: asked}, "", "")

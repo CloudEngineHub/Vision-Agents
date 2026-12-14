@@ -1697,15 +1697,21 @@ func (s *AuthorizationsSuite) TestAConsentWithoutAClientNamesNoProviderAppWhereT
 	s.Contains(failure.Message, "oauth-client")
 }
 
-// TestAChatConsentWithoutAClientNamesProviderAppOnlyOnHTTPS (AI-1357): ConnectorConsents, the
-// consent a session's tool call begins, decides the same as the API's own: PUT provider-app
-// answers not_configured without an https ROUTER_PUBLIC_URL (setConnectorProviderApp), so an
-// http one is not told to use it.
+// A chat consent without a client names PUT provider-app only on an https ROUTER_PUBLIC_URL. The test
+// drops owners from slack_bot, since a chat consent makes a user connection.
 func (s *AuthorizationsSuite) TestAChatConsentWithoutAClientNamesProviderAppOnlyOnHTTPS() {
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
-	request := session.ConsentRequest{CustomerID: s.customerID(), ConnectorID: "slack_bot", UserID: "chat-user"}
+	raw, err := fs.ReadFile(providers.FS, "slack_bot.yaml")
+	s.Require().NoError(err)
+	id := "custom_slackbot" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	file := strings.Replace(withoutOwners(s.T(), string(raw)), "\nid: slack_bot\n", "\nid: "+id+"\n", 1)
+	copied, err := core.ParseManifest([]byte(file))
+	s.Require().NoError(err)
+	s.Require().Equal(id, copied.ID)
+	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), copied)
+	s.Require().NoError(err)
+	request := session.ConsentRequest{CustomerID: s.customerID(), ConnectorID: id, UserID: "chat-user"}
 
-	_, err := ConnectorConsents(s.store, s.connectors, s.sealer, nil, "https://router.example")(context.Background(), request)
+	_, err = ConnectorConsents(s.store, s.connectors, s.sealer, nil, "https://router.example")(context.Background(), request)
 	s.Require().Error(err)
 	s.Contains(err.Error(), "provider-app", "an https public URL")
 
@@ -2304,12 +2310,12 @@ func seedSlackAs(t testing.TB, st *store.Store, file, id string, revision int, r
 	require.NoError(t, st.ConnectorDefinitions.Seed(t.Context(), fstest.MapFS{id + ".yaml": {Data: []byte(file)}}))
 }
 
-// slackFileAtFake is providers/slack.yaml under the given id, with its endpoints at the fake
-// and client.env set to FAKE.
+// slackFileAtFake is providers/slack.yaml under the given id, with its endpoints at the fake and
+// client.env set to FAKE. It has no owners line, so these tests can make app connections to it.
 func (s *AuthorizationsSuite) slackFileAtFake(id string) string {
 	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
 	s.Require().NoError(err)
-	manifest := string(raw)
+	manifest := withoutOwners(s.T(), string(raw))
 	for from, to := range map[string]string{
 		"\nid: slack\n": "\nid: " + id + "\n",
 		"authorize: https://slack.com/oauth/v2_user/authorize": "authorize: " + s.provider.URL + fakeprovider.PathAuthorize,

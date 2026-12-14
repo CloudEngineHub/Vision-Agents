@@ -281,7 +281,7 @@ func (s *ConfigsSuite) TestAChannelBindingThatAllowsNoToolsIsSaved() {
 func (s *ConfigsSuite) TestABindingOfAConnectorWhoseChannelReadsNoMessagesThatAllowsNoToolsIsRefused() {
 	status, message := s.serverClient.failure(http.MethodPost, "/v1/agents/configs", map[string]any{"name": "assistant",
 		"connectors": []map[string]any{{"name": "issues", "connector_id": "slack", "tools": []map[string]any{},
-			"connection": map[string]any{"type": "fixed", "connection_id": s.connection("")}}}})
+			"connection": map[string]any{"type": "session"}}}})
 
 	s.Equal(http.StatusBadRequest, status, message)
 	s.Equal(toollessRefusal, message)

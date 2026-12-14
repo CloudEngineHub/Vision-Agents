@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
@@ -19,6 +22,8 @@ import (
 // each is, and what a connector's manifest lets one be created with.
 type ConnectionsSuite struct {
 	RouterSuite
+	// logged is what the router logged, for the access line of a refused request.
+	logged *lockedLog
 }
 
 func TestConnectionsSuite(t *testing.T) {
@@ -29,6 +34,8 @@ func TestConnectionsSuite(t *testing.T) {
 // allow two schemes, and bearer, the static one github allows beside oauth2_code; and seeds
 // the built-ins as a router start does.
 func (s *ConnectionsSuite) SetupSuite() {
+	s.logged = &lockedLog{}
+	s.logs = s.logged
 	s.connectors = core.Registry{Schemes: map[string]core.Scheme{
 		"oauth2_code": namedScheme("oauth2_code"),
 		"test_key":    namedScheme("test_key"),
@@ -670,6 +677,13 @@ func userOwned(connector string, user *testClient) map[string]any {
 		"connector_id": connector,
 		"owner":        map[string]any{"type": "user", "user_id": user.userID},
 	}
+}
+
+// withoutOwners is a manifest file without its owners line, as every revision before that line was.
+func withoutOwners(t testing.TB, file string) string {
+	line := regexp.MustCompile(`(?m)^owners: \[[a-z, ]+\]\n`)
+	require.Len(t, line.FindAllString(file, -1), 1)
+	return line.ReplaceAllString(file, "")
 }
 
 func withScheme(sent map[string]any, scheme string) map[string]any {

@@ -29,7 +29,7 @@ func (s *LinqSuite) TestARollbackToABuildWithoutTextPartsStillReadsTheMessage() 
 	s.Require().NoError(err)
 	m, err := core.ParseManifest(raw)
 	s.Require().NoError(err)
-	s.Equal(4, m.Revision)
+	s.Equal(5, m.Revision)
 	s.Equal("$.data.parts[*].value", m.Channel.Messages.TextParts)
 	s.Equal(&core.MediaRule{URL: "$.data.parts[*].url", MIMEType: "$.data.parts[*].mime_type"}, m.Channel.Messages.Media)
 

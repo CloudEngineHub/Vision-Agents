@@ -183,10 +183,17 @@ func (m *Manager) attachConnectors(ctx context.Context, spec *Spec) (*dispatcher
 	}
 	// A config stored past a config write's check, as one stored before the rule held was,
 	// opens no session while it breaks the rule alone.
+	latest, err := m.readLatest(ctx, *spec)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	config := store.AgentConfig{Connectors: spec.ConnectorBindings, Sandbox: store.AgentSandbox{Provider: spec.Sandbox, Options: spec.SandboxOptions}}
-	if message, ok, err := sensitive.ConfigComplaint(ctx, m.options.Store.ConnectorDefinitions, spec.CustomerID, config); err != nil {
+	if message, ok, err := sensitive.ConfigComplaint(ctx, latest, spec.CustomerID, config); err != nil {
 		return nil, nil, nil, err
 	} else if !ok {
+		return nil, nil, nil, stack.Wrap(connectorSetup(errors.New(message)))
+	}
+	if message, ok := latest.ownerComplaint(spec.ConnectorBindings); !ok {
 		return nil, nil, nil, stack.Wrap(connectorSetup(errors.New(message)))
 	}
 	d := &dispatcher{store: m.options.Store, spec: *spec, routes: map[string]route{}, invocations: m.invocations,
@@ -209,7 +216,7 @@ func (m *Manager) attachConnectors(ctx context.Context, spec *Spec) (*dispatcher
 				return nil, nil, nil, err
 			}
 		}
-		reason, err := m.openBinding(opening, *spec, binding, selection, d)
+		reason, err := m.openBinding(opening, *spec, binding, selection, latest, d)
 		if err != nil {
 			d.Close()
 			return nil, nil, nil, err
@@ -234,6 +241,54 @@ func (m *Manager) attachConnectors(ctx context.Context, spec *Spec) (*dispatcher
 		}
 	}
 	return d, d.tools, unavailable, nil
+}
+
+// latestDefinitions are the latest definitions of a session's connectors by id, read once when
+// the session opens. A connector that a forced delete removed has none.
+type latestDefinitions map[string]store.ConnectorDefinition
+
+// readLatest reads the latest definition of each connector that spec binds.
+func (m *Manager) readLatest(ctx context.Context, spec Spec) (latestDefinitions, error) {
+	latest := latestDefinitions{}
+	for _, binding := range spec.ConnectorBindings {
+		// A config may bind one connector under two aliases.
+		if _, seen := latest[binding.ConnectorID]; seen {
+			continue
+		}
+		definition, err := m.options.Store.ConnectorDefinitions.Latest(ctx, spec.CustomerID, binding.ConnectorID)
+		if errors.Is(err, store.ErrNoConnectorDefinition) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		latest[binding.ConnectorID] = definition
+	}
+	return latest, nil
+}
+
+// Latest serves the sensitive check from what readLatest read, so the check reads nothing again.
+func (l latestDefinitions) Latest(_ context.Context, _, id string) (store.ConnectorDefinition, error) {
+	definition, found := l[id]
+	if !found {
+		return store.ConnectorDefinition{}, store.ErrNoConnectorDefinition
+	}
+	return definition, nil
+}
+
+// ownerComplaint names a binding whose connection.type needs an owner its connector does not
+// take. The session is refused even for an optional binding, since only a fix of the config helps.
+func (l latestDefinitions) ownerComplaint(bindings []store.ConnectorBinding) (string, bool) {
+	for _, binding := range bindings {
+		definition, found := l[binding.ConnectorID]
+		if !found {
+			continue
+		}
+		if message, ok := definition.Manifest.OwnerComplaint(binding.ConnectorID, binding.Name, binding.Connection.Type); !ok {
+			return message, false
+		}
+	}
+	return "", true
 }
 
 // impliedSelection is the connection a session binding the session named none for uses: the
@@ -308,9 +363,10 @@ func selections(spec Spec) (map[string]string, []ConnectorUnavailable, error) {
 	return selected, dropped, nil
 }
 
-// openBinding opens one binding's tools into d, or says why the binding cannot be used. An
-// error is the store failing, not the binding.
-func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.ConnectorBinding, selection string, d *dispatcher) (string, error) {
+// openBinding opens one binding's tools into d, or returns why it cannot be used. An error refuses
+// the session: a store failure, or a fixed connection with an owner the connector does not take.
+func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.ConnectorBinding, selection string,
+	latest latestDefinitions, d *dispatcher) (string, error) {
 	id := binding.Connection.ConnectionID
 	if binding.Connection.Type == selectionSession {
 		switch {
@@ -335,6 +391,12 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 	}
 	if err != nil {
 		return "", err
+	}
+	// ownerComplaint has refused a binding type the connector does not take, so a fixed binding here
+	// can hold only a user connection of an app-only connector. A session binding's connection is checked by mayUse.
+	if manifest := latest[binding.ConnectorID].Manifest; binding.Connection.Type == selectionFixed && !manifest.AllowsOwner(connection.OwnerType) {
+		return "", stack.Wrap(connectorSetup(fmt.Errorf("%s: set connection.connection_id of the connector binding %q to an app connection",
+			manifest.OwnerRule(binding.ConnectorID), quote.Value(binding.Name))))
 	}
 	if !mayUse(spec, binding, connection) {
 		return unavailableConnection, nil

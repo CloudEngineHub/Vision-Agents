@@ -229,6 +229,7 @@ func (s *Server) registerConnectionTools(route *apirouting.Router) {
 			"revision of the connector, if that revision accepts the auth_scheme and the inputs of the connection. " +
 			"If the revision of such a connection is broken and the latest revision does not accept the connection, " +
 			"the response is a 400. If the caller cannot read the connection, the response is a 404. " +
+			ownerNoLongerTakenDoc +
 			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The connected connection"}},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
@@ -248,9 +249,12 @@ func (s *Server) registerConnectionTools(route *apirouting.Router) {
 			"If the instructions of the MCP server changed, sessions do not add them to the prompt of the agent. " +
 			"A validate does not pin tools again: use POST .../tools/approve. " +
 			"After the approval, or after an OAuth connection connects again, sessions use the changed tools and instructions. " +
-			"If the caller cannot read the connection, the response is a 404. A client device cannot call it.",
+			"If the caller cannot read the connection, the response is a 404. " +
+			ownerNoLongerTakenDoc +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The result of the validate"}},
-		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound,
+			http.StatusConflict},
 	}, s.validateConnection))
 	route.Get("/agents/connections/{id}/tools", apirouting.LegacyHumaController(huma.Operation{
 		OperationID: "listConnectionTools",
@@ -284,6 +288,15 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 	if !found {
 		return nil, invalidRequest(fmt.Sprintf("the auth_scheme %q of the connection is not available on this deployment", connection.AuthScheme))
 	}
+	// New credentials make the connection work again, so the connector must still take its owner.
+	// One read of the latest definition serves this check and the revision move below.
+	latest, err := s.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
+	if err != nil {
+		return nil, err
+	}
+	if err := ownerTakenBy(latest, connection); err != nil {
+		return nil, err
+	}
 	// A token or key saved again is the static scheme's reconnect: no consent ever runs for one,
 	// so this write is what moves it to the connector's latest revision, off one marked broken
 	// since (AI-1002), as a consent moves an OAuth connection (begin, completeConsent). An
@@ -295,10 +308,6 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 	var manifest core.ResolvedManifest
 	moved := false
 	if savedAgain {
-		latest, err := s.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
-		if err != nil {
-			return nil, err
-		}
 		// The latest revision may no longer take the connection's scheme or inputs, which no
 		// write changes after create. A connection on a revision that still works keeps it, as
 		// before AI-1002; one on a broken revision has none it can read.
@@ -440,6 +449,11 @@ func (s *Server) validateConnection(ctx context.Context, request *validateConnec
 	// The revision the validate checks: the credential's, or, when none was resolved, the
 	// connection's as read before, so a credential saved since is never shown with this result.
 	revision := connection.Revision
+	// A session and a consent refuse this connection, so a validate refuses it before it renews the
+	// credential.
+	if err := ownerStillTaken(ctx, s.store, connection); err != nil {
+		return nil, err
+	}
 	// The resolver refuses a connection that is not connected before anything is sent, and
 	// moves one whose renewal the provider refused; either way the row says what to do.
 	credential, err := s.connectorResolver.Resolve(ctx, ref, core.CredentialRequest{})

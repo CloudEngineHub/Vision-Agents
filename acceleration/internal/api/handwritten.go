@@ -668,7 +668,7 @@ func documentHandWritten(api huma.API) {
 				"401": {Ref: "#/components/responses/Unauthorized"},
 				"403": {Ref: "#/components/responses/Forbidden"},
 				"404": {Ref: "#/components/responses/NotFound"},
-				"409": {Description: "The connection is not connected", Content: errorBody},
+				"409": {Description: "The connection is not connected, or the connector no longer takes the owner.type of the connection", Content: errorBody},
 				"413": {Description: "The body is larger than 1 MiB", Content: errorBody},
 				"429": {Description: "The provider told the router to wait, or the calls of the app to this connector are above the limit for one minute. Send the call again after the number of seconds in Retry-After.", Content: errorBody},
 				"503": {Description: "The call did not reach the provider, or the response of the provider did not come back", Content: errorBody},

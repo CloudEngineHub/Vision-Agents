@@ -23,16 +23,16 @@ import (
 
 func (s *ConfigsSuite) TestApprovalOnAGrantedToolIsStoredAndReadBack() {
 	binding := sessionSlack("inbox")
-	binding["require_approval"] = []string{"search"}
+	binding["require_approval"] = []string{slackReadTool}
 	created := s.createConfig(map[string]any{"name": "support", "connectors": []map[string]any{binding}})
 
-	s.Equal([]string{"search"}, value(s.read(created.Id).Connectors)[0].RequireApproval)
+	s.Equal([]string{slackReadTool}, value(s.read(created.Id).Connectors)[0].RequireApproval)
 
 	patched := sessionSlack("inbox")
-	patched["require_approval"] = []string{"sea*"}
+	patched["require_approval"] = []string{"slack_search_*"}
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+created.Id,
 		map[string]any{"connectors": []map[string]any{patched}}, nil))
-	s.Equal([]string{"sea*"}, value(s.read(created.Id).Connectors)[0].RequireApproval)
+	s.Equal([]string{"slack_search_*"}, value(s.read(created.Id).Connectors)[0].RequireApproval)
 }
 
 // TestApprovalForAToolTheBindingDoesNotGrantIsRefused: a typo would leave the tool it meant
@@ -63,7 +63,7 @@ func (s *ConfigsSuite) TestAnApprovalPatternThatCannotBeReadIsRefused() {
 // dispatcher, so nobody would be asked.
 func (s *ConfigsSuite) TestApprovalWithSandboxIsRefused() {
 	binding := sessionSlack("inbox")
-	binding["require_approval"] = []string{"search"}
+	binding["require_approval"] = []string{slackReadTool}
 	binding["sandbox"] = true
 
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",

@@ -15,7 +15,11 @@ id: telnyx
 # A new revision for any change to what this file says; see AGENTS.md.
 # Revision 2 (AI-4837): a validate lists the account's messaging profiles with the key
 # (endpoints.credential_check), so a key Telnyx refuses is caught before the first reply.
-revision: 2
+# Revision 3: only the app may own a connection (owners).
+revision: 3
+# Only the app may own a connection: the channel bridge delivers a message only to an app
+# connection, so a user connection would never get one.
+owners: [app]
 name: Telnyx
 category: Communication
 description: Answer people over SMS on the customer's own Telnyx number.

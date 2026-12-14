@@ -170,10 +170,13 @@ func (s *ConnectionTokenSuite) TestAGrantIssuedToTheOperatorsClientStaysRefusedO
 // A slack user token from the app's own Slack app is the app's, as for any connector.
 func (s *ConnectionTokenSuite) TestASlackGrantIssuedToTheAppsOwnSlackAppIsExported() {
 	s.putOwnClient("slack")
-	id := s.connection(appOwned("slack"))
-	s.importGrant(id, "the-access-token", "")
+	alice := s.data.createUser()
+	asAlice := s.serverClient.actingFor(alice)
+	var created Connection
+	s.Require().Equal(http.StatusCreated, asAlice.do(http.MethodPost, "/v1/agents/connections", userOwned("slack", alice), &created))
+	s.importGrantAs(asAlice, created.ID, "the-access-token", "")
 
-	status, raw := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
+	status, raw := asAlice.call(http.MethodPost, tokenPath(created.ID), nil)
 
 	s.Require().Equal(http.StatusOK, status, string(raw))
 	var token ConnectionToken
@@ -203,7 +206,7 @@ func (s *ConnectionTokenSuite) slackRevisionNine() string {
 	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
 	s.Require().NoError(err)
 	id := "slack" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	seedSlackAs(s.T(), s.store, string(raw), id, 9, "[operator, customer]")
+	seedSlackAs(s.T(), s.store, withoutOwners(s.T(), string(raw)), id, 9, "[operator, customer]")
 	return id
 }
 
@@ -429,6 +432,10 @@ func (s *ConnectionTokenSuite) keyConnection(body map[string]any) string {
 // refresh when it is not empty. The client is the first one the connector's records and the
 // environment have, as an import picks it.
 func (s *ConnectionTokenSuite) importGrant(id, access, refresh string) {
+	s.importGrantAs(s.serverClient, id, access, refresh)
+}
+
+func (s *ConnectionTokenSuite) importGrantAs(as *testClient, id, access, refresh string) {
 	values := map[string]string{
 		oauth2code.SuppliedAccessToken: access,
 		oauth2code.SuppliedExpiresAt:   time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
@@ -437,7 +444,7 @@ func (s *ConnectionTokenSuite) importGrant(id, access, refresh string) {
 	if refresh != "" {
 		values[oauth2code.SuppliedRefreshToken] = refresh
 	}
-	status, body := s.serverClient.call(http.MethodPut, "/v1/agents/connections/"+id+"/credentials",
+	status, body := as.call(http.MethodPut, "/v1/agents/connections/"+id+"/credentials",
 		map[string]any{"expected_revision": 1, "values": values})
 	s.Require().Equal(http.StatusOK, status, string(body))
 }

@@ -487,7 +487,7 @@ func (s *SlackChannelSuite) answerTo(client *testClient, method, path string, bo
 // with no channel_threads row is not this path (spec_test.go TestASessionNamedLikeAThreadChannelIsNoThread).
 func (s *SlackChannelSuite) TestAThreadTheMessageHookOpensIsSharedAndOffersNoCallerConnection() {
 	s.config.Connectors = append(s.config.Connectors, store.ConnectorBinding{
-		Name: "mine", ConnectorID: "slack_bot",
+		Name: "mine", ConnectorID: "slack",
 		Connection: store.ConnectionBinding{Type: "session"},
 	})
 	s.Require().NoError(s.store.AgentConfigs.Update(context.Background(), &s.config))

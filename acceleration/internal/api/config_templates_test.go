@@ -117,8 +117,7 @@ func (s *ConfigsSuite) TestTemplatesOnALineWithoutAWABAAreRefused() {
 func (s *ConfigsSuite) TestEveryOtherRefusalOfABindingKeepsItsCode() {
 	missing := "missing-" + s.utils.uuid()
 	user := s.connection("user-" + s.utils.uuid())
-	slack := sessionSlack("inbox")
-	slack["connection"] = map[string]any{"type": "fixed", "connection_id": user}
+	linear := fixedLinear("inbox", user)
 	otherConnector := fixedWhatsApp(s.appWhatsApp("1234567890"))
 	otherConnector["connector_id"] = "telnyx"
 	unknown := sessionWhatsApp()
@@ -133,7 +132,7 @@ func (s *ConfigsSuite) TestEveryOtherRefusalOfABindingKeepsItsCode() {
 			`the connector "no_such_connector" of the connector binding "whatsapp" does not exist`},
 		"a grant the connector leaves out": {sessionMetabase("search", "execute_sql"),
 			`the connector "metabase" does not request the scopes`},
-		"a connection of a user":            {slack, fmt.Sprintf(`the connection %q of the fixed connector binding "inbox" belongs to a user`, user)},
+		"a connection of a user":            {linear, fmt.Sprintf(`the connection %q of the fixed connector binding "inbox" belongs to a user`, user)},
 		"a connection to another connector": {otherConnector, `is for the connector`},
 	} {
 		status, answered := s.refusalOf(http.MethodPost, "/v1/agents/configs", map[string]any{"name": "refused-" + s.utils.uuid(),
@@ -386,10 +385,10 @@ func (s *ConfigsSuite) TestABindingWithoutTemplatesIsReadAndStoredWithoutThem() 
 	created := s.createConfig(map[string]any{"name": "support", "connectors": []map[string]any{sessionSlack("inbox"), fixedWhatsApp(line)}})
 
 	read, stored := s.readConnectors(created.Id)
-	s.JSONEq(`[{"name":"inbox","connector_id":"slack","connection":{"type":"session"},"tools":[{"name":"search",`+
+	s.JSONEq(`[{"name":"inbox","connector_id":"slack","connection":{"type":"session"},"tools":[{"name":"`+slackReadTool+`",`+
 		`"schema_digest":"`+toolDigest+`"}],"required":false},{"name":"whatsapp","connector_id":"whatsapp",`+
 		`"connection":{"type":"fixed","connection_id":"`+line+`"},"tools":[],"required":false}]`, string(read))
-	s.Equal(`[{"name": "inbox", "tools": [{"name": "search", "schema_digest": "`+toolDigest+`"}], "required": false, `+
+	s.Equal(`[{"name": "inbox", "tools": [{"name": "`+slackReadTool+`", "schema_digest": "`+toolDigest+`"}], "required": false, `+
 		`"connection": {"type": "session"}, "connector_id": "slack"}, {"name": "whatsapp", "tools": [], "required": false, `+
 		`"connection": {"type": "fixed", "connection_id": "`+line+`"}, "connector_id": "whatsapp"}]`, stored)
 }

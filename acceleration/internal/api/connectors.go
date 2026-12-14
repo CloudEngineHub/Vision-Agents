@@ -52,6 +52,7 @@ type Connector struct {
 	Description string                      `json:"description,omitempty"`
 	Custom      bool                        `json:"custom" readOnly:"true" doc:"If true, the connector is one of your custom connectors."`
 	Schemes     []string                    `json:"schemes" doc:"The auth schemes that a connection can use, for example oauth2_code."`
+	Owners      []ConnectionOwnerType       `json:"owners" readOnly:"true" nullable:"false" doc:"The owner types that a connection to the connector can have. When you create a connection, set owner.type to one of them."`
 	Inputs      []ConnectorInput            `json:"inputs" doc:"The inputs that you set when you create a connection, for example a region or a shop."`
 	Scopes      []string                    `json:"scopes" doc:"The scopes that a consent requests."`
 	ToolSources []ConnectorSource           `json:"tool_sources" required:"false" nullable:"false" doc:"The sources of the tools of the connector. Each item shows only the kind of the source. A custom connector with endpoint has a source of the kind mcp. A custom connector with http has a source of the kind http."`
@@ -1020,6 +1021,9 @@ func toConnector(definition store.ConnectorDefinition, publicURL string) Connect
 		CreatedAt: definition.CreatedAt,
 	}
 	shown.ScopesNarrowable = manifest.Scopes.Narrowable
+	for _, owner := range manifest.AllowedOwners() {
+		shown.Owners = append(shown.Owners, ConnectionOwnerType(owner))
+	}
 	// A built-in's protections stay with the router, as its capture rules and limits do.
 	if custom {
 		shown.Sensitive, shown.OwnerEmail, shown.Identity = manifest.Sensitive, manifest.OwnerEmail, slices.Clone(manifest.Identity)

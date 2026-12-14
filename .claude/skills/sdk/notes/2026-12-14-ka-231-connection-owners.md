@@ -1,0 +1,10 @@
+A connector now says who may own its connections. `Connector.owners` is a new read-only list of `ConnectionOwnerType` (`app`, `user`) on `listConnectors` and `getConnector`. When a manifest sets nothing, the list has both. `slack` takes only `user`, and `slack_bot`, `telnyx`, `whatsapp` and `linq` take only `app`.
+
+The router uses the list in these places:
+
+- `createConnection` answers 400 `validation_failed` when `owner.type` is not in `owners`. `exception_fields` names `owner.type`.
+- `createAgentConfig`, `updateAgentConfig`, `patchAgentConfig` and `syncAgent` answer 400 `validation_failed` for a new or changed binding whose `connection.type` needs an owner that `owners` leaves out: `fixed` needs `app`, `session` needs `user`. The message names the binding, and `exception_fields` names `connectors.<index>.connection.type`. A binding that the stored config already has, unchanged, is kept, and `syncAgent` lists it in `warnings`.
+- `createAuthorization`, `putConnectionCredentials`, `exportConnectionToken`, `validateConnection` and the five `proxyConnection*` operations answer 409 `conflict` for a stored connection whose owner the connector no longer takes. The message tells the caller to delete the connection and create one with the owner the connector takes.
+- Every call that starts a session answers 400 `invalid_request` when the agent config holds such a binding: `createSession`, `forkSession`, the session socket, and the calls that carry on an ended session (`watchSession`, `resumeSession`, `respondSession`, `rewindSession`, `createResponse`, `activateResponse`, `startSessionVoice`).
+
+Every server-side SDK gets `Connector.owners` when it regenerates its client from `acceleration/api/openapi.yaml`. An SDK whose helper creates a connection can read `owners` to pick `owner.type`. The errors need no new code: each SDK already reads the error envelope. Swift, Kotlin and Dart need nothing, since each of these refusals comes in the same error envelope that they read already.

@@ -387,8 +387,9 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 				unchanged.KnowledgeFilesToUpload = &[]string{}
 				unchanged.Warnings = held.unreadable
 			}
-			// Said on every sync, not only the one that wrote them, until they are fixed.
-			bindings, err := s.bindingWarnings(ctx, customerID, existing.Connectors)
+			// Every sync warns about session bindings until they are fixed. A fixed binding gets its warning
+			// only from a sync that writes, so a sync that writes nothing reads no connector for it.
+			bindings, err := s.bindingWarnings(ctx, customerID, userBindings(existing.Connectors), definitionCache{})
 			if err != nil {
 				return nil, err
 			}
@@ -403,7 +404,8 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	if groups == nil && found {
 		groups = renderedToolGroups(existing.ToolGroups)
 	}
-	if message, ok, err := s.unboundConnectors(ctx, customerID, body.Connectors, groups, existing.Connectors); err != nil {
+	latest := definitionCache{}
+	if message, ok, err := s.unboundConnectors(ctx, customerID, body.Connectors, groups, existing.Connectors, latest); err != nil {
 		return nil, err
 	} else if !ok {
 		return nil, invalidRequest(message)
@@ -442,7 +444,7 @@ func (s *Server) trySyncAgent(ctx context.Context, request *syncAgentRequest) (*
 	if !ok {
 		return nil, invalidRequest(message)
 	}
-	bindings, err := s.bindingWarnings(ctx, customerID, config.Connectors)
+	bindings, err := s.bindingWarnings(ctx, customerID, config.Connectors, latest)
 	if err != nil {
 		return nil, err
 	}

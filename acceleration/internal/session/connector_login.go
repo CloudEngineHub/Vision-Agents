@@ -100,7 +100,7 @@ type logins struct {
 	ended func(callID, status string) bool
 	waits func(callID string) bool
 	// open is Manager.openBinding, which opens a binding once its connection is usable.
-	open func(ctx context.Context, spec Spec, binding store.ConnectorBinding, selection string, d *dispatcher) (string, error)
+	open func(ctx context.Context, spec Spec, binding store.ConnectorBinding, selection string, latest latestDefinitions, d *dispatcher) (string, error)
 	// implied is Manager.impliedSelection: the caller's one connected connection, which a login
 	// with none chosen opens on once the person has connected one outside the conversation.
 	implied func(ctx context.Context, spec Spec, binding store.ConnectorBinding) (string, error)
@@ -408,7 +408,8 @@ func (d *dispatcher) openLogin(ctx context.Context, l *login, connectionID strin
 	// Opened as attachConnectors opens a binding, on the context a call runs on, so a refresh
 	// while the tools are listed names this session, whether the turn or the consent's
 	// callback asked for it.
-	reason, err := d.logins.open(d.correlated(ctx), d.spec, l.binding, connectionID, opened)
+	// A login opens a session binding, and the session's open already checked its owner.
+	reason, err := d.logins.open(d.correlated(ctx), d.spec, l.binding, connectionID, nil, opened)
 	// A granted tool whose schema changed is left out, and the binding opens with the rest, as
 	// it does when the session opens: no login brings that tool back, so asking again would
 	// only loop until the consent expires.

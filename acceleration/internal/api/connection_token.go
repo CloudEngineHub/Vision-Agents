@@ -60,6 +60,10 @@ func (s *Server) exportConnectionToken(ctx context.Context, request *connectionR
 	if s.connectorResolver == nil || len(s.connectors.Schemes) == 0 {
 		return nil, errTokenExportOff
 	}
+	// A session and a consent refuse this connection, so a token export refuses it too.
+	if err := ownerStillTaken(ctx, s.store, connection); err != nil {
+		return nil, err
+	}
 	exporter, ok := s.connectors.Schemes[connection.AuthScheme].(core.Exporter)
 	if !ok {
 		return nil, forbidden(fmt.Sprintf("the token of a connection with the auth scheme %q cannot be exported", connection.AuthScheme))

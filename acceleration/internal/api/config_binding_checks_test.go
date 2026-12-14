@@ -6,12 +6,12 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
-// What every write of a config (create, update, patch, sync) checks of a session binding: one
-// to a channel connector is refused unless the config already stores it, and a sync warns about
-// one that no user can sign in to.
+// Every config write refuses a new or changed binding whose owner the connector does not take, such
+// as a session binding to a channel. A sync also warns about a session binding no user can sign in to.
 
 // sessionBinding binds connector through the connection a session's end user picks, granting
 // every tool: a binding that grants nothing is refused (toollessBindingRefusal).
@@ -28,8 +28,14 @@ func sessionBinding(alias, connector string) map[string]any {
 // userChannelRefusal is what a write of a session binding named alias to the channel connector
 // is refused with.
 func userChannelRefusal(alias, connector string) string {
-	return `the connector binding "` + alias + `" is a user connection to the channel "` + connector + `": ` +
-		`set connection.type to fixed and connection.connection_id to an app connection`
+	return `the connector with ID "` + connector + `" takes only connections with owner.type "app": ` +
+		`set connection.type of the connector binding "` + alias + `" to fixed and connection.connection_id to an app connection`
+}
+
+// fixedSlackRefusal is the message for a fixed binding named alias to slack.
+func fixedSlackRefusal(alias string) string {
+	return `the connector with ID "slack" takes only connections with owner.type "user": ` +
+		`set connection.type of the connector binding "` + alias + `" to session`
 }
 
 // storeBindings writes bindings into the stored config with that id, as a router from before a
@@ -64,7 +70,9 @@ func (s *ConfigsSuite) TestTheRefusalOfAUserConnectionToAChannelNamesTheField() 
 		"connectors": []map[string]any{sessionSlack("inbox"), sessionBinding("line", "whatsapp")}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(map[string]string{"connectors.1.connection.type": "a channel takes an app connection"}, answered.ExceptionFields)
+	s.Equal("validation_failed", answered.Code)
+	s.Equal(userChannelRefusal("line", "whatsapp"), answered.Message)
+	s.Equal(map[string]string{"connectors.1.connection.type": `the connector takes only connections with owner.type "app"`}, answered.ExceptionFields)
 }
 
 // TestAUserConnectionToSlackIsKept is the control: slack's channel block reads signals and
@@ -339,4 +347,228 @@ func (s *SyncSuite) TestASyncWarnsOfEveryConnectorThatTakesOnlyTheAppsOAuthClien
 		noClientWarning("linear", "Linear (own OAuth app)", "linear_app"),
 		noClientWarning("drive", "Google Drive", "google_drive"),
 	}, synced.Warnings)
+}
+
+// storedConnection stores a connection to connector the way an older router did, before connectors
+// listed owners: the app's when user is empty, that user's otherwise.
+func (r *RouterSuite) storedConnection(connector, scheme, user string) string {
+	ctx := context.Background()
+	definition, err := r.store.ConnectorDefinitions.Latest(ctx, r.customerID(), connector)
+	r.Require().NoError(err)
+	connection := &store.ConnectorConnection{CustomerID: r.customerID(), ConnectorID: connector,
+		DefinitionRevision: definition.Revision, OwnerType: store.OwnerApp, AuthScheme: scheme}
+	if user != "" {
+		connection.OwnerType, connection.OwnerID = store.OwnerUser, user
+	}
+	r.Require().NoError(r.store.ConnectorConnections.Insert(ctx,
+		core.Registry{Schemes: map[string]core.Scheme{scheme: namedScheme(scheme)}}, connection))
+	return connection.ID
+}
+
+// fixedBinding is fixedLinear bound to connector instead, granting readTool(connector).
+func fixedBinding(alias, connector, connection string) map[string]any {
+	binding := fixedLinear(alias, connection)
+	binding["connector_id"] = connector
+	binding["tools"] = []map[string]any{{"name": readTool(connector), "schema_digest": toolDigest}}
+	return binding
+}
+
+// storedFixedBinding is fixedBinding as a config row holds it.
+func storedFixedBinding(alias, connector, connection string) store.ConnectorBinding {
+	return store.ConnectorBinding{Name: alias, ConnectorID: connector, Required: true, TimeoutMs: 5000,
+		Connection: store.ConnectionBinding{Type: string(AgentConnectorSelectionTypeFixed), ConnectionID: connection},
+		Tools:      []store.ToolGrant{{Name: readTool(connector), SchemaDigest: toolDigest}}}
+}
+
+// readTool is a tool a binding to connector grants. Slack is sensitive, so a config that binds it
+// is refused unless the tool is one of slack's read-only tools.
+func readTool(connector string) string {
+	if connector == "slack" {
+		return slackReadTool
+	}
+	return "search"
+}
+
+// TestAFixedBindingToSlackIsRefusedOnEveryWrite catches one person's slack token given to every
+// session. Create, update and patch refuse it, even with an app connection that is already stored.
+func (s *ConfigsSuite) TestAFixedBindingToSlackIsRefusedOnEveryWrite() {
+	s.refusedEverywhere(fixedBinding("inbox", "slack", s.storedConnection("slack", "oauth2_code", "")),
+		fixedSlackRefusal("inbox"))
+}
+
+// TestTheRefusalOfAFixedBindingToSlackNamesTheField catches a refusal that does not name
+// connectors.N.connection.type in exception_fields, so a form cannot show it at the binding.
+func (s *ConfigsSuite) TestTheRefusalOfAFixedBindingToSlackNamesTheField() {
+	status, answered := s.refusalOf(http.MethodPost, "/v1/agents/configs", map[string]any{"name": "support",
+		"connectors": []map[string]any{sessionSlack("mail"),
+			fixedBinding("inbox", "slack", s.storedConnection("slack", "oauth2_code", ""))}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal("validation_failed", answered.Code)
+	s.Equal(fixedSlackRefusal("inbox"), answered.Message)
+	s.Equal(map[string]string{"connectors.1.connection.type": `the connector takes only connections with owner.type "user"`}, answered.ExceptionFields)
+}
+
+// TestAFixedBindingToSlackIsRefusedForItsOwnerWhateverItsConnection catches a check that reads the
+// connection first. No connection makes a fixed slack binding work, so the owner refusal comes first.
+func (s *ConfigsSuite) TestAFixedBindingToSlackIsRefusedForItsOwnerWhateverItsConnection() {
+	for name, connection := range map[string]string{
+		"a connection that does not exist": "missing-" + s.utils.uuid(),
+		"a user's connection":              s.storedConnection("slack", "oauth2_code", "user-"+s.utils.uuid()),
+	} {
+		status, answered := s.refusalOf(http.MethodPost, "/v1/agents/configs", map[string]any{
+			"name": "refused-" + s.utils.uuid(), "connectors": []map[string]any{fixedBinding("inbox", "slack", connection)}})
+
+		s.Equal(http.StatusBadRequest, status, name)
+		s.Equal("validation_failed", answered.Code, name)
+		s.Equal(fixedSlackRefusal("inbox"), answered.Message, name)
+	}
+}
+
+// TestAFixedBindingToGitHubIsKeptOnEveryWrite is the control: github takes app connections, so every
+// write keeps a fixed binding to one. It catches a rule that refuses every fixed binding.
+func (s *ConfigsSuite) TestAFixedBindingToGitHubIsKeptOnEveryWrite() {
+	code := fixedBinding("code", "github", s.storedConnection("github", "oauth2_code", ""))
+	created := s.createConfig(map[string]any{"name": "support", "connectors": []map[string]any{code}})
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/configs/"+created.Id,
+		map[string]any{"name": "support", "connectors": []map[string]any{code}}, nil))
+	code["name"] = "repo"
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"connectors": []map[string]any{code}}, nil))
+
+	s.Equal("repo", value(s.read(created.Id).Connectors)[0].Name)
+}
+
+// TestAStoredFixedBindingToSlackDoesNotRefuseAnUnrelatedSave catches a rule that locks a stored
+// config. An update or a patch that keeps the binding, or sends it back unchanged, still saves.
+func (s *ConfigsSuite) TestAStoredFixedBindingToSlackDoesNotRefuseAnUnrelatedSave() {
+	created := s.createConfig(map[string]any{"name": "support"})
+	slack := s.storedConnection("slack", "oauth2_code", "")
+	s.storeBindings(created.Id, storedFixedBinding("inbox", "slack", slack))
+	same := []map[string]any{fixedBinding("inbox", "slack", slack)}
+
+	for _, write := range []struct {
+		method string
+		body   map[string]any
+	}{
+		{http.MethodPut, map[string]any{"name": "support", "instructions": "Be brief."}},
+		{http.MethodPut, map[string]any{"name": "support", "connectors": same}},
+		{http.MethodPatch, map[string]any{"instructions": "Be briefer."}},
+		{http.MethodPatch, map[string]any{"connectors": same}},
+	} {
+		status, payload := s.serverClient.call(write.method, "/v1/agents/configs/"+created.Id, write.body)
+		s.Equal(http.StatusOK, status, "%s %v: %s", write.method, write.body, payload)
+	}
+	s.Equal(slack, value(value(s.read(created.Id).Connectors)[0].Connection.ConnectionId))
+}
+
+// TestAStoredFixedBindingToSlackDoesNotLetAChangedOneThrough: a stored binding moved to another
+// connection, or a second one added beside it, is a new binding, so the write is refused.
+func (s *ConfigsSuite) TestAStoredFixedBindingToSlackDoesNotLetAChangedOneThrough() {
+	created := s.createConfig(map[string]any{"name": "support"})
+	slack := s.storedConnection("slack", "oauth2_code", "")
+	s.storeBindings(created.Id, storedFixedBinding("inbox", "slack", slack))
+	moved := []map[string]any{fixedBinding("inbox", "slack", s.storedConnection("slack", "oauth2_code", ""))}
+	beside := []map[string]any{fixedBinding("inbox", "slack", slack), fixedBinding("mail", "slack", slack)}
+
+	for _, write := range []struct {
+		method   string
+		bindings []map[string]any
+		says     string
+	}{
+		{http.MethodPut, moved, fixedSlackRefusal("inbox")},
+		{http.MethodPatch, moved, fixedSlackRefusal("inbox")},
+		{http.MethodPut, beside, fixedSlackRefusal("mail")},
+		{http.MethodPatch, beside, fixedSlackRefusal("mail")},
+	} {
+		status, answered := s.refusalOf(write.method, "/v1/agents/configs/"+created.Id,
+			map[string]any{"name": "support", "connectors": write.bindings})
+		s.Equal(http.StatusBadRequest, status, write.method)
+		s.Equal("validation_failed", answered.Code, write.method)
+		s.Equal(write.says, answered.Message, write.method)
+	}
+	s.Equal(slack, value(value(s.read(created.Id).Connectors)[0].Connection.ConnectionId),
+		"a refused write left the stored binding alone")
+}
+
+// TestASyncRefusesAFixedBindingToSlack catches agent.yaml binding slack to one app connection.
+func (s *SyncSuite) TestASyncRefusesAFixedBindingToSlack() {
+	status, answered := s.refusalOf(http.MethodPost, "/v1/agents/sync", map[string]any{"name": "support", "hash": "v1",
+		"connectors": []map[string]any{fixedBinding("inbox", "slack", s.storedConnection("slack", "oauth2_code", ""))}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal("validation_failed", answered.Code)
+	s.Equal(fixedSlackRefusal("inbox"), answered.Message)
+	s.Empty(s.configsNamed("support"))
+}
+
+// TestASyncKeepsAFixedBindingToGoogleDriveWithNoWarning is the control: it catches a sync that
+// refuses or warns about every fixed binding, since google_drive takes app connections.
+func (s *SyncSuite) TestASyncKeepsAFixedBindingToGoogleDriveWithNoWarning() {
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1",
+		"connectors": []map[string]any{fixedBinding("drive", "google_drive", s.storedConnection("google_drive", "oauth2_code", ""))}})
+
+	s.Empty(synced.Warnings)
+	s.Equal([]string{"google_drive"}, boundConnectors(s.configsNamed("support")[0]))
+}
+
+// TestASyncKeepsAStoredFixedBindingToSlackAndWarns catches a sync that fails on a fixed binding
+// to slack stored before the rule, drops it, or keeps it without a warning.
+func (s *SyncSuite) TestASyncKeepsAStoredFixedBindingToSlackAndWarns() {
+	first := s.sync(map[string]any{"name": "support", "hash": "v0"})
+	s.storeBindings(first.Config.Id, storedFixedBinding("inbox", "slack", s.storedConnection("slack", "oauth2_code", "")))
+
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "instructions": "Be brief."})
+
+	s.False(synced.Unchanged)
+	s.Equal([]string{fixedSlackRefusal("inbox")}, synced.Warnings)
+	s.Equal([]string{"slack"}, boundConnectors(s.configsNamed("support")[0]))
+}
+
+// TestAnUnchangedSyncWhoseConnectorCannotBeReadIsStillUnchanged catches a sync that changes nothing
+// but still reads the connector of a fixed binding. A failed read would then answer 500, not unchanged.
+func (s *SyncSuite) TestAnUnchangedSyncWhoseConnectorCannotBeReadIsStillUnchanged() {
+	declaration := map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{
+		fixedBinding("drive", "google_drive", s.storedConnection("google_drive", "oauth2_code", ""))}}
+	s.sync(declaration)
+	s.failQueries(definitionsTable)
+
+	synced := s.sync(declaration)
+
+	s.True(synced.Unchanged)
+	s.Empty(synced.Warnings)
+}
+
+// TestASyncReadsTheConnectorOfABindingNoMoreThanBefore catches the warnings reading a definition
+// again that the binding checks of the same sync already read. A sync reads a connector for the binding
+// check and the sensitive check, and a fixed binding once more in the store write; an unchanged sync reads session bindings only.
+func (s *SyncSuite) TestASyncReadsTheConnectorOfABindingNoMoreThanBefore() {
+	drive := map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{
+		fixedBinding("drive", "google_drive", s.storedConnection("google_drive", "oauth2_code", ""))}}
+	code := map[string]any{"name": "triage", "hash": "v1", "connectors": []map[string]any{sessionBinding("code", "github")}}
+
+	s.Equal(int64(3), s.definitionReads.during("google_drive", func() { s.sync(drive) }), "a sync writing a fixed binding")
+	s.Equal(int64(0), s.definitionReads.during("google_drive", func() { s.sync(drive) }), "the same sync again, which writes nothing")
+	s.Equal(int64(2), s.definitionReads.during("github", func() { s.sync(code) }), "a sync writing a session binding")
+	s.Equal(int64(1), s.definitionReads.during("github", func() { s.sync(code) }), "the same sync again, which writes nothing")
+}
+
+// during counts the reads of connector's definitions while run executes.
+func (r *definitionReads) during(connector string, run func()) int64 {
+	r.reads.Store(0)
+	r.connector.Store(&connector)
+	defer r.connector.Store(nil)
+	run()
+	return r.reads.Load()
+}
+
+// TestASyncWarnsOnceOfAStoredUserConnectionToSlackBot catches a second warning about the app's OAuth
+// client. slack_bot takes only app connections, so the owner warning is enough.
+func (s *SyncSuite) TestASyncWarnsOnceOfAStoredUserConnectionToSlackBot() {
+	first := s.sync(map[string]any{"name": "support", "hash": "v0"})
+	s.storeBindings(first.Config.Id, storedSessionBinding("bot", "slack_bot"))
+
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "instructions": "Be brief."})
+
+	s.Equal([]string{userChannelRefusal("bot", "slack_bot")}, synced.Warnings)
 }

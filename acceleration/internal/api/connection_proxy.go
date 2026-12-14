@@ -113,6 +113,11 @@ func (s *Server) proxyConnection(w http.ResponseWriter, r *http.Request) {
 		writeHandError(w, r, err)
 		return
 	}
+	// A session and a consent refuse this connection, so a direct call refuses it too.
+	if err := ownerStillTaken(ctx, s.store, connection); err != nil {
+		writeHandError(w, r, err)
+		return
+	}
 	base, found := manifest.Endpoints[proxyBase]
 	if !found {
 		writeError(w, invalidRequest(fmt.Sprintf("the connector with ID %q has no %s endpoint for direct calls", connection.ConnectorID, proxyBase)))

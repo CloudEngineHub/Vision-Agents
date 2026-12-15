@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/scheduling"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -35,7 +36,7 @@ func TestAnAPIErrorIsAnsweredWithTheStatusOfItsTypeAndTheCodeItNames(t *testing.
 	require.Equal(t, http.StatusNotFound, response.Code)
 	require.Equal(t, "application/json", response.Header().Get("Content-Type"))
 	require.JSONEq(t, `{"error":{"message":"the agent config does not exist","type":"not_found","code":"not_found",
-		"doc_url":""}}`, response.Body.String())
+		"doc_url":"https://getstream.io/agents/docs/api/errors/#not_found"}}`, response.Body.String())
 }
 
 func TestAnAPIErrorWithAComputedMessageHasTheCodeOfItsType(t *testing.T) {
@@ -179,17 +180,18 @@ func TestAnyOtherStoreFailureIsTheRoutersOwnAndSaysNothingOfIt(t *testing.T) {
 }
 
 // A scheduling refusal is answered with the scheduling package's own code (scheduleFailure),
-// so ErrorDetail's code list has to name each one a client may branch on.
-func TestEveryScheduleCodeIsNamedInTheErrorCodeList(t *testing.T) {
-	field, ok := reflect.TypeFor[ErrorDetail]().FieldByName("Code")
-	require.True(t, ok)
-	listed := field.Tag.Get("doc")
+// so each scheduling code that a client can get has an entry in errcode.Entries.
+func TestEveryScheduleCodeHasAnEntry(t *testing.T) {
+	var listedCodes []string
+	for _, entry := range errcode.Entries {
+		listedCodes = append(listedCodes, entry.Code)
+	}
 	for _, code := range []string{
 		scheduling.CodeScheduleInPast, scheduling.CodeScheduleTooFar, scheduling.CodeInvalidTimezone,
 		scheduling.CodeTimezoneUnknown, scheduling.CodeInvalidRepeat, scheduling.CodeIntervalTooShort,
 		scheduling.CodeInvalidSchedule, codeTooManyTasks,
 	} {
-		require.Contains(t, listed, code)
+		require.Contains(t, listedCodes, code)
 	}
 }
 

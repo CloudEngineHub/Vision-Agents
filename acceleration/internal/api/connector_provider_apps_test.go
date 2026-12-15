@@ -350,7 +350,8 @@ func (s *ConnectorProviderAppsSuite) TestTheConsentUsesTheAppsOwnClient() {
 		"has no OAuth client: set your own OAuth client with PUT /v1/agents/connectors/slack_bot/oauth-client " +
 		`(client_id, client_secret, provider_app_id, signing_secret), and add the redirect URI "` + providerAppPublicURL +
 		`/v1/agents/connectors/oauth/callback" to the client; or let the router create the app with ` +
-		"PUT /v1/agents/connectors/slack_bot/provider-app (name, config_refresh_token)"}, failure)
+		"PUT /v1/agents/connectors/slack_bot/provider-app (name, config_refresh_token)",
+		DocURL: "https://getstream.io/agents/docs/api/errors/#no_oauth_client"}, failure)
 
 	created := s.create("Acme")
 	own := s.authorizeURL(s.connection())

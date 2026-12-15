@@ -268,7 +268,7 @@ func (s *OAuthClientsSuite) TestAConnectorWithoutOAuth2CodeRefusesEachFieldOfACl
 
 		unused := `the connector with ID "` + connector + `" takes no OAuth client: remove this field`
 		s.Equal(http.StatusBadRequest, status, connector)
-		s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+		s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed", DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
 			Message: "validation failed: " + unused + " (body.client_id); " + unused + " (body.client_secret); " +
 				unused + " (body.auth_method)",
 			ExceptionFields: map[string]string{"client_id": unused, "client_secret": unused, "auth_method": unused},
@@ -289,7 +289,7 @@ func (s *OAuthClientsSuite) TestAProviderAppPutWithoutItsSigningSecretKeepsTheSt
 
 	noEvents := `the connector with ID "linq" gets no events without this field: send it`
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed", DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
 		Message:         "validation failed: " + noEvents + " (body.signing_secret)",
 		ExceptionFields: map[string]string{"signing_secret": noEvents},
 	}, failure)
@@ -305,7 +305,7 @@ func (s *OAuthClientsSuite) TestAProviderAppPutWithoutItsIDIsRefused() {
 
 	noEvents := `the connector with ID "telnyx" gets no events without this field: send it`
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed", DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
 		Message:         "validation failed: " + noEvents + " (body.provider_app_id)",
 		ExceptionFields: map[string]string{"provider_app_id": noEvents},
 	}, failure)
@@ -321,7 +321,7 @@ func (s *OAuthClientsSuite) TestAWhatsAppPutWithAClientAndNoSigningSecretNamesBo
 	unused := `the connector with ID "whatsapp" takes no OAuth client: remove this field`
 	noEvents := `the connector with ID "whatsapp" gets no events without this field: send it`
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "validation_failed", DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
 		Message:         "validation failed: " + unused + " (body.client_id); " + noEvents + " (body.signing_secret)",
 		ExceptionFields: map[string]string{"client_id": unused, "signing_secret": noEvents},
 	}, failure)
@@ -348,7 +348,7 @@ func (s *OAuthClientsSuite) TestAnOAuth2CodePutWithoutAClientIDAnswersAsOnBase()
 		ConnectorOAuthClientRequest{ProviderAppID: s.slackAppID()})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request",
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request", DocURL: "https://getstream.io/agents/docs/api/errors/#invalid_request",
 		Message: `client_id must not be empty: for a connector that does not use "oauth2_code", ` +
 			"you can set only provider_app_id and signing_secret"}, failure)
 }
@@ -647,7 +647,7 @@ func (s *OAuthClientsSuite) TestAHubSpotClientNeedsASecret() {
 		ConnectorOAuthClientRequest{ClientID: "the-apps-client"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request",
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request", DocURL: "https://getstream.io/agents/docs/api/errors/#invalid_request",
 		Message: `client_secret must not be empty for the auth method "client_secret_post"`}, failure)
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "hubspot")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
@@ -661,7 +661,7 @@ func (s *OAuthClientsSuite) TestAGongClientNeedsASecret() {
 		ConnectorOAuthClientRequest{ClientID: "the-apps-client"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request",
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request", DocURL: "https://getstream.io/agents/docs/api/errors/#invalid_request",
 		Message: `client_secret must not be empty for the auth method "client_secret_basic"`}, failure)
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "gong")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
@@ -1091,7 +1091,7 @@ func (s *OAuthClientsOffSuite) TestATelnyxAccountAndItsEventsAnswerAsOnBase() {
 		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: "c2lnbmluZw=="})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), `"error":{"message":"validation failed: expected required property client_id to be present (body)","type":"invalid_request","code":"validation_failed","doc_url":"","exception_fields":{"client_id":"Enter a value."}}}`)
+	s.Contains(string(body), `"error":{"message":"validation failed: expected required property client_id to be present (body)","type":"invalid_request","code":"validation_failed","doc_url":"https://getstream.io/agents/docs/api/errors/#validation_failed","exception_fields":{"client_id":"Enter a value."}}}`)
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "telnyx")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 
@@ -1108,7 +1108,7 @@ func (s *OAuthClientsOffSuite) TestATelnyxAccountAndItsEventsAnswerAsOnBase() {
 	s.Require().NoError(err)
 	s.Equal(http.StatusNotFound, response.StatusCode)
 	s.Equal("application/json", response.Header.Get("Content-Type"))
-	s.Contains(string(answer), `"error":{"message":"this connector takes no events here","type":"not_found","code":"not_found","doc_url":""}}`)
+	s.Contains(string(answer), `"error":{"message":"this connector takes no events here","type":"not_found","code":"not_found","doc_url":"https://getstream.io/agents/docs/api/errors/#not_found"}}`)
 }
 
 // AI-879: with connectors off a Meta app put alone, a WhatsApp-signed event on its route and
@@ -1122,7 +1122,7 @@ func (s *OAuthClientsOffSuite) TestAWhatsAppAppItsEventsAndItsHandshakeAnswerAsO
 		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: "app-secret"})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Contains(string(body), `"error":{"message":"validation failed: expected required property client_id to be present (body)","type":"invalid_request","code":"validation_failed","doc_url":"","exception_fields":{"client_id":"Enter a value."}}}`)
+	s.Contains(string(body), `"error":{"message":"validation failed: expected required property client_id to be present (body)","type":"invalid_request","code":"validation_failed","doc_url":"https://getstream.io/agents/docs/api/errors/#validation_failed","exception_fields":{"client_id":"Enter a value."}}}`)
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "whatsapp")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 
@@ -1140,13 +1140,13 @@ func (s *OAuthClientsOffSuite) TestAWhatsAppAppItsEventsAndItsHandshakeAnswerAsO
 	}
 	response, read := answer(http.MethodPost, route, strings.NewReader(`{"object":"whatsapp_business_account","entry":[]}`))
 	s.Equal(http.StatusNotFound, response.StatusCode)
-	s.Contains(read, `"error":{"message":"this connector takes no events here","type":"not_found","code":"not_found","doc_url":""}}`)
+	s.Contains(read, `"error":{"message":"this connector takes no events here","type":"not_found","code":"not_found","doc_url":"https://getstream.io/agents/docs/api/errors/#not_found"}}`)
 
 	response, read = answer(http.MethodGet, route+"?hub.mode=subscribe&hub.verify_token="+app+"&hub.challenge=987", nil)
 	s.Equal(http.StatusMethodNotAllowed, response.StatusCode)
 	s.Equal("application/json", response.Header.Get("Content-Type"))
 	s.Empty(response.Header.Get("Allow"))
-	s.Contains(read, `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":""}}`)
+	s.Contains(read, `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":"https://getstream.io/agents/docs/api/errors/#method_not_allowed"}}`)
 	s.NotContains(read, "987")
 
 	response, read = answer(http.MethodHead, route, nil)
@@ -1173,7 +1173,7 @@ func (s *OAuthClientsOffSuite) TestAStoredWhatsAppAppIsStillAnsweredAsOnBaseByTh
 	s.Require().NoError(err)
 
 	s.Equal(http.StatusMethodNotAllowed, response.StatusCode)
-	s.Contains(string(read), `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":""}}`)
+	s.Contains(string(read), `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":"https://getstream.io/agents/docs/api/errors/#method_not_allowed"}}`)
 }
 
 // AI-863: Linq's account put alone answers as any put does with connectors off, and its

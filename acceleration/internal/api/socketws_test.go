@@ -168,7 +168,7 @@ func (s *SocketSessionSuite) TestAStartFrameThatIsNotAStartIsRefusedWithInvalidR
 
 	s.Equal("invalid_request", refused["code"])
 	s.Equal("invalid_request", refused["error_type"])
-	s.Equal("", refused["doc_url"])
+	s.Equal("https://getstream.io/agents/docs/api/errors/#invalid_request", refused["doc_url"])
 }
 
 // A refusal is a close the caller is given time to answer, so a proxy does not drop the

@@ -257,7 +257,7 @@ func (s *LogAppSuite) TestARequestNamingUsageCategoriesThatBreakTheRuleHasAnAcce
 		Message: `the usage category "not a category!" must have 1 to 64 characters of A-Z, a-z, 0-9, "_", ".", ":" and "-"`,
 		Type:    "invalid_request",
 		Code:    "invalid_usage_categories",
-		DocURL:  "",
+		DocURL:  "https://getstream.io/agents/docs/api/errors/#invalid_usage_categories",
 	}, answered.Error)
 }
 

@@ -285,7 +285,7 @@ func (s *DispatchSuite) TestAFrameThatIsNotJSONEndsTheWorkerWithPolicyViolation(
 	s.Require().Len(read, 1)
 	s.Equal(frame{
 		"type": "error", "error": errUnreadableFrame.Message,
-		"code": errUnreadableFrame.Code, "error_type": string(errUnreadableFrame.Type), "doc_url": "",
+		"code": errUnreadableFrame.Code, "error_type": string(errUnreadableFrame.Type), "doc_url": "https://getstream.io/agents/docs/api/errors/#invalid_request",
 	}, read[0])
 	s.Equal(errUnreadableFrame.Message, s.closedWith(ended, websocket.ClosePolicyViolation).Text)
 	s.Require().Eventually(func() bool {
@@ -417,7 +417,7 @@ func (s *DispatchSuite) failsItsCall(opening, closing string) {
 	s.Equal(frame{
 		"type": "error", "error": "a frame on this socket is at most 5 MiB",
 		"code": "payload_too_large", "error_type": "payload_too_large",
-		"doc_url": "",
+		"doc_url": "https://getstream.io/agents/docs/api/errors/#payload_too_large",
 	}, s.next(worker))
 	s.Require().NoError(worker.WriteJSON(frame{"type": "tool_result", "id": "call-2", "output": "done"}))
 	got := s.hostedAnswer(other)

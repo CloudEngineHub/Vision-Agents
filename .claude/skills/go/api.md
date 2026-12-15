@@ -149,4 +149,3 @@ When a relation has no pattern here, find how common API docs say it, check that
 - Do not give internal details: no Go package, table, Redis key, or how the router calculates the value.
 - A type: one sentence about what the object is. An enum: what it selects, then one sentence for each value (see the table).
 - An operation: the summary is a verb and an object (`Create a voice`). The description tells, in one to three sentences, what the operation does, whether a client device can call it, and what it changes.
-- One exception: the description of the `code` field of `APIError` keeps its list of codes until a docs page holds that list. Until then, it is the only list that a client has. When you add a code, add it to this list.

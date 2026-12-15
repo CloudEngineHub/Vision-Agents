@@ -1350,11 +1350,11 @@ func socketFailure(err error) APIError {
 	return failure
 }
 
-// errorFrame returns the error frame of failure. The frame has the message, code and type of
-// failure, and the empty doc_url, the fields that an HTTP answer to the same failure has.
+// errorFrame returns the error frame of failure. The frame has the message, the code, the type
+// and the doc_url of failure. An HTTP answer to the same failure has the same fields.
 // fields adds the fields of the socket.
 func errorFrame(failure APIError, fields frame) frame {
-	failed := frame{"type": "error", "error": failure.Message, "code": failure.Code, "error_type": failure.Type, "doc_url": ""}
+	failed := frame{"type": "error", "error": failure.Message, "code": failure.Code, "error_type": failure.Type, "doc_url": failure.DocURL()}
 	maps.Copy(failed, fields)
 	return failed
 }

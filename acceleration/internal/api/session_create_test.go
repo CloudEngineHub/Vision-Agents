@@ -79,7 +79,7 @@ func (s *SessionCreateSuite) TestARouterThatRunsNoSessionsSaysSo() {
 		var answer ErrorResponse
 		s.Require().NoError(json.Unmarshal(body, &answer))
 		s.Equal(ErrorDetail{Message: "this deployment does not run sessions", Type: "invalid_request", Code: "not_configured",
-			DocURL: "", Context: &ErrorContext{Feature: "sessions"}}, answer.Error)
+			DocURL: "https://getstream.io/agents/docs/api/errors/#not_configured", Context: &ErrorContext{Feature: "sessions"}}, answer.Error)
 	}
 }
 

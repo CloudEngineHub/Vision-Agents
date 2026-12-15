@@ -126,7 +126,7 @@ func (s *ConnectionTokenSuite) TestAnExportOfAConnectionToAConnectorTheAppNoLong
 		status int
 		error  ErrorDetail
 	}{
-		bearer.Name: {http.StatusForbidden, ErrorDetail{Type: ErrorTypePermission, Code: errcode.Forbidden,
+		bearer.Name: {http.StatusForbidden, ErrorDetail{Type: ErrorTypePermission, Code: errcode.Forbidden, DocURL: "https://getstream.io/agents/docs/api/errors/#forbidden",
 			Message: `the token of a connection with the auth scheme "bearer" cannot be exported`}},
 		apikey.Name: {http.StatusInternalServerError, internalFailure},
 	} {

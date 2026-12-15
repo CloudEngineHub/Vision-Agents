@@ -52,7 +52,7 @@ func (s *RouterSuite) refusedAsUnreadable(connection *websocket.Conn) {
 	s.Require().Len(read, 1)
 	s.Equal(frame{
 		"type": "error", "error": errUnreadableFrame.Message,
-		"code": errUnreadableFrame.Code, "error_type": string(errUnreadableFrame.Type), "doc_url": "",
+		"code": errUnreadableFrame.Code, "error_type": string(errUnreadableFrame.Type), "doc_url": "https://getstream.io/agents/docs/api/errors/#invalid_request",
 	}, read[0])
 	s.Equal(errUnreadableFrame.Message, s.closedWith(ended, websocket.ClosePolicyViolation).Text)
 }

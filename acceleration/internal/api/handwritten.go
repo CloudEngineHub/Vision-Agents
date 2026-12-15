@@ -91,8 +91,8 @@ func documentHandWritten(api huma.API) {
 			"`tool_call_id`, and `files` for `run_code`, as on `task_settled`. A `decision` frame is one decision " +
 			"of the conversation, with the fields of a CallEvent. The decisions show why the call went as it did. " +
 			"The router also stores them: for a call that ended, get them from `/v1/agents/calls/{id}/events`.\n" +
-			"Each `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url` (deprecated), with the values of " +
-			"the HTTP response to the same failure. Most `error` frames also have `context`, for example `tool` or " +
+			"Each `error` frame has the fields `error` (the message), `code`, `error_type` and `doc_url`. Each field " +
+			"has the value of the matching field in the HTTP response to the same failure. Most `error` frames also have `context`, for example `tool` or " +
 			"`command`. A failed model has the code `model_failed`. A failed database or network has the code " +
 			"`unavailable`. Any other failure of the router has the code `internal_error`. If the prompt injection " +
 			"screen refuses a turn, the `error` frame has the code `prompt_injection`, and the `responded` of the " +
@@ -305,8 +305,9 @@ func documentHandWritten(api huma.API) {
 			"agent. Tool calls and all other events go over the events socket of the session " +
 			"(`watchSession`).\n" +
 			"If the router refuses the start, it sends an `error` frame and closes the socket with 1008. The " +
-			"frame has `error` (the message), `code`, `error_type` and an empty `doc_url` (deprecated). `code` and `error_type` are " +
-			"the `code` and `type` of the `createSession` response for the same refusal.\n" +
+			"frame has the fields `error` (the message), `code`, `error_type` and `doc_url`. The `code` field has the " +
+			"value of `code` in the `createSession` response for the same refusal. The `error_type` field has the " +
+			"value of `type` in that response. The `doc_url` field has the value of `doc_url` in that response.\n" +
 			"If the caller used all of the daily quota, the router refuses the upgrade with a 429 and " +
 			"`Retry-After`. A speech-to-speech session ends when the caller uses all of the daily quota. " +
 			"If the user cannot open a voice session, the router refuses the upgrade " +
@@ -412,8 +413,8 @@ func documentHandWritten(api huma.API) {
 			"the reply that the listener heard, in milliseconds. If the model cannot do the action of a frame, the router " +
 			"sends an `error` frame. The router sends a WebSocket ping every 45 seconds. If the client does not answer " +
 			"for 90 seconds, the router ends the session.\n" +
-			"Every `error` frame has `error` (the message), `code`, `error_type` and an empty `doc_url` (deprecated), with the values of the " +
-			"HTTP response to the same failure. An error of a model also has `context` and `fatal`. For tts, llm and " +
+			"Every `error` frame has the fields `error` (the message), `code`, `error_type` and `doc_url`. Each field " +
+			"has the value of the matching field in the HTTP response to the same failure. An error of a model also has `context` and `fatal`. For tts, llm and " +
 			"sts, it also has `id`. A failed model has the code `model_failed` (`unavailable`). A failed database or " +
 			"network has the code `unavailable` (`unavailable`). Any other failure of the router has the code " +
 			"`internal_error` (`internal`). A response that the prompt injection screen refused has the code " +

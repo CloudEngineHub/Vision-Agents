@@ -271,7 +271,7 @@ func (s *WhatsAppChannelSuite) TestAHandshakeWhereNoneIsDeclaredAnswersAsOnBase(
 		s.Equal(http.StatusMethodNotAllowed, response.StatusCode, route)
 		s.Equal("application/json", response.Header.Get("Content-Type"), route)
 		s.Empty(response.Header.Get("Allow"), route)
-		s.Contains(body, `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":""}}`, route)
+		s.Contains(body, `"error":{"message":"the method \"GET\" is not allowed on this route","type":"method_not_allowed","code":"method_not_allowed","doc_url":"https://getstream.io/agents/docs/api/errors/#method_not_allowed"}}`, route)
 	}
 }
 

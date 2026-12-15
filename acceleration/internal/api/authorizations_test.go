@@ -1336,7 +1336,7 @@ func (s *AuthorizationsSuite) TestASlackConsentWithoutTheAppsOwnSlackAppIsNoOAut
 	status, failure := s.consentFailure(connector)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: codeNoOAuthClient,
+	s.Equal(ErrorDetail{Type: ErrorTypeInvalidRequest, Code: codeNoOAuthClient, DocURL: "https://getstream.io/agents/docs/api/errors/#no_oauth_client",
 		Message: `the connector with ID "` + connector + `" has no OAuth client: ` +
 			"set your own OAuth client with PUT /v1/agents/connectors/" + connector + "/oauth-client (client_id, client_secret, " +
 			`provider_app_id, signing_secret), and add the redirect URI "` + consentPublicURL + ConnectorCallbackPath + `" to the client`},

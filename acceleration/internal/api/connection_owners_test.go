@@ -27,7 +27,7 @@ const definitionsTable = "connector_definitions"
 
 // ownerRefusal is the answer to a new connection whose owner type the connector does not take.
 func ownerRefusal(connector, allowed string) ErrorDetail {
-	return ErrorDetail{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed,
+	return ErrorDetail{Type: ErrorTypeInvalidRequest, Code: codeValidationFailed, DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
 		Message: `the connector with ID "` + connector + `" takes only connections with owner.type "` + allowed +
 			`": set owner.type to "` + allowed + `"`,
 		ExceptionFields: map[string]string{"owner.type": `the connector takes only connections with owner.type "` + allowed + `"`}}
@@ -36,12 +36,13 @@ func ownerRefusal(connector, allowed string) ErrorDetail {
 // ownerConflict is the answer to a request for a stored connection whose owner type the connector
 // no longer takes.
 func ownerConflict(connector, allowed string) ErrorDetail {
-	return ErrorDetail{Type: ErrorTypeConflict, Code: errcode.Conflict, Message: `the connector with ID "` + connector +
+	return ErrorDetail{Type: ErrorTypeConflict, Code: errcode.Conflict, DocURL: "https://getstream.io/agents/docs/api/errors/#conflict", Message: `the connector with ID "` + connector +
 		`" takes only connections with owner.type "` + allowed + `": delete the connection and create one with owner.type "` + allowed + `"`}
 }
 
 // internalFailure is the answer to a request whose connector cannot be read.
-var internalFailure = ErrorDetail{Type: ErrorTypeInternal, Code: "internal_error", Message: "something went wrong"}
+var internalFailure = ErrorDetail{Type: ErrorTypeInternal, Code: "internal_error", DocURL: "https://getstream.io/agents/docs/api/errors/#internal_error",
+	Message: "something went wrong"}
 
 // dropInternalConnectors takes internal_connectors off the test's app, so it no longer sees an
 // internal connector it has connections to.

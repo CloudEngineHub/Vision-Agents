@@ -90,7 +90,7 @@ func (s *SessionEventsSuite) TestAnApprovalWithoutAllowedIsRefusedAsOnBase() {
 	s.Require().NoError(watching.WriteJSON(map[string]any{"type": "tool_approval", "tool_call_id": "call-1"}))
 
 	s.Equal(frame{"type": "error", "context": "tool", "error": "the tool_approval has no allowed: set it to true or false",
-		"code": "invalid_request", "error_type": "invalid_request", "doc_url": ""},
+		"code": "invalid_request", "error_type": "invalid_request", "doc_url": "https://getstream.io/agents/docs/api/errors/#invalid_request"},
 		frame(s.await(watching, "error")))
 }
 

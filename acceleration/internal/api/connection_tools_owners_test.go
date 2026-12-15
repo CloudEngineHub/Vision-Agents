@@ -181,7 +181,7 @@ func (s *ConnectionToolsSuite) TestANewTokenForAConnectionWhoseSchemeIsNotAvaila
 
 // schemeUnavailable is the answer to a token put whose scheme the deployment does not have.
 func schemeUnavailable(scheme string) ErrorDetail {
-	return ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request",
+	return ErrorDetail{Type: ErrorTypeInvalidRequest, Code: "invalid_request", DocURL: "https://getstream.io/agents/docs/api/errors/#invalid_request",
 		Message: `the auth_scheme "` + scheme + `" of the connection is not available on this deployment`}
 }
 

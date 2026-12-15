@@ -2536,7 +2536,8 @@ backend's, is answered 401, and a deployment with no manage keys configured answ
 `not_configured`. These routes are tagged `Staff` in the spec.
 
 A JWT with `scope: "activity:read"` reaches only the two activity routes (`GET /v1/manage/activity`
-and `GET /v1/manage/orgs/{org_id}/activity`); on any other management route it is answered 403.
+and `GET /v1/manage/orgs/{org_id}/activity`) and the usage and credit routes (`GET /v1/manage/usage`
+and `GET /v1/manage/credits`); on any other management route it is answered 403.
 To rotate a manage key, add the new `kid:secret` to `ROUTER_AUTH_MANAGE_KEYS`, switch callers to
 sign with the new `kid`, then remove the old entry once its tokens expire.
 
@@ -2544,6 +2545,8 @@ sign with the new `kid`, then remove the old entry once its tokens expire.
 | ----- | -------------- |
 | `GET /v1/manage/activity` | Every organization's activity by UTC day, by cursor, with how far each got |
 | `GET /v1/manage/orgs/{org_id}/activity` | Whether an organization tried Agents, how far it got and how much it used |
+| `GET /v1/manage/usage` | Every organization's usage and cost by UTC day, by cursor, from the usage service |
+| `GET /v1/manage/credits` | Every organization's credit by UTC day and kind, by cursor, from the usage service |
 | `PUT /v1/manage/organizations/{organization_id}`, `PUT /v1/manage/apps/{app_id}` | Upsert organization (name, tier) and app records |
 | `GET`, `PUT`, `DELETE /v1/manage/apps/{app_id}/telephony-suspension` | Stop an app using the phone, and lift it |
 | `GET /v1/manage/use-cases`, `GET /v1/manage/use-cases/{id}`, `POST /v1/manage/use-cases/{id}/review` | Review 10DLC use cases |
@@ -2629,16 +2632,51 @@ step the organization skipped, such as `voice_video` for one that only texts, is
 neither is a step whose every request was refused. An organization with no answered request
 gets `[]`.
 
+To read what every organization used and cost, call `GET /v1/manage/usage` with `from` and `to`:
+UTC days, both included, with at most 31 days in the range. It returns pages by cursor, 500 items
+a page by default (`limit` up to 500). Each item is one UTC day, organization, app, `meter`,
+provider, model, `byok` and `organization_tier`. It holds what the organization was charged
+(`charged_micros`, billable events only), what the provider charged (`vendor_cost_micros`, every
+event), the input, cached input, cache-write input and output tokens, `audio_ms`, `characters`
+and the number of usage events. A past day can still grow,
+because events can arrive after the day ends. Set `organization_tier` to `verified` or
+`not-verified` to keep one tier. A deployment with no usage service answers 400 `not_configured`.
+A usage service that fails, or that does not have the report, gives 503:
+
+```bash
+curl -H "Authorization: Bearer $ACTIVITY_READ_JWT" "localhost:8080/v1/manage/usage?from=2026-11-01&to=2026-11-30&organization_tier=verified"
+```
+
+To read the credit every organization got, call `GET /v1/manage/credits` with the same `from`,
+`to`, `limit` and `cursor`. Each item is one UTC day, organization and credit kind (`top_up`,
+`grant`, `trial`, `refund`, `dispute`, `dispute_reversal` or `adjustment`). It holds the sum of
+the entries (`amount_micros`, below 0 for a refund or a dispute, and for an adjustment that
+takes credit away) and the number of entries. An entry counts on the UTC day its write started.
+A write that starts just before midnight and ends after it counts on the earlier day, so the
+total of a past day can still change. With no usage service the route answers 400
+`not_configured`. When the usage service fails or does not have the report, it answers 503, as
+the usage report does. Example:
+
+```bash
+curl -H "Authorization: Bearer $ACTIVITY_READ_JWT" "localhost:8080/v1/manage/credits?from=2026-11-01&to=2026-11-30"
+```
+
 #### Usage tracking for staff
 
-What each organization did with Agents lives in three places:
+What each organization did with Agents lives in six places:
 
 | Where | What | Kept |
 | ----- | ---- | ---- |
 | `customer_activity` (Postgres) | One row per app, area, client and UTC day: requests, refusals, the last refusal's code | 400 days |
 | `GET /v1/ops/orgs/{org_id}/activity` | One organization: areas, `furthest_step`, `steps`, meters, sessions, latency | What the table keeps |
 | `GET /v1/ops/activity` | Every organization: one item per app, area, client and day from `from` to `to`, with each organization's `furthest_step`, `steps` and `funded` (read live from the usage service), by cursor | What the table keeps |
+| `GET /v1/manage/usage` | Every organization: one item per UTC day, organization, app, `meter`, provider, model, `byok` and tier, with what it was charged, the vendor cost, tokens, `audio_ms` and `characters`, by cursor | What the usage service keeps |
+| `GET /v1/manage/credits` | Every organization: one item per UTC day, organization and credit kind, with the amount and the number of entries, by cursor | What the usage service keeps |
 | The activity digest (Slack, `ROUTER_LIMITS_SLACK_CHANNEL`) | Every organization, the UTC day before; `activity_digests` holds the days posted | 400 days |
+
+The two reports read the usage service and need an `activity:read` or `manage` management JWT. The public
+gateway takes the activity key on `GET /v1/ops/usage` and `GET /v1/ops/credits`, and forwards each
+request to the router's `/v1/manage/usage` or `/v1/manage/credits`.
 
 The router keeps activity for 400 days (`ActivityKeepDays` in `internal/store/activity.go`).
 That is 13 months and a margin, so staff can compare a month with the same month a year before.
@@ -2761,6 +2799,12 @@ category, across the organization and within each app that carried it this month
 events `listUsage` answers, with its filters and cursor, without the organization, its tier,
 `base_cost_micros`, `price_version` or `source`. The manage key opens none of them. The
 router's `getAccount`, `listCredits`, `listTeams` and `listUsageEvents` read them.
+
+**The reports.** `GET /v1/reports/usage-days` and `GET /v1/reports/credit-days` take the ingest
+token and write nothing. They list every organization's usage and credit per UTC day by cursor,
+and the router's `GET /v1/manage/usage` and `GET /v1/manage/credits` read them. The ingest token
+opens every route but the health check and `/v1/manage`: `/v1/events`, `/v1/windows`, `/v1/standings`, the four
+`/v1/accounts/{organization_id}` routes above and these two reports.
 
 **Replaying lost rows.** The `lost` alert means rows were logged as `usage row lost` and not
 written. `router usage replay --from <log>` writes them from the log, once each. Each line

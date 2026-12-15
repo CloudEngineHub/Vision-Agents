@@ -10,6 +10,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/sessions"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/simulations"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/usagereport"
 )
 
 // Deps holds the process dependencies, auth middleware, and route handlers
@@ -29,6 +30,7 @@ type Deps struct {
 	// Typed controller feature dependencies mounted under /v1/agents.
 	Sessions    sessions.Deps
 	Simulations simulations.Deps
+	UsageReport usagereport.Deps
 
 	// Public routes.
 	Health routing.Handler

@@ -45,6 +45,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/reqctx"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routes"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/usagereport"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/userteams"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
@@ -416,6 +417,9 @@ type Server struct {
 	exportWait       time.Duration
 	forcedDeleteWait time.Duration
 	askTimeout       time.Duration
+	// usageReportTimeout is how long a usage report waits for the usage service. Field so a test
+	// need not wait out the real time.
+	usageReportTimeout time.Duration
 	// healthcheckEvery is how often a session socket that asked for healthchecks is sent one.
 	// Field so a test need not wait out the real interval.
 	healthcheckEvery time.Duration
@@ -688,6 +692,7 @@ func NewServer(options Options, with ...Option) (*Server, error) {
 		exportWait:         exportWait,
 		forcedDeleteWait:   forcedDeleteWait,
 		askTimeout:         askTimeout,
+		usageReportTimeout: usagereport.DefaultReportTimeout,
 		healthcheckEvery:   healthcheckEvery,
 		exports:            make(chan struct{}, maxExports),
 		imports:            make(chan struct{}, maxImports),

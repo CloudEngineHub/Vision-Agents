@@ -117,6 +117,36 @@ func (s *ServeSuite) TestABadTierFileStopsTheStart() {
 	s.Require().ErrorContains(err, `tier "tier-a" is named twice`)
 }
 
+func (s *ServeSuite) TestASignalWhileTheServiceWaitsToMigrateStopsItCleanly() {
+	opened, err := ledger.Open(ledger.Options{DSN: s.dsn})
+	s.Require().NoError(err)
+	defer opened.Close() //nolint:errcheck // a pool the test is done with
+	usagetest.HoldMigrateLock(s.T(), opened.DB())
+	ctx, signal := context.WithCancel(context.Background())
+	time.AfterFunc(500*time.Millisecond, signal)
+	var logged bytes.Buffer
+
+	err = serve(ctx, settings{Addr: s.freeAddress(), PostgresDSN: s.dsn, IngestToken: "token"}, slog.New(slog.NewTextHandler(&logged, nil)))
+
+	s.NoError(err)
+	s.Contains(logged.String(), `level=INFO msg="usage service stopped while it waited to migrate"`)
+}
+
+func (s *ServeSuite) TestAMigrationFailureIsNotHiddenBehindASignal() {
+	opened, err := ledger.Open(ledger.Options{DSN: s.dsn})
+	s.Require().NoError(err)
+	defer opened.Close() //nolint:errcheck // a pool the test is done with
+	usagetest.HoldMigrateLock(s.T(), opened.DB())
+	ctx, stop := context.WithCancelCause(context.Background())
+	time.AfterFunc(500*time.Millisecond, func() { stop(errors.New("migration broke")) })
+	var logged bytes.Buffer
+
+	err = serve(ctx, settings{Addr: s.freeAddress(), PostgresDSN: s.dsn, IngestToken: "token"}, slog.New(slog.NewTextHandler(&logged, nil)))
+
+	s.ErrorContains(err, "migration broke")
+	s.NotContains(logged.String(), "stopped while it waited to migrate")
+}
+
 func (s *ServeSuite) TestTiersSyncDryRunPrintsWhatTheNextStartAdds() {
 	environ := environment("USAGE_POSTGRES_DSN="+s.dsn, "USAGE_TIERS_FILE=../../tiers/dev.json")
 	var before, after bytes.Buffer

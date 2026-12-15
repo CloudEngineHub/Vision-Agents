@@ -2,6 +2,7 @@ package routes
 
 import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/usagereport"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 )
 
@@ -14,6 +15,7 @@ func Manage(route *routing.Router, d *Deps) {
 		if d.RegisterLegacyActivity != nil {
 			d.RegisterLegacyActivity(route)
 		}
+		usagereport.Register(route, d.UsageReport)
 	})
 
 	manage.Middleware(d.RequireManage(auth.ScopeManage)).Group(func(route *routing.Router) {

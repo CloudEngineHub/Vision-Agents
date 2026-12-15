@@ -6,9 +6,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/suite"
 
@@ -193,4 +195,88 @@ func (s *ClientSuite) TestShippingNothingCallsNobody() {
 
 	s.Require().NoError(err)
 	s.Zero(ack.Accepted)
+}
+
+func (s *ClientSuite) TestTheClientReadsTheReportsPageByPage() {
+	noon := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
+	for _, app := range []string{"a1", "a2", "a3"} {
+		s.service.Spend(s.T(), "o1", 1000, func(e *usage.Event) { e.OccurredAt, e.AppID, e.OrganizationTier = noon, app, usage.TierNotVerified })
+	}
+	s.service.Spend(s.T(), "o1", 1000, func(e *usage.Event) { e.OccurredAt, e.AppID, e.OrganizationTier = noon, "a4", usage.TierVerified })
+	for _, kind := range []usage.CreditKind{usage.CreditGrant, usage.CreditTopUp} {
+		entry, _, err := s.service.Ledger.AddCredit(s.ctx, ledger.CreditEntry{
+			OrganizationID: "o1", Kind: kind, AmountMicros: 5000, IdempotencyKey: string(kind), Actor: "test",
+		})
+		s.Require().NoError(err)
+		_, err = s.service.Ledger.DB().NewUpdate().Model((*ledger.CreditEntry)(nil)).Set("created_at = ?", noon).Where("id = ?", entry.ID).Exec(s.ctx)
+		s.Require().NoError(err)
+	}
+	query := usage.DayQuery{From: noon, To: noon, Limit: 2}
+
+	first, err := s.service.Client.UsageDays(s.ctx, query, usage.TierNotVerified)
+	s.Require().NoError(err)
+	query.Cursor = first.NextCursor
+	second, err := s.service.Client.UsageDays(s.ctx, query, usage.TierNotVerified)
+	s.Require().NoError(err)
+	credits, err := s.service.Client.CreditDays(s.ctx, usage.DayQuery{From: noon, To: noon, Limit: 1})
+	s.Require().NoError(err)
+	moreCredits, err := s.service.Client.CreditDays(s.ctx, usage.DayQuery{From: noon, To: noon, Limit: 1, Cursor: credits.NextCursor})
+	s.Require().NoError(err)
+
+	apps := func(pages ...usage.UsageDayPage) []string {
+		var apps []string
+		for _, page := range pages {
+			for _, item := range page.Items {
+				apps = append(apps, item.AppID)
+			}
+		}
+		return apps
+	}
+	s.Equal([]string{"a1", "a2", "a3"}, apps(first, second), "a4 is of the other tier")
+	s.True(first.HasMore)
+	s.False(second.HasMore)
+	s.Require().Len(credits.Items, 1)
+	s.Require().Len(moreCredits.Items, 1)
+	s.Equal([]usage.CreditKind{usage.CreditGrant, usage.CreditTopUp}, []usage.CreditKind{credits.Items[0].Kind, moreCredits.Items[0].Kind})
+	s.Equal("2026-11-02", credits.Items[0].Day)
+	s.False(moreCredits.HasMore)
+}
+
+// A usage service from before the reports existed answers 404. The router must see that as an
+// error, not as an empty report.
+func (s *ClientSuite) TestAServiceWithoutTheReportsIsAStatusError() {
+	target, err := url.Parse(s.service.URL)
+	s.Require().NoError(err)
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	older := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == usage.PathUsageDays || r.URL.Path == usage.PathCreditDays {
+			http.NotFound(w, r)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	s.T().Cleanup(older.Close)
+	client, err := usage.NewClient(usage.ClientOptions{URL: older.URL, Token: s.service.Token})
+	s.Require().NoError(err)
+	day := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+
+	_, usageErr := client.UsageDays(s.ctx, usage.DayQuery{From: day, To: day}, "")
+	_, creditErr := client.CreditDays(s.ctx, usage.DayQuery{From: day, To: day})
+
+	for _, err := range []error{usageErr, creditErr} {
+		var failed *usage.StatusError
+		s.Require().ErrorAs(err, &failed)
+		s.Equal(http.StatusNotFound, failed.Status)
+	}
+	_, err = client.Standings(s.ctx, usage.StandingQuery{Organizations: []usage.StandingOrganization{{OrganizationID: "o1"}}})
+	s.Require().NoError(err, "the proxy reaches the service")
+}
+
+func (s *ClientSuite) TestADayQueryIsSentAsUTCDates() {
+	east := time.FixedZone("UTC+3", 3*60*60)
+	query := usage.DayQuery{From: time.Date(2026, 11, 2, 1, 0, 0, 0, east), To: time.Date(2026, 11, 4, 1, 0, 0, 0, east)}
+
+	s.Equal(url.Values{"from": {"2026-11-01"}, "to": {"2026-11-03"}}, query.Values())
+	query.Limit, query.Cursor = 10, "c"
+	s.Equal(url.Values{"from": {"2026-11-01"}, "to": {"2026-11-03"}, "limit": {"10"}, "cursor": {"c"}}, query.Values())
 }

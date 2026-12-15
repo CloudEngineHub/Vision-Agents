@@ -23,6 +23,8 @@ func (s *APIErrSuite) TestEverySharedFailureKeepsItsTypeCodeAndMessage() {
 			"for this model now: try again later"}},
 		{ErrCallUnchecked, APIError{Type: "unavailable", Code: "unavailable", Message: "the router cannot check the owner of the call now: try again later"}},
 		{ErrNoMemory, APIError{Type: "invalid_request", Code: "not_configured", Feature: "memory", Message: "this deployment cannot use memory"}},
+		{ErrUsageUnavailable, APIError{Type: "unavailable", Code: "unavailable", Message: "the usage service is not available now: try again later"}},
+		{ErrToBeforeFrom, APIError{Type: "invalid_request", Code: "invalid_request", Message: "to must not be before from"}},
 	} {
 		s.Equal(row.want, row.failure)
 	}

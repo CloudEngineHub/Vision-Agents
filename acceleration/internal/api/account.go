@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
@@ -30,7 +31,6 @@ const defaultCredits = 50
 
 var (
 	errBillingNotEnabled    = notConfigured("billing", "this deployment has no billing for this app")
-	errUsageUnavailable     = unavailable("the usage service is not available now: try again later")
 	errPageCursor           = invalidRequest("cursor must be the next_cursor of the previous page")
 	errOtherApp             = invalidRequest("with scope=app, app_id must be the ID of the calling app: set scope=organization to read another app")
 	errUserWithoutApp       = invalidRequest("with scope=organization and user_id, you must also set app_id")
@@ -419,7 +419,7 @@ func (s *Server) usageFailure(err error, read, organization string) error {
 		return errBillingNotEnabled
 	}
 	s.logger.Error("could not read an organization's "+read+" from the usage service", "organization", organization, "error", err)
-	return errUsageUnavailable
+	return apierr.ErrUsageUnavailable
 }
 
 // teamSpend is what one team spent, across the organization or within one app, in each

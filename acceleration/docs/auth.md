@@ -334,7 +334,7 @@ A token is never read as `server` without `kind: "server"`. A customer backend t
 1. Send the token in `Authorization: Bearer <jwt>`.
 2. Set header `alg` to `"HS256"` and `kid` to a non-empty key ID listed in `ROUTER_AUTH_MANAGE_KEYS`.
 3. Include these payload claims:
-   - `scope` (required): `"manage"` (all `/v1/manage/*` routes) or `"activity:read"` (only `GET /v1/manage/activity` and `GET /v1/manage/orgs/{org_id}/activity`).
+   - `scope` (required): `"manage"` (all `/v1/manage/*` routes) or `"activity:read"` (only `GET /v1/manage/activity`, `GET /v1/manage/orgs/{org_id}/activity`, `GET /v1/manage/usage` and `GET /v1/manage/credits`).
    - `actor_id` (required): Operator or service identifier for audit logs (1 to 256 characters of valid UTF-8, no control characters).
    - `actor_name` (optional): Display name for audit logs.
    - `iat` (required): Unix timestamp in seconds.

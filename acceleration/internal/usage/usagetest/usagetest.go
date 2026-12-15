@@ -16,12 +16,14 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/redis/rueidis"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv/redisready"
@@ -304,4 +306,24 @@ func Start(t testing.TB, options Options) *Service {
 	service.Client, err = usage.NewClient(usage.ClientOptions{URL: service.URL, Token: service.Token})
 	require.NoError(t, err)
 	return service
+}
+
+// HoldMigrateLock takes the lock a migrating replica holds, on a connection of its own, as a
+// replica that is migrating. It returns the release. The test's end releases it too.
+func HoldMigrateLock(t testing.TB, db *bun.DB) (release func()) {
+	t.Helper()
+	ctx := context.Background()
+	held, err := db.Conn(ctx)
+	require.NoError(t, err)
+	_, err = held.ExecContext(ctx, "SELECT pg_advisory_lock("+ledger.MigrateLockKey+")")
+	require.NoError(t, err)
+	var once sync.Once
+	release = func() {
+		once.Do(func() {
+			_, _ = held.ExecContext(ctx, "SELECT pg_advisory_unlock("+ledger.MigrateLockKey+")")
+			_ = held.Close()
+		})
+	}
+	t.Cleanup(release)
+	return release
 }

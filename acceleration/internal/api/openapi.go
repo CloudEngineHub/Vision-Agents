@@ -26,6 +26,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/schema"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/sessions"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/simulations"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/usagereport"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/valuerule"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/apispec"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
@@ -324,6 +325,7 @@ func (s *Server) RouteDeps() *routes.Deps {
 		NameOperation: nameHumaOperation,
 		Sessions:      s.sessionDeps(),
 		Simulations:   s.simulationDeps(),
+		UsageReport:   usagereport.NewDeps(s.deps(), s.policies, s.usageReportTimeout),
 		Health:        s.healthController(),
 		CreateGuest:   s.createGuestController(),
 

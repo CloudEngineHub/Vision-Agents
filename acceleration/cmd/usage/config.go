@@ -18,7 +18,7 @@ type settings struct {
 	MetricsAddr string `koanf:"metrics_addr"`
 	// PostgresDSN is the service's own database.
 	PostgresDSN string `koanf:"postgres_dsn"`
-	// IngestToken is the bearer token of /v1/events, /v1/windows and /v1/standings.
+	// IngestToken is the bearer token of every usage route except /healthz and /v1/manage.
 	IngestToken string `koanf:"ingest_token"`
 	// RedisURL is where window totals are mirrored, the routers' Redis; empty mirrors
 	// nothing, and routers read through /v1/windows alone.

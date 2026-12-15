@@ -101,11 +101,11 @@ func (l *Ledger) Migrate(ctx context.Context) error {
 		return fmt.Errorf("ledger: migrate: %w", err)
 	}
 	defer conn.Close() //nolint:errcheck // the connection goes back to the pool either way
-	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock(hashtextextended('usage.migrate', 0))"); err != nil {
-		return fmt.Errorf("ledger: migrate: lock: %w", err)
+	if err := lockMigrations(ctx, conn); err != nil {
+		return err
 	}
-	// Released by hand: closing hands the connection back to the pool, session and lock intact.
-	defer conn.ExecContext(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock(hashtextextended('usage.migrate', 0))") //nolint:errcheck // a failed unlock ends with the session
+	// Unlock by hand: closing the connection only returns it to the pool, with the lock still held.
+	defer conn.ExecContext(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock("+MigrateLockKey+")") //nolint:errcheck // the lock is freed when the session ends
 
 	files, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
@@ -121,6 +121,32 @@ func (l *Ledger) Migrate(ctx context.Context) error {
 		return fmt.Errorf("ledger: migrate: %w", err)
 	}
 	return nil
+}
+
+// MigrateLockKey is the advisory lock one migrating replica holds, as an SQL expression. A test
+// holds the same lock to be a replica that migrates.
+const MigrateLockKey = "hashtextextended('usage.migrate', 0)"
+
+// migrateLockPause is how long a replica waits before it tries the migrate lock again.
+const migrateLockPause = 100 * time.Millisecond
+
+// lockMigrations polls for the migrate lock instead of blocking in pg_advisory_lock. A blocked replica
+// holds a snapshot, and the holder's CREATE INDEX CONCURRENTLY waits for that snapshot forever.
+func lockMigrations(ctx context.Context, conn *sql.Conn) error {
+	for {
+		var locked bool
+		if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock("+MigrateLockKey+")").Scan(&locked); err != nil {
+			return fmt.Errorf("ledger: migrate: lock: %w", err)
+		}
+		if locked {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("ledger: migrate: wait for lock: %w", context.Cause(ctx))
+		case <-time.After(migrateLockPause):
+		}
+	}
 }
 
 // Result is what one Ingest did.

@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/activity"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -22,10 +23,9 @@ import (
 const defaultActivityPage = 500
 
 var (
-	errActivityReversed = invalidRequest("to must not be before from")
-	errActivitySpan     = invalidRequest(fmt.Sprintf("the range between from and to must have %d days or fewer", store.ActivityKeepDays))
-	errActivityFilters  = invalidRequest("the cursor is for a different from, to, org_id or app_id: set the values of the previous page")
-	errActivityText     = func(field string) error { return invalidRequest(field + " must be UTF-8 text with no NUL characters") }
+	errActivitySpan    = invalidRequest(fmt.Sprintf("the range between from and to must have %d days or fewer", store.ActivityKeepDays))
+	errActivityFilters = invalidRequest("the cursor is for a different from, to, org_id or app_id: set the values of the previous page")
+	errActivityText    = func(field string) error { return invalidRequest(field + " must be UTF-8 text with no NUL characters") }
 )
 
 // isActivityText is whether text is one the query reads as it is: bun drops a NUL from a value
@@ -92,7 +92,7 @@ func (s *Server) listActivity(ctx context.Context, request *listActivityRequest)
 		return nil, errNoActivity
 	}
 	if request.To.Before(request.From) {
-		return nil, errActivityReversed
+		return nil, apierr.ErrToBeforeFrom
 	}
 	if request.To.Sub(request.From) >= store.ActivityKeepDays*24*time.Hour {
 		return nil, errActivitySpan

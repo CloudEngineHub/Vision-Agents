@@ -139,6 +139,20 @@ func (s *AccountSuite) TestTheAccountIsServerSideOnly() {
 	}
 }
 
+// Defect: a usage service that is down answered as a deployment with no billing (a 400
+// not_billing_enabled) instead of a 503 that tells the caller to try again.
+func (s *AccountSuite) TestAUsageServiceThatIsDownIsA503OnEveryAccountRead() {
+	s.usageFront.down.Store(true)
+	s.T().Cleanup(func() { s.usageFront.down.Store(false) })
+
+	for _, path := range []string{"/v1/account", "/v1/account/credits", "/v1/usage/events", "/v1/teams"} {
+		status, failure := s.serverClient.failureDetail(http.MethodGet, path, nil)
+		s.Equal(http.StatusServiceUnavailable, status, path)
+		s.EqualValues("unavailable", failure.Type, path)
+		s.Equal("the usage service is not available now: try again later", failure.Message, path)
+	}
+}
+
 func (s *AccountSuite) TestTheBalanceSubtractsHolds() {
 	s.usage.Credit(s.T(), s.organization(), 100_000_000)
 	s.accountUntil(func(account Account, header http.Header) bool {

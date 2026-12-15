@@ -23,12 +23,9 @@ import (
 // manageSecurity marks a Management API operation requiring a ManageAuth JWT with the "manage" scope.
 var manageSecurity = []map[string][]string{{"ManageAuth": {auth.ScopeManage}}}
 
-// activitySecurity marks an activity read operation accepting a ManageAuth JWT with either
-// "manage" or "activity:read" scope.
-var activitySecurity = []map[string][]string{{"ManageAuth": {auth.ScopeManage}}, {"ManageAuth": {auth.ScopeActivityRead}}}
+var activitySecurity = apiauth.ActivitySecurity
 
-// staffTag keeps an operation out of every generated SDK: it is Stream's, not a customer's.
-const staffTag = "Staff"
+const staffTag = apiauth.StaffTag
 
 // actorIDLimit is the longest actor a management call may name, in characters.
 const actorIDLimit = 256
@@ -81,7 +78,7 @@ func (s *Server) manageAuthMiddleware() *apiauth.ManageAuth {
 			case errors.Is(err, auth.ErrManageDisabled):
 				failure = errNoManagement
 			case errors.Is(err, auth.ErrForbidden):
-				failure = forbidden(`the scope claim of the management JWT does not allow this operation: use the scope "manage", or "activity:read" for the activity operations`)
+				failure = forbidden(`the scope claim of the management JWT does not allow this operation: use the scope "manage", or "activity:read" for the activity, usage and credit operations`)
 			case errors.Is(err, auth.ErrUnauthenticated):
 				failure = unauthenticated("this operation requires a valid management JWT")
 			case errors.As(err, &failure):

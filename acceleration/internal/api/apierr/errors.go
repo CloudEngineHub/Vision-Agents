@@ -86,3 +86,9 @@ var ErrProviderKeyUnavailable = Unavailable("the router cannot read your provide
 var ErrCallUnchecked = Unavailable("the router cannot check the owner of the call now: try again later")
 
 var ErrNoMemory = NotConfigured("memory", "this deployment cannot use memory")
+
+// ErrUsageUnavailable is the answer when the usage service did not give what a request asked it for.
+var ErrUsageUnavailable = Unavailable("the usage service is not available now: try again later")
+
+// ErrToBeforeFrom refuses a range of days that ends before it starts.
+var ErrToBeforeFrom = InvalidRequest("to must not be before from")

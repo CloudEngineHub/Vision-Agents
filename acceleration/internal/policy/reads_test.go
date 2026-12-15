@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 )
 
 // Defect: a router with no enforcer (no database) or no usage service read as funded false, or
@@ -15,4 +17,12 @@ func TestFundedIsNotReadWithNoEnforcerOrUsageService(t *testing.T) {
 		require.False(t, ok, name)
 		require.Nil(t, funded, name)
 	}
+}
+
+// Defect: a deployment with no enforcer or no usage service read as one that reads usage, so the
+// usage report is served from a nil client, or a deployment that has one read as none.
+func TestAnEnforcerReadsUsageOnlyWithAUsageService(t *testing.T) {
+	require.False(t, (*Enforcer)(nil).ReadsUsage(), "no enforcer")
+	require.False(t, (&Enforcer{}).ReadsUsage(), "no usage service")
+	require.True(t, (&Enforcer{settings: Settings{Usage: &usage.Client{}}}).ReadsUsage(), "a usage service")
 }

@@ -93,8 +93,11 @@ func buildImageRequest(body ImageGenerationRequest) (imagegen.Request, error) {
 		width, height, _ := strings.Cut(size, "x")
 		w, widthErr := strconv.Atoi(width)
 		h, heightErr := strconv.Atoi(height)
-		if widthErr != nil || heightErr != nil || w < 1 || h < 1 {
-			return imagegen.Request{}, stack.Wrap(errors.New("each side of options.size must be 1 pixel or more, such as 1024x1024"))
+		if widthErr != nil || heightErr != nil {
+			return imagegen.Request{}, stack.Wrap(errors.New("options.size must have the format WIDTHxHEIGHT, such as 1024x1024"))
+		}
+		if w < 1 || h < 1 {
+			return imagegen.Request{}, stack.Wrap(errors.New("each side of options.size must be 1 pixel or more"))
 		}
 		drawing.Width, drawing.Height = w, h
 	}

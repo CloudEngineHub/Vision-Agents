@@ -1302,14 +1302,11 @@ func (s *SessionCreateSuite) TestAnotherAppsConfigIsAnsweredAsOneThatDoesNotExis
 	stranger := s.data.backendOfAnotherApp()
 	missingID, missingName := s.utils.uuid(), "nope-"+s.utils.uuid()
 
-	status, theirs := stranger.call(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{ConfigId: &config.Id})
-	missingStatus, missing := stranger.call(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{ConfigId: &missingID})
-	s.Equal(http.StatusNotFound, status)
-	s.Equal(missingStatus, status)
-	var refused, unknown ErrorResponse
-	s.Require().NoError(json.Unmarshal(theirs, &refused))
-	s.Require().NoError(json.Unmarshal(missing, &unknown))
-	s.Equal(unknown, refused)
+	for _, id := range []string{config.Id, missingID} {
+		status, message := stranger.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{ConfigId: &id})
+		s.Equal(http.StatusNotFound, status, id)
+		s.Equal(fmt.Sprintf("the agent config with ID %q does not exist", id), message)
+	}
 
 	for _, name := range []string{config.Name, missingName} {
 		status, message := stranger.failure(http.MethodPost, "/v1/agents/sessions", CreateSessionRequest{Agent: &name})

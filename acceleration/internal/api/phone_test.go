@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -1342,7 +1343,7 @@ func (s *PhoneSuite) TestAnAgentMustBeOneOfTheCustomersConfigs() {
 	status, failure := s.serverClient.failure(http.MethodPut, "/v1/phone/numbers/"+number+"/agent",
 		SetNumberAgentRequest{ConfigId: &unknown})
 	s.Equal(http.StatusNotFound, status)
-	s.Contains(failure, errUnknownConfig.Message)
+	s.Equal(fmt.Sprintf("the agent config with ID %q does not exist", unknown), failure)
 
 	status, _ = s.serverClient.failure(http.MethodPut, "/v1/phone/numbers/"+number+"/agent", SetNumberAgentRequest{})
 	s.Equal(http.StatusBadRequest, status)

@@ -164,7 +164,7 @@ func TestARecordGoneFromTheStoreIsStillTheInvalidRequestItWas(t *testing.T) {
 	response := postSync(handler, `{"name":"jean"}`)
 
 	require.Equal(t, http.StatusBadRequest, response.Code)
-	require.Equal(t, "an agent config, skill, router config, voice, connection or custom connector in the request does not exist: check their IDs", answered(t, response.Body.Bytes()).Message)
+	require.Equal(t, "a skill in the request does not exist: check its ID", answered(t, response.Body.Bytes()).Message)
 }
 
 func TestAnyOtherStoreFailureIsTheRoutersOwnAndSaysNothingOfIt(t *testing.T) {

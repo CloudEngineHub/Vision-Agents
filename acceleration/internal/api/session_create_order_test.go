@@ -3,6 +3,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 )
 
@@ -21,7 +22,7 @@ func (s *SessionCreateSuite) TestTheFirstThingWrongWithARequestIsTheOneItIsToldO
 	}{
 		{"call before config", CreateSessionRequest{Call: call, ConfigId: missing}, http.StatusBadRequest, callWithoutVoice},
 		{"call before floor control", CreateSessionRequest{Call: call, FloorControl: floor}, http.StatusBadRequest, callWithoutVoice},
-		{"config before floor control", CreateSessionRequest{ConfigId: missing, FloorControl: floor}, http.StatusNotFound, errUnknownConfig.Message},
+		{"config before floor control", CreateSessionRequest{ConfigId: missing, FloorControl: floor}, http.StatusNotFound, fmt.Sprintf("the agent config with ID %q does not exist", *missing)},
 	} {
 		status, message := s.serverClient.failure(http.MethodPost, "/v1/agents/sessions", row.request)
 		s.Equal(row.status, status, row.name)

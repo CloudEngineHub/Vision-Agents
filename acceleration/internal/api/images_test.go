@@ -107,19 +107,22 @@ func (s *ImagesSuite) TestAskingForNoPictureAtAllIsRefused() {
 		Prompt: "a field", Options: &ImageOptions{N: pointerTo(0)}}))
 }
 
-func (s *ImagesSuite) TestASizeThatIsNotTwoNumbersIsRefused() {
-	s.Equal(http.StatusBadRequest, s.refused(ImageGenerationRequest{
-		Prompt: "a field", Options: &ImageOptions{Size: pointerTo("big")}}))
+func (s *ImagesSuite) TestASizeThatIsNotTwoNumbersIsRefusedForItsFormat() {
+	for _, size := range []string{"big", "1024", "1024x", "x1024", "1024 by 768"} {
+		status, message := s.serverClient.failure(http.MethodPost, "/v1/image/generations", ImageGenerationRequest{
+			Prompt: "a field", Options: &ImageOptions{Size: pointerTo(size)}})
+		s.Equal(http.StatusBadRequest, status, size)
+		s.Contains(message, "options.size must have the format WIDTHxHEIGHT", size)
+	}
 }
 
-func (s *ImagesSuite) TestASizeOfOneNumberIsRefused() {
-	s.Equal(http.StatusBadRequest, s.refused(ImageGenerationRequest{
-		Prompt: "a field", Options: &ImageOptions{Size: pointerTo("1024")}}))
-}
-
-func (s *ImagesSuite) TestASizeWithANumberMissingIsRefused() {
-	s.Equal(http.StatusBadRequest, s.refused(ImageGenerationRequest{
-		Prompt: "a field", Options: &ImageOptions{Size: pointerTo("0x1024")}}))
+func (s *ImagesSuite) TestASizeWithASideOfNoPixelsIsRefusedForTheSide() {
+	for _, size := range []string{"0x1024", "1024x0", "-1x512"} {
+		status, message := s.serverClient.failure(http.MethodPost, "/v1/image/generations", ImageGenerationRequest{
+			Prompt: "a field", Options: &ImageOptions{Size: pointerTo(size)}})
+		s.Equal(http.StatusBadRequest, status, size)
+		s.Contains(message, "each side of options.size must be 1 pixel or more", size)
+	}
 }
 
 func (s *ImagesSuite) TestAnAspectRatioNothingRecognisesIsRefused() {

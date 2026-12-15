@@ -43,10 +43,10 @@ func Resolve(
 	if id != "" {
 		found, err := st.AgentConfigs.Get(ctx, appID, id)
 		if err != nil {
-			return nil, apierr.UnknownOr(err, store.ErrNoAgentConfig, apierr.ErrUnknownConfig)
+			return nil, apierr.UnknownOr(err, store.ErrNoAgentConfig, apierr.AgentConfigNotFound(quote.Value(id)))
 		}
 		if teams.Refuses(ctx, found) {
-			return nil, apierr.ErrUnknownConfig
+			return nil, apierr.AgentConfigNotFound(quote.Value(id))
 		}
 		return &found, nil
 	}

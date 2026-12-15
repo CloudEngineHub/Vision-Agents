@@ -134,6 +134,10 @@ const (
 	// firstBatches how many batches are read at once.
 	firstWindow  = 15 * time.Millisecond
 	firstBatches = 4
+	// recheckTimeout bounds the wait for live standing reads before refusing with no credit,
+	// and recheckConcurrency bounds how many run at once.
+	recheckTimeout     = time.Second
+	recheckConcurrency = 8
 	// passTimeout bounds one pass of any loop.
 	passTimeout = time.Minute
 	// grantsTimeout bounds one read of the grants, on their own loop.
@@ -229,6 +233,8 @@ type money struct {
 	firstQueue     map[string]bool
 	firstGathering bool
 	firstSlots     chan struct{}
+	// recheckSlots bounds the live balance rechecks running at once.
+	recheckSlots chan struct{}
 
 	errorLogged once
 	refusals    quota.Throttle
@@ -287,6 +293,12 @@ type account struct {
 	reading     chan struct{}
 	readingLate bool
 	firstFailed time.Time
+	// rechecking is a live standing read triggered before refusing with no credit, nil when
+	// none is under way; recheckFrom is when it was asked, and recheckLate says a waiter timed
+	// out on it.
+	rechecking  chan struct{}
+	recheckFrom time.Time
+	recheckLate bool
 	// read is when the standing last landed, zero until the first. standingFrom is when the
 	// last standing that landed was asked for, spentFrom when the last read of every limited
 	// subject's spend that landed was, and throughFrom when the last of those that read the
@@ -374,6 +386,7 @@ func (m *money) start(e *Enforcer) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.ctx, m.cancel = ctx, cancel
 	m.firstSlots = make(chan struct{}, firstBatches)
+	m.recheckSlots = make(chan struct{}, recheckConcurrency)
 	enforcers.Store(e, struct{}{})
 	m.loops.Add(5)
 	go m.every(ctx, m.settings.Fresh, m.kick, m.pass)
@@ -489,7 +502,7 @@ func (m *money) inUse(now time.Time) []string {
 			acct.warning = warnings[key]
 			continue
 		}
-		if now.Sub(acct.used) > m.settings.Idle && len(acct.holds) == 0 && acct.reading == nil {
+		if now.Sub(acct.used) > m.settings.Idle && len(acct.holds) == 0 && acct.reading == nil && acct.rechecking == nil {
 			// Its folds are gone, so the ids still remembered for them are given back to the
 			// process's count.
 			for id := range acct.folded {
@@ -532,7 +545,7 @@ func (m *money) landed(keys []string, standings map[string]usage.Standing, lande
 	var due []BalanceWarning
 	for _, key := range keys {
 		acct := m.accounts[key]
-		if acct == nil {
+		if acct == nil || readFrom.Before(acct.standingFrom) {
 			continue
 		}
 		if standing, ok := standings[key]; ok {
@@ -667,8 +680,111 @@ func (e *Enforcer) spendable(ctx context.Context, owner routing.Owner, decided d
 	refusal, spend, reason, named := m.refusal(acct, organization, owner, decided, now, spent, &grants)
 	seen := seenOf(acct)
 	m.mu.Unlock()
+	if reason == reasonNoCredit && m.recheckBalance(ctx, organization, now) {
+		grants = nil
+		now = time.Now()
+		m.mu.Lock()
+		if acct = m.accounts[organization]; acct != nil {
+			acct.used = now
+			refusal, spend, reason, named = m.refusal(acct, organization, owner, decided, now, spent, &grants)
+			seen = seenOf(acct)
+		}
+		m.mu.Unlock()
+	}
 	refusal, spend = e.answer(organization, appID, refusal, spend, reason, named, seen, now)
 	return refusal, spend, grants
+}
+
+// keepStanding keeps a standing read outside the money loop, for one organization already in
+// use, so admission sees it without waiting for the next pass.
+func (m *money) keepStanding(key string, standing usage.Standing, readFrom, landedAt time.Time) {
+	if key == "" || m.off() {
+		return
+	}
+	due := m.landed(
+		[]string{key},
+		map[string]usage.Standing{key: standing},
+		map[string]time.Time{key: landedAt},
+		nil,
+		readFrom,
+	)
+	m.appendNotices(due)
+}
+
+// recheckBalance reads one organization's standing from the usage service before refusing its
+// work for lack of credit, so a grant or top-up that landed since the last pass admits at once.
+// Only a read asked at or after since, when the admission began, can have seen credit that
+// landed before it: a read asked earlier is waited out and the next one asked. Concurrent
+// admissions share a read, and a stalled usage service costs at most one wait of recheckTimeout.
+func (m *money) recheckBalance(ctx context.Context, key string, since time.Time) bool {
+	if m.settings.Usage == nil || !billed(key) || m.ctx == nil {
+		return false
+	}
+	timer := time.NewTimer(recheckTimeout)
+	defer timer.Stop()
+	for {
+		m.mu.Lock()
+		acct := m.accounts[key]
+		if acct == nil || m.stopping {
+			m.mu.Unlock()
+			return false
+		}
+		if !acct.standingFrom.Before(since) {
+			m.mu.Unlock()
+			return true
+		}
+		rechecking := acct.rechecking
+		switch {
+		case rechecking != nil && acct.recheckLate:
+			m.mu.Unlock()
+			return false
+		case rechecking == nil:
+			rechecking = make(chan struct{})
+			acct.rechecking, acct.recheckFrom, acct.recheckLate = rechecking, time.Now(), false
+			m.reads.Add(1)
+			go m.runRecheck(key, rechecking)
+		}
+		fresh := !acct.recheckFrom.Before(since)
+		m.mu.Unlock()
+		select {
+		case <-rechecking:
+			if fresh {
+				return true
+			}
+		case <-timer.C:
+			m.mu.Lock()
+			if acct.rechecking == rechecking {
+				acct.recheckLate = true
+			}
+			m.mu.Unlock()
+			return false
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+func (m *money) runRecheck(key string, done chan struct{}) {
+	defer m.reads.Done()
+	var due []BalanceWarning
+	select {
+	case m.recheckSlots <- struct{}{}:
+		ctx, cancel := context.WithTimeout(m.ctx, recheckTimeout)
+		readFrom := time.Now()
+		standings, landed, unread := m.standings(ctx, []string{key})
+		cancel()
+		<-m.recheckSlots
+		due = m.landed([]string{key}, standings, landed, unread, readFrom)
+	case <-m.ctx.Done():
+	}
+	m.mu.Lock()
+	if acct := m.accounts[key]; acct != nil && acct.rechecking == done {
+		acct.rechecking = nil
+		acct.recheckLate = false
+	}
+	m.mu.Unlock()
+	close(done)
+	m.appendNotices(due)
 }
 
 // seen is what a refusal's log line says of the account, taken under m.mu.

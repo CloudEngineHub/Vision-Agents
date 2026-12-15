@@ -152,10 +152,31 @@ func (s *PolicySuite) TestRunningOutSendsExhaustedEvenInShadow() {
 func (s *PolicySuite) TestTheCustomersThresholdWarns() {
 	enforcer := s.billed()
 	s.save(store.ScopeOrganization, s.org, store.PolicyDocument{BalanceWarningMicros: pointer(int64(20_000_000))})
-	s.warnable(15_000_000, enforcer)
+	s.warnable(25_000_000, enforcer)
+	s.Empty(s.notices(s.org), "above the customer's threshold, no warning")
+
+	s.usage().Spend(s.T(), s.org, 10_000_000)
 
 	s.eventually(func() bool { return len(s.notices(s.org)) == 1 }, 5*time.Second, 10*time.Millisecond, "under the customer's own threshold")
 	s.EqualValues(20_000_000, s.notices(s.org)[0].ThresholdMicros)
+}
+
+func (s *PolicySuite) TestAFreshGrantAtOrBelowTheThresholdSendsNoLowWarning() {
+	enforcer := s.billed()
+	s.streamDestination(s.app)
+	s.warnable(5_000_000, enforcer)
+
+	s.never(func() bool { return len(s.notices(s.org)) > 0 }, 10*quick.Fresh, 10*time.Millisecond,
+		"a fresh grant whose whole amount sits at or below the threshold has not run low")
+
+	s.usage().Spend(s.T(), s.org, 1_000_000)
+
+	s.eventually(func() bool { return len(s.notices(s.org)) == 1 }, 5*time.Second, 10*time.Millisecond,
+		"spending below what was granted warns")
+	written := s.notices(s.org)[0]
+	s.Equal(store.NoticeBalanceLow, written.Kind)
+	s.EqualValues(5_000_000, written.GrantedMicros)
+	s.EqualValues(4_000_000, written.BalanceMicros)
 }
 
 func (s *PolicySuite) TestABigReservationThatSettlesSmallSendsNoWarning() {
@@ -229,6 +250,7 @@ func (s *PolicySuite) TestOffSendsNothing() {
 	enforcer := s.billed(func(settings *Settings) { settings.Mode = config.LimitsOff })
 	s.streamDestination(s.app)
 	s.usage().Credit(s.T(), s.org, 1_000_000)
+	s.usage().Spend(s.T(), s.org, 500_000)
 	s.joinTier(enforcer, s.app, s.org, usage.DefaultTier)
 
 	s.never(func() bool { return len(s.notices(s.org)) > 0 }, 10*quick.Fresh, 10*time.Millisecond, "off reads no money")

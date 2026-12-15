@@ -84,6 +84,7 @@ func (e *Enforcer) Book(ctx context.Context, owner routing.Owner, micros int64) 
 	if organization == "" {
 		return routing.NoBooking, nil
 	}
+	readFrom := time.Now()
 	read, cancel := context.WithTimeout(ctx, bookingTimeout)
 	standings, err := e.settings.Usage.Standings(read, usage.StandingQuery{Organizations: []usage.StandingOrganization{
 		{OrganizationID: organization, OrganizationTier: attributed.OrganizationTier},
@@ -93,6 +94,8 @@ func (e *Enforcer) Book(ctx context.Context, owner routing.Owner, micros int64) 
 		return e.bookingRefused(organization, "unchecked", errBookingUnchecked, err)
 	}
 	standing := standings[0]
+	e.money.want(organization)
+	e.money.keepStanding(organization, standing, readFrom, time.Now())
 	if standing.Status == usage.AccountSuspended {
 		return e.bookingRefused(organization, "suspended", ErrSuspended, nil)
 	}

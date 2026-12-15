@@ -223,3 +223,28 @@ func (s *PolicySuite) TestAChargedBookingCountsUntilTheChargeIsCounted() {
 	_, err = s.book(enforcer.Enforcer, 1)
 	s.Require().ErrorIs(err, ErrNoCredits, "the charge is not in the standing yet")
 }
+
+func (s *PolicySuite) TestBookingAdmitsTheReserveRightAfterCreditLands() {
+	_, client := s.redis()
+	direct := s.direct()
+	enforcer := s.billed(func(settings *Settings) {
+		settings.Fresh = time.Hour
+		settings.MaxStale = 2 * time.Hour
+		settings.Holds = client
+	})
+	key := bookingPrefix + ":{" + s.org + "}"
+	s.T().Cleanup(func() { direct.Do(s.ctx, direct.B().Del().Key(key).Build()) })
+	s.joinTier(enforcer, s.app, s.org, openTier)
+	s.eventually(func() bool {
+		enforcer.money.mu.Lock()
+		defer enforcer.money.mu.Unlock()
+		acct := enforcer.money.accounts[s.org]
+		return acct != nil && !acct.read.IsZero()
+	}, 5*time.Second, 5*time.Millisecond, "the initial pass reads zero")
+
+	s.usage().Credit(s.T(), s.org, 1_000_000)
+
+	booked, err := s.book(enforcer.Enforcer, 1_000_000)
+	s.Require().NoError(err, "Book updates the cached standing before Reserve checks it")
+	booked.Release()
+}

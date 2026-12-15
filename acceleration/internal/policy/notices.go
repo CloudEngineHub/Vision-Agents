@@ -51,16 +51,21 @@ func (m *money) noticeDue(key string, acct *account) (BalanceWarning, bool) {
 		threshold = acct.warning
 	}
 	available := acct.settledBalance()
+	granted := acct.standing.GrantedMicros
 	kind := ""
 	switch stateOf(available, threshold) {
 	case BalanceLow:
+		// An organization that has spent none of its credit has not run low on it: a trial or
+		// grant whose whole amount sits at or below the tier's threshold does not warn at once.
+		if available >= granted {
+			return BalanceWarning{}, false
+		}
 		kind = store.NoticeBalanceLow
 	case BalanceExhausted:
 		kind = store.NoticeBalanceExhausted
 	default:
 		return BalanceWarning{}, false
 	}
-	granted := acct.standing.GrantedMicros
 	if written, ok := acct.noticed[kind]; ok && written == granted {
 		return BalanceWarning{}, false
 	}
@@ -79,6 +84,18 @@ func (m *money) queueNotices(due []BalanceWarning) {
 	if len(due) > 0 {
 		nudge(m.kickNotices)
 	}
+}
+
+// appendNotices hands one organization's warnings to the notices loop without replacing what a
+// full pass already queued. It never waits.
+func (m *money) appendNotices(due []BalanceWarning) {
+	if len(due) == 0 {
+		return
+	}
+	m.mu.Lock()
+	m.due = append(m.due, due...)
+	m.mu.Unlock()
+	nudge(m.kickNotices)
 }
 
 // noticesPass is the notices loop's, which runs one notify at a time, off the money pass, so

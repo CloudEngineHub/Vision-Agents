@@ -756,6 +756,7 @@ func (r *Router[P]) Resolve(ctx context.Context, target string, languageHints []
 
 	var matching []ProviderConfig
 	for _, provider := range r.config.Providers {
+		provider = provider.unnamed()
 		if !alias.matches(provider) {
 			continue
 		}
@@ -1204,7 +1205,7 @@ func (r *Router[P]) resolveEntry(ctx context.Context, customerID, target string,
 		if provider.Provider != target || !provider.Speaks(languageHints) {
 			continue
 		}
-		named = append(named, provider)
+		named = append(named, provider.unnamed())
 	}
 	if len(named) == 0 {
 		// An empty entry, or a model of the customer's own on a router that has none, is the

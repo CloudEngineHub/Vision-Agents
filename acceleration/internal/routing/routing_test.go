@@ -1686,16 +1686,71 @@ func (s *RoutingSuite) TestSeeingDropsModelsThatCannotTakeAnImage() {
 	s.ErrorIs(err, ErrRequest, "the caller's to change, not a provider's failure")
 }
 
-func (s *RoutingSuite) TestDefaultConfigDeclaresVisionOnOpenAIGeminiAnthropicMetaXAIMoondreamAndNemotronVL() {
+func (s *RoutingSuite) TestDefaultConfigDeclaresVisionOnOpenAIGeminiAnthropicMetaXAIMoondreamNemotronVLAndDeepSeekV41Flash() {
 	config, err := DefaultConfig()
 	s.Require().NoError(err)
 
 	for _, provider := range config[LLM].Providers {
-		if provider.Provider == "openai" || provider.Provider == "gemini" || provider.Provider == "anthropic" || provider.Provider == "meta" || provider.Provider == "xai" || provider.Provider == "mistral" || provider.Provider == "moondream" || provider.Model == "nvidia/NVIDIA-Nemotron-3.5-Super-VL" {
+		if provider.Provider == "openai" || provider.Provider == "gemini" || provider.Provider == "anthropic" || provider.Provider == "meta" || provider.Provider == "xai" || provider.Provider == "mistral" || provider.Provider == "moondream" || provider.Model == "nvidia/NVIDIA-Nemotron-3.5-Super-VL" ||
+			provider.Provider == "deepseek" && strings.Contains(provider.Model, "V4.1-Flash") {
 			s.Containsf(provider.InputModalities, "image", "%s should accept images", provider.Name())
 			continue
 		}
 		s.Emptyf(provider.InputModalities, "%s is text-only", provider.Name())
+	}
+}
+
+func (s *RoutingSuite) TestAModelThatSeesOnlyWhenNamedLeavesTheShortcutsAsTheyWere() {
+	config, err := DefaultConfig()
+	s.Require().NoError(err)
+	llm := config[LLM]
+	router := s.shipped(LLM)
+	flagged := []string{"deepseek/DeepSeek-V4.1-Flash", "deepseek/DeepSeek-V4.1-Flash-1017", "deepseek/DeepSeek-V4.1-Flash-1214"}
+	for _, name := range flagged {
+		provider, ok := llm.Provider(name)
+		s.Require().True(ok, name)
+		s.Truef(provider.SeesOnlyWhenNamed, "%s sees only when named", name)
+		named, err := router.Resolve(s.ctx, name, nil)
+		s.Require().NoError(err)
+		s.Truef(named[0].Config.Sees([]string{"image"}), "%s named takes images", name)
+	}
+
+	// The vlm candidates are the models that declared vision before any model saw only when
+	// named, and no more.
+	var before []string
+	for _, provider := range llm.Providers {
+		if !provider.SeesOnlyWhenNamed && llm.Aliases["vlm"].matches(provider) {
+			before = append(before, provider.Name())
+		}
+	}
+	vlm, err := router.Resolve(s.ctx, "vlm", nil)
+	s.Require().NoError(err)
+	var now []string
+	for _, candidate := range vlm {
+		now = append(now, candidate.Config.Name())
+	}
+	s.ElementsMatch(before, now)
+	for _, name := range flagged {
+		s.NotContains(now, name)
+	}
+
+	for alias := range llm.Aliases {
+		candidates, err := router.Resolve(s.ctx, alias, nil)
+		s.Require().NoError(err, alias)
+		for _, candidate := range candidates {
+			s.Falsef(candidate.Config.SeesOnlyWhenNamed && candidate.Config.Sees([]string{"image"}),
+				"%s takes images through %s", candidate.Config.Name(), alias)
+		}
+	}
+	fast, err := router.Resolve(s.ctx, "llm-fast", nil)
+	s.Require().NoError(err)
+	s.True(slices.ContainsFunc(fast, func(candidate Candidate) bool { return candidate.Config.Name() == flagged[2] }),
+		"text still routes to it through a shortcut")
+
+	vendor, err := router.resolveEntry(s.ctx, "", "deepseek", nil)
+	s.Require().NoError(err)
+	for _, candidate := range vendor {
+		s.Falsef(candidate.Config.Sees([]string{"image"}), "%s takes images by its vendor's name", candidate.Config.Name())
 	}
 }
 

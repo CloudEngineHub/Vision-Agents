@@ -280,6 +280,10 @@ func (r *Router) child(ctx context.Context, core routing.Request, parent *Sessio
 	if err != nil {
 		return nil, err
 	}
+	// Selected by name, it would see what only a caller naming it may send it.
+	if selected.SeesOnlyWhenNamed {
+		selected.InputModalities = candidate.InputModalities
+	}
 	child := newSession(provider, selected, core.Owner(), r.Recorder(), r.quota)
 	if !parent.addChild(child) {
 		_ = child.Close()

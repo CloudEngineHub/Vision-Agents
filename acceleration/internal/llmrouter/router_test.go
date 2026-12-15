@@ -16,6 +16,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/anthropic"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/deepseek"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/llmtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing/pricingtest"
@@ -527,6 +528,103 @@ func (s *LLMRouterSuite) TestTheBuiltInOpusEntrySeesWhatItDeclares() {
 	body := <-sent
 	s.Equal("claude-opus-5-5", body["model"])
 	s.Contains(fmt.Sprint(body["messages"]), "base64")
+}
+
+func (s *LLMRouterSuite) TestTheBuiltInDeepSeekV41FlashEntrySeesWhatItDeclares() {
+	sent := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		s.NoError(json.NewDecoder(r.Body).Decode(&body))
+		sent <- body
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"red"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	s.T().Cleanup(server.Close)
+	config, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+	registry := NewRegistry()
+	registry.Register(deepseek.ProviderName, func(spec routing.Spec) (Provider, error) {
+		return Started(deepseek.New(deepseek.Options{APIKey: "test", BaseURL: server.URL, Model: spec.Model}))
+	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
+	router, err := New(Options{Config: config[routing.LLM], Registry: registry})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+
+	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "deepseek/DeepSeek-V4.1-Flash-1214", InputModalities: []string{llm.ModalityImage}})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { session.Close() })
+	stream, err := session.Create(s.ctx, llm.ResponseParams{ID: "c1", Input: []llm.Message{{
+		Role:  llm.User,
+		Parts: []llm.ContentPart{{Text: "what colour"}, {Image: &llm.ImagePart{MIME: "image/jpeg", Data: []byte{0xff, 0xd8, 0xff}}}},
+	}}})
+	s.Require().NoError(err)
+	response, err := llm.Collect(stream)
+	s.Require().NoError(err)
+
+	s.Equal("red", response.OutputText)
+	body := <-sent
+	s.Equal("deepseek-ai/DeepSeek-V4.1-Flash-1214", body["model"])
+	content := body["messages"].([]any)[0].(map[string]any)["content"].([]any)
+	s.Equal("image_url", content[1].(map[string]any)["type"])
+}
+
+func (s *LLMRouterSuite) TestDeepSeekV41FlashTakesNoImageThroughAShortcut() {
+	asked := make(chan struct{}, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- struct{}{}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	s.T().Cleanup(server.Close)
+	defaults, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+	flash, ok := defaults[routing.LLM].Provider("deepseek/DeepSeek-V4.1-Flash-1214")
+	s.Require().True(ok)
+	registry := NewRegistry()
+	registry.Register(deepseek.ProviderName, func(spec routing.Spec) (Provider, error) {
+		return Started(deepseek.New(deepseek.Options{APIKey: "test", BaseURL: server.URL, Model: spec.Model}))
+	}, routing.OverrideAPIKey, routing.OverrideBaseURL)
+	router, err := New(Options{Config: routing.ModalityConfig{
+		Providers: []routing.ProviderConfig{flash},
+		Aliases:   map[string]routing.Alias{"fast": {}, "vlm": {RequireInputModalities: []string{llm.ModalityImage}}},
+	}, Registry: registry})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+
+	_, err = router.Start(s.ctx, Request{CustomerID: "acme", Target: "vlm", InputModalities: []string{llm.ModalityImage}})
+	s.ErrorContains(err, `the target "vlm" has no model`, "an image shortcut does not reach it")
+
+	session, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "fast"})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { session.Close() })
+	s.False(session.Capabilities().Accepts(llm.ModalityImage), "reached through a shortcut, it is text-only")
+	_, err = session.Create(s.ctx, llm.ResponseParams{ID: "c1", Input: []llm.Message{{
+		Role:  llm.User,
+		Parts: []llm.ContentPart{{Text: "what colour"}, {Image: &llm.ImagePart{MIME: "image/jpeg", Data: []byte{0xff, 0xd8, 0xff}}}},
+	}}})
+	s.ErrorContains(err, "does not accept image input")
+
+	// Nor as the failover of a model that sees.
+	down := newStubLLM()
+	down.capabilities.InputModalities = []string{llm.ModalityImage}
+	down.createErr = errors.New("down")
+	registry.Register("down", func(routing.Spec) (Provider, error) { return Started[llm.LLM](down, nil) })
+	failing, err := New(Options{Config: routing.ModalityConfig{
+		Providers: []routing.ProviderConfig{{Provider: "down", Model: "model", Languages: []string{"en"}, InputModalities: []string{llm.ModalityImage}}, flash},
+		Aliases:   map[string]routing.Alias{"vlm": {RequireInputModalities: []string{llm.ModalityImage}}, "fast": {Prefer: "down/model"}},
+	}, Registry: registry})
+	s.Require().NoError(err)
+	s.T().Cleanup(failing.Close)
+	session, err = failing.Start(s.ctx, Request{CustomerID: "acme", Target: "fast"})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { session.Close() })
+	s.Equal("down", session.Provider())
+	_, err = session.Create(s.ctx, llm.ResponseParams{ID: "c2", Input: []llm.Message{{
+		Role:  llm.User,
+		Parts: []llm.ContentPart{{Text: "what colour"}, {Image: &llm.ImagePart{MIME: "image/jpeg", Data: []byte{0xff, 0xd8, 0xff}}}},
+	}}})
+	s.ErrorContains(err, "does not accept image input")
+	s.Empty(asked, "nothing was sent upstream")
 }
 
 func (s *LLMRouterSuite) TestClaudesCacheIsCountedAndPricedLikeAnyOtherCache() {

@@ -202,7 +202,7 @@ func (s *Session) attempt(ctx context.Context, params llm.ResponseParams, hedge 
 			attribute.String("llm.model", s.config.Model)))
 	// Each attempt is traced on its own, so a hedge's stages are its own provider's.
 	traced, stages := traceStages(ctx)
-	stream, err := s.provider.Create(keypool.WithCaller(traced, string(routing.LLM), s.config.Model), params)
+	stream, err := s.providerCreate(keypool.WithCaller(traced, string(routing.LLM), s.config.Model), params)
 	tracing.Fail(span, err)
 	span.End()
 	passed := stages.observe(s.config)
@@ -340,7 +340,24 @@ func (s *Session) Provider() string { return s.config.Provider }
 func (s *Session) Model() string { return s.config.Model }
 
 // Capabilities is what the model serving this session accepts.
-func (s *Session) Capabilities() llm.Capabilities { return s.provider.Capabilities() }
+func (s *Session) Capabilities() llm.Capabilities {
+	capabilities := s.provider.Capabilities()
+	// The route, not the model, says what such a model sees: nothing unless it was named.
+	if s.config.SeesOnlyWhenNamed {
+		capabilities.InputModalities = s.config.InputModalities
+	}
+	return capabilities
+}
+
+// providerCreate is the provider's Create, held to what this session's route lets it see.
+func (s *Session) providerCreate(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
+	if s.config.SeesOnlyWhenNamed {
+		if err := s.Capabilities().Validate(params); err != nil {
+			return nil, stack.Wrap(fmt.Errorf("%s: %w", s.config.Provider, err))
+		}
+	}
+	return s.provider.Create(ctx, params)
+}
 
 // Quote is what that usage of this session's provider costs on its tokens alone, with no
 // cache writes and at the default service tier. QuoteResponse prices a response as its

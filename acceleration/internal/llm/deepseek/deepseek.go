@@ -76,6 +76,9 @@ func New(options Options) (*openaicompat.LLM, error) {
 	if options.Thinking {
 		model.DefaultEffort = options.ReasoningEffort
 	}
+	if sees(options.Model) {
+		model.InputModalities = []string{llm.ModalityImage}
+	}
 
 	return openaicompat.New(openaicompat.Options{
 		// V4's chat template, given a system message after the caller, has the model carry
@@ -124,6 +127,10 @@ func requestFields(model string, configured bool) func(llm.ResponseParams, strin
 		return withBudget(map[string]any{"chat_template_kwargs": args}, params, thinking)
 	}
 }
+
+// sees reports whether the weights take images. Vision is built into V4.1 Flash, every
+// update of it, and into no V4 model: https://api-docs.deepseek.com/guides/vision
+func sees(model string) bool { return strings.Contains(strings.ToLower(model), "v4.1-flash") }
 
 // thinks reports whether the model thinks: configured to, or asked to by an effort.
 func thinks(configured bool, effort string) bool { return configured || effort != "" }

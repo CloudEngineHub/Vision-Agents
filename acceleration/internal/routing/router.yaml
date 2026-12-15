@@ -3946,6 +3946,8 @@ llm:
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
       tier: low-latency
+      input_modalities: [image]
+      sees_only_when_named: true
 
     - provider: together
       model: deepseek-ai/DeepSeek-V4.1-Flash
@@ -3983,6 +3985,8 @@ llm:
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
       tier: low-latency
+      input_modalities: [image]
+      sees_only_when_named: true
 
     # DeepSeek V4.1 Flash 1214, the December update, on Baseten the same way and at the same
     # price as 1017.
@@ -3993,6 +3997,8 @@ llm:
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
       tier: low-latency
+      input_modalities: [image]
+      sees_only_when_named: true
 
     # The two models the fast tier already runs on, somewhere else. Baseten serves both
     # through the deepseek provider above, so this is the failover for that host being

@@ -165,3 +165,32 @@ func (s *DeepSeekSuite) TestProSendsASystemMessageAfterTheCallerOnTheUsersSide()
 	s.Equal([]string{"system", "user", "user"},
 		s.rolesSent(Options{Model: "DeepSeek-V4-Pro-0813", Thinking: true, ReasoningEffort: "low"}))
 }
+
+func (s *DeepSeekSuite) TestOnlyV41FlashTakesImages() {
+	for model, sees := range map[string]bool{
+		"DeepSeek-V4.1-Flash":      true,
+		"DeepSeek-V4.1-Flash-1017": true,
+		"DeepSeek-V4.1-Flash-1214": true,
+		"DeepSeek-V4-Flash-0731":   false,
+		"DeepSeek-V4-Pro-0813":     false,
+	} {
+		provider, err := New(Options{APIKey: "k", Model: model})
+		s.Require().NoError(err)
+		s.Equal(sees, provider.Capabilities().Accepts(llm.ModalityImage), model)
+	}
+}
+
+func (s *DeepSeekSuite) TestAnImageIsSentToV41FlashAsAnImageURL() {
+	sent := hosttest.SentFields(s.T(), func(baseURL string) (*openaicompat.LLM, error) {
+		return New(Options{APIKey: "k", Model: "DeepSeek-V4.1-Flash-1214", BaseURL: baseURL})
+	}, llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Parts: []llm.ContentPart{
+		{Text: "what colour"},
+		{Image: &llm.ImagePart{MIME: "image/jpeg", Data: []byte{0xff, 0xd8, 0xff}}},
+	}}}})
+
+	messages := sent["messages"].([]any)
+	content := messages[len(messages)-1].(map[string]any)["content"].([]any)
+	image := content[1].(map[string]any)
+	s.Equal("image_url", image["type"])
+	s.Equal("data:image/jpeg;base64,/9j/", image["image_url"].(map[string]any)["url"])
+}

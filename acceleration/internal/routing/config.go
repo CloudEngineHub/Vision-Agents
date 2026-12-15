@@ -286,6 +286,10 @@ type ProviderConfig struct {
 	// InputModalities are extra input kinds this model accepts, e.g. "image". Empty
 	// means text only, and a request carrying anything else is not routed here.
 	InputModalities []string `yaml:"input_modalities"`
+	// SeesOnlyWhenNamed keeps InputModalities to a caller who names the model: reached as a
+	// member of a shortcut, a vendor's name or a failover, it is text-only, so adding vision
+	// to a model changes no shortcut's candidates.
+	SeesOnlyWhenNamed bool `yaml:"sees_only_when_named"`
 	// IgnoresTools is a model that takes the tools it is offered and never calls one. A
 	// shortcut that requires tools leaves it out, and a response offering tools is failed
 	// over and hedged around it.
@@ -417,6 +421,14 @@ type Alias struct {
 	// available. It is how a shortcut names the model it means while keeping the rest of
 	// the tier as failover; empty leaves the order to health alone.
 	Prefer string `yaml:"prefer"`
+}
+
+// unnamed is the model as a shortcut or a vendor's name reaches it.
+func (p ProviderConfig) unnamed() ProviderConfig {
+	if p.SeesOnlyWhenNamed {
+		p.InputModalities = nil
+	}
+	return p
 }
 
 // matches reports whether a provider satisfies the alias.

@@ -57,6 +57,8 @@ type candidate struct {
 	Ended bool
 	// Final says the transcriber marked these words final.
 	Final bool
+	// Floor says chorus-asr's floor ended this turn and numbered its Utterance.
+	Floor bool
 	// OverAgent says the turn was put to the controller while the agent was talking.
 	OverAgent bool
 	// Stopped says the turn is the words a stop over the agent was ruled on, and no more:
@@ -99,6 +101,7 @@ type cadenceSpeaker struct {
 	// ended says the words were last sent as final, and askedEnded whether they had been
 	// when they were last put.
 	ended       bool
+	floor       bool
 	askedEnded  bool
 	text        string
 	language    string
@@ -321,6 +324,7 @@ func (c *cadence) Observe(transcript stt.Transcript) (superseded string, saying 
 		// updates the utterance to its own numbering.
 		if !newUtterance || !numberedTogether(transcript.Utterance, current.utterance) || current.candidateID == "" {
 			current.utterance = transcript.Utterance
+			current.floor = transcript.Floor && transcript.Final()
 		}
 		current.ended = transcript.Mode == stt.ModeFinal
 		c.marksEnds = c.marksEnds || current.ended
@@ -348,6 +352,7 @@ func (c *cadence) Observe(transcript stt.Transcript) (superseded string, saying 
 	current.confidence = transcript.Confidence
 	current.latencyMs = transcript.ProcessingTimeMs
 	current.utterance = transcript.Utterance
+	current.floor = transcript.Floor && transcript.Final()
 	current.ended = transcript.Mode == stt.ModeFinal
 	c.marksEnds = c.marksEnds || current.ended
 
@@ -500,6 +505,7 @@ func (c *cadence) Hold(ready *candidate) bool {
 			current.timer = nil
 		}
 		ready.Utterance = current.utterance
+		ready.Floor = current.floor
 		current.held = &heldTranscript{
 			candidate:  *ready,
 			carried:    current.carried,
@@ -742,6 +748,7 @@ func (c *cadence) emit(participantID string, generation int64) {
 		ReadyAt:      time.Now(),
 		Ended:        current.ended || !c.marksEnds,
 		Final:        current.ended,
+		Floor:        current.floor,
 	}
 	current.askedEnded = ready.Ended
 	c.mu.Unlock()

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"io"
 	"math"
 	"net/http"
@@ -531,5 +532,96 @@ func (s *AgentSuite) TestSTTFailoverWhileFloorSteppedAsideRenumberedNextTurn() {
 		s.eventually(func() bool {
 			return len(s.model.turns()) == 2 && slices.Contains(s.heardLines(), "What is my balance?")
 		}, "turn after STT failover while floor stepped aside was dropped as a restatement")
+	})
+}
+
+// A pause-check ruling left unconsumed in audioFloor.checked by an afterStop turn must not
+// hijack a later utterance that happens to end with the same word when v.floors[participant]
+// is active.
+func (s *AgentSuite) TestStaleStoppedOnRulingDoesNotHijackLaterUtterance() {
+	s.onFakeClock(func() {
+		const stopRuling = `{"answer":"stop","answer_probability":0.96,"options":[{"name":"stop","p":0.96},{"name":"shorten","p":0.02},{"name":"continue","p":0.02},{"name":"ignore","p":0}],"ruling":{"disposition":"respond","floor":"stop"}}`
+		var edge *pausableTestEdge
+		s.edgeFactory = func(base *loopbackEdge) Edge {
+			edge = &pausableTestEdge{loopbackEdge: base}
+			return edge
+		}
+		var freeChecks atomic.Int32
+		s.floor = audiofloor.New("http://chorus.test", audiofloor.PCM, &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				var body string
+				switch r.URL.Path {
+				case "/v1/info":
+					body = floorInfo
+				case "/v1/agents":
+					body = `{"agent":"a"}`
+				case "/v1/decide":
+					raw, _ := io.ReadAll(r.Body)
+					if bytes.Contains(raw, []byte(`"speaking":true`)) {
+						body = stopRuling
+					} else {
+						switch freeChecks.Add(1) {
+						case 1:
+							body = endsAtOnce
+						case 2:
+							return &http.Response{
+								StatusCode: http.StatusInternalServerError,
+								Header:     http.Header{"Content-Type": []string{"text/plain"}},
+								Body:       io.NopCloser(strings.NewReader("transient error")),
+							}, nil
+						default:
+							body = ignoresAtOnce
+						}
+					}
+				default:
+					return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(body)),
+				}, nil
+			}),
+		})
+		s.floorMode = audiofloor.Act
+		s.join(true)
+
+		alice := stt.Participant{ID: "alice"}
+		edge.holdSpeech(true)
+		s.Require().NoError(s.agent.Say(s.ctx, "Here is the full weather forecast for Lisbon tomorrow."))
+		s.eventually(func() bool { return countOf[Said](s.reported()) == 1 }, "the line was never said")
+		s.replyWentOut()
+
+		// Utterance 1: caller says "Stop." over the agent. checkOver interrupts the reply and
+		// records stoppedOn{utterance: 1, words: "Stop."}; the free-floor pause check returns
+		// Ignore and stores utterance 1's ruling in audioFloor.checked, which Agent.ask leaves
+		// unconsumed because ready.Stopped takes the afterStop path.
+		s.model.reply = []string{"[ignore]"}
+		line := &callerLine{s: s, participant: alice}
+		line.sayPaced(240, false, time.Millisecond)
+		line.sayPaced(400, true, time.Millisecond)
+		s.transcriberWrites(alice, 1, stt.ModeReplacement, "Stop.")
+		s.eventually(func() bool { return countOf[Interrupted](s.reported()) == 1 }, "stop never interrupted reply")
+		s.transcriberWrites(alice, 1, stt.ModeFinal, "Stop.")
+		line.sayPaced(300, false, time.Millisecond)
+		s.eventually(func() bool { return freeChecks.Load() >= 1 && slices.Contains(s.heardLines(), "Stop.") }, "utterance 1 never settled")
+
+		// Utterance 2 (within ruledFor = 5 s): ends with the same word "stop", and its own
+		// pause check hits a transient 500 -> pauseFailedFallback -> endOnWords. ruledFirst.Hear
+		// must ask chorus-asr (freeChecks == 3 -> Ignore) instead of reusing utterance 1's stale
+		// Respond ruling. With Ignore, the reply model is only asked as a second opinion carrying
+		// HeardIgnoredNote rather than answering directly as a Respond turn.
+		s.model.reply = []string{"[ignore]"}
+		reqsBefore := len(s.model.requests())
+		line.sayPaced(300, true, time.Millisecond)
+		s.transcriberWrites(alice, 2, stt.ModeFinal, "Next bus stop.")
+		line.sayPaced(400, false, time.Millisecond)
+		s.eventually(func() bool { return freeChecks.Load() >= 3 }, "utterance 2 was hijacked by utterance 1's stale Respond ruling instead of asking chorus-asr")
+		s.eventually(func() bool { return len(s.model.requests()) > reqsBefore }, "second-opinion request for ignored utterance 2 never ran")
+		reqs := s.model.requests()
+		told := slices.ContainsFunc(reqs[len(reqs)-1].Input, func(message llm.Message) bool {
+			return strings.Contains(message.Content, harness.HeardIgnoredNote)
+		})
+		s.True(told, "utterance 2 was answered directly as Respond instead of ruled Ignore by chorus-asr")
 	})
 }

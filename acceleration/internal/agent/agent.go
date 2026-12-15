@@ -2736,7 +2736,7 @@ func (a *Agent) ask(ready candidate) {
 		a.converse.Unasked(ready.ID)
 		return
 	}
-	a.audioFloor.listen(&turn, ready.Participant.ID, ready.Text, ready.Utterance, tools)
+	a.audioFloor.listen(&turn, ready.Participant.ID, ready.Text, ready.Utterance, ready.Floor, tools)
 	if a.speculate(current, ready, speaking, anotherVoice, noOpinion) {
 		return
 	}

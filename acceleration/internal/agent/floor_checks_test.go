@@ -234,7 +234,7 @@ func TestATranscribersPauseChecksJoinOnlyTheirUtterancesTurn(t *testing.T) {
 	w.keep("alice", audiofloor.Ruled{Words: "Two tickets to Bilbao.", Utterance: 2,
 		Check: audiofloor.Check{Ruling: harness.Decided{Disposition: harness.Respond, Floor: harness.Continue}}})
 	turn := harness.FlowTurn{ID: "turn-2"}
-	w.listen(&turn, "alice", "Two tickets to Bilbao.", 0, nil)
+	w.listen(&turn, "alice", "Two tickets to Bilbao.", 0, false, nil)
 
 	checks := w.take("turn-2")
 	require.Len(t, checks, 2, "utterance 2's, not the blank utterance 1's")
@@ -256,7 +256,7 @@ func TestAPauseChecksUtteranceIsClaimedByTheTurnOfItsWords(t *testing.T) {
 	w := watchedFloor(t, "")
 	w.floorChecked(audiofloor.Checked{Participant: "alice", Source: 7, Utterance: 3, At: time.Now(), Paused: 300 * time.Millisecond})
 	turn := harness.FlowTurn{ID: "turn-3"}
-	w.listen(&turn, "alice", "a long dictation", 3, nil)
+	w.listen(&turn, "alice", "a long dictation", 3, false, nil)
 	kept := w.record()
 	require.Len(t, kept, 1)
 	require.Equal(t, "turn-3", kept[0].turn)
@@ -265,9 +265,18 @@ func TestAPauseChecksUtteranceIsClaimedByTheTurnOfItsWords(t *testing.T) {
 	w.mu.Lock()
 	w.floors["bob"] = &audiofloor.Transcriber{}
 	w.mu.Unlock()
-	other := harness.FlowTurn{ID: "turn-b"}
-	w.listen(&other, "bob", "words another transcriber wrote", 1, nil)
-	require.Len(t, w.record(), 1, "bob's words are numbered by another transcriber")
+	// An external-STT final while a floor is registered (Ended: true, floorEnded: false) must
+	// neither claim nor drop the floor's held check.
+	other := harness.FlowTurn{ID: "turn-b-ext", Ended: true}
+	w.listen(&other, "bob", "words another transcriber wrote", 1, false, nil)
+	require.Len(t, w.record(), 1, "bob's external-STT final must not claim or drop the floor's held check")
+
+	// A floor-ended turn (floorEnded: true) carries the floor's utterance number and claims it.
+	floorTurn := harness.FlowTurn{ID: "turn-b-floor", Ended: true}
+	w.listen(&floorTurn, "bob", "words the floor ended", 1, true, nil)
+	kept = w.record()
+	require.Len(t, kept, 2, "bob's floor-ended turn must claim the floor's held check")
+	require.Equal(t, "turn-b-floor", kept[1].turn)
 }
 
 // A participant's next transcriber numbers its utterances afresh: a check the one before it
@@ -278,7 +287,7 @@ func TestAHeldCheckIsClaimedOnlyByItsOwnTranscribersUtterance(t *testing.T) {
 	w.floorChecked(audiofloor.Checked{Participant: "alice", Source: 1, Utterance: 1, At: at})
 	w.floorChecked(audiofloor.Checked{Participant: "alice", Source: 2, Utterance: 1, At: at.Add(time.Second), Paused: 200 * time.Millisecond})
 	turn := harness.FlowTurn{ID: "turn-1"}
-	w.listen(&turn, "alice", "hello", 1, nil)
+	w.listen(&turn, "alice", "hello", 1, false, nil)
 	kept := w.record()
 	require.Len(t, kept, 1, "the new transcriber's alone")
 	require.Equal(t, 200.0, *kept[0].check.PausedMs)
@@ -289,9 +298,9 @@ func TestAHeldCheckIsClaimedByItsWordsAfterTheirTranscriberWasReplaced(t *testin
 	w := watchedFloor(t, "")
 	w.floorChecked(audiofloor.Checked{Participant: "alice", Source: 1, Utterance: 3, At: time.Now(), Paused: 300 * time.Millisecond})
 	turn := harness.FlowTurn{ID: "turn-1"}
-	w.listen(&turn, "alice", "book a table", replacedNumber(3), nil)
+	w.listen(&turn, "alice", "book a table", replacedNumber(3), false, nil)
 	next := harness.FlowTurn{ID: "turn-2"}
-	w.listen(&next, "alice", "what time is it", 3, nil)
+	w.listen(&next, "alice", "what time is it", 3, false, nil)
 
 	kept := w.record()
 	require.Len(t, kept, 1)
@@ -372,7 +381,7 @@ func TestFloorChecksAreKeptFromManyGoroutinesAtOnce(t *testing.T) {
 				w.take(id)
 				w.floorChecked(audiofloor.Checked{Participant: "alice", Utterance: int64(j + 1), At: time.Now()})
 				turn := harness.FlowTurn{ID: id}
-				w.listen(&turn, "alice", "", 0, nil)
+				w.listen(&turn, "alice", "", 0, false, nil)
 			}
 		})
 	}

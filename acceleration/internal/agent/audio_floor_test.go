@@ -58,7 +58,7 @@ func TestAudioFloorIsOffUnlessAModeAsksIt(t *testing.T) {
 	require.Nil(t, v)
 	v.heard(InboundAudio{Audio: audio.PcmData{Samples: []int16{1}, SampleRate: 16000, Channels: 1}})
 	turn := harness.FlowTurn{ID: "t"}
-	v.listen(&turn, "p", turn.Text, 0, nil)
+	v.listen(&turn, "p", turn.Text, 0, false, nil)
 	require.Empty(t, turn.Audio.Data)
 	require.Nil(t, v.acting())
 }
@@ -106,7 +106,7 @@ func TestATurnHearsItsParticipant(t *testing.T) {
 	other.Participant.ID = "q"
 	v.heard(other)
 	turn := harness.FlowTurn{ID: "t", Participant: "Alex"}
-	v.listen(&turn, "p", turn.Text, 0, []harness.Tool{{Name: "book_crossing"}, {Name: toolEndCall}})
+	v.listen(&turn, "p", turn.Text, 0, false, []harness.Tool{{Name: "book_crossing"}, {Name: toolEndCall}})
 	require.Equal(t, 40*time.Millisecond, turn.Audio.Duration)
 	require.Equal(t, append(frame(1).Audio.Bytes(), frame(2).Audio.Bytes()...), turn.Audio.Data)
 	require.Len(t, turn.Tools, 1)
@@ -173,10 +173,10 @@ func TestAPauseChecksRulingIsTheFlowControllers(t *testing.T) {
 	v.heard(InboundAudio{Participant: stt.Participant{ID: "p"}, Audio: audio.PcmData{Samples: make([]int16, 320), SampleRate: 16000, Channels: 1}})
 
 	other := harness.FlowTurn{ID: "c0", Text: "Uh huh.", Speaking: true}
-	v.listen(&other, "p", other.Text, 0, nil)
+	v.listen(&other, "p", other.Text, 0, false, nil)
 	turn := harness.FlowTurn{ID: "c1", Text: "uh huh"}
-	v.listen(&turn, "q", turn.Text, 0, nil)
-	v.listen(&turn, "p", turn.Text, 0, nil)
+	v.listen(&turn, "q", turn.Text, 0, false, nil)
+	v.listen(&turn, "p", turn.Text, 0, false, nil)
 	got, err := v.acting().Hear(context.Background(), turn)
 	require.NoError(t, err)
 	require.Equal(t, ruling, got, "the check's, on the same words, however written")
@@ -229,7 +229,7 @@ func TestARulingOverTheAgentStandsOnceItIsQuiet(t *testing.T) {
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: over, Ended: true}, Words: "No, Porto.", Speaking: true})
 
 	quiet := harness.FlowTurn{ID: "c1", Text: "No, Porto."}
-	v.listen(&quiet, "p", quiet.Text, 0, nil)
+	v.listen(&quiet, "p", quiet.Text, 0, false, nil)
 	got, err := v.acting().Hear(context.Background(), quiet)
 	require.NoError(t, err)
 	require.Equal(t, over, got, "the ruling over the agent, which has since gone quiet")
@@ -238,7 +238,7 @@ func TestARulingOverTheAgentStandsOnceItIsQuiet(t *testing.T) {
 	free := harness.Decided{Disposition: harness.Respond, Floor: harness.Continue}
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: free, Ended: true}, Words: "And Porto?"})
 	talking := harness.FlowTurn{ID: "c2", Text: "And Porto?", Speaking: true}
-	v.listen(&talking, "p", talking.Text, 0, nil)
+	v.listen(&talking, "p", talking.Text, 0, false, nil)
 	_, err = v.acting().Hear(context.Background(), talking)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), asked.Load(), "the agent talking since, the model is asked about its speech")
@@ -293,7 +293,7 @@ func TestAPauseChecksRulingIsKeptWithoutTheAgentsEcho(t *testing.T) {
 			require.Equal(t, c.left, left, "what the conversation sees of the final")
 			v.heard(InboundAudio{Participant: participant, Audio: audio.PcmData{Samples: make([]int16, 320), SampleRate: 16000, Channels: 1}})
 			turn := harness.FlowTurn{ID: "c1", Text: left, Speaking: true}
-			v.listen(&turn, "p", turn.Text, 0, nil)
+			v.listen(&turn, "p", turn.Text, 0, false, nil)
 			got, err := v.acting().Hear(context.Background(), turn)
 			require.NoError(t, err)
 			require.Equal(t, ruling, got, "the check's ruling, on the words the conversation saw")
@@ -311,7 +311,7 @@ func TestFindRuledMatchesWholeWordsNewestFirstAndUtterance(t *testing.T) {
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: ignored, Ended: true}, Words: "Hey", Utterance: 1})
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: answered, Ended: true}, Words: "What did they", Utterance: 2})
 
-	v.findRuled("What did they", "p", 2, false, "turn-2")
+	v.findRuled("What did they", "p", 2, true, false, "turn-2")
 	v.mu.Lock()
 	got, ok := v.settled["turn-2"]
 	v.mu.Unlock()
@@ -323,31 +323,38 @@ func TestFindRuledMatchesWholeWordsNewestFirstAndUtterance(t *testing.T) {
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: ignored, Ended: true}, Words: "Stop.", Utterance: 3})
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: answered, Ended: true}, Words: "Drop me at the bus stop", Utterance: 4})
 
-	v.findRuled("Drop me at the bus stop", "p", 4, false, "turn-4")
+	v.findRuled("Drop me at the bus stop", "p", 4, true, false, "turn-4")
 	v.mu.Lock()
 	got, ok = v.settled["turn-4"]
 	v.mu.Unlock()
 	require.True(t, ok)
 	require.Equal(t, answered, got, "stale earlier 'Stop.' ruling must not match a later utterance ending in 'stop'")
 
-	// When a floor rules beside another transcriber (v.floors["p"] != nil), their utterance
-	// numbers are independent; findRuled still matches by whole words, newest first.
+	// When a floor is registered for participant (v.floors["p"] != nil):
+	// - an external-STT turn (ended == false, floor stepped aside) must not inherit a stale floor ruling;
+	// - a floor-ended turn (ended == true) carries the floor's utterance numbers and must match by utterance ID.
 	v.mu.Lock()
 	v.floors["p"] = &audiofloor.Transcriber{}
 	v.mu.Unlock()
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: ignored, Ended: true}, Words: "Stop now", Utterance: 9})
-	v.findRuled("Stop now", "p", 2, false, "turn-other-stt")
+	v.findRuled("Stop now", "p", 9, false, false, "turn-other-stt")
+	v.findRuled("Stop now", "p", 2, true, false, "turn-wrong-utterance")
+	v.findRuled("Stop now", "p", 9, true, false, "turn-floor-9")
 	v.mu.Lock()
-	got, ok = v.settled["turn-other-stt"]
+	_, otherSTTOk := v.settled["turn-other-stt"]
+	_, wrongUttOk := v.settled["turn-wrong-utterance"]
+	got, ok = v.settled["turn-floor-9"]
 	delete(v.floors, "p")
 	v.mu.Unlock()
-	require.True(t, ok, "ruling from floor beside another transcriber must match across differing utterance numbers")
+	require.False(t, otherSTTOk, "external-STT turn while floor stepped aside must not inherit a stale floor ruling")
+	require.False(t, wrongUttOk, "floor-ended turn with a different utterance ID must not inherit a stale ruling")
+	require.True(t, ok, "floor-ended turn with matching utterance ID must reuse its pause-check ruling")
 	require.Equal(t, ignored, got)
 
 	// Incoming utterance 0 falls back to whole-word matching, newest first.
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: ignored, Ended: true}, Words: "Check flight", Utterance: 10})
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: answered, Ended: true}, Words: "Check flight", Utterance: 11})
-	v.findRuled("Check flight", "p", 0, false, "turn-zero-in")
+	v.findRuled("Check flight", "p", 0, true, false, "turn-zero-in")
 	v.mu.Lock()
 	got, ok = v.settled["turn-zero-in"]
 	v.mu.Unlock()
@@ -356,7 +363,7 @@ func TestFindRuledMatchesWholeWordsNewestFirstAndUtterance(t *testing.T) {
 
 	// Stored ruling with utterance 0 also falls back to whole-word matching.
 	v.keep("p", audiofloor.Ruled{Check: audiofloor.Check{Ruling: ignored, Ended: true}, Words: "Book hotel", Utterance: 0})
-	v.findRuled("Book hotel", "p", 12, false, "turn-zero-stored")
+	v.findRuled("Book hotel", "p", 12, true, false, "turn-zero-stored")
 	v.mu.Lock()
 	got, ok = v.settled["turn-zero-stored"]
 	v.mu.Unlock()
@@ -388,7 +395,7 @@ func TestAudioFloorReusesFloorStreamWithoutDoubleEncoding(t *testing.T) {
 	require.False(t, duplicateStream, "audioFloor.heard must not allocate a duplicate encoder stream when floor owns one")
 
 	turn := harness.FlowTurn{ID: "t-1"}
-	v.listen(&turn, "alice", "hello", 1, nil)
+	v.listen(&turn, "alice", "hello", 1, true, nil)
 	require.Equal(t, 20*time.Millisecond, turn.Audio.Duration)
 	require.Equal(t, frame.Audio.Bytes(), turn.Audio.Data)
 

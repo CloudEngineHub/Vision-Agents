@@ -1266,3 +1266,27 @@ func (s *CadenceSuite) TestQuietClearsPhantomGlimpsedAt() {
 	_, _, active = s.cadence.Active()
 	s.False(active, "Quiet must clear phantom glimpsedAt for the matching echo-only final transcript")
 }
+
+func (s *CadenceSuite) TestHoldUpdatesFloorAfterTranscriberRenumbering() {
+	alice := stt.Participant{ID: "alice"}
+
+	// Floor interims carry Floor:true on the wire but are not floor-ended turns.
+	s.cadence.Observe(stt.Transcript{Participant: alice, Mode: stt.ModeReplacement, Utterance: 1, Text: "Hello there", Floor: true})
+	interim := s.ready()
+	s.False(interim.Floor, "an interim floor transcript must not be marked Floor")
+	s.Require().True(s.cadence.Resolve(interim.ID, false))
+
+	// A floor-ended final marks ready.Floor = true. If the floor then steps aside (Renumbered)
+	// and an external transcriber restates the same words under its own utterance number before
+	// Hold runs, Hold must update ready.Utterance and clear ready.Floor.
+	s.cadence.Observe(stt.Transcript{Participant: alice, Mode: stt.ModeFinal, Utterance: 2, Text: "Check my order", Floor: true})
+	ready := s.ready()
+	s.Require().True(ready.Floor)
+	s.Require().Equal(int64(2), ready.Utterance)
+
+	s.cadence.Renumbered(alice.ID)
+	s.cadence.Observe(stt.Transcript{Participant: alice, Mode: stt.ModeFinal, Utterance: 1, Text: "Check my order", Floor: false})
+	s.Require().True(s.cadence.Hold(&ready))
+	s.Equal(int64(1), ready.Utterance)
+	s.False(ready.Floor, "Hold must clear ready.Floor when an external transcriber replaced the utterance")
+}

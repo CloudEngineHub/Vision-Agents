@@ -57,6 +57,8 @@ func (o offering) HostedTools(string, string) ([]dispatch.Tool, time.Duration) {
 	return o.tools, time.Minute
 }
 
+func (o offering) OnHost(func(customerID, agentID string)) {}
+
 func (o offering) RunHosted(context.Context, string, string, dispatch.ToolCall) ([]llm.ContentPart, error) {
 	return llm.TextParts("done"), nil
 }

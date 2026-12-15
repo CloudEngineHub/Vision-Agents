@@ -84,7 +84,7 @@ func (s *Session) changeTools(ctx context.Context, change func([]harness.Tool) (
 		return err
 	}
 	for _, tool := range next {
-		if slices.ContainsFunc(s.otherTools, named(tool.Name)) {
+		if slices.ContainsFunc(s.others(), named(tool.Name)) {
 			return stack.Wrap(fmt.Errorf("%w %q", ErrToolTaken, quote.Value(tool.Name)))
 		}
 	}
@@ -147,14 +147,21 @@ func (s *Session) devicesTool(name string) bool {
 // offering is everything the session offers with declared as the caller's tools, which go
 // first as they did when it opened, each loaded as its group or connector binding says.
 func (s *Session) offering(declared []harness.Tool) harness.Tools {
-	return s.loading.arrange(slices.Concat(declared, s.otherTools))
+	return s.loading.arrange(slices.Concat(declared, s.others()))
 }
 
-// toolPolicy is next with the caller's tools that asked to be cancelled by an interruption,
-// read when a call is made since the caller's tools change while the session runs.
+// others are the tools the session offers besides its caller's, as they are now.
+func (s *Session) others() []harness.Tool {
+	s.labelMu.Lock()
+	defer s.labelMu.Unlock()
+	return s.otherTools
+}
+
+// toolPolicy is next with the caller's and the workers' tools that asked to be cancelled by an
+// interruption, read when a call is made since both change while the session runs.
 func (s *Session) toolPolicy(next func(string) agent.ToolPolicy) func(string) agent.ToolPolicy {
 	return func(name string) agent.ToolPolicy {
-		if policy := interruptible(s.declaredTools(), next); policy != nil {
+		if policy := interruptible(slices.Concat(s.declaredTools(), s.others()), next); policy != nil {
 			return policy(name)
 		}
 		if next != nil {

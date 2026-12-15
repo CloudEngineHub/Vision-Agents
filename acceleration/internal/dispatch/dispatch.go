@@ -331,6 +331,8 @@ type Pool struct {
 	// id, and toolCursors whose turn it is for each tool.
 	hosted      map[string]map[string][]*hosting
 	toolCursors map[string]int
+	// onHost hears each customer and agent id a worker hosts tools for (OnHost).
+	onHost func(customerID, agentID string)
 }
 
 // NewPool returns an empty pool.

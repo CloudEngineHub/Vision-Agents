@@ -343,9 +343,12 @@ type Session struct {
 	ungroupedWorkerTools []string
 	// otherTools are what the session offers besides its caller's own tools, which go first:
 	// the workers', the router's, the connectors' and other agents'. Set before the session
-	// is served and only read after; the caller's change (AddTools, RemoveTool). Each is
-	// held whole, and offered as loading says.
+	// is served; after, only the tools a worker comes to host are added (takeHostedTools),
+	// under labelMu (others). The caller's change (AddTools, RemoveTool). Each is held whole,
+	// and offered as loading says.
 	otherTools []harness.Tool
+	// hosted runs the session's calls of the tools workers host, nil without them.
+	hosted *hostedRunner
 	// loading is how each tool is offered and how long what it was given and gave back is
 	// kept. Set before the session is served and only read after.
 	loading toolLoading

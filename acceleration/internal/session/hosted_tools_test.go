@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,6 +45,51 @@ func (f *fakeHosts) RunHosted(_ context.Context, _, agentID string, call dispatc
 	f.ran = append(f.ran, call)
 	f.agents = append(f.agents, agentID)
 	return llm.TextParts("from the worker"), nil
+}
+
+func (f *fakeHosts) OnHost(func(customerID, agentID string)) {}
+
+// lateHosts is a worker that hosts the agent's tools only from when host is called.
+type lateHosts struct {
+	fakeHosts
+	mu      sync.Mutex
+	hosting bool
+	hosted  func(customerID, agentID string)
+}
+
+func (l *lateHosts) HostedTools(customerID, agentID string) ([]dispatch.Tool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.hosting {
+		return nil, 0
+	}
+	return l.fakeHosts.HostedTools(customerID, agentID)
+}
+
+func (l *lateHosts) RunHosted(ctx context.Context, customerID, agentID string, call dispatch.ToolCall) ([]llm.ContentPart, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.fakeHosts.RunHosted(ctx, customerID, agentID, call)
+}
+
+func (l *lateHosts) OnHost(hosted func(customerID, agentID string)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.hosted = hosted
+}
+
+func (l *lateHosts) host() {
+	l.mu.Lock()
+	l.hosting = true
+	hosted := l.hosted
+	l.mu.Unlock()
+	hosted("acme", "stream-support")
+}
+
+func (l *lateHosts) ran() []dispatch.ToolCall {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.fakeHosts.ran)
 }
 
 type callerTools struct{ ran []string }
@@ -109,7 +155,7 @@ func TestASessionNamingAnotherAgentIsOfferedNothingHosted(t *testing.T) {
 
 	sales := Spec{Origin: OriginBackend, CustomerID: "acme", AgentID: "sales"}
 	tools, runner, _ := m.hostedTools(sales, newToolLoading(sales), "s", nil, nil, caller)
-	if len(tools) != 0 || runner != caller {
+	if len(tools) != 0 || runner.runs("investigate_sdk") {
 		t.Fatalf("offered %+v", tools)
 	}
 	byConfig := Spec{Origin: OriginBackend, CustomerID: "acme", ConfigID: "stream-support"}
@@ -305,4 +351,56 @@ func TestASessionWithoutAConfigLeavesNoHostedToolOut(t *testing.T) {
 	if len(tools) != 2 || len(leftOut) != 0 {
 		t.Fatalf("offered %+v, left out %q", tools, leftOut)
 	}
+}
+
+func (s *SessionSuite) TestASessionOpenedBeforeAWorkerHostedItsAgentsToolsIsOfferedThemFromItsNextTurn() {
+	s.manages()
+	hosts := &lateHosts{}
+	s.manager.HostTools(hosts)
+	s.model.calls = []llm.ToolCall{{ID: "call-1", Name: "investigate_sdk", Arguments: `{}`}}
+	running, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
+		CustomerID: "acme",
+		AgentID:    "stream-support",
+		Text:       true,
+		LLMTarget:  "en-low-latency",
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = running.Close() })
+	_, err = running.Respond(s.ctx, "Hello", nil, options.LLM{})
+	s.Require().NoError(err)
+	s.Require().NotContains(running.Tools(), "investigate_sdk")
+
+	hosts.host()
+	s.eventually(func() bool { return slices.Contains(running.Tools(), "investigate_sdk") },
+		"the tool the worker came to host was never offered")
+	_, err = running.Respond(s.ctx, "Why does the SDK crash?", nil, options.LLM{})
+	s.Require().NoError(err)
+
+	s.eventually(func() bool { return len(hosts.ran()) == 1 }, "the call never reached the worker")
+	s.Equal("investigate_sdk", hosts.ran()[0].Name)
+	s.Equal(ToolFromWorker, running.ToolSource("investigate_sdk"))
+}
+
+func (s *SessionSuite) TestAToolTheCallerDeclaredStaysTheCallersWhenAWorkerComesToHostIt() {
+	s.manages()
+	hosts := &lateHosts{}
+	s.manager.HostTools(hosts)
+	running, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+
+		CustomerID: "acme",
+		AgentID:    "stream-support",
+		Text:       true,
+		LLMTarget:  "en-low-latency",
+		Tools:      []harness.Tool{{Name: "search_docs", Description: "The browser's search"}},
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = running.Close() })
+
+	hosts.host()
+	s.eventually(func() bool { return slices.Contains(running.Tools(), "investigate_sdk") },
+		"the tool the worker came to host was never offered")
+
+	s.Equal(ToolFromSession, running.ToolSource("search_docs"))
+	s.NoError(running.RemoveTool(s.ctx, "search_docs"), "the caller's tool is no longer the caller's")
 }

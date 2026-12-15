@@ -211,10 +211,29 @@ func (p *Pool) Host(worker *Worker, agentID string, tools []Tool, timeout time.D
 		}
 	}
 
+	hosted, err := p.host(worker, agentID, tools, timeout)
+	if err != nil {
+		return err
+	}
+	if hosted != nil {
+		hosted(worker.CustomerID, agentID)
+	}
+	return nil
+}
+
+// OnHost has hosted hear each customer and agent id a worker hosts tools for, after the pool
+// offers them. It is called on the hosting worker's goroutine, so it hands anything slow on.
+func (p *Pool) OnHost(hosted func(customerID, agentID string)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.onHost = hosted
+}
+
+func (p *Pool) host(worker *Worker, agentID string, tools []Tool, timeout time.Duration) (func(customerID, agentID string), error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.registered(worker) {
-		return errors.New("the worker is not connected")
+		return nil, errors.New("the worker is not connected")
 	}
 	byAgent := p.hosted[worker.CustomerID]
 	if byAgent == nil {
@@ -228,7 +247,7 @@ func (p *Pool) Host(worker *Worker, agentID string, tools []Tool, timeout time.D
 		}
 	}
 	byAgent[agentID] = append(offers, &hosting{worker: worker, tools: append([]Tool(nil), tools...), timeout: timeout})
-	return nil
+	return p.onHost, nil
 }
 
 // HostedTools is what the workers connected now run for sessions under one agent id, each

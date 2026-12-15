@@ -103,6 +103,8 @@ func (c *counter) HostedTools(customerID, _ string) ([]dispatch.Tool, time.Durat
 	}}, time.Minute
 }
 
+func (c *counter) OnHost(func(customerID, agentID string)) {}
+
 func (c *counter) RunHosted(_ context.Context, customerID, _ string, call dispatch.ToolCall) ([]llm.ContentPart, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -163,6 +163,36 @@ func (s *ForwardedDispatchSuite) TestAToolHostedByAWorkerOnAnotherNodeIsOfferedA
 	}
 }
 
+func (s *ForwardedDispatchSuite) TestANodeHearsOfToolsAWorkerOnAnotherNodeComesToHost() {
+	agent := "agent-" + s.utils.uuid()
+	heard := make(chan string, 16)
+	s.elsewhere.OnHost(func(customerID, agentID string) {
+		if customerID != s.customerID() {
+			return
+		}
+		select {
+		case heard <- agentID:
+		default:
+		}
+	})
+	s.T().Cleanup(func() { s.elsewhere.OnHost(nil) })
+
+	s.hostsOnTheOtherNode(agent)
+
+	deadline := time.After(settleFor)
+	for {
+		select {
+		case got := <-heard:
+			if got == agent {
+				return
+			}
+		case <-deadline:
+			s.Fail("this node never heard of the tools hosted on the other node")
+			return
+		}
+	}
+}
+
 func (s *ForwardedDispatchSuite) TestAPictureAHostedToolAnswersWithComesBackFromAnotherNode() {
 	agent := "agent-" + s.utils.uuid()
 	worker := s.hostsOnTheOtherNode(agent)

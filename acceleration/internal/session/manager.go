@@ -921,7 +921,10 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	sources := map[string]ToolSource{}
 	markTools(sources, tools, ToolFromSession)
 	var callers agent.ToolRunner = created.tools
-	tools, callers, created.ungroupedWorkerTools = m.hostedTools(spec, loading, created.id, hostedProgress{created}, tools, callers)
+	tools, created.hosted, created.ungroupedWorkerTools = m.hostedTools(spec, loading, created.id, hostedProgress{created}, tools, callers)
+	if created.hosted != nil {
+		callers = created.hosted
+	}
 	markTools(sources, tools[len(spec.Tools):], ToolFromWorker)
 	tools, callers = moderationTools(spec, stream, tools, callers)
 	if line != nil || m.reading(spec) || m.searching(spec) || spec.endsCalls() {
@@ -1025,9 +1028,6 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	var toolPolicy func(string) agent.ToolPolicy
 	if connectors != nil {
 		toolPolicy = connectors.toolPolicy
-	}
-	if policy := interruptible(created.otherTools, toolPolicy); policy != nil {
-		toolPolicy = policy
 	}
 	toolPolicy = created.toolPolicy(toolPolicy)
 	screening, err := m.guardrail(ctx, spec, stream.Identity)
@@ -1401,6 +1401,11 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 		sessionsActive.Inc()
 	}
 	m.mu.Unlock()
+	// A worker that came to host the agent's tools while the session opened told no session
+	// of it (workerHosts).
+	if created.hosted != nil {
+		goroutine.Go(created.ctx, func() { m.takeHostedTools(created.ctx, created) })
+	}
 
 	// Said after the session is here to be found, so a peer that forwards a request on
 	// the strength of it has somewhere to forward it to.

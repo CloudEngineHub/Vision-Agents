@@ -44,6 +44,9 @@ func (s *Session) ToolSource(name string) ToolSource {
 	if source, ok := s.toolSources[name]; ok {
 		return source
 	}
+	if s.hosted != nil && s.hosted.runs(name) {
+		return ToolFromWorker
+	}
 	return ToolBuiltIn
 }
 

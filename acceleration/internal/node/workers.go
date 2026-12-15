@@ -63,7 +63,9 @@ type Workers struct {
 	bus       *relay.Bus
 	requests  string
 	replies   string
-	logger    *slog.Logger
+	// hosting is where each node says its workers host tools for an agent now.
+	hosting string
+	logger  *slog.Logger
 
 	mu      sync.Mutex
 	waiting map[string]chan workReply
@@ -73,6 +75,15 @@ type Workers struct {
 	// running is the work carried here that is still being done, by request id, so a
 	// peer giving up on it can stop it.
 	running map[string]context.CancelFunc
+	// onHost hears what another node's workers host (OnHost).
+	onHost func(customerID, agentID string)
+}
+
+// hostingNews says a node's workers host tools for an agent now.
+type hostingNews struct {
+	From       string `json:"from"`
+	CustomerID string `json:"customer_id"`
+	AgentID    string `json:"agent_id"`
 }
 
 // toolOffer is what one node's workers host for an agent.
@@ -145,6 +156,7 @@ func NewWorkers(ctx context.Context, pool *dispatch.Pool, directory *Directory, 
 		bus:       bus,
 		requests:  directory.requestsFor(directory.address),
 		replies:   directory.hosted + "replies:" + directory.address,
+		hosting:   directory.hosted + "hosting",
 		logger:    logger,
 		waiting:   map[string]chan workReply{},
 		progress:  map[string]carriedCall{},
@@ -156,7 +168,34 @@ func NewWorkers(ctx context.Context, pool *dispatch.Pool, directory *Directory, 
 	if _, err := bus.Subscribe(ctx, workers.replies, workers.resolve); err != nil {
 		return nil, err
 	}
+	if _, err := bus.Subscribe(ctx, workers.hosting, workers.hosted); err != nil {
+		return nil, err
+	}
 	return workers, nil
+}
+
+// OnHost has hosted hear each customer and agent id a worker anywhere in the deployment hosts
+// tools for, once the worker's node offers them. It hands anything slow on.
+func (w *Workers) OnHost(hosted func(customerID, agentID string)) {
+	w.pool.OnHost(hosted)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.onHost = hosted
+}
+
+// hosted passes on what another node's workers host; this node's pool told of its own.
+func (w *Workers) hosted(payload []byte) {
+	var news hostingNews
+	if err := json.Unmarshal(payload, &news); err != nil {
+		w.logger.Warn("ignoring news of hosted tools that could not be read", "error", err)
+		return
+	}
+	w.mu.Lock()
+	hosted := w.onHost
+	w.mu.Unlock()
+	if news.From != w.directory.address && hosted != nil {
+		hosted(news.CustomerID, news.AgentID)
+	}
 }
 
 // Offer says what the workers here host for an agent now, which a worker hosting tools or
@@ -173,6 +212,10 @@ func (w *Workers) Offer(ctx context.Context, customerID, agentID string) {
 		return
 	}
 	w.directory.Offer(ctx, customerID, agentID, offer)
+	news := hostingNews{From: w.directory.address, CustomerID: customerID, AgentID: agentID}
+	if err := w.bus.Publish(ctx, w.hosting, news); err != nil {
+		w.logger.Warn("could not tell the other nodes what this node's workers host", "app_id", customerID, "agent", agentID, "error", err)
+	}
 }
 
 // HostedTools is what the workers anywhere in the deployment run for sessions under an

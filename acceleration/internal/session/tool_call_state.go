@@ -314,7 +314,7 @@ func (s *Session) approves(tool string) bool {
 // toolTitle is what a call to the tool is shown doing, as whoever declared it said: the
 // caller, or the worker hosting it.
 func (s *Session) toolTitle(tool string) string {
-	all := slices.Concat(s.declaredTools(), s.otherTools)
+	all := slices.Concat(s.declaredTools(), s.others())
 	title := ""
 	if at := slices.IndexFunc(all, named(tool)); at >= 0 {
 		title = all[at].DisplayTitle

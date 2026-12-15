@@ -314,7 +314,7 @@ func (s *ConnectionRecordsSuite) TestASessionWithNoConnectorsWritesNoRecord() {
 }
 
 // calls is a connection's log as as reads it, once it holds count rows.
-func (s *ConnectionRecordsSuite) calls(as *testClient, id string, count int) []ConnectionInvocation {
+func (s *RouterSuite) calls(as *testClient, id string, count int) []ConnectionInvocation {
 	var page ConnectionInvocationPage
 	s.Require().Eventually(func() bool {
 		return as.do(http.MethodGet, "/v1/agents/connections/"+id+"/invocations", nil, &page) == http.StatusOK &&

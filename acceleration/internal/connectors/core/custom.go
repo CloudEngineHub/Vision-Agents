@@ -348,6 +348,24 @@ func CustomManifest(c CustomConnector) (Manifest, error) {
 	return manifest, nil
 }
 
+// customTools are tools with only the fields a custom connector's request sets (httpTools,
+// internal/api/connectors.go): not accepted or flags, which only a built-in may have.
+func customTools(tools []HTTPTool) []HTTPTool {
+	kept := make([]HTTPTool, 0, len(tools))
+	for _, tool := range tools {
+		var parameters map[string]HTTPParameter
+		if tool.Parameters != nil {
+			parameters = make(map[string]HTTPParameter, len(tool.Parameters))
+		}
+		for name, parameter := range tool.Parameters {
+			parameters[name] = HTTPParameter{Type: parameter.Type, Description: parameter.Description, Required: parameter.Required}
+		}
+		kept = append(kept, HTTPTool{Name: tool.Name, Description: tool.Description, Method: tool.Method, Path: tool.Path,
+			Parameters: parameters, ReadOnly: tool.ReadOnly})
+	}
+	return kept
+}
+
 // customFields are the manifest fields whose name in a custom connector's request is not the same.
 var customFields = []struct{ manifest, request string }{
 	{"tool_sources[0].http_tools", "http.tools"},
@@ -358,11 +376,15 @@ var customFields = []struct{ manifest, request string }{
 // AsCustom is m as a custom connector's manifest under id, or why it cannot be one: m rebuilt by
 // CustomManifest from its own custom fields must be m, so a manifest with anything a custom
 // connector cannot set (an operator client, client.env, its own token endpoint, a hook) is
-// refused. For a manifest that did not come through CustomManifest, such as an imported one.
+// refused. An http tool keeps only the fields the API takes (customTools), and any other field
+// of it is dropped, as decoding drops a field this release does not know. For a manifest that
+// did not come through CustomManifest, such as an imported one.
 func (m Manifest) AsCustom(id string) (Manifest, error) {
 	var tools []HTTPTool
 	if source := HTTPSource(m.ToolSources); source != nil {
-		tools = source.HTTPTools
+		tools = customTools(source.HTTPTools)
+		m.ToolSources = slices.Clone(m.ToolSources)
+		HTTPSource(m.ToolSources).HTTPTools = tools
 	}
 	var readOnly bool
 	var readOnlyTools []string

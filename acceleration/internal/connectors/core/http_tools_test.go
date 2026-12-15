@@ -33,6 +33,11 @@ func httpManifest(tools ...HTTPTool) Manifest {
 		ToolSources: []SourceRule{{Kind: SourceKindHTTP, Endpoint: SourceKindHTTP, HTTPTools: tools}}}
 }
 
+// noPreview is Slack's unfurl_links flag, set to ask for no link preview.
+func noPreview() BodyFlags {
+	return BodyFlags{"unfurl_links": false}
+}
+
 // withTool is httpManifest with forecast changed by change.
 func withTool(change func(tool *HTTPTool)) Manifest {
 	tool := forecast()
@@ -90,6 +95,10 @@ func (s *HTTPSourceSuite) TestAValidHTTPSourceIsAccepted() {
 		"a parameter merely holding method":   withTool(func(t *HTTPTool) { t.Parameters["http_method_name"] = HTTPParameter{Type: "string"} }),
 		"a header that is no override":        withSource(func(r *SourceRule) { r.Headers = map[string]string{"X-Api-Version": "2"} }),
 		"outbound true":                       withSource(func(r *SourceRule) { r.Outbound = new(true) }),
+		"an accepted value":                   withTool(func(t *HTTPTool) { t.Accepted = map[string]string{"$.ok": "true"} }),
+		"flags on a POST":                     withTool(func(t *HTTPTool) { t.Method, t.ReadOnly, t.Flags = "POST", false, noPreview() }),
+		"flags on a PUT":                      withTool(func(t *HTTPTool) { t.Method, t.ReadOnly, t.Flags = "PUT", false, noPreview() }),
+		"flags on a PATCH":                    withTool(func(t *HTTPTool) { t.Method, t.ReadOnly, t.Flags = "PATCH", false, noPreview() }),
 		"a base_url of 2048 bytes": func() Manifest {
 			m := httpManifest(forecast())
 			m.Endpoints[SourceKindHTTP] = "https://api.example.com/" + strings.Repeat("a", 2024)
@@ -198,6 +207,18 @@ func (s *HTTPSourceSuite) TestAnHTTPSourceBreakingARuleIsRefused() {
 		}(),
 			`tool_sources[1].kind: is http a second time`},
 		"http_tools on another kind": {withSource(func(r *SourceRule) { r.Kind = "rest" }), `tool_sources[0].http_tools: is set only on a source of kind http`},
+		"an accepted path with [*]": {withTool(func(t *HTTPTool) { t.Accepted = map[string]string{"$.items[*].ok": "true"} }),
+			`http_tools[0].accepted.$.items[*].ok: an answer is about one call, so it has no [*]`},
+		"an accepted path that is no path": {withTool(func(t *HTTPTool) { t.Accepted = map[string]string{"ok": "true"} }),
+			`http_tools[0].accepted.ok: "ok" is not a path of member names`},
+		"an empty accepted value": {withTool(func(t *HTTPTool) { t.Accepted = map[string]string{"$.ok": ""} }),
+			`http_tools[0].accepted.$.ok: is empty`},
+		"flags on a GET": {withTool(func(t *HTTPTool) { t.Flags = noPreview() }),
+			`http_tools[0].flags: must be empty if method is "GET", since only ["POST" "PUT" "PATCH"] send a JSON body`},
+		"flags on a HEAD": {withTool(func(t *HTTPTool) { t.Method, t.Flags = "HEAD", noPreview() }),
+			`http_tools[0].flags: must be empty if method is "HEAD"`},
+		"flags on a DELETE": {withTool(func(t *HTTPTool) { t.Method, t.ReadOnly, t.Flags = "DELETE", false, noPreview() }),
+			`http_tools[0].flags: must be empty if method is "DELETE"`},
 	} {
 		s.ErrorContains(test.manifest.Validate(), test.refusal, name)
 	}
@@ -248,4 +269,47 @@ func (s *HTTPSourceSuite) TestARevisionChangingOnlyReadOnlyReadsAsTheOneBefore()
 	s.False(pinned.ReadsAsConnection(withTool(func(t *HTTPTool) { t.Method = "HEAD" })))
 	s.False(pinned.ReadsAsConnection(withTool(func(t *HTTPTool) { t.Path = "/forecasts/{city}" })))
 	s.True(HTTPSource(pinned.ToolSources).HTTPTools[0].ReadOnly, "the comparison leaves the manifest as it was")
+}
+
+// A body is done only when it has every accepted value, not just one of them.
+func (s *HTTPSourceSuite) TestAnAnswerIsDoneOnlyWithEveryAcceptedValue() {
+	tool := HTTPTool{Accepted: map[string]string{"$.a": "1", "$.b": "1"}}
+	for body, want := range map[string]bool{
+		`{"a":"1","b":"2"}`: false,
+		`{"a":"2","b":"1"}`: false,
+		`{"a":"1","b":"1"}`: true,
+	} {
+		done, err := tool.Accepts([]byte(body))
+
+		s.Require().NoError(err, body)
+		s.Equal(want, done, body)
+	}
+}
+
+// Every accepted value is checked when the manifest is validated, not only the first one.
+func (s *HTTPSourceSuite) TestEveryAcceptedPathAndValueIsChecked() {
+	starred := withTool(func(t *HTTPTool) { t.Accepted = map[string]string{"$.a": "true", "$.items[*].ok": "true"} })
+	s.ErrorContains(starred.Validate(), `http_tools[0].accepted.$.items[*].ok: an answer is about one call, so it has no [*]`)
+	empty := withTool(func(t *HTTPTool) { t.Accepted = map[string]string{"$.a": "true", "$.z": ""} })
+	s.ErrorContains(empty.Validate(), `http_tools[0].accepted.$.z: is empty`)
+}
+
+// A path that is no path is refused once: it is not also told it has no [*].
+func (s *HTTPSourceSuite) TestAnAcceptedPathThatIsNoPathIsNotAlsoToldItHasAStar() {
+	err := withTool(func(t *HTTPTool) { t.Accepted = map[string]string{"ok[*]": "true"} }).Validate()
+
+	s.Require().Error(err)
+	s.Contains(err.Error(), `http_tools[0].accepted.ok[*]: "ok[*]" is not a path of member names`)
+	s.NotContains(err.Error(), "so it has no [*]")
+}
+
+// An accepted path that reaches an object cannot be read for its value, so the answer is an
+// error (the call may have run), not a refusal.
+func (s *HTTPSourceSuite) TestAnObjectAtAnAcceptedPathCannotBeRead() {
+	tool := HTTPTool{Accepted: map[string]string{"$.ok": "true"}}
+
+	done, err := tool.Accepts([]byte(`{"ok":{"a":1}}`))
+
+	s.EqualError(err, "$.ok is an object or an array, not a value")
+	s.False(done)
 }

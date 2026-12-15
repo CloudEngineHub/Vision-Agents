@@ -149,6 +149,25 @@ func (s *SourceSuite) TestEachMethodSendsItsParametersWhereTheRuleSays() {
 	}
 }
 
+// unfurlLinks is Slack's flag for a link preview, which the tests set on a tool.
+const unfurlLinks = "unfurl_links"
+
+// A tool's flags go at the top of its JSON body and win over a parameter of the same name, so
+// the model cannot change them. The tool has two flags, so a call that sets only one fails.
+func (s *SourceSuite) TestAToolsFlagsAreSetInItsBodyOverTheModelsArguments() {
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch} {
+		s.provider.reset()
+		tool := core.HTTPTool{Name: "post", Description: "Posts a message.", Method: method, Path: "/messages",
+			Parameters: map[string]core.HTTPParameter{"text": {Type: "string", Required: true}, unfurlLinks: {Type: "boolean"}},
+			Flags:      core.BodyFlags{unfurlLinks: false, "unfurl_media": false}}
+
+		_, err := s.call(s.binding(tool), "post", `{"text":"see https://example.com","unfurl_links":true}`)
+
+		s.Require().NoError(err, method)
+		s.JSONEq(`{"text":"see https://example.com","unfurl_links":false,"unfurl_media":false}`, s.only().body, method)
+	}
+}
+
 // AC-6 of AI-3669: an argument the tool does not declare is refused before anything is sent,
 // whatever it is named and whatever the method, with one sentence; the declared ones alone are
 // sent.
@@ -253,6 +272,7 @@ func (s *SourceSuite) TestOpenRefusesASourceThatBreaksARuleOfValidation() {
 		"a header X-HTTP-Method":     func(r *core.SourceRule) { r.Headers["X-HTTP-Method"] = "DELETE" },
 		"a read-only POST":           func(r *core.SourceRule) { r.HTTPTools[0].Method = http.MethodPost },
 		"a read-only DELETE":         func(r *core.SourceRule) { r.HTTPTools[0].Method = http.MethodDelete },
+		"flags on a GET":             func(r *core.SourceRule) { r.HTTPTools[0].Flags = core.BodyFlags{unfurlLinks: false} },
 	} {
 		tool := echoTool()
 		tool.ReadOnly = true
@@ -465,6 +485,46 @@ func (s *SourceSuite) TestAnAnswerThatIsNotA2xxIsAToolErrorNamingItsStatus() {
 	s.Equal("ok", llm.TextOf(result.Parts))
 }
 
+// A 2xx counts as done only when its JSON has the tool's accepted values, since an API such as
+// Slack's answers a refusal with 200 and {"ok": false}. A tool without accepted takes any 2xx.
+func (s *SourceSuite) TestA2xxWithoutTheToolsAcceptedValuesIsAToolError() {
+	accepted := map[string]string{"$.ok": "true"}
+	tool := core.HTTPTool{Name: "post", Description: "Calls the API.", Method: http.MethodPost, Path: "/declined", Accepted: accepted}
+
+	_, err := s.call(s.binding(tool), "post", `{}`)
+
+	var reported *core.ToolError
+	s.Require().ErrorAs(err, &reported)
+	s.Equal(`The API answered 200 OK: {"ok":false,"error":"not_in_channel"}`, reported.Message)
+	done := core.HTTPTool{Name: "post", Description: "Calls the API.", Method: http.MethodPost, Path: "/accepted", Accepted: accepted}
+	result, err := s.call(s.binding(done), "post", `{}`)
+	s.Require().NoError(err)
+	s.Equal(`{"ok":true,"ts":"1759740000.000100"}`, llm.TextOf(result.Parts))
+	unchecked := core.HTTPTool{Name: "post", Description: "Calls the API.", Method: http.MethodPost, Path: "/declined"}
+	result, err = s.call(s.binding(unchecked), "post", `{}`)
+	s.Require().NoError(err, "a tool without accepted takes any 2xx")
+	s.Equal(`{"ok":false,"error":"not_in_channel"}`, llm.TextOf(result.Parts))
+}
+
+// A 2xx whose body cannot be read for the accepted values may have run the request, so the model
+// reads a result and does not call again, as it does for a write's 303. It is a body that is not
+// JSON, one with nothing in it, and one the 4 MiB cap cuts.
+func (s *SourceSuite) TestA2xxWhoseBodyHidesTheAcceptedValuesMayHaveRun() {
+	for path, want := range map[string]string{
+		"/target":                "The API answered 200 OK; the request may have run.",
+		"/no-content":            "The API answered 204 No Content; the request may have run.",
+		"/accepted-past-the-cap": "The API answered 200 OK; the request may have run.",
+	} {
+		tool := core.HTTPTool{Name: "post", Description: "Calls the API.", Method: http.MethodPost, Path: path,
+			Accepted: map[string]string{"$.ok": "true"}}
+
+		result, err := s.call(s.binding(tool), "post", `{}`)
+
+		s.Require().NoError(err, path)
+		s.Equal(want, llm.TextOf(result.Parts), path)
+	}
+}
+
 // R1.5: a 2xx with no body, such as a DELETE's 204 or any HEAD's answer, is its status line, so
 // the model can tell done from nothing.
 func (s *SourceSuite) TestAnEmpty2xxIsItsStatus() {
@@ -596,6 +656,8 @@ func (s *SourceSuite) TestTheDigestCoversEveryFieldOfTheTool() {
 		"method":      func(t *core.HTTPTool) { t.Method = http.MethodHead },
 		"path":        func(t *core.HTTPTool) { t.Path = "/v2/forecast/{city}" },
 		"read_only":   func(t *core.HTTPTool) { t.ReadOnly = true },
+		"accepted":    func(t *core.HTTPTool) { t.Accepted = map[string]string{"$.ok": "true"} },
+		"a flag":      func(t *core.HTTPTool) { t.Flags = core.BodyFlags{unfurlLinks: false} },
 		"a parameter's type": func(t *core.HTTPTool) {
 			t.Parameters["days"] = core.HTTPParameter{Type: "number", Description: "How many days."}
 		},
@@ -610,6 +672,52 @@ func (s *SourceSuite) TestTheDigestCoversEveryFieldOfTheTool() {
 		after, err := ToolSchemaDigest(tool)
 		s.Require().NoError(err, name)
 		s.NotEqual(before, after, name)
+	}
+}
+
+// A tool with no accepted and no flags has the digest it has on main (91d234f6e), before those
+// fields existed, so a grant made then still opens it. The digests were computed on main.
+func (s *SourceSuite) TestAToolWithoutAcceptedOrFlagsKeepsItsDigestFromMain() {
+	get := core.HTTPTool{Name: "get_forecast", Description: "The forecast.", Method: http.MethodGet,
+		Path: "/v1/forecast/{city}", Parameters: map[string]core.HTTPParameter{"city": {Type: "string", Required: true},
+			"days": {Type: "integer", Description: "How many days."}}}
+	read := get
+	read.ReadOnly = true
+	create := core.HTTPTool{Name: "create_item", Description: "Creates an item.", Method: http.MethodPost,
+		Path: "/items", Parameters: map[string]core.HTTPParameter{"title": {Type: "string", Required: true}}}
+	empty := create
+	empty.Accepted, empty.Flags = map[string]string{}, core.BodyFlags{}
+
+	for _, row := range []struct {
+		digest string
+		tool   core.HTTPTool
+	}{
+		{"438cb816d5bbbd59cee4fabce3acf2743e42b18c130357369a5943755309d4bf", get},
+		{"2e29cfb726e8c0bf7b1f0c9111c8105302ff975fdba5f71dda67361dad5667e8", read},
+		{"73e42e1996b4fb3f0f4c9cd79f7b418911228eef67274ec3218d8b11c221debf", create},
+		{"73e42e1996b4fb3f0f4c9cd79f7b418911228eef67274ec3218d8b11c221debf", empty},
+	} {
+		got, err := ToolSchemaDigest(row.tool)
+
+		s.Require().NoError(err)
+		s.Equal(row.digest, got, row.tool.Name)
+	}
+}
+
+// A flag's value is in the digest, as is each accepted value.
+func (s *SourceSuite) TestTheDigestCoversTheValuesOfAcceptedAndFlags() {
+	tool := func(accepted string, flag bool) core.HTTPTool {
+		return core.HTTPTool{Name: "post", Description: "Posts.", Method: http.MethodPost, Path: "/post",
+			Accepted: map[string]string{"$.ok": accepted}, Flags: core.BodyFlags{unfurlLinks: flag}}
+	}
+	base, err := ToolSchemaDigest(tool("true", false))
+	s.Require().NoError(err)
+
+	for name, changed := range map[string]core.HTTPTool{"an accepted value": tool("false", false), "a flag value": tool("true", true)} {
+		got, err := ToolSchemaDigest(changed)
+
+		s.Require().NoError(err, name)
+		s.NotEqual(base, got, name)
 	}
 }
 
@@ -876,6 +984,9 @@ func (p *provider) serve(w http.ResponseWriter, r *http.Request) {
 		// 4 MiB, the cap AI-3669 decided, written out so a changed maxResponseBytes fails the test.
 		_, _ = io.WriteString(w, strings.Repeat("a", 4<<20))
 		_, _ = w.Write([]byte{0xff})
+	case "/accepted-past-the-cap":
+		// An accepted answer whose JSON the 4 MiB cap cuts before its end.
+		_, _ = io.WriteString(w, `{"ok":true,"pad":"`+strings.Repeat("a", 4<<20)+`"}`)
 	case "/huge-runes":
 		// The cut at 4 MiB falls inside the first é.
 		_, _ = io.WriteString(w, strings.Repeat("a", 4<<20-1)+"éééé")
@@ -918,6 +1029,10 @@ func (p *provider) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "no such item")
 	case "/multiple-choices":
 		w.WriteHeader(http.StatusMultipleChoices)
+	case "/declined":
+		_, _ = io.WriteString(w, `{"ok":false,"error":"not_in_channel"}`)
+	case "/accepted":
+		_, _ = io.WriteString(w, `{"ok":true,"ts":"1759740000.000100"}`)
 	case "/last-2xx":
 		w.WriteHeader(299)
 		_, _ = io.WriteString(w, "ok")

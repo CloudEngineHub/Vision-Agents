@@ -39,10 +39,6 @@ const nonText = "The tool returned content that is not text, which the agent can
 // core/manifest.go).
 var placeholder = regexp.MustCompile(`\{([^{}]*)\}`)
 
-// bodyMethods are the methods whose parameters go in a JSON body (AI-3669, «Decided»); those of
-// GET, HEAD and DELETE go in the query.
-var bodyMethods = []string{http.MethodPost, http.MethodPut, http.MethodPatch}
-
 // The sentences the model reads of a call refused before anything was sent, each with the
 // tool's name, so it can call again with what the tool takes.
 const (
@@ -88,11 +84,12 @@ func (*Toolset) Instructions() string {
 	return ""
 }
 
-// Call runs one offered tool: one request, whose answer the model reads as text, with the
-// connection's credential taken out of it. A name this toolset did not offer, or arguments its
-// input schema refuses, never reach the API. An answer that is not a 2xx is a *core.ToolError
-// naming its status, and an empty 2xx is its status. A result past core.MaxResultBytes is cut
-// and ends with core.TruncatedMarker.
+// Call runs one offered tool. It makes one request, and the model reads the answer as text, with
+// the connection's credential removed. A name this toolset did not offer, or arguments that its
+// input schema refuses, never reach the API. An answer that is not a 2xx is a *core.ToolError with
+// its status. So is a 2xx without the tool's accepted values, unless its body cannot be read for
+// them: then the result says the request may have run. An empty 2xx returns its status. A result
+// past core.MaxResultBytes is cut and ends with core.TruncatedMarker.
 func (t *Toolset) Call(ctx context.Context, call llm.ToolCall) (core.Result, error) {
 	offered, found := t.targets[call.Name]
 	if !found {
@@ -125,6 +122,10 @@ func (t *Toolset) Call(ctx context.Context, call llm.ToolCall) (core.Result, err
 		ctx, cancel = context.WithTimeout(ctx, t.timeout)
 		defer cancel()
 	}
+	// A tool with accepted values is one whose API may refuse the credential in a 2xx answer.
+	if len(offered.tool.Accepted) > 0 {
+		ctx = core.JudgeAnswer(ctx)
+	}
 	// The schema takes only an object, so arguments is one.
 	request, err := t.request(ctx, offered.tool, arguments.(map[string]any))
 	if errors.Is(err, errOtherResource) {
@@ -154,9 +155,20 @@ func (t *Toolset) Call(ctx context.Context, call llm.ToolCall) (core.Result, err
 	// for the same request again. So the model reads it as a result, not as an error it might
 	// answer by calling the write again (AI-3675 R1.2). A read follows it (callClient).
 	if slices.Contains(ranRedirects, response.StatusCode) && !slices.Contains(redirectMethods, offered.tool.Method) {
-		return core.Result{Parts: llm.TextParts("The API answered " + status(response) + "; the request may have run.")}, nil
+		return mayHaveRun(response), nil
 	}
-	if response.StatusCode < 200 || response.StatusCode > 299 {
+	// An API such as Slack's answers a refusal with a 2xx, so a 2xx without the tool's accepted
+	// values is an error too: the model must not take the call for one that was done. A 2xx
+	// whose body cannot be read for them may have posted, so it is a result, not an error the
+	// model answers by calling again.
+	done := response.StatusCode >= 200 && response.StatusCode <= 299
+	if done {
+		var err error
+		if done, err = offered.tool.Accepts(read); err != nil {
+			return mayHaveRun(response), nil
+		}
+	}
+	if !done {
 		message := "The API answered " + status(response)
 		if len(body) > 0 {
 			message += ": " + text
@@ -173,6 +185,11 @@ func (t *Toolset) Call(ctx context.Context, call llm.ToolCall) (core.Result, err
 	// An API may echo the credential in an answer too, which the model reads as one: it is
 	// taken out, but the path and query, which an answer names its resource by, are kept.
 	return core.Result{Parts: llm.TextParts(core.CutResult(exchange.RedactCredential(text)))}, nil
+}
+
+// mayHaveRun is the result for an answer that does not say whether the request ran.
+func mayHaveRun(response *http.Response) core.Result {
+	return core.Result{Parts: llm.TextParts("The API answered " + status(response) + "; the request may have run.")}
 }
 
 // status is the answer's code and net/http's text for it, such as "204 No Content": never the
@@ -214,7 +231,7 @@ func (t *Toolset) request(ctx context.Context, tool core.HTTPTool, arguments map
 		value, given := arguments[name]
 		switch {
 		case !given || inPath[name]:
-		case slices.Contains(bodyMethods, tool.Method):
+		case slices.Contains(core.HTTPBodyMethods, tool.Method):
 			fields[name] = value
 		default:
 			query.Set(name, fmt.Sprint(value))
@@ -225,7 +242,8 @@ func (t *Toolset) request(ctx context.Context, tool core.HTTPTool, arguments map
 		target += "?" + query.Encode()
 	}
 	var body io.Reader
-	if slices.Contains(bodyMethods, tool.Method) {
+	if slices.Contains(core.HTTPBodyMethods, tool.Method) {
+		tool.Flags.SetOn(fields)
 		encoded, err := json.Marshal(fields)
 		if err != nil {
 			return nil, stack.Wrap(fmt.Errorf("http: %s: encode the body: %w", tool.Name, err))

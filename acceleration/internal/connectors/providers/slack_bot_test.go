@@ -143,7 +143,7 @@ func (s *SlackBotSuite) TestEachSkippedEventNamesItsRule() {
 func (s *SlackBotSuite) TestAReplyAsksSlackForNoLinkPreview() {
 	resolved, err := s.manifest.Resolve("oauth2_code", nil, nil)
 	s.Require().NoError(err)
-	s.Equal(map[string]bool{"unfurl_links": false, "unfurl_media": false}, s.manifest.Channel.Reply.Flags)
+	s.Equal(core.BodyFlags{"unfurl_links": false, "unfurl_media": false}, s.manifest.Channel.Reply.Flags)
 
 	url, body, err := resolved.Reply(core.ReplyValues{
 		Text:        "Details: https://example.com/page?q=1",

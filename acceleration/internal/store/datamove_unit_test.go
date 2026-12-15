@@ -43,6 +43,20 @@ func (s *ImportableDefinitionSuite) TestAnHTTPConnectorAndAnMCPOneAreKept() {
 	}
 }
 
+// Only a built-in connector sets accepted and flags, so an import stores the manifest AsCustom
+// returns, which has neither, and not the manifest it was given.
+func (s *ImportableDefinitionSuite) TestAnImportedHTTPToolKeepsNeitherAcceptedNorFlags() {
+	withBoth := strings.Replace(importedHTTP, `"path": "/items/{id}",`,
+		`"path": "/items/{id}", "accepted": {"$.ok": "true"}, "flags": {"unfurl_links": false},`, 1)
+
+	row, err := importableDefinition(context.Background(), json.RawMessage(`{"id": "custom_crm", "manifest": `+withBoth+`}`))
+
+	s.Require().NoError(err)
+	var kept map[string]json.RawMessage
+	s.Require().NoError(json.Unmarshal(row, &kept))
+	s.JSONEq(importedHTTP, string(kept["manifest"]))
+}
+
 // AI-3674 S1.5: an import checks an http connector's base URL as the API does, with AC-7 of AI-3669's addresses, and
 // answers each the same but for the host, so an import cannot tell a private address from one that does not resolve.
 func (s *ImportableDefinitionSuite) TestAnHTTPConnectorWhoseAPIHasNoPublicAddressIsRefused() {

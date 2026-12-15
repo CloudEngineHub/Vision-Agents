@@ -804,6 +804,146 @@ func (s *TransportsSuite) TestA401TheSchemeFindsNothingInLeavesTheConnectionAlon
 	s.Len(s.provider.received(), 1)
 }
 
+// TestA2xxTheSchemeReadsAsRefusedEndsTheGrantForARequestThatAsks: an API that refuses a credential
+// with a 2xx, as Slack does, is read only for a request that asks (JudgeAnswer). The caller still
+// reads the whole answer, and nothing is sent again.
+func (s *TransportsSuite) TestA2xxTheSchemeReadsAsRefusedEndsTheGrantForARequestThatAsks() {
+	const refusal = `{"ok":false,"error":"invalid_auth"}`
+	s.provider.answer(http.StatusOK, nil, refusal)
+
+	asking, err := s.postWith(core.JudgeAnswer(context.Background()), s.client(), s.provider.URL+"/mcp")
+
+	s.Require().NoError(err)
+	s.Equal(refusal, s.read(asking), "the caller reads the whole answer")
+	s.False(s.resolver.isConnected(), "the resolver was told which credential the provider refused")
+	s.Len(s.provider.received(), 1)
+}
+
+func (s *TransportsSuite) TestA2xxIsNotReadForARequestThatDoesNotAsk() {
+	const refusal = `{"ok":false,"error":"invalid_auth"}`
+	s.provider.answer(http.StatusOK, nil, refusal)
+
+	response, err := s.post(s.client(), s.provider.URL+"/mcp")
+
+	s.Require().NoError(err)
+	s.Equal(refusal, s.read(response))
+	s.True(s.resolver.isConnected())
+}
+
+func (s *TransportsSuite) TestA2xxTheSchemeFindsNothingInLeavesTheConnectionAlone() {
+	s.provider.answer(http.StatusOK, nil, `{"ok":false,"error":"not_in_channel"}`)
+
+	response, err := s.postWith(core.JudgeAnswer(context.Background()), s.client(), s.provider.URL+"/mcp")
+
+	s.Require().NoError(err)
+	s.Equal(`{"ok":false,"error":"not_in_channel"}`, s.read(response))
+	s.True(s.resolver.isConnected())
+}
+
+// Only a 2xx is read for a refused credential: a 404 or a 500 with the same body is the caller's
+// answer, as any non-2xx without a 401 is. Any 2xx counts, not only a 200.
+func (s *TransportsSuite) TestOnlyA2xxIsReadForARefusedCredential() {
+	for status, ended := range map[int]bool{
+		http.StatusOK: true, http.StatusCreated: true, 299: true,
+		http.StatusNotFound: false, http.StatusInternalServerError: false, http.StatusFound: false,
+	} {
+		s.resolver = &memoryResolver{token: "token-1", revision: 1, connected: true}
+		s.provider.answer(status, nil, `{"ok":false,"error":"invalid_auth"}`)
+
+		response, err := s.postWith(core.JudgeAnswer(context.Background()), s.client(), s.provider.URL+"/mcp")
+
+		s.Require().NoError(err, status)
+		s.Equal(`{"ok":false,"error":"invalid_auth"}`, s.read(response), status)
+		s.Equal(!ended, s.resolver.isConnected(), status)
+	}
+}
+
+// A judged request that gets no answer fails as any request does.
+func (s *TransportsSuite) TestAJudgedRequestThatGetsNoAnswerFails() {
+	s.provider.Close()
+
+	_, err := s.postWith(core.JudgeAnswer(context.Background()), s.client(), s.provider.URL+"/mcp")
+
+	s.Require().Error(err)
+	s.True(s.resolver.isConnected())
+}
+
+// When the provider refuses the credential in a 2xx and telling the Resolver fails, the
+// request still fails and the Exchange still says the credential was refused, so the log tells
+// the user to connect again.
+func (s *TransportsSuite) TestAJudgedRefusalThatTheResolverCannotRecordIsStillARefusedCredential() {
+	s.resolver.invalidateFault = errors.New("the store is down")
+	s.provider.answer(http.StatusOK, nil, `{"ok":false,"error":"invalid_auth"}`)
+	ctx, exchange := core.WithExchange(core.JudgeAnswer(context.Background()))
+
+	_, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+
+	s.Require().ErrorContains(err, "the store is down")
+	s.True(exchange.CredentialRefused())
+	s.True(s.resolver.isConnected(), "the resolver recorded nothing")
+	s.Len(s.provider.received(), 1)
+}
+
+// refusedUntilRenewed answers a 401 to token-1 and then, to the renewed token, what next writes.
+func (s *TransportsSuite) refusedUntilRenewed(next http.HandlerFunc) {
+	s.resolver.refresh = "token-2"
+	s.provider.respondWith(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.Header.Get("Authorization"), "token-1") {
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	})
+}
+
+// credentialRefused sends one request that carries an Exchange and returns what the Exchange says
+// about the credential: the answer the invocation log reads to tell a refused token from a failure.
+func (s *TransportsSuite) credentialRefused(ctx context.Context) bool {
+	ctx, exchange := core.WithExchange(ctx)
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+	s.Require().NoError(err)
+	_ = s.read(response)
+	return exchange.CredentialRefused()
+}
+
+// A 401 that a renewal fixes does not make the credential refused, whatever the next answer is:
+// the log must not tell the user to connect again for a provider failure.
+func (s *TransportsSuite) TestARenewedCredentialThenA5xxIsNotARefusedCredential() {
+	s.refusedUntilRenewed(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+
+	s.False(s.credentialRefused(context.Background()))
+	s.Len(s.provider.received(), 2)
+}
+
+func (s *TransportsSuite) TestARenewedCredentialThenAJudgedRefusalOfSomethingElseIsNotARefusedCredential() {
+	s.refusedUntilRenewed(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":false,"error":"not_in_channel"}`))
+	})
+
+	s.False(s.credentialRefused(core.JudgeAnswer(context.Background())))
+	s.Len(s.provider.received(), 2)
+}
+
+func (s *TransportsSuite) TestARenewedCredentialThatIsRefusedToIsARefusedCredential() {
+	s.resolver.refresh = "token-2"
+	s.provider.answer(http.StatusUnauthorized, http.Header{"Www-Authenticate": {`Bearer error="invalid_token"`}}, "no")
+
+	s.True(s.credentialRefused(context.Background()))
+}
+
+func (s *TransportsSuite) TestACredentialNothingRenewsIsARefusedCredential() {
+	s.provider.refuse("token-1")
+
+	s.True(s.credentialRefused(context.Background()))
+}
+
+func (s *TransportsSuite) TestA403IsNotARefusedCredential() {
+	s.provider.answer(http.StatusForbidden, nil, "no")
+
+	s.False(s.credentialRefused(context.Background()))
+}
+
 // TestAScopeChallengeIsRecordedAndLeavesTheGrantAlone: a 403 insufficient_scope (RFC 6750
 // section 3.1) is the provider asking for more access, which a renewed token of the same grant
 // does not have. Nothing is sent again, the grant stays connected for what it covers, and the
@@ -1064,6 +1204,8 @@ type memoryResolver struct {
 	refreshRefused bool
 	// fault, when set, is what every Resolve fails with.
 	fault error
+	// invalidateFault, when set, is what every Invalidate fails with.
+	invalidateFault error
 }
 
 func (r *memoryResolver) Resolve(_ context.Context, _ core.ConnectionRef, req core.CredentialRequest) (core.AccessCredential, error) {
@@ -1094,6 +1236,9 @@ func (r *memoryResolver) Resolve(_ context.Context, _ core.ConnectionRef, req co
 }
 
 func (r *memoryResolver) Invalidate(_ context.Context, _ core.ConnectionRef, rejected core.AccessCredential, why core.Outcome) error {
+	if r.invalidateFault != nil {
+		return r.invalidateFault
+	}
 	if why.Kind != core.OutcomeInvalidGrant && why.Kind != core.OutcomeScopeRequired {
 		return errors.New("only invalid_grant and scope_required invalidate")
 	}
@@ -1210,8 +1355,9 @@ func (s *signingScheme) Wrap(base http.RoundTripper, c core.AccessCredential) ht
 // with error="invalid_token". A 429 is RateLimited (RFC 6585 section 4) with its Retry-After in
 // delay-seconds (RFC 9110 section 10.2.3), the only form the provider sends. It reads an ask for
 // more access as oauth2code does, from the test's own fixed challenges: insufficient_scope with
-// files:read and files:write, and insufficient_claims with the claims request {}.
-func (*signingScheme) Classify(resp *http.Response, _ []byte, _ error) core.Outcome {
+// files:read and files:write, and insufficient_claims with the claims request {}. A body with
+// "error":"invalid_auth" is a refused credential, as Slack answers one.
+func (*signingScheme) Classify(resp *http.Response, body []byte, _ error) core.Outcome {
 	if resp == nil {
 		return core.Outcome{Kind: core.OutcomeOK}
 	}
@@ -1221,6 +1367,8 @@ func (*signingScheme) Classify(resp *http.Response, _ []byte, _ error) core.Outc
 	}
 	challenge := resp.Header.Get("WWW-Authenticate")
 	switch {
+	case strings.Contains(string(body), `"error":"invalid_auth"`):
+		return core.Outcome{Kind: core.OutcomeInvalidGrant}
 	case strings.Contains(challenge, `error="invalid_token"`):
 		return core.Outcome{Kind: core.OutcomeInvalidGrant}
 	case strings.Contains(challenge, `error="insufficient_scope"`):

@@ -553,7 +553,7 @@ func (s *ManifestSuite) TestReadsAsConnectionLeavesBothManifestsAsTheyWere() {
 	s.True(sandboxed.ReadsAsConnection(Manifest{Sandbox: &SandboxRule{Env: "EXAMPLE_TOKEN", Hosts: []string{"api.example.com"}}}))
 	s.Equal(reads, sandboxed.Sandbox.Reads)
 
-	flags := map[string]bool{"preview": false}
+	flags := BodyFlags{"preview": false}
 	flagged := Manifest{Channel: &ChannelRule{Reply: ReplyRule{URL: "https://api.example.com/reply", Flags: flags}}}
 	s.True(flagged.ReadsAsConnection(Manifest{Channel: &ChannelRule{Reply: ReplyRule{URL: "https://api.example.com/reply"}}}))
 	s.Equal(flags, flagged.Channel.Reply.Flags)

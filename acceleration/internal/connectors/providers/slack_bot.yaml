@@ -22,6 +22,7 @@
 #   [webapi]    https://docs.slack.dev/apis/web-api/
 # Opened November 26, 2026:
 #   [unfurling] https://docs.slack.dev/messaging/unfurling-links-in-messages
+# [post] was opened again on December 14, 2026, for the post tool.
 id: slack_bot
 # A new revision for any change to what this file says; see AGENTS.md. 2 adds
 # channel.subscriptions, the events an app the router creates subscribes to (T54). 3 adds
@@ -30,14 +31,15 @@ id: slack_bot
 # token, captures bot_user_id, and starts a thread in a channel only on a mention of the bot.
 # 5 (AI-958) adds endpoints.api_base, so a backend can call Slack's Web API through the
 # connection proxy. 6 (AI-4172) asks Slack for no link preview in a reply (channel.reply.flags).
-# 7 lets only the app own a connection (owners).
-revision: 7
+# 7 lets only the app own a connection (owners). 8 adds post_message_as_bot, a tool that posts
+# to a channel as the bot, with no link preview.
+revision: 8
 # Only the app may own a connection: the channel bridge delivers a message only to an app
 # connection, so a user connection would never get one.
 owners: [app]
 name: Slack bot
 category: Communication
-description: Answer people in Slack threads as the workspace's own bot.
+description: Answer people in Slack threads and post to channels as the workspace's own bot.
 endpoints:
   # [install]
   authorize: https://slack.com/oauth/v2/authorize
@@ -73,6 +75,47 @@ capture:
   - name: bot_user_id
     from: token_response
     path: $.bot_user_id
+# A binding gets a tool only when its tools name it or one of its tool_patterns matches it, so
+# a line that binds slack_bot with neither still gets none.
+tool_sources:
+  - kind: http
+    endpoint: api_base
+    http_tools:
+      # [post]: a POST with a JSON body and the bot token as a bearer header, as the scheme sends it.
+      # chat:write, which scopes.list already asks for, is enough. Posting in a channel the bot has
+      # not joined needs chat:write.public, which is not asked for, so the bot posts only where it
+      # is a member.
+      - name: post_message_as_bot
+        description: >-
+          Post a message to a Slack channel as the workspace's bot, for a report or an update that
+          nobody asked for in Slack. The bot must be a member of the channel: if Slack answers
+          not_in_channel, ask a person to invite the bot to the channel. Give thread_ts to reply
+          in a thread.
+        method: POST
+        path: /chat.postMessage
+        parameters:
+          # [post]: «An encoded ID or channel name».
+          channel:
+            type: string
+            required: true
+            description: The ID of the channel, such as C0123456789, or its name.
+          text:
+            type: string
+            required: true
+            description: The message, in Slack's mrkdwn format.
+          # [post]: «Provide another message's ts value to make this message a reply».
+          thread_ts:
+            type: string
+            description: The ts (timestamp ID) of the message to reply to, such as 1759740000.000100. Leave it out to post in the channel.
+        # [post]: «Callers should always check the value of the ok parameter in the response»: a
+        # refusal has «"ok": false» and an error name.
+        accepted:
+          $.ok: "true"
+        # [unfurling], [post]: the same two flags as a reply sends. The model writes the text, so
+        # Slack's servers fetch no link in it for a preview.
+        flags:
+          unfurl_links: false
+          unfurl_media: false
 # The workspace: one bot token per workspace the app is installed in (T35, «identity = the
 # Slack team»). The bridge finds the connection of an event's workspace by it.
 identity: [team_id]
@@ -215,7 +258,8 @@ channel:
       # [post]: thread_ts makes the message «a reply to a parent message».
       thread_ts: "{thread.thread_ts}"
       text: "{text}"
-    # [post]: a refusal is an HTTP 200 whose body has «"ok": false» and an error name.
+    # [post]: «Callers should always check the value of the ok parameter in the response»: a
+    # refusal has «"ok": false» and an error name.
     accepted:
       $.ok: "true"
     # [unfurling]: «By default, we unfurl all links in messages posted by users and Slack

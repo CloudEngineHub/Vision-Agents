@@ -1405,6 +1405,11 @@ func (s *ChannelSuite) TestAnEmptyAcceptedValueIsRefused() {
 	s.ErrorContains(err, "channel.reply.accepted.$.ok: is empty")
 }
 
+func (s *ChannelSuite) TestAReplyAcceptedPathWithAStarIsRefusedAsAboutOneReply() {
+	err := s.variant("      text: \"{text}\"\n", "      text: \"{text}\"\n    accepted:\n      $.items[*].ok: \"true\"\n")
+	s.ErrorContains(err, "channel.reply.accepted.$.items[*].ok: an answer is about one reply, so it has no [*]")
+}
+
 func (s *ChannelSuite) TestASignalWithoutAMatchIsRefused() {
 	err := s.signalsVariant("      match:\n        $.event.type: app_uninstalled\n", "")
 	s.ErrorContains(err, "channel.signals[1].match: is empty: without one every delivery would be this signal")

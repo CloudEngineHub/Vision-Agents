@@ -572,6 +572,13 @@ in the thread. It needs more than tools:
 6. **Test with a mention typed by hand.** A message posted through another Slack app (an
    MCP tool, a script) carries `app_id`, and the bot skips it on purpose, so bots never
    answer each other.
+7. **Posts the agent starts.** Grant `post_message_as_bot` in the binding's `tools` to let the
+   agent post to a channel as the bot, in a channel the bot is a member of. An agent that
+   reports to Slack on its own, such as a daily brief, uses this tool and not `slack`: a
+   `slack` connection is one person's, and each post waits for that person's approval. A
+   binding gets the post tool only when its `tools` name it or one of its `tool_patterns`
+   matches it. A connection installed before revision 8 gets the tool only after the app is
+   installed again.
 
 ## 5. When it does not work
 

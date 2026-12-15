@@ -41,7 +41,7 @@ Each cell holds one short answer. The sections below give the details and the so
 - `metabase.yaml` uses `needs_scopes` [C5].
 - The scheme stores the scopes Slack actually granted, from the token response [C6].
 - `slack_bot.yaml` asks for 3 bot scopes [C4].
-- `slack_bot.yaml` has no `tool_sources`, so an agent gets no Slack tool from it [C4].
+- `slack_bot.yaml` revision 7 had no `tool_sources`, so an agent got no Slack tool from it. Revision 8 adds one tool, `post_message_as_bot`, which posts to a channel the bot is in [C4].
 - A backend can call Slack's Web API through the `slack_bot` connection proxy [C4].
 - Our 29 scopes are Slack's MCP scope table minus `reactions:read`, `todos:read` and `todos:write` [C1][S2].
 - So the "Get reactions" and to-do tools cannot work on our connection today [C1][S2].
@@ -162,7 +162,7 @@ MCP scopes per tool:
 
 **Not chosen: Slack's optional scopes.** They move the choice to each end user [S3]. They are also one setting on Stream's app for every customer [S4].
 
-**A related point, not decided here.** All three vendors post as a bot [V6][E1][R1]. Our `slack` connector posts "as you" because it holds a user token [C1]. An agent that only posts updates may fit the `slack_bot` connector better, but that connector has no tool to post first [C4]. That is a separate design question.
+**A related point, not decided here.** All three vendors post as a bot [V6][E1][R1]. Our `slack` connector posts "as you" because it holds a user token [C1]. An agent that only posts updates may fit the `slack_bot` connector better, and its revision 8 has a tool to post first, `post_message_as_bot` [C4]. That is a separate design question.
 
 ## Claims marked unverified
 
@@ -235,6 +235,6 @@ Code (this repo at `cfb800084`, except [C1] at `4b419b4e2`; paths under `acceler
 | [C1] | `internal/connectors/providers/slack.yaml:39`, `:59`, `:68-97` | `authorize: https://slack.com/oauth/v2_user/authorize`; `registration: [operator, customer]`; 29 user scopes in `scopes.list` |
 | [C2] | `internal/connectors/schemes/oauth2code/scheme.go:295-297` | `query.Set("scope", strings.Join(scopes, separator(m)))` over the whole `m.Scopes.List` |
 | [C3] | `internal/connectors/providers/github.yaml:110` | `registration: [operator, customer]` |
-| [C4] | `internal/connectors/providers/slack_bot.yaml:31`, `:43`, `:49`, `:60` | `api_base`, `registration: [operator, customer, managed]`, `list: [chat:write, channels:history, im:history]`; no `tool_sources` block |
+| [C4] | `internal/connectors/providers/slack_bot.yaml:31`, `:43`, `:49`, `:60` | `api_base`, `registration: [operator, customer, managed]`, `list: [chat:write, channels:history, im:history]`; no `tool_sources` block. Revision 7 (at `91d234f6e`) has none either; revision 8 adds one with `post_message_as_bot` |
 | [C5] | `internal/connectors/core/manifest.go:373-379`, `:404-414`; `internal/connectors/providers/metabase.yaml:92` | `NeedsScopes`; `UnaskedScopes` leaves out a tool whose scopes `scopes.list` lacks; a manifest that uses `needs_scopes` |
 | [C6] | `internal/connectors/schemes/oauth2code/exchange.go:209-220` | `scopes()` keeps the scopes in the token response, else the requested ones |

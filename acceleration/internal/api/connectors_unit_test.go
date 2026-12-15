@@ -1,10 +1,15 @@
 package api
 
 import (
+	"maps"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 )
 
 // A forced delete's reads can wait behind a refresh that holds a grant's credential lock for the
@@ -15,4 +20,68 @@ func TestAForcedDeleteWaitsLongerThanARefreshHoldsALock(t *testing.T) {
 	const refreshHoldsALock = 30 * time.Second
 
 	require.Greater(t, forcedDeleteWait, refreshHoldsALock)
+}
+
+// An imported http tool keeps exactly the fields this API takes for a custom connector's tool
+// (core's customTools): a field added to the request and not to the import is lost on import,
+// and a field the import keeps that the request does not take, such as accepted, lets an import
+// set what the API refuses.
+func TestAnImportedHTTPToolKeepsTheFieldsTheAPITakes(t *testing.T) {
+	sent := []CustomHTTPTool{
+		{Name: "create_alert", Description: "Create an alert.", Method: "POST", Path: "/alerts/{city}",
+			Parameters: map[string]CustomHTTPParameter{"city": {Type: "string", Description: "The city.", Required: true}}},
+		{Name: "forecast", Description: "Read the forecast.", Method: "GET", Path: "/forecast", ReadOnly: true},
+	}
+	require.Equal(t, fieldsOf(reflect.TypeFor[CustomHTTPTool](), reflect.TypeFor[CustomHTTPParameter]()), setFields(sent),
+		"every field of the request is set")
+	// The same tools as a built-in may have them, with the fields only a built-in sets.
+	every := httpTools(sent)
+	every[0].Accepted, every[0].Flags = map[string]string{"$.ok": "true"}, core.BodyFlags{"notify": false}
+	require.Equal(t, fieldsOf(reflect.TypeFor[core.HTTPTool](), reflect.TypeFor[core.HTTPParameter]()), setFields(every),
+		"every field of a manifest's tool is set")
+	manifest, err := core.CustomManifest(core.CustomConnector{ID: "custom_weather", Name: "Weather",
+		BaseURL: "https://api.weather.example/v1", Tools: every, Schemes: []string{"api_key"}})
+	require.NoError(t, err)
+
+	imported, err := manifest.AsCustom("custom_weather")
+
+	require.NoError(t, err)
+	require.Equal(t, setFields(httpTools(sent)), setFields(core.HTTPSource(imported.ToolSources).HTTPTools))
+}
+
+// fieldsOf is the names of tool's fields, and of parameter's as "Parameters.<name>".
+func fieldsOf(tool, parameter reflect.Type) []string {
+	var names []string
+	for field := range tool.Fields() {
+		names = append(names, field.Name)
+	}
+	for field := range parameter.Fields() {
+		names = append(names, "Parameters."+field.Name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// setFields is the names of the fields that are not zero in any of tools, and of their
+// parameters as "Parameters.<name>".
+func setFields[Tool any](tools []Tool) []string {
+	set := map[string]bool{}
+	for _, tool := range tools {
+		value := reflect.ValueOf(tool)
+		for i := range value.NumField() {
+			if !value.Field(i).IsZero() {
+				set[value.Type().Field(i).Name] = true
+			}
+		}
+		parameters := value.FieldByName("Parameters")
+		for _, name := range parameters.MapKeys() {
+			parameter := parameters.MapIndex(name)
+			for i := range parameter.NumField() {
+				if !parameter.Field(i).IsZero() {
+					set["Parameters."+parameter.Type().Field(i).Name] = true
+				}
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(set))
 }

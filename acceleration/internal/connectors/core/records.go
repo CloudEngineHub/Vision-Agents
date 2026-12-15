@@ -58,6 +58,9 @@ type Exchange struct {
 	// scopeRequired is the provider asking for more access than the grant has, nil when no
 	// answer did.
 	scopeRequired *Outcome
+	// credentialRefused is the provider refusing the credential a request was sent with, as
+	// the Resolver was told (Invalidate).
+	credentialRefused bool
 	// redact is Redact's redaction for the last request that left, nil when none did. A
 	// function, so that %v of an Exchange prints no secret (AGENTS.md «Secrets never print»).
 	redact func(string) string
@@ -202,6 +205,15 @@ func (e *Exchange) ScopeRequired() (Outcome, bool) {
 	return *e.scopeRequired, true
 }
 
+// CredentialRefused says the provider refused the credential a request was sent with: a 401,
+// or a 2xx such as Slack's invalid_auth that the scheme read as refused (JudgeAnswer). It is
+// set before the Resolver is told, so it stays true when telling the Resolver fails.
+func (e *Exchange) CredentialRefused() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.credentialRefused
+}
+
 // refused records that the Resolver gave a request no credential.
 func (e *Exchange) refused(err error) {
 	if e == nil {
@@ -270,6 +282,16 @@ func (e *Exchange) limited(wait time.Duration) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.retryAfter = wait
+}
+
+// rejected records that the provider refused the credential a request was sent with.
+func (e *Exchange) rejected() {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.credentialRefused = true
 }
 
 // asked records that the provider asked for more access than the grant has.

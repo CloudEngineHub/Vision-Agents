@@ -513,7 +513,8 @@ func (d *dispatcher) send(ctx context.Context, deadline time.Time, r route, call
 // for the call's log line, with the rest of what the requests saw (answerOf).
 //
 //	the connection has no credential to give (resolver.ErrNotConnected), or
-//	  the provider answered 401 or 403                      customer_auth
+//	  the provider answered 401 or 403, or a 2xx that
+//	  refused the credential (core.JudgeAnswer)             customer_auth
 //	the provider could not renew the credential just now    external_server
 //	the turn ended (an interruption) after a request left    outcome_unknown
 //	  before any left                                        client_timeout
@@ -534,7 +535,8 @@ func failed(turn context.Context, exchange *core.Exchange) failure {
 func failedAs(turn context.Context, seen *core.Exchange, status int) string {
 	credential := seen.CredentialError()
 	switch {
-	case errors.Is(credential, resolver.ErrNotConnected) || status == http.StatusUnauthorized || status == http.StatusForbidden:
+	case errors.Is(credential, resolver.ErrNotConnected) || status == http.StatusUnauthorized || status == http.StatusForbidden ||
+		seen.CredentialRefused():
 		return store.InvocationCustomerAuth
 	case errors.Is(credential, resolver.ErrTemporarilyUnavailable):
 		return store.InvocationExternalServer

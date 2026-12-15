@@ -10,7 +10,8 @@ Discover(ctx, binding)                   sends nothing: the manifest is the list
   ToolSpec     name, description,
                input schema  {type: object, properties: {<parameter>: {type, description}},
                               required: [<required parameters, by name>]}
-               SchemaDigest = sha256(name, description, input schema, method, path, read_only)
+               SchemaDigest = sha256(name, description, input schema, method, path, read_only,
+                                     accepted and flags when the tool has them)
 
 Open(ctx, binding, grants)
   alias        binding.Name, never holding "__"
@@ -29,13 +30,18 @@ Toolset.Call(call)
                out "", "." or ".." -> "a path parameter is empty, . or ..", nothing sent
   others       GET, HEAD, DELETE -> query;  POST, PUT, PATCH -> JSON object body
                (an empty object when every parameter is in the path)
-               only declared parameters; numbers as the model wrote them
+               only declared parameters; numbers as the model wrote them;
+               the tool's flags set at the top of the body, over a parameter of the same name
   headers      tool_sources[].headers, then the connection's transport adds the credential
   no answer    not sent, refused by egress, or cut short -> *core.UnreachedError: one sentence
                "http: <tool>: the API could not be reached, or its answer did not arrive whole";
                the cause behind Unwrap and on the log line (core.LoggedMessage)
   answer       read up to 4 MiB, cut back to a whole rune; not UTF-8 -> "not text" sentence
   write's 301, 302, 303
+               "The API answered <code> <text>; the request may have run.", a result
+  2xx without the tool's accepted values
+               a *core.ToolError, as any other answer that is not a 2xx
+  2xx whose body cannot be read for them (not JSON, empty, cut at 4 MiB)
                "The API answered <code> <text>; the request may have run.", a result
   2xx          text, the credential taken out (core.Exchange.RedactCredential), cut at 32 KiB +
                marker (core.CutResult); empty -> "The API answered <status>."
@@ -55,12 +61,12 @@ Toolset.Call(call)
 - **What the API answered is redacted before the model reads it** (AI-3674, S1.2). A tool error goes through the call's `core.Exchange.Redact` (`core.Observed`: the dispatcher's Exchange, or one of the call's own), which takes out the credential's strings and the request's path and query, before the 32 KiB cut, so a credential the cut falls in leaves no start of itself. A 2xx result goes through `core.Exchange.RedactCredential`, which takes out the credential's secret values only: its path and query stay, since an answer names its resource by them, and so does api_key's header name (`core.SecretValuer`). Check: `go test -run 'TestSourceSuite/TestA(ToolError(Echoing|IsRedacted)|2xxEchoing)|TestAcceptanceSuite/TestA(403|200)' ./internal/connectors/sources/http`.
 - **No argument or credential on a log line.** The session's dispatcher logs `core.LoggedMessage` of the call's error with the Exchange's `Redact`: the URL a client error names is cut to its scheme and host, and a tool error is redacted. Check: `go test -run 'TestAcceptanceSuite/TestALogLine' ./internal/connectors/sources/http`.
 - **The endpoint and the path are joined as text.** Never `url.ResolveReference`, which drops the endpoint's own path for a path starting with `/`; `core.Manifest.Validate` refuses a path starting with `//` or holding `\`. Check: `go test -run 'TestSourceSuite/TestTheEndpointsOwnPath' ./internal/connectors/sources/http`.
-- **A tool is offered only when its grant names it and pins the digest it has now.** The digest covers method, path and read_only beside what the model is shown, so a revision that turns a POST into a read-only GET is a new digest, and a connection pinned to one revision never runs a tool under a grant made for the other (AI-3674, from the AI-3673 review). Check: `go test -run 'TestHTTPSourceContract/(TestOnlyTheGranted|TestAnUngranted|TestAToolWhoseSchema)|TestSourceSuite/(TestAGrantForAnotherRevision|TestTheDigestCovers)' ./internal/connectors/sources/http`.
+- **A tool is offered only when its grant names it and pins the digest it has now.** The digest covers method, path, read_only, accepted and flags beside what the model is shown (a tool with no accepted and no flags has the digest it had before they existed), so a revision that turns a POST into a read-only GET is a new digest, and a connection pinned to one revision never runs a tool under a grant made for the other (AI-3674, from the AI-3673 review). Check: `go test -run 'TestHTTPSourceContract/(TestOnlyTheGranted|TestAnUngranted|TestAToolWhoseSchema)|TestSourceSuite/(TestAGrantForAnotherRevision|TestTheDigestCovers|TestAToolWithoutAcceptedOrFlags)' ./internal/connectors/sources/http`.
 - **Arguments are checked before anything is sent**, against the schema built from the declared parameters (JSON Schema 2020-12). Check: `go test -run 'TestHTTPSourceContract/TestArguments' ./internal/connectors/sources/http`.
-- **An answer that is not a 2xx is a `*core.ToolError`** naming the status, with the API's words when it said any. Check: `go test -run 'TestHTTPSourceContract/TestAnErrorWithNoText|TestSourceSuite/(TestAnAnswerThatIsNotA2xx|TestAToolErrorOverTheCap)' ./internal/connectors/sources/http`.
+- **An answer that is not a 2xx is a `*core.ToolError`** naming the status, with the API's words when it said any. Check: `go test -run 'TestHTTPSourceContract/TestAnErrorWithNoText|TestSourceSuite/(TestAnAnswerThatIsNotA2xx|TestA2xx|TestAToolErrorOverTheCap)' ./internal/connectors/sources/http`.
 - **A call that got no whole answer reads one sentence.** The model never reads the request's URL, an argument, or what the egress policy or the resolver said, which would tell a private host from one that does not resolve (AI-3674, S1.1). Check: `go test -run 'TestSourceSuite/(TestACallThatReachesNoAPI|TestABodyCutShort)' ./internal/connectors/sources/http`.
 - **Bounded.** One body is read up to 4 MiB (`maxResponseBytes`, the mcp source's cap); one result or tool error is at most `core.MaxResultBytes` (32 KiB), ending with `core.TruncatedMarker`. An opened toolset's client waits at least `callTimeout` (35 s), past the longest `timeout_ms` a binding may ask for (30 s), and `Binding.Timeout` bounds a call when set. Check: `go test -run 'TestHTTPSourceContract/TestAResultOverTheCap|TestSourceSuite/(TestABodyIsRead|TestAnOpenedToolsetWaits|TestTheBindingsTimeout)' ./internal/connectors/sources/http`.
-- **Every hardcoded value says where it comes from**, beside it: `Separator`, `defaultCallTimeout`, `maxResponseBytes`, `nonText`, `bodyMethods`.
+- **Every hardcoded value says where it comes from**, beside it: `Separator`, `defaultCallTimeout`, `maxResponseBytes`, `nonText`. Which methods send a body is `core.HTTPBodyMethods`.
 
 A grant reads only at its digest: `internal/connectors/sensitive` judges an http tool read_only (`GrantSendsOut`, for a config saved beside a sensitive connector, for a delegation to child agents, and for `internal/api`'s listing of a connection's tools) only when the grant, or the connection's listed tool, pins the latest revision's read-only digest, since a session opens a tool only at its pinned digest, which covers method and read_only (AI-3675, from AI-3674's Q1). A manifest that sets `tool_sources[].tools` (the `needs_scopes` rules) on an http source is refused (`checkHTTPSource`), as the source reads none: no tool is left out for a scope and validate reports none.
 

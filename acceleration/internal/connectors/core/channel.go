@@ -289,7 +289,18 @@ type ReplyRule struct {
 	// name. Slack's unfurl_links is one. They are constants, so a reply reads them from the
 	// connector's latest revision (ReplyValues.Flags) and a connection pinned to an earlier
 	// revision sends them without a reconnect.
-	Flags map[string]bool `yaml:"flags,omitempty" json:"flags,omitempty"`
+	Flags BodyFlags `yaml:"flags,omitempty" json:"flags,omitempty"`
+}
+
+// BodyFlags are booleans a request sets at the top of its JSON body, such as Slack's
+// unfurl_links. A body template holds no booleans, and a model must not choose these values.
+type BodyFlags map[string]bool
+
+// SetOn sets each flag on body, replacing any key of the same name.
+func (flags BodyFlags) SetOn(body map[string]any) {
+	for name, flag := range flags {
+		body[name] = flag
+	}
 }
 
 // IsZero is whether the block declares no reply, as MessageRule.IsZero.
@@ -301,20 +312,42 @@ func (rule ReplyRule) IsZero() bool {
 // Accepts is whether a 2xx answer's body says the reply was sent: it has every Accepted
 // value. An error means a body Accepted reads is not a JSON object.
 func (rule ReplyRule) Accepts(body []byte) (bool, error) {
-	if len(rule.Accepted) == 0 {
+	return accepts(rule.Accepted, body)
+}
+
+// accepts is whether a JSON body has every value of accepted, compared as exact strings. An
+// empty accepted takes any body.
+func accepts(accepted map[string]string, body []byte) (bool, error) {
+	if len(accepted) == 0 {
 		return true, nil
 	}
 	root, err := decodeBody(FormatJSON, body)
 	if err != nil {
 		return false, err
 	}
-	for _, path := range slices.Sorted(maps.Keys(rule.Accepted)) {
+	for _, path := range slices.Sorted(maps.Keys(accepted)) {
 		value, found, err := readPath(root, path, nil)
-		if err != nil || !found || value != rule.Accepted[path] {
+		if err != nil || !found || value != accepted[path] {
 			return false, err
 		}
 	}
 	return true, nil
+}
+
+// checkAccepted fails each path in accepted that does not point to one value, and each empty
+// value. why describes one answer and goes into the message for [*].
+func checkAccepted(fail func(field, format string, args ...any), field string, accepted map[string]string, why string) {
+	for _, path := range slices.Sorted(maps.Keys(accepted)) {
+		field := field + "." + path
+		if _, err := parsePath(path); err != nil {
+			fail(field, "%v", err)
+		} else if strings.Contains(path, "[*]") {
+			fail(field, "%s, so it has no [*]", why)
+		}
+		if accepted[path] == "" {
+			fail(field, "is empty")
+		}
+	}
 }
 
 // VerifierKind is the registered verifier a channel uses.
@@ -514,7 +547,7 @@ type ReplyValues struct {
 	SinceInbound time.Duration
 	// Flags are set at the top of the body: the reply flags of the connector's latest
 	// revision (ReplyRule.Flags), not of the pinned one.
-	Flags map[string]bool
+	Flags BodyFlags
 }
 
 // checkChannel reports every problem in the channel block, each naming its field.
@@ -851,17 +884,7 @@ func (m Manifest) checkChannel(fail func(field, format string, args ...any), inp
 		fail("channel.reply.after_window", "is set exactly when window is: it is what is sent once the window has passed")
 	}
 	m.checkBody(fail, "channel.reply.after_window", c.Reply.AfterWindow, inputs, captures, extra)
-	for _, path := range slices.Sorted(maps.Keys(c.Reply.Accepted)) {
-		field := "channel.reply.accepted." + path
-		if _, err := parsePath(path); err != nil {
-			fail(field, "%v", err)
-		} else if strings.Contains(path, "[*]") {
-			fail(field, "an answer is about one reply, so it has no [*]")
-		}
-		if c.Reply.Accepted[path] == "" {
-			fail(field, "is empty")
-		}
-	}
+	checkAccepted(fail, "channel.reply.accepted", c.Reply.Accepted, "an answer is about one reply")
 }
 
 // checkSignals reports every problem in channel.signals, each naming its field. Paths follow
@@ -1391,9 +1414,7 @@ func (m ResolvedManifest) Reply(r ReplyValues) (string, []byte, error) {
 		return "", nil, stack.Wrap(fmt.Errorf("manifest %q: channel.reply: %w", m.ConnectorID, err))
 	}
 	if object, ok := filled.(map[string]any); ok {
-		for name, flag := range r.Flags {
-			object[name] = flag
-		}
+		r.Flags.SetOn(object)
 	}
 	body, err := json.Marshal(filled)
 	if err != nil {

@@ -132,20 +132,25 @@ func (s *Source) Open(_ context.Context, b core.ResolvedBinding, grants []core.T
 }
 
 // ToolSchemaDigest is the SHA-256, in hex, of the JSON of a tool's name, description and input
-// schema, which the model is shown, and of its method, path and read_only, which decide what a
-// call does. A later revision that turns a POST into a read-only GET has another digest, so a
-// grant pinned to one never opens the other (AI-3674): a connection pinned to the POST's
-// revision is never offered the tool under a grant made for the GET, nor the reverse.
+// schema, which the model is shown, and of its method, path, read_only, accepted and flags, which
+// decide what a call does. A later revision that turns a POST into a read-only GET has another
+// digest, so a grant pinned to one never opens the other (AI-3674): a connection pinned to the
+// POST's revision is never offered the tool under a grant made for the GET, nor the reverse.
+// A tool without accepted and flags keeps the digest it had before they existed. A router from
+// before them leaves them out, so it computes another digest for a tool that has them and does
+// not offer it under a grant made here.
 func ToolSchemaDigest(tool core.HTTPTool) (string, error) {
 	data, err := json.Marshal(struct {
-		Name        string         `json:"name"`
-		Description string         `json:"description"`
-		InputSchema map[string]any `json:"input_schema"`
-		Method      string         `json:"method"`
-		Path        string         `json:"path"`
-		ReadOnly    bool           `json:"read_only"`
+		Name        string            `json:"name"`
+		Description string            `json:"description"`
+		InputSchema map[string]any    `json:"input_schema"`
+		Method      string            `json:"method"`
+		Path        string            `json:"path"`
+		ReadOnly    bool              `json:"read_only"`
+		Accepted    map[string]string `json:"accepted,omitempty"`
+		Flags       core.BodyFlags    `json:"flags,omitempty"`
 	}{Name: tool.Name, Description: tool.Description, InputSchema: inputSchema(tool),
-		Method: tool.Method, Path: tool.Path, ReadOnly: tool.ReadOnly})
+		Method: tool.Method, Path: tool.Path, ReadOnly: tool.ReadOnly, Accepted: tool.Accepted, Flags: tool.Flags})
 	if err != nil {
 		return "", stack.Wrap(fmt.Errorf("http: tool %q schema: %w", tool.Name, err))
 	}

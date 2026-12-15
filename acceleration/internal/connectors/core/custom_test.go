@@ -118,6 +118,43 @@ func (s *CustomSuite) TestAnHTTPConnectorReadsBackAsItself() {
 	s.Equal(m, back)
 }
 
+// A tool with no parameters reads back with none, not with an empty list of them.
+func (s *CustomSuite) TestAnHTTPToolWithoutParametersReadsBackAsItself() {
+	custom := httpCustom()
+	custom.Tools[1].Parameters = nil
+	m, err := CustomManifest(custom)
+	s.Require().NoError(err)
+
+	back, err := m.AsCustom("custom_weather")
+
+	s.Require().NoError(err)
+	s.Equal(m, back)
+}
+
+// An imported http tool keeps only the fields the API takes. accepted and flags, which only a
+// built-in may have, are dropped from every tool, and the manifest given is left as it was.
+func (s *CustomSuite) TestAnImportedHTTPToolKeepsOnlyTheFieldsTheAPITakes() {
+	want, err := CustomManifest(httpCustom())
+	s.Require().NoError(err)
+	for name, change := range map[string]func(tool *HTTPTool){
+		"accepted": func(tool *HTTPTool) { tool.Accepted = map[string]string{"$.ok": "true"} },
+		"flags":    func(tool *HTTPTool) { tool.Flags = noPreview() },
+	} {
+		imported, err := CustomManifest(httpCustom())
+		s.Require().NoError(err)
+		for i := range imported.ToolSources[0].HTTPTools {
+			change(&imported.ToolSources[0].HTTPTools[i])
+		}
+		given := s.json(imported)
+
+		back, err := imported.AsCustom("custom_weather")
+
+		s.Require().NoError(err, name)
+		s.Equal(want, back, name)
+		s.Equal(given, s.json(imported), name)
+	}
+}
+
 // An http connector takes the schemes an MCP one does: oauth2_client_credentials still needs a
 // token endpoint it cannot set, and an operator client is still the deployment's own.
 func (s *CustomSuite) TestAnHTTPConnectorTakesTheSchemesAnMCPOneTakes() {

@@ -354,6 +354,136 @@ func (s *SessionSuite) TestRestartingVoiceAfterTheAgentLeftKeepsTheSession() {
 	s.endsAs(created, before, EndModelFailed)
 }
 
+func (s *SessionSuite) TestASessionWhoseSpeechModelClosedBeforeAnybodyJoinedEndsAsAlone() {
+	// Catches two defects. The router counts a session whose caller never came as a router failure.
+	// The session ends sooner than the hangup timeout, so there is no time to start voice again.
+	speech := s.dropsOut()
+	s.manages()
+	before := s.allEnds()
+	created := s.joins(Spec{Origin: OriginBackend, STSTarget: "en-low-latency"})
+	s.eventually(func() bool { return speech.opened() }, "the speech-to-speech model was never opened")
+	s.settles(created)
+
+	speech.finish()
+	s.eventually(func() bool { return s.call().gone() }, "the agent did not leave the call")
+
+	never(s.T(), func() bool { return created.State() == Ended }, hangupTimeout/2, 5*time.Millisecond,
+		"the session ended with its agent, so there was no time to start voice again")
+	s.timedOut(created)
+	s.endsAs(created, before, TimeoutAlone)
+}
+
+func (s *SessionSuite) TestASessionWhoseSpeechModelClosedAfterAVisitorLeftEndsAsAFailedAgent() {
+	// Catches a defect: the router judges a session by who is in the call when its agent leaves.
+	// The router must judge it by whether anybody ever came.
+	speech := s.dropsOut()
+	s.manages()
+	before := s.allEnds()
+	created := s.rings(Spec{Origin: OriginBackend, STSTarget: "en-low-latency"}, visitor)
+	events := s.watches(created)
+	s.eventually(func() bool { return speech.opened() }, "the speech-to-speech model was never opened")
+	s.settles(created)
+	s.call().leaves(visitor)
+	s.saw(events, visitor, false)
+
+	speech.finish()
+
+	s.timedOut(created)
+	s.endsAs(created, before, EndAgentFailed)
+}
+
+func (s *SessionSuite) TestASessionAVisitorLeftBeforeVoiceRestartedEndsAsAFailedAgent() {
+	// Catches a defect: the router judges a session only by the voice run that is on when its
+	// agent leaves. A visitor who was in the call in an earlier run must count.
+	speech := s.dropsOut()
+	s.manages()
+	before := s.allEnds()
+	created := s.rings(Spec{Origin: OriginBackend, STSTarget: "en-low-latency"}, visitor)
+	events := s.watches(created)
+	s.eventually(func() bool { return speech.opened() }, "the speech-to-speech model was never opened")
+	s.settles(created)
+	s.call().leaves(visitor)
+	s.saw(events, visitor, false)
+	speech.mu.Lock()
+	first := speech.current
+	speech.mu.Unlock()
+
+	s.present = nil
+	s.Require().NoError(created.StopVoice(s.ctx))
+	s.Require().NoError(created.StartVoice(s.ctx, Call{}))
+	s.Require().Len(s.edges, 2, "voice did not start on a new agent")
+	s.eventually(func() bool {
+		speech.mu.Lock()
+		defer speech.mu.Unlock()
+		return speech.current != first
+	}, "voice did not open a new speech-to-speech model")
+	s.settles(created)
+	speech.finish()
+
+	s.timedOut(created)
+	s.endsAs(created, before, EndAgentFailed)
+}
+
+func (s *SessionSuite) TestAPhoneSessionWhoseSpeechModelClosedBeforeAnybodyJoinedEndsAsAFailedAgent() {
+	// Catches a defect: the router counts a phone session as a session whose caller never came.
+	// The caller of a phone session can still ring.
+	speech := s.dropsOut()
+	s.manages()
+	inbound, outbound := inboundStartTimeout, outboundStartTimeout
+	inboundStartTimeout, outboundStartTimeout = time.Hour, time.Hour
+	s.T().Cleanup(func() { inboundStartTimeout, outboundStartTimeout = inbound, outbound })
+	before := s.allEnds()
+	created := s.rings(Spec{Origin: OriginBackend, Phone: &PhoneSpec{}, STSTarget: "en-low-latency"})
+	s.eventually(func() bool { return speech.opened() }, "the speech-to-speech model was never opened")
+	s.settles(created)
+
+	speech.finish()
+
+	s.timedOut(created)
+	s.endsAs(created, before, EndAgentFailed)
+}
+
+func (s *SessionSuite) TestASessionOnACallWithNoReportOfWhoCameEndsAsAFailedAgentWhenItsSpeechModelCloses() {
+	// Catches a defect: the router counts a call with no report of who came as a call that nobody
+	// came to. The router must end the session as a failed agent.
+	speech := s.dropsOut()
+	s.unattended = true
+	s.manages()
+	before := s.allEnds()
+	created := s.joins(Spec{Origin: OriginBackend, STSTarget: "en-low-latency"})
+	s.eventually(func() bool { return speech.opened() }, "the speech-to-speech model was never opened")
+
+	speech.finish()
+
+	s.timedOut(created)
+	s.endsAs(created, before, EndAgentFailed)
+}
+
+func (s *SessionSuite) TestRestartingVoiceAfterAnAgentNobodyJoinedStoppedKeepsTheSession() {
+	// Catches a defect: the alone timeout of an agent that left a call nobody came to ends the
+	// session. This happens after voice was stopped and started again on the session.
+	speech := s.dropsOut()
+	s.manages()
+	before := s.allEnds()
+	created := s.joins(Spec{Origin: OriginBackend, STSTarget: "en-low-latency"})
+	s.eventually(func() bool { return speech.opened() }, "the speech-to-speech model was never opened")
+	s.settles(created)
+	speech.finish()
+	s.eventually(func() bool { return s.call().gone() }, "the agent did not leave the call")
+
+	speech.gone.Store(false)
+	s.Require().NoError(created.StopVoice(s.ctx))
+	s.Require().NoError(created.StartVoice(s.ctx, Call{}))
+	s.Require().Len(s.edges, 2, "voice did not start on a new agent")
+	s.False(s.call().gone(), "the new agent left the call")
+
+	s.outlivesPhoneTimeouts(created)
+	closed, err := s.manager.Close(created.ID(), backend("acme"))
+	s.Require().NoError(err)
+	s.Require().True(closed)
+	s.endsAs(created, before, EndClosed)
+}
+
 func (s *SessionSuite) TestARestartedAgentThatAnsweredEndsItsSessionAsClosedNotAsTheDropBefore() {
 	// Catches a session still counted as a failed agent at its end because an agent left it by
 	// itself before voice was started again, after the new agent answered.
@@ -978,6 +1108,15 @@ func (d *droppingSpeech) fail() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.current.Send(sts.Error{Provider: "stub", Model: "stub-sts", Err: errors.New("the model went away"), Fatal: true})
+}
+
+// finish closes the session of the model with no error. A vendor closes a session in this way
+// when it ends the session. The session cannot be opened again.
+func (d *droppingSpeech) finish() {
+	d.gone.Store(true)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.current.Send(sts.Disconnected{Provider: "stub", Model: "stub-sts", Reason: "finished", Clean: true})
 }
 
 // openSpeech is one session of a droppingSpeech: it hears and says nothing.

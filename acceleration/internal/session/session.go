@@ -2332,10 +2332,15 @@ func (s *Session) consume(held *agent.Agent, transcript Transcript, run *presenc
 	// An agent still the session's that closed while the session is not closing, with no
 	// hang-up, transfer or timeout noted, left by itself. Nothing is left to end the session
 	// but its caller, so it ends at the hangup timeout for the failure counted, unless voice
-	// was stopped or started again (swap) by then, which moves the session off held.
+	// was stopped or started again (swap) by then, which moves the session off held. On a call
+	// nobody but the agent was ever in, the session ends as alone, because its caller never came.
 	if s.current() == held && !s.closingNow() && s.EndReason() == "" {
-		s.agentLeft.Store(true)
-		s.setTimeout(hangupTimeout, s.failedFor(), held)
+		if s.aloneAtLeave(run) {
+			s.setTimeout(hangupTimeout, TimeoutAlone, held)
+		} else {
+			s.agentLeft.Store(true)
+			s.setTimeout(hangupTimeout, s.failedFor(), held)
+		}
 	}
 }
 

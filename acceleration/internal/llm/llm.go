@@ -160,6 +160,19 @@ type ReasoningBlock struct {
 // A provider that checks signatures is never sent such a block.
 const PlainSignature = "plain"
 
+// PlainBlocks is the blocks among blocks nobody signed, the thinking a provider that reports it
+// in plain text is sent back with; signed blocks stay out, as their provider's own replay keeps
+// them.
+func PlainBlocks(blocks []ReasoningBlock) []ReasoningBlock {
+	var plain []ReasoningBlock
+	for _, block := range blocks {
+		if block.Signature == PlainSignature {
+			plain = append(plain, block)
+		}
+	}
+	return plain
+}
+
 // OpenAISignaturePrefix begins the signature of an OpenAI reasoning item, which only OpenAI
 // reads back.
 const OpenAISignaturePrefix = "openai:"

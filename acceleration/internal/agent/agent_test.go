@@ -282,6 +282,8 @@ type stubLLM struct {
 	reply []string
 	// thinking is streamed as reasoning before the reply.
 	thinking []string
+	// blocks are reported as finished blocks of that thinking.
+	blocks []llm.ReasoningBlock
 	// then replaces reply from the second request onward, so a model that asked for help
 	// on the first turn does not ask for it again once the answer has come back.
 	then []string
@@ -421,6 +423,7 @@ func (s *stubLLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 	s.handed = append(s.handed, script)
 	reply := append([]string(nil), s.reply...)
 	thinking := append([]string(nil), s.thinking...)
+	blocks := append([]llm.ReasoningBlock(nil), s.blocks...)
 	first := len(s.asked) == 1
 	if !first && s.then != nil {
 		reply = append([]string(nil), s.then...)
@@ -451,6 +454,9 @@ func (s *stubLLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 
 	for _, delta := range thinking {
 		script.ReasoningText(delta)
+	}
+	for _, block := range blocks {
+		script.ReasoningBlock(block)
 	}
 	for _, delta := range reply {
 		script.OutputText(delta)
@@ -2826,6 +2832,37 @@ func (s *AgentSuite) TestACallersIDWithoutItsKindWordIsPassedOn() {
 	s.Require().NoError(err)
 
 	s.eventually(func() bool { return len(s.runner.asked()) == 1 }, "the caller's order ID was refused")
+}
+
+// A model that thinks in plain text is sent that thinking back on the turn that called a tool,
+// so the step after the result carries on from it; a signed block is left to its own provider.
+func (s *AgentSuite) TestPlainThinkingGoesBackWithTheTurnThatCalledATool() {
+	s.runner = &stubToolRunner{result: `{"status":"shipped"}`}
+	s.tools = harness.Tools{Tools: []harness.Tool{{
+		Name:        "get_order_status",
+		Description: "look up an order",
+		Parameters:  map[string]any{"type": "object", "properties": map[string]any{"order_id": map[string]any{"type": "string"}}},
+	}}}
+	s.joinText()
+	s.model.reply = []string{"Let me check."}
+	s.model.then = []string{"It has shipped."}
+	s.model.thinking = []string{"Look the order up first."}
+	plain := llm.ReasoningBlock{Text: "Look the order up first.", Signature: llm.PlainSignature}
+	s.model.blocks = []llm.ReasoningBlock{plain, {Text: "signed", Signature: "sig-1"}}
+	s.asksFor("get_order_status", `{"order_id":"ORD-4821"}`)
+
+	_, err := s.agent.RespondTo(s.ctx, "Has ORD-4821 shipped yet?", nil, options.LLM{})
+	s.Require().NoError(err)
+	s.eventually(func() bool { return len(s.model.requests()) == 2 }, "the result was never answered")
+
+	var called *llm.Message
+	for _, message := range s.model.requests()[1].Input {
+		if message.Role == llm.Assistant && len(message.ToolCalls) > 0 {
+			called = &message
+		}
+	}
+	s.Require().NotNil(called, "the turn that called the tool is not in the conversation")
+	s.Equal([]llm.ReasoningBlock{plain}, called.ReasoningBlocks)
 }
 
 func (s *AgentSuite) TestATransferNumberSummarisedAwayIsStillOneAToolReturned() {

@@ -4324,11 +4324,14 @@ func (a *Agent) finish(response llm.Response) {
 		// A reply that only called a tool is still a turn the model took, and it has to be
 		// recorded with the calls on it: the result sent back answers one of them, and a
 		// provider refuses a conversation where it answers nothing.
+		// Plain thinking goes back with the turn, so a model that thinks in the open (DeepSeek)
+		// carries its reasoning across a tool loop instead of working it out again each step.
 		a.history = append(a.history, llm.Message{
-			Role:      llm.Assistant,
-			Content:   historyContent,
-			ToolCalls: calls,
-			Reasoning: response.ReasoningText,
+			Role:            llm.Assistant,
+			Content:         historyContent,
+			ToolCalls:       calls,
+			Reasoning:       response.ReasoningText,
+			ReasoningBlocks: llm.PlainBlocks(response.ReasoningBlocks),
 		})
 		if historyContent != "" {
 			a.keptReply = response.ID

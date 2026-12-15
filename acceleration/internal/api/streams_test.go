@@ -1153,9 +1153,12 @@ func (s *StreamsSuite) ending(connection *websocket.Conn) ([]frame, error) {
 
 func (s *StreamsSuite) TestAVendorThatRefusesTheAccountHandsTheSocketToTheNextModel() {
 	// A run before this one in the process left the model unavailable (key: live.go, healthKey).
+	// The router keeps its own copy of model health and re-reads Redis only once a second, so the
+	// test refreshes the copy after the DEL.
 	redis := s.live.ShardRedis()
 	s.Require().NoError(redis.Do(s.T().Context(),
 		redis.B().Del().Key("health:stt:refusing:"+handingOverModel).Build()).Error())
+	s.Require().NoError(s.live.Refresh(s.T().Context()))
 	callID := s.utils.uuid()
 	listening := s.start("/v1/stt/stream", frame{
 		"target":  "refusing/" + handingOverModel,

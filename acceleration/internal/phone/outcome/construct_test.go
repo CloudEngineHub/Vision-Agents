@@ -19,16 +19,16 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
 )
 
-// StartSuite checks the phone series each process makes when it starts, before any call. Each
-// test drops every phone series first, so it reads only what its constructor made.
+// StartSuite checks the phone series each process makes when it starts, before any call.
+// Each test drops every phone series first, to read only what its constructor made.
 type StartSuite struct{ suite.Suite }
 
 func TestStartSuite(t *testing.T) { suite.Run(t, new(StartSuite)) }
 
 func (s *StartSuite) SetupTest() { s.Require().NoError(outcome.DropPhoneSeries()) }
 
-// TestANewServiceMakesOnlyTheStartSeriesOfItsVendorsAndOfOther catches a phone service that seeds
-// the SIP response or post-dial series at start, sip_trunk or `other` included, or misses a vendor.
+// TestANewServiceMakesOnlyTheStartSeriesOfItsVendorsAndOfOther fails if the phone service makes a SIP response
+// or post-dial delay series at start. It also fails if a vendor, sip_trunk or `other` has no start series.
 func (s *StartSuite) TestANewServiceMakesOnlyTheStartSeriesOfItsVendorsAndOfOther() {
 	defaults, err := phone.DefaultConfig()
 	s.Require().NoError(err)
@@ -50,8 +50,8 @@ func (s *StartSuite) TestANewServiceMakesOnlyTheStartSeriesOfItsVendorsAndOfOthe
 	s.Equal(208, total, "(13 outcomes + 3 short calls) for each of the 11 registry vendors, sip_trunk and other")
 }
 
-// TestANewSessionManagerMakesNoPhoneSeries catches the session manager's keeper, which only reads
-// calls, making series in every process.
+// TestANewSessionManagerMakesNoPhoneSeries catches the session manager's keeper making phone series
+// in every process, although it only reads calls.
 func (s *StartSuite) TestANewSessionManagerMakesNoPhoneSeries() {
 	logger := slog.New(slog.DiscardHandler)
 	registry := llmrouter.NewRegistry()
@@ -62,12 +62,13 @@ func (s *StartSuite) TestANewSessionManagerMakesNoPhoneSeries() {
 	s.Require().NoError(err)
 	defer reasoner.Close()
 
-	_, err = session.NewManager(session.ManagerOptions{Store: &store.Store{}, Logger: logger,
+	manager, err := session.NewManager(session.ManagerOptions{Store: &store.Store{}, Logger: logger,
 		Permissions: permission.NewChecker(config.Permissions{Mode: config.PermissionsEnforce}, logger), LLM: reasoner,
 		Edge: func(context.Context, session.Spec, streamapp.Bound, *slog.Logger) (agent.Edge, error) {
 			return nil, nil
 		}})
 
 	s.Require().NoError(err)
+	defer func() { s.NoError(manager.Shutdown()) }()
 	s.Empty(outcome.PhoneSeries(s.T()))
 }

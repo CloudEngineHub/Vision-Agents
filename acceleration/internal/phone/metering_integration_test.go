@@ -89,8 +89,8 @@ func (s *MeteringSuite) SetupTest() {
 // recorder written out before the test reads.
 func (s *MeteringSuite) withSandbox(sandbox dlc.Sandbox) { s.withVendor("telnyx", sandbox) }
 
-// withVendor is withSandbox with a stub vendor named name: a copy of telnyx's declaration, so a
-// test can read series of a vendor no other test counted under.
+// withVendor is withSandbox with a stub vendor called name, declared like telnyx.
+// A test that gives it a name of its own reads only series that no other test counted under.
 func (s *MeteringSuite) withVendor(name string, sandbox dlc.Sandbox) {
 	list, err := pricing.NewList("vendor", pricing.AllAtCost(prices.Vendor().Entries), slog.New(slog.DiscardHandler))
 	s.Require().NoError(err)
@@ -176,9 +176,9 @@ func (s *MeteringSuite) transfer(callID, human string) {
 	s.Require().NoError(err)
 }
 
-// alertSeries is every router_phone_call_outcomes_total and router_phone_short_calls_total series
-// of the suite's vendor, by metric, direction and outcome: what the alerts read.
-func (s *MeteringSuite) alertSeries() map[string]float64 {
+// startSeries returns the suite vendor's router_phone_call_outcomes_total and router_phone_short_calls_total
+// series, keyed by metric, direction and outcome. A keeper makes these series at start.
+func (s *MeteringSuite) startSeries() map[string]float64 {
 	families, err := prometheus.DefaultGatherer.Gather()
 	s.Require().NoError(err)
 	got := map[string]float64{}
@@ -199,14 +199,13 @@ func (s *MeteringSuite) alertSeries() map[string]float64 {
 	return got
 }
 
-// TestACallWhoseJoinAndLeaveComeBeforeItsArrivalIsCountedFromZero catches an outcome or a short call
-// that is not seeded at start: Stream's join and leave reach the router before its own arrival
-// does, so the leg is opened, ended and counted in the one request. No later sight of the vendor
-// could seed it first. A vendor no other test counted under reads 16 series at 0 before the call.
+// TestACallWhoseJoinAndLeaveComeBeforeItsArrivalIsCountedFromZero fails when an outcome or short-call series
+// is not made at start. Stream's join and leave can reach the router before the arrival, and one request then
+// opens, ends and counts the leg.
 func (s *MeteringSuite) TestACallWhoseJoinAndLeaveComeBeforeItsArrivalIsCountedFromZero() {
 	s.withVendor("seeded-"+uuid.NewString(), dlc.Sandbox{})
 	callID := "call-" + uuid.NewString()
-	before := s.alertSeries()
+	before := s.startSeries()
 	s.Require().Len(before, 16, "13 outcomes and 3 short calls, at start")
 	for series, value := range before {
 		s.Zero(value, series)
@@ -221,15 +220,15 @@ func (s *MeteringSuite) TestACallWhoseJoinAndLeaveComeBeforeItsArrivalIsCountedF
 	want := maps.Clone(before)
 	want["router_phone_call_outcomes_total inbound completed"] = 1
 	want["router_phone_short_calls_total inbound "] = 1
-	s.Equal(want, s.alertSeries())
+	s.Equal(want, s.startSeries())
 }
 
-// TestATransfersJoinAndLeaveComeBeforeItsCallIsCountedFromZero is the same for a transfer's leg,
-// which Stream's events can end before the router's Transfer opens it.
+// TestATransfersJoinAndLeaveComeBeforeItsCallIsCountedFromZero is the same check for a transfer's leg:
+// Stream's events can end that leg before the router's Transfer call opens it.
 func (s *MeteringSuite) TestATransfersJoinAndLeaveComeBeforeItsCallIsCountedFromZero() {
 	s.withVendor("seeded-"+uuid.NewString(), dlc.Sandbox{})
 	callID := "call-" + uuid.NewString()
-	before := s.alertSeries()
+	before := s.startSeries()
 	s.Require().Len(before, 16, "13 outcomes and 3 short calls, at start")
 	for series, value := range before {
 		s.Zero(value, series)
@@ -244,7 +243,7 @@ func (s *MeteringSuite) TestATransfersJoinAndLeaveComeBeforeItsCallIsCountedFrom
 	want := maps.Clone(before)
 	want["router_phone_call_outcomes_total transfer completed"] = 1
 	want["router_phone_short_calls_total transfer "] = 1
-	s.Equal(want, s.alertSeries())
+	s.Equal(want, s.startSeries())
 }
 
 func (s *MeteringSuite) TestTheCustomerWhoTransferredCanPressDigitsOnTheTransferLeg() {

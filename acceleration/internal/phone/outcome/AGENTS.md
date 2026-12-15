@@ -24,14 +24,21 @@ once, when its leg first ends. `phone.Service.tell` (`internal/phone/legs.go`) t
 A vendor has 13 outcome series: 8 outbound, 3 inbound and 2 transfer. The vendors are the registry's vendors,
 `sip_trunk`, and `other`, which counts every vendor the keeper does not name.
 
-A keeper that names vendors (the phone service's) makes every outcome and short-call series at start, at 0, for each
-vendor it names and for `other`. That is 13 outcome series and 3 short-call series for each of 13 labels: 208 series.
-An alert reads the outcomes, and the dashboards read both metrics. A call can be counted in the request that first
-hears of it. A refused or failed
-dial is placed and counted in one request (`phone.Service.call`). A leg that Stream's join and leave events reach before
-the router's own `arrived` or `Transfer` call is opened and counted in one request (`phone.Service.OpenLeg`). So a seed
-made with the call could come too late for a scrape. A keeper that names no vendor (the session manager's, which only
-reads calls) makes no series.
+When a process starts, a keeper that names vendors (the phone service's) sets every outcome and short-call series
+to 0, for each vendor it names and for `other`. That is 16 series per label (13 outcome, 3 short-call) and 13 labels:
+208 series. Only the outcome series have an alert. Dashboards read both, and a short call is counted together with
+its outcome, so both need the 0 before the first call.
+
+A call can be learned of and counted in one request. A 0 made together with the call may then come too late for a
+scrape. This happens in three places:
+
+- A refused or failed dial is placed and counted in one request (`phone.Service.call`).
+- Stream's join and leave events can reach the router before the leg is open. `phone.Service.OpenLeg` then opens and
+  counts the leg in one request, for an arriving call and for `Transfer`.
+- A leg's end is the first this node hears of a call another node placed or opened (`phone.Service.tell`). The node
+  counts that call in the same request.
+
+A keeper that names no vendor (the session manager's, which only reads calls) makes no series.
 
 The SIP response and post-dial delay series stay lazy, because only dashboards read them. They appear when the process
 first hears of a call of that vendor. `Keeper.Seed` then sets them to 0, once per keeper. A vendor with a call has 64
@@ -52,10 +59,10 @@ before the count, with a scrape in between. The keeper is told of a call as earl
 | `Keeper.Reported` | a vendor's report, which can reach a node that did not place the call |
 | `Keeper.Refused`, `Keeper.DialFailed`, `Keeper.Ended` | each count seeds its vendor first, in case nothing above did |
 
-`increase()` can miss the first count of a lazy series of a vendor in a process, when no scrape lands between the seed
-and the count. That is the first SIP code, or the first post-dial delay, from a report that comes soon after the dial (a
-fast busy, an early ringing), or from a report or an end that is the first this node hears of a call another node placed.
-The keeper then seeds the vendor and counts in one step.
+`increase()` can miss the first count of a lazy series when no scrape comes between the seed and the count. Only the
+first SIP code or first post-dial delay of a vendor in a process can be hit. There are two causes. A vendor report
+comes soon after the dial (a fast busy or early ringing). Or the first thing this node hears of a call another node
+placed is a report or an end. In both cases the keeper seeds the vendor and counts in one step.
 
 No outcome and no short call has this gap. They are at 0 from the process's start, so `increase()` reads every one,
 unless it comes before the process's first scrape.
@@ -64,7 +71,7 @@ Count once, whatever the order of events:
 
 - **Outbound**: the event that first sets the row's `ended_at` counts the call, under the row's
   lock (`Keeper.decide`). A second end, or a vendor report after the end, counts nothing.
-- **Inbound**: the store ends a leg once (`ended_at IS NULL` in `internal/store/calllegs.go`),
+- **Inbound**: the store ends a leg once (`ended_at IS NULL` in `internal/store/call_leg.go`),
   and an inbound leg is never revived, so each end the `Keeper` is told is a new call.
 - **Refused inbound**: an arriving call the router refuses is ended at Stream, whose events
   end its leg on whichever node they reach. The refusing node marks the caller's Stream session

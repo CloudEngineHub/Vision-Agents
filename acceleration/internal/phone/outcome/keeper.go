@@ -24,29 +24,28 @@ type Keeper struct {
 	// the metric's labels stay a fixed set.
 	vendors []string
 	logger  *slog.Logger
-	// seeds holds one *sync.Once per vendor label. It makes the keeper set a vendor's SIP response
-	// and post-dial delay series to 0 once, at the first call of that vendor.
+	// seeds holds one *sync.Once per vendor label, so each vendor's SIP response and post-dial delay series
+	// are set to 0 only once.
 	seeds sync.Map
 }
 
-// NewKeeper makes a keeper that counts calls for the named vendors. A keeper that names vendors
-// makes every outcome and short-call series of each of them and of other (seedAtStart); the SIP
-// response and post-dial delay series of a vendor appear at its first call (see Seed). now times
-// the events that come without a time.
+// NewKeeper makes a keeper that counts calls for the named vendors. When it names vendors, it sets their
+// outcome and short-call series, and those of other, to 0 (seedAtStart). The other series appear at a
+// vendor's first call, from Seed or from the first count.
+// now is the clock for a call placed and for events that come without a time.
 func NewKeeper(st *store.Store, now func() time.Time, vendors []string, logger *slog.Logger) *Keeper {
 	for _, vendor := range vendors {
 		seedAtStart(vendor)
 	}
-	// The session manager's keeper names no vendor: it only reads calls, so it counts none.
+	// The session manager's keeper names no vendor and only reads calls, so it makes no series.
 	if len(vendors) > 0 {
 		seedAtStart(otherVendor)
 	}
 	return &Keeper{store: st, now: now, vendors: vendors, logger: logger}
 }
 
-// Seed sets the SIP response and post-dial delay series of vendor to 0, unless the keeper already
-// did. Call it as soon as a call of vendor is known, so a scrape can read the 0 before the call
-// is counted.
+// Seed sets the SIP response and post-dial delay series of vendor to 0, unless the keeper already did.
+// Call it as soon as a call of vendor is known, since increase() needs a 0 sample before the first count.
 func (k *Keeper) Seed(vendor string) { k.seeded(vendor) }
 
 // Placed keeps a call about to be dialled, as its leg, and returns its token, for the vendor's
@@ -283,9 +282,8 @@ func (k *Keeper) vendorLabel(vendor string) string {
 	return vendor
 }
 
-// seeded returns the vendor label and sets that label's SIP response and post-dial delay series to
-// 0 the first time. A count for the same vendor waits for the seed, so a count never makes one of
-// those series before it.
+// seeded returns the vendor label. The first time it sees a label, it sets that label's SIP response and
+// post-dial delay series to 0. A concurrent count for the same label waits until the seed is done.
 func (k *Keeper) seeded(vendor string) string {
 	label := k.vendorLabel(vendor)
 	once, _ := k.seeds.LoadOrStore(label, new(sync.Once))

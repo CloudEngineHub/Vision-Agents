@@ -160,6 +160,10 @@ type ReasoningBlock struct {
 // A provider that checks signatures is never sent such a block.
 const PlainSignature = "plain"
 
+// OpenAISignaturePrefix begins the signature of an OpenAI reasoning item, which only OpenAI
+// reads back.
+const OpenAISignaturePrefix = "openai:"
+
 // LLM is a streaming large-language-model provider.
 //
 // Create asks for one response and returns the stream it arrives on. There is no shared

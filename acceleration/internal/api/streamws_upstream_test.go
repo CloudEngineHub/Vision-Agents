@@ -328,3 +328,49 @@ func TestThinkingDeepSeekGetsItsThinkingBackAndACallersCap(t *testing.T) {
 		require.Equal(t, "Look it up.", response.ReasoningText)
 	}
 }
+
+// An OpenAI model asked to think reports its reasoning item as a block, and is sent the block
+// back on the next step of the tool loop. Not asked, it reports none.
+func TestThinkingOpenAIGetsItsEncryptedReasoningBack(t *testing.T) {
+	sent := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		sent <- body
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, event := range []string{
+			`{"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_2","summary":[],"encrypted_content":"enc-2"}}`,
+			`{"type":"response.output_text.delta","item_id":"m","output_index":1,"content_index":0,"delta":"Sunny."}`,
+			`{"type":"response.completed","response":{"id":"r","status":"completed","usage":{"input_tokens":9,"output_tokens":5,"total_tokens":14}}}`,
+		} {
+			_, _ = io.WriteString(w, "data: "+event+"\n\n")
+		}
+	}))
+	defer server.Close()
+	provider, err := openAIModel("gpt-6.2-sol")(server.URL)
+	require.NoError(t, err)
+
+	ask := func(frame string) (map[string]any, llm.Response) {
+		var r respond
+		require.NoError(t, json.Unmarshal([]byte(frame), &r))
+		params, err := r.params(options.LLM{})
+		require.NoError(t, err)
+		stream, err := provider.Create(t.Context(), params)
+		require.NoError(t, err)
+		response, err := llm.Collect(stream)
+		require.NoError(t, err)
+		return <-sent, response
+	}
+	const turns = `"messages":[{"role":"user","content":"Weather?"},
+		{"role":"assistant","content":"","tool_calls":[{"id":"call_1","name":"weather","arguments":"{}"}],
+			"reasoning":[{"signature":"openai:rs_1:enc-1"}]},
+		{"role":"tool","tool_call_id":"call_1","content":"18C"}]`
+
+	body, response := ask(`{"type":"respond","id":"r1","reasoning_effort":"high",` + turns + `}`)
+	require.Equal(t, map[string]any{"type": "reasoning", "id": "rs_1", "summary": []any{}, "encrypted_content": "enc-1"}, body["input"].([]any)[1])
+	require.Equal(t, "function_call", body["input"].([]any)[2].(map[string]any)["type"])
+	require.Equal(t, []llm.ReasoningBlock{{Signature: "openai:rs_2:enc-2"}}, response.ReasoningBlocks)
+
+	_, response = ask(`{"type":"respond","id":"r1",` + turns + `}`)
+	require.Empty(t, response.ReasoningBlocks)
+}

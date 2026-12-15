@@ -823,3 +823,110 @@ func (s *OpenAISuite) TestNumberedKeysShareTheLoadAndARateLimitedOneRests() {
 	}
 	s.Equal([]string{first, second, second}, seen)
 }
+
+// reasoningAnswer is a turn of a GPT-6 model that reasons, calls a tool, reasons again and calls
+// another, as its stream sends it.
+const reasoningAnswer = `event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"enc-1"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"weather","arguments":""}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":1,"delta":"{}"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":2,"item":{"type":"reasoning","id":"rs_2","summary":[],"encrypted_content":"enc-2"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":3,"item":{"type":"reasoning","id":"rs_3","summary":[]}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"r","status":"completed","usage":{"input_tokens":9,"output_tokens":5,"total_tokens":14}}}
+
+`
+
+func (s *OpenAISuite) TestReasoningItemsAreBlocksOnlyForACallerThatAskedToThink() {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, reasoningAnswer)
+	}))
+	defer server.Close()
+	provider, err := New(Options{APIKey: "k", BaseURL: server.URL, Model: "gpt-6-sol"})
+	s.Require().NoError(err)
+	defer provider.Close()
+	ask := func(effort string) llm.Response {
+		stream, err := provider.Create(s.T().Context(), llm.ResponseParams{
+			Input:     []llm.Message{{Role: llm.User, Content: "hi"}},
+			Reasoning: llm.ReasoningParams{Effort: effort},
+		})
+		s.Require().NoError(err)
+		response, err := llm.Collect(stream)
+		s.Require().NoError(err)
+		return response
+	}
+
+	s.Equal([]llm.ReasoningBlock{
+		{Signature: "openai:rs_1:enc-1"},
+		{Signature: "openai:rs_2:enc-2", AfterToolCalls: 1},
+	}, ask("high").ReasoningBlocks, "an item without encrypted_content cannot be sent back")
+	for _, effort := range []string{"", "none"} {
+		response := ask(effort)
+		s.Empty(response.ReasoningBlocks, effort)
+		s.Len(response.ToolCalls, 1, effort)
+	}
+}
+
+func (s *OpenAISuite) TestOpenAIReasoningGoesBackWhereItStoodAndNoOtherBlockDoes() {
+	provider, err := New(Options{APIKey: "k", Model: "gpt-6.2-sol"})
+	s.Require().NoError(err)
+
+	items := provider.input(llm.ResponseParams{Input: []llm.Message{
+		{Role: llm.User, Content: "hi"},
+		{
+			Role:    llm.Assistant,
+			Content: "Looking.",
+			ToolCalls: []llm.ToolCall{
+				{ID: "call_1", Name: "weather", Arguments: `{}`},
+				{ID: "call_2", Name: "clock", Arguments: `{}`},
+			},
+			ReasoningBlocks: []llm.ReasoningBlock{
+				{Signature: "openai:rs_1:enc-1"},
+				{Text: "Claude's", Signature: "sig-1"},
+				{Text: "plain", Signature: llm.PlainSignature},
+				{Redacted: "enc"},
+				{Signature: "openai:rs_2:enc-2", AfterToolCalls: 1},
+				{Signature: "openai:broken", AfterToolCalls: 1},
+			},
+		},
+	}})
+
+	raw, err := json.Marshal(items[1:])
+	s.Require().NoError(err)
+	s.JSONEq(`[
+		{"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "enc-1"},
+		{"role": "assistant", "content": "Looking."},
+		{"type": "function_call", "call_id": "call_1", "name": "weather", "arguments": "{}"},
+		{"type": "reasoning", "id": "rs_2", "summary": [], "encrypted_content": "enc-2"},
+		{"type": "function_call", "call_id": "call_2", "name": "clock", "arguments": "{}"}
+	]`, string(raw))
+}
+
+func (s *OpenAISuite) TestReasoningBeforeLaterTextSplitsTheTurnWhereItStood() {
+	provider, err := New(Options{APIKey: "k", Model: "gpt-6.2-sol"})
+	s.Require().NoError(err)
+
+	items := provider.input(llm.ResponseParams{Input: []llm.Message{{
+		Role:            llm.Assistant,
+		Content:         "First. Second.",
+		ReasoningBlocks: []llm.ReasoningBlock{{Signature: "openai:rs_1:enc-1", AfterText: 7}},
+	}}})
+
+	raw, err := json.Marshal(items)
+	s.Require().NoError(err)
+	s.JSONEq(`[
+		{"role": "assistant", "content": "First. "},
+		{"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "enc-1"},
+		{"role": "assistant", "content": "Second."}
+	]`, string(raw))
+}

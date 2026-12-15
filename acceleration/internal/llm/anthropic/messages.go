@@ -873,7 +873,7 @@ func appendMessage(messages []anthropic.MessageParam, message llm.Message) []ant
 // a block before any call goes after the bytes of text that preceded it (AfterText), which
 // splits the text into the blocks it came as, and a block after a call goes straight after
 // that call. The API refuses a turn whose thinking was moved, edited or left out between two
-// kept blocks, so an unsigned block (which it refuses too) is the only one dropped. Positions
+// kept blocks, so an unsigned block or another provider's (which it refuses too) is all it drops. Positions
 // are checked where they arrive (the socket's respond frame); the bounds here only keep a
 // slice in range.
 func withThinking(text string, calls []anthropic.ContentBlockParamUnion, thinking []llm.ReasoningBlock) []anthropic.ContentBlockParamUnion {
@@ -888,7 +888,8 @@ func withThinking(text string, calls []anthropic.ContentBlockParamUnion, thinkin
 	think := func(after int) {
 		for ; next < len(thinking) && min(thinking[next].AfterToolCalls, len(calls)) <= after; next++ {
 			block := thinking[next]
-			if block.Redacted == "" && (block.Signature == "" || block.Signature == llm.PlainSignature) {
+			if block.Redacted == "" && (block.Signature == "" || block.Signature == llm.PlainSignature ||
+				strings.HasPrefix(block.Signature, llm.OpenAISignaturePrefix)) {
 				continue
 			}
 			if after == 0 {

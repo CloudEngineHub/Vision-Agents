@@ -359,7 +359,9 @@ func documentHandWritten(api huma.API) {
 			"that follows one. Sonnet 5.5 follows one only when `anthropic_beta` has `per-turn-control-2026-07-01`; " +
 			"without it the router tells the message on the user's side. " +
 			"When a DeepSeek model, or a Kimi or GLM model on Baseten, thinks, `complete` has its reasoning as a block with " +
-			"the signature `plain`, and the router sends such blocks back to that model. With `thinking` of the type `enabled`, `budget_tokens` " +
+			"the signature `plain`, and the router sends such blocks back to that model. When a frame for an OpenAI model has a " +
+			"`reasoning_effort` other than `none`, `complete` has each of its reasoning items as a block with no text whose " +
+			"signature starts with `openai:`, and the router sends such blocks back to OpenAI. With `thinking` of the type `enabled`, `budget_tokens` " +
 			"limits the reasoning tokens of a DeepSeek model that thinks. " +
 			"A field that the frame does not set gets the value of the llm block of the start frame or of the config. The format " +
 			"json_schema is not available on the socket: the router uses text. `started` also has `tool_history: true`. " +
@@ -376,7 +378,7 @@ func documentHandWritten(api huma.API) {
 			"message with the role `tool` must have `tool_call_id`.\n" +
 			"A message with the role `assistant` can also have `reasoning: [{text, signature, redacted, " +
 			"after_tool_calls, after_text}]`. Send the list from the `complete` frame of that response without changes. " +
-			"Only the provider anthropic uses it, and deepseek and baseten (Kimi and GLM) their `plain` blocks. The other providers ignore it. `after_tool_calls` is the number of " +
+			"Only the provider anthropic uses it, deepseek and baseten (Kimi and GLM) their `plain` blocks, and openai its `openai:` blocks. The other providers ignore it. `after_tool_calls` is the number of " +
 			"tool calls before the block. For a block before the first tool call, `after_text` is the number of bytes " +
 			"(UTF-8) of the text before the block. The router refuses a position that the message does not have, and " +
 			"blocks that are not in order. Also send the earlier part of the conversation without changes: the same " +

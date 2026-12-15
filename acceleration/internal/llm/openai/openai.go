@@ -62,8 +62,8 @@ const cacheTTL = 30 * time.Minute
 //
 // GPT-6.2 places top-level instructions after the input, out of the cached prefix, which
 // input already avoids by sending them as the first, developer, message. It also drops
-// reasoning items when an earlier turn is edited; nothing here replays reasoning, so there
-// is none to lose.
+// reasoning items when an earlier turn is edited, which costs only the replay (see
+// reasoningSignature).
 //
 // None of them reports Store, Conversations, or PromptCacheKey. Every turn sends the whole
 // conversation, as it does to every other provider: an organisation with Zero Data Retention
@@ -263,7 +263,7 @@ func (l *LLM) Create(ctx context.Context, params llm.ResponseParams) (*llm.Strea
 			Provider:   ProviderName,
 			Model:      l.options.Model,
 		},
-		&puller{llm: l, id: id, upstream: upstream, cancel: cancel, ctx: requestCtx},
+		&puller{llm: l, id: id, upstream: upstream, cancel: cancel, ctx: requestCtx, blocks: asksToThink(params)},
 	), nil
 }
 
@@ -339,6 +339,12 @@ type puller struct {
 	// argument deltas that follow carry only the item id.
 	names map[string]call
 
+	// blocks reports each reasoning item as a block a caller can send back, placed after the
+	// calls and the bytes of text that came before it.
+	blocks bool
+	calls  int
+	text   int
+
 	err  error
 	done bool
 }
@@ -366,6 +372,7 @@ func (p *puller) Advance(w *llm.ResponseWriter) bool {
 		w.SetProviderResponseID(event.Response.ID)
 
 	case "response.output_text.delta":
+		p.text += len(event.Delta)
 		w.OutputText(event.Delta)
 
 	case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
@@ -373,8 +380,19 @@ func (p *puller) Advance(w *llm.ResponseWriter) bool {
 
 	case "response.output_item.added":
 		if event.Item.Type == "function_call" {
+			p.calls++
 			p.remember(event.Item.ID, event.OutputIndex, event.Item.CallID, event.Item.Name)
 			w.FunctionCall(event.OutputIndex, event.Item.CallID, event.Item.Name, "", "")
+		}
+
+	case "response.output_item.done":
+		// Only the finished item's encrypted_content is whole.
+		if item := event.Item; p.blocks && item.Type == "reasoning" && item.EncryptedContent != "" {
+			block := llm.ReasoningBlock{Signature: reasoningSignature(item.ID, item.EncryptedContent), AfterToolCalls: p.calls}
+			if p.calls == 0 {
+				block.AfterText = p.text
+			}
+			w.ReasoningBlock(block)
 		}
 
 	case "response.function_call_arguments.delta":
@@ -596,18 +614,66 @@ func (l *LLM) instructions(request llm.ResponseParams) responses.ResponseInputIt
 
 // assistant replays a turn the model took. The calls it made are items of their own here,
 // because the result sent back answers one of them by id and the API rejects a
-// conversation where a result answers nothing.
+// conversation where a result answers nothing. Reasoning items OpenAI wrote go back where
+// they stood, after the calls and text before them; any other provider's blocks are left out.
 func assistant(message llm.Message) []responses.ResponseInputItemUnionParam {
-	items := make([]responses.ResponseInputItemUnionParam, 0, len(message.ToolCalls)+1)
-	if text := messageText(message); text != "" {
-		items = append(items, responses.ResponseInputItemParamOfMessage(
-			text, responses.EasyInputMessageRoleAssistant))
+	items := make([]responses.ResponseInputItemUnionParam, 0, len(message.ToolCalls)+len(message.ReasoningBlocks)+1)
+	text := messageText(message)
+	written, next := 0, 0
+	writeText := func(upTo int) {
+		if upTo = min(upTo, len(text)); upTo > written {
+			items = append(items, responses.ResponseInputItemParamOfMessage(
+				text[written:upTo], responses.EasyInputMessageRoleAssistant))
+			written = upTo
+		}
 	}
-	for _, made := range message.ToolCalls {
+	reason := func(after int) {
+		for ; next < len(message.ReasoningBlocks) && message.ReasoningBlocks[next].AfterToolCalls <= after; next++ {
+			block := message.ReasoningBlocks[next]
+			id, encrypted, ok := parseReasoningSignature(block.Signature)
+			if !ok {
+				continue
+			}
+			if after == 0 {
+				writeText(block.AfterText)
+			}
+			item := responses.ResponseInputItemParamOfReasoning(id, []responses.ResponseReasoningItemSummaryParam{})
+			item.OfReasoning.EncryptedContent = param.NewOpt(encrypted)
+			items = append(items, item)
+		}
+	}
+	reason(0)
+	writeText(len(text))
+	for i, made := range message.ToolCalls {
 		items = append(items, responses.ResponseInputItemParamOfFunctionCall(
 			made.Arguments, made.ID, made.Name))
+		reason(i + 1)
 	}
 	return items
+}
+
+// asksToThink reports whether the caller named an effort that thinks, the requests whose
+// reasoning items are reported as blocks: a caller that named none gets what it always got.
+func asksToThink(request llm.ResponseParams) bool {
+	return request.Reasoning.Effort != "" && request.Reasoning.Effort != "none"
+}
+
+// reasoningSignature carries a reasoning item in a block's signature: its id and the
+// encrypted_content OpenAI returns with store false, which a later request sends back so the
+// model keeps its reasoning across a tool loop. OpenAI drops an item it cannot use (another
+// model, organization or edited history) rather than failing the request:
+// https://developers.openai.com/api/docs/guides/reasoning
+func reasoningSignature(id, encrypted string) string {
+	return llm.OpenAISignaturePrefix + id + ":" + encrypted
+}
+
+func parseReasoningSignature(signature string) (id, encrypted string, ok bool) {
+	rest, ok := strings.CutPrefix(signature, llm.OpenAISignaturePrefix)
+	if !ok {
+		return "", "", false
+	}
+	id, encrypted, ok = strings.Cut(rest, ":")
+	return id, encrypted, ok && id != "" && encrypted != ""
 }
 
 // userOrSystem renders a turn that is words, or words and images.

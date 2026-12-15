@@ -446,7 +446,8 @@ func (s *RouterStartSuite) TestADrainingRouterHandsItsMetricsOverOnlyWhenHandedA
 			s.Require().NoError(stop())
 
 			// On base a router holding no session stopped here in under 100 ms, so 10 s leaves room
-			// for a loaded machine and still fails a router that lingers for metricsLinger (30 s).
+			// for a loaded machine. A router that lingers for metricsLinger (60 s) fails earlier, when the
+			// stop helper's 30 s wait ends.
 			s.Less(time.Since(stopping), 10*time.Second, "the router lingered though its metrics address is not its own")
 			s.Equal(handed, slices.Contains(logs.said(), "stopped serving metrics for the router taking over"))
 			s.False(servesMetrics(settings.MetricsAddr), "metrics outlived the router")
@@ -541,7 +542,8 @@ func (s *RouterStartSuite) TestARouterWhoseMetricsAddressIsItsOwnDoesNotLingerWi
 	stopping := time.Now()
 	s.Require().NoError(stop())
 	// A router with no drain holding no session stops in under a second, so 10 s leaves room for
-	// a loaded machine and still fails a router that lingers for metricsLinger (30 s).
+	// a loaded machine. A router that lingers for metricsLinger (60 s) fails earlier, when the stop
+	// helper's 30 s wait ends.
 	s.Less(time.Since(stopping), 10*time.Second, "the router lingered without a drain")
 	s.NotContains(logs.said(), "sessions ended, serving metrics a while longer before exiting")
 	s.False(servesMetrics(settings.MetricsAddr), "metrics outlived the router")
@@ -567,8 +569,8 @@ func (s *RouterStartSuite) TestARouterWhoseMetricsAddressIsNotItsOwnExitsOnceIts
 	s.False(servesMetrics(metrics), "metrics were still served at the router's last writes")
 	s.Require().NoError(lock.Rollback())
 	s.Require().NoError(<-stopped)
-	// The drain below is 1 s; 10 s leaves room for a loaded machine and still fails a router
-	// that lingers for metricsLinger (30 s).
+	// The drain below is 1 s; 10 s leaves room for a loaded machine. A router that lingers for
+	// metricsLinger (60 s) fails earlier, when the stop helper's 30 s wait ends.
 	s.Less(time.Since(stopping), 10*time.Second, "the router lingered though its metrics address is not its own")
 	s.Contains(logs.said(), "the drain ran out, ending the sessions still running")
 	s.NotContains(logs.said(), "sessions ended, serving metrics a while longer before exiting")

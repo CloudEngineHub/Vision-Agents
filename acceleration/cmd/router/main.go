@@ -128,7 +128,7 @@ var release string
 //     IdleConnTimeout, 90 s (net/http/transport.go:55). The router's Service is a
 //     ClusterIP (chat infra/charts/accelerate/values.yaml, service.type): no pooling;
 //   - Prometheus' scrape client keeps a connection 5 min (prometheus/common v0.66.1
-//     config/http_config.go:55) and scrapes every 15 s (chat values.yaml,
+//     config/http_config.go:55) and scrapes every 30 s or faster (chat values.yaml,
 //     monitoring.serviceMonitor.interval). The Datadog agent's check leaves
 //     persist_connections at its default, false (DataDog/integrations-core
 //     datadog_checks_base/utils/http.py, STANDARD_FIELDS), so it opens a new connection per
@@ -2061,11 +2061,11 @@ const drainPoll = 250 * time.Millisecond
 
 // metricsLinger is how long a draining router whose metrics address is its own keeps serving
 // them after it has ended its sessions and finished its last writes. Prometheus scrapes a
-// hosted router every 15 s (the chart's ServiceMonitor interval), and the Datadog Agent runs its
-// checks every 15 s by default
+// hosted router every 30 s or faster (the chart's ServiceMonitor interval), and the Datadog Agent
+// runs its checks every 15 s by default
 // (https://docs.datadoghq.com/developers/custom_checks/write_agent_check/#collection-interval),
-// so two scrapes of each read what the router counted last.
-const metricsLinger = 30 * time.Second
+// so at least two scrapes of each read what the router counted last.
+const metricsLinger = 60 * time.Second
 
 // stopServing stops taking work, then lets what is running finish.
 //

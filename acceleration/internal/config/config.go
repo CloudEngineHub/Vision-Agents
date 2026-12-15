@@ -110,7 +110,7 @@ type Config struct {
 	// public one. Empty means no metrics endpoint.
 	MetricsAddr string `koanf:"metrics_addr"`
 	// MetricsOwn is true when no other router serves MetricsAddr, as when a supervisor gives each
-	// router a port of its own. The router then serves metrics through its drain, and for 30 s
+	// router a port of its own. The router then serves metrics through its drain, and for 60 s
 	// after it has ended its sessions and finished its last writes, so the counts of the drain get
 	// scraped.
 	MetricsOwn bool `koanf:"metrics_own"`

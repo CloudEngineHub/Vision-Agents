@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/rueidis"
 	"github.com/stretchr/testify/suite"
 	"github.com/uptrace/bun"
@@ -85,7 +87,11 @@ func (s *MeteringSuite) SetupTest() {
 
 // withSandbox builds the service over a fresh customer, a gate holding them to sandbox, and a
 // recorder written out before the test reads.
-func (s *MeteringSuite) withSandbox(sandbox dlc.Sandbox) {
+func (s *MeteringSuite) withSandbox(sandbox dlc.Sandbox) { s.withVendor("telnyx", sandbox) }
+
+// withVendor is withSandbox with a stub vendor named name: a copy of telnyx's declaration, so a
+// test can read series of a vendor no other test counted under.
+func (s *MeteringSuite) withVendor(name string, sandbox dlc.Sandbox) {
 	list, err := pricing.NewList("vendor", pricing.AllAtCost(prices.Vendor().Entries), slog.New(slog.DiscardHandler))
 	s.Require().NoError(err)
 	s.prices = list
@@ -94,15 +100,19 @@ func (s *MeteringSuite) withSandbox(sandbox dlc.Sandbox) {
 	s.clock = &meteringClock{at: time.Now().UTC().Truncate(time.Second)}
 	s.customer = "customer-" + uuid.NewString()
 	s.e164 = aNumber()
-	s.vendor = &stub{vendor: "telnyx", monthly: 1_000_000}
+	s.vendor = &stub{vendor: name, monthly: 1_000_000}
 	config, err := DefaultConfig()
 	s.Require().NoError(err)
+	if telnyx, _ := config.Lookup("telnyx"); name != "telnyx" {
+		telnyx.Vendor = name
+		config.Vendors = append(config.Vendors, telnyx)
+	}
 	registry := NewRegistry(config)
 	registry.Register(s.vendor.vendor, func() (Provider, error) { return s.vendor, nil })
 	s.registry = registry
 	declared, _ := config.Lookup(s.vendor.vendor)
-	for _, name := range declared.Credentials {
-		s.T().Setenv(name, "set")
+	for _, credential := range declared.Credentials {
+		s.T().Setenv(credential, "set")
 	}
 	deployment := chattest.NewServer(s.T())
 	s.deployment = deployment
@@ -164,6 +174,77 @@ func (s *MeteringSuite) arrived(callID string) {
 func (s *MeteringSuite) transfer(callID, human string) {
 	_, err := s.service.Transfer(s.ctx, TransferRequest{Owner: s.owner(), From: s.e164, To: human, CallID: callID})
 	s.Require().NoError(err)
+}
+
+// alertSeries is every router_phone_call_outcomes_total and router_phone_short_calls_total series
+// of the suite's vendor, by metric, direction and outcome: what the alerts read.
+func (s *MeteringSuite) alertSeries() map[string]float64 {
+	families, err := prometheus.DefaultGatherer.Gather()
+	s.Require().NoError(err)
+	got := map[string]float64{}
+	for _, family := range families {
+		if family.GetName() != "router_phone_call_outcomes_total" && family.GetName() != "router_phone_short_calls_total" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			labels := map[string]string{}
+			for _, pair := range metric.GetLabel() {
+				labels[pair.GetName()] = pair.GetValue()
+			}
+			if labels["vendor"] == s.vendor.vendor {
+				got[family.GetName()+" "+labels["direction"]+" "+labels["outcome"]] = metric.GetCounter().GetValue()
+			}
+		}
+	}
+	return got
+}
+
+// TestACallWhoseJoinAndLeaveComeBeforeItsArrivalIsCountedFromZero catches an outcome or a short call
+// that is not seeded at start: Stream's join and leave reach the router before its own arrival
+// does, so the leg is opened, ended and counted in the one request. No later sight of the vendor
+// could seed it first. A vendor no other test counted under reads 16 series at 0 before the call.
+func (s *MeteringSuite) TestACallWhoseJoinAndLeaveComeBeforeItsArrivalIsCountedFromZero() {
+	s.withVendor("seeded-"+uuid.NewString(), dlc.Sandbox{})
+	callID := "call-" + uuid.NewString()
+	before := s.alertSeries()
+	s.Require().Len(before, 16, "13 outcomes and 3 short calls, at start")
+	for series, value := range before {
+		s.Zero(value, series)
+	}
+
+	s.joined(defaultCallType, callID, "caller-1", "15125550199")
+	s.clock.advance(3 * time.Second)
+	s.left(defaultCallType, callID, "caller-1")
+	s.clock.advance(time.Second)
+	s.arrived(callID)
+
+	want := maps.Clone(before)
+	want["router_phone_call_outcomes_total inbound completed"] = 1
+	want["router_phone_short_calls_total inbound "] = 1
+	s.Equal(want, s.alertSeries())
+}
+
+// TestATransfersJoinAndLeaveComeBeforeItsCallIsCountedFromZero is the same for a transfer's leg,
+// which Stream's events can end before the router's Transfer opens it.
+func (s *MeteringSuite) TestATransfersJoinAndLeaveComeBeforeItsCallIsCountedFromZero() {
+	s.withVendor("seeded-"+uuid.NewString(), dlc.Sandbox{})
+	callID := "call-" + uuid.NewString()
+	before := s.alertSeries()
+	s.Require().Len(before, 16, "13 outcomes and 3 short calls, at start")
+	for series, value := range before {
+		s.Zero(value, series)
+	}
+
+	s.joined(defaultCallType, callID, "human-1", "+15125550124")
+	s.clock.advance(40 * time.Second)
+	s.left(defaultCallType, callID, "human-1")
+	s.clock.advance(time.Second)
+	s.transfer(callID, "+15125550124")
+
+	want := maps.Clone(before)
+	want["router_phone_call_outcomes_total transfer completed"] = 1
+	want["router_phone_short_calls_total transfer "] = 1
+	s.Equal(want, s.alertSeries())
 }
 
 func (s *MeteringSuite) TestTheCustomerWhoTransferredCanPressDigitsOnTheTransferLeg() {

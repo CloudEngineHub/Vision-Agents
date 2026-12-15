@@ -21,8 +21,44 @@ once, when its leg first ends. `phone.Service.tell` (`internal/phone/legs.go`) t
 | `direction` | `outbound`: a call the router placed. `inbound`: a call that arrived on a number. `transfer`: a transfer's leg, the call the router placed to a person, into a call already up (an outbound leg with no row) |
 | `outcome` | the stored outcome, `dropped`, `refused`: a dial the vendor refused, or `failed`: a dial that failed with no refusal from the vendor. An inbound call is `completed`, `failed` (the router refused it) or `dropped`. A transfer's leg is `completed`, or `unknown` when nobody answered it |
 
-Series: at most (vendors + 2) × 13 (8 outbound outcomes, 3 inbound, 2 transfer). `NewKeeper` sets each to 0
-(`seed`), so a pod's first call moves its series from 0 to 1 and `increase()` reads it.
+A vendor has 13 outcome series: 8 outbound, 3 inbound and 2 transfer. The vendors are the registry's vendors,
+`sip_trunk`, and `other`, which counts every vendor the keeper does not name.
+
+A keeper that names vendors (the phone service's) makes every outcome and short-call series at start, at 0, for each
+vendor it names and for `other`. That is 13 outcome series and 3 short-call series for each of 13 labels: 208 series.
+An alert reads the outcomes, and the dashboards read both metrics. A call can be counted in the request that first
+hears of it. A refused or failed
+dial is placed and counted in one request (`phone.Service.call`). A leg that Stream's join and leave events reach before
+the router's own `arrived` or `Transfer` call is opened and counted in one request (`phone.Service.OpenLeg`). So a seed
+made with the call could come too late for a scrape. A keeper that names no vendor (the session manager's, which only
+reads calls) makes no series.
+
+The SIP response and post-dial delay series stay lazy, because only dashboards read them. They appear when the process
+first hears of a call of that vendor. `Keeper.Seed` then sets them to 0, once per keeper. A vendor with a call has 64
+of them: 50 SIP code series and 14 for the post-dial histogram.
+
+The phone service names 13 vendor labels: the 11 vendors of `phone.yaml`, `sip_trunk` and `other`. So a process
+makes 208 phone series at start, and 64 more for each vendor it gets a call of. Before, it made all 80 of every vendor
+at start: 1,040.
+
+`increase()` and `rate()` read a series' first change only from a 0 sample. For the lazy series, the seed must come
+before the count, with a scrape in between. The keeper is told of a call as early as the router knows of it:
+
+| Where | What it is |
+| --- | --- |
+| `Keeper.PlacedWithin` | an outbound call placed (`phone.Service.call`) |
+| `phone.Service.OpenLeg` | a leg opened: an inbound call (`internal/api/callhooks.go`), a transfer's leg, a placed call's leg |
+| `phone.Service.tell` | a leg's join or end, which can be the first this node hears of a call another node placed or opened |
+| `Keeper.Reported` | a vendor's report, which can reach a node that did not place the call |
+| `Keeper.Refused`, `Keeper.DialFailed`, `Keeper.Ended` | each count seeds its vendor first, in case nothing above did |
+
+`increase()` can miss the first count of a lazy series of a vendor in a process, when no scrape lands between the seed
+and the count. That is the first SIP code, or the first post-dial delay, from a report that comes soon after the dial (a
+fast busy, an early ringing), or from a report or an end that is the first this node hears of a call another node placed.
+The keeper then seeds the vendor and counts in one step.
+
+No outcome and no short call has this gap. They are at 0 from the process's start, so `increase()` reads every one,
+unless it comes before the process's first scrape.
 
 Count once, whatever the order of events:
 
@@ -93,7 +129,8 @@ and an inbound call the router answers), read when the answered leg ends (`leftO
 
 An alert on the share of failed or dropped calls per vendor reads
 `outcome=~"failed|dropped|refused"` over all outcomes of that vendor and direction. `refused`
-is a dial the vendor refused, so a vendor that refuses every dial raises the share; an outbound
+is a dial the vendor refused, so a vendor that refuses every dial raises the share. The first
+one in a process raises it too, since every outcome is at 0 from the start. An outbound
 `failed` is the vendor's report or a dial the router could not get answered. A transfer's leg is
 never one of the three, so the `transfer` direction never raises it, and it is not in the
 outbound or inbound share.
@@ -111,10 +148,11 @@ value has none counted for it; nothing is guessed.
 | `router_phone_post_dial_delay_seconds{vendor, direction}` | RFC 6076 §4.3: the INVITE to its first response other than 100, 401, 402 or 407 (the router's own bridge), or the dial to the vendor's first ringing report (router clock, so it includes the vendor API and its webhook) | at that response or report |
 | `router_phone_short_calls_total{vendor, direction}` | an answered call under 6 s (Twilio's `pstn_short_duration`) | where `router_phone_call_outcomes_total` counts the call |
 
-`direction` is `outbound` for the first two: the router sees no carrier response for an
-inbound call. Series: (vendors + 2) × 50 codes, (vendors + 2) × 14 for the histogram (11 buckets, +Inf, sum,
-count), (vendors + 2) × 3 short. `seed` sets all of them to 0 too, for the vendors the keeper names and
-`other`, under the directions each is counted with.
+`direction` is `outbound` for `router_phone_call_sip_responses_total` and `router_phone_post_dial_delay_seconds`:
+the router sees no carrier response for an inbound call. A vendor has 50 SIP code series. It has 14 post-dial delay
+series: 11 buckets, +Inf, sum and count. It has 3 short-call series, one for each direction (outbound, inbound,
+transfer). `seedAtStart` sets the short-call series to 0 at start. `seed` sets the SIP code and post-dial delay series
+to 0 at a vendor's first call.
 
 | Vendor | SIP code | Post-dial delay | Source |
 | --- | --- | --- | --- |

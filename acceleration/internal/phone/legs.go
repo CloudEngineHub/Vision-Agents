@@ -67,6 +67,8 @@ func (s *Service) OpenLeg(ctx context.Context, owner routing.Owner, leg store.Ca
 	if s.store == nil {
 		return
 	}
+	// This is the first the router hears of an inbound call or a transfer's leg, often minutes before its end counts it.
+	s.outcomes.Seed(leg.Vendor)
 	ctx = context.WithoutCancel(ctx)
 	if owner.OrganizationID == "" {
 		// Known when the row is written, but the concurrent calls of an organization are counted
@@ -467,6 +469,8 @@ func (s *Service) told(ctx context.Context, legs ...store.CallLeg) {
 }
 
 func (s *Service) tell(ctx context.Context, leg store.CallLeg) {
+	// A call placed or opened on another node can reach this node first with its join or its end.
+	s.outcomes.Seed(leg.Vendor)
 	// The leg is already ended, so a redelivered event will not tell again: a hook request
 	// canceled now would lose the outcome for good.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), outcomeTimeout)

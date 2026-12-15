@@ -63,13 +63,11 @@ var shortCalls = promauto.NewCounterVec(prometheus.CounterOpts{
 		"counts them (internal/phone/outcome/AGENTS.md)",
 }, []string{"vendor", "direction"})
 
-// seed sets every series a call of one of vendors can be counted under to 0, so the first call
-// of a pod moves its series from 0 to 1 and increase() and rate() read it. A call is counted under
-// a vendor the keeper names, else under other. The labels come from where each is counted: an
-// outbound call has any stored outcome, dropped or refused, an inbound one completed, failed
-// (refused by the router) or dropped, a transfer's leg completed or unknown, and only outbound
-// calls have a SIP response and a post-dial delay. Setting a series again changes nothing.
-func seed(vendors []string) {
+// seedAtStart sets to 0 every outcome and short-call series that a call of vendor can be counted
+// under: what the alerts read. A call can be counted in the request that first hears of it, as a
+// refused dial is, so a 0 seeded with the call could come too late for a scrape. The label lists
+// follow where each series is counted (see AGENTS.md).
+func seedAtStart(vendor string) {
 	outcomes := map[string][]string{
 		inbound:  {string(Completed), string(Failed), dropped},
 		outbound: {dropped, refused},
@@ -78,24 +76,27 @@ func seed(vendors []string) {
 	for _, o := range stored {
 		outcomes[outbound] = append(outcomes[outbound], string(o))
 	}
+	for direction, labels := range outcomes {
+		for _, label := range labels {
+			callOutcomes.WithLabelValues(vendor, direction, label)
+		}
+		shortCalls.WithLabelValues(vendor, direction)
+	}
+}
+
+// seed sets to 0 the series of a vendor that no alert reads: its SIP responses and its post-dial
+// delay. The keeper makes them when it first hears of a call of the vendor.
+func seed(vendor string) {
 	var codes []string
 	for code := 200; code <= 699; code++ {
 		if label, _ := sipCodeLabel(code); !slices.Contains(codes, label) {
 			codes = append(codes, label)
 		}
 	}
-	for _, vendor := range append([]string{otherVendor}, vendors...) {
-		for direction, labels := range outcomes {
-			for _, label := range labels {
-				callOutcomes.WithLabelValues(vendor, direction, label)
-			}
-			shortCalls.WithLabelValues(vendor, direction)
-		}
-		for _, code := range codes {
-			sipResponses.WithLabelValues(vendor, outbound, code)
-		}
-		postDialDelay.WithLabelValues(vendor, outbound)
+	for _, code := range codes {
+		sipResponses.WithLabelValues(vendor, outbound, code)
 	}
+	postDialDelay.WithLabelValues(vendor, outbound)
 }
 
 // shortCall is the shortest an answered call lasts and is not short: Twilio's
@@ -134,7 +135,7 @@ func sipCodeLabel(code int) (string, bool) {
 // the first ringing report times the post-dial delay, and the first final report gives the
 // SIP response and the bridge's post-dial delay.
 func (k *Keeper) countReport(before Call, report Report, at time.Time) {
-	vendor := k.vendorLabel(before.Vendor)
+	vendor := k.seeded(before.Vendor)
 	// Only a call with no outcome can still start ringing: the leg's end decides one.
 	if report.Ringing && before.Outcome == "" && before.VendorStatus != report.Word {
 		postDialDelay.WithLabelValues(vendor, outbound).Observe(at.Sub(before.PlacedAt).Seconds())

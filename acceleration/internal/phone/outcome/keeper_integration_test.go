@@ -704,3 +704,138 @@ func (s *KeeperSuite) TestARefusedInboundCallIsNotShort() {
 
 	s.Empty(s.carrier())
 }
+
+// newVendor is a vendor no test uses. Its keeper names it, so it has its start series at 0, but
+// placedElsewhere does not, so a call placed through placedElsewhere seeds nothing more of it, like a
+// call placed on another node.
+func (s *KeeperSuite) newVendor() (string, *Keeper) {
+	vendor := "seeded-" + rand.Text()
+	keeper := NewKeeper(s.store, func() time.Time { return s.now }, []string{vendor}, slog.New(slog.DiscardHandler))
+	s.Require().Equal(startSet(), seriesOf(s.T(), vendor))
+	s.call.Vendor = vendor
+	return vendor, keeper
+}
+
+// placedElsewhere places the suite's call with a keeper that does not name its vendor, and returns
+// its token.
+func (s *KeeperSuite) placedElsewhere() string {
+	token, err := NewKeeper(s.store, func() time.Time { return s.now }, nil, slog.New(slog.DiscardHandler)).Placed(s.ctx, s.call)
+	s.Require().NoError(err)
+	return token
+}
+
+// TestAPlacedCallSeedsItsVendor catches a placed call that seeds its vendor only when it ends.
+// Those series would then start at 1.
+func (s *KeeperSuite) TestAPlacedCallSeedsItsVendor() {
+	vendor, keeper := s.newVendor()
+
+	_, err := keeper.Placed(s.ctx, s.call)
+
+	s.Require().NoError(err)
+	s.Equal(zeroSet(), seriesOf(s.T(), vendor))
+}
+
+// TestACallPlacedUnderACapSeedsItsVendor catches a seed made only for a call placed with no cap.
+func (s *KeeperSuite) TestACallPlacedUnderACapSeedsItsVendor() {
+	vendor, keeper := s.newVendor()
+
+	_, err := keeper.PlacedWithin(s.ctx, s.call, s.call.CustomerID, callsAtOnce, nil)
+
+	s.Require().NoError(err)
+	s.Equal(zeroSet(), seriesOf(s.T(), vendor))
+}
+
+// TestACallPlacedOnANamedCallSeedsItsVendor catches a seed made only for a call whose id the router chose.
+func (s *KeeperSuite) TestACallPlacedOnANamedCallSeedsItsVendor() {
+	vendor, keeper := s.newVendor()
+
+	_, err := keeper.PlacedWithin(s.ctx, s.call, "", nil, s.namedCall())
+
+	s.Require().NoError(err)
+	s.Equal(zeroSet(), seriesOf(s.T(), vendor))
+}
+
+// TestACallPlacedOnANamedCallUnderACapSeedsItsVendor catches a seed left out when a call is both.
+func (s *KeeperSuite) TestACallPlacedOnANamedCallUnderACapSeedsItsVendor() {
+	vendor, keeper := s.newVendor()
+
+	_, err := keeper.PlacedWithin(s.ctx, s.call, s.call.CustomerID, callsAtOnce, s.namedCall())
+
+	s.Require().NoError(err)
+	s.Equal(zeroSet(), seriesOf(s.T(), vendor))
+}
+
+// callsAtOnce is a cap with room for the suite's call.
+var callsAtOnce = &store.CallsAtOnce{Limit: 5, Ringing: time.Minute}
+
+// namedCall is the suite's call, as a call whose id somebody chose in its app.
+func (s *KeeperSuite) namedCall() *store.NamedCall {
+	return &store.NamedCall{Scope: store.AppScope{App: s.call.StreamAppPK, Unpinned: s.call.StreamAppPK == 0}}
+}
+
+// TestACallThatCouldNotBeKeptSeedsNothing catches a seed made for a call whose row was never
+// written, so was never dialled.
+func (s *KeeperSuite) TestACallThatCouldNotBeKeptSeedsNothing() {
+	broken, err := store.Open(testenv.Database(os.Getenv("ROUTER_POSTGRES_DSN"), "phone_outcome_keeper"))
+	s.Require().NoError(err)
+	s.Require().NoError(broken.Close())
+	vendor, _ := s.newVendor()
+	keeper := NewKeeper(broken, func() time.Time { return s.now }, []string{vendor}, slog.New(slog.DiscardHandler))
+
+	_, err = keeper.Placed(s.ctx, s.call)
+
+	s.Require().Error(err)
+	s.Equal(startSet(), seriesOf(s.T(), vendor))
+}
+
+func (s *KeeperSuite) TestADialTheVendorRefusedSeedsItsVendorBeforeItIsCounted() {
+	vendor, keeper := s.newVendor()
+
+	s.Require().NoError(keeper.Refused(s.ctx, s.placedElsewhere(), vendor))
+
+	s.Equal(zeroSetAnd(outbound, refused), seriesOf(s.T(), vendor))
+}
+
+func (s *KeeperSuite) TestADialThatFailedSeedsItsVendorBeforeItIsCounted() {
+	vendor, keeper := s.newVendor()
+
+	s.Require().NoError(keeper.DialFailed(s.ctx, s.placedElsewhere(), vendor))
+
+	s.Equal(zeroSetAnd(outbound, string(Failed)), seriesOf(s.T(), vendor))
+}
+
+// TestAVendorsFirstReportOnACallPlacedElsewhereSeedsItsVendor catches a report that seeds nothing
+// until it counts: the vendor's ringing or progress reports come before its final one.
+func (s *KeeperSuite) TestAVendorsFirstReportOnACallPlacedElsewhereSeedsItsVendor() {
+	vendor, keeper := s.newVendor()
+
+	_, err := keeper.Reported(s.ctx, s.placedElsewhere(), Report{Word: "initiated"})
+
+	s.Require().NoError(err)
+	s.Equal(zeroSet(), seriesOf(s.T(), vendor))
+}
+
+func (s *KeeperSuite) TestTheEndOfACallPlacedElsewhereSeedsItsVendorAndCountsIt() {
+	vendor, keeper := s.newVendor()
+	s.placedElsewhere()
+
+	s.Require().NoError(keeper.Ended(s.ctx, s.call.Key, s.at(30), Leg{Vendor: vendor}))
+
+	s.Equal(zeroSetAnd(outbound, string(NoAnswer)), seriesOf(s.T(), vendor))
+}
+
+func (s *KeeperSuite) TestTheEndOfAnInboundCallSeedsItsVendorAndCountsIt() {
+	vendor, keeper := s.newVendor()
+
+	s.Require().NoError(keeper.Ended(s.ctx, s.call.Key, s.at(30), Leg{Vendor: vendor, Inbound: true}))
+
+	s.Equal(zeroSetAnd(inbound, string(Completed)), seriesOf(s.T(), vendor))
+}
+
+func (s *KeeperSuite) TestTheEndOfATransfersLegSeedsItsVendorAndCountsIt() {
+	vendor, keeper := s.newVendor()
+
+	s.Require().NoError(keeper.Ended(s.ctx, s.call.Key, s.at(30), Leg{Vendor: vendor}))
+
+	s.Equal(zeroSetAnd(transfer, string(Unknown)), seriesOf(s.T(), vendor))
+}

@@ -2,11 +2,15 @@ package phone
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys/appkeystest"
@@ -61,39 +65,68 @@ func (s *ServiceSuite) TestAnUnknownResultIsRefused() {
 	s.ErrorContains(err, "voicemail")
 }
 
-// TestEveryVendorOfTheServiceHasItsCallSeriesAtZeroFromTheStart catches a vendor the service
-// counts calls under whose first call makes a series that starts at 1, which increase() reads as
-// no change: the registry's vendors and sip_trunk, with no call placed.
-func (s *ServiceSuite) TestEveryVendorOfTheServiceHasItsCallSeriesAtZeroFromTheStart() {
-	config, err := DefaultConfig()
+// TestANewServiceMakesOnlyTheStartSeriesOfItsVendor catches a service that seeds every vendor of
+// its registry when it starts, so a process that never has a call holds 80 series for each vendor.
+// The start series are the 13 outcome and 3 short-call series (outcome/AGENTS.md).
+func (s *ServiceSuite) TestANewServiceMakesOnlyTheStartSeriesOfItsVendor() {
+	vendor := "vendor-" + rand.Text()
+
+	_, err := NewService(ServiceOptions{Registry: NewRegistry(Config{Vendors: []Vendor{{Vendor: vendor}}}), Store: &store.Store{}})
+
 	s.Require().NoError(err)
-	_, err = NewService(ServiceOptions{Registry: NewRegistry(config), Store: &store.Store{}})
+	s.Equal(phoneSeries{exposed: 16}, phoneSeriesOf(s.T(), vendor))
+}
+
+// TestTheServiceCountsCallsUnderItsRegistrysVendorsAndSIPTrunk catches a registry vendor or
+// sip_trunk counted as `other`. Another test may already have made sip_trunk's series, so its
+// check can only fail in a run where none did.
+func (s *ServiceSuite) TestTheServiceCountsCallsUnderItsRegistrysVendorsAndSIPTrunk() {
+	vendor := "vendor-" + rand.Text()
+	service, err := NewService(ServiceOptions{Registry: NewRegistry(Config{Vendors: []Vendor{{Vendor: vendor}}}), Store: &store.Store{}})
 	s.Require().NoError(err)
 
+	service.Outcomes().Seed(vendor)
+	service.Outcomes().Seed(SIPTrunkVendor)
+
+	s.Equal(phoneSeries{exposed: 80}, phoneSeriesOf(s.T(), vendor))
+	s.Equal(80, phoneSeriesOf(s.T(), SIPTrunkVendor).exposed)
+}
+
+// phoneSeries is what /metrics shows of one vendor's phone series.
+type phoneSeries struct {
+	// exposed is how many series it shows: one a counter, and one a bucket, +Inf, _sum and _count
+	// of each histogram.
+	exposed int
+	// counted is every counter's value and every histogram's count, added up.
+	counted float64
+}
+
+// phoneSeriesOf reads the phone series of vendor off the registry /metrics serves.
+func phoneSeriesOf(t *testing.T, vendor string) phoneSeries {
 	families, err := prometheus.DefaultGatherer.Gather()
-	s.Require().NoError(err)
-	has := map[string]bool{}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got phoneSeries
 	for _, family := range families {
-		if family.GetName() != "router_phone_call_outcomes_total" {
+		if !strings.HasPrefix(family.GetName(), "router_phone_") {
 			continue
 		}
 		for _, metric := range family.GetMetric() {
-			labels := map[string]string{}
-			for _, pair := range metric.GetLabel() {
-				labels[pair.GetName()] = pair.GetValue()
+			if !slices.ContainsFunc(metric.GetLabel(), func(pair *dto.LabelPair) bool {
+				return pair.GetName() == "vendor" && pair.GetValue() == vendor
+			}) {
+				continue
 			}
-			if labels["direction"] == "outbound" && labels["outcome"] == "completed" {
-				has[labels["vendor"]] = true
+			got.exposed++
+			got.counted += metric.GetCounter().GetValue()
+			if histogram := metric.GetHistogram(); histogram != nil {
+				got.exposed += len(histogram.GetBucket()) + 2
+				got.counted += float64(histogram.GetSampleCount())
 			}
 		}
 	}
-	vendors := []string{SIPTrunkVendor, "other"}
-	for _, vendor := range config.Vendors {
-		vendors = append(vendors, vendor.Vendor)
-	}
-	for _, vendor := range vendors {
-		s.True(has[vendor], vendor)
-	}
+	return got
 }
 
 func (s *ServiceSuite) TestAPlacingTheDatabaseFailedIsAPlacingFailure() {

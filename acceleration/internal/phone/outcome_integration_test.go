@@ -1174,3 +1174,56 @@ func (s *OutcomeSuite) redisThatHangs(hang *atomic.Bool) string {
 	}()
 	return listener.Addr().String()
 }
+
+// serviceOf is a service over the suite's store whose registry declares only vendor.
+func (s *OutcomeSuite) serviceOf(vendor string) *Service {
+	service, err := NewService(ServiceOptions{
+		Registry: NewRegistry(Config{Vendors: []Vendor{{Vendor: vendor}}}), Store: s.store, Now: s.clock.now,
+		Gate: dlc.NewGate(s.store, s.redis, dlc.Sandbox{}, nil), Logger: slog.New(slog.DiscardHandler),
+	})
+	s.Require().NoError(err)
+	return service
+}
+
+// transferLeg is the leg of a transfer that rings +15125550124 from the suite's number into callID.
+func (s *OutcomeSuite) transferLeg(vendor, callID string) store.CallLeg {
+	return store.CallLeg{CallType: defaultCallType, CallID: callID, Vendor: vendor, Direction: store.Outbound,
+		LocalNumber: s.e164, RemoteNumber: "+15125550124", Country: "US"}
+}
+
+// TestAnArrivingCallSeedsItsVendorWhenItsLegOpens catches an inbound call that seeds its vendor
+// only when it ends, so the series start at 1. The leg opens before the caller joins, so nothing
+// else tells the keeper.
+func (s *OutcomeSuite) TestAnArrivingCallSeedsItsVendorWhenItsLegOpens() {
+	vendor := "seeded-" + uuid.NewString()
+
+	s.serviceOf(vendor).OpenLeg(s.ctx, routing.Owner{CustomerID: s.customer}, store.CallLeg{
+		CallType: defaultCallType, CallID: "call-" + uuid.NewString(), StreamSessionID: "session-1", Vendor: vendor,
+		Direction: store.Inbound, LocalNumber: s.e164, Country: "US",
+	}, false)
+
+	s.Equal(phoneSeries{exposed: 80}, phoneSeriesOf(s.T(), vendor))
+}
+
+func (s *OutcomeSuite) TestATransfersLegSeedsItsVendorWhenItOpens() {
+	vendor := "seeded-" + uuid.NewString()
+
+	s.serviceOf(vendor).OpenLeg(s.ctx, routing.Owner{CustomerID: s.customer}, s.transferLeg(vendor, "call-"+uuid.NewString()), false)
+
+	s.Equal(phoneSeries{exposed: 80}, phoneSeriesOf(s.T(), vendor))
+}
+
+// TestAJoinSeedsTheVendorOfALegAnotherNodeOpened catches a node that seeds nothing when the
+// phone's join reaches it first. The node that opened the leg does not name the vendor, so it
+// seeds only `other`.
+func (s *OutcomeSuite) TestAJoinSeedsTheVendorOfALegAnotherNodeOpened() {
+	vendor := "seeded-" + uuid.NewString()
+	callID := "call-" + uuid.NewString()
+	s.serviceOf("elsewhere-"+uuid.NewString()).OpenLeg(s.ctx, routing.Owner{CustomerID: s.customer}, s.transferLeg(vendor, callID), false)
+	s.Require().Zero(phoneSeriesOf(s.T(), vendor).exposed)
+
+	s.Require().NoError(s.serviceOf(vendor).Connect(s.ctx, everyApp, defaultCallType, callID, "session-1", "human-1",
+		"+15125550124", time.Time{}))
+
+	s.Equal(phoneSeries{exposed: 80}, phoneSeriesOf(s.T(), vendor))
+}

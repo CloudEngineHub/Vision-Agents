@@ -177,12 +177,14 @@ type pause struct {
 	inARow       int
 	freePauseNum int
 	// standing is a check's ruling over the agent that ended nothing, which stands for the
-	// pause while the agent talks on (standsOver), and polled how far into the pause the
-	// agent was last asked whether it still is. recheck says it is not any more: the pause
-	// is asked about again at once, with the floor free.
-	standing *Ruled
-	polled   time.Duration
-	recheck  bool
+	// pause while the agent talks on (standsOver), standingGiven says the agent had already
+	// given way when that check ran (playing out a shortened tail), and polled how far into
+	// the pause the agent was last asked whether it still is. recheck says it is not any
+	// more: the pause is asked about again at once, with the floor free.
+	standing      *Ruled
+	standingGiven bool
+	polled        time.Duration
+	recheck       bool
 	// ended is the check that ended the turn, and endedAt where its audio ended, in frames.
 	// resumedFrom, resumedLast, and resumedTalked track voiced frames arriving while the
 	// ended turn waits for its words (pauseEndedAwaitingWords) so the next utterance starts
@@ -446,7 +448,7 @@ func (t *Transcriber) standsOver(asker Asker, heard int64, cap time.Duration) bo
 		ended := *p.standing
 		ended.Ended, ended.Paused = true, t.quiet
 		p.state = pauseEndedAwaitingWords
-		p.ended, p.endedAt, p.standing = &ended, heard, nil
+		p.ended, p.endedAt, p.standing, p.standingGiven = &ended, heard, nil, false
 		epoch := p.epoch
 		hadDeferred := t.clearPendingStopLocked()
 		t.cutLocked(pauseCheck{epoch: epoch, utterance: p.utterance, participant: p.participant,
@@ -462,16 +464,16 @@ func (t *Transcriber) standsOver(asker Asker, heard int64, cap time.Duration) bo
 		return true
 	}
 	p.polled = t.quiet
-	epoch := p.epoch
+	epoch, standingGiven := p.epoch, p.standingGiven
 	t.mu.Unlock()
-	if asker.Speaking() && !asker.GivenWay() {
+	if asker.Speaking() && (standingGiven || !asker.GivenWay()) {
 		return true
 	}
 	t.mu.Lock()
 	hadDeferred := false
 	if p := &t.pause; p.epoch == epoch && p.state == pauseStandingOverAgent {
 		p.state = pauseWaitingNextCheck
-		p.standing, p.recheck = nil, true
+		p.standing, p.standingGiven, p.recheck = nil, false, true
 		hadDeferred = t.clearPendingStopLocked()
 	}
 	t.mu.Unlock()
@@ -958,11 +960,11 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 	// Lisbon." over a forecast the agent shortened is answered at once, where with the floor
 	// free the model waited on it for 2 s), and one that the agent go on ends nothing.
 	var stopping *Ruled
-	standing, heard := false, false
+	standing, heard, given := false, false, false
 	if err == nil && turn.Speaking {
 		floor := checked.Ruling.Floor
 		takes := checked.Ruling.Disposition != harness.Ignore && (floor == harness.Stop || floor == harness.Shorten)
-		given := asker.GivenWay()
+		given = asker.GivenWay()
 		heard = asker.HeardBefore(c.began)
 		switch {
 		case c.paused >= policy.Cap():
@@ -1077,7 +1079,7 @@ func (t *Transcriber) check(asker Asker, c pauseCheck) {
 		cancelPre = p.preSpeculated
 		p.preSpeculated = false
 		p.state = pauseStandingOverAgent
-		p.standing, p.polled = &Ruled{Check: checked, Speaking: true, Paused: c.paused, Utterance: c.utterance}, 0
+		p.standing, p.standingGiven, p.polled = &Ruled{Check: checked, Speaking: true, Paused: c.paused, Utterance: c.utterance}, given, 0
 	default:
 		p.state = pauseWaitingNextCheck
 		if !turn.Speaking && checked.Answer.PEOT != nil && *checked.Answer.PEOT >= preSpeculatePEOT &&

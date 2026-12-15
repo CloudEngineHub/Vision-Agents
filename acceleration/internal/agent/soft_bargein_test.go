@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -206,5 +207,87 @@ func (s *AgentSuite) TestMultiSpeakerPlayoutHoldsPreventPrematureResume() {
 		s.Require().True(edge.paused.Load())
 		s.agent.attend(Attendance{Participant: alice, Joined: false})
 		s.False(edge.paused.Load(), "participant departure must release their playout hold")
+	})
+}
+
+func (s *AgentSuite) TestShortenTailPauseCheckDoesNotHammerDecide() {
+	s.onFakeClock(func() {
+		const (
+			shortenRuling  = `{"answer":"shorten","answer_probability":0.96,"options":[{"name":"stop","p":0.02},{"name":"shorten","p":0.96},{"name":"continue","p":0.02},{"name":"ignore","p":0}],"ruling":{"disposition":"respond","floor":"shorten"}}`
+			continueRuling = `{"answer":"continue","answer_probability":0.96,"options":[{"name":"stop","p":0.02},{"name":"shorten","p":0.02},{"name":"continue","p":0.96},{"name":"ignore","p":0}],"ruling":{"disposition":"ignore","floor":"continue"}}`
+		)
+		var edge *pausableTestEdge
+		s.edgeFactory = func(base *loopbackEdge) Edge {
+			edge = &pausableTestEdge{loopbackEdge: base}
+			return edge
+		}
+		var speakingChecks atomic.Int32
+		var freeChecks atomic.Int32
+		s.floor = audiofloor.New("http://chorus.test", audiofloor.PCM, &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				var body string
+				switch r.URL.Path {
+				case "/v1/info":
+					body = floorInfo
+				case "/v1/agents":
+					body = `{"agent":"a"}`
+				case "/v1/decide":
+					raw, _ := io.ReadAll(r.Body)
+					if bytes.Contains(raw, []byte(`"speaking":true`)) {
+						if speakingChecks.Add(1) == 1 {
+							body = shortenRuling
+						} else {
+							body = continueRuling
+						}
+					} else {
+						freeChecks.Add(1)
+						body = endsAtOnce
+					}
+				default:
+					return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(body)),
+				}, nil
+			}),
+		})
+		s.floorMode = audiofloor.Act
+		s.join(true)
+
+		alice := stt.Participant{ID: "alice"}
+		s.model.reply = nil
+		line := &callerLine{s: s, participant: alice}
+		line.sayPaced(240, false, time.Millisecond)
+		s.eventually(s.agent.actsOnChorusASR, "chorus-asr never heard caller")
+		s.transcriberWrites(alice, 1, stt.ModeFinal, "what is the weather in Lisbon")
+		line.sayPaced(200, true, time.Millisecond)
+		line.sayPaced(400, false, time.Millisecond)
+		s.eventually(func() bool { return countOf[Responding](s.reported()) == 1 && len(s.model.requests()) == 1 }, "reply never started")
+		turn := s.model.requests()[0].ID
+		edge.holdSpeech(true)
+		s.heardSomeOf(turn)
+		s.replyWentOut()
+		freeBefore := freeChecks.Load()
+
+		// Barge in over the active reply so checkOver triggers Agent.shorten (250 ms shortenTail).
+		line.sayPaced(400, true, time.Millisecond)
+		s.transcriberWrites(alice, 2, stt.ModeReplacement, "just Porto")
+		s.eventually(func() bool { return pauseAsker{s.agent}.GivenWay() }, "shorten never set gaveWay")
+
+		// Pause inside shortenTail (250 ms): 440 ms of audio silence at 1 ms fake-clock pace
+		// advances only 22 ms of fake time, well inside shortenTail. Only one speaking:true pause
+		// check should fire (not one per 20 ms frame).
+		line.sayPaced(440, false, time.Millisecond)
+		s.eventually(func() bool { return speakingChecks.Load() >= 2 }, "pause check during shortenTail never ran")
+		// Feed more silence frames across the rest of shortenTail before it expires to confirm
+		// standsOver does not hammer /v1/decide later in the tail either.
+		line.sayPaced(200, false, time.Millisecond)
+		time.Sleep(shortenTail + 10*time.Millisecond)
+		s.eventually(func() bool { return s.agent.abandonedTurn(turn) }, "shortened reply never abandoned after shortenTail")
+		s.Equal(int32(2), speakingChecks.Load(), "standsOver hammered /v1/decide during shortenTail")
+		line.sayPaced(200, false, time.Millisecond)
+		s.eventually(func() bool { return freeChecks.Load() > freeBefore }, "standsOver did not recheck once shortenTail ended")
 	})
 }

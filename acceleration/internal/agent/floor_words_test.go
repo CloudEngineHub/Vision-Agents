@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -477,4 +478,58 @@ func (s *AgentSuite) TestCleanServerDisconnectDropsListenerAndReopensOnNextAudio
 	// Next audio must open the replacement STT session and answer normally.
 	s.asksOverTheFloor(participant, "Still listening")
 	s.eventually(func() bool { return len(s.model.turns()) == 3 }, "participant stayed deaf after clean disconnect")
+}
+
+// When chorus-asr's floor has stepped aside and the external transcriber fails over to a backup
+// model that restarts utterance numbering at 1, consumeSTT must renumber converse/cadence so
+// the backup model's first final is not dropped as a restatement of the previous utterance 1.
+func (s *AgentSuite) TestSTTFailoverWhileFloorSteppedAsideRenumberedNextTurn() {
+	s.onFakeClock(func() {
+		s.floor = audiofloor.New("http://chorus.test", audiofloor.PCM, &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				switch r.URL.Path {
+				case "/v1/info":
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(floorInfo)),
+					}, nil
+				case "/v1/agents":
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"agent":"a"}`)),
+					}, nil
+				default:
+					return &http.Response{
+						StatusCode: http.StatusNotImplemented,
+						Header:     http.Header{"Content-Type": []string{"text/plain"}},
+						Body:       io.NopCloser(strings.NewReader("unsupported")),
+					}, nil
+				}
+			}),
+		})
+		s.floorMode = audiofloor.Act
+		s.join(true)
+
+		participant := stt.Participant{ID: "alice"}
+		line := &callerLine{s: s, participant: participant}
+		line.sayPaced(240, false, time.Millisecond)
+		s.eventually(s.agent.actsOnChorusASR, "chorus-asr never started for participant")
+		line.sayPaced(200, true, time.Millisecond)
+		line.sayPaced(300, false, time.Millisecond)
+		s.eventually(func() bool { return !s.agent.actsOnChorusASR() }, "floor never stepped aside on 501")
+
+		// Turn 1 on primary external STT (utterance 1).
+		s.transcriberWrites(participant, 1, stt.ModeFinal, "Hello")
+		s.eventually(func() bool { return len(s.model.turns()) == 1 }, "first turn after step-aside never answered")
+		s.eventually(func() bool { return countOf[Responded](s.reported()) == 1 }, "first reply never finished")
+
+		// Primary external STT fails over to a backup model that restarts utterance numbering at 1.
+		s.ears.emitter.Send(stt.Failover{From: "stub", Provider: "backup", Model: "backup-model"})
+		s.transcriberWrites(participant, 1, stt.ModeFinal, "What is my balance?")
+		s.eventually(func() bool {
+			return len(s.model.turns()) == 2 && slices.Contains(s.heardLines(), "What is my balance?")
+		}, "turn after STT failover while floor stepped aside was dropped as a restatement")
+	})
 }

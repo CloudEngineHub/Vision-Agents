@@ -280,10 +280,13 @@ func (t *Transcriber) Heard(transcript stt.Transcript) bool {
 
 // FailedOver tells a floor that rules alone that the transcriber writing the words has handed
 // the session to another, which numbers its runs afresh: the run the last one had open is
-// over, its words as they stand.
-func (t *Transcriber) FailedOver() {
+// over, its words as they stand. It reports whether the floor is currently active and owning
+// the participant's utterance numbering; when false (stepped aside), the listener owns
+// utterance numbering directly.
+func (t *Transcriber) FailedOver() bool {
 	t.mu.Lock()
-	if t.floorMode != floorActive {
+	active := t.floorMode == floorActive
+	if !active {
 		t.writerOpen = false
 		if t.floorMode == floorWaitingWriterClose {
 			t.floorMode = floorSteppedAsideReady
@@ -291,6 +294,7 @@ func (t *Transcriber) FailedOver() {
 	}
 	t.words.failedOver()
 	t.mu.Unlock()
+	return active
 }
 
 // force asks the transcriber writing the words for the final of the run it has open.

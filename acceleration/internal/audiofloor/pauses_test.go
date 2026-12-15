@@ -220,6 +220,14 @@ func (s *PausesSuite) ending(pEOT float64) {
 	s.server.decision = fmt.Sprintf(`{"answer":"respond","answer_probability":%v,"p_eot":%v,"options":[],"decide_ms":1,"ruling":{"disposition":"respond","floor":"continue"}}`, pEOT, pEOT)
 }
 
+// sendsPCM reopens the floor to send PCM, which takes a tenth of the time Opus does to encode under -race.
+// A test that holds a check while it sends seconds of frames needs this, since the check gives up after a second.
+func (s *PausesSuite) sendsPCM() {
+	s.client.format = PCM
+	s.reopen(time.Now)
+	s.transcriber.AskOnPauses(s.agent)
+}
+
 // counts are the server's decisions, those that wrote words too, and its transcripts.
 func (s *PausesSuite) counts() (decisions, withWords, transcripts int) {
 	s.server.mu.Lock()
@@ -1206,6 +1214,7 @@ func (s *PausesSuite) TestClearingAskerWhileEndedPauseAwaitsWordsDoesNotPanic() 
 // it returns: checksPause marks the pause failed, so the late check reports Acted=false and
 // the pause ends on the other transcriber's words alone.
 func (s *PausesSuite) TestALateCheckAfterCapAndGraceFailsIsNotReportedAsActed() {
+	s.sendsPCM()
 	var mu sync.Mutex
 	var reported []Checked
 	s.agent.hearer.OnCheck(func(c Checked) {
@@ -1634,6 +1643,7 @@ func (s *PausesSuite) TestStaleOutOfOrderPauseCheckDoesNotCorruptNewerPauseInARo
 	// 1) a stale check from an ended utterance returning below bar after the next utterance's
 	//    first check passed, and
 	// 2) another floor sharing the same Hearer checking below bar between checks.
+	s.sendsPCM()
 	sharedHearer := NewHearer(s.client, EndOfTurn{MaxWaitMs: 1400}, slog.New(slog.DiscardHandler))
 	var reportedMu sync.Mutex
 	reportedCount := 0

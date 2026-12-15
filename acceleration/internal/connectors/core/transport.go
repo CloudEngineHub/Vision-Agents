@@ -393,8 +393,16 @@ func replay(request *http.Request) (*http.Request, bool) {
 // The client's Timeout can surface as "request canceled", which errors.Is does not read as a
 // timeout.
 func CutByDeadline(request *http.Request, err error) error {
-	if deadline, ok := request.Context().Deadline(); ok && !time.Now().Before(deadline) {
+	if PastDeadline(request) {
 		return fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
 	}
 	return err
+}
+
+// PastDeadline reports whether the request's own deadline has passed. net/http puts the client's
+// Timeout there too. The request's context reads as cancelled once the answer's body is closed,
+// so only the deadline's time tells a cut answer from a complete one.
+func PastDeadline(request *http.Request) bool {
+	deadline, ok := request.Context().Deadline()
+	return ok && !time.Now().Before(deadline)
 }

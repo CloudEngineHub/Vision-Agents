@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -279,7 +280,8 @@ func (s *Scheme) register(ctx context.Context, ref core.ConnectionRef, m core.Re
 	request.Header.Set("Accept", "application/json")
 	response, err := s.cfg.HTTP.Do(request)
 	if err != nil {
-		return client{}, fmt.Errorf("%w: %w", ErrRegistration, err)
+		// The error names the registration URL, whose path and query can hold a token.
+		return client{}, &hostsLogged{fmt.Errorf("%w: %w", ErrRegistration, err)}
 	}
 	defer response.Body.Close()
 	// RFC 7591 section 3.2.1 answers 201 Created. Any 2xx is taken, as the prototype did
@@ -293,7 +295,7 @@ func (s *Scheme) register(ctx context.Context, ref core.ConnectionRef, m core.Re
 	}
 	raw, err := read(response.Body)
 	if err != nil {
-		return client{}, fmt.Errorf("%w: %w", ErrRegistration, err)
+		return client{}, unregistered(ctx, response, err)
 	}
 	var registered struct {
 		ClientID     string                `json:"client_id"`
@@ -301,7 +303,7 @@ func (s *Scheme) register(ctx context.Context, ref core.ConnectionRef, m core.Re
 		Method       core.ClientAuthMethod `json:"token_endpoint_auth_method"`
 	}
 	if err := json.Unmarshal(raw, &registered); err != nil {
-		return client{}, fmt.Errorf("%w: the answer of the provider is not valid JSON", ErrRegistration)
+		return client{}, unregistered(ctx, response, errors.New("the answer of the provider is not valid JSON"))
 	}
 	if registered.ClientID == "" {
 		// RFC 7591 section 3.2.1: client_id is REQUIRED.
@@ -325,6 +327,30 @@ func (s *Scheme) register(ctx context.Context, ref core.ConnectionRef, m core.Re
 		"client_id", registered.ClientID, "registration_host", hostOf(d.Registration), "auth_method", method)
 	return client{RegistrationMethod: core.ClientDCR, ID: registered.ClientID, Secret: registered.ClientSecret, AuthMethod: method}, nil
 }
+
+// unregistered returns ErrRegistration for an answer that could not be read. If the caller's
+// context or the client's Timeout cut the answer (cutBy), it returns the error Do gives for a
+// request they cut: a *url.Error that holds the cause. The log line still says what was wrong
+// with the answer.
+func unregistered(ctx context.Context, response *http.Response, err error) error {
+	cause := cutBy(ctx, response)
+	if cause == nil {
+		return fmt.Errorf("%w: %w", ErrRegistration, err)
+	}
+	cut := &url.Error{Op: "Post", URL: response.Request.URL.String(), Err: cause}
+	return &hostsLogged{&cutRegistration{error: fmt.Errorf("%w: %w", ErrRegistration, cut), answer: err}}
+}
+
+// cutRegistration is a registration whose answer was cut. It reads as the error of a cut
+// request. Its log line also says what was wrong with the answer itself.
+type cutRegistration struct {
+	error
+	answer error
+}
+
+func (e *cutRegistration) Unwrap() error { return e.error }
+
+func (e *cutRegistration) LoggedText() string { return e.Error() + ": " + core.LoggedError(e.answer) }
 
 // registrationError is ": <error>: <error_description>" from a refused registration's body, the
 // error response of RFC 7591 section 3.2.2, or "" when the body is not one. Only those two

@@ -5,9 +5,11 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -15,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/suite"
@@ -508,6 +511,62 @@ func (s *OAuth2CCSuite) TestALostAnswerIsTransientSinceARetrySpendsNothing() {
 	s.Equal(core.OutcomeTransient, s.outcome(err).Kind)
 }
 
+// With its context live, a token answer that fails to read is Transient and no network
+// failure, so PUT credentials still answers 400 "try again later". An empty 200 is no token.
+func (s *OAuth2CCSuite) TestATokenAnswerThatFailsInTimeIsTheProvidersFault() {
+	srv := fakeprovider.New(s.T(), fakeprovider.ClientCredentials)
+	for _, row := range []struct {
+		body func() io.Reader
+		text string
+	}{
+		{unreadable, "transient: oauth2cc: token: the router cannot read the answer of the provider"},
+		{empty, "transient: oauth2cc: token: HTTP 200 without a readable access_token"},
+	} {
+		client := s.answeringAt(srv, fakeprovider.PathToken, row.body, false)
+
+		_, _, err := s.scheme(client).Complete(s.ctx, core.CompleteInput{Manifest: manifest(srv), Supplied: supplied(srv)})
+
+		s.Equal(row.text, err.Error())
+		s.Equal(core.OutcomeTransient, s.outcome(err).Kind, row.text)
+		_, network := errors.AsType[net.Error](err)
+		s.False(network, row.text)
+	}
+}
+
+// With its context live, a revocation answer that fails to read is no network failure. An
+// empty 200 revokes.
+func (s *OAuth2CCSuite) TestARevocationAnswerThatFailsInTimeIsTheProvidersFault() {
+	srv := fakeprovider.New(s.T(), fakeprovider.ClientCredentials)
+	client := s.answeringAt(srv, fakeprovider.PathRevoke, unreadable, false)
+	scheme := s.scheme(client)
+	stored := s.complete(srv, scheme, manifest(srv))
+
+	err := scheme.Revoke(s.ctx, stored, manifest(srv))
+
+	s.Equal("uncertain: oauth2cc: revoke: the router cannot read the answer of the provider", err.Error())
+	_, network := errors.AsType[net.Error](err)
+	s.False(network)
+
+	client = s.answeringAt(srv, fakeprovider.PathRevoke, empty, false)
+	s.NoError(s.scheme(client).Revoke(s.ctx, stored, manifest(srv)))
+}
+
+// A token answer that fails to read once the caller's deadline has passed names the deadline,
+// as oauth2_code's token answers do.
+func (s *OAuth2CCSuite) TestAnUnreadableTokenAnswerAfterTheDeadlineNamesTheDeadline() {
+	srv := fakeprovider.New(s.T(), fakeprovider.ClientCredentials)
+	client := s.answeringAt(srv, fakeprovider.PathToken, unreadable, true)
+	ctx, cancel := context.WithTimeout(s.ctx, 100*time.Millisecond)
+	defer cancel()
+
+	_, _, err := s.scheme(client).Complete(ctx, core.CompleteInput{Manifest: manifest(srv), Supplied: supplied(srv)})
+
+	s.Equal("transient: oauth2cc: token: context deadline exceeded: the router cannot read the answer of the provider", err.Error())
+	s.ErrorIs(err, context.DeadlineExceeded)
+	_, network := errors.AsType[net.Error](err)
+	s.True(network, "PUT credentials answers it as a request cut before any answer")
+}
+
 func (s *OAuth2CCSuite) TestAFailedReplacementBeforeExpiryHandsOutTheValidToken() {
 	srv := fakeprovider.New(s.T(), fakeprovider.ClientCredentials)
 	scheme := s.scheme(srv.Client())
@@ -699,6 +758,32 @@ func (s *OAuth2CCSuite) described(a answer) core.Outcome {
 	}})
 	return s.outcome(err)
 }
+
+// empty and unreadable are the bodies of a 200 that answeringAt gives.
+var (
+	empty      = func() io.Reader { return strings.NewReader("") }
+	unreadable = func() io.Reader { return iotest.ErrReader(io.ErrUnexpectedEOF) }
+)
+
+// answeringAt is srv's client with each request for path answered 200 with body. With late,
+// the answer comes once the request's context has ended.
+func (s *OAuth2CCSuite) answeringAt(srv *fakeprovider.Server, path string, body func() io.Reader, late bool) *http.Client {
+	base := srv.Client().Transport
+	return &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != path {
+			return base.RoundTrip(r)
+		}
+		if late {
+			<-r.Context().Done()
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(body()), Request: r}, nil
+	})}
+}
+
+// roundTripFunc is an http.RoundTripper made of a function.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // answering is a TLS token endpoint that answers every request with handler.
 func (s *OAuth2CCSuite) answering(handler http.HandlerFunc) *httptest.Server {

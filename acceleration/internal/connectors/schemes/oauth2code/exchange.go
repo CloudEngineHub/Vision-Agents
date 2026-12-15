@@ -95,7 +95,7 @@ func (s *Scheme) exchange(ctx context.Context, m core.ResolvedManifest, a attemp
 	}
 	body, err := decodeObject(raw)
 	if err != nil {
-		return tokenResponse{}, nil, fmt.Errorf("oauth2code: token: HTTP %d: %w", response.StatusCode, err)
+		return tokenResponse{}, nil, withCause(cutBy(ctx, response), fmt.Errorf("oauth2code: token: HTTP %d: %w", response.StatusCode, err))
 	}
 	// RFC 6749 section 5.2: an error member is an error, whatever the status: some
 	// servers answer errors with 200, and a body with error is never a token.
@@ -179,7 +179,7 @@ func (s *Scheme) tokenPost(ctx context.Context, endpoint string, form url.Values
 	defer response.Body.Close()
 	raw, err := read(response.Body)
 	if err != nil {
-		return response, nil, err
+		return response, nil, withCause(cutBy(ctx, response), err)
 	}
 	return response, raw, nil
 }

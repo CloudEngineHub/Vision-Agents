@@ -289,9 +289,10 @@ func (s *Scheme) redeem(ctx context.Context, endpoint string, form url.Values, c
 			// A success without a token it can read: the server may have rotated the
 			// refresh token all the same, as the prototype assumed (internal/mcp/oauth.go:
 			// 586-588 at cf62af0d).
+			unreadable := fmt.Errorf("oauth2code: refresh: HTTP %d without a readable token", response.StatusCode)
 			return tokenResponse{}, &core.OutcomeError{
 				Outcome: core.Outcome{Kind: core.OutcomeUncertain},
-				Err:     fmt.Errorf("oauth2code: refresh: HTTP %d without a readable token", response.StatusCode),
+				Err:     withCause(cutBy(ctx, response), unreadable),
 			}
 		}
 		// A refusal Classify has no more to say about, such as a bare 400: the server said

@@ -233,7 +233,7 @@ func (s *Scheme) protectedResource(ctx context.Context, endpoint string) (protec
 		found, err := s.getJSON(ctx, c.url, &metadata)
 		switch {
 		case err != nil && ctx.Err() != nil:
-			return protectedResourceMetadata{}, &hostsLogged{err}
+			return protectedResourceMetadata{}, ended(ctx, err)
 		case err != nil:
 			failures = append(failures, err)
 		case !found:
@@ -290,7 +290,7 @@ func (s *Scheme) authorizationServer(ctx context.Context, issuer string) (author
 		found, err := s.getJSON(ctx, candidate, &metadata)
 		switch {
 		case err != nil && ctx.Err() != nil:
-			return authorizationServerMetadata{}, &hostsLogged{err}
+			return authorizationServerMetadata{}, ended(ctx, err)
 		case err != nil:
 			failures = append(failures, err)
 		case !found:
@@ -307,15 +307,56 @@ func (s *Scheme) authorizationServer(ctx context.Context, issuer string) (author
 		Err: errors.Join(append([]error{fmt.Errorf("oauth2code: no usable authorization server metadata for %s", origin(issuer))}, failures...)...)}
 }
 
-// hostsLogged is a discovery that ended with the caller's context. It is no DiscoveryError,
-// which the API refuses as the app's mistake, while the caller's deadline is not; its text
-// still names the well-known URL built from the endpoint's path, so a log line keeps it to its
+// hostsLogged is an error whose text names a URL with a path or query that can hold a token: a
+// discovery the caller's context ended, or a registration that failed or was cut. It is no
+// DiscoveryError, which the API refuses as the app's mistake. Its log line keeps each URL to its
 // host (core.HostsLogged).
 type hostsLogged struct{ error }
 
 func (e *hostsLogged) Unwrap() error { return e.error }
 
 func (*hostsLogged) LoggedWithHostsOnly() {}
+
+// LoggedText keeps every URL in the log line to its host. core.LoggedError reads a LoggedText
+// inside the error before it looks for HostsLogged, so the cut happens here too.
+func (e *hostsLogged) LoggedText() string { return core.KeepHosts(core.LoggedError(e.error)) }
+
+// ended is a discovery that the caller's context ended: err with the context's error added.
+func ended(ctx context.Context, err error) error {
+	return &hostsLogged{withCause(ctx.Err(), err)}
+}
+
+// cutBy returns why the answer to response was cut: the caller's context error, or
+// context.DeadlineExceeded once the request's own deadline has passed. The client's Timeout sets
+// that deadline too. It returns nil when neither happened.
+func cutBy(ctx context.Context, response *http.Response) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if core.PastDeadline(response.Request) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// withCause adds cause to err when cause is set and err does not hold it. An empty 200 that
+// arrives as the deadline fires gives an error without the deadline.
+func withCause(cause, err error) error {
+	if cause == nil || errors.Is(err, cause) {
+		return err
+	}
+	return &cutAnswer{cause: cause, err: err}
+}
+
+// cutAnswer is an answer that failed because cause cut its request. The log line names cause
+// too, since a readError alone would log only its read error.
+type cutAnswer struct{ cause, err error }
+
+func (e *cutAnswer) Error() string { return e.cause.Error() + ": " + e.err.Error() }
+
+func (e *cutAnswer) LoggedText() string { return e.cause.Error() + ": " + core.LoggedError(e.err) }
+
+func (e *cutAnswer) Unwrap() []error { return []error{e.cause, e.err} }
 
 // sentValue is a resource or issuer a server's metadata named, as a discovery error repeats
 // it: its scheme and host cut to quote.Limit, or "<not an absolute URL>". The server writes

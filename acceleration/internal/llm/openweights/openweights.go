@@ -155,7 +155,7 @@ func Efforts(model string) []string {
 	case FamilyNone:
 		return nil
 	case FamilyDeepSeek, FamilyDeepSeekPro:
-		return []string{"low", "medium", "high"}
+		return []string{"low", "medium", "high", "max"}
 	default:
 		return []string{"high"}
 	}

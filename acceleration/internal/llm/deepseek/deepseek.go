@@ -37,7 +37,7 @@ const modelOwner = "deepseek-ai/"
 const defaultModel = "DeepSeek-V4-Flash-0731"
 
 // efforts are what the chat template accepts. A request naming one turns thinking on.
-var efforts = []string{"low", "medium", "high"}
+var efforts = []string{"low", "medium", "high", "max"}
 
 // Options configures the provider.
 type Options struct {

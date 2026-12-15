@@ -28,23 +28,40 @@ func Noted() llm.ResponseParams {
 // the provider against the endpoint it is given, which answers with one short reply.
 func SentRoles(t *testing.T, build func(baseURL string) (*openaicompat.LLM, error), params llm.ResponseParams) []string {
 	t.Helper()
+	var body struct {
+		Messages []struct {
+			Role string `json:"role"`
+		} `json:"messages"`
+	}
+	require.NoError(t, json.Unmarshal(firstBody(t, build, params), &body))
+	roles := make([]string, 0, len(body.Messages))
+	for _, message := range body.Messages {
+		roles = append(roles, message.Role)
+	}
+	return roles
+}
+
+// SentFields is the request body a provider sends upstream for params, as JSON fields.
+func SentFields(t *testing.T, build func(baseURL string) (*openaicompat.LLM, error), params llm.ResponseParams) map[string]any {
+	t.Helper()
+	var fields map[string]any
+	require.NoError(t, json.Unmarshal(firstBody(t, build, params), &fields))
+	return fields
+}
+
+// firstBody is the first request body a provider sends upstream for params. build makes the
+// provider against the endpoint it is given, which answers with one short reply.
+func firstBody(t *testing.T, build func(baseURL string) (*openaicompat.LLM, error), params llm.ResponseParams) []byte {
+	t.Helper()
 	var (
-		mu    sync.Mutex
-		roles []string
+		mu   sync.Mutex
+		sent []byte
 	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		var body struct {
-			Messages []struct {
-				Role string `json:"role"`
-			} `json:"messages"`
-		}
-		_ = json.Unmarshal(raw, &body)
 		mu.Lock()
-		if roles == nil {
-			for _, message := range body.Messages {
-				roles = append(roles, message.Role)
-			}
+		if sent == nil {
+			sent = raw
 		}
 		mu.Unlock()
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -63,5 +80,5 @@ func SentRoles(t *testing.T, build func(baseURL string) (*openaicompat.LLM, erro
 
 	mu.Lock()
 	defer mu.Unlock()
-	return roles
+	return sent
 }

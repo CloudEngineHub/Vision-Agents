@@ -825,6 +825,7 @@ type SessionSettingsRequestThinking string
 const (
 	SessionSettingsRequestThinkingHigh    SessionSettingsRequestThinking = "high"
 	SessionSettingsRequestThinkingLow     SessionSettingsRequestThinking = "low"
+	SessionSettingsRequestThinkingMax     SessionSettingsRequestThinking = "max"
 	SessionSettingsRequestThinkingMedium  SessionSettingsRequestThinking = "medium"
 	SessionSettingsRequestThinkingMinimal SessionSettingsRequestThinking = "minimal"
 	SessionSettingsRequestThinkingNone    SessionSettingsRequestThinking = "none"
@@ -836,6 +837,8 @@ func (e SessionSettingsRequestThinking) Valid() bool {
 	case SessionSettingsRequestThinkingHigh:
 		return true
 	case SessionSettingsRequestThinkingLow:
+		return true
+	case SessionSettingsRequestThinkingMax:
 		return true
 	case SessionSettingsRequestThinkingMedium:
 		return true

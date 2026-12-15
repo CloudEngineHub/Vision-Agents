@@ -25,7 +25,7 @@ type UpdateSessionRequest struct {
 	Tts                *string         `json:"tts,omitempty" serverside:"true"`
 	Sts                *string         `json:"sts,omitempty" doc:"The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them. With an empty string, the session uses stt, llm and tts again." serverside:"true"`
 	Voice              *string         `json:"voice,omitempty" doc:"The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix \"custom:\" to use only your own voices. A speech-to-speech session uses the voice name of the vendor, for example marin at OpenAI. With an empty string, the session uses the default voice of the provider." serverside:"true"`
-	Thinking           *string         `json:"thinking,omitempty" enum:"none,minimal,low,medium,high" serverside:"true"`
+	Thinking           *string         `json:"thinking,omitempty" enum:"none,minimal,low,medium,high,max" serverside:"true"`
 	Temperature        *float64        `json:"temperature,omitempty" serverside:"true"`
 	MaxOutputTokens    *int            `json:"max_output_tokens,omitempty" serverside:"true"`
 	Verbosity          *string         `json:"verbosity,omitempty" enum:"low,medium,high" serverside:"true"`

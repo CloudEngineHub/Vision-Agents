@@ -71,6 +71,30 @@ func (s *DeepSeekSuite) TestAnEffortTurnsThinkingOnForThatRequest() {
 	}, requestFields("DeepSeek-V4-Pro-0813", false)(llm.ResponseParams{}, "low"))
 }
 
+// fieldsSent is the request body the provider sends for model when the request asks effort.
+func (s *DeepSeekSuite) fieldsSent(model, effort string) map[string]any {
+	return hosttest.SentFields(s.T(), func(baseURL string) (*openaicompat.LLM, error) {
+		return New(Options{APIKey: "k", Model: model, BaseURL: baseURL})
+	}, llm.ResponseParams{Reasoning: llm.ReasoningParams{Effort: effort}, Input: []llm.Message{{Role: llm.User, Content: "hi"}}})
+}
+
+func (s *DeepSeekSuite) TestMaxIsSentAsTheTemplatesTopEffort() {
+	flash := s.fieldsSent("DeepSeek-V4-Flash-0731", "max")
+	s.Equal(map[string]any{"thinking": true, "reasoning_effort": "max"}, flash["chat_template_kwargs"])
+
+	pro := s.fieldsSent("DeepSeek-V4-Pro-0813", "max")
+	s.Equal(map[string]any{"type": "enabled"}, pro["thinking"])
+	s.Equal("max", pro["reasoning_effort"])
+}
+
+func (s *DeepSeekSuite) TestAnEffortTheTemplateDoesNotNameIsStillRefused() {
+	provider, err := New(Options{APIKey: "k"})
+	s.Require().NoError(err)
+
+	s.EqualError(provider.Capabilities().Validate(llm.ResponseParams{Reasoning: llm.ReasoningParams{Effort: "xhigh"}}),
+		`reasoning_effort "xhigh" must be one of ["low" "medium" "high" "max"]`)
+}
+
 func (s *DeepSeekSuite) TestACapOnTheThinkingGoesOutAsReasoningMaxTokens() {
 	capped := llm.ResponseParams{Reasoning: llm.ReasoningParams{MaxTokens: 3000}}
 	s.Equal(map[string]any{

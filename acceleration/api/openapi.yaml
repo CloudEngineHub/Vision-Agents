@@ -7429,6 +7429,7 @@ components:
             - low
             - medium
             - high
+            - max
           type: string
         tts:
           type: string
@@ -10248,6 +10249,7 @@ components:
             - low
             - medium
             - high
+            - max
           type: string
         tts:
           type: string
@@ -12694,6 +12696,7 @@ components:
             - low
             - medium
             - high
+            - max
           type: string
         title:
           type: string

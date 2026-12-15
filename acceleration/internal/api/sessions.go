@@ -1703,6 +1703,7 @@ type (
 const (
 	ModelOverwritesThinkingHigh    = schema.ModelOverwritesThinkingHigh
 	ModelOverwritesThinkingLow     = schema.ModelOverwritesThinkingLow
+	ModelOverwritesThinkingMax     = schema.ModelOverwritesThinkingMax
 	ModelOverwritesThinkingMedium  = schema.ModelOverwritesThinkingMedium
 	ModelOverwritesThinkingMinimal = schema.ModelOverwritesThinkingMinimal
 	ModelOverwritesThinkingNone    = schema.ModelOverwritesThinkingNone
@@ -1755,7 +1756,7 @@ type SessionSettingsRequest struct {
 	Sts             *string                          `json:"sts,omitempty" doc:"The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them. With an empty string, the session uses stt, llm and tts again."`
 	Stt             *string                          `json:"stt,omitempty"`
 	Temperature     *float64                         `json:"temperature,omitempty"`
-	Thinking        *SessionSettingsRequestThinking  `json:"thinking,omitempty" enum:"none,minimal,low,medium,high"`
+	Thinking        *SessionSettingsRequestThinking  `json:"thinking,omitempty" enum:"none,minimal,low,medium,high,max"`
 	Tts             *string                          `json:"tts,omitempty"`
 	Verbosity       *SessionSettingsRequestVerbosity `json:"verbosity,omitempty" enum:"low,medium,high"`
 	Voice           *string                          `json:"voice,omitempty" doc:"The voice of the agent: the voice ID of a provider, or the ID or name of one of your own voices. Add the prefix \"custom:\" to use only your own voices. A speech-to-speech session uses the voice name of the vendor, for example marin at OpenAI. With an empty string, the session uses the default voice of the provider."`

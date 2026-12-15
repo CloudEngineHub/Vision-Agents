@@ -85,7 +85,7 @@ type ModelOverwrites struct {
 	Sts             *string                   `json:"sts,omitempty" doc:"The speech-to-speech model. If you set it, the session is native and uses no stt, llm or tts, even if the agent config sets them."`
 	Stt             *string                   `json:"stt,omitempty"`
 	Temperature     *float64                  `json:"temperature,omitempty" doc:"The randomness of the answer. Lower values give more predictable answers. By default, the provider sets the temperature."`
-	Thinking        *ModelOverwritesThinking  `json:"thinking,omitempty" doc:"The reasoning effort of the model before it answers. A model that does not reason ignores it." enum:"none,minimal,low,medium,high"`
+	Thinking        *ModelOverwritesThinking  `json:"thinking,omitempty" doc:"The reasoning effort of the model before it answers. A model that does not reason ignores it." enum:"none,minimal,low,medium,high,max"`
 	Tts             *string                   `json:"tts,omitempty"`
 	Verbosity       *ModelOverwritesVerbosity `json:"verbosity,omitempty" doc:"The amount of detail in the answer. A model with no verbosity setting ignores it." enum:"low,medium,high"`
 }
@@ -103,6 +103,7 @@ type ModelOverwritesThinking string
 const (
 	ModelOverwritesThinkingHigh    ModelOverwritesThinking = "high"
 	ModelOverwritesThinkingLow     ModelOverwritesThinking = "low"
+	ModelOverwritesThinkingMax     ModelOverwritesThinking = "max"
 	ModelOverwritesThinkingMedium  ModelOverwritesThinking = "medium"
 	ModelOverwritesThinkingMinimal ModelOverwritesThinking = "minimal"
 	ModelOverwritesThinkingNone    ModelOverwritesThinking = "none"
@@ -114,6 +115,8 @@ func (e ModelOverwritesThinking) Valid() bool {
 	case ModelOverwritesThinkingHigh:
 		return true
 	case ModelOverwritesThinkingLow:
+		return true
+	case ModelOverwritesThinkingMax:
 		return true
 	case ModelOverwritesThinkingMedium:
 		return true

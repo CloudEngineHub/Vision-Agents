@@ -281,8 +281,11 @@ Gmail and Slack are sensitive connectors, since each reads one person's private 
 Beside a sensitive connector, a binding's write tool needs `require_approval`: the
 config is refused unless each tool it grants only reads (`read_only_tools`, or an http tool's
 `read_only` at the digest the grant pins: one granted by name or at another revision's digest
-does not) or is held, and a `tool_patterns` binding needs an entry such as `*` that matches each pattern as written
-(`connectors/sensitive`, `ConfigComplaint`; across a parent and its child agents, `GraphComplaint`). In agent.yaml it is `require_approval:` on
+does not) or is held. A `tool_patterns` entry with no `*`, `?`, `[` or `\` matches only the tool of that name, so it
+is judged as that tool granted by name: a folder sync sends an agent.yaml's `tools:` list this way. A pattern with
+`*`, `?` or `\` needs a `require_approval` entry such as `*` that matches it as written
+(`connectors/sensitive`, `ConfigComplaint`; across a parent and its child agents, `GraphComplaint`). A pattern with `[`
+is never held: grant its tools by name or as plain names. In agent.yaml it is `require_approval:` on
 the connector entry. Tools a caller declares at createSession are not checked. The caller runs
 them, or a person's device does (`executor: client`). The router sends a client tool's
 arguments to the caller on the events socket (`api/sessionws.go`). Every channel member can

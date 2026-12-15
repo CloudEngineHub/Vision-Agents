@@ -147,6 +147,19 @@ var graphWrites = []graphWrite{
 		s.calls(s.agentWith("fanning/fanning-model", map[string]any{"connectors": []map[string]any{sessionInternal("customers")}}), written)
 		return map[string]any{"connectors": []map[string]any{}}, nil
 	}},
+	// A pattern with no wildcard is judged as the tool it names: github.yaml lists get_me in
+	// read_only_tools and not create_issue.
+	{name: "a parent granting slack's read tools by pattern beside a child granting a read tool by pattern", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
+		reader := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{patterned("code", "get_me")}})
+		return map[string]any{"connectors": []map[string]any{slackTools(slackReadPatterns...)}, "agents": []ChildAgent{{Config: reader.Name, Tool: "ask"}}}, nil
+	}},
+	{name: "a parent granting slack's read tools by pattern beside a child granting a write tool by pattern", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
+		writer := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{patterned("code", "create_issue")}})
+		return map[string]any{"connectors": []map[string]any{slackTools(slackReadPatterns...)}, "agents": []ChildAgent{{Config: writer.Name, Tool: "ask"}}},
+			[]string{strconv.Quote(written) + `'s connector binding "chat" binds "slack", whose tools read private data, and ` +
+				`connector binding "code" of the agent ` + strconv.Quote(writer.Name) + " can send data out",
+				`require_approval its tools that do not only read: the agent ` + strconv.Quote(writer.Name) + `'s "code" create_issue`}
+	}},
 	// The controls: on the base, 4a6dd1132, each of the four writes answered these the same
 	// (author-1.md, «Base probe»).
 	{name: "a child gaining a tool that sends out with nothing sensitive in the set", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {

@@ -116,14 +116,12 @@ func exposureOf(ctx context.Context, definitions store.Definitions, customerID s
 	return found, nil
 }
 
-// bindingSendsOut reports whether a binding offers a tool that may send data out with nobody
-// asked, and the names or patterns it grants such tools by: one of a source that does not say
-// outbound: false, unless the binding grants it by name and the source lists it in
-// read_only_tools, or its require_approval holds it, or the connector's API to sandbox code,
-// which names none. A tool pattern matches tools only a session lists, so it sends out if any
-// source may and its require_approval does not hold all it matches. A binding does not say
-// which source a granted name comes from, so it sends out if any source may send it. A
-// connector with no source offers no tool, and neither does a binding that grants none.
+// bindingSendsOut reports whether a binding grants a tool that may send data out with no approval,
+// and lists those tools or patterns. A binding with sandbox set always sends out. A tool sends out
+// when any source may send it, unless the binding grants it by name and read_only_tools lists it,
+// or require_approval holds it. A pattern with a wildcard sends out if any source may, unless
+// require_approval holds everything it matches. A pattern with no wildcard is judged as the one
+// tool it names.
 func bindingSendsOut(binding store.ConnectorBinding, manifest core.Manifest) ([]string, bool) {
 	if binding.Sandbox {
 		return nil, true
@@ -134,18 +132,28 @@ func bindingSendsOut(binding store.ConnectorBinding, manifest core.Manifest) ([]
 			return nil, false
 		}
 		for _, pattern := range *binding.ToolPatterns {
-			if !holdsPattern(binding, pattern) {
+			sends := !holdsPattern(binding, pattern)
+			if !strings.ContainsAny(pattern, `*?[\`) {
+				sends = grantSendsOutUnheld(binding, manifest, store.ToolGrant{Name: pattern})
+			}
+			if sends {
 				unheld = append(unheld, pattern)
 			}
 		}
 		return unheld, len(unheld) > 0
 	}
 	for _, tool := range binding.Tools {
-		if GrantSendsOut(manifest, tool) && !binding.RequiresApproval(tool.Name) {
+		if grantSendsOutUnheld(binding, manifest, tool) {
 			unheld = append(unheld, tool.Name)
 		}
 	}
 	return unheld, len(unheld) > 0
+}
+
+// grantSendsOutUnheld reports whether the granted tool may send data out and the binding's
+// require_approval does not hold it.
+func grantSendsOutUnheld(binding store.ConnectorBinding, manifest core.Manifest, grant store.ToolGrant) bool {
+	return GrantSendsOut(manifest, grant) && !binding.RequiresApproval(grant.Name)
 }
 
 // GrantSendsOut reports whether the tool that grant names may send data out of the conversation

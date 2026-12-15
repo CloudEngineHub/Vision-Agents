@@ -126,6 +126,7 @@ var upstreamModels = []upstreamModel{
 	{name: "gpt-5.6-luna", provider: openAIModel("gpt-5.6-luna")},
 	{name: "DeepSeek-V4.1-Flash", provider: deepSeekModel("DeepSeek-V4.1-Flash")},
 	{name: "DeepSeek-V4.1-Flash-1017", provider: deepSeekModel("DeepSeek-V4.1-Flash-1017")},
+	{name: "DeepSeek-V4.1-Flash-1214", provider: deepSeekModel("DeepSeek-V4.1-Flash-1214")},
 	{name: "DeepSeek-V4-Pro-0813", provider: deepSeekModel("DeepSeek-V4-Pro-0813")},
 	{name: "GLM-5.3", provider: basetenModel("zai-org/GLM-5.3"), skipped: map[string]bool{"metadata": true}},
 	{name: "GLM-5.3-Flash", provider: basetenModel("zai-org/GLM-5.3-Flash"), skipped: map[string]bool{"metadata": true}},

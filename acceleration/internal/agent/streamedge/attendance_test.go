@@ -5,7 +5,6 @@ import (
 
 	sfu_events "github.com/GetStream/protocol/protobuf/video/sfu/event"
 	sfu_models "github.com/GetStream/protocol/protobuf/video/sfu/models"
-	"github.com/GetStream/protocol/protobuf/video/sfu/signal_rpc"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
 )
@@ -47,7 +46,7 @@ func (s *StreamEdgeSuite) TestSomebodyTheSFUOnlyAnnouncesByTheirTrackArrives() {
 	// The SFU may leave a join unannounced and name the participant on their track instead.
 	edge := s.attending()
 
-	edge.trackPublished(s.ctx, published(true))
+	edge.trackPublished(published(true))
 
 	reported := s.reported(edge)
 	s.Require().Len(reported, 1)
@@ -60,7 +59,7 @@ func (s *StreamEdgeSuite) TestSomebodyTheSFUOnlyAnnouncesByTheirTrackArrives() {
 func (s *StreamEdgeSuite) TestATrackWithoutTheParticipantStillNamesWhoArrived() {
 	edge := s.attending()
 
-	edge.trackPublished(s.ctx, published(false))
+	edge.trackPublished(published(false))
 
 	reported := s.reported(edge)
 	s.Require().Len(reported, 1)
@@ -72,8 +71,8 @@ func (s *StreamEdgeSuite) TestSomebodyAnnouncedAndPublishingArrivesOnce() {
 	edge := s.attending()
 
 	edge.report(person, true)
-	edge.trackPublished(s.ctx, published(true))
-	edge.trackPublished(s.ctx, published(false))
+	edge.trackPublished(published(true))
+	edge.trackPublished(published(false))
 
 	s.Len(s.reported(edge), 1)
 }
@@ -83,7 +82,7 @@ func (s *StreamEdgeSuite) TestANameLearnedAfterTheTrackIsReported() {
 	// so whoever reads the arrivals gets their name.
 	edge := s.attending()
 
-	edge.trackPublished(s.ctx, published(false))
+	edge.trackPublished(published(false))
 	edge.report(person, true)
 	edge.report(person, true)
 
@@ -99,7 +98,7 @@ func (s *StreamEdgeSuite) TestSomebodyWhoLeftAndPublishesAgainArrivesAgain() {
 
 	edge.report(person, true)
 	edge.report(person, false)
-	edge.trackPublished(s.ctx, published(true))
+	edge.trackPublished(published(true))
 
 	reported := s.reported(edge)
 	s.Require().Len(reported, 3)
@@ -109,25 +108,7 @@ func (s *StreamEdgeSuite) TestSomebodyWhoLeftAndPublishesAgainArrivesAgain() {
 func (s *StreamEdgeSuite) TestTheAgentsOwnTrackIsNobodyArriving() {
 	edge := s.attending()
 
-	edge.trackPublished(s.ctx, &sfu_events.TrackPublished{UserId: "agent", SessionId: "agent-1", Type: sfu_models.TrackType_TRACK_TYPE_VIDEO})
+	edge.trackPublished(&sfu_events.TrackPublished{UserId: "agent", SessionId: "agent-1", Type: sfu_models.TrackType_TRACK_TYPE_VIDEO})
 
 	s.Empty(s.reported(edge))
-}
-
-func (s *StreamEdgeSuite) TestDepartedParticipantIsRemovedFromSubscriptions() {
-	edge := s.attending()
-	edge.mu.Lock()
-	edge.subscribed = append(edge.subscribed,
-		&signal_rpc.TrackSubscriptionDetails{UserId: person.UserId, SessionId: person.SessionId, TrackType: sfu_models.TrackType_TRACK_TYPE_AUDIO},
-		&signal_rpc.TrackSubscriptionDetails{UserId: "other-user", SessionId: "other-1", TrackType: sfu_models.TrackType_TRACK_TYPE_AUDIO},
-	)
-	edge.mu.Unlock()
-
-	edge.report(person, true)
-	edge.report(person, false)
-
-	edge.mu.Lock()
-	defer edge.mu.Unlock()
-	s.Require().Len(edge.subscribed, 1)
-	s.Equal("other-1", edge.subscribed[0].GetSessionId())
 }

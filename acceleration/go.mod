@@ -4,10 +4,10 @@ go 1.27.4
 
 require (
 	cloud.google.com/go/kms v1.26.0
-	github.com/GetStream/getstream-go-webrtc v0.0.0-20261015135610-e1adb0e63b09
+	github.com/GetStream/getstream-go-webrtc v0.0.0-20261215115920-d2cef0c5e8b6
 	github.com/GetStream/getstream-go/v5 v5.2.0
 	github.com/GetStream/goaec3 v0.1.2-0.20261125164414-bf6899528c7d
-	github.com/GetStream/protocol v1.49.0
+	github.com/GetStream/protocol v1.50.0-3rtt.2
 	github.com/anthropics/anthropic-sdk-go v1.79.0
 	github.com/danielgtaylor/huma/v2 v2.39.1
 	github.com/daytona/clients/sdk-go v0.211.2
@@ -30,11 +30,11 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/nyaruka/phonenumbers v1.8.1
 	github.com/openai/openai-go/v3 v3.51.0
-	github.com/pion/interceptor v0.1.48
-	github.com/pion/rtcp v1.2.17
-	github.com/pion/rtp v1.10.5
+	github.com/pion/interceptor v0.1.51
+	github.com/pion/rtcp v1.2.20
+	github.com/pion/rtp v1.10.6
 	github.com/pion/sdp/v3 v3.0.20
-	github.com/pion/webrtc/v4 v4.2.20
+	github.com/pion/webrtc/v4 v4.2.22
 	github.com/pressly/goose/v3 v3.27.3
 	github.com/prometheus/client_golang v1.23.2
 	github.com/prometheus/client_model v0.6.2
@@ -149,17 +149,18 @@ require (
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/oapi-codegen/runtime v1.6.0 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
-	github.com/pion/datachannel v1.6.2 // indirect
-	github.com/pion/dtls/v3 v3.1.8 // indirect
-	github.com/pion/ice/v4 v4.4.2 // indirect
+	github.com/pion/datachannel v1.6.4 // indirect
+	github.com/pion/dtls/v3 v3.1.16 // indirect
+	github.com/pion/dtls/v4 v4.0.3 // indirect
+	github.com/pion/ice/v4 v4.4.10 // indirect
 	github.com/pion/logging v0.2.4 // indirect
-	github.com/pion/mdns/v2 v2.2.0 // indirect
+	github.com/pion/mdns/v2 v2.2.2 // indirect
 	github.com/pion/randutil v0.1.0 // indirect
-	github.com/pion/sctp v1.11.1 // indirect
-	github.com/pion/srtp/v3 v3.0.13 // indirect
-	github.com/pion/stun/v4 v4.0.0 // indirect
-	github.com/pion/transport/v4 v4.1.0 // indirect
-	github.com/pion/turn/v5 v5.1.0 // indirect
+	github.com/pion/sctp v1.12.2 // indirect
+	github.com/pion/srtp/v3 v3.1.3 // indirect
+	github.com/pion/stun/v4 v4.0.1 // indirect
+	github.com/pion/transport/v5 v5.1.6 // indirect
+	github.com/pion/turn/v5 v5.1.3 // indirect
 	github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10 // indirect
 	github.com/prometheus/common v0.66.1 // indirect
 	github.com/prometheus/procfs v0.21.1 // indirect
@@ -212,3 +213,11 @@ require (
 	k8s.io/klog/v2 v2.110.1 // indirect
 	mellium.im/sasl v0.3.2 // indirect
 )
+
+// The Go SDK's fast join (SPED, SNAP, DTLS 1.3) needs its pion forks: replaces
+// in a dependency's go.mod do not apply here, so they are repeated.
+replace github.com/pion/webrtc/v4 => github.com/GetStream/pion-webrtc/v4 v4.2.29-warp.3
+
+replace github.com/pion/ice/v4 => github.com/GetStream/pion-ice/v4 v4.4.10-warp.2
+
+replace github.com/pion/dtls/v4 => github.com/GetStream/pion-dtls/v4 v4.0.3-warp.1

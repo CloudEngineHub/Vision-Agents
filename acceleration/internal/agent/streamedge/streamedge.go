@@ -28,7 +28,6 @@ import (
 	getstream "github.com/GetStream/getstream-go/v5"
 	sfu_events "github.com/GetStream/protocol/protobuf/video/sfu/event"
 	sfu_models "github.com/GetStream/protocol/protobuf/video/sfu/models"
-	"github.com/GetStream/protocol/protobuf/video/sfu/signal_rpc"
 	"github.com/google/uuid"
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
@@ -128,9 +127,6 @@ type Edge struct {
 	// listening holds what stops the decoding of each subscribed track, so a track that
 	// goes away stops being decoded.
 	listening map[string]chan struct{}
-	// subscribed is the whole subscription list, because the SFU replaces it wholesale on
-	// every update rather than adding to it.
-	subscribed []*signal_rpc.TrackSubscriptionDetails
 	// present are the sessions reported as in the call, with the name they were reported
 	// under, so one announced both by joining and by publishing arrives once.
 	present     map[string]string
@@ -193,58 +189,55 @@ func New(options Options) (*Edge, error) {
 // nil is what has the SDK fill in the SFU's.
 var publisherPeer = pc.PeerConfig{Config: webrtc.Configuration{ICEServers: []webrtc.ICEServer{}}}
 
-// Join connects, subscribes to what the participants are already saying, and publishes the
-// agent's own audio track.
+// Join connects, joins the call with the agent's audio track, and watches who is in it.
+// The SFU auto-subscribes every participant to audio tracks on both the fast and legacy
+// join flows, so no separate subscription RPC is needed.
 func (e *Edge) Join(ctx context.Context) error {
 	started := time.Now()
 	e.ctx = ctx
+	// The voice track is built before the join, so the SDK's fast join publishes it in
+	// the same round trip that joins (FastJoin carries the publisher offer).
+	info, voice, err := e.voice()
+	if err != nil {
+		return err
+	}
 	client, err := e.connect()
 	if err != nil {
 		return err
 	}
-	e.client = client
 
 	// Kept off the edge until the join succeeds: leaving a call that never connected panics
 	// in the SDK, which has no signaling client yet to report its stats through.
 	call := client.Call(e.options.CallType, e.options.CallID)
 	signalingStarted := time.Now()
-	joined, err := e.joinCall(ctx, call)
+	joined, err := e.joinCall(ctx, call, info, voice)
 	if err != nil {
+		// Close the SDK client now so a failed join does not leak its reconnecting
+		// coordinator websocket if the caller does not call Leave.
+		_ = client.Close()
 		return err
 	}
+	e.client = client
 	e.call = call
 	signalingMs := float64(time.Since(signalingStarted).Microseconds()) / 1000
 
-	// Joining subscribes to nothing, so the SFU has to be told what to forward: whatever is
-	// already being published, and then whatever is published later.
-	e.mu.Lock()
-	e.subscribed = audioSubscriptions(joined.GetCallState(), e.options.User.ID)
-	subscriptions := slices.Clone(e.subscribed)
-	e.mu.Unlock()
-
-	subscribeStarted := time.Now()
-	if err := e.call.SubscribeToTracks(ctx, subscriptions...); err != nil {
-		return stack.Wrap(fmt.Errorf("streamedge: subscribe: %w", err))
-	}
-	subscribeMs := float64(time.Since(subscribeStarted).Microseconds()) / 1000
-	e.watchForNewTracks(ctx)
 	// Registered before the people already here are reported, so somebody arriving during
 	// this is reported once rather than not at all.
 	e.watchAttendance()
 	e.reportPresent(joined.GetCallState())
 
-	publishStarted := time.Now()
-	if err := e.publish(); err != nil {
-		return err
-	}
+	flow := call.JoinFlow()
 	e.logger.Info("call connection timing", "signaling_ms", signalingMs,
-		"subscribe_ms", subscribeMs,
-		"publish_ms", float64(time.Since(publishStarted).Microseconds())/1000,
+		"flow", flow,
 		"join_ms", float64(time.Since(started).Microseconds())/1000)
+	if flow != rtc.JoinFlowFast {
+		// The SDK falls back to the legacy join without failing it, so this is the only word of it.
+		e.logger.Warn("joined without the fast join, fell back to legacy", "flow", flow)
+	}
 	goroutine.Go(ctx, func() { e.reportICE(ctx, started) })
 
 	e.logger.Info("joined the call",
-		"user", e.options.User.ID, "session", e.call.SessionID.Load(), "tracks", len(subscriptions))
+		"user", e.options.User.ID, "session", e.call.SessionID.Load())
 	sfu := e.SFU()
 	e.logger.Info("joined an sfu", "sfu_edge", sfu.Edge, "sfu_host", sfu.Host)
 	goroutine.Go(ctx, func() {
@@ -258,10 +251,18 @@ func (e *Edge) Join(ctx context.Context) error {
 
 // joinCall signals the join of call. A refusal for an account or a server that runs no video
 // is also agent.ErrNoVideo.
-func (e *Edge) joinCall(ctx context.Context, call *rtc.Call) (*sfu_events.JoinResponse, error) {
-	joined, err := call.Join(ctx, rtc.WithOnTrack(rtc.SubscriberFunc(func(remote rtc.OnTrackReceived) {
-		e.listen(remote)
-	})), rtc.WithPublisherPeerConfiguration(publisherPeer))
+func (e *Edge) joinCall(ctx context.Context, call *rtc.Call, info *sfu_models.TrackInfo, voice webrtc.TrackLocal) (*sfu_events.JoinResponse, error) {
+	joined, err := call.Join(ctx,
+		rtc.WithJoinFlow(rtc.JoinFlowFast),
+		// Published in the join: with the fast flow the publisher offer rides FastJoin; a
+		// legacy fallback adds it right after the join.
+		rtc.WithTrack(info, voice),
+		// Audio of whoever is already speaking, or starts to, reaches the agent through
+		// these slots without waiting for a subscription round trip or a renegotiation.
+		rtc.WithAudioReceiveSlots(audioReceiveSlots),
+		rtc.WithOnTrack(rtc.SubscriberFunc(func(remote rtc.OnTrackReceived) {
+			e.listen(remote)
+		})), rtc.WithPublisherPeerConfiguration(publisherPeer))
 	if err != nil {
 		if videoOff(err) {
 			err = noVideo{err}
@@ -483,21 +484,23 @@ func (e *Edge) connect() (*rtc.Client, error) {
 	return client, nil
 }
 
-// publish adds the agent's Opus track. The track starts pulling frames from the speaker as
-// soon as the transceiver is bound.
-func (e *Edge) publish() error {
+// audioReceiveSlots is how many audio receive slots the agent asks for at join: one per
+// person it is likely to hear first (a caller, maybe a second one). More slots cost
+// m-lines in the subscriber offer; later audio still arrives by renegotiation.
+const audioReceiveSlots = 2
+
+// voice is the agent's Opus track, published by the join. The track starts pulling
+// frames from the speaker as soon as the transceiver is bound.
+func (e *Edge) voice() (*sfu_models.TrackInfo, webrtc.TrackLocal, error) {
 	info := &sfu_models.TrackInfo{
 		TrackId:   uuid.NewString(),
 		TrackType: sfu_models.TrackType_TRACK_TYPE_AUDIO,
 	}
 	voice, err := e.voiceTrack(info)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	if _, err := e.call.AddTrack(info, voice); err != nil {
-		return stack.Wrap(fmt.Errorf("streamedge: publish audio track: %w", err))
-	}
-	return nil
+	return info, voice, nil
 }
 
 // voiceTrack is the agent's Opus track, with the SFU's reports on it counted.
@@ -692,58 +695,18 @@ func (e *Edge) echoLine(participant stt.Participant) *echocancel.Line {
 	return line
 }
 
-// watchForNewTracks subscribes to whatever is published after the agent joined, which is
-// how someone who joins later gets heard.
-func (e *Edge) watchForNewTracks(ctx context.Context) {
-	unregister := rtc.HandleCallEvent(e.call, func(event *sfu_events.SfuEvent_TrackPublished) {
-		e.trackPublished(ctx, event.TrackPublished)
-	})
-
-	e.mu.Lock()
-	e.unregisters = append(e.unregisters, unregister)
-	e.mu.Unlock()
-}
-
-// trackPublished reports who published a track as arriving, and subscribes to it when it is
-// audio.
-func (e *Edge) trackPublished(ctx context.Context, published *sfu_events.TrackPublished) {
-	if published.GetUserId() == e.options.User.ID {
-		return
-	}
+// trackPublished reports who published a track as arriving. Audio tracks are auto-subscribed
+// by the SFU, so no subscription RPC is needed here.
+func (e *Edge) trackPublished(published *sfu_events.TrackPublished) {
 	e.publishedBy(published)
-	if published.GetType() != sfu_models.TrackType_TRACK_TYPE_AUDIO {
-		return
-	}
-
-	e.mu.Lock()
-	if e.left {
-		e.mu.Unlock()
-		return
-	}
-	already := slices.ContainsFunc(e.subscribed, func(sub *signal_rpc.TrackSubscriptionDetails) bool {
-		return sub.GetSessionId() == published.GetSessionId() && sub.GetTrackType() == published.GetType()
-	})
-	if !already {
-		e.subscribed = append(e.subscribed, &signal_rpc.TrackSubscriptionDetails{
-			UserId:    published.GetUserId(),
-			SessionId: published.GetSessionId(),
-			TrackType: published.GetType(),
-		})
-	}
-	subscriptions := slices.Clone(e.subscribed)
-	e.mu.Unlock()
-
-	if err := e.call.SubscribeToTracks(ctx, subscriptions...); err != nil {
-		e.logger.Error("could not subscribe to a new track",
-			"participant", published.GetUserId(), "error", err)
-	}
 }
 
 // watchAttendance reports arrivals and departures.
 //
 // The SFU says who is there whether or not they have published anything, which is the point:
 // a caller who has not spoken yet is still somebody to say hello to, and a track is the only
-// other evidence there would be.
+// other evidence there would be. TrackPublished is also watched because the SFU may leave a
+// join unannounced and name the participant on their track instead.
 func (e *Edge) watchAttendance() {
 	joined := rtc.HandleCallEvent(e.call, func(event *sfu_events.SfuEvent_ParticipantJoined) {
 		e.report(event.ParticipantJoined.GetParticipant(), true)
@@ -751,9 +714,12 @@ func (e *Edge) watchAttendance() {
 	left := rtc.HandleCallEvent(e.call, func(event *sfu_events.SfuEvent_ParticipantLeft) {
 		e.report(event.ParticipantLeft.GetParticipant(), false)
 	})
+	published := rtc.HandleCallEvent(e.call, func(event *sfu_events.SfuEvent_TrackPublished) {
+		e.trackPublished(event.TrackPublished)
+	})
 
 	e.mu.Lock()
-	e.unregisters = append(e.unregisters, joined, left)
+	e.unregisters = append(e.unregisters, joined, left, published)
 	e.mu.Unlock()
 }
 
@@ -793,9 +759,6 @@ func (e *Edge) report(participant *sfu_models.Participant, joined bool) {
 		e.present[participant.GetSessionId()] = participant.GetName()
 	} else if !joined {
 		delete(e.present, participant.GetSessionId())
-		e.subscribed = slices.DeleteFunc(e.subscribed, func(sub *signal_rpc.TrackSubscriptionDetails) bool {
-			return sub.GetSessionId() == participant.GetSessionId()
-		})
 	}
 	// Whoever will be cleaned of the agent's voice is told to the canceller as they arrive,
 	// before their audio does: what the agent says to them meanwhile comes back as echo too.
@@ -819,26 +782,4 @@ func (e *Edge) report(participant *sfu_models.Participant, joined bool) {
 		},
 		Joined: joined,
 	})
-}
-
-// audioSubscriptions asks for the audio every other participant is already publishing.
-// Video is deliberately left alone: the agent listens and talks.
-func audioSubscriptions(state *sfu_models.CallState, selfUserID string) []*signal_rpc.TrackSubscriptionDetails {
-	var subscriptions []*signal_rpc.TrackSubscriptionDetails
-	for _, participant := range state.GetParticipants() {
-		if participant.GetUserId() == selfUserID {
-			continue
-		}
-		for _, trackType := range participant.GetPublishedTracks() {
-			if trackType != sfu_models.TrackType_TRACK_TYPE_AUDIO {
-				continue
-			}
-			subscriptions = append(subscriptions, &signal_rpc.TrackSubscriptionDetails{
-				UserId:    participant.GetUserId(),
-				SessionId: participant.GetSessionId(),
-				TrackType: trackType,
-			})
-		}
-	}
-	return subscriptions
 }

@@ -405,10 +405,16 @@ func iceRoundTrip(pc *webrtc.PeerConnection) *float64 {
 	if pc == nil {
 		return nil
 	}
-	// pion makes the DTLS and ICE transports with the connection, so neither is nil. No selected
-	// pair reads as one with no responses, and so does a pair the controlled side selected on the
-	// remote's nomination before any check of its own came back.
-	pair, _ := pc.SCTP().Transport().ICETransport().GetSelectedCandidatePairStats()
+	// pion makes the DTLS and ICE transports with the connection, so neither is nil. Skip
+	// while ICE is still New: pion's GetSelectedCandidatePairStats reads t.gatherer without
+	// t.lock, racing with ICETransport.StartContext when Leave runs right after Join returns.
+	transport := pc.SCTP().Transport().ICETransport()
+	if transport.State() == webrtc.ICETransportStateNew {
+		return nil
+	}
+	// No selected pair reads as one with no responses, and so does a pair the controlled side
+	// selected on the remote's nomination before any check of its own came back.
+	pair, _ := transport.GetSelectedCandidatePairStats()
 	if pair.ResponsesReceived == 0 {
 		return nil
 	}

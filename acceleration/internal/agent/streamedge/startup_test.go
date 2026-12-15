@@ -51,9 +51,9 @@ func (s *StreamEdgeSuite) startupSeries() (uint64, map[string]float64) {
 func (s *StreamEdgeSuite) unconnected() (*Edge, context.Context) {
 	edge, err := New(Options{CallID: "call-1", User: User{ID: "agent"}, APIKey: "key", UserToken: "token"})
 	s.Require().NoError(err)
-	// Without the coordinator's websocket and the location lookup the client reaches nothing.
+	// Without the coordinator's websocket the client reaches nothing.
 	client, err := rtc.NewClient("key", rtc.User{ID: "agent"}, rtc.StaticToken("token"),
-		rtc.WithoutCoordinatorWS(), rtc.WithoutLocationDiscovery())
+		rtc.WithoutCoordinatorWS())
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = client.Close() })
 	edge.call = client.Call(defaultCallType, "call-1")

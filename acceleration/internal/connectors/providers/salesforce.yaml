@@ -16,11 +16,26 @@
 #          private_key_jwt], code_challenge_methods_supported [S256].
 #   [sdk]  SalesforceMobileSDK-Android libs/SalesforceSDK/src/com/salesforce/androidsdk/auth/OAuth2.java
 #          at 863835e9a4e4c92bf0080b7152f06ecc94f0a108, opened October 2, 2026.
+#   [live] AI-5098, December 15, 2026: a Sales Cloud trial org's External Client App with the client
+#          credentials flow on. POST https://login.salesforce.com/services/oauth2/token answered 400
+#          invalid_grant «request not supported on this domain»; the same POST to the org's
+#          https://<name>.my.salesforce.com/services/oauth2/token answered 200, a Bearer token with
+#          scope api and id on login.salesforce.com/id/. With resource set to the mcp endpoint below,
+#          the My Domain answered 400 invalid_target. The My Domain's /services/oauth2/revoke
+#          answered 200 and the token stopped working; login.salesforce.com's answered 302 and
+#          revoked nothing.
+#   [sfdx] forcedotcom/sfdx-core test/unit/util/sfdcUrl.test.ts at
+#          4c856aa859dbc31c3704122b8cb7342998940b64, lines 82-105, opened December 15, 2026: the My
+#          Domain hosts org62.my.salesforce.com, for a sandbox org62--sbox1.sandbox.my.salesforce.com,
+#          and org62.<kind>.my.salesforce.com for kind develop, scratch, demo, patch, trailblaze
+#          and free. A DNS label is at most 63 characters (RFC 1035 §2.3.4) and does not end in a
+#          hyphen (RFC 952, assumption 1).
 id: salesforce
 # A new revision for any change to what this file says; see AGENTS.md. 2 renames
 # client.policy to client.registration; 3 adds oauth2_client_credentials and
-# refresh.access_ttl.
-revision: 3
+# refresh.access_ttl; 4 adds my_domain and scheme_endpoints, so client credentials get their
+# tokens from the org's My Domain.
+revision: 4
 # [proto]:96-98
 name: Salesforce
 category: Customers
@@ -30,6 +45,19 @@ inputs:
   - name: environment
     enum: [production, sandbox]
     default: production
+  # The org's own host. Salesforce gives a client credentials token only there ([live]). The
+  # pattern takes the host forms in [sfdx], so the value cannot name a host outside
+  # my.salesforce.com. Only scheme_endpoints uses it, so an oauth2_code connection needs none.
+  - name: my_domain
+    # «My Domain» is Salesforce's name for the org's host ([sfdx]). # unverified: the Setup page
+    # that shows it; help.salesforce.com could not be read.
+    label: My Domain
+    description: >-
+      Only for client credentials. The host of your org, such as acme.my.salesforce.com, or
+      acme--uat.sandbox.my.salesforce.com for a sandbox. Salesforce shows it in Setup under My
+      Domain.
+    pattern: '[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.(sandbox|develop|scratch|demo|patch|trailblaze|free))?\.my\.salesforce\.com'
+    optional: true
 vars:
   login_host:
     from: environment
@@ -58,6 +86,13 @@ endpoints:
   # endpoints above are pinned, so oauth2_code discovers nothing and needs it here. Whether
   # Salesforce's authorization server reads it is not on any source above. # unverified
   resource: https://api.salesforce.com/{mcp_path}
+scheme_endpoints:
+  # [live]: the client credentials grant and its revoke work only on the org's My Domain, and a
+  # resource indicator makes the grant fail, so this set has no resource.
+  oauth2_client_credentials:
+    token: https://{my_domain}/services/oauth2/token
+    revoke: https://{my_domain}/services/oauth2/revoke
+    mcp: https://api.salesforce.com/{mcp_path}
 # Authorization code with PKCE S256: [oidc]. Client credentials, for a connection the app
 # owns, with no person to consent: row 1 («client credentials with a "Run As" user»), and
 # Salesforce's own description of the flow, a connected app's consumer key and secret as
@@ -67,11 +102,7 @@ endpoints:
 # secret are supplied per connection, not an operator or customer client record. Row 1
 # also lists oauth2_jwt_bearer, which is not a registered scheme yet; it joins with it.
 #
-# oauth2_client_credentials posts to endpoints.token below, the login host. The blog's
-# example URL is login.salesforce.com; [oidc]'s grant_types_supported lists only
-# authorization_code and refresh_token (2026-10-06T19:21:49Z), and third-party guides say
-# the flow needs the org's My Domain token URL. Which is right is not checked: Salesforce's
-# help page on the flow renders client-side and could not be read. # unverified
+# oauth2_client_credentials posts to the org's My Domain (scheme_endpoints above): [live].
 schemes: [oauth2_code, oauth2_client_credentials]
 client:
   # An External Client App the operator or the customer registers in Salesforce: the core
@@ -91,8 +122,8 @@ capture:
   # The identity URL, id in the code exchange's response: [sdk] OAuth2.java:1332 reads it
   # (with instance_url, :1328) from every token endpoint response; row 1 («identity URL id»).
   # It is the account id and a URL a later request may fetch, so it stays a Salesforce host:
-  # login.salesforce.com and test.salesforce.com are both under .salesforce.com. Which host
-  # issues it for a My Domain org is not checked. # unverified
+  # login.salesforce.com and test.salesforce.com are both under .salesforce.com. A client
+  # credentials token from a My Domain carries it on login.salesforce.com too ([live]).
   - name: identity_url
     from: token_response
     path: $.id

@@ -1,15 +1,18 @@
 # internal/connectors/schemes/oauth2cc
 
-The `oauth2_client_credentials` scheme: the OAuth 2.0 client credentials grant (RFC 6749 §4.4), one implementation for every provider a manifest describes. A connection the app owns gets its tokens from a client id and secret, with no person to consent: Salesforce's connected app with a «Run As» user is the first (`providers/salesforce.yaml`). T24 of AI-816 (AI-847). It is the second scheme added after the four the branch had, and it touches no file in `core/`.
+The `oauth2_client_credentials` scheme: the OAuth 2.0 client credentials grant (RFC 6749 §4.4), one implementation for every provider a manifest describes. A connection the app owns gets its tokens from a client id and secret, with no person to consent: Salesforce's connected app with a «Run As» user is the first (`providers/salesforce.yaml`), whose grant goes to the org's My Domain (`my_domain`, `scheme_endpoints`). T24 of AI-816 (AI-847). It is the second scheme added after the four the branch had.
 
 ## Flow
 
 ```
-Begin(Manifest)              endpoints.token set, client.auth_method basic or post (or unset) -> Done
+Begin(Manifest)              token endpoint set (in its scheme's set when it has one), client.auth_method basic
+                             or post (or unset) -> Done
 Complete(Manifest, Supplied) Supplied{client_id, client_secret}: any other key refused; both VSCHAR (RFC 6749
                              App. A.1, A.2), both required (§4.4: confidential clients only)
-  mint                       POST endpoints.token: grant_type=client_credentials, resource (endpoints.resource,
-                             RFC 8707), no scope; client_secret_basic unless the manifest says post
+  mint                       POST the token endpoint (scheme_endpoints.oauth2_client_credentials replaces
+                             endpoints whole when the manifest has it): grant_type=client_credentials, resource
+                             (the same set's resource, RFC 8707, when it names one), no scope;
+                             client_secret_basic unless the manifest says post
                              (oauth2code.TokenRequest, which holds the endpoint to Config.PublicEndpoint)
   lifetime                   expires_in, else refresh.access_ttl, else ErrNoLifetime (nothing connected)
   capture                    ResolvedManifest.Apply(no callback, token response): account id, metadata
@@ -26,8 +29,8 @@ Retrieve(stored, m, opts)
                              ScopeRequired stay; Uncertain, OK and the rest -> Transient
 Wrap                         oauth2code.Bearer: Authorization: Bearer on a clone; a foreign credential fails
 Classify                     oauth2code's Classify, for a resource's answer
-Revoke(stored, m)            endpoints.revoke (else ErrNoRevocationEndpoint), RFC 7009 with the access token;
-                             unsupported_token_type -> ErrTokenTypeNotRevocable; 200 -> nil. The client
+Revoke(stored, m)            the revoke endpoint of the same set (else ErrNoRevocationEndpoint), RFC 7009 with
+                             the access token; unsupported_token_type -> ErrTokenTypeNotRevocable; 200 -> nil. The client
                              lives on at the provider
 ```
 

@@ -1135,6 +1135,138 @@ func (s *ManifestSuite) TestAVarCannotComeFromAnOptionalInput() {
 	s.ErrorContains(err, `vars.host.from: "env" is optional, and a connection made without it has no value for this entry: remove optional or the entry`)
 }
 
+// schemeEndpoints is a manifest where client credentials take tokens on a host each connection
+// gives, as Salesforce's do, and oauth2_code keeps the login host.
+func schemeEndpoints(extra string) []byte {
+	return []byte("id: example\nrevision: 1\nname: Example\nschemes: [oauth2_code, oauth2_client_credentials]\n" +
+		"inputs:\n  - name: org\n    pattern: '[a-z]+\\.example\\.com'\n    optional: true\n" +
+		"endpoints:\n  token: https://login.example.com/token\n  resource: https://mcp.example.com/mcp\n" +
+		"  mcp: https://mcp.example.com/mcp\n" + extra)
+}
+
+const orgTokens = "scheme_endpoints:\n  oauth2_client_credentials:\n    token: https://{org}/token\n" +
+	"    mcp: https://mcp.example.com/mcp\ntool_sources:\n  - kind: mcp\n    endpoint: mcp\n"
+
+// A scheme's own set replaces endpoints whole: a role it leaves out, such as resource, is not
+// taken from endpoints. The other scheme's connection gets endpoints as written.
+func (s *ManifestSuite) TestASchemesOwnEndpointsAreAllItsConnectionGets() {
+	m, err := ParseManifest(schemeEndpoints(orgTokens))
+	s.Require().NoError(err)
+
+	credentials, err := m.Resolve("oauth2_client_credentials", map[string]string{"org": "acme.example.com"}, nil)
+	s.Require().NoError(err)
+	code, err := m.Resolve("oauth2_code", nil, nil)
+	s.Require().NoError(err)
+
+	s.Equal(map[string]string{"token": "https://acme.example.com/token", "mcp": "https://mcp.example.com/mcp"}, credentials.Endpoints)
+	s.Equal(map[string]string{"token": "https://login.example.com/token", "resource": "https://mcp.example.com/mcp",
+		"mcp": "https://mcp.example.com/mcp"}, code.Endpoints)
+	s.Equal(map[string]string{}, code.Inputs)
+}
+
+// The optional input a scheme's own endpoints name is required for a connection of that scheme,
+// so the connection is refused when it is created rather than at its first token.
+func (s *ManifestSuite) TestAConnectionWithoutTheInputItsSchemesEndpointsNameIsRefused() {
+	m, err := ParseManifest(schemeEndpoints(orgTokens))
+	s.Require().NoError(err)
+
+	_, err = m.Resolve("oauth2_client_credentials", nil, nil)
+
+	s.EqualError(err, `inputs.org is required when auth_scheme is "oauth2_client_credentials"`)
+}
+
+func (s *ManifestSuite) TestSchemeEndpointsOfASchemeTheManifestDoesNotHaveAreRefused() {
+	_, err := ParseManifest(schemeEndpoints("scheme_endpoints:\n  bearer:\n    mcp: https://mcp.example.com/mcp\n"))
+	s.ErrorContains(err, `scheme_endpoints.bearer: "bearer" is not in schemes`)
+}
+
+// A scheme's endpoints follow the same rules as endpoints, except that they may name an optional input.
+func (s *ManifestSuite) TestASchemeEndpointIsCheckedAsAnEndpointIs() {
+	for extra, want := range map[string]string{
+		"    Token: https://{org}/token\n":       `scheme_endpoints.oauth2_client_credentials.Token: "Token" is not a lowercase identifier`,
+		"    token: http://{org}/token\n":        `scheme_endpoints.oauth2_client_credentials.token: must start with https://`,
+		"    token: https://{tenant}/token\n":    `scheme_endpoints.oauth2_client_credentials.token: must not have the placeholder "{tenant}"`,
+		"    token: https://login.{org}/token\n": "",
+	} {
+		_, err := ParseManifest(schemeEndpoints("scheme_endpoints:\n  oauth2_client_credentials:\n" + extra))
+		if want == "" {
+			s.NoError(err, extra)
+			continue
+		}
+		s.ErrorContains(err, want, extra)
+	}
+}
+
+// A scheme's endpoints may name a captured value as endpoints may, under the same rule.
+func (s *ManifestSuite) TestASchemeEndpointMayNameACapturedValueUnderTheRuleOfEndpoints() {
+	set := "scheme_endpoints:\n  oauth2_client_credentials:\n    token: https://{org}/token\n    api_base: \"{metadata.instance_url}\"\n" +
+		"capture:\n  - name: instance_url\n    from: token_response\n    path: $.instance_url\n"
+	_, err := ParseManifest(schemeEndpoints(set + "    host_suffixes: [.example.com]\n"))
+	s.NoError(err)
+	_, err = ParseManifest(schemeEndpoints(set))
+	s.ErrorContains(err, `scheme_endpoints.oauth2_client_credentials.api_base: {metadata.instance_url} is the whole origin, so capture "instance_url" needs host_suffixes`)
+}
+
+// A connection of the scheme reads its tools at the source's endpoint, so the scheme's set must
+// have that role too.
+func (s *ManifestSuite) TestASourceEndpointMissingFromASchemesEndpointsIsRefused() {
+	_, err := ParseManifest(schemeEndpoints("scheme_endpoints:\n  oauth2_client_credentials:\n    token: https://{org}/token\n" +
+		"tool_sources:\n  - kind: mcp\n    endpoint: mcp\n"))
+	s.ErrorContains(err, `tool_sources[0].endpoint: "mcp" is not declared in scheme_endpoints.oauth2_client_credentials`)
+}
+
+// A source endpoint missing from two schemes is reported for each scheme, not only the first.
+func (s *ManifestSuite) TestASourceEndpointMissingFromEverySchemeIsReportedForEach() {
+	_, err := ParseManifest(schemeEndpoints("scheme_endpoints:\n  oauth2_client_credentials:\n    token: https://{org}/token\n" +
+		"  oauth2_code:\n    token: https://login.example.com/token\n" +
+		"tool_sources:\n  - kind: mcp\n    endpoint: mcp\n"))
+	s.ErrorContains(err, `"mcp" is not declared in scheme_endpoints.oauth2_client_credentials`)
+	s.ErrorContains(err, `"mcp" is not declared in scheme_endpoints.oauth2_code`)
+}
+
+// The set of every scheme is checked, not only the first one by name.
+func (s *ManifestSuite) TestASchemeEndpointsOfEverySchemeAreChecked() {
+	_, err := ParseManifest(schemeEndpoints("scheme_endpoints:\n  oauth2_client_credentials:\n    token: https://{org}/token\n" +
+		"  oauth2_code:\n    token: http://login.example.com/token\n"))
+	s.ErrorContains(err, `scheme_endpoints.oauth2_code.token: must start with https://`)
+	_, err = ParseManifest(schemeEndpoints("scheme_endpoints:\n  oauth2_client_credentials:\n    token: https://{org}/token\n" +
+		"  oauth2_jwt_bearer:\n    token: https://login.example.com/token\n"))
+	s.ErrorContains(err, `scheme_endpoints.oauth2_jwt_bearer: "oauth2_jwt_bearer" is not in schemes`)
+}
+
+// Every role of a scheme's endpoints is checked, not only the first one by name.
+func (s *ManifestSuite) TestASchemeEndpointsEveryRoleIsChecked() {
+	_, err := ParseManifest(schemeEndpoints("scheme_endpoints:\n  oauth2_client_credentials:\n    mcp: https://mcp.example.com/mcp\n    token: http://{org}/token\n"))
+	s.ErrorContains(err, `scheme_endpoints.oauth2_client_credentials.token: must start with https://`)
+}
+
+// The check reads every placeholder of every role: zone is the second placeholder of the first
+// role, tier is named only by a role in the middle, and org is the only one the last role names.
+func (s *ManifestSuite) TestEveryInputASchemesEndpointsNameIsRequired() {
+	m, err := ParseManifest([]byte("id: example\nrevision: 1\nname: Example\nschemes: [oauth2_code, oauth2_client_credentials]\n" +
+		"inputs:\n  - name: org\n    pattern: '[a-z]+\\.example\\.com'\n    optional: true\n  - name: zone\n    pattern: '[a-z]+'\n    optional: true\n  - name: tier\n    pattern: '[a-z]+'\n    optional: true\n" +
+		"endpoints:\n  token: https://login.example.com/token\n  mcp: https://mcp.example.com/mcp\n" +
+		"scheme_endpoints:\n  oauth2_client_credentials:\n    api: https://{org}/{zone}\n    token: https://login.example.com/token\n" +
+		"    mcp: https://mcp.example.com/mcp\n    mid: https://login.example.com/{tier}\n    web: https://{org}/web\n"))
+	s.Require().NoError(err)
+
+	_, err = m.Resolve("oauth2_client_credentials", map[string]string{"zone": "eu", "tier": "gold"}, nil)
+	s.EqualError(err, `inputs.org is required when auth_scheme is "oauth2_client_credentials"`)
+	_, err = m.Resolve("oauth2_client_credentials", map[string]string{"org": "acme.example.com", "tier": "gold"}, nil)
+	s.EqualError(err, `inputs.zone is required when auth_scheme is "oauth2_client_credentials"`)
+	_, err = m.Resolve("oauth2_client_credentials", map[string]string{"org": "acme.example.com", "zone": "eu"}, nil)
+	s.EqualError(err, `inputs.tier is required when auth_scheme is "oauth2_client_credentials"`)
+	_, err = m.Resolve("oauth2_client_credentials", map[string]string{"org": "acme.example.com", "zone": "eu", "tier": "gold"}, nil)
+	s.NoError(err)
+}
+
+// The source's endpoint must be in the set of every scheme, not only the first one by name.
+func (s *ManifestSuite) TestASourceEndpointMissingFromALaterSchemesEndpointsIsRefused() {
+	_, err := ParseManifest(schemeEndpoints("scheme_endpoints:\n  oauth2_client_credentials:\n    token: https://{org}/token\n    mcp: https://mcp.example.com/mcp\n" +
+		"  oauth2_code:\n    token: https://login.example.com/token\ntool_sources:\n  - kind: mcp\n    endpoint: mcp\n"))
+	s.ErrorContains(err, `tool_sources[0].endpoint: "mcp" is not declared in scheme_endpoints.oauth2_code`)
+}
+
 // An input that is not optional marshals as it did before the field existed, so the seeder
 // finds every stored built-in with inputs unchanged (store.sameManifest).
 func (s *ManifestSuite) TestAnInputThatIsNotOptionalMarshalsWithoutIt() {

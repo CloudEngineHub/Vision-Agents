@@ -634,15 +634,20 @@ func (s *OAuth2CCSuite) TestRevokingAnAccessTokenTheProviderDoesNotRevokeSaysSo(
 	s.ErrorIs(scheme.Revoke(s.ctx, stored, manifest(srv)), oauth2cc.ErrTokenTypeNotRevocable)
 }
 
-// The built-in Salesforce manifest, every endpoint role it writes pointed at the fake and
-// none added: a connection is made from the client alone, and its account id is the
-// identity URL the token response carries, as the manifest's capture and identity rules say.
+// The built-in Salesforce manifest, with every endpoint pointed at the fake. A connection is made
+// from the client alone, and its account id is the identity URL in the token response. Tokens
+// come from the org's My Domain with no resource, because Salesforce refuses the grant on the
+// login host and with a resource.
 func (s *OAuth2CCSuite) TestTheSalesforceManifestConnectsWithoutABrowser() {
 	srv := fakeprovider.New(s.T(), fakeprovider.ClientCredentials, fakeprovider.IdentityURL, fakeprovider.NoExpiresIn)
 	sent := &recorder{next: srv.Client().Transport}
 	scheme := s.scheme(&http.Client{Transport: sent})
-	resolved := salesforce(s.T(), nil)
-	s.Equal("https://login.salesforce.com/services/oauth2/token", resolved.Endpoints["token"])
+	resolved := salesforce(s.T(), map[string]string{"my_domain": "acme.my.salesforce.com"})
+	s.Equal(map[string]string{
+		"token":  "https://acme.my.salesforce.com/services/oauth2/token",
+		"revoke": "https://acme.my.salesforce.com/services/oauth2/revoke",
+		"mcp":    "https://api.salesforce.com/platform/mcp/v1/platform/sobject-all",
+	}, resolved.Endpoints)
 	resolved.Endpoints = fake(s.T(), srv, resolved.Endpoints)
 
 	out, err := scheme.Begin(s.ctx, core.BeginInput{Manifest: resolved})
@@ -654,16 +659,79 @@ func (s *OAuth2CCSuite) TestTheSalesforceManifestConnectsWithoutABrowser() {
 
 	requests := sent.all()
 	s.Require().Len(requests, 1, "one token request and no authorize")
-	s.Equal(url.Values{"grant_type": {"client_credentials"}, "resource": {srv.URL + fakeprovider.PathMCP}}, requests[0].form)
+	s.Equal(url.Values{"grant_type": {"client_credentials"}}, requests[0].form)
 	credential, _, err := scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
 	s.Require().NoError(err)
 	s.Equal(http.StatusOK, s.wrapped(srv, scheme, credential))
 	s.WithinDuration(s.now.Add(15*time.Minute), credential.ExpiresAt, 0, "no expires_in, so the manifest's access_ttl")
 }
 
-func (s *OAuth2CCSuite) TestTheSalesforceSandboxGetsItsTokenFromTheSandboxLoginHost() {
-	resolved := salesforce(s.T(), map[string]string{"environment": "sandbox"})
-	s.Equal("https://test.salesforce.com/services/oauth2/token", resolved.Endpoints["token"])
+func (s *OAuth2CCSuite) TestTheSalesforceSandboxGetsItsTokenFromItsMyDomain() {
+	resolved := salesforce(s.T(), map[string]string{"environment": "sandbox", "my_domain": "acme--uat.sandbox.my.salesforce.com"})
+	s.Equal(map[string]string{
+		"token":  "https://acme--uat.sandbox.my.salesforce.com/services/oauth2/token",
+		"revoke": "https://acme--uat.sandbox.my.salesforce.com/services/oauth2/revoke",
+		"mcp":    "https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all",
+	}, resolved.Endpoints)
+}
+
+// The router sends the client's secret to the My Domain, so the manifest takes only a host under
+// my.salesforce.com, in the production or the sandbox form.
+func (s *OAuth2CCSuite) TestTheSalesforceManifestTakesOnlyAMyDomain() {
+	m := salesforceManifest(s.T())
+	for _, value := range []string{"", "evil.example.com", "acme.my.salesforce.com.evil.example", "acme.my.salesforce.com/x",
+		"acme.my.salesforce.com:8443", "user@acme.my.salesforce.com", "https://acme.my.salesforce.com", "127.0.0.1",
+		".my.salesforce.com", "-acme.my.salesforce.com", "acme.my.salesforce.com.", "acme.evil.my.salesforce.com",
+		"acme.sandbox.my.salesforce.com.evil.example", "acme.my.salesforce.com\n", "acme.my-salesforce.com",
+		"acme-.my.salesforce.com", "acme-.sandbox.my.salesforce.com", strings.Repeat("a", 64) + ".my.salesforce.com",
+		strings.Repeat("a", 64) + ".develop.my.salesforce.com", "acme.other.my.salesforce.com", "acme.sandbox.develop.my.salesforce.com"} {
+		_, err := m.Resolve(oauth2cc.Name, map[string]string{"my_domain": value}, nil)
+		s.EqualError(err, `inputs.my_domain must match the pattern "[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.(sandbox|develop|scratch|demo|patch|trailblaze|free))?\\.my\\.salesforce\\.com"`, value)
+	}
+}
+
+// Every host form in the sfdx-core list the manifest cites is taken, so a real org can connect:
+// production, a sandbox, and a developer, scratch, demo, patch, trailblaze or free org, with a
+// first label from one character to the 63 a DNS label holds.
+func (s *OAuth2CCSuite) TestTheSalesforceManifestTakesEveryFormOfAMyDomain() {
+	m := salesforceManifest(s.T())
+	for _, value := range []string{"a.my.salesforce.com", "acme.my.salesforce.com", "acme-uat.my.salesforce.com",
+		"acme--uat.sandbox.my.salesforce.com", "acme.develop.my.salesforce.com", "acme.scratch.my.salesforce.com",
+		"acme.demo.my.salesforce.com", "acme.patch.my.salesforce.com", "acme.trailblaze.my.salesforce.com",
+		"acme.free.my.salesforce.com", strings.Repeat("a", 63) + ".my.salesforce.com",
+		"a" + strings.Repeat("-", 61) + "a.sandbox.my.salesforce.com"} {
+		resolved, err := m.Resolve(oauth2cc.Name, map[string]string{"my_domain": value}, nil)
+		s.Require().NoError(err, value)
+		s.Equal("https://"+value+"/services/oauth2/token", resolved.Endpoints["token"], value)
+	}
+}
+
+// Every byte at each place of a My Domain: only letters, digits and an inner hyphen fill the
+// first label, and the dots of the fixed parts are dots.
+func (s *OAuth2CCSuite) TestEveryByteOfAMyDomain() {
+	m := salesforceManifest(s.T())
+	alnum := func(c string) bool {
+		return len(c) == 1 && (c[0] >= 'a' && c[0] <= 'z' || c[0] >= 'A' && c[0] <= 'Z' || c[0] >= '0' && c[0] <= '9')
+	}
+	for b := 0; b < 256; b++ {
+		c := string([]byte{byte(b)})
+		for value, want := range map[string]bool{
+			c + "acme.my.salesforce.com":             alnum(c),
+			"ac" + c + "me.my.salesforce.com":        alnum(c) || c == "-",
+			"acme" + c + ".my.salesforce.com":        alnum(c),
+			"acme" + c + "my.salesforce.com":         c == ".",
+			"acme.my" + c + "salesforce.com":         c == ".",
+			"acme.my.salesforce" + c + "com":         c == ".",
+			"acme" + c + "sandbox.my.salesforce.com": alnum(c) || c == "-" || c == ".",
+		} {
+			_, err := m.Resolve(oauth2cc.Name, map[string]string{"my_domain": value}, nil)
+			s.Equal(want, err == nil, "%q", value)
+		}
+	}
+	for value, want := range map[string]bool{"ACME.my.salesforce.com": true, "Acme--UAT.sandbox.my.salesforce.com": true} {
+		_, err := m.Resolve(oauth2cc.Name, map[string]string{"my_domain": value}, nil)
+		s.Equal(want, err == nil, value)
+	}
 }
 
 func (s *OAuth2CCSuite) scheme(client *http.Client) *oauth2cc.Scheme {
@@ -817,6 +885,15 @@ func supplied(srv *fakeprovider.Server) map[string]string {
 
 // salesforce is the built-in manifest resolved for this scheme with inputs.
 func salesforce(t *testing.T, inputs map[string]string) core.ResolvedManifest {
+	resolved, err := salesforceManifest(t).Resolve(oauth2cc.Name, inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
+// salesforceManifest is the built-in manifest as the router parses it.
+func salesforceManifest(t *testing.T) core.Manifest {
 	raw, err := fs.ReadFile(providers.FS, "salesforce.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -825,11 +902,7 @@ func salesforce(t *testing.T, inputs map[string]string) core.ResolvedManifest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := parsed.Resolve(oauth2cc.Name, inputs, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resolved
+	return parsed
 }
 
 // fake points every endpoint role in endpoints at the fake's endpoint for that role, and adds

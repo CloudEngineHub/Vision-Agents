@@ -92,7 +92,9 @@ Start from the closest existing file:
    An entry in `inputs` is a value a connection is created with, such as a region, and has an
    `enum` or a `pattern`. It is required unless it has a `default` or `optional: true`. An
    optional input cannot be named in a template, `identity` or `vars`, since a connection may
-   not have it (`whatsapp.yaml`'s `waba_id`).
+   not have it (`whatsapp.yaml`'s `waba_id`). The exception is `scheme_endpoints`, the endpoints
+   of one scheme only: an optional input named there is required for that scheme
+   (`salesforce.yaml`'s `my_domain`).
    Set `sensitive: true` if the connector reads private data, and `outbound: false` on a
    source whose tools only read (`providers/AGENTS.md`), or list the tools that only read in
    its `read_only_tools` when others write (`google_drive.yaml`); left out, a tool counts as

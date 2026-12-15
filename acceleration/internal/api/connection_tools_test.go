@@ -235,6 +235,68 @@ func (s *ConnectionToolsSuite) TestAWrongClientSecretIsRefusedWithTheErrorCodeOf
 	s.Equal(ConnectionStatus(store.ConnectionPending), s.get(id).Status)
 }
 
+// This connector's client credentials take tokens on a host each connection gives, as
+// Salesforce's do on the org's My Domain. The token request must go to the host the connection
+// gave, not to the manifest's endpoints.token, which cannot be reached here.
+func (s *ConnectionToolsSuite) TestAClientCredentialsConnectionGetsItsTokenAtTheHostItWasCreatedWith() {
+	port := strings.TrimPrefix(s.provider.URL, "https://127.0.0.1:")
+	id := "custom_tools" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	manifest, err := core.ParseManifest([]byte(s.manifest(id, 1, oauth2cc.Name, "") +
+		"inputs:\n  - name: host\n    pattern: '127\\.0\\.0\\.1'\n    optional: true\n" +
+		"scheme_endpoints:\n  oauth2_client_credentials:\n    token: https://{host}:" + port + fakeprovider.PathToken + "\n" +
+		"    mcp: " + s.provider.URL + fakeprovider.PathMCP + "\n"))
+	s.Require().NoError(err)
+	manifest.Endpoints["token"] = "https://tokens.invalid/token"
+	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
+	s.Require().NoError(err)
+
+	var created, connection Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(id, "host", "127.0.0.1"), &created))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials",
+		map[string]any{"expected_revision": 1, "values": map[string]string{
+			oauth2cc.SuppliedClientID: s.provider.ClientID, oauth2cc.SuppliedClientSecret: s.provider.ClientSecret,
+		}}, &connection))
+
+	s.Equal(ConnectionStatus(store.ConnectionConnected), connection.Status)
+	s.Equal(map[string]string{"host": "127.0.0.1"}, connection.Inputs)
+	status, failure := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections", appOwned(id))
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{Message: `inputs.host is required when auth_scheme is "oauth2_client_credentials"`, Type: failure.Type,
+		Code: "invalid_request", DocURL: failure.DocURL}, failure)
+}
+
+// A Salesforce client credentials connection names the org's My Domain, and the router sends the
+// client secret there. A value that is not a host under my.salesforce.com is refused when the
+// connection is created. An oauth2_code connection needs no My Domain.
+func (s *ConnectionToolsSuite) TestASalesforceClientCredentialsConnectionTakesOnlyAMyDomain() {
+	s.seedConnectors()
+	withScheme := func(scheme string, inputs ...string) map[string]any {
+		body := appOwned("salesforce", inputs...)
+		body["auth_scheme"] = scheme
+		return body
+	}
+	// The other shapes of a value that is not a My Domain are in oauth2cc's TestTheSalesforceManifestTakesOnlyAMyDomain.
+	for _, value := range []string{"evil.example.com", "user@acme.my.salesforce.com"} {
+		status, failure := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections", withScheme(oauth2cc.Name, "my_domain", value))
+		s.Equal(http.StatusBadRequest, status, value)
+		s.Equal(ErrorDetail{Message: `inputs.my_domain must match the pattern "[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.(sandbox|develop|scratch|demo|patch|trailblaze|free))?\\.my\\.salesforce\\.com"`,
+			Type: failure.Type, Code: "invalid_request", DocURL: failure.DocURL}, failure, value)
+	}
+	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections", withScheme(oauth2cc.Name))
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(`inputs.my_domain is required when auth_scheme is "oauth2_client_credentials"`, failure)
+
+	for _, value := range []string{"acme.my.salesforce.com", "acme--uat.sandbox.my.salesforce.com", "acme.develop.my.salesforce.com"} {
+		var created Connection
+		s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections",
+			withScheme(oauth2cc.Name, "my_domain", value), &created), value)
+		s.Equal(map[string]string{"environment": "production", "my_domain": value}, created.Inputs)
+	}
+	var code Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", withScheme(oauth2code.Name), &code))
+	s.Equal(map[string]string{"environment": "production"}, code.Inputs)
+}
+
 func (s *ConnectionToolsSuite) TestCredentialsWhoseEndpointIsRefusedAreToldTheSameAndTheLogSaysWhy() {
 	for endpoint, cause := range map[string]string{
 		"https://tokens.invalid/token": "egress: endpoint host could not be resolved",

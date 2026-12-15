@@ -75,6 +75,9 @@ type Manifest struct {
 	// when the manifest pins its endpoints and so discovers no RFC 9728 resource.
 	// credential_check (CredentialCheck) is a read a validate sends with the credential.
 	Endpoints map[string]string `yaml:"endpoints,omitempty" json:"endpoints,omitempty"`
+	// SchemeEndpoints replaces Endpoints for a connection of that scheme. Each set is complete, and
+	// may name an optional input that such a connection must give.
+	SchemeEndpoints map[string]map[string]string `yaml:"scheme_endpoints,omitempty" json:"scheme_endpoints,omitempty"`
 	// Schemes are the registered scheme names a connection may use.
 	Schemes []string     `yaml:"schemes" json:"schemes"`
 	Client  ClientPolicy `yaml:"client,omitempty" json:"client,omitzero"`
@@ -979,14 +982,20 @@ func (m Manifest) problems() error {
 		}
 	}
 
-	for _, role := range slices.Sorted(maps.Keys(m.Endpoints)) {
-		field := "endpoints." + role
-		if !identifier.MatchString(role) {
-			fail(field, "%q is not a lowercase identifier", role)
+	m.checkEndpointSet(fail, "endpoints", m.Endpoints, inputs, captures)
+	// Resolve refuses a connection of the scheme without an optional input its endpoints name, so
+	// here every input counts as given.
+	given := maps.Clone(inputs)
+	for name, in := range given {
+		in.Optional = false
+		given[name] = in
+	}
+	for _, scheme := range slices.Sorted(maps.Keys(m.SchemeEndpoints)) {
+		field := "scheme_endpoints." + scheme
+		if !slices.Contains(m.Schemes, scheme) {
+			fail(field, "%q is not in schemes", scheme)
 		}
-		if err := m.checkTemplate(m.Endpoints[role], inputs, captures, nil); err != nil {
-			fail(field, "%v", err)
-		}
+		m.checkEndpointSet(fail, field, m.SchemeEndpoints[scheme], given, captures)
 	}
 
 	if len(m.Schemes) == 0 {
@@ -1047,6 +1056,11 @@ func (m Manifest) problems() error {
 		}
 		if _, ok := m.Endpoints[source.Endpoint]; !ok {
 			fail(field+".endpoint", "%q is not a declared endpoint", source.Endpoint)
+		}
+		for _, scheme := range slices.Sorted(maps.Keys(m.SchemeEndpoints)) {
+			if _, ok := m.SchemeEndpoints[scheme][source.Endpoint]; !ok {
+				fail(field+".endpoint", "%q is not declared in scheme_endpoints.%s", source.Endpoint, scheme)
+			}
 		}
 		headers := map[string]bool{}
 		for _, name := range slices.Sorted(maps.Keys(source.Headers)) {
@@ -1144,10 +1158,23 @@ func (m Manifest) problems() error {
 	return errors.Join(errs...)
 }
 
-// Resolve is the manifest for one connection: the scheme it uses, its inputs with defaults
-// applied, and the values captured when it was connected. An optional input the connection
-// does not give is left out of its inputs. An endpoint that needs a value not captured yet,
-// such as an API base read from the token response, is left out until it is.
+// checkEndpointSet is the rules for a set of endpoints: each role is a lowercase identifier and
+// each template follows checkTemplate. field is the set's name in a problem.
+func (m Manifest) checkEndpointSet(fail func(field, format string, args ...any), field string, templates map[string]string, inputs map[string]Input, captures map[string]CaptureRule) {
+	for _, role := range slices.Sorted(maps.Keys(templates)) {
+		field := field + "." + role
+		if !identifier.MatchString(role) {
+			fail(field, "%q is not a lowercase identifier", role)
+		}
+		if err := m.checkTemplate(templates[role], inputs, captures, nil); err != nil {
+			fail(field, "%v", err)
+		}
+	}
+}
+
+// Resolve returns the manifest for one connection, with its inputs' defaults applied and its
+// scheme's own endpoints if it has any. It leaves out an optional input the connection did not
+// give, and an endpoint that needs a value not captured yet.
 func (m Manifest) Resolve(scheme string, inputs, metadata map[string]string) (ResolvedManifest, error) {
 	if !slices.Contains(m.Schemes, scheme) {
 		return ResolvedManifest{}, stack.Wrap(fmt.Errorf("the connector with ID %q has no auth scheme %q", m.ID, quote.Value(scheme)))
@@ -1181,9 +1208,20 @@ func (m Manifest) Resolve(scheme string, inputs, metadata map[string]string) (Re
 		}
 	}
 
+	templates := m.Endpoints
+	if own, ok := m.SchemeEndpoints[scheme]; ok {
+		templates = own
+	}
 	endpoints := map[string]string{}
-	for _, role := range slices.Sorted(maps.Keys(m.Endpoints)) {
-		endpoint, complete, err := m.render(m.Endpoints[role], resolved, metadata, nil)
+	for _, role := range slices.Sorted(maps.Keys(templates)) {
+		// Validate has already checked the braces. Only a scheme's own endpoints may name an optional input.
+		names, _ := placeholderNames(templates[role])
+		for _, name := range names {
+			if _, given := resolved[name]; !given && slices.ContainsFunc(m.Inputs, func(in Input) bool { return in.Name == name }) {
+				return ResolvedManifest{}, stack.Wrap(fmt.Errorf("inputs.%s is required when auth_scheme is %q", name, scheme))
+			}
+		}
+		endpoint, complete, err := m.render(templates[role], resolved, metadata, nil)
 		if err != nil {
 			return ResolvedManifest{}, stack.Wrap(fmt.Errorf("manifest %q: endpoints.%s: %w", m.ID, role, err))
 		}

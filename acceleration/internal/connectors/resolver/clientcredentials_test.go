@@ -128,9 +128,12 @@ func (s *ResolverSuite) salesforceConnection() core.ConnectionRef {
 		"https://{login_host}/services/oauth2/authorize", s.f.srv.URL+fakeprovider.PathAuthorize,
 		"https://{login_host}/services/oauth2/token", s.f.srv.URL+fakeprovider.PathToken,
 		"https://{login_host}/services/oauth2/revoke", s.f.srv.URL+fakeprovider.PathRevoke,
+		"https://{my_domain}/services/oauth2/token", s.f.srv.URL+fakeprovider.PathToken,
+		"https://{my_domain}/services/oauth2/revoke", s.f.srv.URL+fakeprovider.PathRevoke,
 		"https://api.salesforce.com/{mcp_path}", s.f.srv.URL+fakeprovider.PathMCP,
 	).Replace(string(raw))
 	s.Require().NotContains(at, "{login_host}", "every endpoint is at the fake")
+	s.Require().NotContains(at, "{my_domain}", "every endpoint is at the fake")
 	s.Require().NoError(s.f.db.ConnectorDefinitions.Seed(s.f.ctx, fstest.MapFS{"salesforce.yaml": {Data: []byte(at)}}))
 	definition, err := s.f.db.ConnectorDefinitions.Latest(s.f.ctx, customer, "salesforce")
 	s.Require().NoError(err)

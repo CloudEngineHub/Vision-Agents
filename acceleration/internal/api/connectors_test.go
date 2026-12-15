@@ -402,15 +402,18 @@ func (s *ConnectorsSuite) TestABuiltInReadsAsBeforeOnARouterWithoutAPublicURL() 
 		s.Require().NoError(json.Unmarshal(raw, &shown))
 		s.Equal(want, slices.Sorted(maps.Keys(shown)), id)
 	}
-	for id, want := range map[string][]string{"telnyx": {"name", "pattern"}, "salesforce": {"default", "enum", "name"}, "metabase": {"name", "pattern"}} {
+	for id, want := range map[string][][]string{"telnyx": {{"name", "pattern"}},
+		"salesforce": {{"default", "enum", "name"}, {"description", "label", "name", "optional", "pattern"}}, "metabase": {{"name", "pattern"}}} {
 		status, raw := s.serverClient.call(http.MethodGet, "/v1/agents/connectors/"+id, nil)
 		s.Require().Equal(http.StatusOK, status)
 		var shown struct {
 			Inputs []map[string]any `json:"inputs"`
 		}
 		s.Require().NoError(json.Unmarshal(raw, &shown))
-		s.Require().Len(shown.Inputs, 1, id)
-		s.Equal(want, slices.Sorted(maps.Keys(shown.Inputs[0])), id)
+		s.Require().Len(shown.Inputs, len(want), id)
+		for i, keys := range want {
+			s.Equal(keys, slices.Sorted(maps.Keys(shown.Inputs[i])), id)
+		}
 	}
 }
 

@@ -339,6 +339,22 @@ func (s *StoreSuite) TestSelectPlacedReadsTheNewestPerCall() {
 		"an arriving call's leg is no placed call")
 }
 
+func (s *StoreSuite) TestPlacedWithNoVendorIsTheVendorOfTheNewestLeg() {
+	s.placedLeg("first", func(leg *CallLeg) { leg.VendorCallID, leg.Vendor = "v-1", "twilio" })
+	s.placedLeg("second", func(leg *CallLeg) { leg.VendorCallID = "v-1" })
+	s.placedLeg("theirs", func(leg *CallLeg) { leg.VendorCallID, leg.Vendor, leg.CustomerID = "v-1", "plivo", "someone else" })
+
+	newest, err := s.store.CallLegs.Placed(s.ctx, "app", "", "v-1")
+	s.Require().NoError(err)
+	s.Equal("telnyx", newest)
+	asked, err := s.store.CallLegs.Placed(s.ctx, "app", "twilio", "v-1")
+	s.Require().NoError(err)
+	s.Equal("twilio", asked)
+	none, err := s.store.CallLegs.Placed(s.ctx, "app", "plivo", "v-1")
+	s.Require().NoError(err)
+	s.Empty(none, "another customer's leg")
+}
+
 func (s *StoreSuite) TestAPlacedLegNeedsItsTokenAndPlacing() {
 	for field, broken := range map[string]func(*CallLeg){
 		"token":     func(leg *CallLeg) { leg.Token = "" },
@@ -504,7 +520,7 @@ func (s *StoreSuite) TestCallLegQueryBudgets() {
 	s.Equal(1, s.countQueries(func() {
 		placed, err := s.store.CallLegs.Placed(s.ctx, leg.CustomerID, leg.Vendor, "v-1")
 		s.Require().NoError(err)
-		s.True(placed)
+		s.Equal(leg.Vendor, placed)
 	}), "Placed finds a leg of this shard there")
 	s.Equal(2+2, s.countQueries(func() {
 		_, err := s.store.CallLegs.ChangeOutcome(s.ctx, PlacedWhere{Token: "token"}, func(leg *CallLeg) bool {

@@ -354,3 +354,21 @@ func (s *RingingSuite) TestShutdownWaitsNoLongerThanTheHangUpBound() {
 	}
 	s.True(s.hungUp(), "the ringing call was never hung up")
 }
+
+func (s *RingingSuite) TestASessionNamingOnlyTheVendorCallIDIsOfferedPress() {
+	spec := s.places()
+	spec.Phone.Vendor = ""
+	created := s.opens(spec)
+	s.T().Cleanup(func() { _ = created.Close() })
+
+	s.Contains(created.Tools(), "press")
+}
+
+func (s *RingingSuite) TestASessionNamingAnotherVendorIsNotOfferedPress() {
+	spec := s.places()
+	spec.Phone.Vendor = "twilio"
+	created := s.opens(spec)
+	s.T().Cleanup(func() { _ = created.Close() })
+
+	s.NotContains(created.Tools(), "press")
+}

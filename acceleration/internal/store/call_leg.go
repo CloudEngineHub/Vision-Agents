@@ -605,16 +605,23 @@ func (r *CallLegs) SelectEnded(ctx context.Context, from, to time.Time, limit in
 	return ended, nil
 }
 
-// Placed reports whether customerID placed, from this shard, the outbound leg vendor knows as
-// vendorCallID, a call or a transfer.
-func (r *CallLegs) Placed(ctx context.Context, customerID, vendor, vendorCallID string) (bool, error) {
-	placed, err := r.store.shard.NewSelect().Model((*CallLeg)(nil)).
+// Placed returns the vendor of the newest leg that customerID placed from this shard with this
+// vendorCallID, or "" when there is none. An empty vendor matches any vendor, because the SDK
+// helpers send only the call id.
+func (r *CallLegs) Placed(ctx context.Context, customerID, vendor, vendorCallID string) (string, error) {
+	query := r.store.shard.NewSelect().Model((*CallLeg)(nil)).Column("cl.vendor").
 		Where("cl.vendor_call_id = ?", vendorCallID).
-		Where("cl.customer_id = ?", customerID).
-		Where("cl.vendor = ?", vendor).
-		Exists(ctx)
+		Where("cl.customer_id = ?", customerID)
+	if vendor != "" {
+		query = query.Where("cl.vendor = ?", vendor)
+	}
+	var placed string
+	err := query.OrderExpr("cl.id DESC").Limit(1).Scan(ctx, &placed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
 	if err != nil {
-		return false, stack.Wrap(fmt.Errorf("store: placed call leg: %w", err))
+		return "", stack.Wrap(fmt.Errorf("store: placed call leg: %w", err))
 	}
 	return placed, nil
 }

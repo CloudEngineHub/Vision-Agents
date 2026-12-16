@@ -257,7 +257,7 @@ func run(options options, logger *slog.Logger) error {
 
 	// Telephony is only wired when the agent has a number to act from: a call in a
 	// browser has nowhere to transfer anyone to and no keypad to press.
-	line, tools, err := buildTelephony(options, routers.store, logger)
+	line, tools, err := buildTelephony(ctx, options, routers.store, logger)
 	if err != nil {
 		return err
 	}
@@ -364,6 +364,7 @@ func run(options options, logger *slog.Logger) error {
 // run them: a model told it may transfer, on a call with nowhere to transfer to, promises
 // the caller a person who never arrives.
 func buildTelephony(
+	ctx context.Context,
 	options options,
 	numbers *store.Store,
 	logger *slog.Logger,
@@ -402,7 +403,7 @@ func buildTelephony(
 		return nil, harness.Tools{}, err
 	}
 
-	return service.Line(phone.LineOptions{
+	return service.Line(ctx, phone.LineOptions{
 		Owner:        routing.Owner{CustomerID: options.customerID, Attribution: cliAttribution, Tags: options.tags.Tags},
 		From:         options.number,
 		CallID:       options.callID,

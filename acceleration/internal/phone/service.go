@@ -2656,7 +2656,8 @@ func (s *Service) Transfer(ctx context.Context, request TransferRequest) (Dialed
 // The call is named by the id its vendor gave when it was dialled. An inbound call has no
 // such id here, because it arrived at Stream rather than being made from this service, so
 // only calls placed from here can be pressed at. The vendor accounts are shared, so a call
-// customerID did not place is ErrCallNotFound, as one nobody placed is.
+// customerID did not place is ErrCallNotFound, as one nobody placed is. An empty vendor means
+// the vendor of the leg.
 func (s *Service) SendDigits(ctx context.Context, customerID, vendor, vendorCallID, digits string) error {
 	if vendorCallID == "" {
 		return stack.Wrap(Invalid(errors.New("vendor_call_id must not be empty")))
@@ -2667,11 +2668,11 @@ func (s *Service) SendDigits(ctx context.Context, customerID, vendor, vendorCall
 	if s.store == nil {
 		return stack.Wrap(errors.New("phone: pressing digits needs a database"))
 	}
-	placed, err := s.store.CallLegs.Placed(ctx, customerID, vendor, vendorCallID)
+	vendor, err := s.store.CallLegs.Placed(ctx, customerID, vendor, vendorCallID)
 	if err != nil {
 		return err
 	}
-	if !placed {
+	if vendor == "" {
 		return stack.Wrap(ErrCallNotFound)
 	}
 	provider, err := s.provider(vendor)

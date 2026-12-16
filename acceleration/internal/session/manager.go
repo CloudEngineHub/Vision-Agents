@@ -859,7 +859,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 		return nil, stack.Wrap(err)
 	}
 
-	line, err := m.line(spec)
+	line, err := m.line(ctx, spec)
 	if err != nil {
 		return nil, stack.Wrap(err)
 	}
@@ -3042,7 +3042,7 @@ func ownKey(customer string, stream streamapp.Identity) string {
 
 // line is what the session may do to the call it is on, which is nothing unless it was
 // given a number to act from.
-func (m *Manager) line(spec Spec) (agent.Telephony, error) {
+func (m *Manager) line(ctx context.Context, spec Spec) (agent.Telephony, error) {
 	if spec.Phone == nil || spec.Phone.Number == "" {
 		return nil, nil
 	}
@@ -3050,7 +3050,7 @@ func (m *Manager) line(spec Spec) (agent.Telephony, error) {
 		return nil, stack.Wrap(notConfigured(errors.New("session: this deployment has no telephony, so a number cannot be used")))
 	}
 
-	return m.options.Phone.Line(phone.LineOptions{
+	return m.options.Phone.Line(ctx, phone.LineOptions{
 		Owner:        routing.Owner{CustomerID: spec.CustomerID, Attribution: spec.Attribution, Tags: spec.Tags},
 		From:         spec.Phone.Number,
 		CallID:       spec.CallID,

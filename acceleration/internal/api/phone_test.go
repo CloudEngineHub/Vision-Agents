@@ -102,6 +102,25 @@ func (s *PhoneSuite) TestPressingDigitsAtAVendorNobodyHasWrittenYetIsNotConfigur
 	s.Equal(http.StatusBadRequest, status, string(body))
 	s.Contains(string(body), `"code":"not_configured"`)
 	s.Contains(string(body), "bics")
+	s.Contains(string(body), "place the call with another vendor")
+}
+
+func (s *PhoneSuite) TestPressingDigitsWithNoVendorAtAVendorNobodyHasWrittenYetIsNotConfigured() {
+	vendorCallID := s.utils.uuid()
+	_, err := s.store.CallLegs.Open(context.Background(), &store.CallLeg{
+		CustomerID: s.customerID(), CallType: "default", CallID: s.utils.uuid(),
+		Vendor: "bics", VendorCallID: vendorCallID, Direction: store.Outbound,
+		LocalNumber: s.utils.number(), RemoteNumber: s.utils.number(),
+	})
+	s.Require().NoError(err)
+
+	status, body := s.serverClient.call(http.MethodPost, "/v1/phone/calls/"+vendorCallID+"/digits",
+		PressDigitsRequest{Vendor: "", Digits: "12"})
+
+	s.Equal(http.StatusBadRequest, status, string(body))
+	s.Contains(string(body), `"code":"not_configured"`)
+	s.NotContains(string(body), `vendor \"\"`)
+	s.Contains(string(body), "place the call with another vendor")
 }
 
 func (s *PhoneSuite) TestSearchingAtAVendorThatIsNotOneIsRefused() {

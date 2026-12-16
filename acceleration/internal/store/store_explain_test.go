@@ -566,6 +566,10 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.CallLegs.Placed(ctx, "customer-8", "telnyx", "vendor-8")
 			return err
 		}},
+		{name: "CallLegs.Placed with no vendor", index: "call_legs_vendor_call_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.CallLegs.Placed(ctx, "customer-8", "", "vendor-8")
+			return err
+		}},
 		{name: "CallLegs.Unplace", index: "call_legs_token_hash_key", run: func(ctx context.Context, store *Store) error {
 			return store.CallLegs.Unplace(ctx, "token-102")
 		}},

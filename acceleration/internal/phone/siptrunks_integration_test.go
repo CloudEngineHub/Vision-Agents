@@ -85,11 +85,12 @@ func (s *SIPTrunkSuite) TestDigitsOnACallThroughATrunkReachTheTrunkProvider() {
 
 func (s *SIPTrunkSuite) TestALineCannotPressDigitsOnACallAnotherCustomerPlaced() {
 	s.placed("acme", "call-2")
-	line := s.service.Line(LineOptions{
+	line := s.service.Line(s.ctx, LineOptions{
 		Owner: routing.Owner{CustomerID: "globex"}, Vendor: SIPTrunkVendor, VendorCallID: "call-2",
 	})
 
-	s.ErrorIs(line.SendDigits(s.ctx, "12"), ErrCallNotFound)
+	s.False(line.Placed())
+	s.Error(line.SendDigits(s.ctx, "12"))
 	s.Empty(s.trunks.digits)
 }
 

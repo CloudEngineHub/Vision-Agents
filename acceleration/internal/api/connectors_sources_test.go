@@ -21,7 +21,7 @@ func TestConnectorSourcesSuite(t *testing.T) {
 
 // sourcesJSON is what a caller reads of the sources of a manifest with these source rules.
 func (s *ConnectorSourcesSuite) sourcesJSON(rules ...core.SourceRule) string {
-	shown := toConnector(store.ConnectorDefinition{Manifest: core.Manifest{ToolSources: rules}}, "")
+	shown := toConnector(store.ConnectorDefinition{Manifest: core.Manifest{ToolSources: rules}}, "", nil)
 	raw, err := json.Marshal(shown)
 	s.Require().NoError(err)
 	var decoded struct {

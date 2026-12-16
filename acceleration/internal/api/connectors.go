@@ -532,7 +532,7 @@ func (s *Server) listConnectors(ctx context.Context, request *listConnectorsRequ
 	kept, more := page(found, store.ConnectorDefinitionLimit(request.Limit))
 	listed := ConnectorPage{Items: make([]Connector, 0, len(kept)), HasMore: more}
 	for _, definition := range kept {
-		listed.Items = append(listed.Items, toConnector(definition, s.publicURL))
+		listed.Items = append(listed.Items, toConnector(definition, s.publicURL, s.operatorClients))
 	}
 	if more {
 		last := kept[len(kept)-1]
@@ -564,7 +564,7 @@ func (s *Server) getConnector(ctx context.Context, request *getConnectorRequest)
 	if err != nil {
 		return nil, err
 	}
-	shown := toConnector(definition, s.publicURL)
+	shown := toConnector(definition, s.publicURL, s.operatorClients)
 	if shown.ScopeSubset, err = s.store.ConnectorScopeSubsets.Asked(ctx, customerID, definition.ID, definition.Manifest.Scopes); err != nil {
 		return nil, err
 	}
@@ -606,7 +606,7 @@ func (s *Server) createConnector(ctx context.Context, request *createConnectorRe
 	if err != nil {
 		return nil, err
 	}
-	return &connectorResponse{Body: toConnector(definition, s.publicURL)}, nil
+	return &connectorResponse{Body: toConnector(definition, s.publicURL, s.operatorClients)}, nil
 }
 
 // tryNewEndpoint opens an MCP session with a custom connector's endpoint when a revision brings
@@ -948,15 +948,19 @@ func httpTools(sent []CustomHTTPTool) []core.HTTPTool {
 // copied by name, so a field added to the manifest stays hidden until it is added here.
 // publicURL is the router's, which an oauth2_code connector's redirect URI is built from as a
 // consent builds it (connectorCallbackURL).
-func toConnector(definition store.ConnectorDefinition, publicURL string) Connector {
+func toConnector(definition store.ConnectorDefinition, publicURL string, operatorClientOffered OperatorClientOffered) Connector {
 	manifest := definition.Manifest
 	inputs := make([]ConnectorInput, 0, len(manifest.Inputs))
 	for _, in := range manifest.Inputs {
 		inputs = append(inputs, ConnectorInput{Name: in.Name, Label: in.Label, Description: in.Description,
 			Enum: in.Enum, Pattern: in.Pattern, Default: in.Default, Optional: in.Optional})
 	}
+	custom := definition.CustomerID != store.BuiltinCustomer
 	registrations := make([]ConnectorClientRegistrationMethod, 0, len(manifest.Client.Registration))
 	for _, registration := range manifest.Client.Registration {
+		if registration == core.ClientOperator && (custom || operatorClientOffered == nil || !operatorClientOffered(manifest)) {
+			continue
+		}
 		registrations = append(registrations, ConnectorClientRegistrationMethod(registration))
 	}
 	var setup *ConnectorSetup
@@ -966,7 +970,6 @@ func toConnector(definition store.ConnectorDefinition, publicURL string) Connect
 			setup.Steps = append(setup.Steps, ConnectorSetupStep{Title: step.Title, Description: step.Description})
 		}
 	}
-	custom := definition.CustomerID != store.BuiltinCustomer
 	var redirectURI string
 	if slices.Contains(manifest.Schemes, oauth2code.Name) {
 		redirectURI = connectorCallbackURL(publicURL)

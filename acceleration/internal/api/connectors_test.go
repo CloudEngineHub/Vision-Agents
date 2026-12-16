@@ -69,6 +69,28 @@ func (s *ConnectorsSuite) TestABuiltInShowsItsSchemesInputsScopesAndClientRegist
 	s.Equal(ConnectorClientAuthMethod("client_secret_post"), slack.Client.AuthMethod)
 }
 
+func (s *ConnectorsSuite) TestOperatorRegistrationReflectsWhatTheDeploymentOffers() {
+	previous := s.router.operatorClients
+	s.T().Cleanup(func() { s.router.operatorClients = previous })
+	env := map[string]string{
+		"GITHUB_MCP_CLIENT_ID":    "gh-client",
+		"SLACK_BOT_MCP_CLIENT_ID": "bot-client",
+	}
+	s.router.operatorClients = ConnectorOperatorClientOffered(func(key string) string { return env[key] })
+
+	s.Equal([]ConnectorClientRegistrationMethod{"operator", "customer"}, s.get("github").Client.Registration)
+	s.Equal([]ConnectorClientRegistrationMethod{"customer"}, s.get("hubspot").Client.Registration)
+	s.Equal([]ConnectorClientRegistrationMethod{"customer", "managed"}, s.get("slack_bot").Client.Registration)
+
+	listed := map[string][]ConnectorClientRegistrationMethod{}
+	for _, item := range s.list("").Items {
+		listed[item.ID] = item.Client.Registration
+	}
+	s.Equal([]ConnectorClientRegistrationMethod{"operator", "customer"}, listed["github"])
+	s.Equal([]ConnectorClientRegistrationMethod{"customer"}, listed["hubspot"])
+	s.Equal([]ConnectorClientRegistrationMethod{"customer", "managed"}, listed["slack_bot"])
+}
+
 // TestOnlyAConnectorThatReadsMessagesIsAChannel (AI-1053): the manifest's channel block with
 // messages makes slack_bot one, in a read and in the list; Slack, whose block reads only
 // signals, and a custom MCP connector are not.

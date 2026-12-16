@@ -1622,6 +1622,7 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 		RunsPerApp:            settings.Runs.ConcurrentPerApp,
 		Policies:              policies,
 		Connectors:            connectors,
+		OperatorClientOffered: api.ConnectorOperatorClientOffered(os.Getenv),
 		ConnectorSecrets:      connectorSecrets,
 		ConnectorDataKeys:     connectorDataKeys,
 		TrustedProxies:        trustedProxies,

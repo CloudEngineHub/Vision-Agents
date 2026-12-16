@@ -57,18 +57,22 @@ func (s *ImportableDefinitionSuite) TestAnImportedHTTPToolKeepsNeitherAcceptedNo
 	s.JSONEq(importedHTTP, string(kept["manifest"]))
 }
 
-// AI-3674 S1.5: an import checks an http connector's base URL as the API does, with AC-7 of AI-3669's addresses, and
-// answers each the same but for the host, so an import cannot tell a private address from one that does not resolve.
+// Connector imports use the same URL check as the API so literal non-public IPs get a direct
+// error while host names still hide DNS details.
 func (s *ImportableDefinitionSuite) TestAnHTTPConnectorWhoseAPIHasNoPublicAddressIsRefused() {
-	for base, host := range map[string]string{"https://127.0.0.1": "127.0.0.1", "https://10.0.0.1": "10.0.0.1",
-		"https://169.254.169.254": "169.254.169.254", "https://[::1]": "::1", "https://router-probe.invalid": "router-probe.invalid"} {
+	for base, want := range map[string]string{
+		"https://127.0.0.1":            `the host "127.0.0.1" of base_url is not a public address`,
+		"https://10.0.0.1":             `the host "10.0.0.1" of base_url is not a public address`,
+		"https://169.254.169.254":      `the host "169.254.169.254" of base_url is not a public address`,
+		"https://[::1]":                `the host "::1" of base_url is not a public address`,
+		"https://router-probe.invalid": `the host "router-probe.invalid" of base_url does not resolve to a public address: check the host name`,
+	} {
 		manifest := strings.Replace(importedHTTP, "https://8.8.8.8/api", base, 1)
 
 		_, err := importableDefinition(context.Background(), json.RawMessage(`{"id": "custom_crm", "manifest": `+manifest+`}`))
 
 		s.ErrorIs(err, ErrNotACustomConnector, base)
-		s.EqualError(err, `store: the connector definition with ID "custom_crm" cannot be imported: `+
-			`the host "`+host+`" of base_url does not resolve to a public address: check the host name`, base)
+		s.EqualError(err, `store: the connector definition with ID "custom_crm" cannot be imported: `+want, base)
 	}
 }
 

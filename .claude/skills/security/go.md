@@ -151,9 +151,10 @@ A refused URL gets one answer per stage, never the egress error itself. A URL re
 shape (scheme, userinfo, query, fragment, port) gets one answer. A URL whose host has no public
 address gets another, which may name the host the caller sent: egress returns
 `egress.ErrNoPublicAddress` for a private IP, a name that does not resolve and a name that
-resolves to a private address alike, and the answer must never tell those apart. A different
-answer for a name that does not resolve and one that resolves to a private address lets a caller
-probe the router's resolver (`createEventDestination`, AI-3575; `core.CheckPublicURL`).
+resolves to a private address alike. A literal non-public IP address may get its own answer
+(no DNS lookup ran), while a name that does not resolve and a name that resolves to a private
+address must share one answer so a caller cannot probe the router's resolver
+(`createEventDestination`, AI-3575; `core.CheckPublicURL`).
 `TestAHostWithNoPublicAddressIsErrNoPublicAddress` (`internal/egress`) holds the three to the
 one sentinel.
 

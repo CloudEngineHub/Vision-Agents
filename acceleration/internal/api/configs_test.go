@@ -25,6 +25,7 @@ import (
 
 type ConfigsSuite struct {
 	RouterSuite
+	definitionReads *definitionReads
 }
 
 func TestConfigsSuite(t *testing.T) {
@@ -38,6 +39,8 @@ func TestConfigsSuite(t *testing.T) {
 func (s *ConfigsSuite) SetupSuite() {
 	s.connectors = core.Registry{Schemes: map[string]core.Scheme{"oauth2_code": namedScheme("oauth2_code")}}
 	s.speechToSpeech = true
+	s.definitionReads = &definitionReads{}
+	s.queryHooks = append(s.queryHooks, s.definitionReads)
 	s.RouterSuite.SetupSuite()
 	s.seedConnectors()
 }
@@ -2993,6 +2996,156 @@ func (s *ConfigsSuite) TestAnHTTPToolReadsOnlyAtTheDigestItsGrantPins() {
 	s.Len(value(created.Connectors), 2)
 }
 
+// An outdated HTTP connection keeps read_only true across description changes because both
+// its revision and the latest revision mark the tool read_only.
+func (s *ConfigsSuite) TestAnOutdatedHTTPConnectionKeepsReadOnlyWhenBothRevisionsDeclareIt() {
+	s.useInternalApp()
+	ctx := s.T().Context()
+	rev1Tool := core.HTTPTool{Name: "get_temperature", Description: "Weather v1.", Method: http.MethodGet, Path: "/v1/temperature", ReadOnly: true}
+	rev2Tool := rev1Tool
+	rev2Tool.Description = "Weather v2."
+	_, connectionID, manifest, _ := s.httpConnection(rev1Tool, nil)
+	manifest.ToolSources = []core.SourceRule{{Kind: core.SourceKindHTTP, Endpoint: core.SourceKindHTTP, HTTPTools: []core.HTTPTool{rev2Tool}}}
+	_, err := s.store.ConnectorDefinitions.Revise(ctx, s.customerID(), manifest)
+	s.Require().NoError(err)
+
+	s.Equal(map[string]bool{rev1Tool.Name: true}, s.readOnlyTools(connectionID))
+}
+
+// An outdated HTTP connection reports read_only false once the latest revision removes
+// read_only, because config saves check against the latest revision.
+func (s *ConfigsSuite) TestAnOutdatedHTTPConnectionDropsReadOnlyWhenLatestRevokesIt() {
+	s.useInternalApp()
+	ctx := s.T().Context()
+	rev1Tool := core.HTTPTool{Name: "get_weather", Description: "Forecast v1.", Method: http.MethodGet, Path: "/v1/weather", ReadOnly: true}
+	rev2Tool := rev1Tool
+	rev2Tool.Description = "Forecast v2."
+	rev2Tool.ReadOnly = false
+	_, connectionID, manifest, _ := s.httpConnection(rev1Tool, nil)
+	manifest.ToolSources = []core.SourceRule{{Kind: core.SourceKindHTTP, Endpoint: core.SourceKindHTTP, HTTPTools: []core.HTTPTool{rev2Tool}}}
+	_, err := s.store.ConnectorDefinitions.Revise(ctx, s.customerID(), manifest)
+	s.Require().NoError(err)
+
+	s.Equal(map[string]bool{rev1Tool.Name: false}, s.readOnlyTools(connectionID))
+}
+
+// An outdated HTTP connection keeps write tools read_only false after a newer revision
+// switches to MCP, because its pinned revision still runs HTTP.
+func (s *ConfigsSuite) TestAnOutdatedHTTPConnectionSwitchedToMCPKeepsWriteToolsNotReadOnly() {
+	s.useInternalApp()
+	ctx := s.T().Context()
+	writeTool := core.HTTPTool{Name: "run", Description: "Writes.", Method: http.MethodPost, Path: "/run", ReadOnly: false}
+	_, connectionID, manifest, _ := s.httpConnection(writeTool, nil)
+
+	manifest.ToolSources = []core.SourceRule{{Kind: core.SourceKindMCP, Endpoint: core.SourceKindMCP, ReadOnlyTools: []string{writeTool.Name}}}
+	_, err := s.store.ConnectorDefinitions.Revise(ctx, s.customerID(), manifest)
+	s.Require().NoError(err)
+	s.Equal(map[string]bool{writeTool.Name: false}, s.readOnlyTools(connectionID))
+
+	manifest.ToolSources = []core.SourceRule{{Kind: core.SourceKindMCP, Endpoint: core.SourceKindMCP, Outbound: new(false)}}
+	_, err = s.store.ConnectorDefinitions.Revise(ctx, s.customerID(), manifest)
+	s.Require().NoError(err)
+	s.Equal(map[string]bool{writeTool.Name: false}, s.readOnlyTools(connectionID))
+}
+
+// An outdated HTTP connection whose pinned revision was deleted reports read_only false even
+// when its cached digest matches latest, so missing revisions fail closed.
+func (s *ConfigsSuite) TestAnOutdatedHTTPConnectionWhosePinnedRevisionWasDeletedListsToolsAsNotReadOnly() {
+	s.useInternalApp()
+	ctx := s.T().Context()
+	rev1Tool := core.HTTPTool{Name: "read_item", Description: "Item v1.", Method: http.MethodGet, Path: "/items", ReadOnly: true}
+	rev2Tool := core.HTTPTool{Name: "read_item", Description: "Item v2.", Method: http.MethodGet, Path: "/items", ReadOnly: true}
+	connectorID, connectionID, manifest, _ := s.httpConnection(rev1Tool, &rev2Tool)
+
+	manifest.ToolSources = []core.SourceRule{{Kind: core.SourceKindHTTP, Endpoint: core.SourceKindHTTP, HTTPTools: []core.HTTPTool{rev2Tool}}}
+	_, err := s.store.ConnectorDefinitions.Revise(ctx, s.customerID(), manifest)
+	s.Require().NoError(err)
+	_, err = s.store.GlobalDB().ExecContext(ctx,
+		"DELETE FROM "+definitionsTable+" WHERE customer_id = ? AND id = ? AND revision = 1", s.customerID(), connectorID)
+	s.Require().NoError(err)
+
+	s.Equal(map[string]bool{rev1Tool.Name: false}, s.readOnlyTools(connectionID))
+}
+
+// A current HTTP connection reads only the latest connector definition when listing tools,
+// since its pinned revision already matches latest.
+func (s *ConfigsSuite) TestACurrentHTTPConnectionReadsOnlyItsLatestDefinition() {
+	s.useInternalApp()
+	tool := core.HTTPTool{Name: "list_items", Description: "Items.", Method: http.MethodGet, Path: "/list-items", ReadOnly: true}
+	connectorID, connectionID, _, _ := s.httpConnection(tool, nil)
+
+	reads := s.definitionReads.during(connectorID, func() {
+		s.Equal(map[string]bool{tool.Name: true}, s.readOnlyTools(connectionID))
+	})
+
+	s.Equal(int64(1), reads)
+}
+
+// An outdated HTTP connection fails with an internal error when reading its pinned revision
+// fails, so it never falls back to the latest revision.
+func (s *ConfigsSuite) TestAnOutdatedHTTPConnectionWhosePinnedRevisionCannotBeReadFailsWithInternalError() {
+	s.useInternalApp()
+	ctx := s.T().Context()
+	rev1Tool := core.HTTPTool{Name: "fetch_item", Description: "Fetch v1.", Method: http.MethodGet, Path: "/item", ReadOnly: true}
+	rev2Tool := core.HTTPTool{Name: "fetch_item", Description: "Fetch v2.", Method: http.MethodGet, Path: "/item", ReadOnly: true}
+	_, connectionID, manifest, _ := s.httpConnection(rev1Tool, nil)
+	manifest.ToolSources = []core.SourceRule{{Kind: core.SourceKindHTTP, Endpoint: core.SourceKindHTTP, HTTPTools: []core.HTTPTool{rev2Tool}}}
+	_, err := s.store.ConnectorDefinitions.Revise(ctx, s.customerID(), manifest)
+	s.Require().NoError(err)
+
+	s.failQueriesAfter(definitionsTable, 1, 1)
+	status, payload := s.serverClient.call(http.MethodGet, "/v1/agents/connections/"+connectionID+"/tools", nil)
+
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, answered.Error)
+	s.NotContains(string(payload), definitionsTable)
+}
+
+// An outdated HTTP connection with a stale cached digest reports read_only false because
+// the session checks the pinned revision's digest.
+func (s *ConfigsSuite) TestAnOutdatedHTTPConnectionWithStaleCachedDigestListsToolsAsNotReadOnly() {
+	s.useInternalApp()
+	ctx := s.T().Context()
+	rev1Tool := core.HTTPTool{Name: "get_item", Description: "Get v1.", Method: http.MethodGet, Path: "/get-item", ReadOnly: true}
+	rev2Tool := core.HTTPTool{Name: "get_item", Description: "Get v2.", Method: http.MethodGet, Path: "/get-item", ReadOnly: true}
+	_, connectionID, manifest, _ := s.httpConnection(rev1Tool, &rev2Tool)
+	manifest.ToolSources = []core.SourceRule{{Kind: core.SourceKindHTTP, Endpoint: core.SourceKindHTTP, HTTPTools: []core.HTTPTool{rev2Tool}}}
+	_, err := s.store.ConnectorDefinitions.Revise(ctx, s.customerID(), manifest)
+	s.Require().NoError(err)
+
+	s.Equal(map[string]bool{rev1Tool.Name: false}, s.readOnlyTools(connectionID))
+}
+
+// httpConnection creates a custom HTTP connector with tool at revision 1, inserts an app
+// connection pinned to it, and caches cachedTool (or tool when nil) as its listed tool.
+func (s *ConfigsSuite) httpConnection(tool core.HTTPTool, cachedTool *core.HTTPTool) (connectorID, connectionID string, manifest core.Manifest, digest string) {
+	ctx := s.T().Context()
+	connectorID = "custom_t" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	linear, err := s.store.ConnectorDefinitions.Latest(ctx, s.customerID(), "linear")
+	s.Require().NoError(err)
+	manifest = linear.Manifest
+	manifest.ID = connectorID
+	manifest.Endpoints = maps.Clone(manifest.Endpoints)
+	manifest.Endpoints[core.SourceKindHTTP] = "https://8.8.8.8/api"
+	manifest.ToolSources = []core.SourceRule{{Kind: core.SourceKindHTTP, Endpoint: core.SourceKindHTTP, HTTPTools: []core.HTTPTool{tool}}}
+	rev1, err := s.store.ConnectorDefinitions.Revise(ctx, s.customerID(), manifest)
+	s.Require().NoError(err)
+	connection := &store.ConnectorConnection{CustomerID: s.customerID(), ConnectorID: connectorID,
+		DefinitionRevision: rev1.Revision, OwnerType: store.OwnerApp, AuthScheme: "oauth2_code"}
+	s.Require().NoError(s.store.ConnectorConnections.Insert(ctx, s.connectors, connection))
+	cached := tool
+	if cachedTool != nil {
+		cached = *cachedTool
+	}
+	digest, err = httpsource.ToolSchemaDigest(cached)
+	s.Require().NoError(err)
+	s.Require().NoError(s.store.ConnectorConnections.SetTools(ctx, s.customerID(), connection.ID,
+		[]store.ConnectorTool{{Name: cached.Name, InputSchema: map[string]any{"type": "object"}, SchemaDigest: digest}}, "digest", time.Now()))
+	return connectorID, connection.ID, manifest, digest
+}
+
 // A grant by name does not say which source of a connector a tool comes from, so a tool is
 // read_only only when every source lists it in read_only_tools or says outbound: false, and the
 // save beside the sensitive connector agrees. The first source lists search_documentation too, the second does not:
@@ -3041,8 +3194,12 @@ func (s *ConfigsSuite) TestAConnectionWhoseConnectorTheAppCanNoLongerSeeListsIts
 		Column("settings").WherePK().Exec(context.Background())
 	s.Require().NoError(err)
 
-	readOnly := s.readOnlyTools(id)
+	var readOnly map[string]bool
+	reads := s.definitionReads.during(internaltest.ID, func() {
+		readOnly = s.readOnlyTools(id)
+	})
 
+	s.Equal(int64(1), reads)
 	s.Equal(map[string]bool{"lookup": false}, readOnly)
 }
 

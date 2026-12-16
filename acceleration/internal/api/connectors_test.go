@@ -523,7 +523,6 @@ func (s *ConnectorsSuite) TestAnEndpointThatDoesNotResolveIsRefusedLikeAPrivateO
 	answers := map[string]bool{}
 	for endpoint, host := range map[string]string{
 		"https://router-probe.invalid/mcp": "router-probe.invalid", // .invalid never resolves, RFC 6761 section 6.4
-		"https://10.0.0.7/mcp":             "10.0.0.7",             // private-use, RFC 1918
 		"https://localhost/mcp":            "localhost",            // a name that resolves to loopback
 	} {
 		sent := s.customConnector(s.customID())
@@ -1304,7 +1303,7 @@ func (s *ConnectorsSuite) TestAnMCPConnectorIsAnsweredAsBefore() {
 		"sources": []any{map[string]any{"kind": "mcp"}}, "tool_sources": []any{map[string]any{"kind": "mcp"}}}, shown)
 
 	for endpoint, message := range map[string]string{
-		"https://10.0.0.7/mcp":    `the host "10.0.0.7" of endpoint does not resolve to a public address: check the host name`,
+		"https://10.0.0.7/mcp":    `the host "10.0.0.7" of endpoint is not a public address`,
 		"https://8.8.8.8/mcp?x=1": "endpoint must be a public https URL without userinfo, query or fragment",
 		"http://8.8.8.8/mcp":      "endpoint must start with https:// or a {name} placeholder",
 	} {
@@ -1400,17 +1399,16 @@ func (s *ConnectorsSuite) TestAReadOnlyToolThatWritesIsRefusedNamingItsField() {
 	}
 }
 
-// TestAnHTTPConnectorWhoseAPIHasNoPublicAddressIsRefusedNamingTheHost is AC-7 of AI-3669 through
-// the API, with AI-3674 S1.5's addresses: each is a 400 that names the host and nothing more, so a
-// caller cannot tell a name that does not resolve from a private one, and nothing is stored.
+// Literal non-public IPs get a direct error, while host names share one resolution message
+// so callers cannot probe internal DNS names.
 func (s *ConnectorsSuite) TestAnHTTPConnectorWhoseAPIHasNoPublicAddressIsRefusedNamingTheHost() {
-	for base, host := range map[string]string{
-		"https://127.0.0.1":            "127.0.0.1",            // loopback
-		"https://10.0.0.1":             "10.0.0.1",             // private-use, RFC 1918
-		"https://169.254.169.254":      "169.254.169.254",      // link-local, where cloud metadata servers answer
-		"https://[::1]":                "::1",                  // IPv6 loopback
-		"https://localhost":            "localhost",            // a name that resolves to loopback
-		"https://router-probe.invalid": "router-probe.invalid", // .invalid never resolves, RFC 6761 section 6.4
+	for base, want := range map[string]string{
+		"https://127.0.0.1":            `the host "127.0.0.1" of base_url is not a public address`,
+		"https://10.0.0.1":             `the host "10.0.0.1" of base_url is not a public address`,
+		"https://169.254.169.254":      `the host "169.254.169.254" of base_url is not a public address`,
+		"https://[::1]":                `the host "::1" of base_url is not a public address`,
+		"https://localhost":            `the host "localhost" of base_url does not resolve to a public address: check the host name`,
+		"https://router-probe.invalid": `the host "router-probe.invalid" of base_url does not resolve to a public address: check the host name`,
 	} {
 		id := s.customID()
 		sent := s.httpConnector(id)
@@ -1419,7 +1417,7 @@ func (s *ConnectorsSuite) TestAnHTTPConnectorWhoseAPIHasNoPublicAddressIsRefused
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connectors", sent)
 
 		s.Equal(http.StatusBadRequest, status, base)
-		s.Equal(`the host "`+host+`" of base_url does not resolve to a public address: check the host name`, failure, base)
+		s.Equal(want, failure, base)
 		s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil), base)
 	}
 }
@@ -1477,7 +1475,7 @@ func (s *ConnectorsSuite) TestANewRevisionOfAnHTTPConnectorIsCheckedAgain() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connectors", private)
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(`the host "169.254.169.254" of base_url does not resolve to a public address: check the host name`, failure)
+	s.Equal(`the host "169.254.169.254" of base_url is not a public address`, failure)
 	stored, err := s.store.ConnectorDefinitions.Latest(context.Background(), s.customerID(), id)
 	s.Require().NoError(err)
 	s.Equal(1, stored.Revision)

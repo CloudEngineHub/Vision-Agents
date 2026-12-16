@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -372,6 +373,25 @@ func (s *CustomConnectorSuite) TestAManifestPastALimitIsNoCustomOne() {
 	_, err = manifest.AsCustom("custom_acme")
 
 	s.ErrorContains(err, "name is longer than 120 characters")
+}
+
+func (s *CustomConnectorSuite) TestCheckPublicURLDistinguishesLiteralPrivateIPsFromHostNames() {
+	const endpointField, baseURLField = "endpoint", "base_url"
+	s.EqualError(CheckPublicURL(s.T().Context(), endpointField, "https://10.0.0.5/mcp"),
+		`the host "10.0.0.5" of endpoint is not a public address`)
+	s.EqualError(CheckPublicURL(s.T().Context(), baseURLField, "https://[::1]/api"),
+		`the host "::1" of base_url is not a public address`)
+	s.EqualError(CheckPublicURL(s.T().Context(), endpointField, "https://localhost/mcp"),
+		`the host "localhost" of endpoint does not resolve to a public address: check the host name`)
+	s.EqualError(CheckPublicURL(s.T().Context(), endpointField, "https://router-probe.invalid/mcp"),
+		`the host "router-probe.invalid" of endpoint does not resolve to a public address: check the host name`)
+	longSuffix := strings.Repeat("x", quote.Limit+10)
+	longHost := longSuffix + ".invalid"
+	s.EqualError(CheckPublicURL(s.T().Context(), endpointField, "https://"+longHost+"/mcp"),
+		fmt.Sprintf(`the host %q of endpoint does not resolve to a public address: check the host name`, longHost[:quote.Limit]))
+	longIP := "fe80::1%" + longSuffix
+	s.EqualError(CheckPublicURL(s.T().Context(), baseURLField, "https://[fe80::1%25"+longSuffix+"]/api"),
+		fmt.Sprintf(`the host %q of base_url is not a public address`, longIP[:quote.Limit]))
 }
 
 // ProtectionsSuite runs the protections a custom connector may set as a built-in manifest does.

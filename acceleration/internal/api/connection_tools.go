@@ -181,7 +181,7 @@ type ConnectionTool struct {
 	InputSchema  map[string]any `json:"input_schema" doc:"The JSON Schema of the arguments."`
 	SchemaDigest string         `json:"schema_digest" doc:"The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again."`
 	NeedsScopes  []string       `json:"needs_scopes,omitempty" doc:"The scopes that the connector declares for a call of the tool."`
-	ReadOnly     bool           `json:"read_only" doc:"If true, the latest revision of the connector declares that the tool only reads data. An agent config can grant such a tool of a sensitive connector by name without require_approval."`
+	ReadOnly     bool           `json:"read_only" doc:"If true, the tool only reads data: on the latest revision of the connector for MCP tools, and on both the connection's revision (at this digest) and the latest revision for HTTP tools. Beside a sensitive connector, an agent config accepts such a tool without require_approval by name for MCP, or at the latest revision's schema_digest for HTTP."`
 }
 
 // ConnectionTools is the tools a connection offered when it was last validated.
@@ -1054,9 +1054,8 @@ func (s *Server) listConnectionTools(ctx context.Context, request *connectionReq
 	if err != nil {
 		return nil, err
 	}
-	// The latest revision, not the one the connection pins: it is what a config save checks a
-	// binding beside a sensitive connector against (sensitive.ConfigComplaint), with each
-	// tool's digest as a grant made from this list pins it (sensitive.GrantSendsOut).
+	// We check HTTP digests on the connection's revision because it still runs those tools,
+	// while still requiring the latest revision to mark the tool read_only.
 	// A connector the app can no longer see has no definition: a save skips such a binding, so
 	// no tool of it is a read (read_only false) and the tools are still listed.
 	definition, err := s.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
@@ -1064,6 +1063,17 @@ func (s *Server) listConnectionTools(ctx context.Context, request *connectionReq
 		return nil, err
 	}
 	known := err == nil
+	pinned := definition
+	if known && connection.DefinitionRevision != definition.Revision {
+		revision, err := s.store.ConnectorDefinitions.Get(ctx, connection.CustomerID, connection.ConnectorID, connection.DefinitionRevision)
+		if errors.Is(err, store.ErrNoConnectorDefinition) {
+			known = false
+		} else if err != nil {
+			return nil, err
+		} else if core.HTTPSource(revision.Manifest.ToolSources) != nil {
+			pinned = revision
+		}
+	}
 	tools := make([]ConnectionTool, 0, len(connection.CachedTools))
 	var instructions *ConnectionInstructions
 	for _, tool := range connection.CachedTools {
@@ -1071,10 +1081,11 @@ func (s *Server) listConnectionTools(ctx context.Context, request *connectionReq
 			instructions = &ConnectionInstructions{Text: tool.Description, Digest: tool.SchemaDigest}
 			continue
 		}
+		grant := store.ToolGrant{Name: tool.Name, SchemaDigest: tool.SchemaDigest}
 		tools = append(tools, ConnectionTool{Name: tool.Name, Description: tool.Description,
 			InputSchema: maps.Clone(tool.InputSchema), SchemaDigest: tool.SchemaDigest,
 			NeedsScopes: slices.Clone(tool.NeedsScopes),
-			ReadOnly:    known && !sensitive.GrantSendsOut(definition.Manifest, store.ToolGrant{Name: tool.Name, SchemaDigest: tool.SchemaDigest})})
+			ReadOnly:    known && !definition.Manifest.SendsOutTool(tool.Name) && !sensitive.GrantSendsOut(pinned.Manifest, grant)})
 	}
 	return &connectionToolsResponse{Body: ConnectionTools{ConnectionID: connection.ID, Tools: tools,
 		Instructions: instructions, Digest: connection.ToolsDigest, CheckedAt: connection.ToolsCheckedAt}}, nil

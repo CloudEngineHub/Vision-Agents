@@ -138,9 +138,10 @@ type Manifest struct {
 //     the catalog shows them, from the connector's latest revision (toConnector,
 //     internal/api/connectors.go);
 //   - sensitive, each source's outbound and read_only_tools, and each http tool's read_only: the
-//     sensitive-connector check and a connection's tools read them from the latest revision
-//     (ConfigComplaint, internal/connectors/sensitive; listConnectionTools,
-//     internal/api/connection_tools.go);
+//     sensitive-connector check reads them from the latest revision (ConfigComplaint,
+//     internal/connectors/sensitive), while a connection's tools list checks both the latest
+//     revision and, for an http pinned revision's tool digest, the connection's pinned
+//     revision (listConnectionTools, internal/api/connection_tools.go);
 //   - owners: the owner checks read it from the latest revision (ownerStillTaken,
 //     internal/api/connections.go; the session open, internal/session/connector_tools.go), so a
 //     connection stays current when only owners changes and is refused when the latest drops its owner;

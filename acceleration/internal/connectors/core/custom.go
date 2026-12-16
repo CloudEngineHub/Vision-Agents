@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -62,11 +63,8 @@ func CheckBaseURL(ctx context.Context, baseURL string) error {
 	return CheckPublicURL(ctx, "base_url", baseURL)
 }
 
-// CheckPublicURL is nil for a URL egress lets a custom connector reach, and otherwise one of two
-// answers, which name field: one for a URL whose shape is refused, and one naming the host for a
-// URL whose host has no public address. The second never says which of egress's reasons it was
-// (egress.ErrNoPublicAddress): a name that does not resolve and a name that resolves to a private
-// address get the same answer, so a caller cannot probe the names the router's resolver knows.
+// CheckPublicURL checks that a URL is public HTTPS, keeping one DNS message for all host
+// names so callers cannot probe internal DNS.
 func CheckPublicURL(ctx context.Context, field, raw string) error {
 	err := egress.ValidatePublicHTTPSURL(ctx, raw)
 	if err == nil {
@@ -75,8 +73,13 @@ func CheckPublicURL(ctx context.Context, field, raw string) error {
 	if errors.Is(err, egress.ErrNoPublicAddress) {
 		// egress parsed it before it looked at the host.
 		parsed, _ := url.Parse(raw)
+		host := parsed.Hostname()
+		if _, err := netip.ParseAddr(host); err == nil {
+			return stack.Wrap(fmt.Errorf("the host %q of %s is not a public address",
+				quote.Value(host), field))
+		}
 		return stack.Wrap(fmt.Errorf("the host %q of %s does not resolve to a public address: check the host name",
-			quote.Value(parsed.Hostname()), field))
+			quote.Value(host), field))
 	}
 	return stack.Wrap(fmt.Errorf("%s must be a public https URL without userinfo, query or fragment", field))
 }

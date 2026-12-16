@@ -63,6 +63,30 @@ func (s *StoreSuite) TestEnsuringAnOrganizationChangesNothingItAlreadyHas() {
 	s.ErrorIs(err, ErrNoOrganization)
 }
 
+func (s *StoreSuite) TestNamingAnOrganizationAddsItOrRenamesItAndKeepsItsTier() {
+	id := "org-" + uuid.NewString()
+	s.Require().NoError(s.store.Organizations.Named(s.ctx, id, "acme"))
+	got, err := s.store.Organizations.Get(s.ctx, id)
+	s.Require().NoError(err)
+	s.Equal("acme", got.Name, "an organization nobody wrote is added")
+
+	s.Require().NoError(s.store.Organizations.Upsert(s.ctx, &Organization{ID: id, Name: "acme", Tier: "tier-a"}))
+	s.Require().NoError(s.store.Organizations.Named(s.ctx, id, "Acme Inc"))
+	got, err = s.store.Organizations.Get(s.ctx, id)
+	s.Require().NoError(err)
+	s.Equal("Acme Inc", got.Name)
+	s.Equal("tier-a", got.Tier)
+}
+
+func (s *StoreSuite) TestNamingAnOrganizationWritesOnlyANameThisProcessDidNotWrite() {
+	id := "org-" + uuid.NewString()
+	s.Equal(1, s.countQueries(func() { s.Require().NoError(s.store.Organizations.Named(s.ctx, id, "acme")) }))
+	s.Equal(0, s.countQueries(func() { s.Require().NoError(s.store.Organizations.Named(s.ctx, id, "acme")) }))
+	s.Equal(1, s.countQueries(func() { s.Require().NoError(s.store.Organizations.Named(s.ctx, id, "Acme Inc")) }))
+	s.Equal(0, s.countQueries(func() { s.Require().NoError(s.store.Organizations.Named(s.ctx, id, "")) }),
+		"no name is no write")
+}
+
 func (s *StoreSuite) TestOrganizationTierQueryBudgets() {
 	id := "org-" + uuid.NewString()
 	s.Equal(1, s.countQueries(func() {

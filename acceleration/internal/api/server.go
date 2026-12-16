@@ -1515,6 +1515,7 @@ func (s *Server) wrapAppHTTP(allowAnonymous bool, next http.Handler) http.Handle
 			if recorded {
 				s.recordEmail(ctx, principal)
 			}
+			s.recordOrganization(ctx, principal)
 		}
 		inner.ServeHTTP(w, r)
 	})
@@ -1674,6 +1675,18 @@ func (s *Server) recordShard(ctx context.Context, principal auth.Principal) {
 	if err := s.store.Users.Served(ctx, principal.AppID, principal.UserID, s.directory.Shard()); err != nil {
 		s.logger.Error("could not record the shard serving an end user",
 			"app_id", principal.AppID, "user", principal.UserID, "error", err)
+	}
+}
+
+// recordOrganization keeps the organization's name the proxy sent, so the operator's Slack
+// notices and digest name an organization that never synced an agent, not only its id. A
+// failure is logged, as recordUser's is: the notices then name the organization by its id.
+func (s *Server) recordOrganization(ctx context.Context, principal auth.Principal) {
+	if s.store == nil {
+		return
+	}
+	if err := s.store.Organizations.Named(ctx, principal.OrganizationID, principal.OrganizationName); err != nil {
+		s.logger.Error("could not record an organization's name", "organization", principal.OrganizationID, "error", err)
 	}
 }
 

@@ -1429,6 +1429,32 @@ func (s *ProxiedSyncSuite) TestASyncSavesTheOrganizationAndTheAppTheProxyNamed()
 	s.Equal("Łódź & Co", saved.Name, "a proxy that names none leaves the names")
 }
 
+func (s *ProxiedSyncSuite) TestAnyRequestSavesTheOrganizationNameTheProxyNamed() {
+	ctx := context.Background()
+	org := s.app.organization
+	org.Tier = "enterprise"
+	s.Require().NoError(s.store.Organizations.Upsert(ctx, &org))
+
+	s.listConfigsNamed("Łódź & Co")
+	saved, err := s.store.Organizations.Get(ctx, org.ID)
+	s.Require().NoError(err)
+	s.Equal("Łódź & Co", saved.Name, "a request that syncs nothing names the organization too")
+	s.Equal("enterprise", saved.Tier, "the organization keeps its tier")
+
+	s.listConfigsNamed("Acme Inc")
+	saved, err = s.store.Organizations.Get(ctx, org.ID)
+	s.Require().NoError(err)
+	s.Equal("Acme Inc", saved.Name, "a renamed organization is written again")
+}
+
+// listConfigsNamed lists the app's agent configs as its backend, with the organization's name
+// in the proxy's token.
+func (s *ProxiedSyncSuite) listConfigsNamed(organizationName string) {
+	tok := s.proxiedToken(auth.TokenClaims{Kind: auth.KindServer, APIKey: s.app.key, OrganizationName: organizationName})
+	backend := &testClient{suite: &s.RouterSuite, header: http.Header{"Authorization": {"Bearer " + tok}}, kind: server, token: tok}
+	s.Require().Equal(http.StatusOK, backend.do(http.MethodGet, "/v1/agents/configs", nil, nil))
+}
+
 // syncNamed syncs an agent as the app's backend, with the organization's and the app's names
 // in the proxy's token.
 func (s *ProxiedSyncSuite) syncNamed(hash, organizationName, appName string) {

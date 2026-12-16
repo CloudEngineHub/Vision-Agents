@@ -34,6 +34,8 @@ var ErrNoOrganization = errors.New("store: no such organization")
 // Organizations are the organizations apps belong to, in the shared database.
 type Organizations struct {
 	store *Store
+	// named is the name this process last wrote for each organization (Named).
+	named *seen
 }
 
 // Insert stores a new organization and fills in its id (when empty) and timestamp.
@@ -98,6 +100,27 @@ func (r *Organizations) Ensure(ctx context.Context, id string) error {
 	if err != nil {
 		return stack.Wrap(fmt.Errorf("store: ensure organization: %w", err))
 	}
+	return nil
+}
+
+// Named records the name Stream's proxy gave an organization, adding the organization when it
+// is new and keeping its tier. The proxy names it on every request, so the name this process
+// last wrote for it is not written again. A failed write is not held, so the next request
+// tries again.
+func (r *Organizations) Named(ctx context.Context, id, name string) error {
+	if id == "" || name == "" || r.named.Holds("", id, name, time.Now()) {
+		return nil
+	}
+	org := &Organization{ID: id, Name: name, CreatedAt: time.Now().UTC()}
+	_, err := r.store.global.NewInsert().Model(org).
+		On("CONFLICT (id) DO UPDATE").
+		Set("name = EXCLUDED.name").
+		Where("o.name <> EXCLUDED.name").
+		Exec(ctx)
+	if err != nil {
+		return stack.Wrap(fmt.Errorf("store: name organization: %w", err))
+	}
+	r.named.Keep("", id, name, time.Time{})
 	return nil
 }
 

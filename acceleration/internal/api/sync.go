@@ -314,15 +314,7 @@ func (s *Server) saveOwner(ctx context.Context, caller owner) error {
 	if org.ID == "" || org.Name == "" {
 		return nil
 	}
-	stored, err := s.store.Organizations.Get(ctx, org.ID)
-	switch {
-	case errors.Is(err, store.ErrNoOrganization):
-		err = s.store.Organizations.Upsert(ctx, &org)
-	case err == nil && stored.Name != org.Name:
-		stored.Name = org.Name
-		err = s.store.Organizations.Upsert(ctx, &stored)
-	}
-	if err != nil || app.ID == "" || app.Name == "" {
+	if err := s.store.Organizations.Named(ctx, org.ID, org.Name); err != nil || app.ID == "" || app.Name == "" {
 		return err
 	}
 	known, err := s.store.Apps.Get(ctx, app.ID)

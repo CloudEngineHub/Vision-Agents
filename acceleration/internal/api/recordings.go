@@ -110,6 +110,12 @@ func (s *Server) transcribeRecording(ctx context.Context, request *transcribeRec
 	if _, err := stt.Subtitles(stt.Transcription{}, held.Output); err != nil {
 		return nil, invalidRequest(err.Error())
 	}
+	if err := s.streams.Transcriptions.Check(sttrouter.Recording{Options: held}); err != nil {
+		if errors.Is(err, routing.ErrRequest) {
+			return nil, invalidRequest(err.Error())
+		}
+		return nil, err
+	}
 
 	tags := tagsSent(request.Body.Tags)
 

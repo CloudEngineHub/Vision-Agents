@@ -564,7 +564,7 @@ func Spoken(languages []string) bool {
 func (c ModalityConfig) Recorded(target string, hints []string) (string, error) {
 	if provider, ok := c.Provider(target); ok {
 		if provider.Realtime {
-			return "", stack.Wrap(fmt.Errorf("the model %q is for live calls: %s", target, c.recordedAdvice()))
+			return "", Refused(stack.Wrap(fmt.Errorf("the model %q is for live calls: %s", target, c.recordedAdvice())))
 		}
 		return target, nil
 	}
@@ -585,7 +585,7 @@ func (c ModalityConfig) Recorded(target string, hints []string) (string, error) 
 			return name, nil
 		}
 	}
-	return "", stack.Wrap(fmt.Errorf("the shortcut %q is for live calls: %s", target, c.recordedAdvice()))
+	return "", Refused(stack.Wrap(fmt.Errorf("the shortcut %q is for live calls: %s", target, c.recordedAdvice())))
 }
 
 // recordedAdvice tells a caller whose recording was refused where one goes.

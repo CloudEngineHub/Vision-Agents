@@ -229,6 +229,7 @@ func (s *RoutingSuite) TestARecordingToAShortcutThatIsNotLiveOnlyStaysWhereItWas
 func (s *RoutingSuite) TestARecordingToALiveShortcutInAConfigWithNoRecordedOneAsksForABatchModel() {
 	_, err := s.config().Recorded("en-low-latency", nil)
 	s.EqualError(err, `the shortcut "en-low-latency" is for live calls: for a recording, use a batch model`)
+	s.ErrorIs(err, ErrRequest)
 }
 
 func (s *RoutingSuite) TestALiveCallPinnedToABatchModelIsRefusedAndToALiveOneOrAShortcutIsNot() {
@@ -281,6 +282,7 @@ func (s *RoutingSuite) TestARecordingPinnedToALiveOnlyModelIsRefusedAndToABatchO
 
 	_, err := config.Recorded("quick/en", nil)
 	s.EqualError(err, `the model "quick/en" is for live calls: for a recording, use "en-recorded" or a batch model`)
+	s.ErrorIs(err, ErrRequest)
 	target, err := config.Recorded("batchy/offline-en", nil)
 	s.Require().NoError(err)
 	s.Equal("batchy/offline-en", target)

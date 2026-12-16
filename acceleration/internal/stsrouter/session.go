@@ -75,6 +75,7 @@ type Session struct {
 	// the session was opened, which the seconds are counted from without one.
 	reportedSeconds, billedSeconds int64
 	finalSeconds                   bool
+	sawVideo                       bool
 	openedAt                       time.Time
 	// current is the generation of the reply in flight, and staleBelow the highest one
 	// whose audio is no longer wanted.
@@ -215,7 +216,15 @@ func (s *Session) SendText(text string, participant sts.Participant) error {
 }
 
 // SendFrame offers the model a still image.
-func (s *Session) SendFrame(frame llm.ImagePart) error { return s.provider.SendFrame(frame) }
+func (s *Session) SendFrame(frame llm.ImagePart) error {
+	if err := s.provider.SendFrame(frame); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.sawVideo = true
+	s.mu.Unlock()
+	return nil
+}
 
 // SetInstructions changes the system prompt, where the model allows it.
 func (s *Session) SetInstructions(text string) error { return s.provider.SetInstructions(text) }
@@ -590,7 +599,9 @@ func (s *Session) observe(event sts.Event) bool {
 			stat.Estimated()
 		}
 		s.recorder.Record(s.config, stat)
-		s.count(typed.Usage)
+		if !stat.Free {
+			s.count(typed.Usage)
+		}
 
 	case sts.Error:
 		s.failed(typed)
@@ -609,7 +620,11 @@ func (s *Session) observe(event sts.Event) bool {
 		})
 
 	case sts.SessionUsage:
-		s.billSeconds(typed.Seconds, typed.Final)
+		s.billSeconds(typed.Seconds, typed.Video, typed.Final)
+		return false
+
+	case sts.TokenUsage:
+		s.billTokens(typed)
 		return false
 
 	case sts.BackendUsage:
@@ -643,7 +658,7 @@ func (s *Session) debit(tokens int64) {
 // usage id is the session and the seconds billed by the end of it, so a report repeated bills
 // nothing more. A total lower than the last is a vendor session started over, counted from
 // zero.
-func (s *Session) billSeconds(reported int64, final bool) {
+func (s *Session) billSeconds(reported int64, video, final bool) {
 	s.mu.Lock()
 	grown := reported - s.reportedSeconds
 	if grown < 0 {
@@ -651,11 +666,16 @@ func (s *Session) billSeconds(reported int64, final bool) {
 	}
 	s.reportedSeconds = reported
 	s.finalSeconds = s.finalSeconds || final
+	s.sawVideo = s.sawVideo || video
 	s.billedSeconds += max(grown, 0)
 	billed := s.billedSeconds
 	s.mu.Unlock()
 	if grown <= 0 {
 		return
+	}
+	var attributes map[string]string
+	if video {
+		attributes = map[string]string{"video": "true"}
 	}
 	// Settle refuses only work with no usage id, and every row here has one.
 	_ = routing.Settle(routing.Meter{
@@ -664,6 +684,7 @@ func (s *Session) billSeconds(reported int64, final bool) {
 		Owner:       s.owner,
 		UsageID:     routing.UsageID("sts_session_seconds", s.id, strconv.FormatInt(billed, 10)),
 		OperationID: s.id,
+		Attributes:  attributes,
 		Unmeasured:  true,
 	}, pricing.Quantities{pricing.SessionSeconds: grown})
 }
@@ -677,6 +698,7 @@ func (s *Session) billUnreported() {
 	open := int64(math.Round(time.Since(s.openedAt).Seconds()))
 	grown := open - s.billedSeconds
 	unreported := !s.finalSeconds && grown > 0
+	video := s.sawVideo
 	if unreported {
 		s.billedSeconds = open
 	}
@@ -684,11 +706,16 @@ func (s *Session) billUnreported() {
 	if !unreported {
 		return
 	}
+	var attributes map[string]string
+	if video {
+		attributes = map[string]string{"video": "true"}
+	}
 	stat := routing.Stat{
 		Owner:       s.owner,
 		StartedAt:   time.Now().UTC(),
 		UsageID:     routing.UsageID("sts_session_seconds", s.id, strconv.FormatInt(open, 10)),
 		OperationID: s.id,
+		Attributes:  attributes,
 		Success:     true,
 		Interrupted: true,
 		Unmeasured:  true,
@@ -696,6 +723,34 @@ func (s *Session) billUnreported() {
 	stat.Use(pricing.Quantities{pricing.SessionSeconds: grown})
 	stat.Estimated()
 	s.recorder.Record(s.config, stat)
+}
+
+// billTokens records token usage a session-billed vendor charges on top of its session time
+// (such as Gemini Live Duplex 1's thinking tokens), billed once per sequence on this model.
+func (s *Session) billTokens(used sts.TokenUsage) {
+	if !used.Usage.Counted() || !s.first("tokens:"+strconv.FormatInt(used.Sequence, 10)) {
+		return
+	}
+	fresh := max(used.Usage.InputTokens-used.Usage.CachedInputTokens, 0)
+	quantities := pricing.Quantities{
+		pricing.InputTokens:       fresh,
+		pricing.CachedInputTokens: used.Usage.CachedInputTokens,
+		pricing.OutputTokens:      used.Usage.OutputTokens,
+	}
+	attributes := map[string]string{parentSession: s.id}
+	if used.Usage.ReasoningTokens > 0 {
+		attributes["reasoning_tokens"] = strconv.FormatInt(used.Usage.ReasoningTokens, 10)
+	}
+	_ = routing.Settle(routing.Meter{
+		Recorder:    s.recorder,
+		Config:      s.config,
+		Owner:       s.owner,
+		UsageID:     routing.UsageID("sts_tokens", s.id, strconv.FormatInt(used.Sequence, 10)),
+		OperationID: s.id,
+		Attributes:  attributes,
+		Unmeasured:  true,
+	}, quantities)
+	s.countTokens(used.Usage.InputTokens + used.Usage.OutputTokens)
 }
 
 // billBackend records a response of the text model the voice handed its reasoning to, as an

@@ -192,3 +192,37 @@ func (s *RoutingSuite) TestTheDecisionModelsCostWhatOpenRouterCharged() {
 			"%s, which cost %v µ$ at the old rate", answer.model, answer.before)
 	}
 }
+
+func (s *RoutingSuite) TestGeminiLive1AndDuplexCostWhatGoogleBills() {
+	live, list := s.builtIn(STS, "gemini/gemini-live-1")
+	// 1M text ($0.75), 1M audio ($3.00), 1M image ($1.00) with 50% implicit caching across all
+	// three modalities (95% off -> $0.0375 text, $0.15 audio, $0.05 image) plus 1M text output
+	// ($4.50) and 1M audio output ($12.00):
+	// fresh = 0.375 + 1.50 + 0.50 = $2.375; cached = 0.01875 + 0.075 + 0.025 = $0.11875;
+	// output = 4.50 + 12.00 = $16.50; total = $18.99375 = 18_993_750 µ$.
+	liveStat := Stat{
+		Usage: Usage{InputTokens: 3_000_000, CachedInputTokens: 1_500_000, OutputTokens: 2_000_000},
+		Meters: pricing.Quantities{
+			pricing.InputTextTokens:   1_000_000,
+			pricing.InputAudioTokens:  1_000_000,
+			pricing.InputImageTokens:  1_000_000,
+			pricing.OutputTextTokens:  1_000_000,
+			pricing.OutputAudioTokens: 1_000_000,
+		},
+	}
+	s.EqualValues(18_993_750, vendorCost(list, STS, live, liveStat))
+
+	duplex, _ := s.builtIn(STS, "gemini/gemini-live-duplex-1")
+	audioMinute := Stat{Meters: pricing.Quantities{pricing.SessionSeconds: 60}}
+	s.EqualValues(90_000, vendorCost(list, STS, duplex, audioMinute), "$0.09/min audio session")
+
+	videoMinute := Stat{
+		Attributes: map[string]string{"video": "true"},
+		Meters:     pricing.Quantities{pricing.SessionSeconds: 60},
+	}
+	s.EqualValues(105_000, vendorCost(list, STS, duplex, videoMinute), "$0.105/min audio+video session")
+
+	// Thinking tokens: 1M fresh input ($1.50) + 1M cached input ($0.075) + 1M output ($7.50) = $9.075.
+	thinking := Stat{Usage: Usage{InputTokens: 2_000_000, CachedInputTokens: 1_000_000, OutputTokens: 1_000_000}}
+	s.EqualValues(9_075_000, vendorCost(list, STS, duplex, thinking))
+}

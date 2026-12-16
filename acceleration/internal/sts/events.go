@@ -242,16 +242,29 @@ type ToolCancel struct {
 func (ToolCancel) isSTSEvent() {}
 
 // SessionUsage is how long the vendor says the session has been open, in whole seconds since it
-// started, for a vendor that bills the session's time rather than its replies (GPT-Live). Each
-// report is cumulative, and the last comes as the session closes.
+// started, for a vendor that bills the session's time rather than its replies (GPT-Live,
+// Gemini Live Duplex). Each report is cumulative, and the last comes as the session closes.
 type SessionUsage struct {
 	Seconds int64
+	// Video is true when the seconds being settled carried video frames, so a vendor with a
+	// separate audio+video session rate (Gemini Live Duplex 1) bills at the video rate.
+	Video bool
 	// Final is the report the vendor sends as the session closes. A session that ends without
 	// one is billed the seconds it was open beyond the last report, on the router's clock.
 	Final bool
 }
 
 func (SessionUsage) isSTSEvent() {}
+
+// TokenUsage is token usage a session-billed vendor charges on top of its session time
+// (Gemini Live Duplex 1's thinking tokens), billed on the session's own model. Sequence is
+// monotonic per session so a report repeated is billed once.
+type TokenUsage struct {
+	Sequence int64
+	Usage    Usage
+}
+
+func (TokenUsage) isSTSEvent() {}
 
 // BackendUsage is one response of the text model a voice hands its reasoning and tools to,
 // which the vendor bills on top of the voice at that model's rates. ResponseID is the vendor's,

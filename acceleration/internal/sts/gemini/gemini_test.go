@@ -631,6 +631,7 @@ func (s *GeminiSuite) TestAModelThatWillNotOpenWithoutAThinkingLevelIsGivenItsFl
 		"gemini-3.8-live":                   "",
 		"gemini-3.1-flash-live-preview":     "",
 		"gemini-4-live":                     "",
+		"gemini-live-1":                     "",
 	} {
 		provider, err := New(Options{APIKey: "test-key", Model: model})
 		s.Require().NoError(err)
@@ -657,6 +658,12 @@ func (s *GeminiSuite) TestFourLiveTakesNonBlockingToolsOnlyAtItsFastDefault() {
 		s.False(TakesNonBlocking("gemini-4-live", level), level)
 	}
 	s.False(TakesNonBlocking("gemini-3.8-live-extended-thinking", ""))
+}
+
+func (s *GeminiSuite) TestGeminiLive1LeavesToolsBlocking() {
+	for _, level := range []string{"", "minimal", "LOW", "medium", "HIGH"} {
+		s.False(TakesNonBlocking("gemini-live-1", level), level)
+	}
 }
 
 func (s *GeminiSuite) TestTheServerWarnsBeforeItHangsUpAndLeavesAHandle() {

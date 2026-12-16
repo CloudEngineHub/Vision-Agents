@@ -25,11 +25,13 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/live"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing/pricingtest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/geminilive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openailive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openairealtime"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
@@ -89,12 +91,17 @@ func (s *MeteringSuite) health(modality routing.Modality, provider, model string
 	return health.Requests
 }
 
+// pricedWith is priced for an item carrying selector attributes (such as video=true).
+func (s *MeteringSuite) pricedWith(modality routing.Modality, name string, attributes map[string]string, used pricing.Quantities) int64 {
+	provider, model, _ := strings.Cut(name, "/")
+	return pricingtest.Micros(s.T(), s.prices, pricing.Item{Modality: string(modality), Provider: provider, Model: model,
+		Region: pricing.RegionUS, Attributes: attributes}, used)
+}
+
 // priced is what used costs at the suite's prices for the model of that modality, read from
 // vendor.json so a price change there leaves the tests passing.
 func (s *MeteringSuite) priced(modality routing.Modality, name string, used pricing.Quantities) int64 {
-	provider, model, _ := strings.Cut(name, "/")
-	return pricingtest.Micros(s.T(), s.prices, pricing.Item{Modality: string(modality), Provider: provider, Model: model,
-		Region: pricing.RegionUS}, used)
+	return s.pricedWith(modality, name, nil, used)
 }
 
 // spent is what the customer has spent on the modality, as the live counters have it.
@@ -149,10 +156,15 @@ func (s *MeteringSuite) vendorSocket(hello string, replies map[string]string) *v
 				return
 			}
 			var frame struct {
-				Type string `json:"type"`
+				Type      string `json:"type"`
+				EventType string `json:"event_type"`
 			}
 			_ = json.Unmarshal(raw, &frame)
-			if reply, ok := socket.replies[frame.Type]; ok {
+			kind := frame.Type
+			if kind == "" {
+				kind = frame.EventType
+			}
+			if reply, ok := socket.replies[kind]; ok {
 				socket.send(reply)
 			}
 		}
@@ -477,6 +489,89 @@ func (s *MeteringSuite) TestFishRealtimeBillsTheSecondsItsSessionWasOpenAndNotIt
 	s.Equal(s.priced(routing.STS, "fish/realtime-1-mini", pricing.Quantities{pricing.SessionSeconds: billed}), total,
 		"the seconds at $1.20 an hour, and nothing for the reply's tokens")
 	s.Positive(total)
+	s.Equal(total, s.spent(routing.STS, customer))
+}
+
+// TestGeminiLiveDuplexBillsAudioAndVideoSecondsPlusThinkingTokens exercises the real
+// geminilive adapter through stsrouter.Session: audio-only seconds bill at $0.09/min,
+// sending a video frame transitions subsequent seconds to $0.105/min, and thinking tokens
+// bill once via TokenUsage ($1.50/$0.075/$7.50 per 1M) while ResponseComplete stays free.
+func (s *MeteringSuite) TestGeminiLiveDuplexBillsAudioAndVideoSecondsPlusThinkingTokens() {
+	socket := s.vendorSocket("", map[string]string{
+		"interaction.create":   `{"event_type":"interaction.created","interaction_id":"int_1"}`,
+		"interaction.complete": `{"event_type":"interaction.completed","usage":{"total_input_tokens":2000,"total_cached_tokens":1000,"total_output_tokens":300,"total_thought_tokens":200}}`,
+	})
+	provider, err := geminilive.New(geminilive.Options{
+		APIKey:           "k",
+		URL:              socket.url(),
+		HandshakeTimeout: 5 * time.Second,
+		ReplyGap:         40 * time.Millisecond,
+		Logger:           slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	s.Require().NoError(err)
+	session, recorder, customer := s.session(provider, "gemini/gemini-live-duplex-1")
+	<-socket.open
+
+	// One spoken reply with thinking tokens during the audio-only phase.
+	pcm := make([]byte, 960)
+	for i := 0; i < len(pcm); i += 2 {
+		binary.LittleEndian.PutUint16(pcm[i:], 2000)
+	}
+	socket.send(`{"event_type":"output.audio.append","data":"` + base64.StdEncoding.EncodeToString(pcm) + `"}`)
+	socket.send(`{"event_type":"usage_update","total_input_tokens":1000,"total_cached_tokens":400,"total_output_tokens":150,"total_thought_tokens":50}`)
+	socket.send(`{"event_type":"interaction.status_update","status":"idle"}`)
+	for event := range session.Events() {
+		if _, ok := event.(sts.ResponseComplete); ok {
+			break
+		}
+	}
+
+	// Stay audio-only past 1 second so the pre-video audio seconds flush distinctly, then
+	// send a video frame and stay open past another second so video seconds bill distinctly.
+	time.Sleep(1100 * time.Millisecond)
+	s.Require().NoError(session.SendFrame(llm.ImagePart{Data: []byte{0xff, 0xd8, 0xff}, MIME: "image/jpeg"}))
+	time.Sleep(1100 * time.Millisecond)
+	s.closed(session, recorder)
+
+	var audioSecs, videoSecs, tokenRows, total int64
+	var freshIn, cachedIn, outTokens int64
+	for _, row := range s.rows(customer) {
+		total += row.CostMicros
+		s.requireAttributed(row)
+		if secs := row.Meters[pricing.SessionSeconds]; secs > 0 {
+			if row.Attributes["video"] == "true" {
+				videoSecs += secs
+			} else {
+				audioSecs += secs
+			}
+			continue
+		}
+		if row.Attributes[parentSession] == session.id {
+			tokenRows++
+			freshIn += row.InputTokens - row.CachedInputTokens
+			cachedIn += row.CachedInputTokens
+			outTokens += row.OutputTokens
+			continue
+		}
+		// Reply rows carry timing only and must never double-bill.
+		s.Zero(row.CostMicros, "ResponseComplete row must remain free for session-billed duplex")
+	}
+
+	s.Positive(audioSecs, "audio-only seconds before the first video frame must bill at the audio rate")
+	s.Positive(videoSecs, "seconds after SendFrame must bill at the audio+video rate")
+	s.EqualValues(2, tokenRows, "one row for usage_update and one row for the interaction.completed delta")
+	s.EqualValues(1000, freshIn)
+	s.EqualValues(1000, cachedIn)
+	s.EqualValues(500, outTokens)
+
+	want := s.priced(routing.STS, "gemini/gemini-live-duplex-1", pricing.Quantities{pricing.SessionSeconds: audioSecs}) +
+		s.pricedWith(routing.STS, "gemini/gemini-live-duplex-1", map[string]string{"video": "true"}, pricing.Quantities{pricing.SessionSeconds: videoSecs}) +
+		s.priced(routing.STS, "gemini/gemini-live-duplex-1", pricing.Quantities{
+			pricing.InputTokens:       freshIn,
+			pricing.CachedInputTokens: cachedIn,
+			pricing.OutputTokens:      outTokens,
+		})
+	s.InDelta(want, total, 2, "sum of audio seconds, video seconds, and thinking tokens")
 	s.Equal(total, s.spent(routing.STS, customer))
 }
 

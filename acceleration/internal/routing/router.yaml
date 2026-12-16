@@ -3090,6 +3090,106 @@ sts:
         trains_on_data: "no"
         retention: unspecified
 
+    # Gemini Live 1 speaks the BidiGenerateContent protocol on v1beta with the same voice
+    # set, vision support, and NON_BLOCKING default tool behaviour as Gemini 4 Live. Per
+    # million tokens: input text $0.75, audio $3.00 (~$0.005/min), image/video $1.00
+    # (~$0.015/min at 1 FPS); output (incl. thinking) text $4.50, audio $12.00 (~$0.018/min);
+    # implicit caching 95% off at $0.0375 text, $0.15 audio, $0.05 image/video (Google launch
+    # pricing, read 2026-12-16).
+    - provider: gemini
+      model: gemini-live-1
+      description: "Google's Gemini Live 1 voice model over BidiGenerateContent. Sees images and supports optional thinking."
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      voices:
+        - { id: Zephyr, name: Zephyr, description: "Bright", gender: female }
+        - { id: Puck, name: Puck, description: "Upbeat", gender: male }
+        - { id: Charon, name: Charon, description: "Informative", gender: male }
+        - { id: Kore, name: Kore, description: "Firm", gender: female }
+        - { id: Fenrir, name: Fenrir, description: "Excitable", gender: male }
+        - { id: Leda, name: Leda, description: "Youthful", gender: female }
+        - { id: Orus, name: Orus, description: "Firm", gender: male }
+        - { id: Aoede, name: Aoede, description: "Breezy", gender: female }
+        - { id: Callirrhoe, name: Callirrhoe, description: "Easy-going", gender: female }
+        - { id: Autonoe, name: Autonoe, description: "Bright", gender: female }
+        - { id: Enceladus, name: Enceladus, description: "Breathy", gender: male }
+        - { id: Iapetus, name: Iapetus, description: "Clear", gender: male }
+        - { id: Umbriel, name: Umbriel, description: "Easy-going", gender: male }
+        - { id: Algieba, name: Algieba, description: "Smooth", gender: male }
+        - { id: Despina, name: Despina, description: "Smooth", gender: female }
+        - { id: Erinome, name: Erinome, description: "Clear", gender: female }
+        - { id: Algenib, name: Algenib, description: "Gravelly", gender: male }
+        - { id: Rasalgethi, name: Rasalgethi, description: "Informative", gender: male }
+        - { id: Laomedeia, name: Laomedeia, description: "Upbeat", gender: female }
+        - { id: Achernar, name: Achernar, description: "Soft", gender: female }
+        - { id: Alnilam, name: Alnilam, description: "Firm", gender: male }
+        - { id: Schedar, name: Schedar, description: "Even", gender: male }
+        - { id: Gacrux, name: Gacrux, description: "Mature", gender: female }
+        - { id: Pulcherrima, name: Pulcherrima, description: "Forward", gender: female }
+        - { id: Achird, name: Achird, description: "Friendly", gender: male }
+        - { id: Zubenelgenubi, name: Zubenelgenubi, description: "Casual", gender: male }
+        - { id: Vindemiatrix, name: Vindemiatrix, description: "Gentle", gender: female }
+        - { id: Sadachbia, name: Sadachbia, description: "Lively", gender: male }
+        - { id: Sadaltager, name: Sadaltager, description: "Knowledgeable", gender: male }
+        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female }
+      realtime: true
+      tier: low-latency
+      supports: [endpointing, tools, text, input_transcript, output_transcript]
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: unspecified
+
+    # Gemini Live Duplex 1 (Experimental) speaks Google's Live Interactions API over
+    # /v1beta/interactions/live. It listens and speaks at once, sees video frames, calls
+    # tools, and rejects text turns and mid-session prompt updates. Billed per second of
+    # active session time at $0.09/min audio or $0.105/min audio + video (1 FPS), plus
+    # thinking tokens at $1.50/1M input, $0.075/1M implicit cached (95% off), and $7.50/1M
+    # output incl. thoughts and function calls (Google launch pricing, read 2026-12-16).
+    # Kept explicit_only while experimental so shortcuts stay on GA models.
+    - provider: gemini
+      model: gemini-live-duplex-1
+      description: "Google's experimental full-duplex Gemini Live model over the Live Interactions API. Listens while speaking, sees images, and calls tools."
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      voices:
+        - { id: Zephyr, name: Zephyr, description: "Bright", gender: female }
+        - { id: Puck, name: Puck, description: "Upbeat", gender: male }
+        - { id: Charon, name: Charon, description: "Informative", gender: male }
+        - { id: Kore, name: Kore, description: "Firm", gender: female }
+        - { id: Fenrir, name: Fenrir, description: "Excitable", gender: male }
+        - { id: Leda, name: Leda, description: "Youthful", gender: female }
+        - { id: Orus, name: Orus, description: "Firm", gender: male }
+        - { id: Aoede, name: Aoede, description: "Breezy", gender: female }
+        - { id: Callirrhoe, name: Callirrhoe, description: "Easy-going", gender: female }
+        - { id: Autonoe, name: Autonoe, description: "Bright", gender: female }
+        - { id: Enceladus, name: Enceladus, description: "Breathy", gender: male }
+        - { id: Iapetus, name: Iapetus, description: "Clear", gender: male }
+        - { id: Umbriel, name: Umbriel, description: "Easy-going", gender: male }
+        - { id: Algieba, name: Algieba, description: "Smooth", gender: male }
+        - { id: Despina, name: Despina, description: "Smooth", gender: female }
+        - { id: Erinome, name: Erinome, description: "Clear", gender: female }
+        - { id: Algenib, name: Algenib, description: "Gravelly", gender: male }
+        - { id: Rasalgethi, name: Rasalgethi, description: "Informative", gender: male }
+        - { id: Laomedeia, name: Laomedeia, description: "Upbeat", gender: female }
+        - { id: Achernar, name: Achernar, description: "Soft", gender: female }
+        - { id: Alnilam, name: Alnilam, description: "Firm", gender: male }
+        - { id: Schedar, name: Schedar, description: "Even", gender: male }
+        - { id: Gacrux, name: Gacrux, description: "Mature", gender: female }
+        - { id: Pulcherrima, name: Pulcherrima, description: "Forward", gender: female }
+        - { id: Achird, name: Achird, description: "Friendly", gender: male }
+        - { id: Zubenelgenubi, name: Zubenelgenubi, description: "Casual", gender: male }
+        - { id: Vindemiatrix, name: Vindemiatrix, description: "Gentle", gender: female }
+        - { id: Sadachbia, name: Sadachbia, description: "Lively", gender: male }
+        - { id: Sadaltager, name: Sadaltager, description: "Knowledgeable", gender: male }
+        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female }
+      realtime: true
+      tier: low-latency
+      explicit_only: true
+      supports: [full_duplex, tools, input_transcript, output_transcript]
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: unspecified
+
     # GPT-Realtime-2.1, GPT-Realtime-2's update on the same socket and at the same rates,
     # better at spoken letters and digits, silence, noise and being interrupted. Artificial
     # Analysis put it at 75.2 on their speech-to-speech index against 2's 73.6, and it

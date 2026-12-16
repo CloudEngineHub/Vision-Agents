@@ -1124,6 +1124,8 @@ target. The agent's `llm` field and its optional `subagent` do not select that b
 | `gemini/gemini-3.1-flash-live-preview`    | low-latency  | tokens: $3.00 in, $12.00 out per million     |
 | `gemini/gemini-3.8-live-extended-thinking` | high-quality | tokens: $3.00 in, $12.00 out per million    |
 | `gemini/gemini-4-live`                    | low-latency  | tokens: $3.00 in, $12.00 out per million     |
+| `gemini/gemini-live-1`                    | low-latency  | tokens: $3.00 in, $0.15 cached, $12.00 out   |
+| `gemini/gemini-live-duplex-1`             | low-latency  | open session: $0.09/min ($0.105 w/ video) + thinking tokens |
 | `xai/grok-voice-3.0`                      | low-latency  | the caller's audio: $4.80 an hour            |
 | `xai/grok-voice-think-fast-2.0`           | low-latency  | the caller's audio: $3.00 an hour            |
 | `qwen/qwen3.5-omni-plus-realtime`         | low-latency  | the caller's audio: $0.03 an hour            |

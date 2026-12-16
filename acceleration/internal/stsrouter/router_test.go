@@ -820,5 +820,65 @@ func (s *STSRouterSuite) TestTransportDropIsNotRecordedAsFatalWhileVendorRefusal
 	s.False(transportDrop(sts.Error{Context: "resume", Err: &websocket.CloseError{Code: websocket.CloseAbnormalClosure}, Fatal: true}))
 }
 
+func (s *STSRouterSuite) TestGeminiLive1AndDuplexBuildWithExpectedCapabilities() {
+	s.T().Setenv("GOOGLE_API_KEY", "test-key")
+	registry := DefaultRegistry()
 
+	live, err := registry.Build("gemini", routing.Spec{Model: "gemini-live-1", Voice: "Kore"})
+	s.Require().NoError(err)
+	s.Equal("gemini", live.Provider())
+	s.Equal("gemini-live-1", live.Model())
+	s.False(live.Capabilities().FullDuplex)
+	s.False(live.Capabilities().SessionBilled)
+	s.True(live.Capabilities().Text)
+	s.True(live.Capabilities().Tools)
 
+	duplex, err := registry.Build("gemini", routing.Spec{
+		Model:      "gemini-live-duplex-1",
+		Voice:      "Kore",
+		Overwrites: json.RawMessage(`{"thinking_level":"low"}`),
+	})
+	s.Require().NoError(err)
+	s.Equal("gemini", duplex.Provider())
+	s.Equal("gemini-live-duplex-1", duplex.Model())
+	s.True(duplex.Capabilities().FullDuplex)
+	s.True(duplex.Capabilities().SessionBilled)
+	s.False(duplex.Capabilities().Text)
+	s.True(duplex.Capabilities().Tools)
+	s.True(duplex.Capabilities().ToolsMidSession)
+
+	_, err = registry.Build("gemini", routing.Spec{
+		Model:      "gemini-live-duplex-1",
+		Overwrites: json.RawMessage(`{"start_sensitivity":"HIGH"}`),
+	})
+	s.Require().Error(err, "BidiGenerateContent-only overwrites must be rejected on gemini-live-duplex-1")
+}
+
+func (s *STSRouterSuite) TestGeminiLive1AndDuplexTargetsRouteWithoutHijackingShortcuts() {
+	var built []routing.Spec
+	router := s.newStubbedRouter(&built)
+
+	live, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "gemini/gemini-live-1"})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = live.Close() })
+	s.Equal("gemini/gemini-live-1", live.Provider()+"/"+live.Model())
+
+	duplex, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "gemini/gemini-live-duplex-1"})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = duplex.Close() })
+	s.Equal("gemini/gemini-live-duplex-1", duplex.Provider()+"/"+duplex.Model())
+	s.True(duplex.Capabilities().FullDuplex)
+	s.True(duplex.Capabilities().SessionBilled)
+	s.False(duplex.Capabilities().Text)
+
+	// Experimental gemini-live-duplex-1 stays explicit_only so shortcuts remain on GA models.
+	fast, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "sts-fast"})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = fast.Close() })
+	s.Equal("gemini/gemini-4-live", fast.Provider()+"/"+fast.Model())
+
+	defaultDuplex, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "sts-duplex"})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = defaultDuplex.Close() })
+	s.Equal("openai/gpt-live-1", defaultDuplex.Provider()+"/"+defaultDuplex.Model())
+}

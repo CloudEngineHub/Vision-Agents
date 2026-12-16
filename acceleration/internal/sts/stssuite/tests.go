@@ -301,8 +301,12 @@ func (s *Suite) TestATypedTurnIsRefusedWhereTheModelTakesNone() {
 }
 
 func (s *Suite) TestAToolIsCalledAndItsAnswerCarriesTheConversationOn() {
-	if !s.New(Ask{}).Capabilities().Tools {
+	capabilities := s.New(Ask{}).Capabilities()
+	if !capabilities.Tools {
 		s.T().Skip("this model calls no tools")
+	}
+	if !capabilities.Text {
+		s.T().Skip("this test prompts the tool call with SendText, which this model refuses")
 	}
 	provider := s.Started(Ask{
 		Instructions: briefly + " Always use the get_weather tool when asked about the weather.",
@@ -413,8 +417,12 @@ const approvalAnswer = "Not run yet: %s runs only once the caller says yes. Ask 
 	"anything else. Do not call %s again for this and do not say it was done."
 
 func (s *Suite) TestAModelAsksTheCallerFirstAndConfirmsTheirAnswer() {
-	if !s.New(Ask{}).Capabilities().Tools {
+	capabilities := s.New(Ask{}).Capabilities()
+	if !capabilities.Tools {
 		s.T().Skip("this model calls no tools")
+	}
+	if !capabilities.Text {
+		s.T().Skip("this test prompts the tool call with SendText, which this model refuses")
 	}
 	for _, c := range []struct {
 		name    string

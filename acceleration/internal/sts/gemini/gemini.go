@@ -98,7 +98,13 @@ var requiredThinking = map[string]string{"gemini-3.8-live-extended-thinking": "L
 // Thinking times out answering a tool call either way, so it is left blocking. 4 Live is one
 // of them only at its fast default: thinking at LOW or above it closes the socket on an
 // answer's scheduling (probed 2026-12-02), and runs the call in the background undeclared.
-var nonBlockingModels = map[string]bool{"gemini-3.1-flash-live-preview": true, "gemini-3.8-live": true, "gemini-4-live": true}
+// gemini-live-1 omits turnComplete while a NON_BLOCKING call is open (probed 2026-12-15),
+// leaving status updates unsettled, so it is left blocking.
+var nonBlockingModels = map[string]bool{
+	"gemini-3.1-flash-live-preview": true,
+	"gemini-3.8-live":               true,
+	"gemini-4-live":                 true,
+}
 
 // TakesNonBlocking reports whether a model's tools are best declared NON_BLOCKING at the
 // thinking level asked for, where empty or MINIMAL is the fast default.

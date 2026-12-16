@@ -4,6 +4,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/gemini"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/geminilive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openailive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openairealtime"
 )
@@ -42,6 +43,21 @@ func DefaultRegistry() *Registry {
 	registry.Register(openairealtime.Fish.Provider, realtime(openairealtime.Fish))
 
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (sts.STS, error) {
+		if geminilive.Serves(spec.Model) {
+			settings := geminiLiveSettings{}
+			if err := spec.Settings(&settings); err != nil {
+				return nil, err
+			}
+			return geminilive.New(geminilive.Options{
+				Model:         spec.Model,
+				Voice:         spec.Voice,
+				Language:      firstLanguage(spec),
+				Instructions:  spec.STS.Instructions,
+				Tools:         spec.Tools,
+				ThinkingLevel: settings.ThinkingLevel,
+				Logger:        spec.Logger,
+			})
+		}
 		settings := geminiSettings{}
 		if err := spec.Settings(&settings); err != nil {
 			return nil, err
@@ -115,6 +131,9 @@ func capabilitiesFor(provider, model string) (sts.Capabilities, bool) {
 	case openairealtime.Fish.Provider:
 		return openairealtime.CapabilitiesFor(openairealtime.Fish, model), true
 	case gemini.ProviderName:
+		if geminilive.Serves(model) {
+			return geminilive.CapabilitiesFor(model), true
+		}
 		return gemini.CapabilitiesFor(model), true
 	default:
 		return sts.Capabilities{}, false
@@ -137,6 +156,12 @@ type realtimeSettings struct {
 // Responses model that reasoning and tools are delegated to, which is billed on its own.
 type liveSettings struct {
 	BackendModel string `json:"backend_model"`
+}
+
+// geminiLiveSettings exposes only the thinking level overwrite supported by Google's Live
+// Interactions API so BidiGenerateContent-only settings are rejected.
+type geminiLiveSettings struct {
+	ThinkingLevel string `json:"thinking_level"`
 }
 
 // geminiSettings are what a caller can reach at Google through overwrites: the detector's

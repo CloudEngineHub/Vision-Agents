@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -261,14 +262,14 @@ func (s *ConsentSuite) TestGongRegistersAClientWhenTheCustomerHasNone() {
 	s.Equal(http.StatusOK, s.call(srv, s.accessToken(stored)))
 }
 
-func (s *ConsentSuite) TestSalesforceProductionIsTheDefaultEnvironment() {
+func (s *ConsentSuite) TestSalesforceDefaultsToProductionAndTheReadOnlyServer() {
 	endpoints := s.resolve("salesforce", nil).Endpoints
 	s.Equal(map[string]string{
 		"authorize": "https://login.salesforce.com/services/oauth2/authorize",
 		"token":     "https://login.salesforce.com/services/oauth2/token",
 		"revoke":    "https://login.salesforce.com/services/oauth2/revoke",
-		"mcp":       "https://api.salesforce.com/platform/mcp/v1/platform/sobject-all",
-		"resource":  "https://api.salesforce.com/platform/mcp/v1/platform/sobject-all",
+		"mcp":       "https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads",
+		"resource":  "https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads",
 	}, endpoints)
 }
 
@@ -278,35 +279,85 @@ func (s *ConsentSuite) TestSalesforceSandboxUsesTheSandboxLoginHostAndMCPPath() 
 		"authorize": "https://test.salesforce.com/services/oauth2/authorize",
 		"token":     "https://test.salesforce.com/services/oauth2/token",
 		"revoke":    "https://test.salesforce.com/services/oauth2/revoke",
-		"mcp":       "https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all",
-		"resource":  "https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all",
+		"mcp":       "https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-reads",
+		"resource":  "https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-reads",
 	}, endpoints)
 }
 
-// Control: a sign-in on revision 5 resolves as it did on revision 4, so a connection made earlier
-// keeps its endpoints, scopes, client, captures and refresh at its next consent.
-// The expected JSON is what revision 4 printed, less client.env. Revision 5 differs in four
-// fields: revision, read_only_tools, client.registration (now the customer's own client only)
-// and client.env (dropped: no operator client reads it). The test clears the first two,
-// asserts registration, and the JSON has no env.
-func (s *ConsentSuite) TestASalesforceSignInResolvesAsOnRevision4() {
+// A connection that picks sobject-all reaches the full server, and asks for it as the resource,
+// in each environment.
+func (s *ConsentSuite) TestSalesforceSObjectAllIsTheFullServerInEachEnvironment() {
+	production := s.resolve("salesforce", map[string]string{"server": "sobject-all"}).Endpoints
+	sandbox := s.resolve("salesforce", map[string]string{"environment": "sandbox", "server": "sobject-all"}).Endpoints
+
+	s.Equal("https://api.salesforce.com/platform/mcp/v1/platform/sobject-all", production["mcp"])
+	s.Equal("https://api.salesforce.com/platform/mcp/v1/platform/sobject-all", production["resource"])
+	s.Equal("https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all", sandbox["mcp"])
+	s.Equal("https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all", sandbox["resource"])
+}
+
+// The server is one of the two the manifest names: another Salesforce server, a different case,
+// a path or an empty value is refused when the connection is made.
+func (s *ConsentSuite) TestSalesforceRefusesAServerOutsideTheEnum() {
+	manifest := builtInManifest(s.T(), "salesforce")
+	for server, want := range map[string]string{
+		"sobject-mutations":            `inputs.server must be "sobject-reads" or "sobject-all"`,
+		"SObject-All":                  `inputs.server must be "sobject-reads" or "sobject-all"`,
+		"sobject-all/../sobject-reads": `inputs.server must be "sobject-reads" or "sobject-all"`,
+		"":                             "inputs.server must not be empty",
+	} {
+		_, err := manifest.Resolve(oauth2code.Name, map[string]string{"server": server}, nil)
+		s.EqualError(err, want, server)
+	}
+}
+
+// Control: a sign-in that picks sobject-all resolves as it did on revision 4: the same endpoints,
+// scopes, captures and refresh. The expected JSON is what revision 4 printed.
+// Five fields differ on revision 6. The test sets aside revision, read_only_tools and the server
+// input, asserts client.registration (customer only since revision 5), and leaves out client.env
+// (dropped in revision 5).
+func (s *ConsentSuite) TestASalesforceSignInOnSObjectAllResolvesAsOnRevision4() {
 	revision4 := map[string]string{
 		"production": `{"ConnectorID":"salesforce","Builtin":false,"Revision":0,"Scheme":"oauth2_code","Endpoints":{"authorize":"https://login.salesforce.com/services/oauth2/authorize","mcp":"https://api.salesforce.com/platform/mcp/v1/platform/sobject-all","resource":"https://api.salesforce.com/platform/mcp/v1/platform/sobject-all","revoke":"https://login.salesforce.com/services/oauth2/revoke","token":"https://login.salesforce.com/services/oauth2/token"},"Inputs":{"environment":"production"},"Metadata":null,"Hooks":{},"Client":{"registration":["operator","customer"]},"AuthorizeParams":null,"TokenParams":null,"Scopes":{"list":["mcp_api","refresh_token"]},"Identity":["identity_url"],"Capture":[{"name":"identity_url","from":"token_response","path":"$.id","host_suffixes":[".salesforce.com"],"keep_path":true}],"Refresh":{"margin":"1m0s","access_ttl":"15m0s"},"RateLimit":{"per":"tenant"},"OwnerEmail":false,"ToolSources":[{"kind":"mcp","endpoint":"mcp"}],"Channel":null,"Sandbox":null}`,
 		"sandbox":    `{"ConnectorID":"salesforce","Builtin":false,"Revision":0,"Scheme":"oauth2_code","Endpoints":{"authorize":"https://test.salesforce.com/services/oauth2/authorize","mcp":"https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all","resource":"https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all","revoke":"https://test.salesforce.com/services/oauth2/revoke","token":"https://test.salesforce.com/services/oauth2/token"},"Inputs":{"environment":"sandbox"},"Metadata":null,"Hooks":{},"Client":{"registration":["operator","customer"]},"AuthorizeParams":null,"TokenParams":null,"Scopes":{"list":["mcp_api","refresh_token"]},"Identity":["identity_url"],"Capture":[{"name":"identity_url","from":"token_response","path":"$.id","host_suffixes":[".salesforce.com"],"keep_path":true}],"Refresh":{"margin":"1m0s","access_ttl":"15m0s"},"RateLimit":{"per":"tenant"},"OwnerEmail":false,"ToolSources":[{"kind":"mcp","endpoint":"mcp"}],"Channel":null,"Sandbox":null}`,
 	}
 	for environment, want := range revision4 {
-		resolved := s.resolve("salesforce", map[string]string{"environment": environment})
-		s.Equal(5, resolved.Revision)
+		resolved := s.resolve("salesforce", map[string]string{"environment": environment, "server": "sobject-all"})
+		s.Equal(6, resolved.Revision)
 		resolved.Revision = 0
 		for i := range resolved.ToolSources {
 			resolved.ToolSources[i].ReadOnlyTools = nil
 		}
 		s.Equal([]core.ClientRegistrationMethod{core.ClientCustomer}, resolved.Client.Registration, environment)
 		resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientOperator, core.ClientCustomer}
+		s.Equal("sobject-all", resolved.Inputs["server"], environment)
+		delete(resolved.Inputs, "server")
 		got, err := json.Marshal(resolved)
 		s.Require().NoError(err)
 		s.JSONEq(want, string(got), environment)
 	}
+}
+
+// Control: a connection keeps the revision it connected on until its next consent, so one made on
+// revision 5 still reaches sobject-all. The expected JSON is what revision 5 resolved to.
+// The API shows such a connection as outdated, since revision 6 changes what it reads.
+func (s *ConsentSuite) TestASalesforceConnectionOnRevision5StillReachesSObjectAll() {
+	revision5 := map[string]string{
+		"production": `{"ConnectorID":"salesforce","Builtin":false,"Revision":5,"Scheme":"oauth2_code","Endpoints":{"authorize":"https://login.salesforce.com/services/oauth2/authorize","mcp":"https://api.salesforce.com/platform/mcp/v1/platform/sobject-all","resource":"https://api.salesforce.com/platform/mcp/v1/platform/sobject-all","revoke":"https://login.salesforce.com/services/oauth2/revoke","token":"https://login.salesforce.com/services/oauth2/token"},"Inputs":{"environment":"production"},"Metadata":null,"Hooks":{},"Client":{"registration":["customer"]},"AuthorizeParams":null,"TokenParams":null,"Scopes":{"list":["mcp_api","refresh_token"]},"Identity":["identity_url"],"Capture":[{"name":"identity_url","from":"token_response","path":"$.id","host_suffixes":[".salesforce.com"],"keep_path":true}],"Refresh":{"margin":"1m0s","access_ttl":"15m0s"},"RateLimit":{"per":"tenant"},"OwnerEmail":false,"ToolSources":[{"kind":"mcp","endpoint":"mcp","read_only_tools":["find","getObjectSchema","getRelatedRecords","getUserInfo","listRecentSobjectRecords","soqlQuery"]}],"Channel":null,"Sandbox":null}`,
+		"sandbox":    `{"ConnectorID":"salesforce","Builtin":false,"Revision":5,"Scheme":"oauth2_code","Endpoints":{"authorize":"https://test.salesforce.com/services/oauth2/authorize","mcp":"https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all","resource":"https://api.salesforce.com/platform/mcp/v1/sandbox/platform/sobject-all","revoke":"https://test.salesforce.com/services/oauth2/revoke","token":"https://test.salesforce.com/services/oauth2/token"},"Inputs":{"environment":"sandbox"},"Metadata":null,"Hooks":{},"Client":{"registration":["customer"]},"AuthorizeParams":null,"TokenParams":null,"Scopes":{"list":["mcp_api","refresh_token"]},"Identity":["identity_url"],"Capture":[{"name":"identity_url","from":"token_response","path":"$.id","host_suffixes":[".salesforce.com"],"keep_path":true}],"Refresh":{"margin":"1m0s","access_ttl":"15m0s"},"RateLimit":{"per":"tenant"},"OwnerEmail":false,"ToolSources":[{"kind":"mcp","endpoint":"mcp","read_only_tools":["find","getObjectSchema","getRelatedRecords","getUserInfo","listRecentSobjectRecords","soqlQuery"]}],"Channel":null,"Sandbox":null}`,
+	}
+	raw, err := os.ReadFile("testdata/salesforce_revision5.yaml")
+	s.Require().NoError(err)
+	revision5Manifest, err := core.ParseManifest(raw)
+	s.Require().NoError(err)
+	for environment, want := range revision5 {
+		resolved, err := revision5Manifest.Resolve(oauth2code.Name, map[string]string{"environment": environment}, nil)
+		s.Require().NoError(err)
+		got, err := json.Marshal(resolved)
+		s.Require().NoError(err)
+		s.JSONEq(want, string(got), environment)
+	}
+	s.False(revision5Manifest.ReadsAsConnection(builtInManifest(s.T(), "salesforce")))
 }
 
 // The fake's token response is RFC 6749's and carries no identity URL, and no personality

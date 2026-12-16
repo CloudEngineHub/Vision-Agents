@@ -283,7 +283,24 @@ func (s *ConnectionToolsSuite) TestASalesforceConnectionTakesOnlyASignIn() {
 	var created Connection
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("salesforce"), &created))
 	s.Equal(oauth2code.Name, created.AuthScheme)
-	s.Equal(map[string]string{"environment": "production"}, created.Inputs)
+	s.Equal(map[string]string{"environment": "production", "server": "sobject-reads"}, created.Inputs)
+}
+
+// A new Salesforce connection reaches the read-only server unless it picks sobject-all, and a
+// server the connector does not offer is refused when the connection is made.
+func (s *ConnectionToolsSuite) TestASalesforceConnectionPicksSObjectAllOnlyWhenAsked() {
+	s.seedConnectors()
+	var full Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections",
+		appOwned("salesforce", "environment", "sandbox", "server", "sobject-all"), &full))
+	s.Equal(map[string]string{"environment": "sandbox", "server": "sobject-all"}, full.Inputs)
+
+	status, failure := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections",
+		appOwned("salesforce", "server", "sobject-mutations"))
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{Message: `inputs.server must be "sobject-reads" or "sobject-all"`, Type: ErrorTypeInvalidRequest,
+		Code: "invalid_request", DocURL: failure.DocURL}, failure)
 }
 
 func (s *ConnectionToolsSuite) TestCredentialsWhoseEndpointIsRefusedAreToldTheSameAndTheLogSaysWhy() {

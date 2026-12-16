@@ -425,7 +425,7 @@ func (s *ConnectorsSuite) TestABuiltInReadsAsBeforeOnARouterWithoutAPublicURL() 
 		s.Equal(want, slices.Sorted(maps.Keys(shown)), id)
 	}
 	for id, want := range map[string][][]string{"telnyx": {{"name", "pattern"}},
-		"salesforce": {{"default", "enum", "name"}}, "metabase": {{"name", "pattern"}},
+		"salesforce": {{"default", "enum", "name"}, {"default", "description", "enum", "label", "name"}}, "metabase": {{"name", "pattern"}},
 		"whatsapp": {{"description", "label", "name", "pattern"}, {"description", "label", "name", "optional", "pattern"}}} {
 		status, raw := s.serverClient.call(http.MethodGet, "/v1/agents/connectors/"+id, nil)
 		s.Require().Equal(http.StatusOK, status)

@@ -119,7 +119,7 @@ func (s *ResolverSuite) TestARefreshAfterTheClientIDChangedMovesTheConnectionToN
 }
 
 // salesforceConnection returns an app-owned oauth2_client_credentials connection on Salesforce's
-// revision 4, while the built-in's latest revision is 5. Both revisions are seeded with every
+// revision 4, while the built-in's latest revision is later. Both revisions are seeded with every
 // endpoint at the fake. The connection is connected as the credentials endpoint connects one:
 // Begin, which is Done at once, then Complete with the fake's client, stored under the lock.
 func (s *ResolverSuite) salesforceConnection() core.ConnectionRef {
@@ -134,11 +134,13 @@ func (s *ResolverSuite) salesforceConnection() core.ConnectionRef {
 		"https://{my_domain}/services/oauth2/token", s.f.srv.URL+fakeprovider.PathToken,
 		"https://{my_domain}/services/oauth2/revoke", s.f.srv.URL+fakeprovider.PathRevoke,
 		"https://api.salesforce.com/{mcp_path}", s.f.srv.URL+fakeprovider.PathMCP,
+		"https://api.salesforce.com/{mcp_base}/{server}", s.f.srv.URL+fakeprovider.PathMCP,
 	)
 	for _, raw := range [][]byte{revision4, latest} {
 		manifest := at.Replace(string(raw))
 		s.Require().NotContains(manifest, "{login_host}", "every endpoint is at the fake")
 		s.Require().NotContains(manifest, "{my_domain}", "every endpoint is at the fake")
+		s.Require().NotContains(manifest, "{mcp_", "every endpoint is at the fake")
 		s.Require().NoError(s.f.db.ConnectorDefinitions.Seed(s.f.ctx, fstest.MapFS{"salesforce.yaml": {Data: []byte(manifest)}}))
 	}
 	latestDefinition, err := s.f.db.ConnectorDefinitions.Latest(s.f.ctx, customer, "salesforce")

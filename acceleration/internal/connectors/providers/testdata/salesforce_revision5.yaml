@@ -1,0 +1,56 @@
+# salesforce.yaml at revision 5, as it shipped, without its comments: the last revision before
+# the server input, whose connections reach sobject-all until their next consent.
+id: salesforce
+revision: 5
+name: Salesforce
+sensitive: true
+category: Customers
+description: Read and update CRM records through Salesforce's hosted MCP server.
+inputs:
+  - name: environment
+    enum: [production, sandbox]
+    default: production
+vars:
+  login_host:
+    from: environment
+    values:
+      production: login.salesforce.com
+      sandbox: test.salesforce.com
+  mcp_path:
+    from: environment
+    values:
+      production: platform/mcp/v1/platform/sobject-all
+      sandbox: platform/mcp/v1/sandbox/platform/sobject-all
+endpoints:
+  authorize: https://{login_host}/services/oauth2/authorize
+  token: https://{login_host}/services/oauth2/token
+  revoke: https://{login_host}/services/oauth2/revoke
+  mcp: https://api.salesforce.com/{mcp_path}
+  resource: https://api.salesforce.com/{mcp_path}
+schemes: [oauth2_code]
+client:
+  registration: [customer]
+scopes:
+  list: [mcp_api, refresh_token]
+capture:
+  - name: identity_url
+    from: token_response
+    path: $.id
+    host_suffixes: [.salesforce.com]
+    keep_path: true
+identity: [identity_url]
+refresh:
+  margin: 60s
+  access_ttl: 15m
+rate_limit:
+  per: tenant
+tool_sources:
+  - kind: mcp
+    endpoint: mcp
+    read_only_tools:
+      - find
+      - getObjectSchema
+      - getRelatedRecords
+      - getUserInfo
+      - listRecentSobjectRecords
+      - soqlQuery

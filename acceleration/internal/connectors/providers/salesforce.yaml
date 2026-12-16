@@ -8,7 +8,9 @@
 #          at 2026-10-02T21:06:36Z: that URL as resource, authorization_servers
 #          [https://login.salesforce.com], scopes_supported [mcp_api, refresh_token]. The
 #          sandbox path at 2026-10-02T21:10:21Z: the same with /sandbox, and
-#          https://test.salesforce.com.
+#          https://test.salesforce.com. The same two paths with sobject-reads at
+#          2026-12-16T22:32:54Z: the same answers with sobject-reads in resource. This URL also
+#          answers for a server name that does not exist, so it shows the scopes, not the server.
 #   [oidc] GET https://login.salesforce.com/.well-known/openid-configuration at
 #          2026-10-02T21:06:36Z (and test.salesforce.com at 2026-10-02T21:10:21Z): authorize,
 #          token and revocation at /services/oauth2/authorize, /token and /revoke on that host,
@@ -34,26 +36,46 @@
 #          listRecentSobjectRecords and getRelatedRecords, and says it «cannot create, update,
 #          or delete anything». SObject All lists those and createSobjectRecord,
 #          updateSobjectRecord, updateRelatedRecord, deleteSobjectRecord and deleteRelatedRecord.
+#   [servers] https://developer.salesforce.com/docs/platform/hosted-mcp-servers/references/reference/sobject-reads.md
+#          and .../sobject-all.md, fetched on December 16, 2026. «Server URL» gives
+#          https://api.salesforce.com/platform/mcp/v1/platform/<server> for production and
+#          https://api.salesforce.com/platform/mcp/v1/sandbox/platform/<server> for a sandbox,
+#          for both sobject-reads and sobject-all.
+#   [best] https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/security-best-practices.md,
+#          fetched on December 16, 2026: «start with the most restrictive configuration», and
+#          «The platform/sobject-reads server exposes only read operations».
+#   [activate] https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/activate-mcp-servers.md, fetched on December 16, 2026.
 id: salesforce
 # A new revision for any change to what this file says; see AGENTS.md. 2 renames
 # client.policy to client.registration; 3 adds oauth2_client_credentials and
 # refresh.access_ttl; 4 adds my_domain and scheme_endpoints, so client credentials get their
 # tokens from the org's My Domain. 5 drops oauth2_client_credentials, my_domain and
 # scheme_endpoints, since the MCP server refuses a client credentials token ([live]), takes
-# only the customer's client, and marks the connector sensitive.
-revision: 5
+# only the customer's client, and marks the connector sensitive. 6 adds the server input, so a
+# new connection reaches SObject Reads unless it picks SObject All ([best]).
+revision: 6
 # [proto]:96-98
 name: Salesforce
 # The tools read an org's CRM records, so a config that binds salesforce must hold every tool
 # that sends data out for a person's approval.
 sensitive: true
 category: Customers
-description: Read and update CRM records through Salesforce's hosted MCP server.
+description: Read CRM records through Salesforce's hosted MCP server. Set the server input to sobject-all to create, update and delete them too.
 inputs:
   # Production vs sandbox: row 1; [proto]:109 and internal/mcp/catalog.go:111-120 there.
   - name: environment
     enum: [production, sandbox]
     default: production
+  # The default is the server that only reads, which Salesforce recommends to start with
+  # ([best]). sobject-all also writes. The Setup path and the label follow [activate].
+  - name: server
+    label: MCP server
+    description: >-
+      The default, sobject-reads, lets the agent only read records. Choose sobject-all to let it
+      also create, update and delete them. Your Salesforce admin must turn on the server you
+      choose in Setup > API Catalog > MCP Servers.
+    enum: [sobject-reads, sobject-all]
+    default: sobject-reads
 vars:
   login_host:
     from: environment
@@ -62,26 +84,28 @@ vars:
       # internal/mcp/oauth.go:826-827 there.
       production: login.salesforce.com
       sandbox: test.salesforce.com
-  mcp_path:
+  # The URL path up to the server name ([servers]). The server name is added last, so one
+  # template serves each server in each environment.
+  mcp_base:
     from: environment
     values:
-      # [prm]; internal/mcp/catalog.go:114-116 at cf62af0d. [proto]:99 wrote
+      # [prm]; [servers]; internal/mcp/catalog.go:114-116 at cf62af0d. [proto]:99 wrote
       # platform/mcp/v1/{instance}/platform/sobject-all, which [prm] does not have for
       # production: the vendor's path wins.
-      production: platform/mcp/v1/platform/sobject-all
-      sandbox: platform/mcp/v1/sandbox/platform/sobject-all
+      production: platform/mcp/v1/platform
+      sandbox: platform/mcp/v1/sandbox/platform
 endpoints:
   # [oidc]; [sdk] OAuth2.java:167,180,181 (OAUTH_AUTH_PATH, OAUTH_TOKEN_PATH,
   # OAUTH_REVOKE_PATH); [proto]:102-103.
   authorize: https://{login_host}/services/oauth2/authorize
   token: https://{login_host}/services/oauth2/token
   revoke: https://{login_host}/services/oauth2/revoke
-  # [prm]
-  mcp: https://api.salesforce.com/{mcp_path}
+  # [prm]; [servers]
+  mcp: https://api.salesforce.com/{mcp_base}/{server}
   # The RFC 8707 resource indicator: [prm]'s resource, which is the MCP endpoint. The
   # endpoints above are pinned, so oauth2_code discovers nothing and needs it here. Whether
   # Salesforce's authorization server reads it is not on any source above. # unverified
-  resource: https://api.salesforce.com/{mcp_path}
+  resource: https://api.salesforce.com/{mcp_base}/{server}
 # Authorization code with PKCE S256: [oidc]. Revisions 3 and 4 also took
 # oauth2_client_credentials, whose token the MCP server refuses ([live]).
 schemes: [oauth2_code]
@@ -98,9 +122,10 @@ client:
   # ([setup]). An app that already has it works only until December 8, 2027: after that
   # Salesforce blocks External Client Apps with the MCP scope, and only registered agents
   # connect ([setup]).
-  # The org's admin must also turn on the server: hosted MCP servers are off by default, and
-  # SObject All is enabled in Setup > API Catalog > MCP Servers ([live], December 16, 2026,
-  # a Developer Edition org).
+  # The org's admin must also turn on the server the connection picks, in Setup > API Catalog >
+  # MCP Servers: hosted MCP servers are off by default ([activate], [best]). SObject All was
+  # turned on in the org of [live]. Turning on SObject
+  # Reads there is not checked live. # unverified
   registration: [customer]
   # No auth_method: [oidc] lists client_secret_basic and client_secret_post, so oauth2_code
   # takes basic for a client with a secret and none for one without, which PKCE allows
@@ -141,9 +166,10 @@ rate_limit:
 tool_sources:
   - kind: mcp
     endpoint: mcp
-    # The six tools of SObject Reads ([reads]), which the MCP server above offers beside the
-    # five that create, update or delete a record. A tool added later is left out, so it counts
-    # as one that writes. Whether tools/list marks them readOnlyHint is not checked. # unverified
+    # The six tools of SObject Reads ([reads]). SObject All has them too, so one list serves
+    # both servers: a config is checked before it knows which server a connection picks.
+    # A tool Salesforce adds later is not on this list, so the rule treats it as one that
+    # writes. Whether tools/list marks these tools readOnlyHint is not checked. # unverified
     read_only_tools:
       - find
       - getObjectSchema

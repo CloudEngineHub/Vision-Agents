@@ -135,11 +135,19 @@ Client App that has `mcp_api`. Salesforce does not let you add that scope to a n
 Setup ([setup overview](https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/setup-overview.md)).
 Register an agent in Salesforce's Headless Toolkit App, which creates the app with `mcp_api`, or
 use an app that already has it; that app works only until December 8, 2027, and after that only
-registered agents connect. The org's admin must also turn the server on: hosted MCP servers are
-off by default, and SObject All is enabled in Setup > API Catalog > MCP Servers (seen live on
-2026-12-16, AI-5098). Since revision 5 a connection with `oauth2_client_credentials` is
+registered agents connect. Since revision 5 a connection with `oauth2_client_credentials` is
 refused with a 400. A connection made on revision 4 keeps that scheme, and Salesforce's MCP server
 still refuses its token.
+
+Since revision 6 a connection picks its MCP server with the `server` input when it is created. The
+default is `sobject-reads`, which only reads records. Pick `sobject-all` when the agent must also
+create, update or delete them: `--input server=sobject-all` on the CLI's `connections create`, or
+**MCP server** in the dashboard's New connection dialog. The org's admin must turn on the server
+the connection uses, since hosted MCP servers are off by default: Setup > API Catalog > MCP
+Servers. SObject All was turned on there and used live on 2026-12-16 (AI-5098); SObject Reads has
+not been tried live yet. A connection made on revision 5 keeps `sobject-all` until its next
+consent. That consent moves it to revision 6 with no `server`, so it reaches `sobject-reads` after
+it; create a new connection with `sobject-all` to keep writing.
 
 ### Your own Slack app for `slack`
 
@@ -294,7 +302,9 @@ waiting did not run (an earlier call of the reply may have), and that the person
 binding grants, and `sandbox: true` is refused beside it (`session/connector_approval.go`).
 Gmail and Slack are sensitive connectors, since each reads one person's private messages.
 Salesforce is one too, since it reads an org's CRM records; its read tools are the six of Salesforce's
-SObject Reads server (`read_only_tools` in `providers/salesforce.yaml`).
+SObject Reads server (`read_only_tools` in `providers/salesforce.yaml`). The check runs before it
+knows which server a connection uses, so it is the same on `sobject-reads` and `sobject-all`:
+grant the six by name, or hold a wildcard with `require_approval`.
 Beside a sensitive connector, a binding's write tool needs `require_approval`: the
 config is refused unless each tool it grants only reads (`read_only_tools`, or an http tool's
 `read_only` at the digest the grant pins: one granted by name or at another revision's digest

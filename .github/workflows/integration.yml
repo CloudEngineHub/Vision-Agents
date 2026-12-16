@@ -88,7 +88,8 @@ jobs:
     # across parallel workers, so tmpfs + shm avoid disk fsyncs and shared-memory exhaustion.
     services:
       postgres:
-        image: postgres:19-alpine
+        # Google's Docker Hub mirror: the runners' own Docker Hub login can fail and stop the job.
+        image: mirror.gcr.io/library/postgres:19-alpine
         env:
           POSTGRES_PASSWORD: postgres
           # Parallel package execution (-p > 1) plus parallel suites within each package
@@ -104,7 +105,8 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        # Google's Docker Hub mirror: the runners' own Docker Hub login can fail and stop the job.
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379
         options: >-

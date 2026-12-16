@@ -199,7 +199,8 @@ jobs:
     # own package tests do not spend 60 s waiting on testing.yaml's default port.
     services:
       redis:
-        image: redis:7-alpine
+        # Google's Docker Hub mirror: the runners' own Docker Hub login can fail and stop the job.
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379
         options: >-

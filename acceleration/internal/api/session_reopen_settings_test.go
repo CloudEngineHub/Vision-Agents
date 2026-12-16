@@ -45,6 +45,18 @@ func (s *SessionReopenSettingsSuite) TestAConversationCarriedOnFromItsRowKeepsIt
 	s.Equal(s.harnessTools("lookup_order"), held.Tools)
 }
 
+func (s *SessionReopenSettingsSuite) TestAConversationCarriedOnFromItsRowKeepsUnlimitedToolRounds() {
+	request := textSession(nil)
+	request.MaxToolRounds = pointerTo(-1)
+	opened := s.serverClient.createSession(request)
+	s.Require().Eventually(func() bool { return s.stored(opened.Id) }, settleFor, 20*time.Millisecond)
+	s.serverClient.stopSession(opened.Id)
+
+	s.resume(opened.Id, ResumeSessionRequest{})
+
+	s.Equal(-1, s.heldSpec(opened.Id).MaxToolRounds)
+}
+
 func (s *SessionReopenSettingsSuite) TestAResumeWithNothingToSayCarriesItOnWithWhatItRanWith() {
 	ended := s.endedWith(180_000, s.declared("lookup_order"))
 

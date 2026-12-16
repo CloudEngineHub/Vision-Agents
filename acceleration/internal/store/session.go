@@ -154,6 +154,8 @@ type AgentSession struct {
 	// ToolTimeoutMs is the tool_timeout_ms the session runs with, which reopening it keeps.
 	// Zero, stored as NULL, is the default.
 	ToolTimeoutMs int `bun:"tool_timeout_ms,nullzero"`
+	// MaxToolRounds is the caller's override that survives a reopen, with zero using the default and negative values leaving tools available.
+	MaxToolRounds int `bun:"max_tool_rounds,nullzero"`
 	// CallerTools are the tools the session's caller declared, which reopening it offers the
 	// model again. Definitions only: what a call returned is in the session's items.
 	CallerTools []CallerTool `bun:"caller_tools,type:jsonb,nullzero"`

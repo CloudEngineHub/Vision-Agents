@@ -691,6 +691,7 @@ func sessionRow(created *Session) store.AgentSession {
 		ResumeHistory:   spec.ResumeHistory,
 		FloorControl:    spec.FloorControl,
 		ToolTimeoutMs:   spec.ToolTimeoutMs,
+		MaxToolRounds:   spec.MaxToolRounds,
 		CallerTools:     StoredTools(spec.Tools),
 		ForkedFrom:      spec.ForkedFrom,
 		ForkPoint:       spec.ForkPoint,

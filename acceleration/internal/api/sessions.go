@@ -902,6 +902,7 @@ func (s *Server) reopenedFromRow(ctx context.Context, id string) (session.Spec, 
 	// The caller's tools and how long they are waited for go on with the chat, as they do
 	// for one carried on in the process that held it (Spec.Written).
 	rowTools(ctx, &spec, *row)
+	spec.MaxToolRounds = row.MaxToolRounds
 	// The caller's connections go on with the chat; the session checks each against the
 	// config as it is now and the caller asking, as it did when the chat opened.
 	spec.ConnectorSelections = toConnectorSelections(*row)

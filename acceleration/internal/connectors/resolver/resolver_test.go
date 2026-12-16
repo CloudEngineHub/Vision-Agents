@@ -28,8 +28,8 @@ const blocked = 300 * time.Millisecond
 
 // What LastError says, as the resolver writes it for whoever reconnects.
 const (
-	lostRefresh            = "A credential refresh did not finish durably; reconnect the account"
-	lostRefreshNext        = "the router cannot confirm that the credential was renewed: reconnect the account"
+	lostRefresh            = "the router cannot confirm that the credential was renewed: reconnect the account"
+	lostRefreshBefore      = "A credential refresh did not finish durably; reconnect the account"
 	rejectedGrant          = "the provider rejected the grant: reconnect the account"
 	temporarilyUnavailable = "the provider could not renew the credential: try again later"
 	revoked                = "the grant was revoked at the provider: reconnect the account"

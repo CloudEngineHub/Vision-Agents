@@ -61,6 +61,22 @@ func (s *RouterConfigsSuite) TestARouterConfigSurvivesBeingStoredAndReadBack() {
 	s.Equal([]string{"stub/stub-model", "en-low-latency"}, value(read.Search.Providers))
 }
 
+func (s *RouterConfigsSuite) TestARouterConfigDoesNotStoreAChunkSchedule() {
+	created := s.createConfig(map[string]any{
+		"name": "chunked",
+		"tts":  map[string]any{"target": "en-low-latency", "chunk_schedule": []int{50, 120}},
+	})
+
+	status, payload := s.serverClient.call(http.MethodGet, "/v1/router/configs/"+created.Id, nil)
+	s.Require().Equal(http.StatusOK, status, string(payload))
+	var read struct {
+		Tts map[string]json.RawMessage `json:"tts"`
+	}
+	s.Require().NoError(json.Unmarshal(payload, &read), string(payload))
+	s.Require().NotNil(read.Tts, string(payload))
+	s.NotContains(read.Tts, "chunk_schedule")
+}
+
 func (s *RouterConfigsSuite) TestAConfigFallingBackToASearchNobodyOffersIsRefused() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/router/configs",
 		map[string]any{

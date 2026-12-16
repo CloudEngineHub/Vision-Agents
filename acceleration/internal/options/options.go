@@ -61,7 +61,6 @@ const (
 	Stability       Term = "stability"
 	Similarity      Term = "similarity"
 	Pronunciations  Term = "pronunciations"
-	ChunkSchedule   Term = "chunk_schedule"
 	Domains         Term = "domains"
 	Category        Term = "category"
 	Recency         Term = "recency"
@@ -475,7 +474,6 @@ type TTS struct {
 	Similarity     *float64          `json:"similarity,omitempty"`
 	Format         string            `json:"format,omitempty"`
 	Pronunciations map[string]string `json:"pronunciations,omitempty"`
-	ChunkSchedule  []int             `json:"chunk_schedule,omitempty"`
 	// DataPolicy is what the caller requires of what happens to what is sent to be
 	// spoken, and to the voice speaking it.
 	DataPolicy DataPolicy `json:"data_policy,omitempty"`
@@ -511,7 +509,6 @@ func (o TTS) Merge(over TTS) TTS {
 	if len(over.Pronunciations) > 0 {
 		merged.Pronunciations = maps.Clone(over.Pronunciations)
 	}
-	overwriteSlice(&merged.ChunkSchedule, over.ChunkSchedule)
 	overwritePointer(&merged.DataPolicy.AllowTraining, over.DataPolicy.AllowTraining)
 	overwrite((*string)(&merged.DataPolicy.Retention), string(over.DataPolicy.Retention))
 	overwrite(&merged.DataPolicy.Region, over.DataPolicy.Region)
@@ -573,7 +570,6 @@ func (o TTS) Terms() []Term {
 	asked = appendIf(asked, Similarity, o.Similarity != nil)
 	asked = appendIf(asked, Format, o.Format != "")
 	asked = appendIf(asked, Pronunciations, len(o.Pronunciations) > 0)
-	asked = appendIf(asked, ChunkSchedule, len(o.ChunkSchedule) > 0)
 	return asked
 }
 

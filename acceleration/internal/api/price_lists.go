@@ -240,7 +240,7 @@ type PriceChangeInput struct {
 	Reason      string            `json:"reason" minLength:"1" maxLength:"2000" doc:"What the change is, with the old and the new values. The router removes the spaces at the start and the end. It must not be blank."`
 	Source      string            `json:"source" minLength:"1" maxLength:"1000" doc:"The page of the vendor and the date when you read it, or the decision of the operator. The router removes the spaces at the start and the end. It must not be blank."`
 	EffectiveAt *time.Time        `json:"effective_at,omitempty" doc:"The time when the price change takes effect. It must be 2 years from now or earlier, and 5 minutes ago or later. The router uses now for a time in the last 5 minutes. Defaults to now."`
-	Entries     []PriceEntryInput `json:"entries,omitempty" maxItems:"1000" doc:"The entries. Each entry replaces the full entry of its item under its when: its cost, its price and all tiers of both. The list must not be empty."`
+	Entries     []PriceEntryInput `json:"entries,omitempty" maxItems:"1000" doc:"The entries. Each entry replaces the current entry that has the same item and the same when. The new entry replaces the cost, the price and all tiers of both. The list must not be empty."`
 	Confirm     bool              `json:"confirm,omitempty" doc:"Set it to true if the preview returns confirmation_required."`
 }
 

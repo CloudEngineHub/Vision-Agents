@@ -1,11 +1,13 @@
 package api
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/refusal"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/policy"
 )
 
@@ -31,4 +33,10 @@ func (s *RefusalTextSuite) TestRefusalTextReturnsTheMessageOfAPlainRefusal() {
 	s.Require().IsType(APIError{}, refusedRequest(policy.ErrNoCredits))
 
 	s.Equal("the organization has no credit left", socketFailure(policy.ErrNoCredits).Message)
+}
+
+// A command with different content already uses the request_id of a socket send. The socket
+// send gets the same error as an HTTP send.
+func (s *RefusalTextSuite) TestATakenRequestIDIsAConflictOnTheSocket() {
+	s.Equal(errRequestIDTaken, socketFailure(fmt.Errorf("agent: %w", conversation.ErrCommandConflict)))
 }

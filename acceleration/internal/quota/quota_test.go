@@ -588,6 +588,20 @@ func (s *QuotaSuite) TestARefusalNamesWhoseQuotaItIs() {
 	s.Contains(apps.Error(), `set for each user of the app: try again on the next UTC day`)
 }
 
+func (s *QuotaSuite) TestARefusalNamesALimitOfTheOrganization() {
+	organization := "org-" + s.customer
+	limiter := s.limiterWith(Limits{}, sourceFunc(func(context.Context, string, string, Limits) Quota {
+		return Quota{Messages: Limit{PerDay: 1, By: Setter{Level: LevelOrganization, ID: organization}}, Tokens: Limit{PerDay: 1_000}}
+	}))
+	limiter.Debit(s.ctx, s.customer, s.caller, 10)
+
+	err := s.allow(limiter, s.customer, s.caller)
+
+	s.Require().ErrorIs(err, ErrExhausted)
+	s.Contains(err.Error(), "set for each user of the organization: try again on the next UTC day")
+	s.NotContains(err.Error(), organization)
+}
+
 func (s *QuotaSuite) TestTheDeploymentsTokensStillSkipABackendUnderACustomersMessages() {
 	// The app set the messages only, so the tokens stay the deployment's, and count devices only.
 	limiter := s.limiterWith(Limits{}, sourceFunc(func(context.Context, string, string, Limits) Quota {

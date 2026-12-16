@@ -305,8 +305,7 @@ func (s *Server) createConnection(ctx context.Context, request *createConnection
 	}
 	definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, sent.ConnectorID)
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil, invalidRequest(fmt.Sprintf("the connector with ID %q does not exist", quote.Value(sent.ConnectorID))).
-			Because("no such connector")
+		return nil, unknownConnector(sent.ConnectorID)
 	}
 	if err != nil {
 		return nil, err
@@ -344,8 +343,7 @@ func (s *Server) createConnection(ctx context.Context, request *createConnection
 	err = s.store.ConnectorConnections.Insert(ctx, s.connectors, &connection)
 	// Deleted since it was read above (store.ConnectorDefinitions.Delete), so answered as one never made.
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil, invalidRequest(fmt.Sprintf("the connector with ID %q does not exist", quote.Value(sent.ConnectorID))).
-			Because("no such connector")
+		return nil, unknownConnector(sent.ConnectorID)
 	}
 	if errors.Is(err, store.ErrUnregisteredScheme) {
 		known := slices.Sorted(maps.Keys(s.connectors.Schemes))
@@ -775,6 +773,12 @@ func resolveConnectionOwner(ctx context.Context, owner ConnectionOwner) (string,
 	default:
 		return "", stack.Wrap(fmt.Errorf("owner.type must be %q or %q", store.OwnerApp, store.OwnerUser))
 	}
+}
+
+// unknownConnector is the error for a connector ID in the body that does not match a connector
+// of the app.
+func unknownConnector(id string) APIError {
+	return invalidRequest(fmt.Sprintf("the connector with ID %q does not exist", quote.Value(id))).Because("no such connector")
 }
 
 // ownerNotAllowed refuses a new connection whose owner type the connector's manifest does not

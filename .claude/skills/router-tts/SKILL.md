@@ -33,7 +33,7 @@ from, and it is the only one of the four that still has all of it.
 | elevenlabs overwrite `voice_settings.style` | — (refused) | — | — | `voice_settings.style`, 0–1 |
 | `format` | `output_format=pcm_<rate>` | `output_format.{container,encoding,sample_rate}`, `raw` only on the socket | `audioConfig.{audioEncoding,sampleRateHertz,bitRate}` | `output_format` |
 | `pronunciations` | `pronunciation_dictionary_locators`, first message only | `pronunciation_dict_id` | — | same as v3 |
-| `chunk_schedule` | — | `max_buffer_delay_ms`, 0–5000, default 3000 | `maxBufferDelayMs` and `bufferCharThreshold` (≤1000) | `generation_config.chunk_length_schedule` |
+| buffer (no router option) | — | `max_buffer_delay_ms`, 0–5000, default 3000 | `maxBufferDelayMs` and `bufferCharThreshold` (≤1000) | `generation_config.chunk_length_schedule` |
 
 What the table is saying:
 
@@ -61,10 +61,10 @@ What the table is saying:
   dictionary uploaded first and referenced by id; Inworld has nothing. `map[string]string` on
   the options is the wrong shape, and the honest fix is the voice-catalogue treatment: prepare
   it once, reference it per session.
-- **`chunk_schedule` is characters for one vendor and milliseconds for two.** It is really
-  "how long to buffer before speaking". v3 conversational decides for itself — it waits for
-  roughly 40 characters and 8 words — and gives you `flush` as the only lever, which is what
-  `Final` already sends.
+- **The buffer is not a router option.** It is the time to buffer before speaking:
+  characters for one vendor and milliseconds for two. No model used `chunk_schedule`, so the
+  router removed it. v3 conversational sets its own buffer. It waits for roughly 40 characters
+  and 8 words. Its only control is `flush`, and `Final` sends it.
 - **Format barely matters live.** Every socket here is PCM. It is the recorded path that needs
   it: `mp3_44100_128` for a file somebody downloads, `ulaw_8000` for telephony.
 

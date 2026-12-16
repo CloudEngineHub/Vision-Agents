@@ -33,25 +33,28 @@ func (CreateSession) Spec() endpoint.Spec {
 	return endpoint.Spec{
 		Name:    "createSession",
 		Summary: "Create a session",
-		Description: "Creates a session of an agent. If start_voice is true, the operation returns when the agent is on the call. " +
-			"The router sends each call of a tool that you declare in the request to the events socket. The caller answers each call.\n" +
+		Description: "Creates a session of an agent. If start_voice is true, the operation returns when the agent is on the call.\n\n" +
+			"The router sends each call of a tool that you declare in the request to the events socket. The caller answers each call.\n\n" +
 			"If the Stream call in call does not exist, the agent creates it when it joins. " +
 			"If that call is in a different Stream app from the session, the response is a 400 invalid_request. " +
-			"If the Stream app of the session is shared with other customers, the session cannot set call: the response is a 403 forbidden.\n" +
-			"For a server-side caller, each connection in connector_bindings must be a connection of the user in the user_id claim of the token. " +
+			"If the Stream app of the session is shared with other customers, the request cannot set call. " +
+			"Then the response is a 403 forbidden.\n\n" +
+			"For a server-side caller, each connection in connector_bindings must be a connection of the user_id of the token. " +
 			"You cannot set a connection for a binding that has a fixed connection. " +
 			"If the caller has no connection or more than one for a required binding, the session fails. " +
-			"For an optional binding, the session leaves the binding out and sends a connector_unavailable event (no_selection).\n" +
+			"For an optional binding, the router leaves the binding out. The router sends a connector_unavailable event (no_selection).\n\n" +
 			"The router stores instructions only for the running session. " +
-			"A fork that sets config_id and a fork of a session that does not run now use the instructions of the agent config. " +
-			"So does a text session that continues in another router process.\n" +
-			"If the session starts with a floor_control model, it uses that model again when it opens again. " +
-			"Otherwise, it uses the floor_control of the agent config at that time.\n" +
-			"The session stores return_url, also for a continued session and a fork.\n" +
+			"A fork that sets config_id uses the instructions of the agent config. " +
+			"A fork of a session that does not run now also uses them. " +
+			"A text session that continues in another router process also uses them.\n\n" +
+			"If the session starts with a floor_control model, it uses that model when it opens again. " +
+			"Otherwise, it uses the floor_control that the agent config has when the session opens again.\n\n" +
+			"The router stores return_url for a new session, a continued session and a fork.\n\n" +
 			"With the prefix \"custom:\" in voice, the router refuses a name that is not one of your voices. " +
-			"Without the prefix, the router passes such a name to the voice library of the provider.\n" +
-			"For phone.voicemail: if the vendor gives no verdict and nobody speaks to the agent for 40 seconds after the answer, the call counts as a machine. " +
-			"The agent ends a call to a fax. A speech-to-speech session must not set the action leave_message.\n" +
+			"Without the prefix, the router passes such a name to the voice library of the provider.\n\n" +
+			"With phone.voicemail, the vendor can give no verdict for a call. " +
+			"Then the router treats the call as a machine if nobody speaks to the agent in the 40 seconds after the answer. " +
+			"The agent ends a call to a fax. A speech-to-speech session must not set the action leave_message.\n\n" +
 			"A client device can call it.",
 		Status:            http.StatusCreated,
 		StatusDescription: "The new session",

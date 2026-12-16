@@ -181,12 +181,12 @@ func (s *ResolverSuite) TestAuditOfAnUninstallAfterALostRefreshAnswerIsItsOwnRow
 	s.Equal(uninstalled, s.f.stored(ref).LastError)
 }
 
-// TestAuditOfARevocationOfACheckpointInTheNextTextIsOneRevokedRow: a router of a later release
-// writes the checkpoint with lostRefreshNext; a revocation here still finds it.
-func (s *ResolverSuite) TestAuditOfARevocationOfACheckpointInTheNextTextIsOneRevokedRow() {
+// TestAuditOfARevocationOfACheckpointInTheEarlierTextIsOneRevokedRow: a router of an earlier
+// release wrote the checkpoint with lostRefreshBefore. Revoke still finds this checkpoint.
+func (s *ResolverSuite) TestAuditOfARevocationOfACheckpointInTheEarlierTextIsOneRevokedRow() {
 	ref := s.f.connected()
 	s.f.update(ref, func(state *core.CredentialState) {
-		state.Status, state.LastError = store.ConnectionNeedsReauthorization, lostRefreshNext
+		state.Status, state.LastError = store.ConnectionNeedsReauthorization, lostRefreshBefore
 	})
 
 	s.Require().NoError(s.f.router(s.f.srv.Client()).Revoke(s.f.ctx, ref, core.SignalRevoked, time.Time{}))

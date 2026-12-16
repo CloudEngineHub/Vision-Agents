@@ -2034,6 +2034,9 @@ func (s *Server) renderCandidates(modality Modality, candidates []routing.Candid
 	return resolved
 }
 
+// errNoStatistics is the refusal of a statistics request on a deployment without a database.
+var errNoStatistics = invalidRequest("this deployment cannot store statistics")
+
 // getStats returns the calling customer's aggregated usage for one modality.
 func (s *Server) getStats(ctx context.Context, request *getStatsRequest) (*getStatsResponse, error) {
 	customerID, ok := CustomerFrom(ctx)
@@ -2053,7 +2056,7 @@ func (s *Server) getStats(ctx context.Context, request *getStatsRequest) (*getSt
 		return nil, invalidRequest(err.Error())
 	}
 	if s.store == nil {
-		return nil, invalidRequest("this deployment cannot store statistics")
+		return nil, errNoStatistics
 	}
 
 	granularity := toStoreGranularity(request.Granularity.ptr())
@@ -2104,7 +2107,7 @@ func (s *Server) getTagStats(ctx context.Context, request *getTagStatsRequest) (
 		return nil, err
 	}
 	if s.store == nil {
-		return nil, invalidRequest("this deployment cannot store statistics")
+		return nil, errNoStatistics
 	}
 
 	granularity := toStoreGranularity(request.Granularity.ptr())
@@ -2154,7 +2157,7 @@ func (s *Server) getTurnStats(ctx context.Context, request *getTurnStatsRequest)
 		return nil, err
 	}
 	if s.store == nil {
-		return nil, invalidRequest("this deployment cannot store statistics")
+		return nil, errNoStatistics
 	}
 
 	var agentID string
@@ -2216,7 +2219,7 @@ func (s *Server) getSpend(ctx context.Context, request *getSpendRequest) (*getSp
 		return nil, failure
 	}
 	if s.store == nil {
-		return nil, invalidRequest("this deployment cannot store statistics")
+		return nil, errNoStatistics
 	}
 	if scope := request.Scope.ptr(); scope != nil && *scope == spendScopeOrganization {
 		// An app in no organization is its own.
@@ -2299,7 +2302,7 @@ func (s *Server) getTagKeys(ctx context.Context, request *getTagKeysRequest) (*g
 		return nil, invalidRequest(err.Error())
 	}
 	if s.store == nil {
-		return nil, invalidRequest("this deployment cannot store statistics")
+		return nil, errNoStatistics
 	}
 
 	found, err := s.store.Requests.TagKeys(ctx, customerID, request.From, request.To, tags)
@@ -2340,7 +2343,7 @@ func (s *Server) getActivity(ctx context.Context, request *getActivityRequest) (
 		return nil, invalidRequest("to must be after from")
 	}
 	if s.store == nil {
-		return nil, invalidRequest("this deployment cannot store statistics")
+		return nil, errNoStatistics
 	}
 
 	buckets, err := s.store.CustomerActivity(ctx, customerID,
@@ -2374,7 +2377,7 @@ func (s *Server) getAgentStats(ctx context.Context, request *getAgentStatsReques
 		return nil, invalidRequest("to must be after from")
 	}
 	if s.store == nil {
-		return nil, invalidRequest("this deployment cannot store statistics")
+		return nil, errNoStatistics
 	}
 
 	configID := value(request.Agent.ptr())
@@ -2444,7 +2447,7 @@ func (s *Server) runRollup(ctx context.Context, request *runRollupRequest) (*run
 		return nil, invalidRequest("to must be after from")
 	}
 	if s.store == nil {
-		return nil, invalidRequest("this deployment cannot store statistics")
+		return nil, errNoStatistics
 	}
 
 	granularity := toStoreGranularity(request.Body.Granularity)

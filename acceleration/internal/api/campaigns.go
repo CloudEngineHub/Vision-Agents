@@ -859,7 +859,7 @@ type Campaign struct {
 	Sequence       CampaignSequence  `json:"sequence"`
 	CallingHours   CallingHours      `json:"calling_hours"`
 	Tags           map[string]string `json:"tags" nullable:"false"`
-	PausedReason   *string           `json:"paused_reason,omitempty" doc:"The code of the refusal that made the router pause the campaign. Examples: \"telephony_suspended\", \"account_suspended\", \"insufficient_credits\", \"system_limit_reached\", \"spend_limit_reached\", \"user_limit_reached\", \"spend_check_unavailable\". With stream_app_disconnected or stream_app_moved, the Stream app was disconnected or moved. With config_missing, the agent config was deleted. With session_refused, the agent config makes sessions that cannot start. With voicemail_needs_exact_words, the step leaves a voicemail message, and the agent config changed to speech-to-speech. It is absent if the campaign is not paused or if you paused it."`
+	PausedReason   *string           `json:"paused_reason,omitempty" doc:"The code of the refusal that made the router pause the campaign. It is absent if the campaign is not paused or if you paused it."`
 	StartAt        *time.Time        `json:"start_at,omitempty" doc:"The time when the campaign starts to call, as set at launch."`
 	LaunchedAt     *time.Time        `json:"launched_at,omitempty"`
 	StartedAt      *time.Time        `json:"started_at,omitempty" doc:"The time when the campaign first went to the state running."`
@@ -870,6 +870,13 @@ type Campaign struct {
 }
 
 func (*Campaign) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
+	schema.Description = "A campaign calls a list of contacts with one agent config. " +
+		"Examples of paused_reason: \"telephony_suspended\", \"account_suspended\", \"insufficient_credits\", " +
+		"\"system_limit_reached\", \"spend_limit_reached\", \"user_limit_reached\", \"spend_check_unavailable\". " +
+		"With stream_app_disconnected or stream_app_moved, the Stream app was disconnected or moved. " +
+		"With config_missing, the agent config was deleted. " +
+		"With session_refused, a session of the agent config cannot start. " +
+		"With voicemail_needs_exact_words, the step leaves a voicemail message. The agent config changed to speech-to-speech."
 	schema.Properties["concurrency"].Format = ""
 	return schema
 }

@@ -656,7 +656,7 @@ func (s *Server) deleteSkill(ctx context.Context, request *deleteSkillRequest) (
 var errUnknownConfig = apierr.ErrUnknownConfig
 
 func agentConfigNotFound(id string) APIError {
-	return notFound(fmt.Sprintf("the agent config with ID %q does not exist", quote.Value(id)))
+	return apierr.AgentConfigNotFound(quote.Value(id))
 }
 
 func skillNotFound(id string) APIError {
@@ -3045,7 +3045,7 @@ type AgentConnectorBinding struct {
 	Sandbox         bool                     `json:"sandbox,omitempty" doc:"If true, code in the sandbox of the session can call the API of the connector with the connection of the binding. The sandbox gets the environment variable of the sandbox block of the connector with a placeholder. It puts in the credential only in a request to a host of that block. The agent config must set sandbox, the connector must have a sandbox block, and require_approval must be empty. Two sandbox bindings must not have connectors with the same environment variable."`
 	Loading         *ToolLoading             `json:"loading,omitempty" doc:"How the router gives the tools of the binding to the model."`
 	OutputRetention *string                  `json:"output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long the sessions of the agent store the arguments, results and error texts of the tools of this binding. It has the same values as output_retention of a tool group. By default, the router stores them as long as the session."`
-	RequireApproval []string                 `json:"require_approval,omitempty" maxItems:"128" nullable:"false" doc:"The names or glob patterns of the tools of the binding that a person must approve for each call, for example create_issue or delete_*. The session user approves with tool_approval on the session socket. In a channel of a chat_channels type, the writer of the message that the reply answers approves. If nobody can approve, for example in an incognito session or a session for an MCP event, the router refuses the call at once. If the person declines or does not answer in 10 minutes, the router does not send the call. Each entry must match a tool of the binding. If sandbox is true, the list must be empty."`
+	RequireApproval []string                 `json:"require_approval,omitempty" maxItems:"128" nullable:"false" doc:"The names or glob patterns of the tools of the binding that a person must approve for each call, for example create_issue or delete_*. The session user approves with tool_approval on the session socket. In a channel of a chat_channels type, the writer of the message that the reply answers approves. Each entry must match a tool of the binding. If sandbox is true, the list must be empty."`
 	Templates       []WhatsAppTemplate       `json:"templates,omitempty" maxItems:"32" nullable:"false" doc:"The approved WhatsApp message templates that the agent can send through this binding. The agent sends only utility templates, not marketing or other categories. The binding must be a fixed binding of the whatsapp connector, and its connection must have a waba_id. By default, the agent sends no template."`
 }
 
@@ -3111,7 +3111,10 @@ func (*ConnectorBindingEvent) TransformSchema(_ huma.Registry, schema *huma.Sche
 
 func (*AgentConnectorBinding) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Description = "A connector whose tools an agent config can use, under an alias. The binding allows " +
-		"the tools in tools, each pinned to a schema digest, or the tools that match tool_patterns."
+		"the tools in tools, each pinned to a schema digest, or the tools that match tool_patterns. " +
+		"For a tool in require_approval, if nobody can approve, the router refuses the call at once. " +
+		"Nobody can approve in an incognito session or in a session for an MCP event. " +
+		"If a person declines or does not answer in 10 minutes, the router does not send the call."
 	return schema
 }
 

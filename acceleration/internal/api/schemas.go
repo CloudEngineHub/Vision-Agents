@@ -211,7 +211,7 @@ type CommandReceipt struct {
 	AssistantMessageId string `json:"assistant_message_id"`
 	RequestId          string `json:"request_id"`
 	Duplicate          bool   `json:"duplicate" doc:"If true, a command with this request_id already exists, and the router started no new turn."`
-	State              string `json:"state" doc:"The state of the response when the router answered the request: thinking, provider_reasoning, tools, writing, completed, failed or interrupted. The router does not run an interrupted command again."`
+	State              string `json:"state" doc:"The state of the command when the router answered the request: queued, thinking, writing, tools, completed, failed, cancelled or interrupted. The router does not run an interrupted command again."`
 	UserMessageId      string `json:"user_message_id"`
 }
 
@@ -1093,7 +1093,6 @@ func (e ToolResultCommandType) Valid() bool {
 
 // TtsOptions How this config speaks. A provider that cannot express a term refuses the request rather than dropping it silently, since a voice asked to sound urgent and speaking flatly is worse than one that says it cannot.
 type TtsOptions struct {
-	ChunkSchedule  *[]int                  `json:"chunk_schedule,omitempty" doc:"A chunk schedule for a live voice, as character counts. If you set it, the router selects only a model that supports a chunk schedule."`
 	DataPolicy     *DataPolicy             `json:"data_policy,omitempty"`
 	Emotion        *string                 `json:"emotion,omitempty" doc:"The emotion of the voice. If you set it, the router selects only a model that supports emotions."`
 	Format         *string                 `json:"format,omitempty" doc:"The audio format: codec, sample rate and bitrate in one name, for example pcm_16000, mp3_44100_128, or ulaw_8000 for a phone call." example:"pcm_16000"`
@@ -1111,7 +1110,6 @@ type TtsOptions struct {
 }
 
 func (*TtsOptions) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Properties["chunk_schedule"].Items.Format = ""
 	schema.Description = "Options for a text-to-speech voice. If you set an option that only some models support, the router selects only a model that supports it."
 	return schema
 }

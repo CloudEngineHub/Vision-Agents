@@ -190,8 +190,9 @@ type commandRecord struct {
 
 var ErrCommandNotFound = errors.New("the command does not exist")
 
-// errCommandOfAnotherUser is ErrCommandNotFound for an id that a command of another user has.
-var errCommandOfAnotherUser = marked{errors.New("the request_id is in use by another user: set a different request_id"), ErrCommandNotFound}
+// errCommandOfAnotherUser is ErrCommandNotFound for a request_id that a command of another
+// user uses. Its text does not reveal to the caller that another user uses the id.
+var errCommandOfAnotherUser = marked{errors.New("the request_id is already in use: set a different request_id"), ErrCommandNotFound}
 
 // ErrAlreadyOpen is a conversation another session holds open.
 var ErrAlreadyOpen = errors.New("the conversation is already open in a different session")
@@ -939,7 +940,7 @@ func (s *Service) open(ctx context.Context, app int64, customer, agentID, cid st
 	// Chat answers 400 or 404 for a channel it does not have, as in history. That caller gets
 	// the same refusal as one who names somebody else's conversation, so the two look alike.
 	if refused, ok := errors.AsType[*getstream.StreamError](err); ok && !fresh && (refused.StatusCode == http.StatusBadRequest || refused.StatusCode == http.StatusNotFound) {
-		return nil, nil, false, stack.Wrap(marked{RefusedRead("the conversation channel is not valid"), ErrNotYours})
+		return nil, nil, false, stack.Wrap(marked{RefusedRead(invalidChannel), ErrNotYours})
 	}
 	if err != nil {
 		return nil, nil, false, stack.Wrap(err)
@@ -1147,6 +1148,9 @@ func (p Page) Shared() bool { return p.shared }
 type RefusedRead string
 
 func (r RefusedRead) Error() string { return string(r) }
+
+// invalidChannel is the refusal of a conversation whose channel the caller cannot read.
+const invalidChannel = "the conversation channel is not valid"
 
 // ownedBy reads server-owned channel metadata. Explicit member access still
 // requires the caller's current membership, checked against the query response.
@@ -1374,7 +1378,7 @@ func (s *Service) history(ctx context.Context, customer, agentID, cid, before, c
 	// Read without Data, a channel Chat does not have is refused as input (400: server-side
 	// auth must name a creator) or not found, and is refused as one the caller may not read.
 	if refused, ok := errors.AsType[*getstream.StreamError](err); ok && (refused.StatusCode == http.StatusBadRequest || refused.StatusCode == http.StatusNotFound) {
-		return Page{}, stack.Wrap(RefusedRead("the conversation channel is not valid"))
+		return Page{}, stack.Wrap(RefusedRead(invalidChannel))
 	}
 	return page, err
 }
@@ -1391,7 +1395,7 @@ func (s *Service) readPage(ctx context.Context, client *getstream.Stream, custom
 	defer cancel()
 	channelType, id := channelOf(cid)
 	if !Openable(ctx, cid) {
-		return Page{}, stack.Wrap(RefusedRead("the conversation channel is not valid"))
+		return Page{}, stack.Wrap(RefusedRead(invalidChannel))
 	}
 	limit := 100
 	state := true
@@ -1418,7 +1422,7 @@ func (s *Service) readPage(ctx context.Context, client *getstream.Stream, custom
 	// a request names reads nothing there.
 	thread := opensThread(ctx, cid)
 	if !thread && threadChannel(id, r.Data.Channel.Custom) {
-		return Page{}, stack.Wrap(RefusedRead("the conversation channel is not valid"))
+		return Page{}, stack.Wrap(RefusedRead(invalidChannel))
 	}
 	if caller != "" {
 		if r.Data.Channel.Custom[TriggerField] != SessionCommandTrigger {

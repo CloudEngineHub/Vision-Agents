@@ -75,13 +75,12 @@ const (
 	// lostRefresh is what the checkpoint commits before a refresh, and what stays when its
 	// answer is lost: the provider may have rotated the refresh token, and only a reconnect is
 	// sure to work (runtime.go:98). Revoke finds a checkpointed connection by this stored text,
-	// so the text is a key that every router version in a deploy must read: the router writes
-	// the text that earlier releases write and read, and reads lostRefreshNext too.
-	lostRefresh = "A credential refresh did not finish durably; reconnect the account"
-	// lostRefreshNext is the text that replaces lostRefresh in a later release. The router only
-	// reads it, so a checkpoint that a router of that release writes, during a rolling deploy or
-	// before a rollback, is still found by Revoke here.
-	lostRefreshNext = "the router cannot confirm that the credential was renewed: reconnect the account"
+	// so every router version in a deploy must read this text.
+	lostRefresh = "the router cannot confirm that the credential was renewed: reconnect the account"
+	// lostRefreshBefore is the earlier text of lostRefresh. The router reads it and never writes
+	// it. Revoke finds a checkpointed connection by this text in a row that an earlier router
+	// wrote.
+	lostRefreshBefore = "A credential refresh did not finish durably; reconnect the account"
 	// rejectedGrant is the provider refusing the grant (runtime.go:106).
 	rejectedGrant = "the provider rejected the grant: reconnect the account"
 	// rejectedStatic is the provider refusing a core.Static scheme's token or key. New
@@ -327,7 +326,7 @@ func (r *Resolver) Revoke(ctx context.Context, ref core.ConnectionRef, why core.
 	var ended core.CredentialChange
 	err := r.credentials.Update(ctx, ref, func(state *core.CredentialState, _ func() error) (bool, error) {
 		checkpointed := state.Status == store.ConnectionNeedsReauthorization &&
-			(state.LastError == lostRefresh || state.LastError == lostRefreshNext)
+			(state.LastError == lostRefresh || state.LastError == lostRefreshBefore)
 		if state.Status != store.ConnectionConnected && !checkpointed {
 			return false, nil
 		}

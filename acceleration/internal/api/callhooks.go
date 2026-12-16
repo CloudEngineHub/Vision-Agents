@@ -28,6 +28,10 @@ import (
 // signatureHeader carries the HMAC Stream signs a delivery with.
 const signatureHeader = "X-Signature"
 
+// errUnreadableCallEvent is the error for a call event that has no type or has a body that the
+// router cannot parse.
+var errUnreadableCallEvent = invalidRequest("the router cannot read the call event")
+
 // callEvent is the part of a call event this hook acts on.
 //
 // The SDK's own event structs are not used to decode, only to verify: its Timestamp reads
@@ -108,7 +112,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 
 	eventType := getstream.GetEventType(payload)
 	if eventType == "" {
-		writeError(w, invalidRequest("the router cannot read the call event"))
+		writeError(w, errUnreadableCallEvent)
 		return
 	}
 
@@ -116,7 +120,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 	case getstream.EventTypeCallSessionStarted:
 		var event callEvent
 		if err := json.Unmarshal(payload, &event); err != nil {
-			writeError(w, invalidRequest("the router cannot read the call event"))
+			writeError(w, errUnreadableCallEvent)
 			return
 		}
 		// A call this router placed, or one already answered, is the shard's that holds its
@@ -131,7 +135,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 	case getstream.EventTypeCallSessionEnded:
 		var event callEvent
 		if err := json.Unmarshal(payload, &event); err != nil {
-			writeError(w, invalidRequest("the router cannot read the call event"))
+			writeError(w, errUnreadableCallEvent)
 			return
 		}
 		if s.handedHome(w, r, origin, event, payload) {
@@ -148,7 +152,7 @@ func (s *Server) receiveCallEvent(w http.ResponseWriter, r *http.Request) {
 	case getstream.EventTypeCallSessionParticipantJoined, getstream.EventTypeCallSessionParticipantLeft:
 		var event callEvent
 		if err := json.Unmarshal(payload, &event); err != nil {
-			writeError(w, invalidRequest("the router cannot read the call event"))
+			writeError(w, errUnreadableCallEvent)
 			return
 		}
 		if s.handedHome(w, r, origin, event, payload) {

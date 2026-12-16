@@ -109,12 +109,17 @@ func (p *prepared) close() {
 	}
 }
 
-// SetSettings moves the session onto other models, another voice or the other pipeline.
-// The agent config it started from is not touched.
+// newNotRunningError returns the error for a change to a session that ended or has not started.
+func (a *Agent) newNotRunningError() error {
+	return stack.Wrap(fmt.Errorf("the session with ID %q is not running", a.options.SessionID))
+}
+
+// SetSettings changes the models, the voice or the pipeline of the session. It does not
+// change the agent config that the session started from.
 //
-// Everything the change needs is opened first, so one that fails changes nothing. It is
-// swapped in at the next turn boundary: a reply in flight finishes on the models it
-// started on, the same rule SetInstructions keeps.
+// The router opens everything that the change needs first, so a change that fails changes
+// nothing. The change applies at the next turn boundary. A reply in progress finishes on the
+// models that it started on. SetInstructions follows the same rule.
 func (a *Agent) SetSettings(ctx context.Context, next Settings) error {
 	a.swapping.Lock()
 	defer a.swapping.Unlock()
@@ -122,7 +127,7 @@ func (a *Agent) SetSettings(ctx context.Context, next Settings) error {
 	a.mu.Lock()
 	if !a.joined || a.closed || a.pipe == nil {
 		a.mu.Unlock()
-		return stack.Wrap(fmt.Errorf("the session with ID %q is not running", a.options.SessionID))
+		return a.newNotRunningError()
 	}
 	current := a.settingsLocked()
 	wasNative := a.pipe.native
@@ -202,7 +207,7 @@ func (a *Agent) SetTools(ctx context.Context, tools harness.Tools, changed func(
 	closed, joined := a.closed, a.joined
 	a.mu.Unlock()
 	if closed {
-		return stack.Wrap(fmt.Errorf("the session with ID %q is not running", a.options.SessionID))
+		return a.newNotRunningError()
 	}
 	if joined {
 		if err := a.quiesce(ctx, true); err != nil {
@@ -381,7 +386,7 @@ func (a *Agent) quiesce(ctx context.Context, toolsDone bool) error {
 		a.mu.Lock()
 		if a.closed {
 			a.mu.Unlock()
-			return stack.Wrap(fmt.Errorf("the session with ID %q is not running", a.options.SessionID))
+			return a.newNotRunningError()
 		}
 		// A session that ended mid-reply leaves the reply generating until recoverNative,
 		// which waits for the swap this holds, replaces the session.

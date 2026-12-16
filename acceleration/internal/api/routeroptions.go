@@ -106,7 +106,6 @@ func toTTSOptions(sent *TtsOptions) options.TTS {
 		Similarity:     wider(sent.Similarity),
 		Format:         value(sent.Format),
 		Pronunciations: value(sent.Pronunciations),
-		ChunkSchedule:  value(sent.ChunkSchedule),
 		DataPolicy:     toDataPolicy(sent.DataPolicy),
 		Overwrites:     toProviderOverwrites(sent.Overwrites),
 	}
@@ -114,20 +113,19 @@ func toTTSOptions(sent *TtsOptions) options.TTS {
 
 func ttsOptionsFor(held options.TTS) *TtsOptions {
 	sent := &TtsOptions{
-		Target:        optional(held.Target),
-		Providers:     list(held.Providers),
-		Voice:         optional(held.Voice),
-		Languages:     list(held.Languages),
-		Speed:         narrower(held.Speed),
-		Volume:        narrower(held.Volume),
-		Emotion:       optional(held.Emotion),
-		Style:         optional(held.Style),
-		Stability:     narrower(held.Stability),
-		Similarity:    narrower(held.Similarity),
-		Format:        optional(held.Format),
-		ChunkSchedule: list(held.ChunkSchedule),
-		DataPolicy:    dataPolicyFor(held.DataPolicy),
-		Overwrites:    overwritesFor(held.Overwrites),
+		Target:     optional(held.Target),
+		Providers:  list(held.Providers),
+		Voice:      optional(held.Voice),
+		Languages:  list(held.Languages),
+		Speed:      narrower(held.Speed),
+		Volume:     narrower(held.Volume),
+		Emotion:    optional(held.Emotion),
+		Style:      optional(held.Style),
+		Stability:  narrower(held.Stability),
+		Similarity: narrower(held.Similarity),
+		Format:     optional(held.Format),
+		DataPolicy: dataPolicyFor(held.DataPolicy),
+		Overwrites: overwritesFor(held.Overwrites),
 	}
 	if len(held.Pronunciations) > 0 {
 		pronunciations := held.Pronunciations

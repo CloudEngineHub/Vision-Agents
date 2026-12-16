@@ -246,6 +246,11 @@ func (s *Server) routerConfigComplaint(request RouterConfigRequest) (string, boo
 	return "", true
 }
 
+// unavailableTarget is the complaint about a target that is not available in this deployment.
+func unavailableTarget(target string) string {
+	return fmt.Sprintf("the provider, model or shortcut %q is not available in this deployment", quote.Value(target))
+}
+
 // chainComplaint is the priority list half of sttComplaint, for the modalities whose
 // configs hold nothing else only their router can check.
 func (s *Server) chainComplaint(modality routing.Modality, providers []string) (string, bool) {
@@ -259,8 +264,7 @@ func (s *Server) chainComplaint(modality routing.Modality, providers []string) (
 			continue
 		}
 		if !config.Names(target) {
-			return fmt.Sprintf(
-				"the provider, model or shortcut %q is not available in this deployment", quote.Value(target)), false
+			return unavailableTarget(target), false
 		}
 	}
 	return "", true
@@ -282,8 +286,7 @@ func (s *Server) sttComplaint(held options.STT) (string, bool) {
 
 	for _, target := range held.Providers {
 		if !config.Names(target) {
-			return fmt.Sprintf(
-				"the provider, model or shortcut %q is not available in this deployment", quote.Value(target)), false
+			return unavailableTarget(target), false
 		}
 	}
 	if !config.Meets(held.DataPolicy) {
@@ -315,8 +318,7 @@ func (s *Server) ttsComplaint(held options.TTS) (string, bool) {
 
 	for _, target := range held.Providers {
 		if !config.Names(target) {
-			return fmt.Sprintf(
-				"the provider, model or shortcut %q is not available in this deployment", quote.Value(target)), false
+			return unavailableTarget(target), false
 		}
 	}
 	if !config.Meets(held.DataPolicy) {
@@ -345,8 +347,7 @@ func (s *Server) stsComplaint(held options.STS) (string, bool) {
 
 	for _, target := range held.Providers {
 		if !config.Names(target) {
-			return fmt.Sprintf(
-				"the provider, model or shortcut %q is not available in this deployment", quote.Value(target)), false
+			return unavailableTarget(target), false
 		}
 	}
 	if !config.Meets(held.DataPolicy) {

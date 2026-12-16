@@ -741,6 +741,7 @@ func TestSharedMembersResumeContextWithTheirOwnCommandsAndLoseAccessOnRemoval(t 
 	require.NoError(t, bob.CheckCaller(ctx, "bob"))
 	_, err = bob.BeginCommand("alice-command", "Remember TEAM_CANVAS_42", "")
 	require.ErrorIs(t, err, ErrCommandNotFound)
+	require.EqualError(t, err, "the request_id is already in use: set a different request_id")
 	_, err = bob.Command("alice-command")
 	require.ErrorIs(t, err, ErrCommandNotFound)
 	_, err = bob.CancelCommand("alice-command")

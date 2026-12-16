@@ -28,7 +28,7 @@ jobs:
   # A pull request builds only the SDKs it touches. A push to main builds them all.
   changes:
     if: github.event.pull_request.draft != true
-    runs-on: { group: github-public-amd64 }
+    runs-on: { group: stream-public-amd64, labels: public-amd64-small }
     outputs:
       kotlin: ${{ steps.filter.outputs.kotlin }}
       dart: ${{ steps.filter.outputs.dart }}

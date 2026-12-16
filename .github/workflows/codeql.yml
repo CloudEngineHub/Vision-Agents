@@ -30,7 +30,7 @@ jobs:
     name: analyze (${{ matrix.language }})
     # Uploading results needs a signed-in GitHub call, which the org IP allow list refuses
     # from standard runners.
-    runs-on: { group: github-public-amd64 }
+    runs-on: { group: stream-public-amd64, labels: public-amd64-2core }
     timeout-minutes: 30
     permissions:
       contents: read

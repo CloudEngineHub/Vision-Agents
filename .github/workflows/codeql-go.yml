@@ -47,7 +47,7 @@ jobs:
     name: analyze (go)
     # Uploading results needs a signed-in GitHub call, which the org IP allow list refuses
     # from standard runners.
-    runs-on: { group: github-public-amd64 }
+    runs-on: { group: stream-public-amd64, labels: public-amd64-4core }
     timeout-minutes: 30
     permissions:
       contents: read
@@ -55,9 +55,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      # The minor version only: setup-go then uses the newest 1.27.x already on the
+      # runner, which is at least acceleration/go.mod's minimum, instead of
+      # downloading the exact version go.mod names.
+      - uses: actions/setup-go@v7
         with:
-          go-version-file: acceleration/go.mod
+          go-version: '1.27'
           cache: false
 
       # The category is default setup's, so the alerts it raised carry over.
@@ -65,7 +68,9 @@ jobs:
         with:
           languages: go
           build-mode: autobuild
-          dependency-caching: true
+          # Off on the self-hosted runners: restoring the ~650 MB module cache from
+          # GitHub's cache costs more than fetching the modules from proxy.golang.org.
+          dependency-caching: false
 
       - uses: github/codeql-action/analyze@v4
         with:

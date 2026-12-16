@@ -479,10 +479,11 @@ type ToolRule struct {
 const SourceKindMCP = "mcp"
 
 // CredentialCheck is the endpoint role of a GET that a validate sends with the connection's
-// credential, for a connector whose sources send nothing with it (a channel). The provider
-// answers it 2xx only for a credential it takes; a 401, or an answer the scheme classifies as
-// a refused grant, refuses a token or key as a tool source's refusal does, and any other answer
-// fails the validate. It must only read: it is sent on every validate.
+// credential, for a connector whose sources send nothing with it (a channel) or list tools
+// without checking it. The provider answers it 2xx only for a credential it takes; a 401, or
+// an answer the scheme classifies as a refused grant, refuses a token or key as a tool source's
+// refusal does, and any other answer fails the validate. It must only read: it is sent on every
+// validate. Unlike other endpoints, it may carry a fixed query string with no placeholders.
 const CredentialCheck = "credential_check"
 
 // MCPSource is the first mcp source of sources, or nil. The mcp source and a config save pick
@@ -1055,12 +1056,16 @@ func (m Manifest) problems() error {
 		if !identifier.MatchString(source.Kind) {
 			fail(field+".kind", "%q is not a lowercase identifier", source.Kind)
 		}
-		if _, ok := m.Endpoints[source.Endpoint]; !ok {
-			fail(field+".endpoint", "%q is not a declared endpoint", source.Endpoint)
-		}
-		for _, scheme := range slices.Sorted(maps.Keys(m.SchemeEndpoints)) {
-			if _, ok := m.SchemeEndpoints[scheme][source.Endpoint]; !ok {
-				fail(field+".endpoint", "%q is not declared in scheme_endpoints.%s", source.Endpoint, scheme)
+		if source.Endpoint == CredentialCheck {
+			fail(field+".endpoint", "%q is only for credential checks, not a tool source", source.Endpoint)
+		} else {
+			if _, ok := m.Endpoints[source.Endpoint]; !ok {
+				fail(field+".endpoint", "%q is not a declared endpoint", source.Endpoint)
+			}
+			for _, scheme := range slices.Sorted(maps.Keys(m.SchemeEndpoints)) {
+				if _, ok := m.SchemeEndpoints[scheme][source.Endpoint]; !ok {
+					fail(field+".endpoint", "%q is not declared in scheme_endpoints.%s", source.Endpoint, scheme)
+				}
 			}
 		}
 		headers := map[string]bool{}
@@ -1167,7 +1172,7 @@ func (m Manifest) checkEndpointSet(fail func(field, format string, args ...any),
 		if !identifier.MatchString(role) {
 			fail(field, "%q is not a lowercase identifier", role)
 		}
-		if err := m.checkTemplate(templates[role], inputs, captures, nil); err != nil {
+		if err := m.checkTemplate(templates[role], inputs, captures, nil, role == CredentialCheck); err != nil {
 			fail(field, "%v", err)
 		}
 	}
@@ -1222,7 +1227,7 @@ func (m Manifest) Resolve(scheme string, inputs, metadata map[string]string) (Re
 				return ResolvedManifest{}, stack.Wrap(fmt.Errorf("inputs.%s is required when auth_scheme is %q", name, scheme))
 			}
 		}
-		endpoint, complete, err := m.render(templates[role], resolved, metadata, nil)
+		endpoint, complete, err := m.render(templates[role], resolved, metadata, nil, role == CredentialCheck)
 		if err != nil {
 			return ResolvedManifest{}, stack.Wrap(fmt.Errorf("manifest %q: endpoints.%s: %w", m.ID, role, err))
 		}
@@ -1352,9 +1357,20 @@ func (in Input) check(value string) error {
 // checkTemplate is whether every placeholder in a template names something the manifest
 // declares, and whether the template can only become an https URL. extra is the names a
 // channel reply adds, values from a message, which may sit anywhere outside the host.
-func (m Manifest) checkTemplate(template string, inputs map[string]Input, captures map[string]CaptureRule, extra map[string]bool) error {
+// allowQuery allows a fixed query string (with no placeholders) for credential_check alone.
+func (m Manifest) checkTemplate(template string, inputs map[string]Input, captures map[string]CaptureRule, extra map[string]bool, allowQuery bool) error {
 	if strings.ContainsAny(placeholder.ReplaceAllString(template, ""), "{}") {
 		return stack.Wrap(errors.New("must not have a { or } outside a {name} placeholder"))
+	}
+	queryStart := -1
+	if allowQuery {
+		if strings.Contains(template, "#") {
+			return stack.Wrap(errors.New("must not have a fragment"))
+		}
+		queryStart = strings.Index(template, "?")
+		if queryStart >= 0 && queryStart == len(template)-1 {
+			return stack.Wrap(errors.New("must not end with an empty query"))
+		}
 	}
 	matches := placeholder.FindAllStringSubmatchIndex(template, -1)
 	// authorityEnd is where the host and port end: the first slash after https://, or the
@@ -1376,6 +1392,9 @@ func (m Manifest) checkTemplate(template string, inputs map[string]Input, captur
 	}
 	for _, match := range matches {
 		name := template[match[2]:match[3]]
+		if queryStart >= 0 && match[0] > queryStart {
+			return stack.Wrap(fmt.Errorf("{%s} is in the query string: a query string must be fixed", name))
+		}
 		captured, isCaptured := strings.CutPrefix(name, metadataPrefix)
 		if isCaptured {
 			rule, declared := captures[captured]
@@ -1428,7 +1447,7 @@ func (m Manifest) checkTemplate(template string, inputs map[string]Input, captur
 // host_suffixes, as the whole origin a template starts with. So neither can move the
 // request to another host, nor remove a path segment the template wrote. extra is a channel
 // reply's values from a message, which go in as an input does.
-func (m Manifest) render(template string, inputs, metadata, extra map[string]string) (rendered string, complete bool, err error) {
+func (m Manifest) render(template string, inputs, metadata, extra map[string]string, allowQuery bool) (rendered string, complete bool, err error) {
 	var b strings.Builder
 	last := 0
 	for _, match := range placeholder.FindAllStringSubmatchIndex(template, -1) {
@@ -1466,10 +1485,24 @@ func (m Manifest) render(template string, inputs, metadata, extra map[string]str
 	b.WriteString(template[last:])
 	rendered = b.String()
 	// The same shape the egress check accepts (internal/egress): https, a host, no
-	// userinfo, no query, no fragment.
+	// userinfo, no fragment, and no query except on credential_check (which may carry a
+	// fixed query string that vars must not add to or alter).
+	var fixedQuery string
+	if allowQuery {
+		_, fixedQuery, _ = strings.Cut(template, "?")
+	}
 	parsed, err := url.Parse(rendered)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil ||
-		parsed.RawQuery != "" || parsed.Fragment != "" {
+		parsed.Fragment != "" || strings.Contains(rendered, "#") || parsed.ForceQuery {
+		if allowQuery {
+			return "", false, stack.Wrap(fmt.Errorf("%q is not an https URL without userinfo or fragment", rendered))
+		}
+		return "", false, stack.Wrap(fmt.Errorf("%q is not an https URL without userinfo, query or fragment", rendered))
+	}
+	if parsed.RawQuery != fixedQuery {
+		if allowQuery {
+			return "", false, stack.Wrap(fmt.Errorf("%q changed the template's query string", rendered))
+		}
 		return "", false, stack.Wrap(fmt.Errorf("%q is not an https URL without userinfo, query or fragment", rendered))
 	}
 	return rendered, true, nil

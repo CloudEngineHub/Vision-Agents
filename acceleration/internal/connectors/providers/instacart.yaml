@@ -5,13 +5,18 @@
 # Instacart's pages, opened October 11, 2026:
 #   [mcp]        https://docs.instacart.com/developer_platform_api/guide/tutorials/mcp
 #   [enterprise] https://docs.instacart.com/mcp_servers/get-started/use-instacarts-mcp-server
+# Opened December 16, 2026:
+#   [overview]   https://docs.instacart.com/developer_platform_api/api/overview
+#   [retailers]  https://docs.instacart.com/developer_platform_api/api/retailers/get_nearby_retailers
 # And the server itself, at 2026-10-11T15:28Z: no /.well-known/oauth-protected-resource at
 # either path (404); initialize and tools/list answer without a credential (serverInfo
 # InstacartRecipeServer 1.0.0; tools create-recipe and create-shopping-list), and
 # tools/call without one answers «Authorization header is required».
 id: instacart
 # A new revision for any change to what this file says; see AGENTS.md.
-revision: 1
+# Revision 2: a validate reads nearby retailers with the key (endpoints.credential_check),
+# because the MCP server answers initialize and tools/list without checking Authorization.
+revision: 2
 name: Instacart
 category: Commerce
 description: Turn recipes and grocery lists into Instacart pages a person opens to shop.
@@ -19,6 +24,14 @@ endpoints:
   # [mcp]: «Production. https://mcp.instacart.com/mcp». Development is
   # https://mcp.dev.instacart.tools/mcp, which takes a development key.
   mcp: https://mcp.instacart.com/mcp
+  # [retailers]: «GET /idp/v1/retailers» on «https://connect.instacart.com» ([overview]), with
+  # required query parameters postal_code and country_code and «Authorization: Bearer <token>»
+  # ([mcp]: «Similar to our other Instacart Developer Platform APIs, you need to pass your API
+  # key as an authorization header»). A read: nothing is created. A made-up key got 401 with
+  # {"error":{"message":"Unauthorized","code":null},"meta":{}}, both with and without Accept
+  # (probe, December 16, 2026). # unverified: that every production key gets 200 on this read
+  # without Accept: application/json.
+  credential_check: https://connect.instacart.com/idp/v1/retailers?postal_code=94107&country_code=US
 # [mcp]: «pass your API key as an authorization header», «Header name to Authorization»,
 # «Bearer Token»: the bearer scheme (RFC 6750 section 2.1). A Developer Platform API key
 # has no OAuth client, scopes or refresh, and names no account.

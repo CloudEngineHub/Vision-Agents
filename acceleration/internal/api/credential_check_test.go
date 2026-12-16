@@ -16,20 +16,24 @@ import (
 	"sync"
 	"testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/mcp"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/verifiers/ed25519header"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/verifiers/hmacheader"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/verifiers/standardwebhooks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
-// CredentialCheckSuite validates connections of the built-in channel connectors that take a
-// bearer token, whose manifests name a read that checks it (endpoints.credential_check). They
-// have no tool source, so before that read a validate sent nothing and took any token. Every
-// connector client dials the suite's one server whatever the host, so nothing leaves the
-// machine; the server answers each check with the status the test sets and notes the request.
+// CredentialCheckSuite validates connections of the built-in bearer connectors whose manifests
+// name a read that checks the token (endpoints.credential_check): the three channels, which have
+// no tool source, and Instacart, whose MCP server lists its tools without checking Authorization.
+// Every connector client dials the suite's one server whatever the host, so nothing leaves the
+// machine; mcp.instacart.com serves an unauthenticated MCP tool list (as Instacart's server does),
+// while the check hosts answer with the status the test sets and note each request.
 type CredentialCheckSuite struct {
 	RouterSuite
 	server *httptest.Server
@@ -39,6 +43,7 @@ type CredentialCheckSuite struct {
 	// challenge is the WWW-Authenticate the server answers with, when set.
 	challenge string
 	got       []string
+	mcpCalls  int
 }
 
 func TestCredentialCheckSuite(t *testing.T) {
@@ -46,7 +51,24 @@ func TestCredentialCheckSuite(t *testing.T) {
 }
 
 func (s *CredentialCheckSuite) SetupSuite() {
+	mcpServer := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "instacart-test", Version: "1"}, nil)
+	mcpServer.AddTool(&mcpsdk.Tool{Name: "create-recipe", Description: "Create a recipe page",
+		InputSchema: map[string]any{"type": "object"}},
+		func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+			return &mcpsdk.CallToolResult{}, nil
+		})
+	// The suite's server listens on loopback and is dialed as mcp.instacart.com, which go-sdk's
+	// DNS rebinding protection would answer 403 without DisableLocalhostProtection.
+	mcpHandler := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return mcpServer },
+		&mcpsdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true})
 	s.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == "mcp.instacart.com" {
+			s.mu.Lock()
+			s.mcpCalls++
+			s.mu.Unlock()
+			mcpHandler.ServeHTTP(w, r)
+			return
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.got = append(s.got, r.Method+" "+r.Host+r.URL.RequestURI()+" "+r.Header.Get("Authorization"))
@@ -60,8 +82,9 @@ func (s *CredentialCheckSuite) SetupSuite() {
 	s.T().Cleanup(s.server.Close)
 	hmac, ed, standard := hmacheader.New(), ed25519header.New(), standardwebhooks.New()
 	s.connectors = core.Registry{
-		Schemes:   map[string]core.Scheme{bearer.Name: bearer.New()},
-		Verifiers: map[string]core.Verifier{hmac.Name(): hmac, ed.Name(): ed, standard.Name(): standard},
+		Schemes:     map[string]core.Scheme{bearer.Name: bearer.New()},
+		ToolSources: map[string]core.ToolSource{mcp.Kind: mcp.New()},
+		Verifiers:   map[string]core.Verifier{hmac.Name(): hmac, ed.Name(): ed, standard.Name(): standard},
 	}
 	listening := s.server.Listener.Addr().String()
 	s.connectorHTTP = &http.Client{Transport: &http.Transport{
@@ -78,25 +101,27 @@ func (s *CredentialCheckSuite) SetupTest() {
 	s.useApp(s.data.createApp())
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.status, s.challenge, s.got = http.StatusOK, "", nil
+	s.status, s.challenge, s.got, s.mcpCalls = http.StatusOK, "", nil, 0
 }
 
-// checked is a channel connector with the request its check sends for token.
+// checked is a bearer connector with the request its check sends for token.
 type checked struct {
 	connector, input, value, sent string
 }
 
-// lines are the three channels, each with the GET its vendor page gives.
+// lines are the four bearer connectors that name credential_check, each with the GET its vendor
+// page gives.
 func (s *CredentialCheckSuite) lines() []checked {
 	return []checked{
 		{"whatsapp", "phone_number_id", "200000000000001", "GET graph.facebook.com/v25.0/200000000000001/whatsapp_business_profile"},
 		{"telnyx", "phone_number", "+17735550002", "GET api.telnyx.com/v2/messaging_profiles"},
 		{"linq", "phone_number", "+12025550100", "GET api.linqapp.com/api/partner/v3/phone_numbers"},
+		{"instacart", "", "", "GET connect.instacart.com/idp/v1/retailers?postal_code=94107&country_code=US"},
 	}
 }
 
 // TestATokenTheProviderTakesIsConnected: the check goes to the provider's read with the token,
-// once, and its 200 leaves the connection connected.
+// once, and its 200 leaves the connection connected (and for Instacart proceeds to list MCP tools).
 func (s *CredentialCheckSuite) TestATokenTheProviderTakesIsConnected() {
 	for _, line := range s.lines() {
 		id, token := s.connection(line)
@@ -107,14 +132,21 @@ func (s *CredentialCheckSuite) TestATokenTheProviderTakesIsConnected() {
 		s.Equal(validationConnected, string(validation.Status), line.connector)
 		s.Empty(validation.Code, line.connector)
 		s.Equal([]string{line.sent + " Bearer " + token}, s.requests(), line.connector)
+		if line.connector == "instacart" {
+			s.Positive(s.mcpCallCount(), "a passing credential check must proceed to list MCP tools")
+			var tools ConnectionTools
+			s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+id+"/tools", nil, &tools))
+			s.Require().Len(tools.Tools, 1)
+			s.Equal("create-recipe", tools.Tools[0].Name)
+		}
 	}
 }
 
 // TestATokenTheProviderRefusesIsRejected: a 401 to the check is the provider refusing the
 // token, and so is a 400 with a Bearer challenge naming invalid_token (RFC 6750 section 3.1),
 // as a token that expired may get. The connection needs a new one and the validate says so
-// with the code the CLI deletes a just-made connection on. Meta, Telnyx and Linq each answer a
-// made-up token 401.
+// with the code the CLI deletes a just-made connection on. Meta, Telnyx, Linq and Instacart
+// each answer a made-up token 401.
 func (s *CredentialCheckSuite) TestATokenTheProviderRefusesIsRejected() {
 	for _, refusal := range []struct {
 		status    int
@@ -134,6 +166,7 @@ func (s *CredentialCheckSuite) TestATokenTheProviderRefusesIsRejected() {
 			s.Equal(validationNeedsReauthorization, string(validation.Status), "%s %d", line.connector, status)
 			s.Equal(codeCredentialRejected, validation.Code, "%s %d", line.connector, status)
 			s.Equal(ConnectionStatus(store.ConnectionNeedsReauthorization), s.connectionStatus(id), "%s %d", line.connector, status)
+			s.Zero(s.mcpCallCount(), "%s %d: a failed credential check must stop before tools/list", line.connector, status)
 		}
 	}
 }
@@ -161,26 +194,31 @@ func (s *CredentialCheckSuite) TestAnAnswerThatSaysNothingOfTheTokenLeavesItConn
 }
 
 // connection makes an app-owned connection of line's connector with a fresh token, after the
-// provider app its events are verified with, and returns its id and the token.
+// provider app for channel connectors, and returns its id and the token.
 func (s *CredentialCheckSuite) connection(line checked) (string, string) {
-	secret := "synthetic-secret-" + s.utils.uuid()
-	switch line.connector {
-	case "telnyx":
-		public, _, err := ed25519.GenerateKey(rand.Reader)
-		s.Require().NoError(err)
-		secret = base64.StdEncoding.EncodeToString(public)
-	case "linq":
-		key := make([]byte, 32)
-		_, _ = rand.Read(key)
-		secret = "whsec_" + base64.StdEncoding.EncodeToString(key)
+	var body map[string]any
+	if line.input != "" {
+		secret := "synthetic-secret-" + s.utils.uuid()
+		switch line.connector {
+		case "telnyx":
+			public, _, err := ed25519.GenerateKey(rand.Reader)
+			s.Require().NoError(err)
+			secret = base64.StdEncoding.EncodeToString(public)
+		case "linq":
+			key := make([]byte, 32)
+			_, _ = rand.Read(key)
+			secret = "whsec_" + base64.StdEncoding.EncodeToString(key)
+		}
+		app := strings.ReplaceAll(s.utils.uuid(), "-", "")
+		status := s.serverClient.do(http.MethodPut, oauthClientPath(line.connector),
+			ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: secret}, nil)
+		s.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, line.connector)
+		body = appOwned(line.connector, line.input, line.value)
+	} else {
+		body = appOwned(line.connector)
 	}
-	app := strings.ReplaceAll(s.utils.uuid(), "-", "")
-	status := s.serverClient.do(http.MethodPut, oauthClientPath(line.connector),
-		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: secret}, nil)
-	s.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, line.connector)
 	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections",
-		appOwned(line.connector, line.input, line.value), &created))
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", body, &created))
 	token := "synthetic-token-" + s.utils.uuid()
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials",
 		map[string]any{"expected_revision": created.Revision, "values": map[string]string{bearer.SuppliedToken: token}}, &created))
@@ -190,7 +228,13 @@ func (s *CredentialCheckSuite) connection(line checked) (string, string) {
 func (s *CredentialCheckSuite) reset(status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.status, s.challenge, s.got = status, "", nil
+	s.status, s.challenge, s.got, s.mcpCalls = status, "", nil, 0
+}
+
+func (s *CredentialCheckSuite) mcpCallCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mcpCalls
 }
 
 func (s *CredentialCheckSuite) challengeWith(challenge string) {

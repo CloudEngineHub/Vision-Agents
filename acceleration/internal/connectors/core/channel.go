@@ -761,7 +761,7 @@ func (m Manifest) checkChannel(fail func(field, format string, args ...any), inp
 		field := "channel.messages.media_lookup"
 		if names, err := placeholderNames(lookup.URL); err == nil && !slices.Contains(names, lookupID) {
 			fail(field+".url", "%q names no {%s}, so it would find every file at one URL", lookup.URL, lookupID)
-		} else if err := m.checkTemplate(lookup.URL, inputs, captures, map[string]bool{lookupID: true}); err != nil {
+		} else if err := m.checkTemplate(lookup.URL, inputs, captures, map[string]bool{lookupID: true}, false); err != nil {
 			fail(field+".url", "%v", err)
 		}
 		if _, err := parsePath(lookup.File); err != nil {
@@ -869,7 +869,7 @@ func (m Manifest) checkChannel(fail func(field, format string, args ...any), inp
 		fail("channel.reply.url", "is empty")
 	} else if names, err := placeholderNames(c.Reply.URL); err == nil && slices.Contains(names, replyText) {
 		fail("channel.reply.url", "{text} goes in the body, not the URL")
-	} else if err := m.checkTemplate(c.Reply.URL, inputs, captures, extra); err != nil {
+	} else if err := m.checkTemplate(c.Reply.URL, inputs, captures, extra, false); err != nil {
 		fail("channel.reply.url", "%v", err)
 	}
 	extra[replyText] = true
@@ -1397,7 +1397,7 @@ func (m ResolvedManifest) Reply(r ReplyValues) (string, []byte, error) {
 	manifest := Manifest{Vars: m.vars, Capture: m.Capture}
 	urlValues := maps.Clone(values)
 	delete(urlValues, replyText)
-	target, complete, err := manifest.render(reply.URL, m.Inputs, m.Metadata, urlValues)
+	target, complete, err := manifest.render(reply.URL, m.Inputs, m.Metadata, urlValues, false)
 	if err != nil {
 		return "", nil, stack.Wrap(fmt.Errorf("manifest %q: channel.reply.url: %w", m.ConnectorID, err))
 	}
@@ -1432,7 +1432,7 @@ func (m ResolvedManifest) MediaLookupURL(id string) (string, error) {
 		return "", err
 	}
 	manifest := Manifest{Vars: m.vars, Capture: m.Capture}
-	target, complete, err := manifest.render(lookup.URL, m.Inputs, m.Metadata, map[string]string{lookupID: id})
+	target, complete, err := manifest.render(lookup.URL, m.Inputs, m.Metadata, map[string]string{lookupID: id}, false)
 	if err != nil {
 		return "", stack.Wrap(fmt.Errorf("manifest %q: channel.messages.media_lookup.url: %w", m.ConnectorID, err))
 	}

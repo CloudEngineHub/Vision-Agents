@@ -1,4 +1,4 @@
-A backend can now create a connection with a chosen auth scheme and store its credentials, with no raw HTTP (AI-5093). Salesforce with `oauth2_client_credentials` is the case that needs it: its connector has two schemes and no default, and the connection signs in with a client id and secret, not a user's consent.
+A backend can now create a connection with a chosen auth scheme and store its credentials, with no raw HTTP (AI-5093). A connector with several schemes and no default needs it, and so does a connection that signs in with a client id and secret (`oauth2_client_credentials`) rather than a user's consent.
 
 Go has it in GetStream/stream-agents-go#7:
 

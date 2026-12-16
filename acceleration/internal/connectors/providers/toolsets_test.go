@@ -152,6 +152,36 @@ func (s *ToolsetSuite) TestGmailOffersOnlyTheToolsItsScopesReach() {
 	}
 }
 
+// Against a server that lists the 11 tools of Salesforce's SObject All page, salesforce offers
+// all 11. Its read_only_tools are the six that the SObject Reads page lists, and the five that
+// create, update or delete a record send data out.
+func (s *ToolsetSuite) TestSalesforceReadsOnlyWithTheToolsOfSObjectReads() {
+	reads := []string{"getObjectSchema", "soqlQuery", "find", "getUserInfo", "listRecentSobjectRecords", "getRelatedRecords"}
+	writes := []string{"createSobjectRecord", "updateSobjectRecord", "updateRelatedRecord", "deleteSobjectRecord", "deleteRelatedRecord"}
+	srv := s.listing("salesforce", append(slices.Clone(reads), writes...)...)
+	manifest := builtInManifest(s.T(), "salesforce")
+	resolved, err := manifest.Resolve(oauth2code.Name, nil, nil)
+	s.Require().NoError(err)
+	resolved.Endpoints["mcp"] = srv.URL
+
+	specs, err := mcp.New().Discover(s.ctx, core.ResolvedBinding{Binding: core.Binding{Name: "salesforce"}, Manifest: resolved, HTTP: srv.Client()})
+
+	s.Require().NoError(err)
+	var names []string
+	for _, spec := range specs {
+		names = append(names, spec.Name)
+	}
+	s.ElementsMatch(append(slices.Clone(reads), writes...), names)
+	s.ElementsMatch(reads, manifest.ToolSources[0].ReadOnlyTools)
+	s.True(manifest.Sensitive)
+	for _, tool := range reads {
+		s.False(manifest.SendsOutTool(tool), tool)
+	}
+	for _, tool := range writes {
+		s.True(manifest.SendsOutTool(tool), tool)
+	}
+}
+
 // TestEveryToolMetabaseOffersOnlyReads (AI-2777): against a server listing the 23 tools
 // https://www.metabase.com/docs/latest/ai/mcp-tools lists on 2026-11-05, the 11 that revision 3
 // offers are the 11 that page marks «Read-only.», and its read_only_tools names those and no

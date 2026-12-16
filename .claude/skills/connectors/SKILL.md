@@ -126,6 +126,21 @@ A `linear` connection stays as it is; it does not move to `linear_app`. A connec
 the revision it was made on, so a `github` connection made before revision 4 takes direct calls
 only after its next consent or token save.
 
+### Salesforce needs an External Client App with `mcp_api`
+
+A `salesforce` connection signs in a person (`oauth2_code`). Salesforce's MCP server takes only a
+token with the `mcp_api` scope: a client credentials token gets 401, and a sign-in without
+`mcp_api` gets 403 (AI-5098). So the OAuth client, the customer's own, must be an External
+Client App that has `mcp_api`. Salesforce does not let you add that scope to a new app by hand in
+Setup ([setup overview](https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/setup-overview.md)).
+Register an agent in Salesforce's Headless Toolkit App, which creates the app with `mcp_api`, or
+use an app that already has it; that app works only until December 8, 2027, and after that only
+registered agents connect. The org's admin must also turn the server on: hosted MCP servers are
+off by default, and SObject All is enabled in Setup > API Catalog > MCP Servers (seen live on
+2026-12-16, AI-5098). Since revision 5 a connection with `oauth2_client_credentials` is
+refused with a 400. A connection made on revision 4 keeps that scheme, and Salesforce's MCP server
+still refuses its token.
+
 ### Your own Slack app for `slack`
 
 A `slack` consent needs the app's own Slack app. Slack's MCP server admits only Marketplace
@@ -278,6 +293,8 @@ no round to say why, so the reply ends with a line that the approval expired, th
 waiting did not run (an earlier call of the reply may have), and that the person can ask again, and the step says "Not allowed in time" (`ExpireApprovals`, `conversation/parts.go`, AI-3302). An entry must match a tool the
 binding grants, and `sandbox: true` is refused beside it (`session/connector_approval.go`).
 Gmail and Slack are sensitive connectors, since each reads one person's private messages.
+Salesforce is one too, since it reads an org's CRM records; its read tools are the six of Salesforce's
+SObject Reads server (`read_only_tools` in `providers/salesforce.yaml`).
 Beside a sensitive connector, a binding's write tool needs `require_approval`: the
 config is refused unless each tool it grants only reads (`read_only_tools`, or an http tool's
 `read_only` at the digest the grant pins: one granted by name or at another revision's digest

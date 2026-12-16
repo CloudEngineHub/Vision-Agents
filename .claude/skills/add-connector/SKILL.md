@@ -94,7 +94,7 @@ Start from the closest existing file:
    optional input cannot be named in a template, `identity` or `vars`, since a connection may
    not have it (`whatsapp.yaml`'s `waba_id`). The exception is `scheme_endpoints`, the endpoints
    of one scheme only: an optional input named there is required for that scheme
-   (`salesforce.yaml`'s `my_domain`).
+   (`my_domain` of `salesforce.yaml` revision 4).
    Set `sensitive: true` if the connector reads private data, and `outbound: false` on a
    source whose tools only read (`providers/AGENTS.md`), or list the tools that only read in
    its `read_only_tools` when others write (`google_drive.yaml`); left out, a tool counts as
@@ -157,7 +157,7 @@ Start from the closest existing file:
 
 | Question | Answer |
 |---|---|
-| Which scheme? | What the provider supports for an agent acting for someone: OAuth with PKCE (`oauth2_code`) when it has it, otherwise a token (`bearer`, `api_key`). Machine-to-machine OAuth is `oauth2_client_credentials` (`salesforce.yaml`) |
+| Which scheme? | What the provider supports for an agent acting for someone: OAuth with PKCE (`oauth2_code`) when it has it, otherwise a token (`bearer`, `api_key`). Machine-to-machine OAuth is `oauth2_client_credentials`, but only when the provider's MCP server takes its token. Salesforce's refuses it, so `salesforce.yaml` takes only `oauth2_code` since revision 5 |
 | Who registers the OAuth client? | The provider's docs decide. An MCP server with dynamic registration: `dcr`. Otherwise `operator` (Stream's app), `customer` (the app's own), or both |
 | Do I need Go code? | No, unless the provider needs a hook. Then talk to the router owners first |
 | Where does the redirect URI come from? | `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback`. Register it at the provider |

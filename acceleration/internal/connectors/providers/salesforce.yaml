@@ -16,28 +16,37 @@
 #          private_key_jwt], code_challenge_methods_supported [S256].
 #   [sdk]  SalesforceMobileSDK-Android libs/SalesforceSDK/src/com/salesforce/androidsdk/auth/OAuth2.java
 #          at 863835e9a4e4c92bf0080b7152f06ecc94f0a108, opened October 2, 2026.
-#   [live] AI-5098, December 15, 2026: a Sales Cloud trial org's External Client App with the client
-#          credentials flow on. POST https://login.salesforce.com/services/oauth2/token answered 400
-#          invalid_grant «request not supported on this domain»; the same POST to the org's
-#          https://<name>.my.salesforce.com/services/oauth2/token answered 200, a Bearer token with
-#          scope api and id on login.salesforce.com/id/. With resource set to the mcp endpoint below,
-#          the My Domain answered 400 invalid_target. The My Domain's /services/oauth2/revoke
-#          answered 200 and the token stopped working; login.salesforce.com's answered 302 and
-#          revoked nothing.
-#   [sfdx] forcedotcom/sfdx-core test/unit/util/sfdcUrl.test.ts at
-#          4c856aa859dbc31c3704122b8cb7342998940b64, lines 82-105, opened December 15, 2026: the My
-#          Domain hosts org62.my.salesforce.com, for a sandbox org62--sbox1.sandbox.my.salesforce.com,
-#          and org62.<kind>.my.salesforce.com for kind develop, scratch, demo, patch, trailblaze
-#          and free. A DNS label is at most 63 characters (RFC 1035 §2.3.4) and does not end in a
-#          hyphen (RFC 952, assumption 1).
+#   [live] AI-5098, December 15 and 16, 2026, Stream's own Salesforce org and the prod test app:
+#          a sign-in (oauth2_code) through an External Client App that has mcp_api, with the
+#          scopes below and a Read Only user, connected, and the MCP endpoint below listed 11
+#          tools, which an agent called. A client credentials token (scope api) got 401 «Invalid
+#          token» from that endpoint, and a sign-in token with api sfap_api refresh_token got 403
+#          «OAuth invalid scope». Only a token with mcp_api opens the MCP server.
+#   [setup] https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/setup-overview.md,
+#          read for AI-5098 on December 16, 2026: «You can't create a new External Client App
+#          with the MCP scope by hand». A new client comes from registering an agent in
+#          Salesforce's Headless Toolkit App, which creates the app with mcp_api. The same
+#          page: an existing External Client App with the MCP scope keeps working until
+#          December 8, 2027, and after that only registered agents connect.
+#   [reads] https://developer.salesforce.com/docs/platform/hosted-mcp-servers/references/reference/sobject-reads.html
+#          and .../sobject-all.html, read in a browser on December 16, 2026 (a plain fetch
+#          answered 403). SObject Reads lists getObjectSchema, soqlQuery, find, getUserInfo,
+#          listRecentSobjectRecords and getRelatedRecords, and says it «cannot create, update,
+#          or delete anything». SObject All lists those and createSobjectRecord,
+#          updateSobjectRecord, updateRelatedRecord, deleteSobjectRecord and deleteRelatedRecord.
 id: salesforce
 # A new revision for any change to what this file says; see AGENTS.md. 2 renames
 # client.policy to client.registration; 3 adds oauth2_client_credentials and
 # refresh.access_ttl; 4 adds my_domain and scheme_endpoints, so client credentials get their
-# tokens from the org's My Domain.
-revision: 4
+# tokens from the org's My Domain. 5 drops oauth2_client_credentials, my_domain and
+# scheme_endpoints, since the MCP server refuses a client credentials token ([live]), takes
+# only the customer's client, and marks the connector sensitive.
+revision: 5
 # [proto]:96-98
 name: Salesforce
+# The tools read an org's CRM records, so a config that binds salesforce must hold every tool
+# that sends data out for a person's approval.
+sensitive: true
 category: Customers
 description: Read and update CRM records through Salesforce's hosted MCP server.
 inputs:
@@ -45,19 +54,6 @@ inputs:
   - name: environment
     enum: [production, sandbox]
     default: production
-  # The org's own host. Salesforce gives a client credentials token only there ([live]). The
-  # pattern takes the host forms in [sfdx], so the value cannot name a host outside
-  # my.salesforce.com. Only scheme_endpoints uses it, so an oauth2_code connection needs none.
-  - name: my_domain
-    # «My Domain» is Salesforce's name for the org's host ([sfdx]). # unverified: the Setup page
-    # that shows it; help.salesforce.com could not be read.
-    label: My Domain
-    description: >-
-      Only for client credentials. The host of your org, such as acme.my.salesforce.com, or
-      acme--uat.sandbox.my.salesforce.com for a sandbox. Salesforce shows it in Setup under My
-      Domain.
-    pattern: '[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.(sandbox|develop|scratch|demo|patch|trailblaze|free))?\.my\.salesforce\.com'
-    optional: true
 vars:
   login_host:
     from: environment
@@ -86,35 +82,29 @@ endpoints:
   # endpoints above are pinned, so oauth2_code discovers nothing and needs it here. Whether
   # Salesforce's authorization server reads it is not on any source above. # unverified
   resource: https://api.salesforce.com/{mcp_path}
-scheme_endpoints:
-  # [live]: the client credentials grant and its revoke work only on the org's My Domain, and a
-  # resource indicator makes the grant fail, so this set has no resource.
-  oauth2_client_credentials:
-    token: https://{my_domain}/services/oauth2/token
-    revoke: https://{my_domain}/services/oauth2/revoke
-    mcp: https://api.salesforce.com/{mcp_path}
-# Authorization code with PKCE S256: [oidc]. Client credentials, for a connection the app
-# owns, with no person to consent: row 1 («client credentials with a "Run As" user»), and
-# Salesforce's own description of the flow, a connected app's consumer key and secret as
-# client id and secret, with a «Run As» user the tokens act for («Configuring the flow»,
-# developer.salesforce.com/blogs/2023/03/using-the-client-credentials-flow-for-easier-api-
-# authentication, read 2026-10-06). That app lives in the customer's org, so its id and
-# secret are supplied per connection, not an operator or customer client record. Row 1
-# also lists oauth2_jwt_bearer, which is not a registered scheme yet; it joins with it.
-#
-# oauth2_client_credentials posts to the org's My Domain (scheme_endpoints above): [live].
-schemes: [oauth2_code, oauth2_client_credentials]
+# Authorization code with PKCE S256: [oidc]. Revisions 3 and 4 also took
+# oauth2_client_credentials, whose token the MCP server refuses ([live]).
+schemes: [oauth2_code]
 client:
-  # An External Client App the operator or the customer registers in Salesforce: the core
-  # fixture and the architecture doc's «A manifest, for scale» (our policy, not a vendor
-  # fact); docs/connector-design.md:150 at cf62af0d. [oidc] has a registration_endpoint, but
-  # whether it registers a client without an initial access token is not checked. # unverified
-  registration: [operator, customer]
+  # An External Client App the customer registers in Salesforce: the core fixture and the
+  # architecture doc's «A manifest, for scale» (our policy, not a vendor fact);
+  # docs/connector-design.md:150 at cf62af0d. No operator client: only an app with mcp_api
+  # opens the MCP server, and that app lives in the customer's org. [oidc] has a
+  # registration_endpoint, but whether it registers a client without an initial access
+  # token is not checked. # unverified
+  # The app must have the mcp_api scope, since only mcp_api opens the MCP server ([live]).
+  # Setup cannot add that scope to a new app by hand, so the client is the app that the
+  # Headless Toolkit App's agent registration creates, or an app that already has mcp_api
+  # ([setup]). An app that already has it works only until December 8, 2027: after that
+  # Salesforce blocks External Client Apps with the MCP scope, and only registered agents
+  # connect ([setup]).
+  # The org's admin must also turn on the server: hosted MCP servers are off by default, and
+  # SObject All is enabled in Setup > API Catalog > MCP Servers ([live], December 16, 2026,
+  # a Developer Edition org).
+  registration: [customer]
   # No auth_method: [oidc] lists client_secret_basic and client_secret_post, so oauth2_code
   # takes basic for a client with a secret and none for one without, which PKCE allows
   # (docs/connector-design.md:150 at cf62af0d). [proto]:104 pinned client_secret_post.
-  # [proto]:105
-  env: SALESFORCE
 scopes:
   # [prm]; [proto]:106-108. No separator, so a space (RFC 6749 section 3.3).
   list: [mcp_api, refresh_token]
@@ -122,8 +112,7 @@ capture:
   # The identity URL, id in the code exchange's response: [sdk] OAuth2.java:1332 reads it
   # (with instance_url, :1328) from every token endpoint response; row 1 («identity URL id»).
   # It is the account id and a URL a later request may fetch, so it stays a Salesforce host:
-  # login.salesforce.com and test.salesforce.com are both under .salesforce.com. A client
-  # credentials token from a My Domain carries it on login.salesforce.com too ([live]).
+  # login.salesforce.com and test.salesforce.com are both under .salesforce.com.
   - name: identity_url
     from: token_response
     path: $.id
@@ -139,13 +128,12 @@ refresh:
   # scale»; the margin is the prototype's (row 15 of «Axes where providers differ»).
   margin: 60s
   # The token response has no expires_in ([sdk] reads none), and a token lives as long as
-  # the org's session timeout, which each org sets. Without an access_ttl no scheme knows
-  # when to renew, and oauth2_client_credentials refuses such a token (ErrNoLifetime). 15
-  # minutes is the shortest timeout an org can set, so a token is renewed before any org
-  # ends it: «Modify Session Security Settings» in Salesforce's Security Guide gives the
-  # range 15 minutes to 24 hours, as search results quote it on 2026-10-06; the page itself
-  # answered 403 and was not read. The cost is one token request per 14 minutes per
-  # connection under either scheme. # unverified
+  # the org's session timeout, which each org sets. Without an access_ttl the scheme does not
+  # know when to renew. 15 minutes is the shortest timeout an org can set, so a token is
+  # renewed before any org ends it: «Modify Session Security Settings» in Salesforce's Security
+  # Guide gives the range 15 minutes to 24 hours, as search results quote it on 2026-10-06; the
+  # page itself answered 403 and was not read. The cost is one token request per 14 minutes
+  # per connection. # unverified
   access_ttl: 15m
 rate_limit:
   # Per org: row 16 of «Axes where providers differ», here the tenant.
@@ -153,3 +141,13 @@ rate_limit:
 tool_sources:
   - kind: mcp
     endpoint: mcp
+    # The six tools of SObject Reads ([reads]), which the MCP server above offers beside the
+    # five that create, update or delete a record. A tool added later is left out, so it counts
+    # as one that writes. Whether tools/list marks them readOnlyHint is not checked. # unverified
+    read_only_tools:
+      - find
+      - getObjectSchema
+      - getRelatedRecords
+      - getUserInfo
+      - listRecentSobjectRecords
+      - soqlQuery

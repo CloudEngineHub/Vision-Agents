@@ -7,13 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -25,7 +25,6 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core/contracttest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2cc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 )
@@ -634,7 +633,7 @@ func (s *OAuth2CCSuite) TestRevokingAnAccessTokenTheProviderDoesNotRevokeSaysSo(
 	s.ErrorIs(scheme.Revoke(s.ctx, stored, manifest(srv)), oauth2cc.ErrTokenTypeNotRevocable)
 }
 
-// The built-in Salesforce manifest, with every endpoint pointed at the fake. A connection is made
+// The Salesforce manifest at revision 4, with every endpoint pointed at the fake. A connection is made
 // from the client alone, and its account id is the identity URL in the token response. Tokens
 // come from the org's My Domain with no resource, because Salesforce refuses the grant on the
 // login host and with a resource.
@@ -883,7 +882,7 @@ func supplied(srv *fakeprovider.Server) map[string]string {
 	return map[string]string{oauth2cc.SuppliedClientID: srv.ClientID, oauth2cc.SuppliedClientSecret: srv.ClientSecret}
 }
 
-// salesforce is the built-in manifest resolved for this scheme with inputs.
+// salesforce is the Salesforce manifest at revision 4 resolved for this scheme with inputs.
 func salesforce(t *testing.T, inputs map[string]string) core.ResolvedManifest {
 	resolved, err := salesforceManifest(t).Resolve(oauth2cc.Name, inputs, nil)
 	if err != nil {
@@ -892,9 +891,10 @@ func salesforce(t *testing.T, inputs map[string]string) core.ResolvedManifest {
 	return resolved
 }
 
-// salesforceManifest is the built-in manifest as the router parses it.
+// salesforceManifest is the Salesforce manifest at revision 4 as the router parses it. Revision 5
+// dropped client credentials, and the connections made on revision 4 keep using it.
 func salesforceManifest(t *testing.T) core.Manifest {
-	raw, err := fs.ReadFile(providers.FS, "salesforce.yaml")
+	raw, err := os.ReadFile("../../providers/testdata/salesforce_revision4.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -236,7 +236,7 @@ func (s *ConnectionToolsSuite) TestAWrongClientSecretIsRefusedWithTheErrorCodeOf
 }
 
 // This connector's client credentials take tokens on a host each connection gives, as
-// Salesforce's do on the org's My Domain. The token request must go to the host the connection
+// Salesforce's did on the org's My Domain at revision 4. The token request must go to the host the connection
 // gave, not to the manifest's endpoints.token, which cannot be reached here.
 func (s *ConnectionToolsSuite) TestAClientCredentialsConnectionGetsItsTokenAtTheHostItWasCreatedWith() {
 	port := strings.TrimPrefix(s.provider.URL, "https://127.0.0.1:")
@@ -265,36 +265,25 @@ func (s *ConnectionToolsSuite) TestAClientCredentialsConnectionGetsItsTokenAtThe
 		Code: "invalid_request", DocURL: failure.DocURL}, failure)
 }
 
-// A Salesforce client credentials connection names the org's My Domain, and the router sends the
-// client secret there. A value that is not a host under my.salesforce.com is refused when the
-// connection is created. An oauth2_code connection needs no My Domain.
-func (s *ConnectionToolsSuite) TestASalesforceClientCredentialsConnectionTakesOnlyAMyDomain() {
+// Salesforce's MCP server refuses a client credentials token, so the connector takes only a
+// sign-in. A client credentials connection is refused as for any scheme a connector does not
+// offer, and so is My Domain, the input only that scheme used.
+func (s *ConnectionToolsSuite) TestASalesforceConnectionTakesOnlyASignIn() {
 	s.seedConnectors()
-	withScheme := func(scheme string, inputs ...string) map[string]any {
-		body := appOwned("salesforce", inputs...)
-		body["auth_scheme"] = scheme
-		return body
+	refused := map[string]map[string]any{
+		`the connector with ID "salesforce" has no auth scheme "oauth2_client_credentials"`: withScheme(appOwned("salesforce"), oauth2cc.Name),
+		`the connector with ID "salesforce" has no input "my_domain"`:                       withScheme(appOwned("salesforce", "my_domain", "acme.my.salesforce.com"), oauth2code.Name),
 	}
-	// The other shapes of a value that is not a My Domain are in oauth2cc's TestTheSalesforceManifestTakesOnlyAMyDomain.
-	for _, value := range []string{"evil.example.com", "user@acme.my.salesforce.com"} {
-		status, failure := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections", withScheme(oauth2cc.Name, "my_domain", value))
-		s.Equal(http.StatusBadRequest, status, value)
-		s.Equal(ErrorDetail{Message: `inputs.my_domain must match the pattern "[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.(sandbox|develop|scratch|demo|patch|trailblaze|free))?\\.my\\.salesforce\\.com"`,
-			Type: failure.Type, Code: "invalid_request", DocURL: failure.DocURL}, failure, value)
+	for message, body := range refused {
+		status, failure := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections", body)
+		s.Equal(http.StatusBadRequest, status, message)
+		s.Equal(ErrorDetail{Message: message, Type: ErrorTypeInvalidRequest, Code: "invalid_request", DocURL: failure.DocURL}, failure)
 	}
-	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connections", withScheme(oauth2cc.Name))
-	s.Equal(http.StatusBadRequest, status)
-	s.Equal(`inputs.my_domain is required when auth_scheme is "oauth2_client_credentials"`, failure)
 
-	for _, value := range []string{"acme.my.salesforce.com", "acme--uat.sandbox.my.salesforce.com", "acme.develop.my.salesforce.com"} {
-		var created Connection
-		s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections",
-			withScheme(oauth2cc.Name, "my_domain", value), &created), value)
-		s.Equal(map[string]string{"environment": "production", "my_domain": value}, created.Inputs)
-	}
-	var code Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", withScheme(oauth2code.Name), &code))
-	s.Equal(map[string]string{"environment": "production"}, code.Inputs)
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("salesforce"), &created))
+	s.Equal(oauth2code.Name, created.AuthScheme)
+	s.Equal(map[string]string{"environment": "production"}, created.Inputs)
 }
 
 func (s *ConnectionToolsSuite) TestCredentialsWhoseEndpointIsRefusedAreToldTheSameAndTheLogSaysWhy() {

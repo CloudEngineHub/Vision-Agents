@@ -135,12 +135,19 @@ func slackTools(patterns ...string) map[string]any {
 	return binding
 }
 
-// slackSendsOut is the 400 message for slack binding "chat" when it grants a tool in `unheld` that may
-// send data out with no approval.
+// sendsOut is the 400 message for a binding named `binding` of the connector `connector`, when the
+// binding grants tools that do not only read and does not list them in require_approval. `unheld`
+// is those tools, as the message prints them: one name, or several joined with ", ".
+func sendsOut(connector, binding, unheld string) string {
+	return `connector binding "` + binding + `" binds "` + connector + `", whose tools read private data, ` +
+		`and connector binding "` + binding + `" can send data out with no person's approval: take them out ` +
+		`of this config, or add to each binding's require_approval its tools that do not only read: "` +
+		binding + `" ` + unheld
+}
+
+// slackSendsOut is sendsOut for slack binding "chat".
 func slackSendsOut(unheld string) string {
-	return `connector binding "chat" binds "slack", whose tools read private data, and connector binding "chat" ` +
-		`can send data out with no person's approval: take them out of this config, or add to each binding's ` +
-		`require_approval its tools that do not only read: "chat" ` + unheld
+	return sendsOut("slack", "chat", unheld)
 }
 
 func (s *ConfigsSuite) TestSlackToolPatternsThatNameReadToolsAreAcceptedAndOneThatNamesAWriteToolIsRefused() {

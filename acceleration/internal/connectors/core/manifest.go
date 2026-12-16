@@ -1018,7 +1018,7 @@ func (m Manifest) problems() error {
 		fail("client.auth_method", "%q is not one of %v", m.Client.AuthMethod, clientAuthMethods)
 	}
 	if m.Client.AuthMethod == AuthPrivateKeyJWT && !slices.Contains(assertionAlgs, m.Client.Alg) {
-		fail("client.alg", "must be %s if auth_method is %q", OneOf(assertionAlgs), AuthPrivateKeyJWT)
+		fail("client.alg", "must be %s if auth_method is %q", quote.OneOf(assertionAlgs), AuthPrivateKeyJWT)
 	}
 	if m.Client.AuthMethod != AuthPrivateKeyJWT && m.Client.Alg != "" {
 		fail("client.alg", "must be empty if auth_method is not %q", AuthPrivateKeyJWT)
@@ -1340,25 +1340,12 @@ func (m ResolvedManifest) Apply(query url.Values, tokenResponse json.RawMessage)
 // check is whether a value is allowed for this input.
 func (in Input) check(value string) error {
 	if len(in.Enum) > 0 && !slices.Contains(in.Enum, value) {
-		return stack.Wrap(fmt.Errorf("must be %s", OneOf(in.Enum)))
+		return stack.Wrap(fmt.Errorf("must be %s", quote.OneOf(in.Enum)))
 	}
 	if in.Pattern != "" && !regexp.MustCompile(`^(?:`+in.Pattern+`)$`).MatchString(value) {
 		return stack.Wrap(fmt.Errorf("must match the pattern %q", in.Pattern))
 	}
 	return nil
-}
-
-// OneOf returns the values, each in quotes, for a message that gives a choice, such as "us" or
-// "eu", or "a", "b" or "c".
-func OneOf(values []string) string {
-	quoted := make([]string, len(values))
-	for i, value := range values {
-		quoted[i] = strconv.Quote(value)
-	}
-	if len(quoted) < 2 {
-		return strings.Join(quoted, "")
-	}
-	return strings.Join(quoted[:len(quoted)-1], ", ") + " or " + quoted[len(quoted)-1]
 }
 
 // checkTemplate is whether every placeholder in a template names something the manifest

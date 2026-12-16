@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -223,7 +224,7 @@ func preregisteredMethod(m core.ResolvedManifest, d server, c Client) (core.Clie
 		case slices.Contains(d.AuthMethods, string(core.AuthClientSecretPost)):
 			method = core.AuthClientSecretPost
 		default:
-			return "", &ManifestError{Reason: fmt.Sprintf("the authorization server accepts only these client authentications: %s", core.OneOf(d.AuthMethods))}
+			return "", &ManifestError{Reason: fmt.Sprintf("the authorization server accepts only these client authentications: %s", quote.OneOf(d.AuthMethods))}
 		}
 	}
 	return method, checkMethod(method, d)
@@ -245,7 +246,7 @@ func (s *Scheme) register(ctx context.Context, ref core.ConnectionRef, m core.Re
 		case slices.Contains(d.AuthMethods, string(core.AuthClientSecretPost)):
 			method = core.AuthClientSecretPost
 		default:
-			return client{}, &ManifestError{Reason: fmt.Sprintf("the authorization server accepts no client authentication that the router supports: %s", core.OneOf(d.AuthMethods))}
+			return client{}, &ManifestError{Reason: fmt.Sprintf("the authorization server accepts no client authentication that the router supports: %s", quote.OneOf(d.AuthMethods))}
 		}
 	}
 	if err := checkMethod(method, d); err != nil {

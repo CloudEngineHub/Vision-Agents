@@ -1,7 +1,24 @@
 // Package quote cuts text the router repeats in an error message or a log line.
 package quote
 
-import "unicode/utf8"
+import (
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// OneOf returns the values, each in quotes, for a message that gives a choice, such as "us" or
+// "eu", or "a", "b" or "c".
+func OneOf(values []string) string {
+	quoted := make([]string, len(values))
+	for i, value := range values {
+		quoted[i] = strconv.Quote(value)
+	}
+	if len(quoted) < 2 {
+		return strings.Join(quoted, "")
+	}
+	return strings.Join(quoted[:len(quoted)-1], ", ") + " or " + quoted[len(quoted)-1]
+}
 
 // Limit is the most bytes of a value the caller sent that an error message may repeat
 // (.claude/skills/go/errors.md). Without it a guest could send a very long value, such as a

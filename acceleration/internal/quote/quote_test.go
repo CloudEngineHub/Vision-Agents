@@ -20,6 +20,12 @@ func (s *QuoteSuite) TestTheLimitIs200Bytes() {
 	s.Equal(200, Limit)
 }
 
+func (s *QuoteSuite) TestAChoiceNamesEachValue() {
+	s.Equal(`"US"`, OneOf([]string{"US"}))
+	s.Equal(`"US" or "CA"`, OneOf([]string{"US", "CA"}))
+	s.Equal(`"US", "CA" or "GB"`, OneOf([]string{"US", "CA", "GB"}))
+}
+
 func (s *QuoteSuite) TestAShortValueIsQuotedWhole() {
 	s.Equal("transfer", Value("transfer"))
 }

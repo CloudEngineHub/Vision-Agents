@@ -3,6 +3,8 @@
 package phone
 
 import (
+	"github.com/nyaruka/phonenumbers"
+
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 )
 
@@ -137,6 +139,25 @@ func (s *AppsSuite) TestACallToANumberNoCountryOfASharedCallingCodeHoldsIsRefuse
 
 	s.ErrorIs(err, ErrDestinationRefused)
 	s.Empty(s.vendor.dialed.To)
+}
+
+// A country added to calledIn fails this test, so each change to the list is made on purpose.
+func (s *AppsSuite) TestOnlyTheUSAndCanadaAreCalled() {
+	for region := range phonenumbers.GetSupportedRegions() {
+		example := phonenumbers.GetExampleNumber(region)
+		if example == nil {
+			continue
+		}
+		to := phonenumbers.Format(example, phonenumbers.E164)
+		_, err := s.service.Call(s.ctx, CallRequest{
+			Owner: routing.Owner{CustomerID: s.customer}, From: s.e164, To: to,
+		})
+		if region == "US" || region == "CA" {
+			s.NoError(err, region)
+			continue
+		}
+		s.ErrorIs(err, ErrDestinationRefused, region)
+	}
 }
 
 func (s *AppsSuite) TestACallToAUSAreaCodeThePhoneLibraryDoesNotKnowReachesTheVendor() {

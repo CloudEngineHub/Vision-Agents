@@ -771,6 +771,20 @@ func (s *ScheduledTasksSuite) TestACallToACountryTheVendorsDoNotCallIsRefused() 
 	s.Equal(`to must be a number in "US" or "CA", not in "FI"`, refusal.Message)
 }
 
+func (s *ScheduledTasksSuite) TestACallToACallingCodeOfNoCountryIsRefused() {
+	s.placingCalls()
+	from := s.lineNumber()
+	s.seedSMSLine(from)
+
+	status, refusal := s.serverClient.failureDetail(http.MethodPost, "/v1/phone/calls", PlaceCallRequest{
+		From: from, To: "+882345678901",
+	})
+
+	s.Equal(http.StatusForbidden, status)
+	s.Equal("call_refused", refusal.Code)
+	s.Equal(`to must be a number in "US" or "CA"`, refusal.Message)
+}
+
 // A call or a transfer that names none of the customer's numbers to dial from is the
 // caller's to fix: a 400 that says so, not the 500 of a failure of the router's own.
 func (s *ScheduledTasksSuite) TestACallOrATransferWithoutANumberToDialFromIsRefused() {

@@ -41,8 +41,8 @@ func sold(country string) error {
 	if country == "" {
 		return stack.Wrap(Invalid(errors.New("numbers outside the US and Canada are not for sale")))
 	}
-	return stack.Wrap(Invalid(fmt.Errorf("numbers in the country %q are not for sale: use %q or %q",
-		quote.Value(country), soldIn[0], soldIn[1])))
+	return stack.Wrap(Invalid(fmt.Errorf("numbers in the country %q are not for sale: use %s",
+		quote.Value(country), quote.OneOf(soldIn))))
 }
 
 // calledIn lists the countries the vendor accounts may call. It is separate from soldIn,
@@ -59,14 +59,13 @@ func called(vendor, to string) error {
 	if slices.Contains(calledIn, country) {
 		return nil
 	}
-	if country == "" {
-		// The phone library gives no country to a North American area code newer than itself.
-		if strings.HasPrefix(to, "+1") {
-			return nil
-		}
-		return stack.Wrap(notDialable{marked{fmt.Errorf("to must be a number in %q or %q",
-			calledIn[0], calledIn[1]), ErrDestinationRefused}})
+	// The phone library gives no country to a North American area code newer than itself.
+	if country == "" && strings.HasPrefix(to, "+1") {
+		return nil
 	}
-	return stack.Wrap(notDialable{marked{fmt.Errorf("to must be a number in %q or %q, not in %q",
-		calledIn[0], calledIn[1], country), ErrDestinationRefused}})
+	refused := "to must be a number in " + quote.OneOf(calledIn)
+	if country != "" {
+		refused += fmt.Sprintf(", not in %q", country)
+	}
+	return stack.Wrap(notDialable{marked{errors.New(refused), ErrDestinationRefused}})
 }

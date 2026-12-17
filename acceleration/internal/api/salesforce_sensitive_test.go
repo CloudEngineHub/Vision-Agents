@@ -22,6 +22,24 @@ func (s *ConfigsSuite) TestSalesforceWithOnlyItsReadToolsIsAccepted() {
 	s.Equal(salesforceReads, *value(byPattern.Connectors)[0].ToolPatterns)
 }
 
+// A synced agent.yaml entry with no tools list reaches the router as the pattern "*". The refusal names the
+// read tools, and a sync that grants exactly them is stored.
+func (s *SyncSuite) TestASyncedSalesforceWithNoToolsListIsRefusedWithTheReadToolsAndGrantingThemIsStored() {
+	everything := sessionGranting("salesforce", "crm")
+	everything["tool_patterns"] = []string{"*"}
+
+	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/sync",
+		map[string]any{"name": "assistant", "hash": "v1", "connectors": []map[string]any{everything}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(sendsOut("salesforce", "crm", "*")+grantingOnlyReads("crm", salesforceReads), failure)
+	s.Empty(s.configsNamed("assistant"))
+	reads := sessionGranting("salesforce", "crm")
+	reads["tool_patterns"] = salesforceReads
+	synced := s.sync(map[string]any{"name": "assistant", "hash": "v2", "connectors": []map[string]any{reads}})
+	s.Equal(salesforceReads, *value(synced.Config.Connectors)[0].ToolPatterns)
+}
+
 // Salesforce's tools read an org's CRM records, so a binding that grants a tool that updates a
 // record needs it in require_approval. The message names that tool and not the read beside it.
 func (s *ConfigsSuite) TestSalesforceGrantingAWriteToolWithoutApprovalIsRefusedAndHeldIsAccepted() {
@@ -37,7 +55,8 @@ func (s *ConfigsSuite) TestSalesforceGrantingAWriteToolWithoutApprovalIsRefusedA
 	s.Equal([]string{"updateSobjectRecord"}, value(created.Connectors)[0].RequireApproval)
 }
 
-// A wildcard can match a tool that writes, so it is refused until a require_approval entry holds it.
+// A wildcard may match a tool that writes, so it is refused until require_approval holds it.
+// The message names the read tools to grant by name instead.
 func (s *ConfigsSuite) TestSalesforceGrantedByAWildcardIsRefusedUntilApprovalHoldsIt() {
 	every := sessionGranting("salesforce", "crm")
 	every["tool_patterns"] = []string{"*"}
@@ -46,7 +65,7 @@ func (s *ConfigsSuite) TestSalesforceGrantedByAWildcardIsRefusedUntilApprovalHol
 		map[string]any{"name": "assistant", "connectors": []map[string]any{every}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(sendsOut("salesforce", "crm", "*"), failure)
+	s.Equal(sendsOut("salesforce", "crm", "*")+grantingOnlyReads("crm", salesforceReads), failure)
 	created := s.createConfig(map[string]any{"name": "assistant", "connectors": []map[string]any{approving(every, "*")}})
 	s.Len(value(created.Connectors), 1)
 }

@@ -93,7 +93,7 @@ func (s *ConfigsSuite) TestSlackGrantedByPatternIsRefusedUntilApprovalHoldsEvery
 		map[string]any{"name": "assistant", "connectors": []map[string]any{every}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(slackSendsOut("slack_*"), failure)
+	s.Equal(slackSendsOut("slack_*")+grantingOnlyReads("chat", slackReads), failure)
 	created := s.createConfig(map[string]any{"name": "assistant", "connectors": []map[string]any{approving(every, "slack_*")}})
 	s.Len(value(created.Connectors), 1)
 }
@@ -145,6 +145,11 @@ func sendsOut(connector, binding, unheld string) string {
 		binding + `" ` + unheld
 }
 
+// grantingOnlyReads is what the 400 adds for a binding whose wildcard the connector's read-only tools could replace.
+func grantingOnlyReads(binding string, reads []string) string {
+	return `, or grant "` + binding + `" only its read-only tools, by name: "` + strings.Join(reads, `", "`) + `"`
+}
+
 // slackSendsOut is sendsOut for slack binding "chat".
 func slackSendsOut(unheld string) string {
 	return sendsOut("slack", "chat", unheld)
@@ -161,13 +166,14 @@ func (s *ConfigsSuite) TestSlackToolPatternsThatNameReadToolsAreAcceptedAndOneTh
 	s.Equal(slackSendsOut("slack_send_message"), failure)
 }
 
-// Control: a pattern with a wildcard is refused, as it was before this change.
-func (s *ConfigsSuite) TestSlackWildcardPatternOfReadToolsIsRefusedAsBefore() {
+// A wildcard pattern is refused even if it matches only read tools.
+// The message names the read tools to grant by name.
+func (s *ConfigsSuite) TestSlackWildcardPatternOfReadToolsIsRefusedAndTheReadToolsAreNamed() {
 	status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/configs",
 		map[string]any{"name": "assistant", "connectors": []map[string]any{slackTools("slack_read_*")}})
 
 	s.Equal(http.StatusBadRequest, status)
-	s.Equal(slackSendsOut("slack_read_*"), failure)
+	s.Equal(slackSendsOut("slack_read_*")+grantingOnlyReads("chat", slackReads), failure)
 }
 
 func (s *ConfigsSuite) TestSlackToolPatternsInAPatchAreJudgedAsTheToolsTheyName() {

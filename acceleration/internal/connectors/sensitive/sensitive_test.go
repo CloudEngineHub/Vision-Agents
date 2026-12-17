@@ -1,6 +1,7 @@
 package sensitive
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"strings"
@@ -10,12 +11,14 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sandbox"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
 type SensitiveSuite struct {
 	suite.Suite
-	slack core.Manifest
+	slack      core.Manifest
+	salesforce core.Manifest
 }
 
 func TestSensitiveSuite(t *testing.T) {
@@ -28,6 +31,10 @@ func (s *SensitiveSuite) SetupTest() {
 	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
 	s.Require().NoError(err)
 	s.slack, err = core.ParseManifest(raw)
+	s.Require().NoError(err)
+	raw, err = fs.ReadFile(providers.FS, "salesforce.yaml")
+	s.Require().NoError(err)
+	s.salesforce, err = core.ParseManifest(raw)
 	s.Require().NoError(err)
 }
 
@@ -169,4 +176,286 @@ func (s *SensitiveSuite) TestEveryPatternThatNamesAWriteToolIsNamedAsSendingOut(
 
 	s.True(sends)
 	s.Equal([]string{"slack_send_message", "slack_create_canvas"}, unheld)
+}
+
+// manifests is the store's connector definitions with only the manifests a test names.
+type manifests map[string]core.Manifest
+
+func (m manifests) Latest(_ context.Context, _, id string) (store.ConnectorDefinition, error) {
+	manifest, ok := m[id]
+	if !ok {
+		return store.ConnectorDefinition{}, store.ErrNoConnectorDefinition
+	}
+	return store.ConnectorDefinition{ID: id, Manifest: manifest}, nil
+}
+
+func (s *SensitiveSuite) complaint(config store.AgentConfig, definitions manifests) (string, bool) {
+	message, ok, err := ConfigComplaint(s.T().Context(), definitions, "customer", config)
+	s.Require().NoError(err)
+	return message, ok
+}
+
+const (
+	salesforceReads = "find, getObjectSchema, getRelatedRecords, getUserInfo, listRecentSobjectRecords, soqlQuery"
+	// salesforceHint is the same tools as the refusal names them.
+	salesforceHint = `"find", "getObjectSchema", "getRelatedRecords", "getUserInfo", "listRecentSobjectRecords", "soqlQuery"`
+	// salesforceRefusal is what the refusal of binding "salesforce" starts with, up to the tools it names.
+	salesforceRefusal = `connector binding "salesforce" binds "salesforce", whose tools read private data, ` +
+		`and connector binding "salesforce" can send data out with no person's approval: take them out of this config`
+)
+
+func salesforceBinding(patterns ...string) store.ConnectorBinding {
+	return store.ConnectorBinding{Name: "salesforce", ConnectorID: "salesforce", ToolPatterns: &patterns}
+}
+
+func configOf(name string, bindings ...store.ConnectorBinding) store.AgentConfig {
+	return store.AgentConfig{Name: name, Connectors: bindings}
+}
+
+// A binding with no tools list is stored as "*", which the CLI sends for an agent.yaml entry with no tools.
+func (s *SensitiveSuite) TestAWildcardBindingIsToldItCanGrantTheReadOnlyToolsByName() {
+	message, ok := s.complaint(configOf("support", salesforceBinding("*")), manifests{"salesforce": s.salesforce})
+
+	s.False(ok)
+	s.Equal(salesforceRefusal+`, or add to each binding's require_approval its tools that do not only read: "salesforce" *`+
+		`, or grant "salesforce" only its read-only tools, by name: `+salesforceHint, message)
+}
+
+// A pattern is a wildcard if it has *, ?, [ or \ anywhere, including in the middle of a name.
+func (s *SensitiveSuite) TestEveryKindOfWildcardIsToldTheSame() {
+	for _, pattern := range []string{"so*", "soqlQuer?", "[s]oqlQuery", `soql\Query`} {
+		s.Run(pattern, func() {
+			message, ok := s.complaint(configOf("support", salesforceBinding("find", pattern)),
+				manifests{"salesforce": s.salesforce})
+
+			s.False(ok)
+			s.Equal(salesforceRefusal+`, or add to each binding's require_approval its tools that do not only read: `+
+				`"salesforce" `+pattern+`, or grant "salesforce" only its read-only tools, by name: `+salesforceHint, message)
+		})
+	}
+}
+
+// Control: a refusal that no wildcard causes names no way out.
+func (s *SensitiveSuite) TestARefusalThatNoWildcardCausesReadsAsBefore() {
+	salesforce := manifests{"salesforce": s.salesforce}
+	byName := configOf("support", store.ConnectorBinding{Name: "salesforce", ConnectorID: "salesforce",
+		Tools: []store.ToolGrant{{Name: "find"}, {Name: "createRecord"}}})
+	asPatterns := configOf("support", salesforceBinding("find", "createRecord"))
+	sandboxed := configOf("support", store.ConnectorBinding{Name: "salesforce", ConnectorID: "salesforce", Sandbox: true})
+	networked := configOf("support", salesforceBinding("find"))
+	networked.Sandbox = store.AgentSandbox{Provider: "daytona", Options: sandbox.Config{Network: true}}
+
+	for name, c := range map[string]struct {
+		config store.AgentConfig
+		want   string
+	}{
+		"a tool named in tools": {byName, salesforceRefusal +
+			`, or add to each binding's require_approval its tools that do not only read: "salesforce" createRecord`},
+		"a tool named in tool_patterns": {asPatterns, salesforceRefusal +
+			`, or add to each binding's require_approval its tools that do not only read: "salesforce" createRecord`},
+		"a tool named in tools with a wildcard character in its name": {configOf("support", store.ConnectorBinding{
+			Name: "salesforce", ConnectorID: "salesforce", Tools: []store.ToolGrant{{Name: "createRecord?"}}}),
+			salesforceRefusal + `, or add to each binding's require_approval its tools that do not only read: "salesforce" createRecord?`},
+		"sandbox": {sandboxed, salesforceRefusal},
+		"a sandbox on the network": {networked, `connector binding "salesforce" binds "salesforce", whose tools read ` +
+			`private data, and the sandbox's network access can send data out with no person's approval: take them out of this config`},
+	} {
+		s.Run(name, func() {
+			message, ok := s.complaint(c.config, salesforce)
+
+			s.False(ok)
+			s.Equal(c.want, message)
+		})
+	}
+}
+
+// Control: a connector with no read_only_tools has no tools to name, so its refusal stays as it was.
+func (s *SensitiveSuite) TestAWildcardOnAConnectorWithNoReadOnlyToolsReadsAsBefore() {
+	opaque := core.Manifest{ID: "vault", Sensitive: true, ToolSources: []core.SourceRule{{Kind: core.SourceKindMCP}}}
+	binding := salesforceBinding("*")
+	binding.Name, binding.ConnectorID = "vault", "vault"
+
+	message, ok := s.complaint(configOf("support", binding), manifests{"vault": opaque})
+
+	s.False(ok)
+	s.Equal(`connector binding "vault" binds "vault", whose tools read private data, and connector binding "vault" `+
+		`can send data out with no person's approval: take them out of this config, or add to each binding's `+
+		`require_approval its tools that do not only read: "vault" *`, message)
+}
+
+// Control: a wildcard that require_approval holds is accepted as before, and so are the read-only tools by name.
+func (s *SensitiveSuite) TestTheWayOutItNamesIsAccepted() {
+	held := salesforceBinding("*")
+	held.RequireApproval = []string{"*"}
+	reads := salesforceBinding(strings.Split(salesforceReads, ", ")...)
+
+	for name, binding := range map[string]store.ConnectorBinding{"held": held, "reads": reads} {
+		s.Run(name, func() {
+			message, ok := s.complaint(configOf("support", binding), manifests{"salesforce": s.salesforce})
+
+			s.True(ok)
+			s.Empty(message)
+		})
+	}
+}
+
+// A tool that one source lists as read-only and another may send is not offered.
+// A tool that two sources list is named once.
+func (s *SensitiveSuite) TestOnlyAToolNoSourceMaySendIsNamedOnce() {
+	manifest := core.Manifest{ID: "three", Sensitive: true, ToolSources: []core.SourceRule{
+		{Kind: core.SourceKindMCP, Outbound: new(false)},
+		{Kind: core.SourceKindMCP, ReadOnlyTools: []string{"list", "peek"}},
+		{Kind: core.SourceKindMCP, ReadOnlyTools: []string{"lookup", "list"}}}}
+	binding := salesforceBinding("*")
+	binding.Name, binding.ConnectorID = "three", "three"
+
+	message, _ := s.complaint(configOf("support", binding), manifests{"three": manifest})
+
+	s.True(strings.HasSuffix(message, `, or grant "three" only its read-only tools, by name: "list"`), message)
+}
+
+// Each wildcard binding gets its own way out, named by the binding.
+func (s *SensitiveSuite) TestEachWildcardBindingNamesItsOwnWayOut() {
+	first, second := salesforceBinding("*"), salesforceBinding("so*")
+	first.Name, second.Name = "crm", "reports"
+
+	message, ok := s.complaint(configOf("support", first, second), manifests{"salesforce": s.salesforce})
+
+	s.False(ok)
+	s.Equal(`connector binding "reports" binds "salesforce", whose tools read private data, and connector binding "crm", `+
+		`connector binding "reports" can send data out with no person's approval: take them out of this config, or add `+
+		`to each binding's require_approval its tools that do not only read: "crm" *; "reports" so*`+
+		`, or grant "crm" only its read-only tools, by name: `+salesforceHint+
+		`, or grant "reports" only its read-only tools, by name: `+salesforceHint, message)
+}
+
+// A parent and its child agents are weighed as one config, and each message names its agent.
+func (s *SensitiveSuite) TestAWildcardInAParentAndItsChildNamesTheAgentsWayOut() {
+	message, ok, err := GraphComplaint(s.T().Context(), manifests{"salesforce": s.salesforce}, "customer", []store.AgentConfig{
+		configOf("parent", salesforceBinding("*")), configOf("child", salesforceBinding("find"))})
+	s.Require().NoError(err)
+
+	s.False(ok)
+	s.Equal(`the agent "child"'s connector binding "salesforce" binds "salesforce", whose tools read private data, and `+
+		`connector binding "salesforce" of the agent "parent" can send data out with no person's approval, and a parent `+
+		`and its child agents pass on to each other what they read: take them out of these agents, or add to each `+
+		`binding's require_approval its tools that do not only read: the agent "parent"'s "salesforce" *`+
+		`, or grant the agent "parent"'s "salesforce" only its read-only tools, by name: `+salesforceHint, message)
+}
+
+// Control: a parent and child whose refusal no wildcard causes read as before.
+func (s *SensitiveSuite) TestAChildRefusalThatNoWildcardCausesReadsAsBefore() {
+	message, ok, err := GraphComplaint(s.T().Context(), manifests{"salesforce": s.salesforce}, "customer", []store.AgentConfig{
+		configOf("parent", salesforceBinding("find", "createRecord")), configOf("child", salesforceBinding("find"))})
+	s.Require().NoError(err)
+
+	s.False(ok)
+	s.Equal(`the agent "child"'s connector binding "salesforce" binds "salesforce", whose tools read private data, and `+
+		`connector binding "salesforce" of the agent "parent" can send data out with no person's approval, and a parent `+
+		`and its child agents pass on to each other what they read: take them out of these agents, or add to each `+
+		`binding's require_approval its tools that do not only read: the agent "parent"'s "salesforce" createRecord`, message)
+}
+
+// A read_only_tools entry that is a wildcard is no tool name to grant, and a name with a comma
+// in it stays one name.
+func (s *SensitiveSuite) TestAReadOnlyEntryWithAWildcardIsNotOfferedAndACommaStaysInItsName() {
+	for _, wildcard := range []string{"get_*", "get_?", "[g]et", `get\_it`} {
+		s.Run(wildcard, func() {
+			manifest := core.Manifest{ID: "crm", Sensitive: true, ToolSources: []core.SourceRule{
+				{Kind: core.SourceKindMCP, ReadOnlyTools: []string{wildcard, "a, b", "peek"}}}}
+			binding := salesforceBinding("*")
+			binding.Name, binding.ConnectorID = "crm", "crm"
+
+			message, ok := s.complaint(configOf("support", binding), manifests{"crm": manifest})
+
+			s.False(ok)
+			s.True(strings.HasSuffix(message, `, or grant "crm" only its read-only tools, by name: "a, b", "peek"`), message)
+			followed := salesforceBinding("a, b", "peek")
+			followed.Name, followed.ConnectorID = "crm", "crm"
+			_, ok = s.complaint(configOf("support", followed), manifests{"crm": manifest})
+			s.True(ok)
+		})
+	}
+}
+
+// A wildcard after, or before, a tool that writes still gets the way out.
+func (s *SensitiveSuite) TestAWildcardBesideAWriteToolStillNamesTheWayOut() {
+	for _, list := range [][]string{{"createRecord", "so*"}, {"so*", "createRecord"}} {
+		message, ok := s.complaint(configOf("support", salesforceBinding(list...)), manifests{"salesforce": s.salesforce})
+
+		s.False(ok)
+		s.Equal(salesforceRefusal+`, or add to each binding's require_approval its tools that do not only read: "salesforce" `+
+			list[0]+", "+list[1]+`, or grant "salesforce" only its read-only tools, by name: `+salesforceHint, message)
+	}
+}
+
+// Sources that send nothing sit first and last. Of the two between them, each may send what the other lists
+// alone, so only the tool both list is offered.
+func (s *SensitiveSuite) TestASourceThatSendsNothingAtEachEndNamesNoTool() {
+	manifest := core.Manifest{ID: "three", Sensitive: true, ToolSources: []core.SourceRule{
+		{Kind: core.SourceKindMCP, Outbound: new(false)},
+		{Kind: core.SourceKindMCP, ReadOnlyTools: []string{"list", "peek"}},
+		{Kind: core.SourceKindMCP, ReadOnlyTools: []string{"lookup", "list"}},
+		{Kind: core.SourceKindMCP, Outbound: new(false)}}}
+	binding := salesforceBinding("*")
+	binding.Name, binding.ConnectorID = "three", "three"
+
+	message, _ := s.complaint(configOf("support", binding), manifests{"three": manifest})
+
+	s.True(strings.HasSuffix(message, `, or grant "three" only its read-only tools, by name: "list"`), message)
+}
+
+// An http tool with the name of an mcp read-only tool is no way out: a grant by name pins no
+// digest, so the http tool may send, and so may every other tool of that source.
+func (s *SensitiveSuite) TestAnHTTPToolWithTheNameOfAReadOnlyToolIsNoWayOut() {
+	manifest := core.Manifest{ID: "mixed", Sensitive: true, ToolSources: []core.SourceRule{
+		{Kind: core.SourceKindMCP, ReadOnlyTools: []string{"peek", "list"}},
+		{Kind: core.SourceKindHTTP, HTTPTools: []core.HTTPTool{{Name: "peek", Description: "Peek.", Method: "GET", Path: "/peek", ReadOnly: true}}}}}
+	binding := salesforceBinding("*")
+	binding.Name, binding.ConnectorID = "mixed", "mixed"
+
+	message, ok := s.complaint(configOf("support", binding), manifests{"mixed": manifest})
+
+	s.False(ok)
+	s.NotContains(message, "or grant")
+}
+
+// The agent named is the one whose binding has the wildcard, not the one with the sensitive binding.
+func (s *SensitiveSuite) TestTheAgentWithTheWildcardIsTheOneNamed() {
+	docs := core.Manifest{ID: "docs", ToolSources: []core.SourceRule{{Kind: core.SourceKindMCP, ReadOnlyTools: []string{"read_doc"}}}}
+	star := []string{"*"}
+
+	message, ok, err := GraphComplaint(s.T().Context(), manifests{"salesforce": s.salesforce, "docs": docs}, "customer", []store.AgentConfig{
+		configOf("parent", salesforceBinding("find")), configOf("child", store.ConnectorBinding{Name: "notes", ConnectorID: "docs", ToolPatterns: &star})})
+
+	s.Require().NoError(err)
+	s.False(ok)
+	s.True(strings.HasSuffix(message, `, or grant the agent "child"'s "notes" only its read-only tools, by name: "read_doc"`), message)
+}
+
+// An agent with two wildcard bindings in a parent and child set gets one way out for each.
+func (s *SensitiveSuite) TestEachWildcardBindingOfOneAgentInASetNamesItsOwnWayOut() {
+	crm, reports := salesforceBinding("*"), salesforceBinding("so*")
+	crm.Name, reports.Name = "crm", "reports"
+
+	message, ok, err := GraphComplaint(s.T().Context(), manifests{"salesforce": s.salesforce}, "customer", []store.AgentConfig{
+		configOf("parent", crm, reports), configOf("child", salesforceBinding("find"))})
+	s.Require().NoError(err)
+
+	s.False(ok)
+	s.True(strings.HasSuffix(message, `, or grant the agent "parent"'s "crm" only its read-only tools, by name: `+salesforceHint+
+		`, or grant the agent "parent"'s "reports" only its read-only tools, by name: `+salesforceHint), message)
+}
+
+// Each source of a connector can list read-only tools, and a later one can add a tool an earlier one lacks.
+func (s *SensitiveSuite) TestAReadOnlyToolOfALaterSourceIsNamedToo() {
+	manifest := core.Manifest{ID: "two", Sensitive: true, ToolSources: []core.SourceRule{
+		{Kind: core.SourceKindMCP, Outbound: new(false), ReadOnlyTools: []string{"list"}},
+		{Kind: core.SourceKindMCP, ReadOnlyTools: []string{"list", "peek"}}}}
+	binding := salesforceBinding("*")
+	binding.Name, binding.ConnectorID = "two", "two"
+
+	message, _ := s.complaint(configOf("support", binding), manifests{"two": manifest})
+
+	s.True(strings.HasSuffix(message, `, or grant "two" only its read-only tools, by name: "list", "peek"`), message)
 }

@@ -160,6 +160,15 @@ var graphWrites = []graphWrite{
 				`connector binding "code" of the agent ` + strconv.Quote(writer.Name) + " can send data out",
 				`require_approval its tools that do not only read: the agent ` + strconv.Quote(writer.Name) + `'s "code" create_issue`}
 	}},
+	// A wildcard binding of a connector that lists read_only_tools is told it can grant them by name, naming its
+	// agent. The child is fine alone: it is the sensitive parent beside it that breaks the rule.
+	{name: "a sensitive parent beside a child granting google_docs by a wildcard", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {
+		docs := sessionGranting("google_docs", "notes")
+		docs["tool_patterns"] = []string{"*"}
+		child := s.agentWith("echo/echo-model", map[string]any{"connectors": []map[string]any{docs}})
+		return map[string]any{"connectors": []map[string]any{sessionInternal("customers")}, "agents": []ChildAgent{{Config: child.Name, Tool: "ask"}}},
+			[]string{`, or grant the agent ` + strconv.Quote(child.Name) + `'s "notes" only its read-only tools, by name: "read_doc"`}
+	}},
 	// The controls: on the base, 4a6dd1132, each of the four writes answered these the same
 	// (author-1.md, «Base probe»).
 	{name: "a child gaining a tool that sends out with nothing sensitive in the set", around: func(s *ChildAgentsSuite, written string) (map[string]any, []string) {

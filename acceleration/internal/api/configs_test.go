@@ -2779,7 +2779,7 @@ func (s *ConfigsSuite) TestGmailBesideAToolThatSendsWithNoApprovalIsRefused() {
 		{"assistant", []map[string]any{every},
 			`connector binding "mail" binds "gmail", whose tools read private data, and connector binding "mail" ` +
 				`can send data out with no person's approval: take them out of this config, or add to each binding's ` +
-				`require_approval its tools that do not only read: "mail" *`},
+				`require_approval its tools that do not only read: "mail" *` + grantingOnlyReads("mail", gmailReads)},
 		{"sender", []map[string]any{sessionGranting("gmail", "mail", append([]string{"search_threads"}, gmailSends...)...)},
 			`connector binding "mail" binds "gmail", whose tools read private data, and connector binding "mail" ` +
 				`can send data out with no person's approval: take them out of this config, or add to each binding's ` +

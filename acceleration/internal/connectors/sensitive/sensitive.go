@@ -41,7 +41,7 @@ func ConfigComplaint(ctx context.Context, definitions store.Definitions, custome
 		message += ", or add to each binding's require_approval its tools that do not only read: " +
 			strings.Join(found.unheld, "; ")
 	}
-	return message, false, nil
+	return message + grantWays(found.readOnly), false, nil
 }
 
 // GraphComplaint is ConfigComplaint over a parent and its child agents taken as one config: a
@@ -50,7 +50,7 @@ func ConfigComplaint(ctx context.Context, definitions store.Definitions, custome
 func GraphComplaint(ctx context.Context, definitions store.Definitions, customerID string, configs []store.AgentConfig) (string, bool, error) {
 	var sensitive *store.ConnectorBinding
 	var holder string
-	var outbound, unheld []string
+	var outbound, unheld, readOnly []string
 	for _, config := range configs {
 		found, err := exposureOf(ctx, definitions, customerID, config)
 		if err != nil {
@@ -63,7 +63,10 @@ func GraphComplaint(ctx context.Context, definitions store.Definitions, customer
 			outbound = append(outbound, fmt.Sprintf("%s of the agent %q", out, config.Name))
 		}
 		for _, tools := range found.unheld {
-			unheld = append(unheld, fmt.Sprintf("the agent %q's %s", config.Name, tools))
+			unheld = append(unheld, ofAgent(config.Name, tools))
+		}
+		for _, way := range found.readOnly {
+			readOnly = append(readOnly, ofAgent(config.Name, way))
 		}
 	}
 	if sensitive == nil || len(outbound) == 0 {
@@ -77,15 +80,30 @@ func GraphComplaint(ctx context.Context, definitions store.Definitions, customer
 		message += ", or add to each binding's require_approval its tools that do not only read: " +
 			strings.Join(unheld, "; ")
 	}
-	return message, false, nil
+	return message + grantWays(readOnly), false, nil
 }
 
-// exposure is what one config holds that the rule weighs: a binding to a sensitive connector,
-// what may send data out, and the tools by binding that a require_approval would hold.
+// ofAgent prefixes a binding's text with the agent it belongs to.
+func ofAgent(agent, text string) string {
+	return fmt.Sprintf("the agent %q's %s", agent, text)
+}
+
+// grantWays ends a refusal with one way out for each binding that could grant only its read-only tools.
+func grantWays(ways []string) string {
+	var message string
+	for _, way := range ways {
+		message += ", or grant " + way
+	}
+	return message
+}
+
+// exposure is what the rule weighs in one config: the sensitive binding, what may send data out,
+// the tools a require_approval would hold, and the read-only tools a wildcard could be replaced by.
 type exposure struct {
 	sensitive *store.ConnectorBinding
 	outbound  []string
 	unheld    []string
+	readOnly  []string
 }
 
 func exposureOf(ctx context.Context, definitions store.Definitions, customerID string, config store.AgentConfig) (exposure, error) {
@@ -107,6 +125,10 @@ func exposureOf(ctx context.Context, definitions store.Definitions, customerID s
 			found.outbound = append(found.outbound, fmt.Sprintf("connector binding %q", binding.Name))
 			if len(tools) > 0 {
 				found.unheld = append(found.unheld, fmt.Sprintf("%q %s", binding.Name, strings.Join(tools, ", ")))
+			}
+			if names := readOnlyInstead(binding, definition.Manifest, tools); len(names) > 0 {
+				found.readOnly = append(found.readOnly, fmt.Sprintf("%q only its read-only tools, by name: %s",
+					binding.Name, quoteAll(names)))
 			}
 		}
 	}
@@ -133,7 +155,7 @@ func bindingSendsOut(binding store.ConnectorBinding, manifest core.Manifest) ([]
 		}
 		for _, pattern := range *binding.ToolPatterns {
 			sends := !holdsPattern(binding, pattern)
-			if !strings.ContainsAny(pattern, `*?[\`) {
+			if !hasWildcard(pattern) {
 				sends = grantSendsOutUnheld(binding, manifest, store.ToolGrant{Name: pattern})
 			}
 			if sends {
@@ -148,6 +170,38 @@ func bindingSendsOut(binding store.ConnectorBinding, manifest core.Manifest) ([]
 		}
 	}
 	return unheld, len(unheld) > 0
+}
+
+// readOnlyInstead lists, in manifest order, the read-only tools a binding with a wildcard could grant
+// by name instead, or none when the binding has no wildcard. The CLI syncs an agent.yaml entry
+// with no tools list as "*", a wildcard.
+func readOnlyInstead(binding store.ConnectorBinding, manifest core.Manifest, unheld []string) []string {
+	if binding.ToolPatterns == nil || !slices.ContainsFunc(unheld, hasWildcard) {
+		return nil
+	}
+	var names []string
+	for _, source := range manifest.ToolSources {
+		for _, name := range source.ReadOnlyTools {
+			if !hasWildcard(name) && !slices.Contains(names, name) && !GrantSendsOut(manifest, store.ToolGrant{Name: name}) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// quoteAll writes each name in quotes, so a name with a comma in it is not read as two.
+func quoteAll(names []string) string {
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = fmt.Sprintf("%q", name)
+	}
+	return strings.Join(quoted, ", ")
+}
+
+// hasWildcard reports whether the pattern has a character that path.Match treats as special.
+func hasWildcard(pattern string) bool {
+	return strings.ContainsAny(pattern, `*?[\`)
 }
 
 // grantSendsOutUnheld reports whether the granted tool may send data out and the binding's

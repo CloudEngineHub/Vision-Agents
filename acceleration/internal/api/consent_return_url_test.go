@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -38,6 +39,58 @@ window.addEventListener('message', async (event) => {
 });
 if (window.opener) window.opener.postMessage({ type: 'va.connector.oauth.ready' }, dashboardOrigin);
 else status.textContent = 'Start from the dashboard, so this browser can be checked.';
+</script></body></html>`
+
+// baseNativeLaunchPage is the launch page a native app's consent got before this change, with
+// its nonce written NONCE.
+const baseNativeLaunchPage = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connecting your account</title></head>
+<body><p id="status">Connecting securely to the provider…</p><script nonce="NONCE">
+const status = document.getElementById('status');
+const handoffToken = new URLSearchParams(window.location.hash.slice(1)).get('handoff_token');
+history.replaceState(null, '', window.location.pathname);
+(async () => {
+  try {
+    if (!handoffToken) throw new Error('Start from the app, so this browser can be checked.');
+    const response = await fetch(window.location.pathname, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handoff_token: handoffToken }) });
+    if (!response.ok) throw new Error('This consent has expired. Start again from the app.');
+    const authorization = await response.json();
+    window.location.replace(authorization.authorization_url);
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Could not reach the provider.';
+  }
+})();
+</script></body></html>`
+
+// loopbackLaunchPage is the launch page of a consent returning to a CLI's page on
+// http://127.0.0.1:8080. It hands off the token in its fragment, or else the one its opener posts.
+const loopbackLaunchPage = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connecting your account</title></head>
+<body><p id="status">Connecting securely to the provider…</p><script nonce="NONCE">
+const dashboardOrigin = "http://127.0.0.1:8080";
+const status = document.getElementById('status');
+const fragmentToken = new URLSearchParams(window.location.hash.slice(1)).get('handoff_token');
+history.replaceState(null, '', window.location.pathname);
+let handoffStarted = false;
+const handOff = async (handoffToken) => {
+  handoffStarted = true;
+  try {
+    const response = await fetch(window.location.pathname, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handoff_token: handoffToken }) });
+    if (!response.ok) throw new Error('This consent has expired. Start again from the page or command that opened this.');
+    const authorization = await response.json();
+    window.opener = null;
+    window.location.replace(authorization.authorization_url);
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Could not reach the provider.';
+  }
+};
+window.addEventListener('message', (event) => {
+  if (handoffStarted || event.source !== window.opener || event.origin !== dashboardOrigin || !event.data || event.data.type !== 'va.connector.oauth.handoff' || typeof event.data.handoff_token !== 'string') return;
+  handOff(event.data.handoff_token);
+});
+if (fragmentToken) handOff(fragmentToken);
+else if (window.opener) window.opener.postMessage({ type: 'va.connector.oauth.ready' }, dashboardOrigin);
+else status.textContent = 'Start again from the page or command that opened this.';
 </script></body></html>`
 
 // appReturnURL is a page of the app's own with a query of its own, which the callback keeps.
@@ -190,7 +243,66 @@ func (s *AuthorizationsSuite) TestAReturnURLOnALoopbackHostIsTakenOverPlainHTTP(
 
 		page := s.launchPage(s.browser().get(started.LaunchURL))
 
-		s.Contains(page, `const dashboardOrigin = "`+origin+`";`, returnURL)
+		s.Equal(loopbackLaunchPageFrom(origin), page, returnURL)
+	}
+}
+
+// TestAConsentReturningToALoopbackPageIsHandedOffFromItsFragmentAndGoesBackThere: a CLI's page
+// on loopback opens launch_url#handoff_token=..., since some browsers give its popup no opener.
+// The page hands off the fragment's token, or else the one an older CLI posts from the opener.
+func (s *AuthorizationsSuite) TestAConsentReturningToALoopbackPageIsHandedOffFromItsFragmentAndGoesBackThere() {
+	for returnURL, origin := range map[string]string{
+		"http://127.0.0.1:8080/callback?state=cli": "http://127.0.0.1:8080",
+		"http://[::1]:8080/callback":               "http://[::1]:8080",
+		"http://localhost:8080/callback":           "http://localhost:8080",
+	} {
+		id := s.connection("")
+		started := s.startReturningTo(id, returnURL)
+		alice := s.browser()
+
+		page := s.launchPage(alice.get(started.LaunchURL + "#handoff_token=" + started.HandoffToken))
+		finished := alice.finish(s.consent(alice.handOff(started)))
+
+		s.Equal(loopbackLaunchPageFrom(origin), page, returnURL)
+		s.NotContains(page, started.HandoffToken, "the fragment never reaches the router")
+		s.Equal(s.returnedTo(returnURL, id, consentConnected), finished.Header.Get("Location"), returnURL)
+		s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status, returnURL)
+	}
+}
+
+func (s *AuthorizationsSuite) TestTheHandoffTokenOfALoopbackConsentIsTradedOnce() {
+	id := s.connection("")
+	started := s.startReturningTo(id, "http://127.0.0.1:8080/callback")
+	alice, bob := s.browser(), s.browser()
+	authorize := alice.handOff(started)
+
+	// Bob replays the token that Alice's page already used: the router refuses it with the usual
+	// answer and sets no cookie.
+	again := bob.post(started.LaunchURL, consentPublicURL, map[string]string{"handoff_token": started.HandoffToken})
+
+	var refused ErrorResponse
+	s.Require().NoError(json.Unmarshal([]byte(s.body(again)), &refused))
+	s.Equal(http.StatusBadRequest, again.StatusCode)
+	s.Equal(errNoAttempt.Code, refused.Error.Code)
+	s.Equal(errNoAttempt.Message, refused.Error.Message)
+	s.Empty(again.Cookies())
+	finished := alice.finish(s.consent(authorize))
+	s.Equal(s.returnedTo("http://127.0.0.1:8080/callback", id, consentConnected), finished.Header.Get("Location"))
+}
+
+func (s *AuthorizationsSuite) TestTheLaunchPageOfAConsentReturningToAnHTTPSPageNeverReadsItsFragment() {
+	// Only plain http on loopback reads the fragment. An https page, even on a loopback host,
+	// has an opener to post from.
+	for returnURL, origin := range map[string]string{
+		appReturnURL:                  "https://app.example",
+		"https://localhost:8443/done": "https://localhost:8443",
+		"https://127.0.0.1/done":      "https://127.0.0.1",
+	} {
+		started := s.startReturningTo(s.connection(""), returnURL)
+
+		page := s.launchPage(s.browser().get(started.LaunchURL + "#handoff_token=" + started.HandoffToken))
+
+		s.Equal(launchPageFrom(origin), page, returnURL)
 	}
 }
 
@@ -238,6 +350,7 @@ func (s *AuthorizationsSuite) TestAConsentReturningToANativeAppIsHandedOffFromIt
 	page := s.launchPage(alice.get(started.LaunchURL + "#handoff_token=" + started.HandoffToken))
 	finished := alice.finish(s.consent(alice.handOff(started)))
 
+	s.Equal(baseNativeLaunchPage, page, "the page as on base")
 	s.Contains(page, `const handoffToken = new URLSearchParams(window.location.hash.slice(1)).get('handoff_token');`)
 	s.Contains(page, `history.replaceState(null, '', window.location.pathname);`)
 	s.NotContains(page, "dashboardOrigin", "there is no opener to take it from")
@@ -332,6 +445,11 @@ func launchPageFrom(origin string) string {
 	page := strings.Replace(baseLaunchPage, `"https://dashboard.example"`, `"`+origin+`"`, 1)
 	page = strings.Replace(page, "Start again from the dashboard.", "Start again from the page that opened this.", 1)
 	return strings.Replace(page, "Start from the dashboard, so", "Start from the page that opened this, so", 1)
+}
+
+// loopbackLaunchPageFrom is loopbackLaunchPage for a CLI's page of origin.
+func loopbackLaunchPageFrom(origin string) string {
+	return strings.Replace(loopbackLaunchPage, `"http://127.0.0.1:8080"`, `"`+origin+`"`, 1)
 }
 
 // returnedTo is where the callback sends the browser of a consent started with returnURL.

@@ -76,7 +76,8 @@ type Part struct {
 // Authorization is a sign-in a call waits for. The person opens URL in a browser and signs in
 // at the provider, and the call runs once they have. It holds no credential, since URL is the
 // router's launch page and HandoffToken only binds it to the first browser that hands it off.
-// A native app hands it off by opening URL#handoff_token=<HandoffToken>.
+// A native app, or a CLI's local page on a loopback http return_url, hands it off by
+// opening URL#handoff_token=<HandoffToken>.
 type Authorization struct {
 	// Type is how they sign in, oauth for a consent at the provider.
 	Type string `json:"type"`

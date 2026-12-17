@@ -77,6 +77,11 @@ The same with the API (operations in `acceleration/api/openapi.yaml`):
 | A token or key | `PUT /v1/agents/connections/{id}/credentials` |
 | Check it | `POST /v1/agents/connections/{id}/validate`, then `GET /v1/agents/connections/{id}/tools` |
 
+A consent whose `return_url` is http on a loopback host, such as a CLI's local page, can also open
+`launch_url#handoff_token=<handoff_token>` with no popup. Some browsers (webviews, an editor's
+built-in browser) give a popup no `window.opener`, so the postMessage handoff never arrives there.
+That URL holds a one-time secret. Do not print or log it. Open it from your local page.
+
 ### Direct calls from your backend
 
 Your backend can call the provider's own API with a connection's credential:
@@ -276,8 +281,10 @@ declines it, and a consent that is refused, fails or is not finished in ten minu
 Either way the model is told, and nothing runs. A native app opens
 `url#handoff_token=<handoff_token>` in its web authentication sheet, with its own scheme as the
 session's `return_url`. On iOS that is StreamAgentsUI's `AIToolAuthorizationView`, which
-`examples/voice_agents/assistant` uses for Gmail and Linear. A spoken turn on a call has
-no reply to show it on, so by voice the binding answers that it is not available.
+`examples/voice_agents/assistant` uses for Gmail and Linear. A CLI's local page, on a loopback http
+`return_url` (localhost, 127.0.0.0/8 or [::1]), opens `url#handoff_token=<handoff_token>` in the
+browser. A spoken turn on a call has no reply to show it on, so by voice the binding answers that it
+is not available.
 
 `require_approval: ["create_issue", "delete_*"]` on a binding holds each call of a tool it names
 until the session's user allows it. The call's step is `awaiting_approval`, addressed to them, and

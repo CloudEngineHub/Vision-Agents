@@ -143,7 +143,7 @@ type Authorization struct {
 	ID           string            `json:"id" doc:"The ID of the consent."`
 	Kind         AuthorizationKind `json:"kind"`
 	LaunchURL    string            `json:"launch_url" doc:"The URL of the launch page of the router. Open it in a popup from a page with the origin of return_url, or of the dashboard if you did not set return_url. The page then sends the browser to the provider."`
-	HandoffToken string            `json:"handoff_token" doc:"The token for the launch page. Send it to the page with postMessage from the origin of return_url or of the dashboard. Do not put it in a query string. A native app puts it in the fragment of launch_url. The router binds the consent to the first browser that sends the token, and refuses a second handoff."`
+	HandoffToken string            `json:"handoff_token" doc:"The token for the launch page. Send it to the page with postMessage from the origin of return_url or of the dashboard. Do not put it in a query string. A native app, or the local page of a CLI with an http loopback return_url, puts it in the fragment of launch_url. The router binds the consent to the first browser that sends the token, and refuses a second handoff."`
 	ExpiresAt    time.Time         `json:"expires_at" doc:"The time when the consent expires, 10 minutes after it started. After this time, the router refuses the handoff and the callback."`
 }
 
@@ -206,13 +206,16 @@ func (s *Server) registerAuthorizations(route *apirouting.Router) {
 		Description: "Starts the consent of the provider for a connection. " +
 			"Open launch_url in a popup from a page with the origin of return_url, or of the dashboard if you do not set " +
 			"return_url. When the launch page is ready, send handoff_token to it with postMessage. The page accepts " +
-			"handoff_token only from that origin. The browser goes to " +
+			"handoff_token from that origin, or, for a native app or a loopback http return_url, from the fragment of " +
+			"launch_url. The browser goes to " +
 			"the provider and then back to the router. The router stores the grant and sends the browser to return_url " +
 			"or to the dashboard, with connection_id and status in the query. Available statuses: \"connected\", " +
 			"\"denied\", \"failed\", \"account_mismatch\". The router replaces a connection_id or status that the query " +
 			"of return_url has. It also encodes the query again with sorted keys: ?a=1&a=2&b becomes " +
 			"?a=1&a=2&b=&connection_id=...&status=.... For a return_url with the scheme of a native app, the app opens " +
-			"launch_url#handoff_token=<handoff_token> in its web authentication sheet. " +
+			"launch_url#handoff_token=<handoff_token> in its web authentication sheet. For an http return_url on a loopback " +
+			"host, such as the local page of a CLI, you can also open launch_url#handoff_token=<handoff_token> in the browser. " +
+			"That URL holds a one-time secret. Do not print or log it. Open it from your local page. " +
 			"The return_url must have 2048 bytes or fewer. An http return_url is allowed only for localhost, 127.0.0.0/8 or " +
 			"[::1]. Its host must be ASCII, with punycode (xn--) for other characters. The host must not be an IPv4-mapped " +
 			"IPv6 address. The return_url must not have a user name, a password or a fragment. Its query must be " +
@@ -682,6 +685,9 @@ func steppedUp(manifest core.ResolvedManifest, connection store.ConnectorConnect
 // A consent that returns to a native app's own scheme has no opener and no origin to post
 // from: the app opens the page in its web authentication sheet with the token in the fragment,
 // which the page reads, drops from its history and hands off as the opener's would have been.
+//
+// For a loopback http return_url, a CLI's local page, the launch page reads the token from the
+// fragment. With no token there, it waits for the opener, since older CLIs post the token from there.
 var launchPage = template.Must(template.New("connector-launch").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connecting your account</title></head>
 <body><p id="status">Connecting securely to the provider…</p><script nonce="{{.Nonce}}">{{if .FromFragment}}
@@ -699,6 +705,31 @@ history.replaceState(null, '', window.location.pathname);
     status.textContent = error instanceof Error ? error.message : 'Could not reach the provider.';
   }
 })();
+{{else if .FragmentOrOpener}}
+const dashboardOrigin = {{.OpenerOrigin}};
+const status = document.getElementById('status');
+const fragmentToken = new URLSearchParams(window.location.hash.slice(1)).get('handoff_token');
+history.replaceState(null, '', window.location.pathname);
+let handoffStarted = false;
+const handOff = async (handoffToken) => {
+  handoffStarted = true;
+  try {
+    const response = await fetch(window.location.pathname, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handoff_token: handoffToken }) });
+    if (!response.ok) throw new Error('This consent has expired. Start again from the page or command that opened this.');
+    const authorization = await response.json();
+    window.opener = null;
+    window.location.replace(authorization.authorization_url);
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Could not reach the provider.';
+  }
+};
+window.addEventListener('message', (event) => {
+  if (handoffStarted || event.source !== window.opener || event.origin !== dashboardOrigin || !event.data || event.data.type !== 'va.connector.oauth.handoff' || typeof event.data.handoff_token !== 'string') return;
+  handOff(event.data.handoff_token);
+});
+if (fragmentToken) handOff(fragmentToken);
+else if (window.opener) window.opener.postMessage({ type: 'va.connector.oauth.ready' }, dashboardOrigin);
+else status.textContent = 'Start again from the page or command that opened this.';
 {{else}}
 const dashboardOrigin = {{.OpenerOrigin}};
 const status = document.getElementById('status');
@@ -755,16 +786,17 @@ func (s *Server) serveConnectorLaunch(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := launchPage.Execute(w, struct {
-		Nonce, OpenerOrigin        string
-		ReturnsToApp, FromFragment bool
-	}{nonce, launch.origin, launch.returnsToApp, launch.fromFragment}); err != nil {
+		Nonce, OpenerOrigin                          string
+		ReturnsToApp, FromFragment, FragmentOrOpener bool
+	}{nonce, launch.origin, launch.returnsToApp, launch.fromFragment, launch.fragmentOrOpener}); err != nil {
 		s.logger.Error("could not render the connector launch page", "error", err)
 	}
 }
 
 // launchOpening is how the launch page of one attempt is handed its token.
 type launchOpening struct {
-	// origin is the opener the page takes the handoff from, empty when it reads its fragment.
+	// origin is the opener the page takes the handoff from. Only a native app's attempt leaves it
+	// empty, since that page reads only its fragment.
 	origin string
 	// returnsToApp is whether the attempt sealed a return_url, which the page's wording follows:
 	// it does not send the person to a dashboard they never used.
@@ -772,11 +804,14 @@ type launchOpening struct {
 	// fromFragment is a return_url of a native app's own scheme: no opener and no origin, so
 	// the page reads the token from its fragment.
 	fromFragment bool
+	// fragmentOrOpener is true for a plain http return_url, a CLI's local page: the page reads the
+	// token from the fragment and, with none there, waits for the opener at origin.
+	fragmentOrOpener bool
 }
 
-// launchOpener is how the launch page of attempt id takes the handoff: from the origin of the
-// return_url it sealed, from its fragment when that is a native app's scheme, or else from the
-// dashboard's origin.
+// launchOpener says where the launch page of attempt id gets its token: from the opener at the
+// origin of the sealed return_url, from the fragment, or from the dashboard's origin when there
+// is no return_url. The fields of launchOpening tell which.
 func (s *Server) launchOpener(ctx context.Context, id string) (launchOpening, error) {
 	if s.store != nil && s.connectorSecrets != nil {
 		_, sealed, err := s.openAttemptByID(ctx, id)
@@ -789,7 +824,7 @@ func (s *Server) launchOpener(ctx context.Context, id string) (launchOpening, er
 			}
 			// checkReturnURL took it, so a scheme that is not an app's has an http(s) origin.
 			origin, err := parseOrigin(sealed.ReturnURL)
-			return launchOpening{origin: origin, returnsToApp: true}, err
+			return launchOpening{origin: origin, returnsToApp: true, fragmentOrOpener: returnsOverHTTP(sealed.ReturnURL)}, err
 		}
 	}
 	dashboard, err := parseOrigin(s.dashboardURL)
@@ -1426,6 +1461,13 @@ func parseOrigin(raw string) (string, error) {
 func returnsToNativeApp(raw string) bool {
 	parsed, err := url.Parse(raw)
 	return err == nil && returnurl.NativeAppScheme(parsed.Scheme)
+}
+
+// returnsOverHTTP is whether the return_url uses plain http, which checkReturnURL allows only
+// on a loopback host.
+func returnsOverHTTP(raw string) bool {
+	parsed, err := url.Parse(raw)
+	return err == nil && parsed.Scheme == "http"
 }
 
 // randomToken is size bytes from crypto/rand, base64url without padding, which is safe in a

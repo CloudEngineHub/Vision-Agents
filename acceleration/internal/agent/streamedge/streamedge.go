@@ -23,6 +23,7 @@ import (
 	rtc "github.com/GetStream/getstream-go-webrtc"
 	audiortc "github.com/GetStream/getstream-go-webrtc/audio/rtc"
 	"github.com/GetStream/getstream-go-webrtc/coordinator"
+	"github.com/GetStream/getstream-go-webrtc/coordinator/models"
 	"github.com/GetStream/getstream-go-webrtc/pc"
 	"github.com/GetStream/getstream-go-webrtc/track"
 	getstream "github.com/GetStream/getstream-go/v5"
@@ -53,6 +54,10 @@ const audioBuffer = 10
 // would hold up every other event the SFU is trying to report.
 const attendanceBuffer = 32
 
+// keysBuffer is how many keys may queue. A full queue drops the key, since the coordinator's
+// event goroutine must not wait on an agent that does not read keys.
+const keysBuffer = 32
+
 // Options configures an Edge. The credentials are whoever builds the edge's to give: the
 // router gives the identity of the Stream app the session is pinned to, and nothing is read
 // from the environment, which would make every call the deployment's.
@@ -81,6 +86,9 @@ type Options struct {
 	// EchoCancellation, when set, takes the agent's voice out of what the participants it
 	// names send back, before the agent hears them. Nil cancels nobody's.
 	EchoCancellation *EchoCancellation
+	// Keypad has the edge listen for the keys pressed in the call. With the keypad off, the edge hears
+	// no key.
+	Keypad bool
 
 	// clientOptions are the SDK's, for a test to point the client at a coordinator of its own.
 	clientOptions []rtc.Option
@@ -116,6 +124,8 @@ type Edge struct {
 	echo *echocancel.Call
 	// quality counts the session's media on the agent's leg, observed once when it leaves.
 	quality *mediaQuality
+	// keys carries the keys a person on the phone presses.
+	keys *emit.Emitter[agent.KeyPress]
 
 	client *rtc.Client
 	call   *rtc.Call
@@ -132,6 +142,14 @@ type Edge struct {
 	present     map[string]string
 	unregisters []func()
 	left        bool
+	// people are the participants reported in the call, by session id. A key event names only
+	// the user who pressed it, so the edge looks the participant up here.
+	people map[string]stt.Participant
+	// hungUp are the users seen leaving with no session left in the call, by user id. A key
+	// from one of them comes after they left, and is not heard.
+	hungUp map[string]bool
+	// droppedKey is whether a key was dropped on a full queue. Only the first drop is logged.
+	droppedKey bool
 
 	leaveOnce sync.Once
 	leftDone  chan struct{}
@@ -174,11 +192,14 @@ func New(options Options) (*Edge, error) {
 		logger:    options.Logger.With("call", options.CallType+":"+options.CallID),
 		inbound:   emit.New[agent.InboundAudio](audioBuffer),
 		attending: emit.New[agent.Attendance](attendanceBuffer),
+		keys:      emit.New[agent.KeyPress](keysBuffer),
 		speaker:   newSpeaker(options.Logger, echo),
 		echo:      echo,
 		quality:   newMediaQuality(),
 		listening: map[string]chan struct{}{},
 		present:   map[string]string{},
+		people:    map[string]stt.Participant{},
+		hungUp:    map[string]bool{},
 		leftDone:  make(chan struct{}),
 	}, nil
 }
@@ -209,9 +230,12 @@ func (e *Edge) Join(ctx context.Context) error {
 	// Kept off the edge until the join succeeds: leaving a call that never connected panics
 	// in the SDK, which has no signaling client yet to report its stats through.
 	call := client.Call(e.options.CallType, e.options.CallID)
+	// Registered before the join, so a key pressed while the agent joins is heard.
+	unhearKeys := e.listenForKeys(call)
 	signalingStarted := time.Now()
 	joined, err := e.joinCall(ctx, call, info, voice)
 	if err != nil {
+		unhearKeys()
 		// Close the SDK client now so a failed join does not leak its reconnecting
 		// coordinator websocket if the caller does not call Leave.
 		_ = client.Close()
@@ -219,6 +243,9 @@ func (e *Edge) Join(ctx context.Context) error {
 	}
 	e.client = client
 	e.call = call
+	e.mu.Lock()
+	e.unregisters = append(e.unregisters, unhearKeys)
+	e.mu.Unlock()
 	signalingMs := float64(time.Since(signalingStarted).Microseconds()) / 1000
 
 	// Registered before the people already here are reported, so somebody arriving during
@@ -315,6 +342,9 @@ func (e *Edge) Audio() <-chan agent.InboundAudio { return e.inbound.Events() }
 // Attendance reports who comes and goes, satisfying agent.Roster.
 func (e *Edge) Attendance() <-chan agent.Attendance { return e.attending.Events() }
 
+// Keys carries each key a person on the phone presses. It satisfies agent.Keypad.
+func (e *Edge) Keys() <-chan agent.KeyPress { return e.keys.Events() }
+
 // PublishAudio sends a chunk of the agent's speech to the call.
 func (e *Edge) PublishAudio(pcm audio.PcmData) error { return e.speaker.Write(pcm) }
 
@@ -379,6 +409,7 @@ func (e *Edge) leave() error {
 	}
 	e.inbound.Close()
 	e.attending.Close()
+	e.keys.Close()
 
 	// Read before the call is left, while the outgoing connection still holds its ICE totals.
 	var publisher *webrtc.PeerConnection
@@ -673,6 +704,9 @@ func (e *Edge) hearFrames(reader inboundFrameReader, stream *inboundStream, part
 	}
 }
 
+// HearsKeys reports whether the edge listens for the keys pressed in the call.
+func (e *Edge) HearsKeys() bool { return e.options.Keypad }
+
 // EchoCancelled reports whether the agent's voice is taken out of the audio of the participant
 // with userID.
 func (e *Edge) EchoCancelled(userID string) bool {
@@ -757,8 +791,18 @@ func (e *Edge) report(participant *sfu_models.Participant, joined bool) {
 	known := present && (name != "" || participant.GetName() == "")
 	if joined && !known {
 		e.present[participant.GetSessionId()] = participant.GetName()
+		e.people[participant.GetSessionId()] = stt.Participant{
+			ID:     participant.GetSessionId(),
+			UserID: participant.GetUserId(),
+			Name:   participant.GetName(),
+		}
+		delete(e.hungUp, participant.GetUserId())
 	} else if !joined {
 		delete(e.present, participant.GetSessionId())
+		delete(e.people, participant.GetSessionId())
+		if _, stays := e.personLocked(participant.GetUserId()); !stays {
+			e.hungUp[participant.GetUserId()] = true
+		}
 	}
 	// Whoever will be cleaned of the agent's voice is told to the canceller as they arrive,
 	// before their audio does: what the agent says to them meanwhile comes back as echo too.
@@ -782,4 +826,62 @@ func (e *Edge) report(participant *sfu_models.Participant, joined bool) {
 		},
 		Joined: joined,
 	})
+}
+
+// listenForKeys puts the keys pressed in call on Keys when the keypad is on. It returns a
+// function that stops it.
+func (e *Edge) listenForKeys(call *rtc.Call) func() {
+	if !e.options.Keypad {
+		return func() {}
+	}
+	return rtc.HandleCallCoordinatorEvent(call, e.pressed)
+}
+
+// pressed puts a key on Keys. It drops the key when the agent pressed it, when it is not a phone
+// key, or when the user has hung up. A key can come before the event that reports the person, so
+// a user not reported yet is named by the key event.
+func (e *Edge) pressed(event *models.CallDTMFEvent) {
+	if event.User.ID == e.options.User.ID || !phoneKey(event.Digit) {
+		return
+	}
+	e.mu.Lock()
+	participant, reported := e.personLocked(event.User.ID)
+	hungUp := e.hungUp[event.User.ID]
+	e.mu.Unlock()
+	if hungUp {
+		return
+	}
+	if !reported {
+		participant = stt.Participant{UserID: event.User.ID}
+		if event.User.Name != nil {
+			participant.Name = *event.User.Name
+		}
+	}
+	if e.keys.SendWithin(agent.KeyPress{Participant: participant, Digit: event.Digit}, 0) {
+		return
+	}
+	// A dropped key changes the digits the agent gets, such as a PIN 1234 that becomes 124.
+	e.mu.Lock()
+	first := !e.droppedKey
+	e.droppedKey = true
+	e.mu.Unlock()
+	if first {
+		e.logger.Debug("a key was dropped: the agent did not read its keys in time", "participant", participant.UserID)
+	}
+}
+
+// personLocked returns the participant of the user in the call, or false if there is none. The
+// caller holds e.mu.
+func (e *Edge) personLocked(userID string) (stt.Participant, bool) {
+	for _, person := range e.people {
+		if person.UserID == userID {
+			return person, true
+		}
+	}
+	return stt.Participant{}, false
+}
+
+// phoneKey reports whether digit is one key of a phone: 0-9, *, # or A-D.
+func phoneKey(digit string) bool {
+	return len(digit) == 1 && strings.Contains("0123456789*#ABCD", digit)
 }

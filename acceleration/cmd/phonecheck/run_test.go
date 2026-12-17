@@ -318,6 +318,16 @@ func (s *RunSuite) TestTheRegionLabelIsLoggedAndChangesNothing() {
 	s.Equal("eu-west", s.person.calls[0].RegionLabel)
 }
 
+func (s *RunSuite) TestThePersonIsGivenTheKeysToPress() {
+	s.inbound()
+	s.cfg.Digits = "1234#"
+
+	s.Require().NoError(s.run())
+
+	s.Require().NotEmpty(s.person.calls)
+	s.Equal("1234#", s.person.calls[0].Digits)
+}
+
 func (s *RunSuite) TestTheCoreNeverResolvesThroughTheNetwork() {
 	s.Require().NoError(s.run())
 

@@ -228,7 +228,7 @@ func (s *AgentSuite) joinNativeOver(
 	config, err := routing.DefaultConfig()
 	s.Require().NoError(err)
 	speech := stsrouter.NewRegistry()
-	for _, provider := range []string{"openai", "gemini", "xai"} {
+	for _, provider := range []string{"openai", "gemini", "xai", "qwen"} {
 		speech.Register(provider, func(spec routing.Spec) (sts.STS, error) {
 			return adapter("ws"+strings.TrimPrefix(server.URL, "http"), spec)
 		})

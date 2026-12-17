@@ -382,6 +382,7 @@ func (l AgentLimits) EffectiveMaxIdleTimeout() time.Duration {
 type AgentCalls struct {
 	EndCall  *EndCallSettings  `json:"end_call,omitempty"`
 	Press    *PressSettings    `json:"press,omitempty"`
+	Keypad   *KeypadSettings   `json:"keypad,omitempty"`
 	Transfer *TransferSettings `json:"transfer,omitempty"`
 }
 
@@ -396,6 +397,20 @@ type EndCallSettings struct {
 type PressSettings struct {
 	Enabled bool `json:"enabled"`
 }
+
+// KeypadSettings lets the agent hear the keys a person on the phone presses. It is off unless a
+// config turns it on.
+type KeypadSettings struct {
+	Enabled bool   `json:"enabled"`
+	EndKey  string `json:"end_key"`
+	WaitMs  int    `json:"wait_ms"`
+}
+
+// The keypad's settings when a config does not set them.
+const (
+	DefaultKeypadEndKey = "#"
+	DefaultKeypadWaitMs = 2000
+)
 
 // TransferSettings is the transfer tool: on unless a config turns it off.
 type TransferSettings struct {
@@ -418,6 +433,9 @@ func (c AgentCalls) EndCallOn() bool { return c.EndCall != nil && c.EndCall.Enab
 
 // PressOn is whether press is offered: on when never set.
 func (c AgentCalls) PressOn() bool { return c.Press == nil || c.Press.Enabled }
+
+// KeypadOn is whether the agent hears the keys pressed: off when never set.
+func (c AgentCalls) KeypadOn() bool { return c.Keypad != nil && c.Keypad.Enabled }
 
 // TransferOn is whether transfer is offered: on when never set.
 func (c AgentCalls) TransferOn() bool { return c.Transfer == nil || c.Transfer.Enabled }

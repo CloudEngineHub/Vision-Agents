@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/suite"
 
@@ -345,4 +346,22 @@ func TestWithTheSwitchOffOrForABackendAResultHandedBackIsNoDevices(t *testing.T)
 	if session.callersTool(backend) != nil {
 		t.Fatal("a backend's session has a device")
 	}
+}
+
+func (s *CallToolsSuite) TestAConfigWithTheKeypadOnGivesTheAgentItsSettings() {
+	spec := FromConfig(store.AgentConfig{ID: "cfg-1", Calls: store.AgentCalls{
+		Keypad: &store.KeypadSettings{Enabled: true, EndKey: "*", WaitMs: 1500}}})
+
+	s.Equal(&agent.KeypadOptions{EndKey: "*", Wait: 1500 * time.Millisecond}, spec.keypad())
+}
+
+func (s *CallToolsSuite) TestTheKeypadIsOffByDefault() {
+	s.Nil(FromConfig(store.AgentConfig{ID: "cfg-1"}).keypad())
+}
+
+func (s *CallToolsSuite) TestATurnedOffKeypadIsOff() {
+	spec := FromConfig(store.AgentConfig{ID: "cfg-1", Calls: store.AgentCalls{
+		Keypad: &store.KeypadSettings{Enabled: false, EndKey: "#", WaitMs: 2000}}})
+
+	s.Nil(spec.keypad())
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/config"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation/chattest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/streamapp"
 )
 
@@ -49,9 +50,18 @@ func TestEdgeForSuite(t *testing.T) {
 
 // edge is the edge edgeFor joins a call with under phoneSettings.
 func (s *EdgeForSuite) edge(phoneSettings config.Phone) *streamedge.Edge {
+	return s.edgeWith(phoneSettings, session.Spec{})
+}
+
+// edgeOf is the edge edgeFor joins a call with for an agent with spec's settings.
+func (s *EdgeForSuite) edgeOf(spec session.Spec) *streamedge.Edge {
+	return s.edgeWith(config.Phone{EchoMaxDelay: time.Second}, spec)
+}
+
+func (s *EdgeForSuite) edgeWith(phoneSettings config.Phone, spec session.Spec) *streamedge.Edge {
 	factory, err := edgeFor(streamapp.NewClients(nil, streamapp.ClientsOptions{}), phoneSettings)
 	s.Require().NoError(err)
-	spec := session.Spec{Origin: session.OriginBackend, CallID: "call-1", UserID: "agent"}
+	spec.Origin, spec.CallID, spec.UserID = session.OriginBackend, "call-1", "agent"
 	bound := streamapp.Bound{Identity: streamapp.Identity{APIKey: "key", Secret: streamapp.NewSecret("secret")}}
 	joined, err := factory(context.Background(), spec, bound, slog.New(slog.DiscardHandler))
 	s.Require().NoError(err)
@@ -67,6 +77,12 @@ func (s *EdgeForSuite) TestWithEchoCancellationOnAPhoneCallersAudioIsCleanedAndN
 	s.True(edge.EchoCancelled("sip-"), "a caller with no number is still on a phone")
 	s.False(edge.EchoCancelled("alice"))
 	s.False(edge.EchoCancelled("agent-sip-"))
+}
+
+func (s *EdgeForSuite) TestAnAgentWithTheKeypadOnHearsKeysAndOneWithItOffDoesNot() {
+	on := session.Spec{Calls: store.AgentCalls{Keypad: &store.KeypadSettings{Enabled: true}}}
+	s.True(s.edgeOf(on).HearsKeys())
+	s.False(s.edgeOf(session.Spec{}).HearsKeys())
 }
 
 func (s *EdgeForSuite) TestWithEchoCancellationOffNobodysAudioIsCleaned() {

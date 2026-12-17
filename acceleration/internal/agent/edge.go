@@ -147,6 +147,21 @@ type Roster interface {
 	Attendance() <-chan Attendance
 }
 
+// KeyPress is one key that a person in the call pressed on their phone.
+type KeyPress struct {
+	Participant stt.Participant
+	// Digit is one of 0-9, *, # and A-D.
+	Digit string
+}
+
+// Keypad is an edge that hears the keys a person on the phone presses.
+//
+// Separate from Edge, because only a call with a phone line in it has keys.
+type Keypad interface {
+	// Keys carries each key as it is pressed. The channel closes when the edge leaves.
+	Keys() <-chan KeyPress
+}
+
 // SFU is the Stream SFU a call runs on, by the name of its edge and the host of its URL.
 type SFU struct {
 	Edge string

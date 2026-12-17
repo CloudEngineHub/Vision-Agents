@@ -186,6 +186,9 @@ type Options struct {
 	// EndCallWhen is the condition end_call's description gives; empty takes
 	// defaultEndCallWhen.
 	EndCallWhen string
+	// Keypad turns on the keys a person presses, when the edge can hear them (see Keypad).
+	// Nil means the agent does not hear keys.
+	Keypad *KeypadOptions
 	// ToolRunner carries out the tools that are not the two acting on the phone call,
 	// which is how a caller outside this process owns its own tools.
 	ToolRunner    ToolRunner
@@ -478,6 +481,14 @@ type Agent struct {
 	// and a session opened for it would stay open until the agent closes. Each holds when
 	// the first such frame was dropped, zero until one is (see departedGrace).
 	departed map[string]time.Time
+	// keyTurn is the turn of the last key reply, of anybody in the call (keypad.go).
+	keyTurn string
+	// nativeKeysAsked holds keys from when a key turn is sent to a speech-to-speech model until
+	// the model starts its reply (keypad.go).
+	nativeKeysAsked bool
+	// sessionsOf holds the sessions of each user seen to join or leave. An empty set means the
+	// user left, so a key from that user came after they left.
+	sessionsOf map[string]map[string]bool
 	// now is the clock departedGrace is measured on and the clock line is read from.
 	now func() time.Time
 	// hearings tally what each participant has been heard to say, kept for the whole call
@@ -871,6 +882,7 @@ func New(options Options) (*Agent, error) {
 		transcribers:     map[string]*sttrouter.Session{},
 		unheardCallers:   map[string]unheardCaller{},
 		departed:         map[string]time.Time{},
+		sessionsOf:       map[string]map[string]bool{},
 		now:              time.Now,
 		hearings:         map[string]*hearing{},
 		voices:           map[string]string{},
@@ -1053,6 +1065,10 @@ func (a *Agent) Join(ctx context.Context) error {
 			a.running.Add(1)
 			goroutine.Go(a.ctx, func() { a.consumeRoster(roster) })
 		}
+		if keypad, ok := a.options.Edge.(Keypad); ok && a.options.Keypad != nil {
+			a.running.Add(1)
+			goroutine.Go(a.ctx, func() { a.consumeKeys(keypad) })
+		}
 	}
 
 	changed := a.modelsChanged()
@@ -1098,7 +1114,7 @@ func (a *Agent) RespondTo(ctx context.Context, text string, images []llm.ImagePa
 		return "", err
 	}
 	if a.native() {
-		return "", a.respondNative(ctx, text, images)
+		return "", a.respondNative(ctx, text, images, stt.Participant{ID: typedCaller})
 	}
 	text, undo, err := a.attachDocument(ctx, text)
 	if err != nil {
@@ -1929,12 +1945,22 @@ func (a *Agent) consumeRoster(roster Roster) {
 	}
 }
 
+// sessionsLocked returns the set of sessions of the user, and starts it if it is not there.
+// The caller holds a.mu.
+func (a *Agent) sessionsLocked(userID string) map[string]bool {
+	if a.sessionsOf[userID] == nil {
+		a.sessionsOf[userID] = map[string]bool{}
+	}
+	return a.sessionsOf[userID]
+}
+
 // attend reports one arrival or departure.
 func (a *Agent) attend(attendance Attendance) {
 	if attendance.Joined {
 		a.carried.attended.Store(true)
 		a.mu.Lock()
 		delete(a.departed, attendance.Participant.ID)
+		a.sessionsLocked(attendance.Participant.UserID)[attendance.Participant.ID] = true
 		a.mu.Unlock()
 		a.logger.Debug("a participant joined",
 			"participant", attendance.Participant.UserID)
@@ -1953,6 +1979,8 @@ func (a *Agent) attend(attendance Attendance) {
 	a.resumePlayoutFor(attendance.Participant.ID)
 	a.mu.Lock()
 	a.departed[attendance.Participant.ID] = time.Time{}
+	// A leave can come with no join before it, and still says the user has no session.
+	delete(a.sessionsLocked(attendance.Participant.UserID), attendance.Participant.ID)
 	listener := a.listeners[attendance.Participant.ID]
 	delete(a.unheardCallers, attendance.Participant.ID)
 	if a.missed.participant == attendance.Participant.ID {

@@ -550,11 +550,14 @@ components:
           type: object
       type: object
     AgentCalls:
-      description: 'The tools of an agent on a phone call: end the call, press keys and transfer. A tool that you set replaces all stored settings of that tool.'
+      description: 'The tools of an agent on a phone call: end the call, press keys, hear keys and transfer. A tool that you set replaces all stored settings of that tool.'
       properties:
         end_call:
           $ref: '#/components/schemas/EndCallSettings'
           description: The tool that lets the agent end the call. The tool is off by default.
+        keypad:
+          $ref: '#/components/schemas/KeypadSettings'
+          description: The settings for the keys that a person on the phone presses. When enabled, the agent gets the keys as a message from that person. The keypad is off by default. The agent gets the keys the way it gets speech. The session and chat logs store them, so do not collect a secret such as a PIN by keypad.
         press:
           $ref: '#/components/schemas/PressSettings'
           description: The tool that lets the agent press keys on the call, for example to use a phone menu. The tool is on by default.
@@ -924,7 +927,7 @@ components:
           type: array
         calls:
           $ref: '#/components/schemas/AgentCalls'
-          description: 'The tools of the agent on a phone call: end the call, press keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool.'
+          description: 'The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool.'
         channels:
           $ref: '#/components/schemas/AgentChannels'
           description: 'The lines where the agent answers in addition to Stream Chat: a WhatsApp number, a number for text messages or an iMessage line. Connect each line with POST /v1/agents/channels first.'
@@ -6398,6 +6401,23 @@ components:
         - outcome_unknown
         - denied
       type: string
+    KeypadSettings:
+      properties:
+        enabled:
+          description: If true, the agent hears the keys that a person on the phone presses. Defaults to false.
+          type: boolean
+        end_key:
+          description: 'The key that sends the keys pressed before it to the agent. Available values: "#", "*", "". The value "" means that only wait_ms sends them. Defaults to "#".'
+          pattern: ^[#*]?$
+          patternDescription: '#, * or empty'
+          type: string
+        wait_ms:
+          description: How long to wait, in milliseconds, after the last key. When the time has passed, the agent gets the keys pressed so far. Defaults to 2000.
+          format: int64
+          maximum: 10000
+          minimum: 500
+          type: integer
+      type: object
     KnowledgeDocument:
       properties:
         source:
@@ -11451,7 +11471,7 @@ components:
           type: string
         calls:
           $ref: '#/components/schemas/AgentCalls'
-          description: 'The tools of the agent on a phone call: end the call, press keys and transfer. If you do not set a tool, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool.'
+          description: 'The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool.'
         channels:
           $ref: '#/components/schemas/AgentChannels'
           description: 'The lines where the agent answers in addition to Stream Chat: a WhatsApp number, a number for text messages or an iMessage line. The agent answers on a line only after you connect it with POST /v1/agents/channels. For a line that is not connected, the response has a warning.'

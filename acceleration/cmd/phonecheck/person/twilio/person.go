@@ -50,7 +50,7 @@ func (p *Person) Dial(ctx context.Context, call person.Call) error {
 	if err != nil {
 		return err
 	}
-	sid, err := a.placeCall(ctx, call.PersonNumber, call.AgentNumber, dialScript(call.Talk))
+	sid, err := a.placeCall(ctx, call.PersonNumber, call.AgentNumber, person.DialScript(call.Talk, call.Digits))
 	if err != nil {
 		return err
 	}

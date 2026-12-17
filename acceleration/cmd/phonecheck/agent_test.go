@@ -51,7 +51,7 @@ func (s *AgentSuite) SetupTest() {
 func (s *AgentSuite) TearDownTest() { s.server.Close() }
 
 func (s *AgentSuite) router() *sdkRouter {
-	r, err := newSDKRouter(s.server.URL, "customer-1", newLogger("text", io.Discard))
+	r, err := newSDKRouter(s.server.URL, "customer-1", "inworld/inworld-tts-2-flash", newLogger("text", io.Discard))
 	s.Require().NoError(err)
 	return r
 }

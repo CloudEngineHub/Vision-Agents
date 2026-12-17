@@ -566,6 +566,8 @@ func (a *Agent) startNative(prep *prepared) {
 	}
 	a.voicePrompt, a.performs = "", false
 	a.nativeListening, a.nativeAwaiting = false, false
+	// A key turn sent to the old session is lost with it. Keys must not wait for its reply.
+	a.nativeKeysAsked = false
 	// The new session heard none of the old one's stops, so it owes no answer to one, and
 	// has opened no reply.
 	a.nativeAnswerDue = false

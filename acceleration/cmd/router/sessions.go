@@ -71,6 +71,7 @@ func edgeFor(clients *streamapp.Clients, phoneSettings config.Phone) (session.Ed
 			Logger:     logger,
 
 			EchoCancellation: echo,
+			Keypad:           spec.Calls.KeypadOn(),
 		})
 	}, nil
 }

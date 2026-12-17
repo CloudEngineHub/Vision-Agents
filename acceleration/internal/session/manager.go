@@ -1136,6 +1136,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 			Destinations:       spec.destinations(),
 			Ender:              m.ender(created, spec, stream),
 			EndCallWhen:        spec.endCallWhen(),
+			Keypad:             spec.keypad(),
 			ToolRunner:         runner,
 			CallersTool:        created.callersTool(spec),
 			Tools:              created.offering(spec.Tools),
@@ -3417,6 +3418,18 @@ var deviceToolsSwitch = transitional.Switch{
 // never may.
 func (s Spec) endsCalls() bool {
 	return s.ConfigID != "" && s.Calls.EndCallOn()
+}
+
+// keypad is how the agent hears the keys pressed on the call, nil when the config does not
+// turn it on.
+func (s Spec) keypad() *agent.KeypadOptions {
+	if !s.Calls.KeypadOn() {
+		return nil
+	}
+	return &agent.KeypadOptions{
+		EndKey: s.Calls.Keypad.EndKey,
+		Wait:   time.Duration(s.Calls.Keypad.WaitMs) * time.Millisecond,
+	}
 }
 
 // endCallWhen is when the config tells the agent to hang up, empty for the agent's default.

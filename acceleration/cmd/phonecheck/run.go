@@ -102,7 +102,7 @@ func newCallRun(cfg Config, d deps) *callRun {
 		logger: logger,
 		call: person.Call{
 			ID: id, Direction: cfg.Direction, PersonNumber: cfg.PersonNumber, AgentNumber: cfg.AgentNumber,
-			Talk: cfg.Talk, RegionLabel: cfg.Region, Logger: logger,
+			Talk: cfg.Talk, Digits: cfg.Digits, RegionLabel: cfg.Region, Logger: logger,
 		},
 		sum: summary{Direction: cfg.Direction.String(), Provider: cfg.Provider, RegionLabel: cfg.Region},
 	}

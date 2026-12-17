@@ -170,7 +170,9 @@ Flags, shared by both:
 | `-customer` | empty | Customer id. Empty uses `STREAM_ACCELERATION_CUSTOMER_ID` |
 | `-agent-number` | none, required | The router's number the agent is on |
 | `-person-number` | none, required | The number the person side is on |
+| `-tts` | `inworld/inworld-tts-2-flash` | The agent's voice model |
 | `-talk` | `20s` | How long the person stays on |
+| `-digits` | empty | Keys the person presses after the marker sentence. Inbound only: `0-9`, `*` and `#` |
 | `-runs` | `1` | How many calls, one after another |
 | `-sip-lookup-from` | `us` | Where to resolve the Stream SIP host from |
 | `-region` | empty | Free label, logged as `region_label`. Changes nothing |

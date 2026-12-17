@@ -288,3 +288,21 @@ func (s *TelnyxSuite) TestReadyNeedsNothingForOutbound() {
 
 	s.NoError(s.person.Ready(person.Outbound))
 }
+
+func (s *TelnyxSuite) TestThePersonPressesTheKeysAfterTheMarker() {
+	call := s.call(person.Inbound)
+	call.Digits = "1234#"
+
+	s.Require().NoError(s.person.Dial(context.Background(), call))
+
+	s.Require().Len(s.fake.placed, 1)
+	script := s.fake.placed[0]["Texml"]
+	s.Contains(script, `<Say>This is a phonecheck test call.</Say><Play digits="1234#"/><Pause length="20"/>`)
+}
+
+func (s *TelnyxSuite) TestThePersonPressesNothingWithoutKeys() {
+	s.Require().NoError(s.person.Dial(context.Background(), s.call(person.Inbound)))
+
+	s.Require().Len(s.fake.placed, 1)
+	s.NotContains(s.fake.placed[0]["Texml"], "<Play")
+}

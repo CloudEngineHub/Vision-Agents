@@ -85,7 +85,7 @@ var errNotJoined = errors.New("agent: not joined")
 // the reply arrives on the same events. Images are refused: what a native model sees is
 // its own business, and a typed turn is words. Whether a scheduled task fired it is kept
 // for the work the model hands over until the caller is next heard.
-func (a *Agent) respondNative(ctx context.Context, text string, images []llm.ImagePart) error {
+func (a *Agent) respondNative(ctx context.Context, text string, images []llm.ImagePart, caller stt.Participant) error {
 	if len(images) > 0 {
 		return stack.Wrap(errNativeTakesNoImages)
 	}
@@ -93,7 +93,6 @@ func (a *Agent) respondNative(ctx context.Context, text string, images []llm.Ima
 	if session == nil {
 		return stack.Wrap(errNotJoined)
 	}
-	caller := stt.Participant{ID: "caller"}
 	sender, _ := routing.CallerFrom(ctx)
 	scheduled := routing.ScheduledTurn(ctx)
 	drained := !a.waitingForPlayout()
@@ -286,6 +285,9 @@ func (a *Agent) receiveSTS(p *pipeline, source <-chan sts.Event, events chan<- s
 			a.mu.Lock()
 			a.nativeListening = true
 			a.nativeAwaiting = false
+			// A model that answers a key turn with nothing never starts a reply. The person
+			// speaking is the next turn, so keys stop waiting for a reply.
+			a.nativeKeysAsked = false
 			a.scheduled = false
 			a.nativeSender = routing.Caller{}
 			if a.goodbye != nil {
@@ -453,6 +455,10 @@ func (a *Agent) consumeSTS(p *pipeline, speech *stsrouter.Session, events <-chan
 					_ = speech.Close()
 				}
 			} else {
+				// A model that refuses a key turn never starts its reply, so keys must not wait for it.
+				a.mu.Lock()
+				a.nativeKeysAsked = false
+				a.mu.Unlock()
 				a.fail(typed.Err, "sts", "provider", typed.Provider, "model", typed.Model)
 			}
 		}
@@ -812,6 +818,7 @@ func (a *Agent) replyStarted(started sts.ResponseStarted) {
 	a.spoken.Reset()
 	a.mu.Lock()
 	a.nativeAwaiting = false
+	a.nativeKeysAsked = false
 	a.speakingTurn = started.ResponseID
 	a.clearTailHeardLocked()
 	a.generating = true

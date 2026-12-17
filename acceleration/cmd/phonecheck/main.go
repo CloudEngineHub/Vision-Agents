@@ -29,9 +29,11 @@ type Config struct {
 	Provider      string
 	Router        string
 	Customer      string
+	TTS           string
 	AgentNumber   string
 	PersonNumber  string
 	Talk          time.Duration
+	Digits        string // Keys the person presses after the marker. Inbound only.
 	Runs          int
 	SIPLookupFrom string
 	Region        string // free label, logged as region_label
@@ -81,7 +83,7 @@ func runCommand(args []string) error {
 func newDeps(ctx context.Context, cfg Config, p person.Person) (deps, error) {
 	logger := newLogger(cfg.LogFormat, os.Stderr)
 	client := &http.Client{Timeout: 30 * time.Second}
-	r, err := newSDKRouter(cfg.Router, cfg.Customer, logger)
+	r, err := newSDKRouter(cfg.Router, cfg.Customer, cfg.TTS, logger)
 	if err != nil {
 		return deps{}, err
 	}
@@ -119,9 +121,11 @@ func parseRun(dir person.Direction, args []string, providers map[string]provider
 	fs.StringVar(&cfg.Provider, "provider", "", "the person side's vendor")
 	fs.StringVar(&cfg.Router, "router", "http://localhost:8080", "the router's address")
 	fs.StringVar(&cfg.Customer, "customer", "", "the customer id; empty uses STREAM_ACCELERATION_CUSTOMER_ID")
+	fs.StringVar(&cfg.TTS, "tts", "inworld/inworld-tts-2-flash", "the agent's voice model")
 	fs.StringVar(&cfg.AgentNumber, "agent-number", "", "the router's number the agent is on")
 	fs.StringVar(&cfg.PersonNumber, "person-number", "", "the number the person side is on")
 	fs.DurationVar(&cfg.Talk, "talk", 20*time.Second, "how long the person stays on")
+	fs.StringVar(&cfg.Digits, "digits", "", "keys the person presses after the marker sentence; inbound only")
 	fs.IntVar(&cfg.Runs, "runs", 1, "how many calls to place, one after another")
 	fs.StringVar(&cfg.SIPLookupFrom, "sip-lookup-from", "us", "where to resolve the Stream SIP host from")
 	fs.StringVar(&cfg.Region, "region", "", "a free label, logged as region_label; it changes nothing")
@@ -166,6 +170,10 @@ func (c Config) validate() error {
 		return errors.New("-runs must be at least 1")
 	case c.LogFormat != "text" && c.LogFormat != "json":
 		return errors.New("-log-format must be text or json")
+	case c.Digits != "" && c.Direction != person.Inbound:
+		return errors.New("-digits works only with the inbound command: remove -digits or run phonecheck inbound")
+	case strings.Trim(c.Digits, "0123456789*#") != "":
+		return errors.New("-digits takes only 0-9, * and #")
 	case lookupSubnets[c.SIPLookupFrom] == "":
 		return fmt.Errorf("-sip-lookup-from must be one of: %s", knownPlaces())
 	}

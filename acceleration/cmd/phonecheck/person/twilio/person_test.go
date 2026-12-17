@@ -268,3 +268,21 @@ func (s *TwilioSuite) TestMissingCredentialsAreNamed() {
 
 	s.ErrorContains(err, "TWILIO_PERSON_AUTH_TOKEN")
 }
+
+func (s *TwilioSuite) TestThePersonPressesTheKeysAfterTheMarker() {
+	call := s.call(person.Inbound)
+	call.Digits = "1234#"
+
+	s.Require().NoError(s.person.Dial(context.Background(), call))
+
+	s.Require().Len(s.fake.placed, 1)
+	script := s.fake.placed[0].Get("Twiml")
+	s.Contains(script, `<Say>This is a phonecheck test call.</Say><Play digits="1234#"/><Pause length="20"/>`)
+}
+
+func (s *TwilioSuite) TestThePersonPressesNothingWithoutKeys() {
+	s.Require().NoError(s.person.Dial(context.Background(), s.call(person.Inbound)))
+
+	s.Require().Len(s.fake.placed, 1)
+	s.NotContains(s.fake.placed[0].Get("Twiml"), "<Play")
+}

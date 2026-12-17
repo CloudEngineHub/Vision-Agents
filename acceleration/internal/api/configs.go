@@ -2236,7 +2236,7 @@ type AgentConfigRequest struct {
 	Review             *AgentReview             `json:"review,omitempty" doc:"How the router reviews a finished call of this agent. If you do not set it in an update, the stored instructions do not change."`
 	Tools              *[]ToolGroup             `json:"tools,omitempty" maxItems:"64" doc:"The SDK functions that the agent can use, in named groups. The agent can use a function only if a group lists it. If you do not set it in an update, the stored groups do not change."`
 	Scheduling         *AgentScheduling         `json:"scheduling,omitempty" doc:"The settings that let the agent schedule tasks for its users. An update changes only the fields of this object that you set."`
-	Calls              *AgentCalls              `json:"calls,omitempty" doc:"The tools of the agent on a phone call: end the call, press keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool."`
+	Calls              *AgentCalls              `json:"calls,omitempty" doc:"The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool."`
 	Limits             *AgentLimits             `json:"limits,omitempty" doc:"Safety limits on concurrent sessions, voice session duration, and voice idle timeout. If you do not set it in an update, the stored limits do not change. If you set it, it replaces all stored limits. With an empty object, the router resets every limit to its default."`
 	ResumeHistory      *ResumeHistory           `json:"resume_history,omitempty" doc:"How the router sends the conversation history to the model when a session of this agent continues the conversation. Each field that you set has priority over the policies of the app and the organization. An update changes only the fields of this object that you set."`
 	FloorControl       *FloorControl            `json:"floor_control,omitempty" doc:"The model that decides when the agent speaks (the floor) in the sessions of this agent, and the maximum wait after the caller stops. By default, the router uses its own rules. An empty object has the same effect. If you do not set it in an update, the stored value does not change."`
@@ -2810,11 +2810,12 @@ func schedulingComplaint(config store.AgentConfig) (string, bool) {
 type AgentCalls struct {
 	EndCall  *EndCallSettings  `json:"end_call,omitempty" doc:"The tool that lets the agent end the call. The tool is off by default."`
 	Press    *PressSettings    `json:"press,omitempty" doc:"The tool that lets the agent press keys on the call, for example to use a phone menu. The tool is on by default."`
+	Keypad   *KeypadSettings   `json:"keypad,omitempty" doc:"The settings for the keys that a person on the phone presses. When enabled, the agent gets the keys as a message from that person. The keypad is off by default. The agent gets the keys the way it gets speech. The session and chat logs store them, so do not collect a secret such as a PIN by keypad."`
 	Transfer *TransferSettings `json:"transfer,omitempty" doc:"The tool that lets the agent transfer the call to a person. The tool is on by default."`
 }
 
 func (*AgentCalls) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "The tools of an agent on a phone call: end the call, press keys and transfer. A tool that you set replaces all stored settings of that tool."
+	schema.Description = "The tools of an agent on a phone call: end the call, press keys, hear keys and transfer. A tool that you set replaces all stored settings of that tool."
 	return schema
 }
 
@@ -2827,6 +2828,14 @@ type EndCallSettings struct {
 // PressSettings is the press tool.
 type PressSettings struct {
 	Enabled *bool `json:"enabled,omitempty" doc:"If true, the agent gets the tool. Defaults to true."`
+}
+
+// KeypadSettings is how the agent hears the keys pressed on the call. The model gets the keys as
+// it gets speech, and the session and chat logs keep them.
+type KeypadSettings struct {
+	Enabled *bool   `json:"enabled,omitempty" doc:"If true, the agent hears the keys that a person on the phone presses. Defaults to false."`
+	EndKey  *string `json:"end_key,omitempty" pattern:"^[#*]?$" patternDescription:"#, * or empty" doc:"The key that sends the keys pressed before it to the agent. Available values: \"#\", \"*\", \"\". The value \"\" means that only wait_ms sends them. Defaults to \"#\"."`
+	WaitMs  *int    `json:"wait_ms,omitempty" minimum:"500" maximum:"10000" doc:"How long to wait, in milliseconds, after the last key. When the time has passed, the agent gets the keys pressed so far. Defaults to 2000."`
 }
 
 // TransferSettings is the transfer tool.
@@ -2863,6 +2872,20 @@ func callsOr(stored store.AgentCalls, calls *AgentCalls) store.AgentCalls {
 	if calls.Press != nil {
 		stored.Press = &store.PressSettings{Enabled: calls.Press.Enabled == nil || *calls.Press.Enabled}
 	}
+	if calls.Keypad != nil {
+		keypad := &store.KeypadSettings{
+			Enabled: calls.Keypad.Enabled != nil && *calls.Keypad.Enabled,
+			EndKey:  store.DefaultKeypadEndKey,
+			WaitMs:  store.DefaultKeypadWaitMs,
+		}
+		if calls.Keypad.EndKey != nil {
+			keypad.EndKey = *calls.Keypad.EndKey
+		}
+		if calls.Keypad.WaitMs != nil {
+			keypad.WaitMs = *calls.Keypad.WaitMs
+		}
+		stored.Keypad = keypad
+	}
 	if calls.Transfer != nil {
 		transfer := &store.TransferSettings{Enabled: calls.Transfer.Enabled == nil || *calls.Transfer.Enabled}
 		for _, destination := range calls.Transfer.Destinations {
@@ -2878,13 +2901,18 @@ func callsOr(stored store.AgentCalls, calls *AgentCalls) store.AgentCalls {
 	return stored
 }
 
-// renderedCalls renders all three tools with enabled filled in, defaults included, so a
+// renderedCalls renders every tool with its settings filled in, defaults included, so a
 // client saving back what it read changes nothing.
 func renderedCalls(stored store.AgentCalls) *AgentCalls {
 	endCallOn, pressOn, transferOn := stored.EndCallOn(), stored.PressOn(), stored.TransferOn()
+	keypad := store.KeypadSettings{EndKey: store.DefaultKeypadEndKey, WaitMs: store.DefaultKeypadWaitMs}
+	if stored.Keypad != nil {
+		keypad = *stored.Keypad
+	}
 	rendered := &AgentCalls{
 		EndCall:  &EndCallSettings{Enabled: &endCallOn},
 		Press:    &PressSettings{Enabled: &pressOn},
+		Keypad:   &KeypadSettings{Enabled: &keypad.Enabled, EndKey: &keypad.EndKey, WaitMs: &keypad.WaitMs},
 		Transfer: &TransferSettings{Enabled: &transferOn},
 	}
 	if stored.EndCall != nil {

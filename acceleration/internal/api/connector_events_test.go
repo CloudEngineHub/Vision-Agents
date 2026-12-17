@@ -308,6 +308,27 @@ func (s *ConnectorEventsSuite) TestStreamsRevocationMovesOnlyTheGrantsOfStreamsS
 	s.Equal(store.ConnectionNeedsReauthorization, s.status(unrecorded))
 }
 
+// Stream's Slack app can still revoke a grant made on a revision marked broken. The revoke ends the
+// grant, so the person is asked to log in again.
+func (s *ConnectorEventsSuite) TestStreamsRevocationEndsAGrantOnABrokenRevision() {
+	team := s.team()
+	streams := s.issuedBy(s.connected("slack", team, "UBOB"), core.ClientOperator, streamsSlackClient)
+	credentials, err := pgsealed.New(s.store, s.sealer)
+	s.Require().NoError(err)
+	s.Require().NoError(credentials.Update(s.T().Context(), streams, func(state *core.CredentialState, _ func() error) (bool, error) {
+		state.DefinitionRevision = 7
+		return true, nil
+	}))
+	_, broken, err := s.store.ConnectorBrokenRevisions.Get(s.T().Context(), "slack", 7)
+	s.Require().NoError(err)
+	s.Require().True(broken)
+
+	status, _, _ := s.deliver("slack", s.signed(revocation(team, "UBOB"), time.Now()))
+
+	s.Equal(http.StatusOK, status)
+	s.Equal(store.ConnectionNeedsReauthorization, s.status(streams))
+}
+
 func (s *ConnectorEventsSuite) TestStreamsUninstallMovesOnlyTheGrantsOfStreamsSlackApp() {
 	team := s.team()
 	s.ownSlackApp()

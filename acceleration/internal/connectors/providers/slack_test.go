@@ -100,20 +100,40 @@ func (s *SlackSuite) TestRevision12OnlyAddsOwnersToRevision11() {
 // Revision 13 only marks slack sensitive and rewords its description, so connections on 10 to 12
 // stay current. Defects caught: a change a connection reads, or the mark left off.
 func (s *SlackSuite) TestRevision13OnlyMarksRevision12Sensitive() {
-	s.Require().Equal(13, s.manifest.Revision)
-	s.True(s.manifest.Sensitive)
+	thirteen := s.stored(13)
+	s.True(thirteen.Sensitive)
 	for _, revision := range []int{10, 11, 12} {
 		old := s.stored(revision)
 		s.False(old.Sensitive, revision)
-		s.True(old.ReadsAsConnection(s.manifest), revision)
+		s.True(old.ReadsAsConnection(thirteen), revision)
 	}
 
-	without := s.manifest
+	without := thirteen
 	without.Revision, without.Sensitive = 12, false
 	s.Equal("Search the workspace, read messages, send them with a person's approval, and look people up.",
 		without.Description)
 	without.Description = s.stored(12).Description
 	s.Equal(s.stored(12), without)
+}
+
+// streamsSlackAppReason is why revision 14 marks revisions 5 to 7 broken.
+const streamsSlackAppReason = "logged in through Stream's own Slack app, which installs only in Stream's Slack workspace"
+
+// Revision 14 only marks 5 to 7 broken, the revisions that took only Stream's own Slack app, so
+// connections on 10 to 13 stay current. Defects caught: a revision missed, or one from 8 on marked,
+// the reason of 1 to 4 changed, or a change a connection reads slipped into 14.
+func (s *SlackSuite) TestRevision14OnlyMarksRevisions5To7Broken() {
+	s.Require().Equal(14, s.manifest.Revision)
+	authedUser := "user_id read from $.authed_user.id; live Slack sends top-level user_id"
+	s.Equal(map[int]string{1: authedUser, 2: authedUser, 3: authedUser, 4: authedUser,
+		5: streamsSlackAppReason, 6: streamsSlackAppReason, 7: streamsSlackAppReason}, s.manifest.Broken())
+	for _, revision := range []int{10, 11, 12, 13} {
+		s.True(s.stored(revision).ReadsAsConnection(s.manifest), revision)
+	}
+
+	without := s.manifest
+	without.Revision, without.BrokenRevisions = 13, without.BrokenRevisions[:1]
+	s.Equal(s.stored(13), without)
 }
 
 // A connection on revision 8 reads its tools without needs_scopes, so it keeps every tool.

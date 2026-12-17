@@ -356,12 +356,7 @@ func (s *ConnectorScopeSubsetSuite) userConnection(connector string) (string, *t
 func (s *ConnectorScopeSubsetSuite) seedSlackCopy(id string, revision int, narrowable bool) {
 	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
 	s.Require().NoError(err)
-	file := string(raw)
-	head, rest, found := strings.Cut(file, "\nbroken_revisions:\n")
-	s.Require().True(found)
-	_, tail, found := strings.Cut(rest, "\n# [proto]:3-5\n")
-	s.Require().True(found)
-	file = head + "\n# [proto]:3-5\n" + tail
+	file := brokenRevisionsBlock.ReplaceAllLiteralString(string(raw), "")
 	if !narrowable {
 		file = strings.Replace(file, "  narrowable: true\n", "", 1)
 	}

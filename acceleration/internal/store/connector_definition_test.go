@@ -177,6 +177,7 @@ func (s *StoreSuite) TestGoogleDriveRevisionSixSeedsOverTheRevisionFourTheBuildB
 // says and marks 1 to 4 broken, which is a change, so it is a new revision rather than an
 // edit the seeder refuses. The marks are stored with it, and every other built-in stays.
 // Revision 7 keeps the marks and lists the tools that only read (AI-2756), and later revisions keep them.
+// Revision 14 marks 5 to 7 too, since they took only Stream's own Slack app.
 func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeStored() {
 	before := fstest.MapFS{}
 	files, err := fs.ReadDir(providers.FS, ".")
@@ -191,7 +192,7 @@ func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeS
 	s.Require().True(found)
 	_, rest, found := strings.Cut(marks, "\n# [proto]:3-5\n")
 	s.Require().True(found)
-	five = strings.Replace(five, "\nrevision: 13\n", "\nrevision: 5\n", 1) + "\n# [proto]:3-5\n" + rest
+	five = strings.Replace(five, "\nrevision: 14\n", "\nrevision: 5\n", 1) + "\n# [proto]:3-5\n" + rest
 	before["slack.yaml"] = &fstest.MapFile{Data: []byte(five)}
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, before))
 	latest := func() map[string]int {
@@ -212,17 +213,17 @@ func (s *StoreSuite) TestSlackRevisionSixSeedsOverTheRevisionFiveTheBuildBeforeS
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, providers.FS), "the marks are a new revision, not refused")
 
 	now := latest()
-	s.Equal(13, now["slack"])
+	s.Equal(14, now["slack"])
 	delete(was, "slack")
 	delete(now, "slack")
 	s.Equal(was, now)
-	for revision, want := range map[int]bool{1: true, 2: true, 3: true, 4: true, 5: false, 6: false, 7: false, 8: false, 9: false} {
+	authedUser := "user_id read from $.authed_user.id; live Slack sends top-level user_id"
+	for revision, want := range map[int]string{1: authedUser, 2: authedUser, 3: authedUser, 4: authedUser,
+		5: streamsSlackAppReason, 6: streamsSlackAppReason, 7: streamsSlackAppReason, 8: "", 9: "", 10: "", 13: "", 14: ""} {
 		reason, broken, err := s.store.ConnectorBrokenRevisions.Get(s.ctx, "slack", revision)
 		s.Require().NoError(err)
-		s.Equal(want, broken, "revision %d", revision)
-		if want {
-			s.Equal("user_id read from $.authed_user.id; live Slack sends top-level user_id", reason)
-		}
+		s.Equal(want != "", broken, "revision %d", revision)
+		s.Equal(want, reason, "revision %d", revision)
 	}
 }
 
@@ -721,8 +722,8 @@ func (s *StoreSuite) TestSlackRevisionTwelveLeavesConnectionsOnRevisionsTenAndEl
 	s.Equal(want, statuses)
 }
 
-// The shipped slack.yaml (revision 13) only marks slack sensitive, which a connection does not read,
-// so connections on 10 to 12 stay current and no one has to log in again.
+// slack.yaml revision 13 only marks slack sensitive, which a connection does not read, so
+// connections on 10 to 12 stay current and no one has to log in again.
 func (s *StoreSuite) TestSlackRevisionThirteenLeavesConnectionsOnRevisionsTenToTwelveCurrent() {
 	s.seedSlackRevisions(8, 10, 11, 12)
 	pinned := []ConnectorConnection{
@@ -738,15 +739,51 @@ func (s *StoreSuite) TestSlackRevisionThirteenLeavesConnectionsOnRevisionsTenToT
 	statuses, err := s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
 	s.Require().NoError(err)
 	s.Require().Equal(want, statuses)
-	thirteen, err := fs.ReadFile(providers.FS, "slack.yaml")
-	s.Require().NoError(err)
 
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"slack.yaml": {Data: thirteen}}))
+	s.seedSlackRevisions(13)
 
 	latest, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "slack")
 	s.Require().NoError(err)
 	s.Equal(13, latest.Revision)
 	s.True(latest.Manifest.Sensitive)
+	statuses, err = s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
+	s.Require().NoError(err)
+	s.Equal(want, statuses)
+}
+
+// The shipped slack.yaml (revision 14) marks 5 to 7 broken, so a connection on 7 shows as broken
+// with the reason, a connection on 8 stays outdated, and connections on 10 to 13 stay current.
+// Defects caught: the marks not stored, or a revision from 8 on marked too.
+func (s *StoreSuite) TestSlackRevisionFourteenMarksAConnectionOnRevisionSevenBroken() {
+	seven, err := os.ReadFile("testdata/slack-revision-7.yaml")
+	s.Require().NoError(err)
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"slack.yaml": {Data: seven}}))
+	s.seedSlackRevisions(8, 10, 11, 12, 13)
+	pinned := []ConnectorConnection{
+		pinnedTo("slack 7", "slack", 7), pinnedTo("slack 8", "slack", 8),
+		pinnedTo("slack 10", "slack", 10), pinnedTo("slack 11", "slack", 11),
+		pinnedTo("slack 12", "slack", 12), pinnedTo("slack 13", "slack", 13),
+	}
+	want := map[string]DefinitionStatus{
+		"slack 7":  {Status: DefinitionOutdated},
+		"slack 8":  {Status: DefinitionOutdated},
+		"slack 10": {Status: DefinitionCurrent},
+		"slack 11": {Status: DefinitionCurrent},
+		"slack 12": {Status: DefinitionCurrent},
+		"slack 13": {Status: DefinitionCurrent},
+	}
+	statuses, err := s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
+	s.Require().NoError(err)
+	s.Require().Equal(want, statuses)
+	fourteen, err := fs.ReadFile(providers.FS, "slack.yaml")
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx, fstest.MapFS{"slack.yaml": {Data: fourteen}}))
+
+	latest, err := s.store.ConnectorDefinitions.LatestBuiltin(s.ctx, "slack")
+	s.Require().NoError(err)
+	s.Equal(14, latest.Revision)
+	want["slack 7"] = DefinitionStatus{Status: DefinitionBroken, Reason: streamsSlackAppReason}
 	statuses, err = s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", pinned)
 	s.Require().NoError(err)
 	s.Equal(want, statuses)
@@ -1076,6 +1113,9 @@ func definitionIDs(definitions []ConnectorDefinition) []string {
 	}
 	return ids
 }
+
+// streamsSlackAppReason is why slack revision 14 marks revisions 5 to 7 broken.
+const streamsSlackAppReason = "logged in through Stream's own Slack app, which installs only in Stream's Slack workspace"
 
 // customCRM is a custom definition that takes the customer's own OAuth client and the
 // test_key scheme testSchemes registers.

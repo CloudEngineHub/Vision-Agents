@@ -789,14 +789,14 @@ func (m *money) runRecheck(key string, done chan struct{}) {
 
 // seen is what a refusal's log line says of the account, taken under m.mu.
 type seen struct {
-	why, tier     string
-	balance, held int64
-	read          time.Time
+	why, tier              string
+	balance, held, granted int64
+	read                   time.Time
 }
 
 func seenOf(acct *account) seen {
 	return seen{why: acct.standing.StatusReason, tier: acct.standing.OrganizationTier,
-		balance: acct.standing.BalanceMicros, held: acct.held, read: acct.read}
+		balance: acct.standing.BalanceMicros, held: acct.held, granted: acct.standing.GrantedMicros, read: acct.read}
 }
 
 // limitKind is the kind of money limit a refusal's reason is, for Settings.LimitHits, or ""
@@ -813,14 +813,17 @@ func limitKind(reason string) string {
 	return ""
 }
 
-// limitHit tells Settings.LimitHits of a refusal at a money limit of a billed organization.
-func (e *Enforcer) limitHit(organization, appID, tier, reason string, enforced bool, refusal error) {
+// limitHit tells Settings.LimitHits of a refusal at a money limit of a billed organization;
+// granted is the credit the organization was granted net of refunds and revocations, as the
+// refusal read it.
+func (e *Enforcer) limitHit(organization, appID, tier, reason string, granted int64, enforced bool, refusal error) {
 	kind := limitKind(reason)
 	if e.settings.LimitHits == nil || kind == "" || refusal == nil || !billed(organization) {
 		return
 	}
 	e.settings.LimitHits.Publish(LimitHit{
 		OrganizationID: organization, AppID: appID, Tier: tier, Kind: kind, Enforced: enforced, Message: refusal.Error(),
+		NothingGranted: kind == store.LimitNoCredit && granted <= 0,
 	})
 }
 
@@ -833,7 +836,7 @@ func (e *Enforcer) answer(organization, appID string, refusal, spend error, reas
 		return refusal, spend
 	}
 	enforced := m.settings.Mode != config.LimitsShadow
-	e.limitHit(organization, appID, seen.tier, reason, enforced, errors.Join(refusal, spend))
+	e.limitHit(organization, appID, seen.tier, reason, seen.granted, enforced, errors.Join(refusal, spend))
 	args := who(organization)
 	if billed(organization) {
 		args = append(args, "app", appID)

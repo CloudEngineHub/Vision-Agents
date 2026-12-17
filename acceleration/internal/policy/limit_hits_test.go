@@ -42,9 +42,25 @@ func (s *PolicySuite) TestARefusalAtNoCreditIsAHit() {
 	s.Require().NotEmpty(got)
 	s.Equal(LimitHit{
 		OrganizationID: s.org, AppID: s.app, Tier: got[0].Tier, Kind: store.LimitNoCredit, Enforced: true,
-		Message: got[0].Message,
+		Message: got[0].Message, NothingGranted: true,
 	}, got[0])
 	s.Contains(got[0].Message, "no credit")
+}
+
+func (s *PolicySuite) TestARefusalAfterTheCreditIsSpentIsNotNothingGranted() {
+	var hits limitHits
+	enforcer := s.billed(func(settings *Settings) { settings.LimitHits = &hits })
+	s.usage().Trial(s.T(), s.org, 1_000_000)
+	s.usage().Spend(s.T(), s.org, 1_000_000)
+	s.joinTier(enforcer, s.app, s.org, openTier)
+	s.read(enforcer.Enforcer, s.org)
+
+	s.ErrorIs(s.admit(enforcer.Enforcer, s.app).Spend, ErrNoCredits)
+
+	got := hits.all()
+	s.Require().NotEmpty(got)
+	s.Equal(store.LimitNoCredit, got[0].Kind)
+	s.False(got[0].NothingGranted, "the organization had credit and spent it")
 }
 
 func (s *PolicySuite) TestAWouldRefuseInShadowIsAHitThatWasNotEnforced() {

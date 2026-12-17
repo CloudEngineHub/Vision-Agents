@@ -82,6 +82,7 @@ type LimitNotice struct {
 	Tier           string `json:"tier"`
 	Enforced       bool   `json:"enforced"`
 	Message        string `json:"message"`
+	NothingGranted bool   `json:"nothing_granted,omitempty"`
 }
 
 // Notice is the row the limit notice is kept as.

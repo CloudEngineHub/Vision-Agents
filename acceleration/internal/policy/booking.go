@@ -126,7 +126,7 @@ func (e *Enforcer) Book(ctx context.Context, owner routing.Owner, micros int64) 
 				"the purchase costs %s, and the organization has %s of available credit: add credit first",
 				dollars(need), dollars(max(credit-others, 0)))
 		}
-		e.limitHit(organization, owner.CustomerID, attributed.OrganizationTier, reason, true, refusal)
+		e.limitHit(organization, owner.CustomerID, attributed.OrganizationTier, reason, standing.GrantedMicros, true, refusal)
 		return e.bookingRefused(organization, reason, refusal, nil)
 	}
 

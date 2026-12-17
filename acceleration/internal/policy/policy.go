@@ -127,6 +127,10 @@ type LimitHit struct {
 	Enforced bool
 	// Message is the refusal as the caller is, or would have been, answered.
 	Message string
+	// NothingGranted says a refusal at no credit came while the organization's granted credit,
+	// net of refunds and revocations, was nothing, such as a trial not yet claimed, rather than
+	// after it spent what it had.
+	NothingGranted bool
 }
 
 // Defaults of Settings.

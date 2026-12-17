@@ -112,7 +112,7 @@ func (n *Notifier) note(ctx context.Context, hit policy.LimitHit) {
 	defer cancel()
 	notice, err := store.LimitNotice{
 		OrganizationID: hit.OrganizationID, Kind: hit.Kind, AppID: hit.AppID, Tier: hit.Tier,
-		Enforced: hit.Enforced, Message: hit.Message,
+		Enforced: hit.Enforced, Message: hit.Message, NothingGranted: hit.NothingGranted,
 	}.Notice()
 	if err == nil {
 		_, err = n.sender.Note(ctx, notice)
@@ -137,6 +137,11 @@ var limits = map[string]string{
 // starts with its environment, such as [STAGING], so the channel can tell them apart.
 func Message(environment string, links Links, notice store.LimitNotice, org store.Organization, app store.App) string {
 	limit := cmp.Or(limits[notice.Kind], notice.Kind)
+	if notice.Kind == store.LimitNoCredit && notice.NothingGranted {
+		// An organization refused with no credit granted has spent nothing, so the channel
+		// reads it as one yet to claim its trial or top up rather than one that ran out.
+		limit = "its credit (it has no credit granted: no trial or top-up yet, or what it had was taken back)"
+	}
 	var b strings.Builder
 	b.WriteString(EnvironmentTag(environment))
 	if notice.Enforced {

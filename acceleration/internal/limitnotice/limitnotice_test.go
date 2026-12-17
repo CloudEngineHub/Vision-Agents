@@ -170,6 +170,31 @@ func TestTheMessageSaysWhetherTheWorkWasRefused(t *testing.T) {
 	require.Contains(t, Message("staging", Links{}, notice, store.Organization{}, store.App{}), "limits are in shadow, so the work was admitted")
 }
 
+func TestTheMessageSaysAnOrganizationWithNoCreditGrantedApartFromOneThatSpentIt(t *testing.T) {
+	notice := store.LimitNotice{OrganizationID: "org-1", Kind: store.LimitNoCredit, Enforced: true}
+	require.Contains(t, Message("prod", Links{}, notice, store.Organization{}, store.App{}), "at its credit (the balance is spent).")
+
+	notice.NothingGranted = true
+	none := Message("prod", Links{}, notice, store.Organization{}, store.App{})
+	require.Contains(t, none, "at its credit (it has no credit granted: no trial or top-up yet, or what it had was taken back).")
+	require.NotContains(t, none, "spent")
+
+	notice.Kind = store.LimitSpendHardLimit
+	require.Contains(t, Message("prod", Links{}, notice, store.Organization{}, store.App{}), "at Stream's spend hard limit.",
+		"only a refusal at no credit says it has none granted")
+}
+
+func TestANothingGrantedHitIsPostedAsOne(t *testing.T) {
+	db, slack := newMemory(), &posts{}
+	notifier := New(NewSender(SenderOptions{Store: db, Poster: slack, Environment: "prod", Logger: slog.New(slog.DiscardHandler)}), slog.New(slog.DiscardHandler))
+	defer notifier.Close()
+
+	notifier.Publish(policy.LimitHit{OrganizationID: "org-1", Kind: store.LimitNoCredit, Enforced: true, NothingGranted: true})
+
+	require.Eventually(t, func() bool { return len(slack.all()) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Contains(t, slack.all()[0], "it has no credit granted")
+}
+
 func TestTheMessageLinksTheAppAndTheStaffPage(t *testing.T) {
 	links := Links{App: "https://dash.example/organization/{organization}/{app}/agents/",
 		Staff: "https://dash.example/internal/organizations/{organization}"}

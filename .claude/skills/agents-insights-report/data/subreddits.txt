@@ -1,0 +1,19 @@
+# Voice AI subreddits and Reddit keyword searches.
+# Format:
+#   sub    <subreddit_name>    <label>
+#   search <query>             <label>
+
+sub     AIVoice_Agents      r/AIVoice_Agents (primary Voice AI builders)
+sub     voiceagents         r/voiceagents (voice agent orchestration & infra)
+sub     VoiceAutomationAI   r/VoiceAutomationAI (agencies & telephony deployments)
+sub     AI_Agents           r/AI_Agents (broader AI agents community)
+sub     livekit             r/livekit (LiveKit community)
+sub     pipecat             r/pipecat (Pipecat community)
+sub     RetellAI            r/RetellAI (Retell AI community)
+sub     ElevenLabs          r/ElevenLabs (ElevenLabs & voice agents)
+sub     VapiAI              r/VapiAI (Vapi community)
+
+search  "livekit agents" OR livekit voice ai    livekit-search
+search  pipecat voice agent                     pipecat-search
+search  "retell ai" OR retellai                 retell-search
+search  "voice ai" latency OR barge-in OR SIP   voiceai-pain-points

@@ -1,0 +1,38 @@
+# handle (no @)      group        who / why
+# Curated X accounts for voice AI & realtime agents intelligence.
+# Groups keep batches <= 20 handles for xAI / treg / X API runs.
+
+# LiveKit
+livekit              livekit      LiveKit official
+dsa                  livekit      Russ d'Sa, LiveKit CEO
+davidzh              livekit      David Zhao, LiveKit CTO
+shayneparlo          livekit      Shayne Parlo, LiveKit DevRel / Agents
+theomonnom           livekit      Theo Monnom, LiveKit Agents core
+
+# Pipecat & Daily
+pipecat_ai           pipecat      Pipecat official
+trydaily             pipecat      Daily official
+kwindla              pipecat      Kwindla Hultman Kramer, Daily CEO
+vr000m               pipecat      Varun Singh, Daily
+JonPTaylor           pipecat      Jon Taylor, Daily / Pipecat voice AI
+aconchillo           pipecat      Aleix Conchillo, Pipecat core
+markbackman          pipecat      Mark Backman, Daily / Pipecat
+
+# Retell AI & managed voice AI platforms
+retellai             retell       Retell AI official
+Vapi_AI              platforms    Vapi voice agents
+ElevenLabsDevs       platforms    ElevenLabs developers & agents
+synthflowai          platforms    Synthflow
+tavus                platforms    Tavus realtime AI video
+DecartAI             platforms    Decart live AI video models
+CloudflareDev        platforms    Cloudflare Realtime / Agents
+
+# Speech, realtime models & analysts
+OpenAIDevs           models       OpenAI Realtime API & Agents SDK
+GoogleAIStudio       models       Gemini Live API
+DeepgramAI           models       Deepgram Nova / Flux STT & Aura TTS
+AssemblyAI           models       AssemblyAI Universal Streaming STT
+juberti              analysts     Justin Uberti, OpenAI Realtime
+HCornflower          analysts     Philipp Hancke (fippo), webrtcHacks
+tsahil               analysts     Tsahi Levent-Levi, BlogGeek.me
+chadwallacehart      analysts     Chad Hart, webrtcHacks

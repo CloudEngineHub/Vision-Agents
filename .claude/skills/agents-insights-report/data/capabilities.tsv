@@ -1,0 +1,28 @@
+# key	area	description	ripgrep regex (case-insensitive, Go files in acceleration/, tests/generated excluded)
+# A hit means the term appears in code, not that the feature is complete. Open the top files before claiming parity.
+turn_detection	voice	Turn detection / endpointing / semantic VAD	turn.?detect|endpointing|smart.?turn|audiofloor|end.?of.?turn
+barge_in	voice	Barge-in / interruption handling	barge.?in|interrupt
+echo_cancel	voice	Acoustic echo cancellation / noise suppression	echocancel|noise.?cancel|krisp|aec
+wake_word	voice	Wake word detection	wake.?word|wakeword
+sip_telephony	telephony	SIP / PSTN inbound and outbound phone calls	\bsip\b|telephony|pstn|twilio|telnyx
+warm_transfer	telephony	Warm / cold call transfer & human handoff	warm.?transfer|cold.?transfer|handoff|refer
+dtmf	telephony	DTMF keypad tones / IVR navigation	\bdtmf\b
+voicemail_amd	telephony	Voicemail / answering machine detection (AMD)	voicemail|\bamd\b|answering.?machine
+outbound_campaigns	telephony	Outbound calling campaigns & dialing	campaign|outbound.*call
+sms_messaging	omnichannel	SMS / WhatsApp / omnichannel text bridge	\bsms\b|omnichannel|channelbridge|telnyx
+stt_router	models	Multi-vendor streaming STT router	sttrouter
+tts_router	models	Multi-vendor streaming TTS router	ttsrouter
+llm_router	models	Multi-vendor LLM router with tool calling	llmrouter
+sts_realtime	models	Speech-to-speech (OpenAI Realtime, Gemini Live, etc.)	stsrouter|realtime.?api|gemini.?live
+provider_failover	reliability	Provider fallback / keypool / failure recovery	providerfailure|fallback|keypool
+connectors_mcp	tools	Connectors / OAuth / MCP tool integrations	connectors|mcpevents|\bmcp\b
+generative_ui	ui	Generative UI cards (OpenUI / A2UI / ui_delta)	ui_delta|ui_completed|openui|a2ui|custom\.ai_ui
+scheduled_tasks	workflows	Scheduled tasks / reminders / background jobs	scheduling|scheduled.?task
+memory	context	Long-term user/session memory	\bmemory\b
+knowledge_rag	context	Knowledge base / RAG retrieval	knowledge|rag|embedding
+guardrails	safety	Guardrails / moderation / policy enforcement	guardrail|moderator|policy
+simulation_evals	testing	Agent simulation / automated voice & text evals	simulation|eval|benchmark
+observability	ops	Tracing, call recordings, transcripts, usage metering	tracing|usage|metered|egress|recording
+vision_video	multimodal	Realtime video / vision / screen share input	detectionrouter|vision|screenshare|video.?frame
+multi_agent	orchestration	Multi-agent handoffs / routing / subagents	subagent|handoff|multi.?agent|decisionrouter
+backchanneling	voice	Backchanneling / filler audio / ambient sound	backchannel|ambient.?sound|filler|background.?audio

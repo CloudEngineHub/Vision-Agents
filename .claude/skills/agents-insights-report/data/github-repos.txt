@@ -1,0 +1,40 @@
+# owner/repo                                category
+# Curated voice AI & realtime agent frameworks, SDKs, and model infrastructure.
+# Keep active repos here; remove 404/archived ones flagged in github.json errors.
+
+# LiveKit (primary open-source realtime voice/video agents competitor)
+livekit/agents                              livekit
+livekit/agents-js                           livekit
+livekit/livekit                             livekit
+livekit/protocol                            livekit
+livekit/livekit-wakeword                    livekit
+livekit/sip                                 livekit
+
+# Pipecat / Daily (primary open-source pipeline competitor)
+pipecat-ai/pipecat                          pipecat
+pipecat-ai/pipecat-client-web               pipecat
+pipecat-ai/pipecat-client-web-transports    pipecat
+pipecat-ai/pipecat-examples                 pipecat
+pipecat-ai/stt-benchmark                    pipecat
+pipecat-ai/smart-turn                       pipecat
+
+# Retell AI (primary managed voice-first competitor)
+RetellAI/retell-typescript-sdk              retell
+RetellAI/retell-python-sdk                  retell
+RetellAI/retell-client-js-sdk               retell
+RetellAI/retell-frontend-reactjs-demo       retell
+
+# Other voice AI & realtime agent platforms
+VapiAI/server-sdk-typescript                vapi
+VapiAI/server-sdk-python                    vapi
+VapiAI/docs                                 vapi
+elevenlabs/cli                              elevenlabs
+elevenlabs/elevenlabs-python                elevenlabs
+elevenlabs/elevenlabs-js                    elevenlabs
+elevenlabs/packages                         elevenlabs
+
+# Model / speech providers & realtime SDKs
+openai/openai-agents-python                 ecosystem
+openai/openai-agents-js                     ecosystem
+deepgram/deepgram-python-sdk                ecosystem
+cartesia-ai/cartesia-python                 ecosystem

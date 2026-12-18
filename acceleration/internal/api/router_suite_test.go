@@ -2579,6 +2579,11 @@ func (s *RouterSuite) useFixture(name string) {
 	s.client = s.data.signedInAs(loaded.userID)
 }
 
+// useInternalApp gives the test an app Stream marks internal, the only kind that sees the internal connector.
+func (s *RouterSuite) useInternalApp() {
+	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
+}
+
 // useApp points the clients at an app, each as a new caller of its kind.
 func (s *RouterSuite) useApp(app testApp) {
 	s.app = app

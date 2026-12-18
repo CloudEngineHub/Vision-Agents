@@ -69,12 +69,12 @@ func (s *ConnectionProxySuite) TestADirectCallOfAConnectionTheConnectorNoLongerT
 	s.Equal(ownerConflict(connector, store.OwnerUser), failure)
 }
 
-// A call whose connector cannot be read for the owner check sends nothing and says only that
-// something went wrong.
-func (s *ConnectionProxySuite) TestADirectCallWhoseOwnerCheckCannotReadTheConnectorIsNotSent() {
+// A call whose pinned revision cannot be read sends nothing and says only that something went
+// wrong.
+func (s *ConnectionProxySuite) TestADirectCallWhosePinnedRevisionCannotBeReadIsNotSent() {
 	id := s.connected(s.connector(""), bearer.Name)
 	before := s.hits.Load()
-	// The handler reads the connection's own revision first and the latest revision second.
+	// The handler reads the latest revision first and the connection's own revision second.
 	s.failQueriesAfter(definitionsTable, 1, 1)
 
 	status, failure := s.refusedCall(s.serverClient, id)
@@ -100,6 +100,68 @@ func (s *ConnectionProxySuite) refusedCall(as *testClient, id string) (int, Erro
 	var answered ErrorResponse
 	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
 	return status, answered.Error
+}
+
+// A call on a connection whose connector the app cannot see answers 404, as for an unknown
+// connector. The call is not sent.
+func (s *ConnectionProxySuite) TestADirectCallOfAConnectionToAConnectorTheAppNoLongerSeesIsNotFoundAndNotSent() {
+	s.useInternalApp()
+	connector := s.connector(internalLine)
+	id := s.connected(connector, bearer.Name)
+	s.dropInternalConnectors()
+	before := s.hits.Load()
+
+	status, failure := s.refusedCall(s.serverClient, id)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(connectorNotFound(connector), failure)
+	s.Equal(before, s.hits.Load())
+}
+
+// A call right after one that cached the credential reads the connector too, so it answers 404 and
+// is not sent.
+func (s *ConnectionProxySuite) TestADirectCallWithACachedCredentialOfAConnectionToAConnectorTheAppNoLongerSeesIsNotFoundAndNotSent() {
+	s.useInternalApp()
+	connector := s.connector(internalLine)
+	id := s.connected(connector, bearer.Name)
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, proxy(id, "ping"), nil, nil))
+	s.dropInternalConnectors()
+	before := s.hits.Load()
+
+	status, failure := s.refusedCall(s.serverClient, id)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(connectorNotFound(connector), failure)
+	s.Equal(before, s.hits.Load())
+}
+
+// The control: when the store fails to read the connector, the call answers 500 and is not sent.
+func (s *ConnectionProxySuite) TestADirectCallWhoseConnectorCannotBeReadAnswersInternalErrorAndIsNotSent() {
+	id := s.connected(s.connector(""), bearer.Name)
+	before := s.hits.Load()
+	s.failFirstQueries(definitionsTable, 1)
+
+	status, failure := s.refusedCall(s.serverClient, id)
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	s.Equal(before, s.hits.Load())
+}
+
+// The control: a connection whose pinned revision is gone, of a connector the app still sees, is
+// the router's fault. The call answers 500, not the 404 of a connector the app cannot see, and is
+// not sent.
+func (s *ConnectionProxySuite) TestADirectCallWhosePinnedRevisionIsGoneAnswersInternalErrorAndIsNotSent() {
+	id := s.connected(s.connector(""), bearer.Name)
+	_, err := s.store.GlobalDB().ExecContext(s.T().Context(), pinGoneRevision, id)
+	s.Require().NoError(err)
+	before := s.hits.Load()
+
+	status, failure := s.refusedCall(s.serverClient, id)
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	s.Equal(before, s.hits.Load())
 }
 
 // A call refused for its owner is not sent, so it spends none of the connector's cap.

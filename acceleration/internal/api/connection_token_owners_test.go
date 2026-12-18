@@ -16,7 +16,6 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/apikey"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -119,25 +118,13 @@ func (s *ConnectionTokenSuite) appConnectionDueForRenewal() (connector, id strin
 	return connector, id
 }
 
-// An export of a connection whose internal connector the app no longer sees answers as it did
-// before the owner rule: a scheme that does not export is still a 403, and one that does is a 500.
-func (s *ConnectionTokenSuite) TestAnExportOfAConnectionToAConnectorTheAppNoLongerSeesAnswersAsBefore() {
-	for scheme, want := range map[string]struct {
-		status int
-		error  ErrorDetail
-	}{
-		bearer.Name: {http.StatusForbidden, ErrorDetail{Type: ErrorTypePermission, Code: errcode.Forbidden, DocURL: "https://getstream.io/agents/docs/api/errors/#forbidden",
-			Message: `the token of a connection with the auth scheme "bearer" cannot be exported`}},
-		apikey.Name: {http.StatusInternalServerError, internalFailure},
-	} {
+// An export of a connection whose connector the app cannot see answers 404, as for an unknown
+// connector. The scheme does not matter, even one that never exports.
+func (s *ConnectionTokenSuite) TestAnExportOfAConnectionToAConnectorTheAppNoLongerSeesIsNotFound() {
+	for _, scheme := range []string{bearer.Name, apikey.Name} {
 		s.Run(scheme, func() {
 			s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
-			// The connector is the app's own, so no other test's app lists it.
-			connector := "custom_export" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-			manifest, err := core.ParseManifest([]byte(s.manifest(connector, scheme) + "internal: true\n"))
-			s.Require().NoError(err)
-			_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
-			s.Require().NoError(err)
+			connector := s.connectorWith(scheme, internalLine)
 			id := s.connection(appOwned(connector))
 			credentials := keyValues()
 			if scheme == bearer.Name {
@@ -148,11 +135,47 @@ func (s *ConnectionTokenSuite) TestAnExportOfAConnectionToAConnectorTheAppNoLong
 
 			status, failure := s.refusedExport(id)
 
-			s.Equal(want.status, status)
-			s.Equal(want.error, failure)
+			s.Equal(http.StatusNotFound, status)
+			s.Equal(connectorNotFound(connector), failure)
 			s.Empty(s.exports(id))
 		})
 	}
+}
+
+// An export right after one that cached the key reads the connector too, so it answers 404 and
+// hands out nothing more.
+func (s *ConnectionTokenSuite) TestAnExportWithACachedKeyOfAConnectionToAConnectorTheAppNoLongerSeesIsNotFound() {
+	s.useInternalApp()
+	connector := s.connectorWith(apikey.Name, internalLine)
+	id := s.connection(appOwned(connector))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+id+"/credentials", keyValues(), nil))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, tokenPath(id), nil, nil))
+	s.dropInternalConnectors()
+
+	status, payload := s.serverClient.call(http.MethodPost, tokenPath(id), nil)
+
+	s.Equal(http.StatusNotFound, status)
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
+	s.Equal(connectorNotFound(connector), answered.Error)
+	s.NotContains(string(payload), "the-key")
+	s.Len(s.exports(id), 1)
+}
+
+// The control: a connection whose pinned revision is gone, of a connector the app still sees, is
+// the router's fault. The export answers 500, not the 404 of a connector the app cannot see.
+func (s *ConnectionTokenSuite) TestAnExportWhosePinnedRevisionIsGoneAnswersInternalError() {
+	id := s.connection(appOwned(s.connector(apikey.Name)))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+id+"/credentials", keyValues(), nil))
+	_, err := s.store.GlobalDB().ExecContext(s.T().Context(),
+		pinGoneRevision, id)
+	s.Require().NoError(err)
+
+	status, failure := s.refusedExport(id)
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	s.Empty(s.exports(id))
 }
 
 // reviseOwners stores revision 2 of the app's own connector, taking scheme and only owner.

@@ -22,6 +22,9 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
+// pinGoneRevision points a connection at a revision of its connector that the store does not hold.
+const pinGoneRevision = "UPDATE connector_connections SET definition_revision = 99 WHERE id = ?"
+
 // TestAResolverFaultIsAnsweredAndStoredAsAFixedSentence: a validate whose resolver failed on the
 // router's side (here the store holds no definition for the revision the connection reads) says
 // so in a fixed sentence, in the answer and in the last validation GET shows. The store's own
@@ -29,7 +32,7 @@ import (
 func (s *ConnectionToolsSuite) TestAResolverFaultIsAnsweredAndStoredAsAFixedSentence() {
 	id := s.connected(bearer.Name)
 	_, err := s.store.GlobalDB().ExecContext(s.T().Context(),
-		"UPDATE connector_connections SET definition_revision = 99 WHERE id = ?", id)
+		pinGoneRevision, id)
 	s.Require().NoError(err)
 
 	response := s.serverClient.raw(http.MethodPost, "/v1/agents/connections/"+id+"/validate", nil)
@@ -94,7 +97,7 @@ func (s *ConnectionToolsSuite) TestAResolverFaultDuringTheListingIsAnsweredAndSt
 	var moved error
 	mcpURL := s.mcpThatRunsOnce(func() {
 		_, moved = s.store.GlobalDB().ExecContext(context.Background(),
-			"UPDATE connector_connections SET definition_revision = 99 WHERE id = ?", id)
+			pinGoneRevision, id)
 		s.dropCached(id)
 	})
 	id = s.connectionTo(s.connectorAt(mcpURL))

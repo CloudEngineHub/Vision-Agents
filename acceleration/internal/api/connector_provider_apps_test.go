@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -23,6 +24,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/slackapps"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/verifiers/hmacheader"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -46,7 +48,7 @@ type ConnectorProviderAppsSuite struct {
 }
 
 func TestConnectorProviderAppsSuite(t *testing.T) {
-	runSuite(t, new(ConnectorProviderAppsSuite))
+	runSuite(t, &ConnectorProviderAppsSuite{RouterSuite: RouterSuite{database: "connector_provider_apps"}})
 }
 
 // SetupSuite builds oauth2_code with the router's own client lookup (ConnectorClients), so a
@@ -103,6 +105,88 @@ func (s *ConnectorProviderAppsSuite) TestAnUnknownConnectorIsNotFound() {
 
 	s.Equal(http.StatusNotFound, status)
 	s.Equal(`the connector with ID "custom_nobody" does not exist`, failure)
+}
+
+// The control: when the store fails to read the connector, the PUT answers 500 and Slack is not
+// asked.
+func (s *ConnectorProviderAppsSuite) TestAConnectorThatCannotBeReadAnswersInternalErrorAndCreatesNothing() {
+	before := len(s.slack.SlackApps())
+	s.failFirstQueries(definitionsTable, 1)
+
+	status, failure := s.serverClient.failureDetail(http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"))
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	s.Equal(before, len(s.slack.SlackApps()), "nothing created at Slack")
+}
+
+// providerAppSave is what the store's save of a provider app record says in a query, for
+// failFirstQueries.
+const providerAppSave = `INSERT INTO "connector_oauth_clients"`
+
+// The control: a store failure when the record is saved is a 500, not the 404 of a connector the
+// app cannot see, and the app Slack made is deleted.
+func (s *ConnectorProviderAppsSuite) TestAProviderAppRecordThatCannotBeSavedAnswersInternalErrorAndDeletesTheApp() {
+	before := len(s.slack.SlackApps())
+	s.failFirstQueries(providerAppSave, 1)
+
+	status, failure := s.serverClient.failureDetail(http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"))
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.True(all[before].Deleted, "the app Slack made is deleted")
+}
+
+// The control for the staff PUT: the same store failure is a 500, not a 404.
+func (s *ConnectorProviderAppsSuite) TestStaffSettingStreamsAppWhoseRecordCannotBeSavedAnswersInternalError() {
+	s.failFirstQueries(providerAppSave, 1)
+
+	status, failure := s.staff.failureDetail(http.MethodPut, operatorAppPath(s.customerID()), nil)
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+}
+
+// dropOnCreate passes each request on to base, and calls drop once Slack has answered the request
+// that creates an app.
+type dropOnCreate struct {
+	base http.RoundTripper
+	drop func()
+}
+
+func (d dropOnCreate) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := d.base.RoundTrip(r)
+	if strings.HasSuffix(r.URL.Path, "apps.manifest.create") {
+		d.drop()
+	}
+	return resp, err
+}
+
+// A PUT whose app loses internal_connectors while Slack creates the app answers 404, as for an
+// unknown connector. The app Slack made is deleted.
+func (s *ConnectorProviderAppsSuite) TestAPutWhoseAppLosesTheConnectorDuringTheCreateIsNotFoundAndDeletesTheApp() {
+	s.useInternalApp()
+	connector := s.internalBuiltin()
+	client := *s.slack.Client()
+	client.Transport = dropOnCreate{base: client.Transport, drop: s.dropInternalConnectors}
+	apps, err := slackapps.New(slackapps.Config{HTTP: &client, BaseURL: s.slack.URL + fakeprovider.PathSlackAPI})
+	s.Require().NoError(err)
+	was := s.router.slackApps
+	s.router.slackApps = apps
+	s.T().Cleanup(func() { s.router.slackApps = was })
+	before := len(s.slack.SlackApps())
+
+	status, failure := s.serverClient.failureDetail(http.MethodPut, providerAppPath(connector), s.withToken("Acme"))
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(connectorNotFound(connector), failure)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.True(all[before].Deleted, "the app Slack made is deleted")
 }
 
 func (s *ConnectorProviderAppsSuite) TestAPublicURLThatIsNotHTTPSIsRefusedInFixedWords() {
@@ -485,6 +569,38 @@ func (s *ConnectorProviderAppsSuite) TestStaffMakeStreamsOwnAppOneCustomersProvi
 	s.Equal(http.StatusConflict, s.staff.do(http.MethodPut, operatorAppPath(other.app.ID), nil, nil), "one customer per app")
 }
 
+// A staff PUT for an internal connector on an app without internal_connectors answers 404, as for
+// an unknown id. No record is stored.
+func (s *ConnectorProviderAppsSuite) TestStaffSettingStreamsAppForAnInternalConnectorTheAppDoesNotSeeIsNotFound() {
+	connector := s.internalBuiltin()
+
+	status, failure := s.staff.failureDetail(http.MethodPut, operatorAppPathFor(s.customerID(), connector), nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(builtinNotFound(connector), failure)
+	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), connector)
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+}
+
+// The control: an unknown id gets the same 404. An app that sees the internal connector gets its
+// provider app.
+func (s *ConnectorProviderAppsSuite) TestStaffSettingStreamsAppForAnInternalConnectorTheAppSeesStoresIt() {
+	connector := s.internalBuiltin()
+	nobody := s.nobodysConnector()
+	status, failure := s.staff.failureDetail(http.MethodPut, operatorAppPathFor(s.customerID(), nobody), nil)
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(builtinNotFound(nobody), failure)
+	s.useInternalApp()
+
+	var set ConnectorProviderApp
+	s.Equal(http.StatusCreated, s.staff.do(http.MethodPut, operatorAppPathFor(s.customerID(), connector), nil, &set))
+	s.T().Cleanup(func() {
+		s.staff.do(http.MethodDelete, operatorAppPathFor(s.customerID(), connector), nil, nil)
+	})
+
+	s.Equal(connector, set.ConnectorID)
+}
+
 func (s *ConnectorProviderAppsSuite) TestOnlyStaffMaySetStreamsOwnApp() {
 	s.Equal(http.StatusUnauthorized, s.serverClient.do(http.MethodPut, operatorAppPath(s.customerID()), nil, nil))
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "slack_bot")
@@ -675,5 +791,25 @@ func providerAppPath(connector string) string {
 }
 
 func operatorAppPath(customer string) string {
-	return "/v1/manage/apps/" + customer + "/connectors/slack_bot/provider-app"
+	return operatorAppPathFor(customer, "slack_bot")
+}
+
+func operatorAppPathFor(customer, connector string) string {
+	return "/v1/manage/apps/" + customer + "/connectors/" + connector + "/provider-app"
+}
+
+// builtinNotFound is the answer of the staff route to a built-in connector that is not there for the app.
+func builtinNotFound(connector string) ErrorDetail {
+	return ErrorDetail{Type: ErrorTypeNotFound, Code: errcode.NotFound, DocURL: "https://getstream.io/agents/docs/api/errors/#not_found",
+		Message: `the built-in connector with ID "` + connector + `" does not exist`}
+}
+
+// internalBuiltin seeds slack_bot under a new id as an internal built-in, which only an app with
+// internal_connectors sees. The suite has a database of its own, so no other suite lists it.
+func (s *ConnectorProviderAppsSuite) internalBuiltin() string {
+	id := "internal_" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	shipped, err := fs.ReadFile(providers.FS, "slack_bot.yaml")
+	s.Require().NoError(err)
+	seedBuiltInAs(s.T(), s.store, string(shipped)+internalLine, id, 1, "")
+	return id
 }

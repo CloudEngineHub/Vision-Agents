@@ -374,8 +374,14 @@ tool_sources:
 }
 
 func (s *ConnectionTokenSuite) connector(scheme string) string {
+	return s.connectorWith(scheme, "")
+}
+
+// connectorWith stores a connector of the app's own that takes scheme, with more added to its
+// manifest, and returns its ID.
+func (s *ConnectionTokenSuite) connectorWith(scheme, more string) string {
 	id := "custom_export" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	manifest, err := core.ParseManifest([]byte(s.manifest(id, scheme)))
+	manifest, err := core.ParseManifest([]byte(s.manifest(id, scheme) + more))
 	s.Require().NoError(err)
 	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
 	s.Require().NoError(err)

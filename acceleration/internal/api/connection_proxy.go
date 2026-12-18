@@ -108,13 +108,20 @@ func (s *Server) proxyConnection(w http.ResponseWriter, r *http.Request) {
 		writeError(w, invalidRequest(fmt.Sprintf("the auth_scheme %q of the connection is not available on this deployment", connection.AuthScheme)))
 		return
 	}
-	manifest, err := s.connectionManifest(ctx, connection, connection.DefinitionRevision)
+	// The latest definition is read first: a connector the app cannot see is a 404, while a
+	// missing pinned revision of one it still sees stays the router's fault.
+	latest, err := s.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
 	if err != nil {
-		writeHandError(w, r, err)
+		writeHandError(w, r, unseenConnector(err, connection.ConnectorID))
 		return
 	}
 	// A session and a consent refuse this connection, so a direct call refuses it too.
-	if err := ownerStillTaken(ctx, s.store, connection); err != nil {
+	if err := ownerTakenBy(latest, connection); err != nil {
+		writeHandError(w, r, err)
+		return
+	}
+	manifest, err := s.connectionManifest(ctx, connection, connection.DefinitionRevision)
+	if err != nil {
 		writeHandError(w, r, err)
 		return
 	}

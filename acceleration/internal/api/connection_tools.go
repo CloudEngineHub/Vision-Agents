@@ -20,6 +20,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/credentialstores/pgsealed"
@@ -292,7 +293,7 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 	// One read of the latest definition serves this check and the revision move below.
 	latest, err := s.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
 	if err != nil {
-		return nil, err
+		return nil, unseenConnector(err, connection.ConnectorID)
 	}
 	if err := ownerTakenBy(latest, connection); err != nil {
 		return nil, err
@@ -449,30 +450,43 @@ func (s *Server) validateConnection(ctx context.Context, request *validateConnec
 	// The revision the validate checks: the credential's, or, when none was resolved, the
 	// connection's as read before, so a credential saved since is never shown with this result.
 	revision := connection.Revision
-	// A session and a consent refuse this connection, so a validate refuses it before it renews the
-	// credential.
-	if err := ownerStillTaken(ctx, s.store, connection); err != nil {
-		return nil, err
-	}
-	// The resolver refuses a connection that is not connected before anything is sent, and
-	// moves one whose renewal the provider refused; either way the row says what to do.
-	credential, err := s.connectorResolver.Resolve(ctx, ref, core.CredentialRequest{})
+	var credential core.AccessCredential
 	var response *validationResponse
 	moved := false
-	if err != nil {
-		response, err = s.validationAfter(ctx, connection, err, nil)
-	} else {
-		revision = credential.Revision
-		response, err = s.checkConnection(ctx, connection, credential, request.Body, answered)
-		if err == nil {
-			// The transport resolves its own credential on every request (core/transport.go), so
-			// one saved or renewed during the check may be what the provider saw and echoed, and
-			// storedError cuts out only credential. pgsealed moves the revision on any change of
-			// the stored credentials, so a revision that did not move means every request carried
-			// credential; one that moved keeps no provider text.
-			var current store.ConnectorConnection
-			current, err = s.store.ConnectorConnections.Get(ctx, connection.CustomerID, connection.ID)
-			moved = current.Revision != revision
+	// The validate reads the definition before the credential. The resolver serves a cached credential
+	// without reading the definition, so it would miss a connector the app can no longer see.
+	latest, err := s.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
+	switch {
+	case errors.Is(err, store.ErrNoConnectorDefinition):
+		// An app without internal_connectors cannot see an internal connector, so the validate
+		// says it does not exist, as the other routes of the connection do.
+		response, err = failed(connection, apierr.ConnectorNotFound(quote.Value(connection.ConnectorID)).Message), nil
+	case err != nil:
+		return nil, err
+	default:
+		// A session and a consent refuse this connection, so a validate refuses it before it renews
+		// the credential.
+		if err := ownerTakenBy(latest, connection); err != nil {
+			return nil, err
+		}
+		// The resolver refuses a connection that is not connected before anything is sent, and
+		// moves one whose renewal the provider refused; either way the row says what to do.
+		credential, err = s.connectorResolver.Resolve(ctx, ref, core.CredentialRequest{})
+		if err != nil {
+			response, err = s.validationAfter(ctx, connection, err, nil)
+		} else {
+			revision = credential.Revision
+			response, err = s.checkConnection(ctx, connection, credential, request.Body, answered)
+			if err == nil {
+				// The transport resolves its own credential on every request (core/transport.go), so
+				// one saved or renewed during the check may be what the provider saw and echoed, and
+				// storedError cuts out only credential. pgsealed moves the revision on any change of
+				// the stored credentials, so a revision that did not move means every request carried
+				// credential; one that moved keeps no provider text.
+				var current store.ConnectorConnection
+				current, err = s.store.ConnectorConnections.Get(ctx, connection.CustomerID, connection.ID)
+				moved = current.Revision != revision
+			}
 		}
 	}
 	if err != nil {

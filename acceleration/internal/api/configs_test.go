@@ -2397,13 +2397,7 @@ func (s *ConfigsSuite) TestTwoSandboxBindingsGivingTheSandboxOneEnvVarAreRefused
 // var the sandbox holds, not on the connector, so a custom connector naming GITHUB_TOKEN clashes
 // with github.
 func (s *ConfigsSuite) TestTwoSandboxBindingsToDifferentConnectorsGivingOneEnvVarAreRefused() {
-	source, err := providers.FS.ReadFile("github.yaml")
-	s.Require().NoError(err)
-	manifest, err := core.ParseManifest(source)
-	s.Require().NoError(err)
-	manifest.ID = "custom_" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
-	s.Require().NoError(err)
+	manifest := s.customGitHub()
 	custom := sessionGitHub("docs", true)
 	custom["connector_id"] = manifest.ID
 
@@ -2451,6 +2445,148 @@ func (s *ConfigsSuite) TestPatchingASandboxBindingOntoAConfigWithoutASandboxIsRe
 	s.Nil(s.read(created.Id).Connectors)
 }
 
+// sandboxedInternalConnector stores an internal connector that gives a sandbox a variable, and
+// returns its ID. Only an app with internal_connectors sees it.
+func (s *RouterSuite) sandboxedInternalConnector() string {
+	return s.customGitHub(func(manifest *core.Manifest) { manifest.Internal = true }).ID
+}
+
+// customGitHub stores the app's own copy of the github connector under a new custom_ ID, after
+// each edit has changed the manifest, and returns the stored manifest.
+func (s *RouterSuite) customGitHub(edits ...func(*core.Manifest)) core.Manifest {
+	source, err := providers.FS.ReadFile("github.yaml")
+	s.Require().NoError(err)
+	manifest, err := core.ParseManifest(source)
+	s.Require().NoError(err)
+	manifest.ID = "custom_" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	for _, edit := range edits {
+		edit(&manifest)
+	}
+	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
+	s.Require().NoError(err)
+	return manifest
+}
+
+// sandboxBindingTo is a session binding named "code" to connector, with sandbox set.
+func sandboxBindingTo(connector string) map[string]any {
+	binding := sessionGitHub("code", true)
+	binding["connector_id"] = connector
+	return binding
+}
+
+// configKeepingASandboxBindingToAConnectorTheAppNoLongerSees stores a config with a sandbox binding
+// to an internal connector. It then removes internal_connectors from the app.
+func (s *ConfigsSuite) configKeepingASandboxBindingToAConnectorTheAppNoLongerSees() AgentConfig {
+	s.useInternalApp()
+	created := s.createConfig(map[string]any{"name": "builder", "sandbox": "daytona",
+		"connectors": []map[string]any{sandboxBindingTo(s.sandboxedInternalConnector())}})
+	s.dropInternalConnectors()
+	return created
+}
+
+// unknownBindingConnector is the refusal of a sent binding named "code" whose connector the app
+// cannot see, the same for a connector nobody defined.
+func unknownBindingConnector(connector string) string {
+	return `the connector "` + connector + `" of the connector binding "code" does not exist: ` +
+		"grant a function of an SDK or a worker in a tool group under tools"
+}
+
+// A save that keeps a sandbox binding to a connector the app cannot see goes through, and the
+// binding stays as stored. The other checks of a kept binding skip it too, and a session leaves
+// it out.
+func (s *ConfigsSuite) TestPatchingAConfigThatKeepsASandboxBindingToAConnectorTheAppNoLongerSeesKeepsTheBinding() {
+	created := s.configKeepingASandboxBindingToAConnectorTheAppNoLongerSees()
+
+	s.patch(created.Id, map[string]any{"instructions": "Be brief."})
+
+	read := s.read(created.Id)
+	s.Equal("Be brief.", value(read.Instructions))
+	s.Equal(created.Connectors, read.Connectors)
+}
+
+func (s *ConfigsSuite) TestReplacingAConfigThatKeepsASandboxBindingToAConnectorTheAppNoLongerSeesKeepsTheBinding() {
+	created := s.configKeepingASandboxBindingToAConnectorTheAppNoLongerSees()
+
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/configs/"+created.Id,
+		map[string]any{"name": "builder", "sandbox": "daytona", "instructions": "Be brief."}, nil))
+
+	read := s.read(created.Id)
+	s.Equal("Be brief.", value(read.Instructions))
+	s.Equal(created.Connectors, read.Connectors)
+}
+
+// A kept binding to a connector the app cannot see does not stop the sandbox check of a later kept
+// binding: the later one still answers 400 when its connector lost the sandbox block.
+func (s *ConfigsSuite) TestPatchingAConfigThatKeepsASandboxBindingToAConnectorTheAppNoLongerSeesStillChecksTheNextBinding() {
+	s.useInternalApp()
+	hidden := s.sandboxedInternalConnector()
+	manifest := s.customGitHub(func(manifest *core.Manifest) { manifest.Sandbox.Env = "DOCS_TOKEN" })
+	docs := sessionGitHub("docs", true)
+	docs["connector_id"] = manifest.ID
+	created := s.createConfig(map[string]any{"name": "builder", "sandbox": "daytona",
+		"connectors": []map[string]any{sandboxBindingTo(hidden), docs}})
+	s.dropInternalConnectors()
+	manifest.Revision++
+	manifest.Sandbox = nil
+	_, err := s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
+	s.Require().NoError(err)
+
+	status, failure := s.serverClient.failure(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"instructions": "Be brief."})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Contains(failure, `the connector "`+manifest.ID+`" of the connector binding "docs" has no sandbox access`)
+}
+
+// The control: when the store fails to read the connector of a kept sandbox binding, the save
+// answers 500 and stores nothing. Only a connector the app cannot see is skipped.
+func (s *ConfigsSuite) TestPatchingAConfigWhoseKeptSandboxBindingConnectorCannotBeReadAnswersInternalError() {
+	created := s.createConfig(map[string]any{"name": "builder", "sandbox": "daytona",
+		"connectors": []map[string]any{sandboxBindingTo(s.customGitHub().ID)}})
+	s.failFirstQueries(definitionsTable, 1)
+
+	status, payload := s.serverClient.call(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"instructions": "Be brief."})
+
+	s.Equal(http.StatusInternalServerError, status, string(payload))
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
+	s.Equal(internalFailure, answered.Error)
+	s.Nil(s.read(created.Id).Instructions)
+}
+
+// A sandbox binding the save sends to a connector the app cannot see is refused with the 400 of a
+// connector nobody defined, and nothing is stored.
+func (s *ConfigsSuite) TestPatchingInASandboxBindingToAConnectorTheAppNoLongerSeesIsRefusedAsAnUnknownOne() {
+	s.useInternalApp()
+	connector := s.sandboxedInternalConnector()
+	created := s.createConfig(map[string]any{"name": "builder", "sandbox": "daytona"})
+	s.dropInternalConnectors()
+	nobody := s.nobodysConnector()
+
+	status, failure := s.serverClient.failure(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"connectors": []map[string]any{sandboxBindingTo(connector)}})
+	unknownStatus, unknownFailure := s.serverClient.failure(http.MethodPatch, "/v1/agents/configs/"+created.Id,
+		map[string]any{"connectors": []map[string]any{sandboxBindingTo(nobody)}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unknownBindingConnector(connector), failure)
+	s.Equal(http.StatusBadRequest, unknownStatus)
+	s.Equal(unknownBindingConnector(nobody), unknownFailure)
+	s.Nil(s.read(created.Id).Connectors)
+}
+
+// The control: the same save with the connector still visible goes through.
+func (s *ConfigsSuite) TestPatchingAConfigThatKeepsASandboxBindingToAConnectorTheAppSeesIsStored() {
+	s.useInternalApp()
+	created := s.createConfig(map[string]any{"name": "builder", "sandbox": "daytona",
+		"connectors": []map[string]any{sandboxBindingTo(s.sandboxedInternalConnector())}})
+
+	s.patch(created.Id, map[string]any{"instructions": "Be brief."})
+
+	s.Equal("Be brief.", value(s.read(created.Id).Instructions))
+}
+
 // seedConnectors seeds the built-ins as a router start does, and the internal connector that no
 // router build ships, which only an app marked internal sees.
 func (s *RouterSuite) seedConnectors() {
@@ -2478,11 +2614,6 @@ func sessionGitHubGranting(alias string, tools ...string) map[string]any {
 	}
 	binding["tools"] = granted
 	return binding
-}
-
-// useInternalApp gives the test an app Stream marks internal, the only kind that sees the internal connector.
-func (s *ConfigsSuite) useInternalApp() {
-	s.useApp(s.data.createAppAdmitting(store.AppSettings{InternalConnectors: new(true)}))
 }
 
 // An app not marked internal cannot bind the internal connector: the answer is the one for an
@@ -2593,16 +2724,11 @@ func (s *ConfigsSuite) TestASensitiveConnectorBesideSeveralOutboundToolsNamesThe
 // says outbound: false before one that does not.
 func (s *ConfigsSuite) TestASensitiveConnectorBesideAConnectorWithOneOutboundSourceAmongSeveralIsRefused() {
 	s.useInternalApp()
-	source, err := providers.FS.ReadFile("github.yaml")
-	s.Require().NoError(err)
-	manifest, err := core.ParseManifest(source)
-	s.Require().NoError(err)
-	manifest.ID = "custom_" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	readOnly := manifest.ToolSources[0]
-	readOnly.Outbound = new(false)
-	manifest.ToolSources = []core.SourceRule{readOnly, manifest.ToolSources[0]}
-	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
-	s.Require().NoError(err)
+	manifest := s.customGitHub(func(manifest *core.Manifest) {
+		readOnly := manifest.ToolSources[0]
+		readOnly.Outbound = new(false)
+		manifest.ToolSources = []core.SourceRule{readOnly, manifest.ToolSources[0]}
+	})
 	custom := sessionGitHubGranting("code", "create_issue")
 	custom["connector_id"] = manifest.ID
 
@@ -3486,13 +3612,7 @@ func (s *ConfigsSuite) TestAConfigWithoutASensitiveConnectorKeepsTheWriteToolsOf
 // definition opens nothing. The base, a103c19ab, answered 200 (ai1545/author-1.md, «Control
 // probe»).
 func (s *ConfigsSuite) TestAnUpdateKeepingABindingToAForceDeletedConnectorIsAccepted() {
-	source, err := providers.FS.ReadFile("github.yaml")
-	s.Require().NoError(err)
-	manifest, err := core.ParseManifest(source)
-	s.Require().NoError(err)
-	manifest.ID = "custom_" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
-	s.Require().NoError(err)
+	manifest := s.customGitHub()
 	custom := sessionGitHubGranting("code", "create_issue")
 	custom["connector_id"] = manifest.ID
 	created := s.createConfig(map[string]any{"name": "builder", "connectors": []map[string]any{custom}})

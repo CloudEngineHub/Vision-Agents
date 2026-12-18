@@ -309,7 +309,8 @@ func (s *Server) setConnectorProviderApp(ctx context.Context, request *providerA
 
 		_, err = s.store.ConnectorOAuthClients.Upsert(context.WithoutCancel(ctx), record)
 		if err != nil {
-			return s.deleteOrphan(ctx, token, created.AppID, providerAppPutFailure(err))
+			return s.deleteOrphan(ctx, token, created.AppID,
+				providerAppPutFailure(err, apierr.ConnectorNotFound(quote.Value(manifest.ID))))
 		}
 		if err := s.applyProviderAppManifest(ctx, manifest, template, token, created.AppID); err != nil {
 			return err
@@ -376,8 +377,9 @@ func (s *Server) setOperatorProviderApp(ctx context.Context, request *operatorPr
 		return nil, notConfigured("connectors", "this deployment cannot set operator apps")
 	}
 	definition, err := s.store.ConnectorDefinitions.LatestBuiltin(ctx, request.ID)
+	unknown := notFound(fmt.Sprintf("the built-in connector with ID %q does not exist", quote.Value(request.ID)))
 	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return nil, notFound(fmt.Sprintf("the built-in connector with ID %q does not exist", quote.Value(request.ID)))
+		return nil, unknown
 	}
 	if err != nil {
 		return nil, err
@@ -409,7 +411,7 @@ func (s *Server) setOperatorProviderApp(ctx context.Context, request *operatorPr
 	}
 	created, err := s.store.ConnectorOAuthClients.Upsert(ctx, record)
 	if err != nil {
-		return nil, providerAppPutFailure(err)
+		return nil, providerAppPutFailure(err, unknown)
 	}
 	status := http.StatusOK
 	if created {
@@ -438,11 +440,8 @@ func (s *Server) deleteOperatorProviderApp(ctx context.Context, request *operato
 // Slack app for, or why it cannot.
 func (s *Server) managedConnector(ctx context.Context, customerID, id string) (core.Manifest, error) {
 	definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, id)
-	if errors.Is(err, store.ErrNoConnectorDefinition) {
-		return core.Manifest{}, apierr.ConnectorNotFound(quote.Value(id))
-	}
 	if err != nil {
-		return core.Manifest{}, err
+		return core.Manifest{}, unseenConnector(err, id)
 	}
 	manifest := definition.Manifest
 	if err := whyNotManaged(manifest); err != nil {
@@ -686,8 +685,11 @@ func slackFailure(err error) error {
 }
 
 // providerAppPutFailure is the answer to a provider app record the store refused.
-func providerAppPutFailure(err error) error {
+// It returns unknown when the app cannot see the connector.
+func providerAppPutFailure(err error, unknown APIError) error {
 	switch {
+	case errors.Is(err, store.ErrNoConnectorDefinition):
+		return unknown
 	case errors.Is(err, store.ErrOAuthClientRegistrationNotListed):
 		return invalidRequest("the client.registration of the connector does not contain the registration of this app")
 	// 409: the request conflicts with the state of the resource (RFC 9110 section 15.5.10).

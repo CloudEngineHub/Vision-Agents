@@ -142,7 +142,7 @@ type Manifest struct {
 //     internal/connectors/sensitive), while a connection's tools list checks both the latest
 //     revision and, for an http pinned revision's tool digest, the connection's pinned
 //     revision (listConnectionTools, internal/api/connection_tools.go);
-//   - owners: the owner checks read it from the latest revision (ownerStillTaken,
+//   - owners: the owner checks read it from the latest revision (ownerTakenBy,
 //     internal/api/connections.go; the session open, internal/session/connector_tools.go), so a
 //     connection stays current when only owners changes and is refused when the latest drops its owner;
 //   - sandbox.reads: a session reads it from the latest revision (sandboxGrant,

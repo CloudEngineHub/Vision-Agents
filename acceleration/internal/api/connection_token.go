@@ -60,8 +60,14 @@ func (s *Server) exportConnectionToken(ctx context.Context, request *connectionR
 	if s.connectorResolver == nil || len(s.connectors.Schemes) == 0 {
 		return nil, errTokenExportOff
 	}
+	// The export reads the definition before the credential. The resolver serves a cached credential
+	// without reading the definition, so it would miss a connector the app can no longer see.
+	latest, err := s.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
+	if err != nil {
+		return nil, unseenConnector(err, connection.ConnectorID)
+	}
 	// A session and a consent refuse this connection, so a token export refuses it too.
-	if err := ownerStillTaken(ctx, s.store, connection); err != nil {
+	if err := ownerTakenBy(latest, connection); err != nil {
 		return nil, err
 	}
 	exporter, ok := s.connectors.Schemes[connection.AuthScheme].(core.Exporter)

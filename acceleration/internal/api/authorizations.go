@@ -445,7 +445,7 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 	// leaves it reading what its grant was made with.
 	latest, err := c.store.ConnectorDefinitions.Latest(ctx, connection.CustomerID, connection.ConnectorID)
 	if err != nil {
-		return Authorization{}, err
+		return Authorization{}, unseenConnector(err, connection.ConnectorID)
 	}
 	// We refuse a consent here, since it would connect a connection whose owner type the connector
 	// no longer takes.

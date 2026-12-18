@@ -1284,6 +1284,12 @@ func (s *Server) sandboxBindingsComplaint(ctx context.Context, customerID string
 				quote.Value(binding.Name), Daytona), false, nil
 		}
 		definition, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, binding.ConnectorID)
+		// unboundConnectors has already refused a sent binding to a connector the app cannot see,
+		// so this binding is one the save keeps. The check skips it, as the other checks of a kept
+		// binding do, and a session leaves it out.
+		if errors.Is(err, store.ErrNoConnectorDefinition) {
+			continue
+		}
 		if err != nil {
 			return "", false, err
 		}

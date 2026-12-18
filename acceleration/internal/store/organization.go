@@ -5,12 +5,20 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"sync"
 	"time"
 
 	"github.com/uptrace/bun"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
+
+// tierTTL is how long SetTier skips rewriting the same tier in this process.
+const tierTTL = time.Minute
+
+// tierStripes is how many locks SetTier and Upsert share per organization.
+const tierStripes = 64
 
 // Organization owns apps. It exists so a bill, a tier and a rate limit have something to name
 // that outlives any one app.
@@ -36,6 +44,27 @@ type Organizations struct {
 	store *Store
 	// named is the name this process last wrote for each organization (Named).
 	named *seen
+	// tiered caches each organization's last written billing tier to skip duplicate Postgres writes.
+	tiered *seen
+	// tierTTL is how long SetTier skips rewriting the same tier; tests shorten it.
+	tierTTL time.Duration
+	// tierLocks serialize SetTier and Upsert per organization so cache and Postgres stay aligned.
+	tierLocks [tierStripes]sync.Mutex
+}
+
+func newOrganizations(s *Store) *Organizations {
+	return &Organizations{
+		store:   s,
+		named:   newSeen(seenCapacity),
+		tiered:  newSeen(seenCapacity),
+		tierTTL: tierTTL,
+	}
+}
+
+func (r *Organizations) tierLock(id string) *sync.Mutex {
+	hash := fnv.New32a()
+	hash.Write([]byte(id))
+	return &r.tierLocks[hash.Sum32()%tierStripes]
 }
 
 // Insert stores a new organization and fills in its id (when empty) and timestamp.
@@ -124,25 +153,73 @@ func (r *Organizations) Named(ctx context.Context, id, name string) error {
 	return nil
 }
 
+// SetTier adds an organization with tier when missing or updates only its tier when it changed,
+// and reports whether Postgres was checked. It returns false when id or tier is blank or when
+// the local tierTTL cache already holds tier, and true whenever the Postgres upsert succeeds.
+func (r *Organizations) SetTier(ctx context.Context, id, tier string) (bool, error) {
+	if id == "" || tier == "" || r.tiered.Holds("", id, tier, time.Now()) {
+		return false, nil
+	}
+	lock := r.tierLock(id)
+	lock.Lock()
+	defer lock.Unlock()
+	now := time.Now()
+	if r.tiered.Holds("", id, tier, now) {
+		return false, nil
+	}
+	org := &Organization{ID: id, Name: id, Tier: tier, CreatedAt: now.UTC()}
+	_, err := r.store.global.NewInsert().Model(org).
+		On("CONFLICT (id) DO UPDATE").
+		Set("tier = EXCLUDED.tier").
+		Where("o.tier <> EXCLUDED.tier").
+		Exec(ctx)
+	if err != nil {
+		r.tiered.Remove("", id)
+		return false, stack.Wrap(fmt.Errorf("store: set organization tier: %w", err))
+	}
+	r.tiered.Keep("", id, tier, now.Add(r.tierTTL))
+	return true, nil
+}
+
 // Upsert creates or updates an organization's name and tier.
 func (r *Organizations) Upsert(ctx context.Context, org *Organization) error {
+	return r.upsert(ctx, org, false)
+}
+
+// UpsertPreservingTier creates or updates an organization's name and tier, keeping the existing
+// tier in Postgres when org.Tier is empty.
+func (r *Organizations) UpsertPreservingTier(ctx context.Context, org *Organization) error {
+	return r.upsert(ctx, org, true)
+}
+
+func (r *Organizations) upsert(ctx context.Context, org *Organization, preserveEmptyTier bool) error {
 	if err := validate("organization").
 		required("id", org.ID).
 		required("name", org.Name).
 		done(); err != nil {
 		return stack.Wrap(err)
 	}
+	lock := r.tierLock(org.ID)
+	lock.Lock()
+	defer lock.Unlock()
 	if org.CreatedAt.IsZero() {
 		org.CreatedAt = time.Now().UTC()
 	}
-	_, err := r.store.global.NewInsert().Model(org).
+	query := r.store.global.NewInsert().Model(org).
 		On("CONFLICT (id) DO UPDATE").
-		Set("name = EXCLUDED.name").
-		Set("tier = EXCLUDED.tier").
-		Returning("created_at").
-		Exec(ctx, &org.CreatedAt)
+		Set("name = EXCLUDED.name")
+	if preserveEmptyTier {
+		query = query.Set("tier = COALESCE(NULLIF(EXCLUDED.tier, ''), o.tier)")
+	} else {
+		query = query.Set("tier = EXCLUDED.tier")
+	}
+	_, err := query.
+		Returning("tier, created_at").
+		Exec(ctx, &org.Tier, &org.CreatedAt)
 	if err != nil {
+		r.tiered.Remove("", org.ID)
 		return stack.Wrap(fmt.Errorf("store: upsert organization: %w", err))
 	}
+	r.tiered.Remove("", org.ID)
 	return nil
 }

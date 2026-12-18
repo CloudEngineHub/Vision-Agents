@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
+	"github.com/uptrace/bun"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -23,12 +25,19 @@ import (
 // actor claims, OpenAPI tags/security, and organization/app upserts.
 type ManageSuite struct {
 	RouterSuite
-	staff   *testClient
-	actorID string
+	staff         *testClient
+	actorID       string
+	selectOrgHook *pauseManageOrgSelectHook
 }
 
 func TestManageSuite(t *testing.T) {
 	runSuite(t, new(ManageSuite))
+}
+
+func (s *ManageSuite) SetupSuite() {
+	s.selectOrgHook = &pauseManageOrgSelectHook{}
+	s.queryHooks = append(s.queryHooks, s.selectOrgHook)
+	s.RouterSuite.SetupSuite()
 }
 
 func (s *ManageSuite) SetupTest() {
@@ -284,6 +293,108 @@ func (s *ManageSuite) TestAnOrganizationPutWithoutATierKeepsTheStoredOne() {
 	stored, err := s.store.Organizations.Get(context.Background(), orgID)
 	s.Require().NoError(err)
 	s.Equal("enterprise", stored.Tier)
+}
+
+type pauseManageOrgSelectHook struct {
+	mu               sync.Mutex
+	orgID            string
+	armed            bool
+	entered, release chan struct{}
+}
+
+func (h *pauseManageOrgSelectHook) arm(orgID string) (entered, release chan struct{}) {
+	entered, release = make(chan struct{}), make(chan struct{})
+	h.mu.Lock()
+	h.orgID, h.armed, h.entered, h.release = orgID, true, entered, release
+	h.mu.Unlock()
+	return entered, release
+}
+
+func (h *pauseManageOrgSelectHook) disarm() {
+	h.mu.Lock()
+	h.armed = false
+	h.mu.Unlock()
+}
+
+func (h *pauseManageOrgSelectHook) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+	return ctx
+}
+
+func (h *pauseManageOrgSelectHook) AfterQuery(_ context.Context, event *bun.QueryEvent) {
+	h.mu.Lock()
+	armed, orgID, entered, release := h.armed, h.orgID, h.entered, h.release
+	if armed && strings.Contains(event.Query, "SELECT") && strings.Contains(event.Query, orgID) {
+		h.armed = false
+	} else {
+		armed = false
+	}
+	h.mu.Unlock()
+	if !armed {
+		return
+	}
+	close(entered)
+	select {
+	case <-release:
+	case <-time.After(5 * time.Second):
+	}
+}
+
+func (s *ManageSuite) TestAnOrganizationPutWithoutATierDoesNotOverwriteConcurrentSetTier() {
+	orgID := "org-manage-" + s.utils.uuid()
+	s.Require().Equal(http.StatusOK, s.staff.do(http.MethodPut, "/v1/manage/organizations/"+orgID,
+		UpsertOrganizationRequest{Name: "Acme", Tier: "tier-a"}, nil))
+
+	entered, hookRelease := s.selectOrgHook.arm(orgID)
+	var releaseOnce sync.Once
+	release := func() {
+		s.selectOrgHook.disarm()
+		releaseOnce.Do(func() { close(hookRelease) })
+	}
+	s.T().Cleanup(release)
+
+	type putResult struct {
+		status int
+		org    ManagedOrganization
+	}
+	done := make(chan putResult, 1)
+	go func() {
+		var org ManagedOrganization
+		status := s.staff.do(http.MethodPut, "/v1/manage/organizations/"+orgID,
+			UpsertOrganizationRequest{Name: "Acme Inc"}, &org)
+		done <- putResult{status: status, org: org}
+	}()
+
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		s.FailNow("expected management PUT to read the stored organization before upserting")
+	}
+
+	_, err := s.store.Organizations.SetTier(context.Background(), orgID, "tier-b")
+	s.Require().NoError(err)
+
+	release()
+
+	var res putResult
+	select {
+	case res = <-done:
+	case <-time.After(5 * time.Second):
+		s.FailNow("expected management PUT to complete")
+	}
+	s.Equal(http.StatusOK, res.status)
+	s.Equal("Acme Inc", res.org.Name)
+	s.Equal("tier-b", res.org.Tier)
+
+	stored, err := s.store.Organizations.Get(context.Background(), orgID)
+	s.Require().NoError(err)
+	s.Equal("Acme Inc", stored.Name)
+	s.Equal("tier-b", stored.Tier)
+
+	_, err = s.store.Organizations.SetTier(context.Background(), orgID, "tier-a")
+	s.Require().NoError(err)
+	stored, err = s.store.Organizations.Get(context.Background(), orgID)
+	s.Require().NoError(err)
+	s.Equal("tier-a", stored.Tier)
 }
 
 func (s *ManageSuite) TestAnAppUnderAnOrganizationThatDoesNotExistIsAValidationFailure() {

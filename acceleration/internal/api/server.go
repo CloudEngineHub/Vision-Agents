@@ -1516,6 +1516,7 @@ func (s *Server) wrapAppHTTP(allowAnonymous bool, next http.Handler) http.Handle
 			})
 			ctx = routing.WithAttribution(ctx, toAttribution(principal))
 			r = r.WithContext(ctx)
+			s.recordOrganizationTier(ctx, principal)
 			s.policies.Join(ctx, principal.AppID, principal.OrganizationID)
 			recorded := recordsActingFor(principal)
 			if recorded {
@@ -1597,10 +1598,11 @@ func (s *Server) guestAdmitted(ctx context.Context, principal auth.Principal) (b
 // caller's is a name nobody checked, so it is not, as recordUser does not keep it either.
 func toAttribution(principal auth.Principal) routing.Attribution {
 	attribution := routing.Attribution{
-		OrganizationID:  principal.OrganizationID,
-		OrganizationKYC: principal.OrganizationKYC,
-		APIKey:          principal.APIKey,
-		UsageCategories: principal.UsageCategories,
+		OrganizationID:   principal.OrganizationID,
+		OrganizationTier: principal.OrganizationTier,
+		OrganizationKYC:  principal.OrganizationKYC,
+		APIKey:           principal.APIKey,
+		UsageCategories:  principal.UsageCategories,
 	}
 	switch principal.Kind {
 	case auth.KindServer:
@@ -1697,6 +1699,22 @@ func (s *Server) recordOrganization(ctx context.Context, principal auth.Principa
 	}
 	if err := s.store.Organizations.Named(ctx, principal.OrganizationID, principal.OrganizationName); err != nil {
 		s.logger.Error("could not record an organization's name", "organization", principal.OrganizationID, "error", err)
+	}
+}
+
+// recordOrganizationTier saves the proxy JWT's billing tier and drops a stale cached tier in policies.
+// It logs Postgres errors because saving the tier must not fail the request.
+func (s *Server) recordOrganizationTier(ctx context.Context, principal auth.Principal) {
+	if s.store == nil || principal.OrganizationID == "" || principal.OrganizationTier == "" {
+		return
+	}
+	checked, err := s.store.Organizations.SetTier(ctx, principal.OrganizationID, principal.OrganizationTier)
+	if err != nil {
+		s.logger.Error("could not record an organization's tier", "organization", principal.OrganizationID, "error", err)
+		return
+	}
+	if checked {
+		s.policies.DropTier(principal.OrganizationID, principal.OrganizationTier)
 	}
 }
 

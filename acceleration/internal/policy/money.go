@@ -426,7 +426,7 @@ func (m *money) stop() {
 }
 
 // off says money is not enforced: nothing is read or held.
-func (m *money) off() bool { return m.settings.Mode == config.LimitsOff }
+func (m *money) off() bool { return m == nil || m.settings.Mode == config.LimitsOff }
 
 // want notes an organization in use, and asks both loops to read it at once when it has never
 // been asked for.
@@ -451,6 +451,20 @@ func (m *money) want(organizationID string) {
 func (m *money) wake() {
 	for _, kick := range []chan struct{}{m.kick, m.kickLimits} {
 		nudge(kick)
+	}
+}
+
+// tierChanged wakes the balance loop for a tracked organization
+// so its standing refreshes immediately.
+func (m *money) tierChanged(organizationID string) {
+	if m.off() {
+		return
+	}
+	m.mu.Lock()
+	_, known := m.accounts[organizationID]
+	m.mu.Unlock()
+	if known {
+		nudge(m.kick)
 	}
 }
 

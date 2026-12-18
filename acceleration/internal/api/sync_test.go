@@ -1447,6 +1447,31 @@ func (s *ProxiedSyncSuite) TestAnyRequestSavesTheOrganizationNameTheProxyNamed()
 	s.Equal("Acme Inc", saved.Name, "a renamed organization is written again")
 }
 
+func (s *ProxiedSyncSuite) TestSyncAgentPreservesOrganizationTier() {
+	ctx := context.Background()
+	syncWith := func(hash, orgName, appName, orgTier string) {
+		tok := s.proxiedToken(auth.TokenClaims{
+			Kind: auth.KindServer, APIKey: s.app.key, OrganizationName: orgName, AppName: appName, OrganizationTier: orgTier,
+		})
+		backend := &testClient{suite: &s.RouterSuite, header: http.Header{"Authorization": {"Bearer " + tok}}, kind: server, token: tok}
+		s.Require().Equal(http.StatusOK, backend.do(http.MethodPost, "/v1/agents/sync",
+			map[string]any{"name": "support", "hash": hash, "instructions": "Be brief."}, nil))
+	}
+
+	syncWith("v1", "Acme Corp", "Support", "tier-a")
+	syncWith("v2", "Acme Updated", "Support", "")
+	saved, err := s.store.Organizations.Get(ctx, s.app.organization.ID)
+	s.Require().NoError(err)
+	s.Equal("Acme Updated", saved.Name)
+	s.Equal("tier-a", saved.Tier)
+
+	syncWith("v3", "", "", "tier-b")
+	saved, err = s.store.Organizations.Get(ctx, s.app.organization.ID)
+	s.Require().NoError(err)
+	s.Equal("Acme Updated", saved.Name)
+	s.Equal("tier-b", saved.Tier)
+}
+
 // listConfigsNamed lists the app's agent configs as its backend, with the organization's name
 // in the proxy's token.
 func (s *ProxiedSyncSuite) listConfigsNamed(organizationName string) {

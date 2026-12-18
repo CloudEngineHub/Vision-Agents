@@ -188,17 +188,13 @@ func (s *Server) upsertOrganization(ctx context.Context, request *upsertOrganiza
 	} else if !errors.Is(err, store.ErrNoOrganization) {
 		return nil, err
 	}
-	tier := strings.TrimSpace(request.Body.Tier)
-	if tier == "" && before != nil {
-		// A request that names no tier leaves the stored one, as the proxy's tier policy reads it.
-		tier = before.Tier
-	}
 	org := store.Organization{
 		ID:   id,
 		Name: name,
-		Tier: tier,
+		Tier: strings.TrimSpace(request.Body.Tier),
 	}
-	if err := s.store.Organizations.Upsert(ctx, &org); err != nil {
+	// Keep an existing tier atomically under tierLock so a concurrent SetTier is not overwritten.
+	if err := s.store.Organizations.UpsertPreservingTier(ctx, &org); err != nil {
 		return nil, err
 	}
 	if s.policies != nil {

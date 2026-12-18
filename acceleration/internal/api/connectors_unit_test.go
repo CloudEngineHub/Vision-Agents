@@ -1,6 +1,9 @@
 package api
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"maps"
 	"reflect"
 	"slices"
@@ -20,6 +23,21 @@ func TestAForcedDeleteWaitsLongerThanARefreshHoldsALock(t *testing.T) {
 	const refreshHoldsALock = 30 * time.Second
 
 	require.Greater(t, forcedDeleteWait, refreshHoldsALock)
+}
+
+func TestForcedDeleteBudgetDefaultsToForcedDeleteWaitWhenZero(t *testing.T) {
+	require.Equal(t, time.Minute, (&Server{}).forcedDeleteBudget())
+	require.Equal(t, 250*time.Millisecond, (&Server{forcedDeleteWait: 250 * time.Millisecond}).forcedDeleteBudget())
+}
+
+func TestForcedDeleteRanOutLogsDefaultBudgetWhenZero(t *testing.T) {
+	var logs bytes.Buffer
+	srv := &Server{logger: slog.New(slog.NewTextHandler(&logs, nil))}
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	require.True(t, srv.forcedDeleteRanOut(context.Background(), expired, "acme"))
+	require.Contains(t, logs.String(), "wait=1m0s")
 }
 
 // An imported http tool keeps exactly the fields this API takes for a custom connector's tool

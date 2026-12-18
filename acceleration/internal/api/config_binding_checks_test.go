@@ -575,6 +575,7 @@ func (s *SyncSuite) TestASyncReadsTheConnectorOfABindingNoMoreThanBefore() {
 // during counts the reads of connector's definitions while run executes.
 func (r *definitionReads) during(connector string, run func()) int64 {
 	r.reads.Store(0)
+	r.expired.Store(0)
 	r.connector.Store(&connector)
 	defer r.connector.Store(nil)
 	run()

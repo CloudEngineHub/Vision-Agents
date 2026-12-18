@@ -46,3 +46,47 @@ func TestRevokeGrantsReportsPanicToCurrentHubWhenContextHasNoHub(t *testing.T) {
 	require.Equal(t, sentry.LevelFatal, events[0].Level)
 	require.NotEmpty(t, events[0].Exception)
 }
+
+type pastDeadlineNilErrContext struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c pastDeadlineNilErrContext) Deadline() (time.Time, bool) {
+	return c.deadline, true
+}
+
+func TestReadRevocableGrantsStopsOnceDeadlinePassesBeforeCtxErr(t *testing.T) {
+	ctx := pastDeadlineNilErrContext{
+		Context:  context.Background(),
+		deadline: time.Now().Add(-time.Millisecond),
+	}
+	connections := []store.ConnectorConnection{
+		{ID: "expired-conn-1"},
+		{ID: "expired-conn-2"},
+	}
+
+	held, err := (&Server{}).readRevocableGrants(ctx, connections)
+
+	require.Empty(t, held)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Contains(t, err.Error(), "stop reading grants before connection expired-conn-1 (2 remaining)")
+}
+
+func TestContextEndedReturnsNilWithoutDeadline(t *testing.T) {
+	require.NoError(t, contextEnded(context.Background()))
+}
+
+func TestContextEndedReturnsNilBeforeDeadline(t *testing.T) {
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(time.Minute))
+	defer cancel()
+
+	require.NoError(t, contextEnded(ctx))
+}
+
+func TestContextEndedReturnsCancelErrorBeforeDeadline(t *testing.T) {
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(time.Minute))
+	cancel()
+
+	require.ErrorIs(t, contextEnded(ctx), context.Canceled)
+}

@@ -124,6 +124,51 @@ func (s *StoreSuite) TestDeletingAnOAuthClientRemovesIt() {
 	s.ErrorIs(s.store.ConnectorOAuthClients.Delete(s.ctx, "acme-app", "github", core.ClientCustomer), ErrNoConnectorOAuthClient)
 }
 
+func (s *StoreSuite) TestDeletingAnOAuthClientIfUnchangedLeavesReplacedOrOtherClientsAlone() {
+	first := s.oauthClient("acme-app", "github", nil)
+
+	// Each filter column must match or the row stays.
+	deleted, err := s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "other-app", "github", core.ClientCustomer, first.ClientID, first.UpdatedAt)
+	s.Require().NoError(err)
+	s.False(deleted)
+	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "other-connector", core.ClientCustomer, first.ClientID, first.UpdatedAt)
+	s.Require().NoError(err)
+	s.False(deleted)
+	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "github", core.ClientOperator, first.ClientID, first.UpdatedAt)
+	s.Require().NoError(err)
+	s.False(deleted)
+	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "github", core.ClientCustomer, "other-client", first.UpdatedAt)
+	s.Require().NoError(err)
+	s.False(deleted)
+
+	// Rotating the secret with the same client_id advances updated_at, so the stale timestamp misses.
+	rotated := &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "github", Registration: core.ClientCustomer,
+		ClientID: first.ClientID, AuthMethod: core.AuthClientSecretPost,
+		SecretSealed: []byte("rotated secret"), KEKVersion: 2,
+	}
+	_, err = s.store.ConnectorOAuthClients.Upsert(s.ctx, rotated)
+	s.Require().NoError(err)
+	s.Require().True(rotated.UpdatedAt.After(first.UpdatedAt))
+
+	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "github", core.ClientCustomer, first.ClientID, first.UpdatedAt)
+	s.Require().NoError(err)
+	s.False(deleted)
+	found, err := s.store.ConnectorOAuthClients.Get(s.ctx, "acme-app", "github")
+	s.Require().NoError(err)
+	s.Equal(rotated.UpdatedAt, found.UpdatedAt)
+
+	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "github", core.ClientCustomer, rotated.ClientID, rotated.UpdatedAt)
+	s.Require().NoError(err)
+	s.True(deleted)
+	_, err = s.store.ConnectorOAuthClients.Get(s.ctx, "acme-app", "github")
+	s.ErrorIs(err, ErrNoConnectorOAuthClient)
+
+	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "github", core.ClientCustomer, rotated.ClientID, rotated.UpdatedAt)
+	s.Require().NoError(err)
+	s.False(deleted)
+}
+
 func (s *StoreSuite) TestACustomerClientNeitherReplacesNorDeletesTheOperatorsOne() {
 	operator := s.oauthClient("acme-app", "slack", func(c *ConnectorOAuthClient) { c.Registration = core.ClientOperator })
 
@@ -442,4 +487,10 @@ func (s *StoreSuite) TestConnectorOAuthClientQueryBudgets() {
 	s.Equal(1, s.countQueries(func() {
 		s.Require().NoError(s.store.ConnectorOAuthClients.Delete(s.ctx, "acme-app", "acme_chat", core.ClientManaged))
 	}), "Delete")
+	reloaded := s.managedClient("acme-app", "acme_chat", "A012ABCD0A0")
+	s.Equal(1, s.countQueries(func() {
+		deleted, err := s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "acme_chat", core.ClientManaged, reloaded.ClientID, reloaded.UpdatedAt)
+		s.Require().NoError(err)
+		s.True(deleted)
+	}), "DeleteIfUnchanged")
 }

@@ -771,6 +771,15 @@ func (a *mcpAnswer) answered() bool {
 // the store's delete gives up on a lock after the connection's lock_timeout.
 const forcedDeleteWait = time.Minute
 
+// forcedDeleteBudget returns the configured forcedDeleteWait, or the default when a Server literal
+// left it zero.
+func (s *Server) forcedDeleteBudget() time.Duration {
+	if s.forcedDeleteWait > 0 {
+		return s.forcedDeleteWait
+	}
+	return forcedDeleteWait
+}
+
 // forcedDeleteRanOut notes whether the bound of a forced delete's reads has passed, and logs it.
 func (s *Server) forcedDeleteRanOut(ctx, reads context.Context, connector string) bool {
 	deadline, _ := reads.Deadline()
@@ -778,7 +787,7 @@ func (s *Server) forcedDeleteRanOut(ctx, reads context.Context, connector string
 		return false
 	}
 	s.logger.WarnContext(ctx, "a forced connector delete gave up reading the connector's grants",
-		"connector", connector, "wait", s.forcedDeleteWait)
+		"connector", connector, "wait", s.forcedDeleteBudget())
 	return true
 }
 
@@ -804,7 +813,7 @@ func (s *Server) deleteConnector(ctx context.Context, request *deleteConnectorRe
 	var held map[string]core.CredentialState
 	if request.Force {
 		detached := context.WithoutCancel(ctx)
-		reads, cancel := context.WithTimeout(detached, s.forcedDeleteWait)
+		reads, cancel := context.WithTimeout(detached, s.forcedDeleteBudget())
 		defer cancel()
 		granted, err := s.store.ConnectorConnections.SelectGrantedOfCustomConnector(reads, customerID, request.ID)
 		if err != nil {

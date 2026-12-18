@@ -488,6 +488,21 @@ func (s *AuthorizationsSuite) TestAForcedDeleteBlockedByTokensThatCannotBeOpened
 	s.assertConnectorDeleted(connector, ids)
 }
 
+// TestAForcedDeleteUsesDefaultForcedDeleteBudgetWhenZero verifies that a zero forcedDeleteWait
+// falls back to the default budget rather than timing out grant reads immediately.
+func (s *AuthorizationsSuite) TestAForcedDeleteUsesDefaultForcedDeleteBudgetWhenZero() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	ids := s.connectedAppConnections(connector, 1)
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+	s.boundForcedDelete(0)
+
+	answer := s.forcedDeleteWithin(connector, 5*time.Second)
+
+	s.Equal(http.StatusNoContent, answer.Code, answer.Body.String())
+	s.Equal(before+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.assertConnectorDeleted(connector, ids)
+}
+
 // A forced delete whose credential store fails after it read the tokens of one of two
 // connections refuses before it revokes anything, as for tokens it could not read at all.
 func (s *AuthorizationsSuite) TestAForcedDeleteWhoseStoreFailsAfterATokenReadChangesNothing() {
@@ -607,19 +622,23 @@ func (s *AuthorizationsSuite) beforeQueryOnce(value string, run func()) {
 	s.T().Cleanup(func() { s.beforeQuery.step.Store(nil) })
 }
 
-// grantReads runs act on the context of each read of a custom connector's granted connections,
-// while it is set, so a test holds that read or fails it. It matches the revoke_on_delete filter
-// only that read has, so the store delete's own queries are not touched.
+// grantReads runs the active hook's act on the context of any query containing marker, so a test
+// can hold or fail that query.
+type grantReadHook struct {
+	marker string
+	act    func(context.Context) context.Context
+}
+
 type grantReads struct {
-	act atomic.Pointer[func(context.Context) context.Context]
+	hook atomic.Pointer[grantReadHook]
 }
 
 func (g *grantReads) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
-	act := g.act.Load()
-	if act == nil || !strings.Contains(event.Query, `cd.manifest->'revoke_on_delete' = 'true'::jsonb`) {
+	h := g.hook.Load()
+	if h == nil || !strings.Contains(event.Query, h.marker) {
 		return ctx
 	}
-	return (*act)(ctx)
+	return h.act(ctx)
 }
 
 func (*grantReads) AfterQuery(context.Context, *bun.QueryEvent) {}
@@ -627,12 +646,18 @@ func (*grantReads) AfterQuery(context.Context, *bun.QueryEvent) {}
 // onGrantRead sets what happens to the next reads of the grants of a custom connector, until the
 // test ends; nil lets them pass.
 func (s *AuthorizationsSuite) onGrantRead(act func(context.Context) context.Context) {
+	s.onQueryRead(`cd.manifest->'revoke_on_delete' = 'true'::jsonb`, act)
+}
+
+// onQueryRead runs act on upcoming queries containing marker until the test ends, or clears the
+// hook when act is nil.
+func (s *AuthorizationsSuite) onQueryRead(marker string, act func(context.Context) context.Context) {
 	if act == nil {
-		s.grantReads.act.Store(nil)
+		s.grantReads.hook.Store(nil)
 		return
 	}
-	s.grantReads.act.Store(&act)
-	s.T().Cleanup(func() { s.grantReads.act.Store(nil) })
+	s.grantReads.hook.Store(&grantReadHook{marker: marker, act: act})
+	s.T().Cleanup(func() { s.grantReads.hook.Store(nil) })
 }
 
 // giveUpLines are the log lines that say a forced delete of connector gave up reading its grants.

@@ -251,25 +251,47 @@ func (r *ConnectorOAuthClients) rewrap(ctx context.Context, column, versionColum
 // connector. A client of another registration is not the caller's to remove, so it is
 // ErrNoConnectorOAuthClient as a missing one is.
 func (r *ConnectorOAuthClients) Delete(ctx context.Context, customerID, connectorID string, registration core.ClientRegistrationMethod) error {
-	if customerID == "" || connectorID == "" {
-		return stack.Wrap(errors.New("store: a customer and a connector id are required"))
-	}
-	result, err := r.store.global.NewDelete().Model((*ConnectorOAuthClient)(nil)).
-		Where("customer_id = ?", customerID).
-		Where("connector_id = ?", connectorID).
-		Where("registration = ?", registration).
-		Exec(ctx)
+	deleted, err := r.delete(ctx, customerID, connectorID, registration, nil)
 	if err != nil {
-		return stack.Wrap(fmt.Errorf("store: delete connector oauth client: %w", err))
+		return err
 	}
-	deleted, err := result.RowsAffected()
-	if err != nil {
-		return stack.Wrap(fmt.Errorf("store: delete connector oauth client: %w", err))
-	}
-	if deleted == 0 {
+	if !deleted {
 		return stack.Wrap(fmt.Errorf("%w: %s", ErrNoConnectorOAuthClient, connectorID))
 	}
 	return nil
+}
+
+// DeleteIfUnchanged removes the customer's client of that registration for the connector only when
+// its client_id and updated_at still match what the caller read. It returns false without modifying
+// a replacement client or a row that was already deleted.
+func (r *ConnectorOAuthClients) DeleteIfUnchanged(ctx context.Context, customerID, connectorID string,
+	registration core.ClientRegistrationMethod, clientID string, updatedAt time.Time) (bool, error) {
+	return r.delete(ctx, customerID, connectorID, registration, func(query *bun.DeleteQuery) *bun.DeleteQuery {
+		return query.Where("client_id = ?", clientID).Where("updated_at = ?", updatedAt)
+	})
+}
+
+func (r *ConnectorOAuthClients) delete(ctx context.Context, customerID, connectorID string,
+	registration core.ClientRegistrationMethod, filter func(*bun.DeleteQuery) *bun.DeleteQuery) (bool, error) {
+	if customerID == "" || connectorID == "" {
+		return false, stack.Wrap(errors.New("store: a customer and a connector id are required"))
+	}
+	query := r.store.global.NewDelete().Model((*ConnectorOAuthClient)(nil)).
+		Where("customer_id = ?", customerID).
+		Where("connector_id = ?", connectorID).
+		Where("registration = ?", registration)
+	if filter != nil {
+		query = filter(query)
+	}
+	result, err := query.Exec(ctx)
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: delete connector oauth client: %w", err))
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: delete connector oauth client: %w", err))
+	}
+	return deleted > 0, nil
 }
 
 // Validate refuses a client the table refuses (connector_oauth_clients_client_or_signing_secret,

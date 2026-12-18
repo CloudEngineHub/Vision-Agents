@@ -320,11 +320,14 @@ func (s *Server) deleteUserConnections(ctx context.Context, request *deleteUserC
 	}
 	// The grants the delete drops are revoked after it, for a manifest that opts in; their
 	// tokens are read before it, since the delete removes them.
-	granted, err := s.store.ConnectorConnections.SelectGrantedOfUser(ctx, customerID, request.UserID)
+	reads, cancel := context.WithTimeout(ctx, s.forcedDeleteBudget())
+	granted, err := s.store.ConnectorConnections.SelectGrantedOfUser(reads, customerID, request.UserID)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
-	held := s.revocableGrants(ctx, granted)
+	held := s.revocableGrants(reads, granted)
+	cancel()
 	deleted, err := s.store.ConnectorConnections.DeleteUser(ctx, customerID, request.UserID)
 	if err != nil {
 		return nil, err

@@ -110,6 +110,14 @@ var modelCapabilities = map[string]llm.Capabilities{
 		DefaultEffort:    "high",
 		StreamsReasoning: false,
 	},
+	// Helium takes all five levels because it reintroduces minimal alongside xhigh, and
+	// defaults to high as Google do; without its own entry it would fall back to the
+	// Gemini 3 table and refuse xhigh.
+	"gemini-helium": {
+		ReasoningEfforts: []string{minimalEffort, lowEffort, "medium", "high", "xhigh"},
+		DefaultEffort:    "high",
+		StreamsReasoning: false,
+	},
 }
 
 // fallbackCapabilities is the older Gemini 3 line, where minimal is still the floor. There

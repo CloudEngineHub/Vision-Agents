@@ -75,6 +75,18 @@ func TestGeminiCarbonIntegrationSuite(t *testing.T) {
 	}})
 }
 
+// Helium runs the suite at high, the level it defaults to here.
+func TestGeminiHeliumIntegrationSuite(t *testing.T) {
+	suite.Run(t, &GeminiIntegrationSuite{Suite: llmsuite.Suite{
+		New: func() llm.LLM {
+			provider, err := New(Options{Model: "gemini-helium"})
+			require.NoError(t, err)
+			return provider
+		},
+		Requires: []string{apiKeyEnvVar},
+	}})
+}
+
 func (s *GeminiIntegrationSuite) TestAToolCallComesBackSigned() {
 	// Google signs every call it asks for and rejects the turn that carries the result
 	// back unless the signature comes with it. The suite checks that turn is answered;

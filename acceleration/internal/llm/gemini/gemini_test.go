@@ -166,6 +166,38 @@ func (s *GeminiSuite) TestXhighIsRefusedOnCarbonBeforeItIsSent() {
 	s.ErrorContains(err, `reasoning_effort "xhigh" must be one of ["low" "medium" "high"]`)
 }
 
+func (s *GeminiSuite) TestHeliumThinksAtHighWhenNoneIsNamed() {
+	s.ask(Options{Model: "gemini-helium"})
+
+	s.Equal("high", s.request["reasoning_effort"])
+}
+
+func (s *GeminiSuite) TestHeliumCanBeAskedForMinimal() {
+	s.ask(Options{Model: "gemini-helium", ReasoningEffort: minimalEffort})
+
+	s.Equal(minimalEffort, s.request["reasoning_effort"])
+}
+
+func (s *GeminiSuite) TestHeliumCanBeAskedForXhigh() {
+	s.ask(Options{Model: "gemini-helium", ReasoningEffort: "xhigh"})
+
+	s.Equal("xhigh", s.request["reasoning_effort"])
+}
+
+func (s *GeminiSuite) TestNoneIsRefusedOnHeliumBeforeItIsSent() {
+	// Gemini Helium accepts minimal as its floor and cannot turn thinking off altogether.
+	_, err := New(Options{APIKey: "k", Model: "gemini-helium", ReasoningEffort: "none"})
+
+	s.ErrorContains(err, `reasoning_effort "none" must be one of ["minimal" "low" "medium" "high" "xhigh"]`)
+}
+
+func (s *GeminiSuite) TestHeliumAcceptsImages() {
+	provider, err := New(Options{APIKey: "k", Model: "gemini-helium"})
+	s.Require().NoError(err)
+
+	s.Contains(provider.Capabilities().InputModalities, "image")
+}
+
 func (s *GeminiSuite) TestHydrogenAcceptsImages() {
 	provider, err := New(Options{APIKey: "k", Model: "gemini-4-hydrogen"})
 	s.Require().NoError(err)

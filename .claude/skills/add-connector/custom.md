@@ -1,0 +1,56 @@
+# A custom connector
+
+An app's own MCP server or HTTP API, with no code change. The steps in `SKILL.md` still apply:
+research the server, decide, check it live.
+
+Dashboard: **Library › Connectors › New connector**. API: `POST /v1/agents/connectors`
+(`CustomConnectorRequest`: `id`, `name`, `endpoint` or `http`, `schemes`, optional `scopes`,
+`client`, `category`, `description`, `sync_hash`, `check_changes`, and the protections below).
+
+- The id starts with `custom_`, for example `custom_crm`. Built-ins never use that prefix.
+- `endpoint` is the MCP server's https URL.
+- `http` is an HTTP API in place of an MCP server: `base_url` and `tools`, each tool with
+  `name`, `description`, `method`, `path`, `parameters` and `read_only` (only on a GET or a
+  HEAD). Send `endpoint` or `http`, not both. `base_url` must be a public https URL, and it is
+  never shown again. `oauth2_code` is not available for one.
+- `sync_hash` is the fingerprint of the file the CLI synced the connector from. The connector
+  returns it until a create without one, from the dashboard or the API, clears it.
+- `check_changes: true` refuses the create (409 `unsynced_changes`) when the newest revision has no
+  `sync_hash` and says something else: a sync would write over a dashboard or API edit.
+- `schemes` is how a connection signs in: `oauth2_code`, `bearer`, `api_key`, or `none`.
+- A public server that needs no credential takes `schemes: ["none"]`. Create the connection,
+  then connect it with `PUT /v1/agents/connections/{id}/credentials` and the body
+  `{"expected_revision": <its revision>}`, with no `values`. The same empty write moves it to
+  the connector's latest revision later, as a token saved again moves a `bearer` connection.
+- A custom connector can turn on the protections a built-in manifest has. The catalog read
+  returns them: `read_only` and `read_only_tools` on its tool source, the others at the top
+  level.
+  - `sensitive: true`: its tools read private data. A config that binds it cannot grant a tool
+    that may send data out, unless that binding has `require_approval`. The check runs when a
+    config is saved and when a session opens. A config saved before you turn it on is kept, but
+    no session opens with it until you change it.
+  - `read_only: true` says every tool of the MCP server only reads. `read_only_tools` names the
+    ones that only read, for a server that also has tools that write. Send one of them, and only
+    with `endpoint`. Without them, `sensitive` also refuses the connector's own tools. The router
+    trusts every tool the server lists, now and later, so set them only for a server you control.
+  - `owner_email: true`: a user's first consent must sign in with the email your backend gave
+    for that user. The check trusts the provider to verify emails: an id_token without
+    `email_verified` is accepted. `identity` lists claims of the id_token that make the account
+    id, for example `["sub"]`. A reconnect to another account is then refused. Both need
+    `oauth2_code` in `schemes` and `openid` in `scopes`.
+  - `revoke_on_delete: true` revokes the grant at the provider's `revocation_endpoint` when the
+    connection, its user, the app's OAuth client or the connector is deleted. `refresh_ttl_seconds`
+    is how long a refresh token lives. Both need `oauth2_code`.
+  - `rate_limit_per` says which calls pause after the provider answers 429: `app` pauses every
+    connection of the app, `tenant` every connection with the same first `identity` claim, and
+    `user` every connection to the same account, which `identity` names. Without `identity`, a
+    consent finds no account, so `tenant` and `user` pause only the connection that got the 429.
+    Calls stay paused until the `Retry-After` time passes.
+  - A protection added in a later revision reaches an existing connection only once the
+    connection moves to that revision, at its next consent or credentials write: until then it
+    reads the revision it connected on. `sensitive`, `read_only` and `read_only_tools` are the
+    exceptions: the check that a sensitive connector's data cannot be sent out reads them from
+    the newest revision, when a config is saved and when a session opens.
+- Then add a connection to it and bind it to an agent, as for any connector.
+- Delete answers 409 while an agent config binds it. The message names the bindings. Force
+  deletes it anyway and leaves those bindings broken.

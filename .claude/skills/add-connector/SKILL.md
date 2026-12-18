@@ -1,167 +1,114 @@
 ---
 name: add-connector
-description: How to add a connector - a custom MCP server for one app (no code), or a new built-in in the router's catalog (a manifest YAML with tool_sources, a consent test and a PR). Read before you add a provider, change a built-in manifest, or bump its revision.
+description: How to add a connector - research the provider, decide how apps and people sign in, write a custom connector or a built-in manifest, check it live on staging and prod, and update the CLI, the dashboard and the docs. Read before you add a provider, change a built-in manifest, or bump its revision.
 ---
 
 # Add a connector
 
-First decide which kind you need. Connecting an existing connector to an agent is in the
-`connectors` skill.
+A connector is done when an agent calls its tools for a real account outside Stream, and a
+person can set it up through the CLI and the dashboard. A merged manifest is not done.
+
+Most fixes after a connector shipped came from wrong facts about the provider, not from bugs
+in the code. Stream's own Slack app could serve only Stream's workspace. Salesforce's MCP
+server refused the token of one sign-in method. Slack's token answer did not match its docs.
+So most of the steps below come before and after the code. `lessons.md` lists those cases.
+
+**The main path** is what a connection cannot work without: who may register the app, which
+credential the provider's MCP server takes, the shape of the token answer, and the endpoints
+and token host the manifest names. A fact on the main path that is `unverified` stops the work
+at step 1 and blocks the merge at step 4. Probe it live instead.
+
+Connecting an existing connector to an agent is in the `connectors` skill.
+
+## The steps
+
+| Step | What you do | Go on when | Read |
+|---|---|---|---|
+| 0. Pick the kind | Custom or built-in, channel or not, new or a change | — | below |
+| 1. Research | Answer the questions about the provider, each with a source | No answer on the main path is `unverified` | `discovery.md` |
+| 2. Decide | Write the decision record | A reviewer has read it | `decisions.md` |
+| 3. Build | The manifest and its tests, or the custom connector | The tests pass | `manifest.md`, `custom.md`, `channels.md` |
+| 4. Review | A main reviewer and a security reviewer | Both say GO | below |
+| 5. Check it live | The checks on staging, then on prod | Every required check passes, with evidence | `verification.md` |
+| 6. CLI, dashboard, docs | The PRs in the other repositories | Each is merged, or "not needed, because ..." | `surfaces.md` |
+
+The research and the decision record go in the Linear ticket, not in this repository: they can
+name test accounts.
+
+## 0. Pick the kind
 
 | You want | Kind | Code change |
 |---|---|---|
-| One app uses its own MCP server | custom connector | none: the API or the dashboard |
-| Every app can pick the provider from the catalog | built-in | a manifest in `acceleration/internal/connectors/providers/` |
+| One app uses its own MCP server or HTTP API | custom connector | none: the CLI, the dashboard or the API (`custom.md`) |
+| Every app can pick the provider from the catalog | built-in | a manifest in `acceleration/internal/connectors/providers/` (`manifest.md`) |
 
-## A custom connector
+- The provider sends messages to the agent (a channel): also read `channels.md`.
+- You change a built-in that exists: read «Change a built-in» in `manifest.md`. The research,
+  the decision and the live checks cover only what the change touches.
 
-Dashboard: **Library › Connectors › New connector**. API: `POST /v1/agents/connectors`
-(`CustomConnectorRequest`: `id`, `name`, `endpoint` or `http`, `schemes`, optional `scopes`,
-`client`, `category`, `description`, `sync_hash`, `check_changes`, and the protections below).
+## 1. Research the provider
 
-- The id starts with `custom_`, for example `custom_crm`. Built-ins never use that prefix.
-- `endpoint` is the MCP server's https URL.
-- `http` is an HTTP API in place of an MCP server: `base_url` and `tools`, each tool with
-  `name`, `description`, `method`, `path`, `parameters` and `read_only` (only on a GET or a
-  HEAD). Send `endpoint` or `http`, not both. `base_url` must be a public https URL, and it is
-  never shown again. `oauth2_code` is not available for one.
-- `sync_hash` is the fingerprint of the file the CLI synced the connector from. The connector
-  returns it until a create without one, from the dashboard or the API, clears it.
-- `check_changes: true` refuses the create (409 `unsynced_changes`) when the newest revision has no
-  `sync_hash` and says something else: a sync would write over a dashboard or API edit.
-- `schemes` is how a connection signs in: `oauth2_code`, `bearer`, `api_key`, or `none`.
-- A public server that needs no credential takes `schemes: ["none"]`. Create the connection,
-  then connect it with `PUT /v1/agents/connections/{id}/credentials` and the body
-  `{"expected_revision": <its revision>}`, with no `values`. The same empty write moves it to
-  the connector's latest revision later, as a token saved again moves a `bearer` connection.
-- A custom connector can turn on the protections a built-in manifest has. The catalog read
-  returns them: `read_only` and `read_only_tools` on its tool source, the others at the top
-  level.
-  - `sensitive: true`: its tools read private data. A config that binds it cannot grant a tool
-    that may send data out, unless that binding has `require_approval`. The check runs when a
-    config is saved and when a session opens. A config saved before you turn it on is kept, but
-    no session opens with it until you change it.
-  - `read_only: true` says every tool of the MCP server only reads. `read_only_tools` names the
-    ones that only read, for a server that also has tools that write. Send one of them, and only
-    with `endpoint`. Without them, `sensitive` also refuses the connector's own tools. The router
-    trusts every tool the server lists, now and later, so set them only for a server you control.
-  - `owner_email: true`: a user's first consent must sign in with the email your backend gave
-    for that user. The check trusts the provider to verify emails: an id_token without
-    `email_verified` is accepted. `identity` lists claims of the id_token that make the account
-    id, for example `["sub"]`. A reconnect to another account is then refused. Both need
-    `oauth2_code` in `schemes` and `openid` in `scopes`.
-  - `revoke_on_delete: true` revokes the grant at the provider's `revocation_endpoint` when the
-    connection, its user, the app's OAuth client or the connector is deleted. `refresh_ttl_seconds`
-    is how long a refresh token lives. Both need `oauth2_code`.
-  - `rate_limit_per` says which calls pause after the provider answers 429: `app` pauses every
-    connection of the app, `tenant` every connection with the same first `identity` claim, and
-    `user` every connection to the same account, which `identity` names. Without `identity`, a
-    consent finds no account, so `tenant` and `user` pause only the connection that got the 429.
-    Calls stay paused until the `Retry-After` time passes.
-  - A protection added in a later revision reaches an existing connection only once the
-    connection moves to that revision, at its next consent or credentials write: until then it
-    reads the revision it connected on. `sensitive`, `read_only` and `read_only_tools` are the
-    exceptions: the check that a sensitive connector's data cannot be sent out reads them from
-    the newest revision, when a config is saved and when a session opens.
-- Then add a connection to it and bind it to an agent, as for any connector.
-- Delete answers 409 while an agent config binds it. The message names the bindings. Force
-  deletes it anyway and leaves those bindings broken.
+Answer the questions of `discovery.md` in the ticket. Each answer cites a vendor page with the
+date you opened it, or a live probe with its UTC time. Do not reuse the answers of a
+connector that looks the same. Answer the questions for this provider.
 
-## A built-in
+Go on when no answer on the main path is `unverified`. Probe it live when the docs do not say.
 
-A built-in is one YAML file, `acceleration/internal/connectors/providers/<id>.yaml`. The router
-embeds it and stores it in `connector_definitions` at every start. Read
-`acceleration/internal/connectors/providers/AGENTS.md` (rules) and the «Manifest» section of
-`acceleration/internal/connectors/core/AGENTS.md` (fields) before you write one.
+## 2. Decide
 
-Start from the closest existing file:
+Write the decision record (`decisions.md`) in the ticket. Each decision names the research
+answer it rests on. By default each customer brings their own app, the consent asks only for
+the scopes the offered tools need, and a connector that reads private data is `sensitive`.
+A reviewer agent reads the record before you write the manifest.
 
-| Your provider | Copy |
-|---|---|
-| A hosted MCP server with OAuth and dynamic client registration | `linear.yaml` |
-| OAuth with an app the operator or customer registers, plus a token option | `github.yaml` |
-| Receives messages (a channel) | `slack_bot.yaml`, `whatsapp.yaml` |
-| A bearer token only | `linq.yaml` |
+## 3. Build
 
-### Steps
+A built-in: `manifest.md`. A custom connector: `custom.md`. A channel: also `channels.md`.
 
-1. **Write `<id>.yaml`.** The id is the file name and never starts with `custom_`. Set
-   `revision: 1`. Fill `name`, `category`, `description`, `endpoints`, `schemes`, `client`
-   (`registration`: `operator`, `customer`, `managed`, `dcr`, `cimd`), `scopes`, `refresh`,
-   `rate_limit` and `tool_sources`. Add a `channel` block only if the provider sends messages.
-   An entry in `inputs` is a value a connection is created with, such as a region, and has an
-   `enum` or a `pattern`. It is required unless it has a `default` or `optional: true`. An
-   optional input cannot be named in a template, `identity` or `vars`, since a connection may
-   not have it (`whatsapp.yaml`'s `waba_id`). The exception is `scheme_endpoints`, the endpoints
-   of one scheme only: an optional input named there is required for that scheme
-   (`my_domain` of `salesforce.yaml` revision 4).
-   Set `sensitive: true` if the connector reads private data, and `outbound: false` on a
-   source whose tools only read (`providers/AGENTS.md`), or list the tools that only read in
-   its `read_only_tools` when others write (`google_drive.yaml`); left out, a tool counts as
-   writing.
-   Set `owners` when a connection works for only one owner: `[user]` for a token that is one
-   person's (`slack.yaml`), `[app]` for a channel (`telnyx.yaml`). When it is left out, both are allowed.
-   A tool's `needs_scopes` is the scope the consent asks for; when the provider documents a
-   broader scope that gives all it gives, list it under `scopes.covered_by`
-   (`google_drive.yaml`), so a grant holding the broader one is not told to consent again.
-   A source's `headers` are fixed request headers sent on every request, such as GitHub's
-   `X-MCP-Toolsets` (`github.yaml`); a header the credential, the connection or MCP writes
-   is refused.
-   What a dashboard shows a person: `setup` (a provider page and the steps taken there), each
-   input's `label` and `description`, and, for a channel that reads events from the customer's
-   own app (`channel.verifier.secret: provider_app`, or `operator` with `customer` in
-   `client.registration`), `provider_app` with `id_label`, `id_description`, `secret_label` and
-   `secret_description` (`whatsapp.yaml` revision 7, `slack.yaml` revision 11).
-2. **Cite every vendor fact.** Put a comment beside each value with the vendor page and the
-   date you opened it. A value with no source gets `# unverified`, and the PR lists it.
-3. **Stream's own OAuth client** (only if `client.registration` lists `operator`): set
-   `client.env: <ENV>`. The deployment reads `<ENV>_MCP_CLIENT_ID` and
-   `<ENV>_MCP_CLIENT_SECRET`. Add both to `acceleration/README.md`, «Configuration».
-4. **A consent test.** Every OAuth built-in has one in `providers/consent_test.go`. It runs
-   `oauth2_code` against `internal/connectors/fakeprovider`, with the manifest's own endpoints
-   pointed at the fake. New fake behaviour belongs in `fakeprovider`, not in the test.
-5. **Run the checks** from `acceleration/`:
+When the router itself must change (a new manifest field, a hook), ask the router owners
+first. Do not add a field for one connector. Only Slack uses `scopes.narrowable`, and
+`scheme_endpoints` was removed from `salesforce.yaml` a day after it was added.
 
-   ```bash
-   go test ./internal/store ./internal/connectors/...     # parses every manifest, runs consents
-   go test ./internal/connectors/core -run TestCoreNamesNoProvider
-   ```
+## 4. Review
 
-   The store tests need Postgres (see `providers/AGENTS.md`, «Tests»). A test DB of your own:
-   the `go-testing` and `parallel-agents` skills.
-6. **Try it live.** Start the router locally (`dashboard` skill), connect an account, bind
-   one tool and call it in Playground. Then follow the `connectors` skill.
-7. **Open the PR** on the `main` branch. Its body lists the sources and every
-   `# unverified` value.
+Open the PR as a draft on the `main` branch. Every connector PR gets a main reviewer and a security reviewer, including a revision that
+changes only the manifest. The reviewer compares the manifest with the research in the ticket,
+not only with the code. Several lessons in `lessons.md` (#822, #980, #987) were found in a
+live run after the merge.
 
-### Changing a built-in
+The PR body lists the sources, every `# unverified` value, and what the change reaches:
+connections and configs on staging and prod (`manifest.md`, «Change a built-in»).
 
-- **Any change to what the manifest says needs a new `revision`.** An edit without one stops
-  the router from starting. A comment, spacing or key order is not a change.
-- **Existing connections keep their pinned revision.** They move to the new one at their next
-  consent (OAuth) or token save. So a new field, such as `api_base`, reaches old connections
-  only then. The API shows them `outdated` only when the new revision changes what they read
-  (`core.Manifest.ReadsAsConnection`): a revision that changes only `sensitive`, `outbound`,
-  `read_only_tools` or `owners` leaves them `current`, since the checks that use them read the latest,
-  as does one that changes only what the catalog shows (`category`, `description`, `setup`,
-  `provider_app`, an input's `label` and `description`).
-  `channel.reply.flags` reaches every connection at once: a reply reads it from the latest
-  revision, and a revision that changes only it leaves them `current`.
-  Each connection is compared by its own scheme (`core.Manifest.ReadsAsSchemeConnection`): a
-  revision that drops another scheme, its `scheme_endpoints` and an input nothing else names
-  leaves a connection of the remaining scheme `current`. A stored value of a dropped input is
-  left out when the connection is read, so its next consent works.
-- **To retire a broken revision**, the new revision lists it in `broken_revisions` with a
-  reason. Connections on it are asked to sign in again.
-- **Never delete a file to remove a connector.** Its revisions stay for the connections that
-  pinned them.
-- **Never revert by editing.** A revert is a new revision with the old content.
+## 5. Check it live
+
+Run the checks in `verification.md` on staging, then the prod ones with the test app. Record
+each one in the ticket with its evidence. A check you could not run stays `unverified`. It
+does not count as passed.
+
+## 6. The CLI, the dashboard and the docs
+
+Follow `surfaces.md`. A new built-in always needs a small CLI PR that adds its id, and a logo
+in the dashboard. The docs merge only after the live checks, and show only what they proved.
+
+## Done
+
+- The research and the decision record are in the ticket.
+- The router PR is merged after both reviews and is deployed to staging.
+- The live checks passed on staging and on prod. A check left `unverified` is in the ticket
+  with its reason. It checks no fact on the main path, and the router owners accepted it.
+- A person can set the connector up through the CLI and through the dashboard. A difference
+  between the two is written down with its reason.
+- The docs are published.
+- Stream's own app, if the connector uses one, is in a company account, with a client and a
+  callback for each environment.
+- A new lesson, if there is one, is a line in `lessons.md`. The ticket is closed with a comment
+  that links the evidence.
 
 ## Before you ask
 
 | Question | Answer |
 |---|---|
-| Which scheme? | What the provider supports for an agent acting for someone: OAuth with PKCE (`oauth2_code`) when it has it, otherwise a token (`bearer`, `api_key`). Machine-to-machine OAuth is `oauth2_client_credentials`, but only when the provider's MCP server takes its token. Salesforce's refuses it, so `salesforce.yaml` takes only `oauth2_code` since revision 5 |
-| Who registers the OAuth client? | The provider's docs decide. An MCP server with dynamic registration: `dcr`. Otherwise `operator` (Stream's app), `customer` (the app's own), or both |
-| Do I need Go code? | No, unless the provider needs a hook. Then talk to the router owners first |
-| Where does the redirect URI come from? | `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback`. Register it at the provider |
+| Which scheme? | What the provider supports for an agent acting for someone: OAuth with PKCE (`oauth2_code`) when it has it, otherwise a token (`bearer`, `api_key`). Machine-to-machine OAuth is `oauth2_client_credentials`, but only when the provider's MCP server takes its token. Salesforce's refuses it, so `salesforce.yaml` takes only `oauth2_code` since revision 5. Probe each scheme before you list it |
+| Who registers the OAuth client? | The customer (`customer`), or the provider on the fly (`dcr`, `cimd`). Stream's own app (`operator`) only when the research shows the provider lets it serve every customer (`decisions.md`). `managed` is a provider app the router creates, which only `slack_bot` uses |
+| Do I need Go code? | Usually not. When a connector needs a new field or a hook, talk to the router owners first, and do not add a field for one connector (step 3) |
+| Where does the redirect URI come from? | `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback`. Register it at the provider for each environment |

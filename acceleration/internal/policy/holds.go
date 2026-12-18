@@ -270,8 +270,11 @@ func (e *Enforcer) accountOf(owner routing.Owner) string {
 // other routers' included: suspension, then whether holds could be shared, then credit, the
 // spend hard limit, and the customer's limits on every subject the work counts for, a spent
 // one passing on a live grant with room, which holds the work too. A refusal is the error Admit
-// would give and holds nothing. An estimate larger than the room left is admitted while there
-// is any room: the last unit may take the balance below zero by its estimate.
+// would give and holds nothing. An estimate past the tier's per-request cost limit
+// (MaxRequestCostMicros) is refused (ErrSystemLimit). For a funded account, an estimate larger
+// than the room left is admitted while there is any room: the last unit may take the balance
+// below zero by its estimate. For an unfunded account, the estimate must fit within the
+// available balance.
 //
 // Reserving again under the same id replaces the first reservation, which is how a lease is
 // renewed, and its own amount is no reason to refuse it; one refused keeps the first until it
@@ -323,6 +326,19 @@ func (e *Enforcer) Reserve(owner routing.Owner, usageID uuid.UUID, micros int64,
 	}
 	var grants []int64
 	refusal, spend, reason, named := m.refusal(acct, organization, owner, decided, now, false, &grants)
+	if refusal == nil && spend == nil && !acct.read.IsZero() && m.billing(organization) && micros > 0 {
+		if maxCost, ok := acct.standing.Limits.MaxRequestCost(); ok && micros > maxCost {
+			spend = refusedWith(ErrSystemLimit, "the request's estimated cost of %s exceeds the tier's per-request limit of %s",
+				dollars(micros), dollars(maxCost))
+			reason = reasonMaxRequestCost
+		} else if !acct.standing.Funded {
+			available := acct.standing.BalanceMicros - acct.held - acct.remoteOrganization(organization)
+			if micros > available {
+				spend = errNoBalance
+				reason = reasonNoCredit
+			}
+		}
+	}
 	seen := seenOf(acct)
 	refused := refusal != nil || spend != nil
 	shadow := m.settings.Mode == config.LimitsShadow

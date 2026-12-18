@@ -3,8 +3,12 @@ package usage
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Bounds of a tier's settings.
@@ -15,6 +19,10 @@ const (
 	maxChannels = 32
 	// maxCountries is the most countries one channel names.
 	maxCountries = 250
+	// maxAllowedModels is the most models one set of limits names.
+	maxAllowedModels = 256
+	// maxAllowedModelLength is the longest one allowed_models entry may be, in bytes.
+	maxAllowedModelLength = 255
 )
 
 // FailMode is what admission does with billable work while it cannot read an organization's
@@ -61,11 +69,13 @@ func BuiltInDefaultTier() Tier {
 // schema does not know is refused rather than ignored: overrides are replaced whole, so a
 // misspelt setting would clear the ones there and set nothing.
 type Limits struct {
-	_                struct{}                 `additionalProperties:"false"`
-	SpendHardLimit   *SpendHardLimit          `json:"spend_hard_limit,omitempty" doc:"The most the organization may spend, whatever its credit and its own limits."`
-	Channels         map[string]ChannelLimits `json:"channels,omitempty" doc:"Limits on each messaging and calling channel, by channel name (sms, whatsapp, rcs, imessage, voice, ...)."`
-	Sandbox          *SandboxLimits           `json:"sandbox,omitempty" doc:"Bounds of the organization's sandboxes."`
-	LowBalanceMicros *int64                   `json:"low_balance_micros,omitempty" minimum:"0" doc:"The balance, in micros, under which the organization is warned."`
+	_                    struct{}                 `additionalProperties:"false"`
+	SpendHardLimit       *SpendHardLimit          `json:"spend_hard_limit,omitempty" doc:"The most the organization may spend, whatever its credit and its own limits."`
+	Channels             map[string]ChannelLimits `json:"channels,omitempty" doc:"Limits on each messaging and calling channel, by channel name (sms, whatsapp, rcs, imessage, voice, ...)."`
+	Sandbox              *SandboxLimits           `json:"sandbox,omitempty" doc:"Bounds of the organization's sandboxes."`
+	LowBalanceMicros     *int64                   `json:"low_balance_micros,omitempty" minimum:"0" doc:"The balance, in micros, under which the organization is warned."`
+	AllowedModels        []string                 `json:"allowed_models,omitempty" doc:"Models that organizations on this tier can route to, as provider/model. All models are allowed by default."`
+	MaxRequestCostMicros *int64                   `json:"max_request_cost_micros,omitempty" minimum:"0" doc:"Maximum estimated cost of one request, in millionths of a dollar. The value 0 means no limit."`
 }
 
 // SpendHardLimit is the most one organization may spend, whatever its credit and whatever
@@ -146,6 +156,10 @@ func (l Limits) Over(overrides Limits) Limits {
 		out.Sandbox = &sandbox
 	}
 	out.LowBalanceMicros = overridden(overrides.LowBalanceMicros, l.LowBalanceMicros)
+	if len(overrides.AllowedModels) > 0 {
+		out.AllowedModels = slices.Clone(overrides.AllowedModels)
+	}
+	out.MaxRequestCostMicros = overridden(overrides.MaxRequestCostMicros, l.MaxRequestCostMicros)
 	return out
 }
 
@@ -177,13 +191,26 @@ func (l Limits) Compact() Limits {
 	if len(channels) > 0 {
 		l.Channels = channels
 	}
+	if len(l.AllowedModels) == 0 {
+		l.AllowedModels = nil
+	}
 	return l
 }
 
 // IsZero reports whether the limits set nothing.
 func (l Limits) IsZero() bool {
 	c := l.Compact()
-	return c.SpendHardLimit == nil && c.Channels == nil && c.Sandbox == nil && c.LowBalanceMicros == nil
+	return c.SpendHardLimit == nil && c.Channels == nil && c.Sandbox == nil &&
+		c.LowBalanceMicros == nil && c.AllowedModels == nil && c.MaxRequestCostMicros == nil
+}
+
+// MaxRequestCost is the per-request estimated cost cap in micros, and whether there is one:
+// 0 or absent is none.
+func (l Limits) MaxRequestCost() (int64, bool) {
+	if l.MaxRequestCostMicros == nil || *l.MaxRequestCostMicros <= 0 {
+		return 0, false
+	}
+	return *l.MaxRequestCostMicros, true
 }
 
 // SpendHardLimitMicros is the spend hard limit of interval, Daily or Monthly, and whether
@@ -250,7 +277,25 @@ func (l Limits) Problem() string {
 			}
 		}
 	}
-	return notNegative("low_balance_micros", l.LowBalanceMicros)
+	if problem := notNegative("low_balance_micros", l.LowBalanceMicros); problem != "" {
+		return problem
+	}
+	if len(l.AllowedModels) > maxAllowedModels {
+		return fmt.Sprintf("allowed_models names %d models, at most %d", len(l.AllowedModels), maxAllowedModels)
+	}
+	for _, model := range l.AllowedModels {
+		if model == "" || len(model) > maxAllowedModelLength {
+			return fmt.Sprintf("allowed_models: %q must be 1 to %d bytes", model, maxAllowedModelLength)
+		}
+		if !utf8.ValidString(model) || strings.ContainsFunc(model, unicode.IsControl) {
+			return fmt.Sprintf("allowed_models: %q is not UTF-8 or holds a control character", model)
+		}
+		provider, name, ok := strings.Cut(model, "/")
+		if !ok || provider == "" || name == "" {
+			return fmt.Sprintf("allowed_models: %q is not provider/model", model)
+		}
+	}
+	return notNegative("max_request_cost_micros", l.MaxRequestCostMicros)
 }
 
 // Problem says what is wrong with the tier, or nothing.

@@ -340,6 +340,55 @@ func (s *LedgerSuite) TestASpendHardLimitOverrideReplacesTheTiers() {
 	s.Equal("none", limit(lifted, usage.Monthly))
 }
 
+func (s *LedgerSuite) TestAllowedModelsAndMaxRequestCostRoundTripThroughTiersAndOverrides() {
+	tier := usage.Tier{
+		Name:     "tier-trial",
+		FailMode: usage.FailClosed,
+		Limits: usage.Limits{
+			AllowedModels:        []string{"openai/gpt-5-mini", "google/gemini-2.5-flash"},
+			MaxRequestCostMicros: ptr(int64(500_000)),
+		},
+	}
+	written := s.setTier(tier)
+	s.Equal(tier, written)
+
+	read, found, err := s.ledger.Tier(s.ctx, "tier-trial")
+	s.Require().NoError(err)
+	s.True(found)
+	s.Equal(tier, read)
+
+	standings, err := s.ledger.Standings(s.ctx, []usage.StandingOrganization{{OrganizationID: "o1", OrganizationTier: "tier-trial"}})
+	s.Require().NoError(err)
+	s.Require().Len(standings, 1)
+	s.Equal(tier.Limits, standings[0].Limits)
+
+	overrides := usage.Limits{
+		AllowedModels:        []string{"anthropic/claude-haiku-4"},
+		MaxRequestCostMicros: ptr(int64(0)),
+	}
+	_, _, err = s.ledger.SetAccountLimits(s.ctx, "o1", overrides, newKey(), staff)
+	s.Require().NoError(err)
+
+	standings, err = s.ledger.Standings(s.ctx, []usage.StandingOrganization{{OrganizationID: "o1", OrganizationTier: "tier-trial"}})
+	s.Require().NoError(err)
+	s.Equal([]string{"anthropic/claude-haiku-4"}, standings[0].Limits.AllowedModels)
+	_, limited := standings[0].Limits.MaxRequestCost()
+	s.False(limited, "override of 0 lifts the tier's per-request cap")
+	s.Equal(overrides, standings[0].Overrides)
+
+	var refused *ledger.InvalidError
+	_, err = s.ledger.SetTier(s.ctx, usage.Tier{
+		Name: "tier-bad", FailMode: usage.FailClosed,
+		Limits: usage.Limits{AllowedModels: []string{"no-slash"}},
+	}, staff)
+	s.Require().ErrorAs(err, &refused)
+	s.Contains(refused.Problem, "provider/model")
+
+	_, _, err = s.ledger.SetAccountLimits(s.ctx, "o1", usage.Limits{MaxRequestCostMicros: ptr(int64(-5))}, newKey(), staff)
+	s.Require().ErrorAs(err, &refused)
+	s.Contains(refused.Problem, "max_request_cost_micros is -5")
+}
+
 func (s *LedgerSuite) TestACreditIsAddedOnceUnderItsKey() {
 	first, written, err := s.credit("o1", usage.CreditGrant, 5_000_000, "grant-1")
 	s.Require().NoError(err)

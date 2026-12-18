@@ -156,12 +156,13 @@ const (
 
 // The refusals the log and the would-refuse counter tell apart.
 const (
-	reasonSuspended  = "suspended"
-	reasonUnreadable = "balance_unreadable"
-	reasonNoCredit   = "no_credit"
-	reasonLimit      = "spend_limit"
-	reasonUserLimit  = "user_limit"
-	reasonLimitsRead = "limits_unreadable"
+	reasonSuspended      = "suspended"
+	reasonUnreadable     = "balance_unreadable"
+	reasonNoCredit       = "no_credit"
+	reasonMaxRequestCost = "max_request_cost"
+	reasonLimit          = "spend_limit"
+	reasonUserLimit      = "user_limit"
+	reasonLimitsRead     = "limits_unreadable"
 )
 
 // enforcers is every Enforcer of this process with a running loop, which the oldest-read gauge

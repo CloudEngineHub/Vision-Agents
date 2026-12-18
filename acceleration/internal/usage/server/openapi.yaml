@@ -623,6 +623,12 @@ components:
     Limits:
       additionalProperties: false
       properties:
+        allowed_models:
+          description: Models that organizations on this tier can route to, as provider/model. All models are allowed by default.
+          items:
+            type: string
+          nullable: true
+          type: array
         channels:
           additionalProperties:
             $ref: '#/components/schemas/ChannelLimits'
@@ -630,6 +636,11 @@ components:
           type: object
         low_balance_micros:
           description: The balance, in micros, under which the organization is warned.
+          format: int64
+          minimum: 0
+          type: integer
+        max_request_cost_micros:
+          description: Maximum estimated cost of one request, in millionths of a dollar. The value 0 means no limit.
           format: int64
           minimum: 0
           type: integer

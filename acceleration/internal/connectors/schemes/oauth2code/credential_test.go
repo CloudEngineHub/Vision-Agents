@@ -1178,14 +1178,9 @@ func (s *OAuth2CodeSuite) changingClient(srv *fakeprovider.Server, registration 
 // cimdConnected is a consent through a client metadata document (CIMD) that a TLS server of
 // the test serves, on the suite's clock.
 func (s *OAuth2CodeSuite) cimdConnected(srv *fakeprovider.Server) (*oauth2code.Scheme, core.ResolvedManifest, core.StoredCredentials) {
-	var clientID string
-	document := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(oauth2code.ClientMetadataDocument(clientID, []string{fakeprovider.RedirectURI}))
-	}))
-	s.T().Cleanup(document.Close)
-	clientID = document.URL + "/oauth/client-metadata.json"
-	srv.FetchClientMetadataWith(document.Client())
+	clientID, _ := srv.ServeClientMetadata(func(clientID string) any {
+		return oauth2code.ClientMetadataDocument(clientID, []string{fakeprovider.RedirectURI})
+	})
 	resolved := s.registered(srv)
 	resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientCIMD}
 	scheme := s.scheme(srv.Client(), oauth2code.Config{ClientMetadataURL: clientID, Now: s.clock})

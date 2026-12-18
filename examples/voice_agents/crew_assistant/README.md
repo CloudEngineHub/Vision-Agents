@@ -45,8 +45,8 @@ each, what Stream gives you and what your own backend adds.
   `trainer` or `team_member`) is kept in their Stream user's custom data as `crew_role`.
 - **Cal.com.** `agent.yaml` binds `calcom` as each person's own, with only tools that read. The
   first time the agent looks at their calendar, the call waits for them to connect it, shown on
-  its step in the chat, as `assistant` does with Linear. Cal.com registers Stream as its OAuth
-  client at each sign-in, so it needs no setup.
+  its step in the chat, as `assistant` does with Linear. Cal.com needs no setup: it reads the
+  router's client metadata document as its OAuth client, so the router needs an https public URL.
 - **The handbook.** It is the agent's knowledge base on the router. `knowledge/` holds its
   documents: the Markdown files the CLI syncs, and PDF, Word or Excel files `configure` uploads,
   which the router reads into Markdown itself, page by page. `search_handbook` searches the passages

@@ -159,14 +159,9 @@ func (s *OAuth2CodeSuite) TestTheLinearManifestDiscoversTheServerAndRegistersAPu
 
 func (s *OAuth2CodeSuite) TestAClientMetadataDocumentIsUsedBeforeDynamicRegistration() {
 	srv := fakeprovider.New(s.T(), fakeprovider.ClientMetadataDocuments)
-	var clientID string
-	document := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(oauth2code.ClientMetadataDocument(clientID, []string{fakeprovider.RedirectURI}))
-	}))
-	s.T().Cleanup(document.Close)
-	clientID = document.URL + "/oauth/client-metadata.json"
-	srv.FetchClientMetadataWith(document.Client())
+	clientID, _ := srv.ServeClientMetadata(func(clientID string) any {
+		return oauth2code.ClientMetadataDocument(clientID, []string{fakeprovider.RedirectURI})
+	})
 
 	resolved := s.resolve("../../providers/linear.yaml", nil)
 	resolved.Endpoints = map[string]string{"mcp": srv.URL + fakeprovider.PathMCP}

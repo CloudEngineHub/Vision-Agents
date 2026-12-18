@@ -10,6 +10,7 @@ package fakeprovider
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -460,6 +462,23 @@ func (s *Server) FetchClientMetadataWith(c *http.Client) {
 	// CIMD §5: «MUST NOT automatically follow HTTP redirects».
 	fetch.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	s.metadataClient = &fetch
+}
+
+// ServeClientMetadata starts a TLS server that serves the JSON document returns at a
+// client_id URL, points FetchClientMetadataWith at it, and returns that URL with a count of
+// the fetches the server answered. document gets the URL, so it can name itself.
+func (s *Server) ServeClientMetadata(document func(clientID string) any) (string, *atomic.Int32) {
+	var clientID string
+	fetches := new(atomic.Int32)
+	host := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fetches.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(document(clientID))
+	}))
+	s.t.Cleanup(host.Close)
+	clientID = host.URL + "/client"
+	s.FetchClientMetadataWith(host.Client())
+	return clientID, fetches
 }
 
 // SwitchAccount makes every later consent be by another user of the same workspace, as a

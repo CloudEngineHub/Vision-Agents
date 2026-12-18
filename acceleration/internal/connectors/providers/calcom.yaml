@@ -3,19 +3,20 @@
 # guard already denies (internal/connectors/core/guard_test.go). Vendor page, opened
 # October 2, 2026:
 #   [mcp] https://cal.com/docs/mcp-server
-# And the servers' own metadata, fetched on October 2, 2026 («[prm]» and «[as]»):
+# And the servers' own metadata, fetched on December 18, 2026 («[prm]» and «[as]»):
 #   [prm] GET https://mcp.cal.com/.well-known/oauth-protected-resource/mcp at
-#         2026-10-02T21:06:33Z: resource https://mcp.cal.com/mcp, authorization_servers
-#         [https://mcp.cal.com], no scopes_supported.
+#         2026-12-18T21:05:26Z: resource https://mcp.cal.com/mcp, authorization_servers
+#         [https://mcp.cal.com], no scopes_supported (the same on October 2, 2026).
 #   [as]  GET https://mcp.cal.com/.well-known/oauth-authorization-server at
-#         2026-10-02T21:06:34Z: issuer https://mcp.cal.com, authorize, token, registration and
+#         2026-12-18T21:05:26Z: issuer https://mcp.cal.com, authorize, token, registration and
 #         revocation endpoints under https://mcp.cal.com/oauth/, grant_types_supported
 #         [authorization_code, refresh_token], code_challenge_methods_supported [S256],
-#         token_endpoint_auth_methods_supported [none], no client_id_metadata_document_supported.
+#         token_endpoint_auth_methods_supported [none], client_id_metadata_document_supported
+#         true (on October 2, 2026 the document had no such flag).
 id: calcom
 # A new revision for any change to what this file says; see AGENTS.md. 2 renames
-# client.policy to client.registration. 3 lists the tools that only read.
-revision: 3
+# client.policy to client.registration. 3 lists the tools that only read. 4 adds cimd.
+revision: 4
 # [proto]:61-63
 name: Cal.com
 category: Scheduling
@@ -28,8 +29,10 @@ endpoints:
 # «Streamable HTTP transport with OAuth 2.1 authentication»: [mcp]. PKCE S256: [as].
 schemes: [oauth2_code]
 client:
-  # [as] has a registration_endpoint for public clients and no CIMD flag; [proto]:66.
-  registration: [dcr]
+  # [as] says it takes a client metadata document as client_id, and still has a
+  # registration_endpoint for public clients ([proto]:66). The scheme sends the router's client_id
+  # URL when the server takes one and the router has an https URL, and registers a client otherwise.
+  registration: [cimd, dcr]
 # No scopes: [prm] names none and [mcp] lists none, so the scope parameter is left out, as
 # MCP 2025-11-25 «Scope Selection Strategy» asks («omitting the scope parameter if
 # scopes_supported is undefined»). The prototype asked for none either ([proto]:60-66).

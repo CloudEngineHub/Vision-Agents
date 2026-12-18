@@ -15,6 +15,7 @@ That is the whole setup. The server closes when the test ends (`t.Cleanup`). It 
 - `srv.Consent(authorizeURL)`: the browser. It approves and returns the callback URL with `code`, `state`, `iss` (or `error`).
 - `srv.Client()`: an `*http.Client` that trusts the server's certificate. Hand it to the code under test.
 - `srv.FetchClientMetadataWith(c)`: the client `ClientMetadataDocuments` fetches a client_id URL with, such as the `Client()` of the test's own TLS server that serves the document. Fetching from loopback is the testing exception CIMD §8.6 allows; production code never does it.
+- `srv.ServeClientMetadata(document)`: serves the JSON `document(clientID)` returns from a TLS server of its own, calls `FetchClientMetadataWith` with that server's client, and returns the client_id URL and a count of fetches. Use it instead of a hand-built `httptest` server.
 - `srv.Use(...)` to switch personalities mid-test, `srv.Advance(d)` to move the server's clock past expiry or grace, `srv.Hits(path)`, `srv.Refreshes()` and `srv.ClientCredentialsGrants()` to count what reached it, `srv.RefreshScope()` for the `scope` the last refresh carried and whether it carried one.
 - `TeamID`, `UserID`, `RealmID`, `Shop`, `IdentityURL`: the synthetic identities the vendor-shaped personalities report.
 - `srv.AnswerMCP(status)`: every `/mcp` request is answered with `status` and its reason phrase as plain text, whatever token it carries, until `srv.AnswerMCP(0)`. GitHub's MCP server answers a wrong token with 400 Bad Request (volt E2E F60), where the fake answers 401.

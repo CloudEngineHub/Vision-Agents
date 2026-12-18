@@ -239,6 +239,9 @@ type ConnectionBinding struct {
 	ConnectionID string `json:"connection_id,omitempty"`
 }
 
+// ConnectionFixed is the ConnectionBinding.Type of a binding that names its connection.
+const ConnectionFixed = "fixed"
+
 // ToolGrant is one exact tool a binding allows, pinned to the digest of the schema it was
 // granted against.
 type ToolGrant struct {

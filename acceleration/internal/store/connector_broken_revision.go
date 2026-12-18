@@ -68,8 +68,13 @@ type ConnectorBrokenRevisions struct {
 
 // Get is why revision of connector is marked broken, and whether it is.
 func (r *ConnectorBrokenRevisions) Get(ctx context.Context, connectorID string, revision int) (string, bool, error) {
+	return brokenRevision(ctx, r.store.global, connectorID, revision)
+}
+
+// brokenRevision is ConnectorBrokenRevisions.Get on db.
+func brokenRevision(ctx context.Context, db bun.IDB, connectorID string, revision int) (string, bool, error) {
 	var mark ConnectorBrokenRevision
-	err := r.store.global.NewSelect().Model(&mark).
+	err := db.NewSelect().Model(&mark).
 		Where("connector_id = ?", connectorID).
 		Where("revision = ?", revision).
 		Scan(ctx)

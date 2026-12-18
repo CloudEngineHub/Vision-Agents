@@ -4,6 +4,7 @@ package session
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -807,7 +808,7 @@ func (s *ConnectorLoginSuite) TestAConnectionOnARevisionMarkedBrokenWaitsForALog
 	s.Equal([]string{"crm__whoami"}, names(before), "unmarked, it opens")
 	s.Empty(unmarked)
 
-	s.seedCRM(2, "broken_revisions:\n  - revisions: [1]\n    reason: reads the wrong path\n")
+	s.seedCRM(2, brokenRevision1)
 	s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
 	d, tools, unavailable, err := s.attachWithConsents(spec)
 	s.Require().NoError(err)
@@ -831,7 +832,7 @@ func (s *ConnectorLoginSuite) TestAnImpliedConnectionOnARevisionMarkedBrokenIsTh
 	s.seedCRM(1, "")
 	mine := s.connection("alice", "primary")
 	s.pending("alice", "secondary")
-	s.seedCRM(2, "broken_revisions:\n  - revisions: [1]\n    reason: reads the wrong path\n")
+	s.seedCRM(2, brokenRevision1)
 	s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
 	d, tools, unavailable, err := s.attachWithConsents(s.persisted(s.spec(s.config(s.chosen("crm", "whoami")), "alice", nil)))
 	s.Require().NoError(err)
@@ -852,7 +853,7 @@ func (s *ConnectorLoginSuite) TestAnImpliedConnectionOnARevisionMarkedBrokenIsTh
 // consent.
 func (s *ConnectorLoginSuite) TestANoneConnectionThatCannotBeUsedIsRejectedNotAskedToLogIn() {
 	broken := func(mine string) {
-		s.seedCRM(2, "broken_revisions:\n  - revisions: [1]\n    reason: reads the wrong path\n")
+		s.seedCRM(2, brokenRevision1)
 	}
 	invalidated := func(mine string) {
 		s.setState(mine, func(state *core.CredentialState) { state.Status = store.ConnectionNeedsReauthorization })
@@ -889,6 +890,496 @@ func (s *ConnectorLoginSuite) TestAConnectionOnAnOutdatedRevisionStillOpens() {
 	s.Equal([]string{"crm__whoami"}, names(tools))
 	s.Empty(unavailable)
 }
+
+// TestALoginIsJudgedAtTheRevisionOfTheConnectionItOpens: the session opened before alice had a
+// crm connection, so the rule weighed crm at its latest revision, which sends nothing out. She
+// then connects one on revision 1, whose mcp source may send. The login does not open crm on that
+// connection, as for any connection the session cannot use, and the call does not run.
+func (s *ConnectorLoginSuite) TestALoginIsJudgedAtTheRevisionOfTheConnectionItOpens() {
+	s.sensitiveTenant(s.crmManifest(s.connectorID, 1))
+	d, logged := s.openBesideVault(nil)
+
+	s.revision = 1
+	s.connection("alice", "primary")
+	told, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+
+	s.Require().NoError(err)
+	s.Contains(told, `"status":"authorization_required"`)
+	s.Contains(logged.String(), `connector binding \"crm\" (its connection uses revision 1 of \"custom_crm\")`)
+}
+
+// TestALoginIsJudgedAgainstTheLatestRevisionNow: the session opened when crm's latest revision 2
+// sent nothing out. Revision 3 then says its mcp source may send, and differs from revision 2 in
+// nothing else a connection reads. Alice connects on revision 3. The login weighs crm at revision
+// 3, which sends out, and does not open it.
+func (s *ConnectorLoginSuite) TestALoginIsJudgedAgainstTheLatestRevisionNow() {
+	s.sensitiveTenant(s.crmManifest(s.connectorID, 1))
+	d, logged := s.openBesideVault(nil)
+	s.revise(strings.Replace(s.quietCRM(s.connectorID, 3), "    outbound: false\n", "", 1))
+
+	s.revision = 3
+	s.connection("alice", "primary")
+	told, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+
+	s.Require().NoError(err)
+	s.Contains(told, `"status":"authorization_required"`)
+	s.Contains(logged.String(), `connector binding \"crm\"`)
+}
+
+// TestAConsentOnAConnectionWhoseRevisionSendsOutDoesNotOpenTheLogin: alice has two connected
+// crm connections, so the session implied neither. She consents on a third, on revision 1. The
+// login judges that third connection, not one the session would imply.
+func (s *ConnectorLoginSuite) TestAConsentOnAConnectionWhoseRevisionSendsOutDoesNotOpenTheLogin() {
+	s.sensitiveTenant(s.crmManifest(s.connectorID, 1))
+	s.connection("alice", "primary")
+	s.connection("alice", "secondary")
+	s.revision = 1
+	mine := s.pending("alice", "primary")
+	s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
+	d, _ := s.openBesideVault(nil)
+	asked, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+	s.Require().NoError(err)
+	s.Require().Contains(asked, `"status":"authorization_required"`)
+
+	s.connect(mine, "primary")
+	_, opened, _ := d.loginFinished(s.ctx, "attempt-alice", mine)
+
+	s.False(opened)
+}
+
+// TestALoginWhoseConnectionCannotBeReadLogsWhy: the check's read of the consented connection
+// fails, here on a cancelled context. The login stays waiting and logs that failure.
+func (s *ConnectorLoginSuite) TestALoginWhoseConnectionCannotBeReadLogsWhy() {
+	s.sensitiveTenant(s.crmManifest(s.connectorID, 1))
+	s.revision = 1
+	mine := s.pending("alice", "primary")
+	s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
+	d, logged := s.openBesideVault(nil)
+	asked, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+	s.Require().NoError(err)
+	s.Require().Contains(asked, `"status":"authorization_required"`)
+	s.connect(mine, "primary")
+	cancelled, cancel := context.WithCancel(s.ctx)
+	cancel()
+
+	_, opened, _ := d.loginFinished(cancelled, "attempt-alice", mine)
+
+	s.False(opened)
+	var lines []string
+	for _, line := range strings.Split(logged.String(), "\n") {
+		if strings.Contains(line, `msg="a login in the conversation is on a connection the session cannot use"`) {
+			lines = append(lines, line)
+		}
+	}
+	s.Require().Len(lines, 1, logged.String())
+	s.Contains(lines[0], "context canceled")
+}
+
+// TestALoginOnTheLatestRevisionBesideASensitiveConnectorOpens: a connection on the latest
+// revision sends nothing out, so the login opens.
+func (s *ConnectorLoginSuite) TestALoginOnTheLatestRevisionBesideASensitiveConnectorOpens() {
+	s.sensitiveTenant(s.crmManifest(s.connectorID, 1))
+	d, _ := s.openBesideVault(nil)
+
+	s.revision = 2
+	s.connection("alice", "primary")
+	said, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+
+	s.Require().NoError(err)
+	s.Equal("primary", said)
+}
+
+// TestALoginOnAnOlderRevisionThatOnlyReadsOpens: revision 1 lists whoami in read_only_tools, so
+// a connection on it sends nothing out either, and the login opens.
+func (s *ConnectorLoginSuite) TestALoginOnAnOlderRevisionThatOnlyReadsOpens() {
+	s.sensitiveTenant(s.crmManifest(s.connectorID, 1) + "    read_only_tools: [whoami]\n")
+	d, _ := s.openBesideVault(nil)
+
+	s.revision = 1
+	s.connection("alice", "primary")
+	said, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+
+	s.Require().NoError(err)
+	s.Equal("primary", said)
+}
+
+// TestALoginWeighsTheOtherBindingsOnTheConnectionsTheSessionNamed: notes is on the connection the
+// session named, on its latest revision. That connection then needs reauthorization, so alice's
+// only connected notes connection is on revision 1, which may send. The login weighs notes on the
+// named connection, as the session did, and opens crm.
+func (s *ConnectorLoginSuite) TestALoginWeighsTheOtherBindingsOnTheConnectionsTheSessionNamed() {
+	s.sensitiveTenant(s.crmManifest(s.connectorID, 1))
+	crm := s.connectorID
+	s.connectorID = "custom_notes"
+	for _, yaml := range []string{s.crmManifest(s.connectorID, 1), s.quietCRM(s.connectorID, 2)} {
+		s.revise(yaml)
+	}
+	s.revision = 1
+	s.connection("alice", "secondary")
+	s.revision = 2
+	named := s.connection("alice", "primary")
+	notes := s.chosen("notes", "whoami")
+	s.connectorID = crm
+	d, _ := s.openBesideVault(map[string]string{"notes": named}, notes)
+	s.setState(named, func(state *core.CredentialState) { state.Status = store.ConnectionNeedsReauthorization })
+
+	s.connection("alice", "primary")
+	said, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+
+	s.Require().NoError(err)
+	s.Equal("primary", said)
+}
+
+// TestADelegationWeighsTheConnectionALoginOpened: alice has two connected crm connections, so the
+// parent's session implies neither and crm waits for her login. She consents on a third, on
+// revision 1, whose mcp source may send, and the login opens crm there. A delegation to a child
+// that binds a sensitive connector is refused.
+func (s *ConnectorLoginSuite) TestADelegationWeighsTheConnectionALoginOpened() {
+	s.sensitiveTenant(s.crmManifest(s.connectorID, 1))
+	s.connection("alice", "primary")
+	s.connection("alice", "secondary")
+	s.revision = 1
+	mine := s.pending("alice", "primary")
+	s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
+	child, parent := s.config(vaultBinding()), s.config(s.chosen("crm", "whoami"))
+	spec := s.persisted(s.spec(parent, "alice", nil))
+	spec.AgentName, spec.Agents = parent.Name, []store.ChildAgent{{Config: child.Name, Tool: "ask"}}
+	d, _, _, err := s.attachWithConsents(spec)
+	s.Require().NoError(err)
+	asked, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+	s.Require().NoError(err)
+	s.Require().Contains(asked, `"status":"authorization_required"`)
+	s.connect(mine, "primary")
+	_, opened, _ := d.loginFinished(s.ctx, "attempt-alice", mine)
+	s.Require().True(opened)
+	runner := s.runnerOf(spec, d)
+
+	message, ok, err := runner.sensitiveComplaint(s.ctx, child, &Spec{})
+
+	s.Require().NoError(err)
+	s.False(ok)
+	s.Contains(message, `connector binding "crm" (its connection uses revision 1 of "`+s.connectorID+`") of the agent "`+parent.Name+`"`)
+}
+
+// TestADelegationWeighsALoginsConnectionOnlyOnceTheLoginOffersOneOfItsTools: as in
+// TestADelegationWeighsTheConnectionALoginOpened, alice logs in on a connection on revision 1,
+// whose mcp source may send. Her login offers the model none of crm's tools: its open fails at a
+// second source the router does not have, or crm grants whoami at a schema the server no longer has. A
+// delegation then weighs crm at the latest revision, as before the rule read revisions.
+func (s *ConnectorLoginSuite) TestADelegationWeighsALoginsConnectionOnlyOnceTheLoginOffersOneOfItsTools() {
+	withHTTP := withPostingHTTP(s.crmManifest(s.connectorID, 1))
+	for name, c := range map[string]struct {
+		first, digest string
+		opened        bool
+	}{
+		"a login whose open fails":            {first: withHTTP},
+		"a login that offers no granted tool": {first: s.crmManifest(s.connectorID, 1), digest: strings.Repeat("0", 64), opened: true},
+	} {
+		s.Run(name, func() {
+			s.sensitiveTenant(c.first)
+			s.connection("alice", "primary")
+			s.connection("alice", "secondary")
+			s.revision = 1
+			mine := s.pending("alice", "primary")
+			s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
+			crm := s.chosen("crm", "whoami")
+			crm.Tools[0].SchemaDigest = cmp.Or(c.digest, crm.Tools[0].SchemaDigest)
+			child, parent := s.config(vaultBinding()), s.config(crm)
+			spec := s.persisted(s.spec(parent, "alice", nil))
+			spec.AgentName, spec.Agents = parent.Name, []store.ChildAgent{{Config: child.Name, Tool: "ask"}}
+			d, _, _, err := s.attachWithConsents(spec)
+			s.Require().NoError(err)
+			asked, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+			s.Require().NoError(err)
+			s.Require().Contains(asked, `"status":"authorization_required"`)
+			s.connect(mine, "primary")
+			_, opened, _ := d.loginFinished(s.ctx, "attempt-alice", mine)
+			s.Require().Equal(c.opened, opened)
+			runner := s.runnerOf(spec, d)
+
+			message, ok, err := runner.sensitiveComplaint(s.ctx, child, &Spec{})
+
+			s.Require().NoError(err)
+			s.True(ok, message)
+		})
+	}
+}
+
+// TestADelegationWeighsAHeldConnectionWhateverItsStatusNow: the parent's session opens crm on
+// a connection on revision 1, whose mcp source may send. Then that connection needs
+// reauthorization, or revision 1 is marked broken, or the latest revision takes only the other
+// owner, and the latest revision sends nothing out. The session keeps crm's tools and calls them
+// again once the connection is usable, so a delegation to a child that binds a sensitive
+// connector is still refused.
+func (s *ConnectorLoginSuite) TestADelegationWeighsAHeldConnectionWhateverItsStatusNow() {
+	for name, c := range map[string]struct {
+		status, broken, owners string
+		app                    bool
+	}{
+		"needs reauthorization":       {status: store.ConnectionNeedsReauthorization},
+		"on a revision marked broken": {status: store.ConnectionConnected, broken: brokenRevision1},
+		"a user's connection, and a latest revision that takes only apps": {status: store.ConnectionConnected, owners: "owners: [app]\n"},
+		"an app's connection, and a latest revision that takes only users": {status: store.ConnectionConnected, owners: "owners: [user]\n",
+			app: true},
+	} {
+		s.Run(name, func() {
+			s.customerID, s.connectorID, s.revision = "connectors-"+uuid.NewString(), "crm"+strings.ReplaceAll(uuid.NewString(), "-", ""), 1
+			s.seedCRM(1, "")
+			held, binding := s.connection("alice", "primary"), s.chosen("crm", "whoami")
+			if c.app {
+				held = s.connection("", "primary")
+				binding = s.fixed("crm", held, "whoami")
+			}
+			s.revise(s.vaultManifest())
+			child, parent := s.config(vaultBinding()), s.config(binding)
+			spec := s.spec(parent, "alice", nil)
+			spec.AgentName, spec.Agents = parent.Name, []store.ChildAgent{{Config: child.Name, Tool: "ask"}}
+			d, tools, _, err := s.attach(spec)
+			s.Require().NoError(err)
+			s.Require().Contains(names(tools), "crm__whoami")
+			s.setState(held, func(state *core.CredentialState) { state.Status = c.status })
+			s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx,
+				fstest.MapFS{s.connectorID + ".yaml": {Data: []byte(s.quietCRM(s.connectorID, 2) + c.owners + c.broken)}}))
+			runner := s.runnerOf(spec, d)
+
+			message, ok, err := runner.sensitiveComplaint(s.ctx, child, &Spec{})
+
+			s.Require().NoError(err)
+			s.False(ok)
+			s.Contains(message, `connector binding "crm" (its connection uses revision 1 of "`+s.connectorID+`") of the agent "`+parent.Name+`"`)
+		})
+	}
+}
+
+// TestADelegationWeighsAChildsBindingOnAHeldConnectionAsTheChildWouldOpenIt: the parent and the
+// child both bind crm on the app's connection on revision 1, whose mcp source may send. The parent
+// holds every call of whoami for a person's approval, and the child does not. The connection then
+// needs reauthorization, so the child's session would not open it, and the delegation weighs the
+// child's crm at the latest revision, which sends nothing out.
+func (s *ConnectorLoginSuite) TestADelegationWeighsAChildsBindingOnAHeldConnectionAsTheChildWouldOpenIt() {
+	s.customerID, s.connectorID, s.revision = "connectors-"+uuid.NewString(), "crm"+strings.ReplaceAll(uuid.NewString(), "-", ""), 1
+	s.seedCRM(1, "")
+	app := s.connection("", "primary")
+	s.revise(s.vaultManifest())
+	approved := s.fixed("crm", app, "whoami")
+	approved.RequireApproval = []string{"whoami"}
+	child, parent := s.config(vaultBinding(), s.fixed("crm", app, "whoami")), s.config(approved)
+	spec := s.spec(parent, "alice", nil)
+	spec.AgentName, spec.Agents = parent.Name, []store.ChildAgent{{Config: child.Name, Tool: "ask"}}
+	d, tools, _, err := s.attach(spec)
+	s.Require().NoError(err)
+	s.Require().Contains(names(tools), "crm__whoami")
+	s.setState(app, func(state *core.CredentialState) { state.Status = store.ConnectionNeedsReauthorization })
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx,
+		fstest.MapFS{s.connectorID + ".yaml": {Data: []byte(s.quietCRM(s.connectorID, 2))}}))
+	runner := s.runnerOf(spec, d)
+
+	message, ok, err := runner.sensitiveComplaint(s.ctx, child, &Spec{})
+
+	s.Require().NoError(err)
+	s.True(ok, message)
+}
+
+// TestADelegationWeighsAChildsBindingOnARevisionMarkedBrokenAsTheChildWouldOpenIt: as above, but
+// the connection stays connected and revision 1 is marked broken. The parent keeps its tools on
+// that revision, and the child's session would not open its binding on it, so the delegation
+// weighs the child's crm at the latest revision, which sends nothing out.
+func (s *ConnectorLoginSuite) TestADelegationWeighsAChildsBindingOnARevisionMarkedBrokenAsTheChildWouldOpenIt() {
+	s.customerID, s.connectorID, s.revision = "connectors-"+uuid.NewString(), "crm"+strings.ReplaceAll(uuid.NewString(), "-", ""), 1
+	s.seedCRM(1, "")
+	app := s.connection("", "primary")
+	s.revise(s.vaultManifest())
+	approved := s.fixed("crm", app, "whoami")
+	approved.RequireApproval = []string{"whoami"}
+	child, parent := s.config(vaultBinding(), s.fixed("crm", app, "whoami")), s.config(approved)
+	spec := s.spec(parent, "alice", nil)
+	spec.AgentName, spec.Agents = parent.Name, []store.ChildAgent{{Config: child.Name, Tool: "ask"}}
+	d, tools, _, err := s.attach(spec)
+	s.Require().NoError(err)
+	s.Require().Contains(names(tools), "crm__whoami")
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx,
+		fstest.MapFS{s.connectorID + ".yaml": {Data: []byte(s.quietCRM(s.connectorID, 2) + brokenRevision1)}}))
+	runner := s.runnerOf(spec, d)
+
+	message, ok, err := runner.sensitiveComplaint(s.ctx, child, &Spec{})
+
+	s.Require().NoError(err)
+	s.True(ok, message)
+}
+
+// loginChildCases names the two sessions the login tests run: one offers a child agent, one none.
+var loginChildCases = map[string]bool{"a child that binds a sensitive connector": true, "no child agents": false}
+
+// TestALoginWeighsTheChildAgentsTheSessionOffers: alice has two connected crm connections, so the
+// parent's session implies neither and crm waits for her login. She consents on a third, on
+// revision 1, whose mcp source may send. When the session offers a child that binds a sensitive
+// connector, the login does not open crm, since the child's answer may already be in the
+// conversation. With no child agents, the login opens crm as before.
+func (s *ConnectorLoginSuite) TestALoginWeighsTheChildAgentsTheSessionOffers() {
+	for name, offersChild := range loginChildCases {
+		s.Run(name, func() {
+			s.sensitiveTenant(s.crmManifest(s.connectorID, 1))
+			s.connection("alice", "primary")
+			s.connection("alice", "secondary")
+			s.revision = 1
+			mine := s.pending("alice", "primary")
+			s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
+			child, parent := s.config(vaultBinding()), s.config(s.chosen("crm", "whoami"))
+			spec := s.persisted(s.spec(parent, "alice", nil))
+			if offersChild {
+				spec.AgentName, spec.Agents = parent.Name, []store.ChildAgent{{Config: child.Name, Tool: "ask"}}
+			}
+			d, _, _, err := s.attachWithConsents(spec)
+			s.Require().NoError(err)
+			if offersChild {
+				_, ok, err := s.runnerOf(spec, d).sensitiveComplaint(s.ctx, child, &Spec{})
+				s.Require().NoError(err)
+				s.Require().True(ok)
+			}
+			asked, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+			s.Require().NoError(err)
+			s.Require().Contains(asked, `"status":"authorization_required"`)
+			s.connect(mine, "primary")
+
+			_, opened, _ := d.loginFinished(s.ctx, "attempt-alice", mine)
+
+			s.Equal(!offersChild, opened)
+		})
+	}
+}
+
+// TestALoginBesideAGraphThatBreaksTheRuleAtTheLatestRevisionOpens: crm has one revision, whose
+// mcp source may send, and the session offers a child that binds a sensitive connector. The
+// graph breaks the rule with crm at the latest revision, and each delegation is refused there.
+// The login on that revision changes nothing, so it opens crm, with or without the child.
+func (s *ConnectorLoginSuite) TestALoginBesideAGraphThatBreaksTheRuleAtTheLatestRevisionOpens() {
+	for name, offersChild := range loginChildCases {
+		s.Run(name, func() {
+			s.customerID = "connectors-" + uuid.NewString()
+			for _, yaml := range []string{s.crmManifest(s.connectorID, 1), s.vaultManifest()} {
+				s.revise(yaml)
+			}
+			s.connection("alice", "primary")
+			s.connection("alice", "secondary")
+			s.revision = 1
+			mine := s.pending("alice", "primary")
+			s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
+			child, parent := s.config(vaultBinding()), s.config(s.chosen("crm", "whoami"))
+			spec := s.persisted(s.spec(parent, "alice", nil))
+			if offersChild {
+				spec.AgentName, spec.Agents = parent.Name, []store.ChildAgent{{Config: child.Name, Tool: "ask"}}
+			}
+			d, _, _, err := s.attachWithConsents(spec)
+			s.Require().NoError(err)
+			if offersChild {
+				_, ok, err := s.runnerOf(spec, d).sensitiveComplaint(s.ctx, child, &Spec{})
+				s.Require().NoError(err)
+				s.Require().False(ok, "the graph breaks the rule at the latest revision")
+			}
+			asked, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+			s.Require().NoError(err)
+			s.Require().Contains(asked, `"status":"authorization_required"`)
+			s.connect(mine, "primary")
+
+			_, opened, _ := d.loginFinished(s.ctx, "attempt-alice", mine)
+
+			s.True(opened)
+		})
+	}
+}
+
+// TestALoginWhoseChildConfigCannotBeReadDoesNotOpen: the child agent's stored connectors no longer
+// decode when the login finishes, so the graph cannot be read. The login does not open crm, since
+// it cannot be judged.
+func (s *ConnectorLoginSuite) TestALoginWhoseChildConfigCannotBeReadDoesNotOpen() {
+	s.customerID = "connectors-" + uuid.NewString()
+	for _, yaml := range []string{s.crmManifest(s.connectorID, 1), s.vaultManifest()} {
+		s.revise(yaml)
+	}
+	s.connection("alice", "primary")
+	s.connection("alice", "secondary")
+	s.revision = 1
+	mine := s.pending("alice", "primary")
+	s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM"}
+	child, parent := s.config(vaultBinding()), s.config(s.chosen("crm", "whoami"))
+	spec := s.persisted(s.spec(parent, "alice", nil))
+	spec.AgentName, spec.Agents = parent.Name, []store.ChildAgent{{Config: child.Name, Tool: "ask"}}
+	d, _, _, err := s.attachWithConsents(spec)
+	s.Require().NoError(err)
+	s.runnerOf(spec, d)
+	asked, err := s.call(d, "crm__call_tool", `{"tool":"whoami"}`)
+	s.Require().NoError(err)
+	s.Require().Contains(asked, `"status":"authorization_required"`)
+	s.connect(mine, "primary")
+	_, err = s.store.GlobalDB().ExecContext(s.ctx, `UPDATE agent_configs SET connectors = '{"x":1}'::jsonb WHERE customer_id = ? AND name = ?`, s.customerID, child.Name)
+	s.Require().NoError(err)
+
+	_, opened, _ := d.loginFinished(s.ctx, "attempt-alice", mine)
+
+	s.False(opened)
+}
+
+// TestANamedConnectionTheSessionCannotOpenIsNotWeighed: crm is named on alice's connection on
+// revision 1, whose mcp source may send, and the latest revision sends nothing out. The session
+// cannot open that connection, so it opens without crm, as it did before the rule read
+// revisions. A login weighs the connection it opens (TestALoginIsJudgedAtTheRevisionOfTheConnectionItOpens).
+func (s *ConnectorLoginSuite) TestANamedConnectionTheSessionCannotOpenIsNotWeighed() {
+	for name, c := range map[string]struct {
+		status, broken, reason string
+	}{
+		"needs reauthorization": {status: store.ConnectionNeedsReauthorization, reason: unavailableReauthorize},
+		"pending":               {status: store.ConnectionPending, reason: unavailableNotConnected},
+		"on a revision marked broken": {status: store.ConnectionConnected, reason: unavailableReauthorize,
+			broken: brokenRevision1},
+	} {
+		s.Run(name, func() {
+			s.customerID, s.connectorID, s.revision = "connectors-"+uuid.NewString(), "crm"+strings.ReplaceAll(uuid.NewString(), "-", ""), 1
+			s.seedCRM(1, "")
+			named := s.connection("alice", "primary")
+			s.setState(named, func(state *core.CredentialState) { state.Status = c.status })
+			s.Require().NoError(s.store.ConnectorDefinitions.Seed(s.ctx,
+				fstest.MapFS{s.connectorID + ".yaml": {Data: []byte(s.quietCRM(s.connectorID, 2) + c.broken)}}))
+			s.revise(s.vaultManifest())
+
+			_, tools, unavailable, err := s.attach(s.spec(s.config(vaultBinding(), s.chosen("crm", "whoami")), "alice", map[string]string{"crm": named}))
+
+			s.Require().NoError(err)
+			s.Empty(tools)
+			s.Equal([]ConnectorUnavailable{{Name: "customers", ConnectorID: vaultConnector, Reason: unavailableNoSelection},
+				{Name: "crm", ConnectorID: s.connectorID, Reason: c.reason}}, unavailable)
+		})
+	}
+}
+
+// sensitiveTenant moves the test to a new tenant. There crm has first as revision 1, and its
+// latest revision 2 has an mcp source that sends nothing out. vaultConnector sits beside it.
+func (s *ConnectorLoginSuite) sensitiveTenant(first string) {
+	s.customerID = "connectors-" + uuid.NewString()
+	for _, yaml := range []string{first, s.quietCRM(s.connectorID, 2), s.vaultManifest()} {
+		s.revise(yaml)
+	}
+}
+
+// openBesideVault opens alice's session of crm, which waits for her login, beside a binding of the
+// vault and the bindings in more. chosen are the connections the session names, by alias. It
+// returns the session and its log.
+func (s *ConnectorLoginSuite) openBesideVault(chosen map[string]string, more ...store.ConnectorBinding) (*dispatcher, *bytes.Buffer) {
+	if s.begun.AuthorizationID == "" {
+		// The chat reads the connection a consent is for before it shows the consent, so it must exist.
+		s.begun = Consent{ConnectionID: s.pending("alice", "consenting"), AuthorizationID: "attempt-alice", Name: "CRM"}
+	}
+	manager := s.managerWith(fixtureRequestTimeout)
+	var logged bytes.Buffer
+	manager.logger = slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	config := s.config(append([]store.ConnectorBinding{s.chosen("crm", "whoami"), vaultBinding()}, more...)...)
+	d, tools, _, err := s.attachWithConsentsOn(manager, s.persisted(s.spec(config, "alice", chosen)))
+	s.Require().NoError(err)
+	s.Require().Contains(names(tools), "crm__call_tool", "crm waits for a login")
+	return d, &logged
+}
+
+// brokenRevision1 is manifest YAML that marks revision 1 broken.
+const brokenRevision1 = "broken_revisions:\n  - revisions: [1]\n    reason: reads the wrong path\n"
 
 // seedCRM seeds the test's connector as a built-in at revision, with more manifest YAML in
 // extra, as a router start with that file does.

@@ -1322,8 +1322,8 @@ func validateImported(ctx context.Context, db bun.IDB, spec dataTable, shape sha
 // (api.ImportRule, the identity and sensitive-connector rules, whose packages import this one).
 // Each answers false, with what is wrong, for a refusal.
 type ConfigRule struct {
-	Config func(ctx context.Context, definitions Definitions, customerID string, config AgentConfig) (string, bool, error)
-	Graph  func(ctx context.Context, definitions Definitions, customerID string, configs []AgentConfig) (string, bool, error)
+	Config func(ctx context.Context, definitions OpenedDefinitions, customerID string, config AgentConfig) (string, bool, error)
+	Graph  func(ctx context.Context, definitions OpenedDefinitions, customerID string, configs []AgentConfig) (string, bool, error)
 }
 
 // SetConfigRule holds every agent config an import writes from now on to rule. Without it an
@@ -1415,7 +1415,7 @@ func (s *Store) refuseImportedDefinitions(ctx context.Context, db bun.IDB, custo
 }
 
 // importedComplaint is rule.Config over config, then importedGraphComplaint.
-func importedComplaint(ctx context.Context, db bun.IDB, definitions Definitions, rule *ConfigRule, customerID string,
+func importedComplaint(ctx context.Context, db bun.IDB, definitions OpenedDefinitions, rule *ConfigRule, customerID string,
 	config AgentConfig) (string, bool, error) {
 	message, ok, err := rule.Config(ctx, definitions, customerID, config)
 	if err != nil || !ok {
@@ -1427,7 +1427,7 @@ func importedComplaint(ctx context.Context, db bun.IDB, definitions Definitions,
 // importedGraphComplaint is rule.Graph over each set of agents config is part of, as a config
 // write weighs them (api.sensitiveGraphComplaint): itself with its children, and each live
 // config calling it with all of that one's children, every one read on db.
-func importedGraphComplaint(ctx context.Context, db bun.IDB, definitions Definitions, rule *ConfigRule, customerID string,
+func importedGraphComplaint(ctx context.Context, db bun.IDB, definitions OpenedDefinitions, rule *ConfigRule, customerID string,
 	config AgentConfig) (string, bool, error) {
 	parents, err := configsCalling(ctx, db, customerID, config.Name, config.ID)
 	if err != nil {
@@ -1475,7 +1475,7 @@ func importedID(table string, row json.RawMessage) (string, error) {
 	return id, nil
 }
 
-// definitionsOn reads the connector definitions a customer can see on db.
+// definitionsOn reads the connector definitions a customer can see, and its connections, on db.
 type definitionsOn struct{ db bun.IDB }
 
 func (d definitionsOn) Latest(ctx context.Context, customerID, id string) (ConnectorDefinition, error) {

@@ -75,11 +75,11 @@ func refuseSecondChannelAgent(ctx context.Context, tx bun.Tx, config *AgentConfi
 	named := map[string]string{}
 	for _, binding := range config.Connectors {
 		id := binding.Connection.ConnectionID
-		if _, seen := named[id]; binding.Connection.Type != "fixed" || seen {
+		if _, seen := named[id]; binding.Connection.Type != ConnectionFixed || seen {
 			continue
 		}
 		if !keptCopy && slices.ContainsFunc(kept, func(b ConnectorBinding) bool {
-			return b.Connection.Type == "fixed" && b.Connection.ConnectionID == id
+			return b.Connection.Type == ConnectionFixed && b.Connection.ConnectionID == id
 		}) {
 			continue
 		}
@@ -128,18 +128,13 @@ func refuseSecondChannelAgent(ctx context.Context, tx bun.Tx, config *AgentConfi
 // before this lock (AgentConfigs.save), and Insert locks no stored row, so two writes never
 // wait on each other in a cycle.
 func lockChannelOwner(ctx context.Context, tx bun.Tx, customerID, id string) (string, bool, error) {
-	var connection ConnectorConnection
-	err := tx.NewSelect().Model(&connection).Column("id", "connector_id", "definition_revision").
-		Where("customer_id = ?", customerID).
-		Where("id = ?", id).
-		Where("deleted_at IS NULL").
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		// refuseUnbindable answers a connection that is not live.
-		return "", false, nil
-	}
+	connection, live, err := liveConnection(ctx, tx, customerID, id)
 	if err != nil {
 		return "", false, fmt.Errorf("store: channel connection owner: %w", err)
+	}
+	if !live {
+		// refuseUnbindable answers a connection that is not live.
+		return "", false, nil
 	}
 	definition, err := connectorDefinition(ctx, tx, customerID, connection.ConnectorID, connection.DefinitionRevision)
 	if errors.Is(err, ErrNoConnectorDefinition) {

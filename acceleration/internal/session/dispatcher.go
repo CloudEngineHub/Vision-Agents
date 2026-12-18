@@ -78,6 +78,38 @@ type dispatcher struct {
 	// instructions are what the servers of the custom bindings opened said about using
 	// their tools (said).
 	instructions []serverSaid
+	// held are the connections the session's bindings are open on. A login's dispatcher has its
+	// own, which openLogin copies here once the login opens its binding.
+	held *heldConnections
+}
+
+// heldConnections are the connections a session's bindings are open on, by alias: each one on
+// which the session's open or a later login offered the model at least one tool. A delegation
+// weighs the parent's bindings there (childRunner.sensitiveComplaint).
+type heldConnections struct {
+	mu      sync.Mutex
+	byAlias map[string]string
+}
+
+func (h *heldConnections) hold(alias, connectionID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.byAlias[alias] = connectionID
+}
+
+// of returns the connection each of bindings is open on, "" for one that is open on none. A
+// session with no bindings has no heldConnections.
+func (h *heldConnections) of(bindings []store.ConnectorBinding) map[string]string {
+	held := make(map[string]string, len(bindings))
+	if h == nil {
+		return held
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, binding := range bindings {
+		held[binding.Name] = h.byAlias[binding.Name]
+	}
+	return held
 }
 
 // said is what the servers of the custom bindings d opened said about using their tools,

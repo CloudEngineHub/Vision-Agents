@@ -53,7 +53,7 @@ const defaultConnectorTimeout = 5 * time.Second
 // The two ways a binding picks its connection, as store.ConnectionBinding.Type holds them
 // (api.AgentConnectorSelectionType).
 const (
-	selectionFixed   = "fixed"
+	selectionFixed   = store.ConnectionFixed
 	selectionSession = "session"
 )
 
@@ -173,6 +173,7 @@ func (m *Manager) attachConnectors(ctx context.Context, spec *Spec) (*dispatcher
 		}
 	}
 	spec.ConnectorSelections = kept
+	maps.Copy(selected, spec.weighed)
 	if len(spec.ConnectorBindings) == 0 {
 		return nil, nil, unavailable, nil
 	}
@@ -187,8 +188,9 @@ func (m *Manager) attachConnectors(ctx context.Context, spec *Spec) (*dispatcher
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	config := store.AgentConfig{Connectors: spec.ConnectorBindings, Sandbox: store.AgentSandbox{Provider: spec.Sandbox, Options: spec.SandboxOptions}}
-	if message, ok, err := sensitive.ConfigComplaint(ctx, latest, spec.CustomerID, config); err != nil {
+	config := spec.connectorConfig()
+	reads := m.connectorReads(*spec, latest, latest, selected)
+	if message, ok, err := sensitive.ConfigComplaint(ctx, reads, spec.CustomerID, config); err != nil {
 		return nil, nil, nil, err
 	} else if !ok {
 		return nil, nil, nil, stack.Wrap(connectorSetup(errors.New(message)))
@@ -197,7 +199,7 @@ func (m *Manager) attachConnectors(ctx context.Context, spec *Spec) (*dispatcher
 		return nil, nil, nil, stack.Wrap(connectorSetup(errors.New(message)))
 	}
 	d := &dispatcher{store: m.options.Store, spec: *spec, routes: map[string]route{}, invocations: m.invocations,
-		limiter: m.options.Connectors.Limiter, slots: &m.slots, logger: m.logger,
+		limiter: m.options.Connectors.Limiter, slots: &m.slots, logger: m.logger, held: &heldConnections{byAlias: map[string]string{}},
 		approvals: approvals{wait: m.options.Connectors.ApprovalWait, poll: m.options.Connectors.LoginPoll,
 			permissions: m.options.Permissions}}
 	// Opened on the context a call runs on (dispatcher.correlated): a refresh while the tools
@@ -208,15 +210,12 @@ func (m *Manager) attachConnectors(ctx context.Context, spec *Spec) (*dispatcher
 	// covers those too.
 	opening := d.correlated(ctx)
 	for _, binding := range spec.ConnectorBindings {
-		selection := selected[binding.Name]
-		if selection == "" {
-			selection, err = m.impliedSelection(opening, *spec, binding)
-			if err != nil {
-				d.Close()
-				return nil, nil, nil, err
-			}
+		selection, err := reads.selection(opening, config, binding)
+		if err != nil {
+			d.Close()
+			return nil, nil, nil, err
 		}
-		reason, err := m.openBinding(opening, *spec, binding, selection, latest, d)
+		reason, err := m.openBinding(opening, *spec, binding, selection, reads, d)
 		if err != nil {
 			d.Close()
 			return nil, nil, nil, err
@@ -366,7 +365,7 @@ func selections(spec Spec) (map[string]string, []ConnectorUnavailable, error) {
 // openBinding opens one binding's tools into d, or returns why it cannot be used. An error refuses
 // the session: a store failure, or a fixed connection with an owner the connector does not take.
 func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.ConnectorBinding, selection string,
-	latest latestDefinitions, d *dispatcher) (string, error) {
+	reads *connectorReads, d *dispatcher) (string, error) {
 	id := binding.Connection.ConnectionID
 	if binding.Connection.Type == selectionSession {
 		switch {
@@ -385,7 +384,7 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 		m.logger.Warn("a connector binding cannot be opened: connectors are off on this deployment", "connector", binding.Name)
 		return unavailableOpenFailed, nil
 	}
-	connection, err := m.options.Store.ConnectorConnections.Get(ctx, spec.CustomerID, id)
+	connection, err := reads.connection(ctx, m.options.Store.ConnectorConnections, spec.CustomerID, id)
 	if errors.Is(err, store.ErrNoConnectorConnection) {
 		return unavailableConnection, nil
 	}
@@ -394,7 +393,7 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 	}
 	// ownerComplaint has refused a binding type the connector does not take, so a fixed binding here
 	// can hold only a user connection of an app-only connector. A session binding's connection is checked by mayUse.
-	if manifest := latest[binding.ConnectorID].Manifest; binding.Connection.Type == selectionFixed && !manifest.AllowsOwner(connection.OwnerType) {
+	if manifest := reads.latestManifest(binding.ConnectorID); binding.Connection.Type == selectionFixed && !manifest.AllowsOwner(connection.OwnerType) {
 		return "", stack.Wrap(connectorSetup(fmt.Errorf("%s: set connection.connection_id of the connector binding %q to an app connection",
 			manifest.OwnerRule(binding.ConnectorID), quote.Value(binding.Name))))
 	}
@@ -511,6 +510,9 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 				limit: manifest.RateLimitKey(connection.CustomerID, resolved.Connection), maxInFlight: manifest.RateLimit.MaxConcurrentCalls}
 			d.tools = append(d.tools, harness.Tool{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters})
 			offered = true
+		}
+		if offered {
+			d.held.hold(binding.Name, connection.ID)
 		}
 		// A built-in's tools are described well enough to use without, and a server whose tools the
 		// model is not offered has nothing to advise on.

@@ -149,6 +149,10 @@ type Spec struct {
 	// A carry-on keeps the value. It is false unless set, so a path that does not set it checks
 	// the carry-on in full.
 	BackendOpened bool
+	// weighed are the connections a delegation's sensitive check weighed for this child agent's
+	// session bindings, by alias, "" for none (childRunner.sensitiveComplaint). Its session opens
+	// each of those bindings there, so it opens no connection the check did not weigh.
+	weighed map[string]string
 	// personKind is the caller kind of the person the router's own session answers (ForPerson).
 	// Only the permission check reads it, so the session stays the router's and no device owns it.
 	personKind auth.Kind

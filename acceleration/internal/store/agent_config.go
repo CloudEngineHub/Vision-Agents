@@ -770,7 +770,7 @@ func (r *AgentConfigs) where(ctx context.Context, customerID, column, value stri
 func lockBoundConnections(ctx context.Context, tx bun.Tx, config *AgentConfig) ([]string, error) {
 	var bound []string
 	for _, binding := range config.Connectors {
-		if binding.Connection.Type == "fixed" && !slices.Contains(bound, binding.Connection.ConnectionID) {
+		if binding.Connection.Type == ConnectionFixed && !slices.Contains(bound, binding.Connection.ConnectionID) {
 			bound = append(bound, binding.Connection.ConnectionID)
 		}
 	}
@@ -795,7 +795,7 @@ func lockBoundConnections(ctx context.Context, tx bun.Tx, config *AgentConfig) (
 func refuseUnbindable(missing []string, kept []ConnectorBinding) error {
 	for _, id := range missing {
 		if !slices.ContainsFunc(kept, func(binding ConnectorBinding) bool {
-			return binding.Connection.Type == "fixed" && binding.Connection.ConnectionID == id
+			return binding.Connection.Type == ConnectionFixed && binding.Connection.ConnectionID == id
 		}) {
 			return stack.Wrap(marked{fmt.Errorf("the connection with ID %q does not exist", quote.Value(id)), ErrNoConnectorConnection})
 		}

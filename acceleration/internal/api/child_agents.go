@@ -154,7 +154,7 @@ func (s *Server) sensitiveGraphComplaint(ctx context.Context, customerID string,
 			}
 			configs = append(configs, found)
 		}
-		if message, ok, err := sensitive.GraphComplaint(ctx, s.store.ConnectorDefinitions, customerID, configs); err != nil || !ok {
+		if message, ok, err := sensitive.GraphComplaint(ctx, s.store.OpenedDefinitions(), customerID, configs); err != nil || !ok {
 			if !ok {
 				message += ": the router checks the other agents in agents as they are stored, so change them first"
 			}

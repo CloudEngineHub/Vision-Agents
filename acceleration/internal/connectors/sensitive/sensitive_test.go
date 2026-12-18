@@ -178,15 +178,30 @@ func (s *SensitiveSuite) TestEveryPatternThatNamesAWriteToolIsNamedAsSendingOut(
 	s.Equal([]string{"slack_send_message", "slack_create_canvas"}, unheld)
 }
 
-// manifests is the store's connector definitions with only the manifests a test names.
+// manifests is the store's connector definitions with only the manifests a test names, each at
+// latestRevision, and no connections.
 type manifests map[string]core.Manifest
+
+const latestRevision = 2
 
 func (m manifests) Latest(_ context.Context, _, id string) (store.ConnectorDefinition, error) {
 	manifest, ok := m[id]
 	if !ok {
 		return store.ConnectorDefinition{}, store.ErrNoConnectorDefinition
 	}
-	return store.ConnectorDefinition{ID: id, Manifest: manifest}, nil
+	return store.ConnectorDefinition{ID: id, Revision: latestRevision, Manifest: manifest}, nil
+}
+
+func (m manifests) Get(context.Context, string, string, int) (store.ConnectorDefinition, error) {
+	return store.ConnectorDefinition{}, store.ErrNoConnectorDefinition
+}
+
+func (m manifests) Opens(context.Context, store.AgentConfig, store.ConnectorBinding, store.ConnectorConnection, store.ConnectorDefinition) (bool, error) {
+	return true, nil
+}
+
+func (m manifests) BindingConnection(context.Context, string, store.AgentConfig, store.ConnectorBinding) (store.ConnectorConnection, bool, error) {
+	return store.ConnectorConnection{}, false, nil
 }
 
 func (s *SensitiveSuite) complaint(config store.AgentConfig, definitions manifests) (string, bool) {

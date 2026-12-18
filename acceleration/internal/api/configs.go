@@ -891,7 +891,7 @@ func ImportRule() store.ConfigRule {
 
 // importedConfigComplaint is identityComplaint over an imported config's identity, then
 // sensitive.ConfigComplaint.
-func importedConfigComplaint(ctx context.Context, definitions store.Definitions, customerID string,
+func importedConfigComplaint(ctx context.Context, definitions store.OpenedDefinitions, customerID string,
 	config store.AgentConfig) (string, bool, error) {
 	identity := config.Identity
 	if complaint, ok := identityComplaint(&AgentIdentity{AgentId: identity.AgentID, UserId: identity.UserID, UserName: identity.UserName}); !ok {
@@ -1351,7 +1351,7 @@ func sandboxOfConfig(config store.AgentConfig) *savedSandbox {
 
 // sensitiveBindingsComplaint is sensitive.ConfigComplaint over the server's store.
 func (s *Server) sensitiveBindingsComplaint(ctx context.Context, customerID string, config store.AgentConfig) (string, bool, error) {
-	return sensitive.ConfigComplaint(ctx, s.store.ConnectorDefinitions, customerID, config)
+	return sensitive.ConfigComplaint(ctx, s.store.OpenedDefinitions(), customerID, config)
 }
 
 // storedBindings turns the bindings a caller sent into what a config stores, as written.

@@ -208,6 +208,41 @@ func (s *ChildConversationSuite) handsOff(shape func(*Spec)) probed {
 	return asked
 }
 
+// TestAChildsSessionOpensOnTheConnectionItsDelegationWeighed: the parent binds a sensitive
+// connector, so the delegation weighs the child's crm on alice's only connected connection. The
+// child's session is handed that connection to open crm on.
+func (s *ChildConversationSuite) TestAChildsSessionOpensOnTheConnectionItsDelegationWeighed() {
+	mine := s.quietConnection()
+	parent := s.config(vaultBinding())
+
+	asked := s.handsOff(func(spec *Spec) { spec.ConfigID, spec.ConnectorBindings = parent.ID, parent.Connectors })
+
+	s.Equal(map[string]string{"crm": mine}, asked.child.weighed)
+	s.Contains(asked.tools, "crm__whoami")
+}
+
+// TestAChildsSessionWithNothingSensitiveImpliesItsConnection: with nothing sensitive the check
+// weighs no connection, and the child's session implies crm's connection as before.
+func (s *ChildConversationSuite) TestAChildsSessionWithNothingSensitiveImpliesItsConnection() {
+	s.quietConnection()
+	parent := s.config()
+
+	asked := s.handsOff(func(spec *Spec) { spec.ConfigID = parent.ID })
+
+	s.Empty(asked.child.weighed)
+	s.Contains(asked.tools, "crm__whoami")
+}
+
+// quietConnection makes crm's latest revision one that sends nothing out, beside vaultConnector,
+// and returns alice's only connected crm connection, on that revision.
+func (s *ChildConversationSuite) quietConnection() string {
+	for _, yaml := range []string{s.quietCRM(s.connectorID, 2), s.vaultManifest()} {
+		s.revise(yaml)
+	}
+	s.revision = 2
+	return s.connection("alice", "primary")
+}
+
 // A child's run is incognito, which a guest may not ask for. The run is not refused: the router made it incognito, and
 // no device asked for it.
 func (s *ChildConversationSuite) TestAGuestsChildIsIncognitoAndNotRefused() {

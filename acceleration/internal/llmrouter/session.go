@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -45,6 +46,12 @@ type statRecorder interface {
 
 // holdOutputTokens is what a response that sets no cap is reserved for generating.
 const holdOutputTokens = 4_096
+
+// billedAtMost is a provider that knows the most one response may bill, as it sends the request
+// (anthropic.LLM).
+type billedAtMost interface {
+	MostBilled(llm.ResponseParams) pricing.Quantities
+}
 
 // reserveRenewEvery is how often the reservation of a response still streaming is renewed, for
 // twice as long, so a long answer stays held until its row settles it; maxReserved is how long
@@ -116,14 +123,61 @@ func (s *Session) keep(ctx context.Context, held *reservation) func() {
 	return func() { once.Do(func() { close(done) }) }
 }
 
-// reserve sets aside what the response may cost, on its prompt and on the most it may
-// generate, before the provider is asked; ctx carries what was reserved to the row.
-func (s *Session) reserve(ctx context.Context, params llm.ResponseParams) (context.Context, error) {
-	output := int64(params.MaxOutputTokens)
-	if output <= 0 {
-		output = holdOutputTokens
+// estimate is what the response may cost, on its prompt and on the most it may generate. For an
+// unfunded organization it is the most the provider may bill, when the provider knows it,
+// because the reservation is what keeps such an organization within its balance.
+func (s *Session) estimate(params llm.ResponseParams, unfunded bool) pricing.Quantities {
+	estimate := pricing.Quantities{pricing.InputTokens: llm.Compose(params).Total(), pricing.OutputTokens: int64(params.MaxOutputTokens)}
+	if bounded, ok := unwrapped(s.provider).(billedAtMost); ok && unfunded {
+		estimate = bounded.MostBilled(params)
 	}
-	estimate := pricing.Quantities{pricing.InputTokens: llm.Compose(params).Total(), pricing.OutputTokens: output}
+	if estimate[pricing.OutputTokens] <= 0 {
+		estimate[pricing.OutputTokens] = holdOutputTokens
+	}
+	return estimate
+}
+
+// fitted lowers the output cap the provider sends with a response that set none to the most
+// that the tier's per-request cost limit still pays for once the prompt is counted. For an
+// unfunded organization, its balance limits the cap too. A long answer is then cut short where
+// the whole default cap would have been refused. A caller's own cap is never lowered, and a
+// prompt that leaves nothing for output is left for the reservation to refuse.
+func (s *Session) fitted(params llm.ResponseParams, admission routing.Admission) llm.ResponseParams {
+	bounded, ok := unwrapped(s.provider).(billedAtMost)
+	if !ok || params.MaxOutputTokens > 0 || admission.Limits == nil || !s.recorder.Billable(s.config) {
+		return params
+	}
+	maxCost, capped := admission.Limits.MaxRequestCost()
+	if !capped {
+		return params
+	}
+	estimate := s.estimate(params, admission.Unfunded)
+	most := int(bounded.MostBilled(params)[pricing.OutputTokens])
+	// affordable is the most output tokens whose estimate costs no more than budget.
+	affordable := func(budget int64) int {
+		return sort.Search(most, func(n int) bool {
+			estimate[pricing.OutputTokens] = int64(n + 1)
+			var entry routing.Stat
+			entry.Use(estimate)
+			return s.recorder.QuoteStat(s.config, entry).CostMicros > budget
+		})
+	}
+	output := affordable(maxCost)
+	// A balance that does not pay for the prompt keeps the cap the limit affords, so the
+	// reservation refuses the response for the balance rather than for the limit.
+	if admission.Unfunded && admission.Available < maxCost {
+		if fits := affordable(admission.Available); fits > 0 {
+			output = fits
+		}
+	}
+	params.MaxOutputTokens = output
+	return params
+}
+
+// reserve sets aside the response's estimate before the provider is asked; ctx carries what was
+// reserved to the row.
+func (s *Session) reserve(ctx context.Context, params llm.ResponseParams, unfunded bool) (context.Context, error) {
+	estimate := s.estimate(params, unfunded)
 	id := uuid.Must(uuid.NewV7())
 	if err := s.recorder.Reserve(s.config, s.owner, id, estimate, 2*reserveRenewEvery); err != nil {
 		return ctx, err
@@ -302,14 +356,19 @@ func (s *Session) loggedCall(stat routing.Stat) []any {
 // its default endpoint's host too, so every call names where it ran. A provider that says
 // nothing is one with no endpoint to name (mock).
 func vendorHost(provider Provider) string {
-	var inner any = provider
-	if wrapped, ok := provider.(started); ok {
-		inner = wrapped.LLM
-	}
-	if hosted, ok := inner.(interface{ Host() string }); ok {
+	if hosted, ok := unwrapped(provider).(interface{ Host() string }); ok {
 		return hosted.Host()
 	}
 	return ""
+}
+
+// unwrapped is the provider inside the router's Started wrapper. Only that provider has the
+// optional methods, such as Host.
+func unwrapped(provider Provider) any {
+	if wrapped, ok := provider.(started); ok {
+		return wrapped.LLM
+	}
+	return provider
 }
 
 // label puts on a response's row what its caller and its hedge say about it. The response
@@ -651,7 +710,8 @@ func (s *Session) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 		}
 		// Admitted, the response's money is set aside before the provider is asked, so the
 		// other routers count it while it is generated.
-		if ctx, err = s.reserve(ctx, params); err != nil {
+		params = s.fitted(params, admission)
+		if ctx, err = s.reserve(ctx, params, admission.Unfunded); err != nil {
 			return nil, stack.Wrap(err)
 		}
 	}

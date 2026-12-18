@@ -87,8 +87,8 @@ type Settings struct {
 	// MaxStale is how long an account answers after its last read before its tier's fail
 	// mode decides, for its balance and for its limits alike; 60 s.
 	MaxStale time.Duration
-	// FirstRead is how long an admission waits for the first read of an account's limits, or of
-	// what a limited subject spent, before its tier's fail mode decides; 250 ms.
+	// FirstRead is how long an admission waits for the first read of an account's standing, of
+	// its limits, or of what a limited subject spent, before its tier's fail mode decides; 250 ms.
 	FirstRead time.Duration
 	// Idle is how long an unused decision or account is kept; 10 minutes.
 	Idle time.Duration
@@ -204,7 +204,8 @@ func (s Settings) withDefaults() Settings {
 //
 // Every read of the policies fails open, as the daily quota does: a database blip should not
 // become an outage of everything the policies were protecting. Money fails as the
-// organization's tier says, once its account has gone unread for MaxStale.
+// organization's tier says: when its account has gone unread for MaxStale, or when its first
+// read does not land within FirstRead.
 type Enforcer struct {
 	config   *store.Store
 	logger   *slog.Logger
@@ -307,8 +308,8 @@ func (e *Enforcer) Close() {
 // owner's work may spend no money when it may not, and says what every one of the customer's
 // requests is held to. The owner's key, user and categories are the subjects the customer's
 // limits are checked for, beside its organization and app. It answers from memory: a customer
-// it has no decision for has its policies read now, through the store's cache, and its money left to
-// the loops, which admit until they land.
+// it has no decision for has its policies read now, through the store's cache, and its first standing
+// waited for, up to FirstRead.
 func (e *Enforcer) Admit(ctx context.Context, owner routing.Owner) (routing.Admission, error) {
 	return e.admit(ctx, owner, false)
 }
@@ -332,7 +333,7 @@ func (e *Enforcer) admit(ctx context.Context, owner routing.Owner, spent bool) (
 	defer span.End()
 	decided := e.decide(ctx, customerID)
 	refusal, spend, grants := e.spendable(ctx, owner, decided, spent)
-	limits, tier := e.money.inForce(decided.organization)
+	limits, tier, unfunded, available := e.money.inForce(decided.organization)
 	models := decided.models
 	if limits != nil && len(limits.AllowedModels) > 0 {
 		var policyModels *[]string
@@ -344,7 +345,7 @@ func (e *Enforcer) admit(ctx context.Context, owner routing.Owner, spent bool) (
 	}
 	return routing.Admission{
 		DataPolicy: decided.floor, Models: models, Tags: decided.tags, OrganizationID: decided.organization,
-		Spend: spend, Grants: grants, Limits: limits, LimitsTier: tier,
+		Spend: spend, Grants: grants, Limits: limits, LimitsTier: tier, Unfunded: unfunded, Available: available,
 	}, stack.Wrap(refusal)
 }
 

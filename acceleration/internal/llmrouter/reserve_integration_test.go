@@ -4,8 +4,6 @@ package llmrouter
 
 import (
 	"context"
-	"io"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -22,18 +20,12 @@ import (
 // renewed every 50 ms for 100 ms.
 func reservingSession(t *testing.T, money *policytest.Money) (*Session, *stubLLM, routing.Owner) {
 	t.Helper()
-	config := routing.ProviderConfig{Provider: "stub", Model: "reserved", Price: routing.Price{PerMillionOutputTokens: 1}}
-	prices, err := routing.Prices(routing.Config{routing.LLM: {Providers: []routing.ProviderConfig{config}}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	require.NoError(t, err)
 	owner := money.Owner(t, 1_000_000)
 	previous := reserveRenewEvery
 	reserveRenewEvery = 50 * time.Millisecond
 	t.Cleanup(func() { reserveRenewEvery = previous })
 	provider := newStubLLM()
-	session := newSession(provider, config, owner, money.Recorder(routing.LLM, prices), nil)
-	session.admit = money.Enforcer.Admit
-	t.Cleanup(func() { _ = session.Close() })
-	return session, provider, owner
+	return pricedSession(t, money, owner, provider, routing.Price{PerMillionOutputTokens: 1}), provider, owner
 }
 
 func TestAClosedSessionRenewsNoReservation(t *testing.T) {

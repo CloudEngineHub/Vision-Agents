@@ -469,6 +469,40 @@ func (s *AnthropicSuite) TestADeadlineMidStreamIsATimeoutNotAFailure() {
 	s.Equal("half a sen", response.OutputText)
 }
 
+// An account with no credit left refuses every request on its key with a 400, so the key rests
+// and the request, and the next one, go out on another key.
+func (s *AnthropicSuite) TestAKeyWhoseAccountIsOutOfCreditRestsAndTheNextKeyAnswers() {
+	var mu sync.Mutex
+	var keys []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Header.Get("X-Api-Key")
+		mu.Lock()
+		keys = append(keys, key)
+		mu.Unlock()
+		if key == "spent-key" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, stream(textBlock(0, "hi"), stop("end_turn", 1)))
+	}))
+	defer server.Close()
+	provider, err := New(Options{APIKey: "spent-key,funded-key", BaseURL: server.URL, Model: "claude-opus-5-5"})
+	s.Require().NoError(err)
+
+	for range 2 {
+		response, err := s.collect(provider, toolRound(1))
+		s.Require().NoError(err)
+		s.Equal("hi", response.OutputText)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	s.Equal([]string{"spent-key", "funded-key", "funded-key"}, keys)
+}
+
 func (s *AnthropicSuite) TestAToolCallStreamsWholeBesideTheText() {
 	s.answerWith(http.StatusOK, stream(
 		textBlock(0, "Looking that up."),

@@ -417,7 +417,8 @@ func (s *AdmissionSuite) TestASpentLimitIsAPaymentRequiredNotAServerError() {
 // TestALimitWhoseSpendIsUnreadIsNoSpentLimit keeps the app's spend unread when its limit lands:
 // the tier fails closed with a refusal that says nothing of the limit, which refused waits past.
 func (s *AdmissionSuite) TestALimitWhoseSpendIsUnreadIsNoSpentLimit() {
-	s.usage.Credit(s.T(), s.organization(), 10_000_000)
+	// The balance is read before the outage, since a balance never read refuses first.
+	s.credited(10_000_000)
 	s.usageFront.down.Store(true)
 	s.limitApp(usage.Daily, 10_000)
 	var unread ErrorDetail

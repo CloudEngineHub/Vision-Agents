@@ -28,6 +28,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/openaicompat"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -131,6 +132,7 @@ func newMessages(options Options) (*LLM, error) {
 		if keys.Len() == 0 {
 			return nil, stack.Wrap(errors.New("anthropic: api key is required"))
 		}
+		keys.RestOnAnthropicCredit()
 		clientOptions = []option.RequestOption{
 			// The client reads ANTHROPIC_* itself unless told not to, which would let a stray
 			// ANTHROPIC_AUTH_TOKEN or ANTHROPIC_BASE_URL override what was configured here.
@@ -621,14 +623,49 @@ func passedOn(asked llm.AnthropicParams) []option.RequestOption {
 	return options
 }
 
+// maxTokens is the output cap a request goes out with.
+func maxTokens(request llm.ResponseParams) int64 {
+	if request.MaxOutputTokens > 0 {
+		return int64(request.MaxOutputTokens)
+	}
+	return defaultMaxTokens
+}
+
+// MostBilled is the most Anthropic may bill for one response to request. It assumes the whole
+// output cap is written and every prompt token is a cache write, which costs more than a plain
+// input token. When the request asks for a one hour TTL, the tools and the system prompt are
+// written at the hour rate. In explicit mode the conversation is not cached and bills as plain
+// input.
+func (l *LLM) MostBilled(request llm.ResponseParams) pricing.Quantities {
+	input := openaicompat.StrictToolOrder(request.Input)
+	leading := 0
+	for leading < len(input) && input[leading].Role == llm.System {
+		leading++
+	}
+	prefix := llm.Compose(llm.ResponseParams{Instructions: request.Instructions, Tools: request.Tools, Input: input[:leading]}).Total()
+	conversation := llm.Compose(request).Total() - prefix
+	most := pricing.Quantities{pricing.OutputTokens: maxTokens(request)}
+	prefixMeter, conversationMeter := pricing.CacheWriteInputTokens, pricing.CacheWriteInputTokens
+	if request.PromptCacheOptions.TTL == time.Hour {
+		prefixMeter = pricing.CacheWrite1hInputTokens
+	}
+	if request.PromptCacheOptions.Mode == llm.CacheExplicit {
+		conversationMeter = pricing.InputTokens
+	}
+	if prefix > 0 {
+		most[prefixMeter] += prefix
+	}
+	if conversation > 0 {
+		most[conversationMeter] += conversation
+	}
+	return most
+}
+
 // params builds the Messages request from the Responses-shaped one.
 func (l *LLM) params(request llm.ResponseParams) anthropic.MessageNewParams {
 	params := anthropic.MessageNewParams{
 		Model:     anthropic.Model(l.model),
-		MaxTokens: defaultMaxTokens,
-	}
-	if request.MaxOutputTokens > 0 {
-		params.MaxTokens = int64(request.MaxOutputTokens)
+		MaxTokens: maxTokens(request),
 	}
 	if request.Instructions != "" {
 		params.System = append(params.System, anthropic.TextBlockParam{Text: request.Instructions})

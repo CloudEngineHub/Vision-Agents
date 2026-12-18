@@ -64,11 +64,59 @@ type front struct {
 	down   atomic.Bool
 	// windowsDown drops the reads of usage windows alone.
 	windowsDown atomic.Bool
+	// standingsAfter delays each standings call by that many nanoseconds, so the limits of an
+	// account land before its standing does.
+	standingsAfter atomic.Int64
 	// stalled holds every call until it is cleared or its caller gives up, as a service that
 	// accepts connections and never answers.
 	stalled   atomic.Bool
 	standings atomic.Int64
 	windows   atomic.Int64
+	// standingsGate, when set, holds each standings call that reaches the service until the gate
+	// opens.
+	standingsGate atomic.Pointer[standingsGate]
+}
+
+// standingsGate holds standings calls until it is opened: the first `first` calls until openFirst,
+// the rest until openRest. It counts the calls each group holds at once, and the most the rest held.
+type standingsGate struct {
+	first                   int64
+	started                 atomic.Int64
+	holdingFirst            atomic.Int64
+	holdingRest, restPeak   atomic.Int64
+	firstOpened, restOpened chan struct{}
+	firstOnce, restOnce     sync.Once
+}
+
+func newStandingsGate(first int) *standingsGate {
+	return &standingsGate{first: int64(first), firstOpened: make(chan struct{}), restOpened: make(chan struct{})}
+}
+
+// openFirst lets the first calls through. It can be called again.
+func (g *standingsGate) openFirst() { g.firstOnce.Do(func() { close(g.firstOpened) }) }
+
+// openRest lets the later calls through. It can be called again.
+func (g *standingsGate) openRest() { g.restOnce.Do(func() { close(g.restOpened) }) }
+
+// hold waits for the gate to open for the call that reaches it, or for its caller to give up.
+func (g *standingsGate) hold(ctx context.Context) {
+	if g.started.Add(1) <= g.first {
+		g.holdingFirst.Add(1)
+		defer g.holdingFirst.Add(-1)
+		select {
+		case <-g.firstOpened:
+		case <-ctx.Done():
+		}
+		return
+	}
+	now := g.holdingRest.Add(1)
+	defer g.holdingRest.Add(-1)
+	for peak := g.restPeak.Load(); now > peak && !g.restPeak.CompareAndSwap(peak, now); peak = g.restPeak.Load() {
+	}
+	select {
+	case <-g.restOpened:
+	case <-ctx.Done():
+	}
 }
 
 func (s *PolicySuite) front(service *usagetest.Service) *front {
@@ -79,6 +127,12 @@ func (s *PolicySuite) front(service *usagetest.Service) *front {
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for f.stalled.Load() && r.Context().Err() == nil {
 			time.Sleep(time.Millisecond)
+		}
+		if r.URL.Path == usage.PathStandings {
+			if gate := f.standingsGate.Load(); gate != nil {
+				gate.hold(r.Context())
+			}
+			time.Sleep(time.Duration(f.standingsAfter.Load()))
 		}
 		if f.down.Load() || (f.windowsDown.Load() && r.URL.Path == usage.PathWindows) {
 			// The connection drops, as it does when the service is gone.
@@ -1693,6 +1747,26 @@ func (s *PolicySuite) TestCreditGrantedRightAfterARecheckOfZeroIsAdmitted() {
 	s.usage().Credit(s.T(), s.org, 5_000_000)
 
 	s.NoError(s.admit(enforcer.Enforcer, s.app).Spend, "a check of zero made before the credit landed does not refuse an admission after it")
+}
+
+// A live check before a refusal for no credit waits up to recheckTimeout, longer than FirstRead,
+// so credit that a slow usage service reports still admits.
+func (s *PolicySuite) TestARecheckOfZeroWaitsPastFirstReadForASlowStanding() {
+	enforcer := s.billed(func(settings *Settings) {
+		settings.Fresh = time.Hour
+		settings.MaxStale = 2 * time.Hour
+	})
+	s.joinTier(enforcer, s.app, s.org, openTier)
+	s.eventually(func() bool {
+		enforcer.money.mu.Lock()
+		defer enforcer.money.mu.Unlock()
+		acct := enforcer.money.accounts[s.org]
+		return acct != nil && !acct.read.IsZero()
+	}, 5*time.Second, 5*time.Millisecond, "the initial pass reads zero")
+	s.usage().Credit(s.T(), s.org, 5_000_000)
+	enforcer.front.standingsAfter.Store(int64(600 * time.Millisecond))
+
+	s.NoError(s.admit(enforcer.Enforcer, s.app).Spend, "the live check waits past FirstRead for the credit")
 }
 
 func (s *PolicySuite) TestAnOlderStandingReadDoesNotOverwriteANewerOne() {

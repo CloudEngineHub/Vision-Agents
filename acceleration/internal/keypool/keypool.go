@@ -4,9 +4,9 @@
 // Keys come from the variable a provider already reads, comma separated, and from the same
 // name with a number after it: OPENAI_API_KEY=k1,k2 and OPENAI_API_KEY_1=k3 make a pool of
 // three. Requests take the keys in turn. A key answered with 429 is put on cooldown for as
-// long as Retry-After asks, and one whose quota is spent for MaxCooldown, and the request is
-// sent again at once with the next key; only when every key has been refused does the
-// refusal reach the router, which then fails over to another provider as it always did.
+// long as Retry-After asks, and one whose quota or credit is spent for MaxCooldown, and the
+// request is sent again at once with the next key; only when every key has been refused does
+// the refusal reach the router, which then fails over to another provider as it always did.
 //
 // A pool of the router's own keys is shared by every provider built from them, so a key one
 // session wore out is not handed to the next.
@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -202,6 +203,8 @@ type ring struct {
 	// source is the variable Env read the keys from, "" for keys it never read: unlike
 	// keyVar, a customer's own key passed to FromEnv beside the router's variable has none.
 	source string
+	// restOnCredit is set by RestOnAnthropicCredit.
+	restOnCredit bool
 }
 
 type pin struct {
@@ -452,10 +455,12 @@ func (p *Pool) retryAfter(response *http.Response) time.Duration {
 	return DefaultCooldown
 }
 
-// refused reports whether a response says its key cannot be used for now, and for how long
-// the key should rest. That is a 429, for as long as Retry-After asks, or a 401 or 402
-// whose body says the key's quota is spent, which no retry soon will change. The body is
-// read only far enough to tell, and is left for the caller to read whole.
+// refused reports whether a response says its key cannot be used for now, and for how long the
+// key rests. A 429 rests the key for as long as Retry-After asks. A key whose quota or credit is
+// spent rests for MaxCooldown, because a retry soon will not change it: a 401 or 402 whose body
+// says the quota is spent, and, on a pool that asked for it (RestOnAnthropicCredit), Anthropic's
+// 400 for a credit balance too low. The body is read only far enough to tell, and the caller can
+// still read it whole.
 func (p *Pool) refused(response *http.Response) (time.Duration, bool) {
 	switch response.StatusCode {
 	case http.StatusTooManyRequests:
@@ -464,8 +469,42 @@ func (p *Pool) refused(response *http.Response) (time.Duration, bool) {
 		if bytes.Contains(peek(response), []byte("quota_exceeded")) {
 			return MaxCooldown, true
 		}
+	case http.StatusBadRequest:
+		if p.anthropicCredit() && creditTooLow(peek(response)) {
+			return MaxCooldown, true
+		}
 	}
 	return 0, false
+}
+
+// RestOnAnthropicCredit makes the pool rest a key for MaxCooldown when Anthropic refuses it for a
+// credit balance too low. Only Anthropic's pool asks for it, because another vendor's 400 may
+// quote a caller's text, and a pool of the router's keys serves every organization.
+func (p *Pool) RestOnAnthropicCredit() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.restOnCredit = true
+}
+
+func (r *ring) anthropicCredit() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.restOnCredit
+}
+
+// creditTooLow reports whether body is Anthropic's refusal of an account with no credit left. A
+// request with any key of that account fails the same way until someone adds credit. Anthropic
+// sends it as a 400 invalid_request_error, so only the message tells it from a bad request.
+func creditTooLow(body []byte) bool {
+	var refusal struct {
+		Type  string `json:"type"`
+		Error struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	return json.Unmarshal(body, &refusal) == nil && refusal.Type == "error" &&
+		refusal.Error.Type == "invalid_request_error" && strings.HasPrefix(refusal.Error.Message, "Your credit balance is too low")
 }
 
 // badKeyMarker is what a provider that answers a key it does not know with a 400 or 403, not

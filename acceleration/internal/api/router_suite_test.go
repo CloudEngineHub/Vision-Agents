@@ -2481,10 +2481,10 @@ func (s *RouterSuite) policies(logger *slog.Logger) *policy.Enforcer {
 	return enforcer
 }
 
-// credited adds micros of credit to the app's organization, and waits until the suite's policies
-// admit billed work on a balance they read, which is what opening a session asks. An admission
-// alone is no sign of it: an account the policies have not read yet admits everything
-// (policy.money.refusal), and the read under way may have been asked before the credit.
+// credited adds micros of credit to the app's organization. It returns when the suite's policies
+// admit billed work on a balance they have read, which is what opening a session asks. An
+// admission alone does not show this, because the read under way may have been asked before the
+// credit landed.
 func (s *RouterSuite) credited(micros int64) {
 	organization := s.app.organization.ID
 	s.usage.Credit(s.T(), organization, micros)

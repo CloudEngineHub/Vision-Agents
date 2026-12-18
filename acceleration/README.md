@@ -876,8 +876,11 @@ credit is left, 402 `system_limit_reached`; nothing a customer writes lifts it. 
 customer's spend limits, subject by subject (the organization, the app, each category in the
 organization and then in the app, the key, the user), 402 `spend_limit_reached`, or 429
 `user_limit_reached` for the user. A model the deployment runs itself, or one that is free, is
-still served past every one of them but a suspension. An organization is admitted until its
-first read lands. Once it has gone a minute without one, its tier's `fail_mode` decides: a
+still served past every one of them but a suspension. An organization's first call waits at
+most 250 ms for its balance, so its balance and its tier's limits apply to that call too. When
+the read does not land in time, a tier this router knows to fail closed refuses work that costs
+money at once, and any other tier is admitted. Later calls do not wait for that read again.
+Once an organization has gone a minute without a read, its tier's `fail_mode` decides: a
 closed tier refuses work that costs money until the balance can be read, an open one is
 admitted on the last read. The customer's limits are read before the first admission that
 needs them: an organization's the first time this router sees it, and what a subject with a
@@ -891,7 +894,8 @@ by reason.
 Billable work is reserved before it starts, through the metering layer, so a new vendor gets
 it without writing it: `routing.Call` reserves `Meter.Estimate` (a search request, the images
 asked for, a text's segments), an LLM response its prompt and `max_output_tokens` (4,096 when
-unset), renewed every minute while it streams, a TTS utterance its characters, raised as more
+unset; for an organization with no paid credit, a Claude response the cap it is sent, 64,000
+when unset, with the part of its prompt Claude may write to its cache at the cache-write rate; on a tier with a per-request cost limit, Claude is sent, and the reservation holds, the output the rest of that limit pays for after the prompt, never more than 64,000, and for an organization with no paid credit also no more than its balance), renewed every minute while it streams, a TTS utterance its characters, raised as more
 text follows (what it already holds counts toward the room that text needs; text refused is not
 sent, what was sent before it is spoken and billed, and money that could not be checked lets an
 utterance already speaking finish), and a stream

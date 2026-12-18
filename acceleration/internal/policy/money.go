@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -115,8 +116,8 @@ func Transient(err error) bool {
 	return errors.As(err, &refusal) && refusal.unchecked
 }
 
-// errUnreadable is the refusal of billable work for an organization whose tier fails closed
-// and whose balance has not been read for MaxStale.
+// errUnreadable refuses billable work for an organization whose tier fails closed and whose
+// balance was never read, or was not read for MaxStale.
 var errUnreadable = uncheckedWith(ErrNoCredits, "the router cannot read the balance of the organization: try again later")
 
 // errNoBalance is the refusal of billable work for an organization with no credit left.
@@ -134,6 +135,9 @@ const (
 	// firstBatches how many batches are read at once.
 	firstWindow  = 15 * time.Millisecond
 	firstBatches = 4
+	// standingBatches is how many batches of first standings are read at once. A stream starts
+	// a batch every firstWindow, so 8 slots keep a read of up to 8 x 15 ms from making a call wait.
+	standingBatches = 8
 	// recheckTimeout bounds the wait for live standing reads before refusing with no credit,
 	// and recheckConcurrency bounds how many run at once.
 	recheckTimeout     = time.Second
@@ -234,6 +238,12 @@ type money struct {
 	firstQueue     map[string]bool
 	firstGathering bool
 	firstSlots     chan struct{}
+	// standingQueue is the accounts the batch of first standings gathering now will read, in the
+	// order they were asked, and standingGathering whether one is; standingSlots bounds the
+	// batches read at once.
+	standingQueue     []string
+	standingGathering bool
+	standingSlots     chan struct{}
 	// recheckSlots bounds the live balance rechecks running at once.
 	recheckSlots chan struct{}
 
@@ -303,6 +313,11 @@ type account struct {
 	rechecking  chan struct{}
 	recheckFrom time.Time
 	recheckLate bool
+	// standingReading is the batch that reads the first standing, which admissions wait on
+	// (firstStanding), nil when none is under way. firstMissed says an admission waited for the
+	// first standing and none landed in time.
+	standingReading chan struct{}
+	firstMissed     bool
 	// read is when the standing last landed, zero until the first. standingFrom is when the
 	// last standing that landed was asked for, spentFrom when the last read of every limited
 	// subject's spend that landed was, and throughFrom when the last of those that read the
@@ -391,6 +406,7 @@ func (m *money) start(e *Enforcer) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.ctx, m.cancel = ctx, cancel
 	m.firstSlots = make(chan struct{}, firstBatches)
+	m.standingSlots = make(chan struct{}, standingBatches)
 	m.recheckSlots = make(chan struct{}, recheckConcurrency)
 	enforcers.Store(e, struct{}{})
 	m.loops.Add(5)
@@ -665,8 +681,8 @@ func (m *money) oldest() time.Duration {
 // The order is suspension, then the balance, then the spend hard limit, then the customer's
 // limits. Nothing a customer writes lifts the spend hard limit. grants are those the work is
 // drawn from past the limits it has spent. An account or a limited subject this process never
-// read is read first, for at most FirstRead (firstRead). spent counts what was spent alone, for
-// work already running (AdmitRunning).
+// read is read first, for at most FirstRead in all (firstRead, firstStanding). spent counts what
+// was spent alone, for work already running (AdmitRunning).
 func (e *Enforcer) spendable(ctx context.Context, owner routing.Owner, decided decision, spent bool) (refusal, spend error, grants []int64) {
 	m := &e.money
 	appID := owner.CustomerID
@@ -686,7 +702,10 @@ func (e *Enforcer) spendable(ctx context.Context, owner routing.Owner, decided d
 		// An app in no organization bills nobody, and has only its own limits to keep to.
 		organization = appAccount(appID)
 	}
-	m.firstRead(ctx, organization, owner)
+	deadline := time.Now().Add(m.settings.FirstRead)
+	standing := m.askStanding(organization)
+	m.firstRead(ctx, organization, owner, deadline)
+	m.firstStanding(ctx, organization, standing, deadline)
 	now := time.Now()
 	m.mu.Lock()
 	acct := m.accounts[organization]
@@ -712,6 +731,117 @@ func (e *Enforcer) spendable(ctx context.Context, owner routing.Owner, decided d
 	}
 	refusal, spend = e.answer(organization, appID, refusal, spend, reason, named, seen, now)
 	return refusal, spend, grants
+}
+
+// askStanding starts the first read of the standing of a billed account this process never
+// read, and returns what an admission waits on for it, or nil when there is nothing to wait
+// for. The read is made in a batch with the other accounts asked within firstWindow, so a burst
+// of first calls makes one call to the usage service per standingsChunk accounts rather than one
+// each.
+func (m *money) askStanding(key string) chan struct{} {
+	if !m.billing(key) || m.ctx == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	acct := m.accounts[key]
+	if acct == nil {
+		m.mu.Unlock()
+		m.want(key)
+		m.mu.Lock()
+		acct = m.accounts[key]
+	}
+	if acct == nil || m.stopping || !acct.read.IsZero() || acct.firstMissed {
+		return nil
+	}
+	if acct.standingReading == nil {
+		acct.standingReading = make(chan struct{})
+		m.standingQueue = append(m.standingQueue, key)
+		if !m.standingGathering {
+			m.standingGathering = true
+			m.reads.Add(1)
+			go m.readStandings()
+		}
+	}
+	return acct.standingReading
+}
+
+// readStandings reads one batch of first standings, and closes what each account's admissions
+// wait on once it is done. The batch takes its accounts only once it holds a slot, and at most
+// one standings call of them, so accounts asked while every slot is busy wait for the next free
+// slot rather than for the batches queued before them.
+func (m *money) readStandings() {
+	defer m.reads.Done()
+	select {
+	case <-time.After(firstWindow):
+	case <-m.ctx.Done():
+	}
+	var keys []string
+	var due []BalanceWarning
+	select {
+	case m.standingSlots <- struct{}{}:
+		keys = m.takeStandings(standingsChunk)
+		ctx, cancel := context.WithTimeout(m.ctx, readTimeout)
+		readFrom := time.Now()
+		standings, landed, unread := m.standings(ctx, keys)
+		cancel()
+		<-m.standingSlots
+		due = m.landed(keys, standings, landed, unread, readFrom)
+	case <-m.ctx.Done():
+		keys = m.takeStandings(math.MaxInt)
+	}
+	m.mu.Lock()
+	for _, key := range keys {
+		if acct := m.accounts[key]; acct != nil && acct.standingReading != nil {
+			close(acct.standingReading)
+			acct.standingReading = nil
+		}
+	}
+	m.mu.Unlock()
+	m.appendNotices(due)
+}
+
+// takeStandings takes up to most accounts from the queue of first standings, and starts the
+// next batch for the rest.
+func (m *money) takeStandings(most int) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := min(most, len(m.standingQueue))
+	keys := m.standingQueue[:n]
+	m.standingQueue = m.standingQueue[n:]
+	if len(m.standingQueue) == 0 {
+		m.standingQueue, m.standingGathering = nil, false
+	} else {
+		m.reads.Add(1)
+		go m.readStandings()
+	}
+	return keys
+}
+
+// firstStanding waits until deadline for the first standing askStanding asked for. The first
+// work of an organization is then checked against its balance and its tier like later work. If
+// no standing lands in time, the account is marked missed: a tier known to fail closed then
+// refuses at once, and later admissions do not wait again.
+func (m *money) firstStanding(ctx context.Context, key string, reading chan struct{}, deadline time.Time) {
+	if reading == nil {
+		return
+	}
+	timer := time.NewTimer(max(time.Until(deadline), 0))
+	defer timer.Stop()
+	select {
+	case <-reading:
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	// A caller that hung up did not wait in vain, and the read may still land for the next one.
+	if ctx.Err() != nil {
+		return
+	}
+	m.mu.Lock()
+	if acct := m.accounts[key]; acct != nil && acct.read.IsZero() {
+		acct.firstMissed = true
+	}
+	m.mu.Unlock()
 }
 
 // keepStanding keeps a standing read outside the money loop, for one organization already in
@@ -913,11 +1043,13 @@ func (m *money) refusal(acct *account, key string, owner routing.Owner, decided 
 		return nil, errUnshared, reasonUnshared, nil
 	}
 	if acct.read.IsZero() {
-		// No standing read yet: the balance and the spend hard limit admit, unless it has gone
-		// unread for MaxStale and the tier it was last seen on, or failing that the default,
-		// fails closed. The customer's limits are read apart, and apply once they land.
-		if billing && now.Sub(acct.wanted) > m.settings.MaxStale &&
-			m.failModes[m.enforcer.knownTier(decided.organization)] != usage.FailOpen {
+		// No standing read yet: the balance and the spend hard limit admit until the account has
+		// gone unread for MaxStale. Then the tier it was last seen on answers, or the default if
+		// there is none. If an admission already waited in vain for a standing, a tier known to
+		// fail closed answers at once. A tier this process has not learned yet keeps to
+		// MaxStale. The customer's limits are read apart and apply once they land.
+		if billing && m.failsClosed(acct, decided.organization) &&
+			(now.Sub(acct.wanted) > m.settings.MaxStale || acct.firstMissed && m.failModeKnown(decided.organization)) {
 			return nil, errUnreadable, reasonUnreadable, nil
 		}
 	} else {
@@ -1107,6 +1239,13 @@ func (m *money) failsClosed(acct *account, organization string) bool {
 		return acct.standing.Tier.FailMode != usage.FailOpen
 	}
 	return m.failModes[m.enforcer.knownTier(organization)] != usage.FailOpen
+}
+
+// failModeKnown reports, under m.mu, whether a standing of the organization's tier has told this
+// process its fail mode.
+func (m *money) failModeKnown(organization string) bool {
+	_, known := m.failModes[m.enforcer.knownTier(organization)]
+	return known
 }
 
 // overHardLimit is the refusal for an organization with no room left under its spend hard limit

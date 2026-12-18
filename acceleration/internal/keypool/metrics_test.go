@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus"
@@ -44,6 +45,16 @@ type RefusedAttemptsSuite struct {
 // outOfCreditBody is how Gemini refused the staging router's key once its prepaid credits ran
 // out (router log 2026-10-27 21:27Z): a 402 that does not say quota_exceeded.
 const outOfCreditBody = `[{"error":{"code":402,"message":"Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing. Learn more at https://ai.google.dev/gemini-api/docs/billing#prepay. ","status":"RESOURCE_EXHAUSTED"}}]`
+
+// anthropicLowCreditBody is how Anthropic refuses every request of an account with no credit
+// left: a 400, not a 402.
+const anthropicLowCreditBody = `{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}`
+
+// anthropicBadRequestBody is a 400 Anthropic gives for the request itself.
+const anthropicBadRequestBody = `{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: 200000 > 128000, which is the maximum allowed number of output tokens"}}`
+
+// echoedBadRequestBody is another vendor's 400 for one request, which quotes the caller's own text.
+const echoedBadRequestBody = `{"error":{"message":"Invalid schema for function 'lookup': In context=(), 'required' is required to be supplied and to be an array including every key in properties. Missing 'Your credit balance is too low'.","type":"invalid_request_error","param":"tools[0].function.parameters","code":"invalid_function_parameters"}}`
 
 func TestRefusedAttemptsSuite(t *testing.T) {
 	suite.Run(t, new(RefusedAttemptsSuite))
@@ -325,6 +336,28 @@ func (s *RefusedAttemptsSuite) TestAWrongKeyIsCountedAndHandedBack() {
 	s.Equal(map[string]float64{"401": 1}, s.counted(p.keyVars[0]))
 }
 
+// restsForMaxCooldown checks that the pool's first key rests for MaxCooldown from now, and no
+// longer.
+func (s *RefusedAttemptsSuite) restsForMaxCooldown(p pooled, now *time.Time) {
+	*now = now.Add(MaxCooldown - time.Second)
+	s.Equal([]string{p.keys[1], p.keys[1]}, []string{p.Next(), p.Next()}, "the key rests for as long as a key can")
+	*now = now.Add(time.Second)
+	s.Equal([]string{p.keys[0], p.keys[1]}, []string{p.Next(), p.Next()}, "and is back in turn after")
+}
+
+// stays checks that a 400 with body on the pool's first key is handed back at once, and that the
+// key stays in turn.
+func (s *RefusedAttemptsSuite) stays(p pooled, body string) {
+	s.answerWith(http.StatusBadRequest, body, p.keys...)
+
+	status, got := s.postAs(p.Pool, "Bearer placeholder")
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(body, got)
+	s.Equal(p.keys[:1], s.keysSeen(), "the request is sent once")
+	s.Equal([]string{p.keys[1], p.keys[0]}, []string{p.Next(), p.Next()}, "the key does not rest")
+}
+
 func (s *RefusedAttemptsSuite) TestAnOutOfCreditKeyIsCountedAndItsRefusalHandedBackWhole() {
 	p := s.pool("credit")
 	s.answerWith(http.StatusPaymentRequired, outOfCreditBody, p.keys[0])
@@ -336,6 +369,92 @@ func (s *RefusedAttemptsSuite) TestAnOutOfCreditKeyIsCountedAndItsRefusalHandedB
 	s.Equal(p.keys[:1], s.keysSeen())
 	s.Equal([]string{p.keys[1], p.keys[0]}, []string{p.Next(), p.Next()}, "the key does not rest")
 	s.Equal(map[string]float64{"402": 1}, s.counted(p.keyVars[0]))
+}
+
+// A 402 may be about one request, such as an option a plan lacks, so it rests no key of a pool
+// every organization shares.
+func (s *RefusedAttemptsSuite) TestA402AboutOneRequestRestsNoSharedKey() {
+	p := s.pool("request402")
+	s.answerWith(http.StatusPaymentRequired, `{"error":"this option needs a paid plan"}`, p.keys...)
+
+	status, _ := s.postAs(p.Pool, "Bearer placeholder")
+
+	s.Equal(http.StatusPaymentRequired, status)
+	s.Equal(p.keys[:1], s.keysSeen(), "the request is sent once")
+	s.Equal([]string{p.keys[1], p.keys[0]}, []string{p.Next(), p.Next()}, "the key does not rest")
+}
+
+func (s *RefusedAttemptsSuite) TestAnAnthropicKeyWithTooLowACreditBalanceRestsAndTheRequestGoesToTheNextKey() {
+	p := s.pool("lowcredit")
+	p.RestOnAnthropicCredit()
+	now := clock(p.Pool)
+	s.answerWith(http.StatusBadRequest, anthropicLowCreditBody, p.keys[0])
+
+	status, body := s.postAs(p.Pool, "Bearer placeholder")
+
+	s.Equal(http.StatusOK, status)
+	s.Equal("answered", body)
+	s.Equal(p.keys, s.keysSeen())
+	s.Equal(map[string]float64{"400": 1}, s.counted(p.keyVars[0]))
+	s.restsForMaxCooldown(p, now)
+}
+
+func (s *RefusedAttemptsSuite) TestTooLowACreditBalanceOnTheLastKeyIsHandedBackWhole() {
+	p := s.pool("lowcreditall")
+	p.RestOnAnthropicCredit()
+	s.answerWith(http.StatusBadRequest, anthropicLowCreditBody, p.keys...)
+
+	status, body := s.postAs(p.Pool, "Bearer placeholder")
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(anthropicLowCreditBody, body)
+	s.Equal(p.keys, s.keysSeen())
+	s.Equal(map[string]float64{"400": 2}, s.counted(p.keyVars[0]))
+}
+
+// Another vendor's 400 may quote a caller's text, so only Anthropic's pool reads the low-credit
+// refusal, even in Anthropic's own words.
+func (s *RefusedAttemptsSuite) TestTheLowCreditRefusalRestsNoKeyOfAnotherVendorsPool() {
+	s.stays(s.pool("otherpool"), anthropicLowCreditBody)
+}
+
+// A 400 on Anthropic's pool rests the key only in the shape of Anthropic's low-credit refusal:
+// the message starts with it, the error is an invalid_request_error, and the body is Anthropic's
+// error envelope. A caller's text quoted anywhere else leaves the key in turn.
+func (s *RefusedAttemptsSuite) TestAQuotedLowCreditTextDoesNotRestAnAnthropicKey() {
+	for name, body := range map[string]string{
+		"about the request":    anthropicBadRequestBody,
+		"quoted in a message":  `{"type":"error","error":{"type":"invalid_request_error","message":"tools.0.name: 'Your credit balance is too low' does not match '^[a-zA-Z0-9_-]{1,64}$'"}}`,
+		"another error type":   `{"type":"error","error":{"type":"not_found_error","message":"Your credit balance is too low: no model of that name"}}`,
+		"another envelope":     `{"error":{"type":"invalid_request_error","message":"Your credit balance is too low: no model of that name"}}`,
+		"another vendor quote": echoedBadRequestBody,
+	} {
+		s.Run(name, func() {
+			s.SetupTest()
+			p := s.pool("lowcreditquote")
+			p.RestOnAnthropicCredit()
+			s.stays(p, body)
+		})
+	}
+}
+
+// Anthropic sends its low-credit text only with a 400. A 401 or 403 with the same text leaves the
+// key in turn.
+func (s *RefusedAttemptsSuite) TestTheLowCreditTextOnAnotherStatusDoesNotRestTheKey() {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		s.Run(strconv.Itoa(status), func() {
+			s.SetupTest()
+			p := s.pool("lowcreditother")
+			p.RestOnAnthropicCredit()
+			s.answerWith(status, anthropicLowCreditBody, p.keys[0])
+
+			got, _ := s.postAs(p.Pool, "Bearer placeholder")
+
+			s.Equal(status, got)
+			s.Equal(p.keys[:1], s.keysSeen())
+			s.Equal([]string{p.keys[1], p.keys[0]}, []string{p.Next(), p.Next()}, "the key does not rest")
+		})
+	}
 }
 
 func (s *RefusedAttemptsSuite) TestAForbiddenKeyCountsNoRefusal() {
@@ -413,6 +532,21 @@ func (s *RefusedAttemptsSuite) TestAHandshakeOnAWrongOrOutOfCreditKeyIsCountedAn
 			s.Equal(map[string]float64{strconv.Itoa(tc.status): 1}, s.counted(p.keyVars[0]))
 		})
 	}
+}
+
+func (s *RefusedAttemptsSuite) TestAHandshakeAnthropicRefusesForTooLowACreditBalanceIsDialledOnTheNextKey() {
+	p := s.pool("creditdial")
+	p.RestOnAnthropicCredit()
+	s.answerWith(http.StatusBadRequest, anthropicLowCreditBody, p.keys[0])
+
+	response, key, err := s.dial(p.Pool)
+
+	s.Require().NoError(err)
+	s.Equal(http.StatusSwitchingProtocols, response.StatusCode)
+	s.Equal(p.keys[1], key)
+	s.Equal(p.keys, s.keysSeen())
+	s.Equal([]string{p.keys[1], p.keys[1]}, []string{p.Next(), p.Next()}, "the key rests")
+	s.Equal(map[string]float64{"400": 1}, s.counted(p.keyVars[0]))
 }
 
 func (s *RefusedAttemptsSuite) TestAHandshakeOnASpentKeyIsCountedOnceAndDialledOnTheNextKey() {

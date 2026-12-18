@@ -144,19 +144,18 @@ func (m *money) land(reads map[string]*spendRead) map[string]bool {
 // firstRead reads, before an admission, what the customer's limits need that this process never
 // read: the account's limits and resets the first time it sees the account, and what each of the
 // owner's subjects with a limit spent the first time it sees the subject, or again once Idle
-// dropped it. It waits at most FirstRead; the read carries on in the background and is kept when
+// dropped it. It waits until deadline; the read carries on in the background and is kept when
 // it lands. Limits that have not landed by then admit; a limited subject's spend that has not is
 // the tier's fail mode to answer (refusal). One such read is under way per account at a time,
 // read in a batch with the other accounts first seen within firstWindow (queueFirst). Once an
 // admission gave up on it, the next ones do not wait for it, and after one that did not land the
 // next is asked only Fresh later, so an outage costs an admission at most one wait.
-func (m *money) firstRead(ctx context.Context, key string, owner routing.Owner) {
+func (m *money) firstRead(ctx context.Context, key string, owner routing.Owner, deadline time.Time) {
 	db := m.enforcer.config
 	if db == nil || m.ctx == nil {
 		return
 	}
 	m.want(key)
-	deadline := time.Now().Add(m.settings.FirstRead)
 	for {
 		m.mu.Lock()
 		acct := m.accounts[key]

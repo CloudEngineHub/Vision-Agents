@@ -468,6 +468,8 @@ func (s *LimitsSuite) TestASystemFieldIsAnUnknownField() {
 // lands: the tier fails closed with a refusal that says nothing of the limit, which
 // searchedUntil waits past.
 func (s *LimitsSuite) TestALimitWhoseSpendIsUnreadIsNoSpentLimit() {
+	// The balance is read before the outage, since a balance never read refuses first.
+	s.credited(1)
 	s.T().Cleanup(func() { s.usageFront.down.Store(false) })
 	s.usageFront.down.Store(true)
 	s.create(map[string]any{"subject": "app", "app_id": s.customerID(), "interval": "daily", "limit_micros": 1_000_000})

@@ -1083,8 +1083,56 @@ func (s *AuthorizationsSuite) TestAChatConsentOnARevisionThatDroppedTheConnectio
 
 	refusal, refused := errors.AsType[APIError](err)
 	s.Require().True(refused, "%v", err)
+	s.ErrorIs(err, session.ErrAuthSchemeRemoved)
+	s.NotErrorIs(err, store.ErrNoConnectorDefinition)
 	s.Equal(codeAuthSchemeRemoved, refusal.Code)
 	s.Equal(schemeRemovedRefusal(connector, created.ID), refusal.Message)
+}
+
+// TestAChatConsentWithoutAConnectionAnswersNotFoundWhenTheConnectorIsMissing checks that a missing
+// connector returns a 404 APIError instead of store.ErrNoConnectorDefinition.
+func (s *AuthorizationsSuite) TestAChatConsentWithoutAConnectionAnswersNotFoundWhenTheConnectorIsMissing() {
+	_, err := ConnectorConsents(s.store, s.connectors, s.sealer, nil, s.publicURL)(context.Background(), session.ConsentRequest{
+		CustomerID: s.customerID(), ConnectorID: "missing_" + s.utils.uuid(), UserID: s.data.createUser().userID})
+
+	refusal, refused := errors.AsType[APIError](err)
+	s.Require().True(refused, "%v", err)
+	s.Equal(ErrorTypeNotFound, refusal.Type)
+	s.Equal("not_found", refusal.Code)
+}
+
+// TestAChatConsentReturnsDatabaseFailureWhenReadingConnectorDefinitionFails checks that a database
+// error from reading the latest connector definition is returned unchanged rather than mapped to 404.
+func (s *AuthorizationsSuite) TestAChatConsentReturnsDatabaseFailureWhenReadingConnectorDefinitionFails() {
+	connector := s.connector("")
+	alice := s.data.createUser()
+	s.failFirstQueries(definitionsTable, 1)
+
+	_, err := ConnectorConsents(s.store, s.connectors, s.sealer, nil, s.publicURL)(context.Background(), session.ConsentRequest{
+		CustomerID: s.customerID(), ConnectorID: connector, UserID: alice.userID})
+
+	s.Require().Error(err)
+	_, refused := errors.AsType[APIError](err)
+	s.False(refused, "%v", err)
+	s.ErrorIs(err, context.DeadlineExceeded)
+}
+
+// TestAChatConsentKeepsExistingOwnerConflictWhenSchemeIsStillAllowed checks that an existing
+// connection with a valid scheme still gets a 409 conflict when the connector drops user owners.
+func (s *AuthorizationsSuite) TestAChatConsentKeepsExistingOwnerConflictWhenSchemeIsStillAllowed() {
+	connector := s.connector("")
+	alice := s.data.createUser()
+	s.ownersConnection(connector, alice)
+	s.revise(connector, func(manifest *core.Manifest) { manifest.Owners = []string{store.OwnerApp} })
+
+	_, err := ConnectorConsents(s.store, s.connectors, s.sealer, nil, s.publicURL)(context.Background(), session.ConsentRequest{
+		CustomerID: s.customerID(), ConnectorID: connector, UserID: alice.userID})
+
+	refusal, refused := errors.AsType[APIError](err)
+	s.Require().True(refused, "%v", err)
+	s.NotErrorIs(err, session.ErrAuthSchemeRemoved)
+	s.Equal(ErrorTypeConflict, refusal.Type)
+	s.Equal("conflict", refusal.Code)
 }
 
 // TestAReconnectThatDoesNotConnectKeepsTheRevision: the old grant, kept after a consent for
@@ -2596,17 +2644,6 @@ tool_sources:
 func (s *AuthorizationsSuite) builtinAtFake(id string, revision int, extra string) {
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(),
 		fstest.MapFS{id + ".yaml": {Data: []byte(s.fakeManifest(id, revision, "operator", extra))}}))
-}
-
-// revise stores the next revision of the app's own connector, changed by change.
-func (s *AuthorizationsSuite) revise(connector string, change func(*core.Manifest)) {
-	latest, err := s.store.ConnectorDefinitions.Latest(context.Background(), s.customerID(), connector)
-	s.Require().NoError(err)
-	manifest := latest.Manifest
-	change(&manifest)
-	revised, err := s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
-	s.Require().NoError(err)
-	s.Require().Equal(latest.Revision+1, revised.Revision)
 }
 
 // slackAtFake stores the built-in Slack manifest as a custom connector of the test's app, with its endpoints at the fake and the fake's client as the app's own.

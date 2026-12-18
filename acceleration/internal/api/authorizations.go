@@ -319,8 +319,13 @@ func ConnectorConsents(records *store.Store, registry core.Registry, secrets *au
 		// (recordFailure), and a consent from the chat has none: the session's line logs it.
 		failure := &requestFailure{}
 		begun, err := c.begin(context.WithValue(ctx, requestFailureContextKey{}, failure), connection, request.StepUp, request.ReturnURL, "")
-		if refusal, refused := errors.AsType[APIError](err); refused && failure.err != nil {
-			return session.Consent{}, refusedBecause{APIError: refusal, cause: failure.err}
+		if refusal, refused := errors.AsType[APIError](err); refused {
+			if failure.err != nil {
+				return session.Consent{}, refusedBecause{APIError: refusal, cause: failure.err}
+			}
+			if refusal.Code == codeAuthSchemeRemoved {
+				return session.Consent{}, authSchemeRemovedError{APIError: refusal}
+			}
 		}
 		if err != nil {
 			return session.Consent{}, err
@@ -343,6 +348,15 @@ type refusedBecause struct {
 func (r refusedBecause) LoggedText() string {
 	return string(r.Reason()) + ": " + core.LoggedError(r.cause)
 }
+
+// authSchemeRemovedError pairs the APIError with session.ErrAuthSchemeRemoved so the chat login
+// can retry without its saved connection ID while callers checking APIError still see it.
+type authSchemeRemovedError struct {
+	APIError
+}
+
+func (authSchemeRemovedError) Is(target error) bool { return target == session.ErrAuthSchemeRemoved }
+func (e authSchemeRemovedError) Unwrap() error      { return e.APIError }
 
 // connectionFor is the caller's own connection a consent from the chat is for. One chosen
 // must be theirs and to the binding's connector, as mayReach and the session's owner rule
@@ -372,6 +386,10 @@ func (c consents) connectionFor(ctx context.Context, request session.ConsentRequ
 	if err != nil {
 		return store.ConnectorConnection{}, err
 	}
+	definition, err := c.store.ConnectorDefinitions.Latest(ctx, request.CustomerID, request.ConnectorID)
+	if err != nil {
+		return store.ConnectorConnection{}, unseenConnector(err, request.ConnectorID)
+	}
 	// The caller's newest connection to the connector, in any status, so a new chat asking
 	// again does not leave a row and a grant each time. The person still consents in this
 	// chat: one connected before gets a reconnect (begin), which keeps the old grant when it
@@ -383,14 +401,13 @@ func (c consents) connectionFor(ctx context.Context, request session.ConsentRequ
 	//
 	// A static token or key is replaced, never consented to (AI-990), so the chat passes over
 	// a connection that holds one: a person's github token beside the consent the chat asks for.
+	// It also skips a connection whose scheme the latest revision dropped, since a consent on
+	// that connection fails with auth_scheme_removed.
 	for _, connection := range held {
-		if mine(connection) && !core.IsStatic(c.registry.Schemes, connection.AuthScheme) {
+		if mine(connection) && !core.IsStatic(c.registry.Schemes, connection.AuthScheme) &&
+			slices.Contains(definition.Manifest.Schemes, connection.AuthScheme) {
 			return connection, nil
 		}
-	}
-	definition, err := c.store.ConnectorDefinitions.Latest(ctx, request.CustomerID, request.ConnectorID)
-	if err != nil {
-		return store.ConnectorConnection{}, err
 	}
 	if !definition.Manifest.AllowsOwner(store.OwnerUser) {
 		return store.ConnectorConnection{}, ownerNotAllowed(definition, definition.Manifest.OwnerRule(definition.ID))

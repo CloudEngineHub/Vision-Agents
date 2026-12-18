@@ -3405,3 +3405,14 @@ func (s *RouterSuite) agentLog(db *store.Store, logger *slog.Logger) func(*sessi
 	s.T().Cleanup(agentLog.Close)
 	return agentLog.For
 }
+
+// revise stores the next revision of the app's own connector, changed by change.
+func (s *RouterSuite) revise(connector string, change func(*core.Manifest)) {
+	latest, err := s.store.ConnectorDefinitions.Latest(context.Background(), s.customerID(), connector)
+	s.Require().NoError(err)
+	manifest := latest.Manifest
+	change(&manifest)
+	revised, err := s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
+	s.Require().NoError(err)
+	s.Require().Equal(latest.Revision+1, revised.Revision)
+}

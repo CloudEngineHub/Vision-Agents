@@ -32,6 +32,10 @@ const (
 	loginCallTool  = "call_tool"
 )
 
+// ErrAuthSchemeRemoved reports that the connector's latest revision no longer takes the
+// connection's auth scheme.
+var ErrAuthSchemeRemoved = errors.New("session: connector no longer takes the connection's auth scheme")
+
 // Consents starts the provider's consent for a person's own connection, T17's attempt
 // (api.ConnectorConsents): single use, ten minutes, bound to the first browser that hands it
 // off.
@@ -535,7 +539,9 @@ func (d *dispatcher) watchConsent(ctx context.Context, l *login, consent Consent
 			}
 			if errors.Is(open, store.ErrNoAuthorizationAttempt) {
 				l.mu.Lock()
-				l.endedWithout = true
+				if l.connectionID == consent.ConnectionID {
+					l.endedWithout = true
+				}
 				l.mu.Unlock()
 			}
 		}
@@ -549,9 +555,28 @@ func (d *dispatcher) beginConsent(ctx context.Context, l *login) (Consent, bool)
 		CustomerID: d.spec.CustomerID, ConnectorID: l.binding.ConnectorID,
 		UserID: d.spec.Caller.UserID, ConnectionID: l.connectionID, ReturnURL: d.spec.ReturnURL,
 	})
+	// A retry without the saved connection ID runs when its scheme was dropped, so the user
+	// still gets a consent for an older valid connection or a new one on the default scheme.
+	if l.connectionID != "" && errors.Is(err, ErrAuthSchemeRemoved) {
+		consent, err = d.logins.consents(ctx, ConsentRequest{
+			CustomerID: d.spec.CustomerID, ConnectorID: l.binding.ConnectorID,
+			UserID: d.spec.Caller.UserID, ReturnURL: d.spec.ReturnURL,
+		})
+	}
 	if err != nil {
 		d.logins.logger.Warn("could not begin a consent in the conversation", "connector", l.binding.Name, "error", core.LoggedError(err))
 		return Consent{}, false
+	}
+	switching := l.connectionID != consent.ConnectionID
+	needConnectedBefore := !l.asked || switching
+	var connectedBefore *time.Time
+	if needConnectedBefore {
+		connection, err := d.store.ConnectorConnections.Get(ctx, d.spec.CustomerID, consent.ConnectionID)
+		if err != nil {
+			d.logins.logger.Warn("could not read the connection for a consent in the conversation", "connector", l.binding.Name, "error", core.LoggedError(err))
+			return Consent{}, false
+		}
+		connectedBefore = connection.ConnectedAt
 	}
 	shown := d.logins.ask != nil && d.logins.ask(d.spec.Caller.UserID, persistent.ConnectorAuthorization{
 		Name: l.binding.Name, ConnectorID: l.binding.ConnectorID, ConnectionID: consent.ConnectionID,
@@ -561,11 +586,12 @@ func (d *dispatcher) beginConsent(ctx context.Context, l *login) (Consent, bool)
 	if !shown {
 		return Consent{}, false
 	}
-	if !l.asked {
+	if needConnectedBefore {
 		l.asked = true
-		if connection, err := d.store.ConnectorConnections.Get(ctx, d.spec.CustomerID, consent.ConnectionID); err == nil {
-			l.connectedBefore = connection.ConnectedAt
-		}
+		l.connectedBefore = connectedBefore
+	}
+	if switching {
+		l.begun = nil
 	}
 	l.connectionID, l.name, l.last = consent.ConnectionID, consent.Name, consent
 	l.begun = append(l.begun, consent.AuthorizationID)

@@ -168,8 +168,8 @@ func CallsKey(customerID, connectorID string) string {
 // another's calls.
 //
 //	app     the customer and the connector. An app the customer registered (customer or
-//	        managed) is the customer's own; the operator's app serves only Stream's own agents
-//	        (registrationOrder in schemes/oauth2code/client.go), so the customer stands for it.
+//	        managed) is the customer's own; the operator's app (from the deployment's environment)
+//	        can serve many customers, so the customer stands for it.
 //	tenant  the value of the manifest's first identity part, from the connection's inputs or
 //	        captured metadata: a Slack team_id, a Microsoft tid. Without one, the account.
 //	user    the connection's account id, or the connection itself when the provider gives

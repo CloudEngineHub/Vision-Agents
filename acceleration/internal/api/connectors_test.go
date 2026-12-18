@@ -74,6 +74,7 @@ func (s *ConnectorsSuite) TestOperatorRegistrationReflectsWhatTheDeploymentOffer
 	s.T().Cleanup(func() { s.router.operatorClients = previous })
 	env := map[string]string{
 		"GITHUB_MCP_CLIENT_ID":    "gh-client",
+		"HUBSPOT_MCP_CLIENT_ID":   "hubspot-client",
 		"SLACK_BOT_MCP_CLIENT_ID": "bot-client",
 	}
 	s.router.operatorClients = ConnectorOperatorClientOffered(func(key string) string { return env[key] })

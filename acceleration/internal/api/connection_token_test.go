@@ -206,7 +206,7 @@ func (s *ConnectionTokenSuite) slackRevisionNine() string {
 	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
 	s.Require().NoError(err)
 	id := "slack" + strings.ReplaceAll(s.utils.uuid(), "-", "")
-	seedSlackAs(s.T(), s.store, withoutOwners(s.T(), string(raw)), id, 9, "[operator, customer]")
+	seedBuiltInAs(s.T(), s.store, withoutOwners(s.T(), string(raw)), id, 9, "[operator, customer]")
 	return id
 }
 

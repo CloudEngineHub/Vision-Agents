@@ -25,7 +25,7 @@ func TestOwnClientSuite(t *testing.T) {
 // operator, so an app with no Slack app of its own was never told that Connect would ask for one.
 func (s *OwnClientSuite) TestOnlyTheBuiltInsWhoseConsentNeedsTheAppsOwnClient() {
 	needing := map[string]bool{"bigquery": true, "gmail": true, "google_calendar": true, "google_docs": true,
-		"google_drive": true, "linear_app": true, "salesforce": true, "slack": true, "slack_bot": true}
+		"google_drive": true, "hubspot": true, "linear_app": true, "salesforce": true, "slack": true, "slack_bot": true}
 	files, err := fs.Glob(providers.FS, "*.yaml")
 	s.Require().NoError(err)
 	s.Require().NotEmpty(files)

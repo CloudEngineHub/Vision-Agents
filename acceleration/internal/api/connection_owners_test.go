@@ -190,7 +190,7 @@ func (s *ConnectionsSuite) newToken() map[string]string {
 func (s *ConnectionsSuite) connectionMadeBefore(connector string, revision int, owner, scheme string) store.ConnectorConnection {
 	shipped, err := fs.ReadFile(providers.FS, connector+".yaml")
 	s.Require().NoError(err)
-	seedSlackAs(s.T(), s.store, withoutOwners(s.T(), string(shipped)), connector, revision, "")
+	seedBuiltInAs(s.T(), s.store, withoutOwners(s.T(), string(shipped)), connector, revision, "")
 	old := store.ConnectorConnection{CustomerID: s.customerID(), ConnectorID: connector, DefinitionRevision: revision,
 		OwnerType: owner, AuthScheme: scheme}
 	if owner == store.OwnerUser {
@@ -269,7 +269,7 @@ func (s *AuthorizationsSuite) TestAConsentOnAUserConnectionToAConnectorThatTakes
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
 	shipped, err := fs.ReadFile(providers.FS, "slack_bot.yaml")
 	s.Require().NoError(err)
-	seedSlackAs(s.T(), s.store, withoutOwners(s.T(), string(shipped)), "slack_bot", 6, "")
+	seedBuiltInAs(s.T(), s.store, withoutOwners(s.T(), string(shipped)), "slack_bot", 6, "")
 	s.putClient("slack_bot", s.provider.ClientSecret)
 	old := store.ConnectorConnection{CustomerID: s.customerID(), ConnectorID: "slack_bot", DefinitionRevision: 6,
 		OwnerType: store.OwnerUser, OwnerID: s.client.userID, AuthScheme: oauth2code.Name}
@@ -294,7 +294,7 @@ func (s *AuthorizationsSuite) TestAConsentOnAnAppConnectionToSlackIsRefused() {
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
 	shipped, err := fs.ReadFile(providers.FS, "slack.yaml")
 	s.Require().NoError(err)
-	seedSlackAs(s.T(), s.store, withoutOwners(s.T(), string(shipped)), "slack", 10, "")
+	seedBuiltInAs(s.T(), s.store, withoutOwners(s.T(), string(shipped)), "slack", 10, "")
 	s.putClient("slack", s.provider.ClientSecret)
 	old := store.ConnectorConnection{CustomerID: s.customerID(), ConnectorID: "slack", DefinitionRevision: 10,
 		OwnerType: store.OwnerApp, AuthScheme: oauth2code.Name}

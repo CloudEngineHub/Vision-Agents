@@ -57,7 +57,7 @@ func (s *ConnectionTokenSuite) TestAnExportForAConnectionTheConnectorStillTakesR
 func (s *ConnectionTokenSuite) TestTheTokenOfAnAppConnectionToSlackIsRefused() {
 	shipped, err := fs.ReadFile(providers.FS, "slack.yaml")
 	s.Require().NoError(err)
-	seedSlackAs(s.T(), s.store, withoutOwners(s.T(), string(shipped)), "slack", 10, "")
+	seedBuiltInAs(s.T(), s.store, withoutOwners(s.T(), string(shipped)), "slack", 10, "")
 	old := store.ConnectorConnection{CustomerID: s.customerID(), ConnectorID: "slack", DefinitionRevision: 10,
 		OwnerType: store.OwnerApp, AuthScheme: oauth2code.Name}
 	s.Require().NoError(s.store.ConnectorConnections.Insert(context.Background(), s.connectors, &old))

@@ -154,6 +154,25 @@ not been tried live yet. A connection made on revision 5 keeps `sobject-all` unt
 consent. That consent moves it to revision 6 with no `server`, so it reaches `sobject-reads` after
 it; create a new connection with `sobject-all` to keep writing.
 
+### Your own HubSpot connector for `hubspot`
+
+A `hubspot` consent needs the app's own HubSpot MCP connector, the way `slack` needs its own Slack
+app. HubSpot has the customer create one «in your HubSpot account» ([Create a custom MCP
+connector](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-a-custom-mcp-connector)).
+Since revision 4, a consent of an app with no client of its own is refused with a 400
+`no_oauth_client` until the app puts one.
+
+1. **Create the connector.** In HubSpot, open **Development**, then **MCP Connectors**, and
+   choose **Create MCP connector**. Add the router's redirect URL (`redirect_uri` of
+   `GET /v1/agents/connectors/hubspot`).
+2. **Give the router the client.** `PUT /v1/agents/connectors/hubspot/oauth-client` with the
+   connector's `client_id` and `client_secret`. HubSpot's token endpoint takes the secret
+   in the request body, so a client with no secret is refused.
+3. **Connect.** New `hubspot` connections now sign in through your connector.
+
+A connection made on revisions 1 to 3 through Stream's app keeps working: it refreshes with
+Stream's client (`HUBSPOT_MCP_CLIENT_ID` and `HUBSPOT_MCP_CLIENT_SECRET`) until its next consent.
+
 ### Your own Slack app for `slack`
 
 A `slack` consent needs the app's own Slack app. Slack's MCP server admits only Marketplace

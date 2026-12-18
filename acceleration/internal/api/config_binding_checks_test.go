@@ -336,6 +336,25 @@ func (s *SyncSuite) TestASyncDoesNotWarnOfSlackOnceTheAppHasItsOAuthClient() {
 	s.Empty(synced.Warnings)
 }
 
+// TestASyncWarnsOfAHubSpotUserConnectionWithoutTheAppsOAuthClient: hubspot lists only the app's own
+// client, so a sync must warn that each user would be refused at Connect.
+func (s *SyncSuite) TestASyncWarnsOfAHubSpotUserConnectionWithoutTheAppsOAuthClient() {
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{sessionBinding("crm", "hubspot")}})
+
+	s.Equal([]string{noClientWarning("crm", "HubSpot", "hubspot")}, synced.Warnings)
+}
+
+// TestASyncDoesNotWarnOfHubSpotOnceTheAppHasItsOAuthClient is the control: the warning goes once
+// the app puts its HubSpot client.
+func (s *SyncSuite) TestASyncDoesNotWarnOfHubSpotOnceTheAppHasItsOAuthClient() {
+	status, payload := s.serverClient.call(http.MethodPut, "/v1/agents/connectors/hubspot/oauth-client", confidentialClient("the-apps-secret"))
+	s.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(payload))
+
+	synced := s.sync(map[string]any{"name": "support", "hash": "v1", "connectors": []map[string]any{sessionBinding("crm", "hubspot")}})
+
+	s.Empty(synced.Warnings)
+}
+
 // TestASyncWarnsOfEveryConnectorThatTakesOnlyTheAppsOAuthClient catches the check reading one
 // connector's manifest: linear_app, the customer's own Linear app, warns as google_drive does.
 func (s *SyncSuite) TestASyncWarnsOfEveryConnectorThatTakesOnlyTheAppsOAuthClient() {

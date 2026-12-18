@@ -360,7 +360,7 @@ func (s *ConnectorScopeSubsetSuite) seedSlackCopy(id string, revision int, narro
 	if !narrowable {
 		file = strings.Replace(file, "  narrowable: true\n", "", 1)
 	}
-	seedSlackAs(s.T(), s.store, file, id, revision, "")
+	seedBuiltInAs(s.T(), s.store, file, id, revision, "")
 	s.T().Cleanup(func() {
 		_, err := s.store.GlobalDB().ExecContext(context.Background(), "DELETE FROM connector_definitions WHERE customer_id = ? AND id = ?", store.BuiltinCustomer, id)
 		s.NoError(err)

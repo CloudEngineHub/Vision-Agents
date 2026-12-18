@@ -655,7 +655,8 @@ func (p *Proxy) stillGranted(w http.ResponseWriter, r *http.Request, t tunnel, h
 	return record, true
 }
 
-// refuseBody answers a request whose body a check would read when the budget of kept bodies has no room for it:
+// refuseBody answers a request whose body a check would read, or a SQL check's dry-run copy or answer, when the budget of
+// kept bodies has no room for it:
 // 429 when its sandbox's bodies hold their whole share, 503 when every sandbox's bodies together hold the whole budget.
 func (p *Proxy) refuseBody(w http.ResponseWriter, r *http.Request, t tunnel, logger *slog.Logger, full room) {
 	if full == noSandboxRoom {
@@ -698,16 +699,21 @@ func (p *Proxy) refuseWrite(w http.ResponseWriter, r *http.Request, t tunnel, lo
 	refuseRequest(w, r, t.label, decisionDeniedMethod, http.StatusForbidden, refused)
 }
 
-// selectsOrRefuse asks the host's dry run whether the request to a SQL read, query, is one
-// SELECT, and answers 403 when it is not, BigQuery's words in it with the token's echoes in pairs
-// replaced. No query, the request of any other read, passes. The grants are read again after
-// the dry run, which can take dryRunTimeout: a grant that ended meanwhile sends nothing on.
+// selectsOrRefuse asks the host's dry run whether the SQL request is one SELECT, and answers 403 when it is not.
+// The 403 quotes BigQuery's error message with the token replaced by its placeholder. A request with no query passes.
+// The grants are read again after the dry run, which can take dryRunTimeout, so a grant that ended meanwhile sends
+// nothing on. When the budget has no room for the dry run's copy or answer, the sandbox gets the budget's refusal, as
+// for a body past it.
 func (p *Proxy) selectsOrRefuse(w http.ResponseWriter, r *http.Request, t tunnel, logger *slog.Logger,
 	query map[string]json.RawMessage, authorization string, pairs []string) error {
 	if query == nil {
 		return nil
 	}
 	if err := p.selects(r.Context(), r, t, query, authorization, pairs); err != nil {
+		if none, ok := errors.AsType[noRoom](err); ok {
+			p.refuseBody(w, r, t, logger.With("why", err.Error()), none.full)
+			return err
+		}
 		p.refuseWrite(w, r, t, logger.With("why", err.Error()), true, err)
 		return err
 	}

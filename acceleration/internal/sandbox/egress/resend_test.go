@@ -278,3 +278,19 @@ func (s *ResendSuite) TestTheSQLCheckKeepsTheBodyToSendAgain() {
 	s.Require().NoError(err)
 	s.Equal(body, string(got))
 }
+
+// TestADryRunsAnswerReadInManyPartsHoldsOneReservation: an answer read one byte at a time takes room for every byte
+// it read, and no memory per part, so a host that sends its answer in tiny parts makes the proxy hold no more than the
+// answer. All of the room goes back at once.
+func (s *ResendSuite) TestADryRunsAnswerReadInManyPartsHoldsOneReservation() {
+	bodies := newKeptBudget(maxKeptBodies, maxSandboxKeptBodies)
+	room := &dryRunRoom{bodies: bodies, owner: sandboxA}
+	answer := roomFor{reader: strings.NewReader(strings.Repeat("a", 4096)), room: room}
+	part := make([]byte, 1)
+	// AllocsPerRun reads once more before it counts, so the answer is read 1,001 bytes in all.
+	allocs := testing.AllocsPerRun(1000, func() { _, _ = answer.Read(part) })
+	s.Zero(allocs)
+	s.EqualValues(1001, bodies.taken())
+	room.giveBack()
+	s.Zero(bodies.taken())
+}

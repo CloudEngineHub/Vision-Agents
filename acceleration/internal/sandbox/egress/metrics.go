@@ -32,12 +32,12 @@ const (
 	// (429).
 	decisionDeniedTunnels = "denied_tunnels"
 	// decisionDeniedRequest is a request the proxy does not serve: not a CONNECT, a CONNECT
-	// without a host and a port, an upgrade, or a body a check would read past its sandbox's
-	// share of the kept-body budget (429).
+	// without a host and a port, an upgrade, or a body a check would read, or a SQL check's
+	// dry-run copy or answer, past its sandbox's share of the kept-body budget (429).
 	decisionDeniedRequest = "denied_request"
 	// decisionError is a request the proxy could not serve: the grants unreadable, a
 	// connection it could not take over, a grant that gives no token, or a body a check would
-	// read when the kept-body budget is full (503).
+	// read, or a SQL check's dry-run copy or answer, when the kept-body budget is full (503).
 	decisionError = "error"
 )
 

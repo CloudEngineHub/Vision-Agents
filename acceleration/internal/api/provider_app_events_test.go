@@ -63,10 +63,8 @@ type SlackChannelSuite struct {
 // bot_user_id): https://docs.slack.dev/messaging/formatting-message-text.
 const botMention = "<@U0000BOT> "
 
-// Serialized because TestAMessageOnTheProviderAppRouteIsCountedHandledUnderItsConnector
-// asserts exact counts on the process-wide slack_bot Prometheus counter that other suites increment.
 func TestSlackChannelSuite(t *testing.T) {
-	runSerialSuite(t, new(SlackChannelSuite))
+	runSuite(t, new(SlackChannelSuite))
 }
 
 // SetupSuite registers hmac_header and the real oauth2_code, whose Wrap puts the bot token on
@@ -1116,56 +1114,19 @@ func firstNonEmpty(values ...string) string {
 // providerApp is a Slack app of the test's customer, its record written as T40's store
 // writes it, with signingSecret sealed for it.
 func (s *SlackChannelSuite) providerApp(signingSecret string) store.ConnectorOAuthClient {
-	record := &store.ConnectorOAuthClient{
-		CustomerID: s.customerID(), ConnectorID: "slack_bot", Registration: core.ClientCustomer,
-		ClientID: "synthetic-client", AuthMethod: core.AuthClientSecretPost,
-		ProviderAppID: "A" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", "")),
-	}
-	var err error
-	record.SecretSealed, err = s.sealer.SealWithAAD("synthetic-client-secret", oauthClientAAD(record.CustomerID, "slack_bot"))
-	s.Require().NoError(err)
-	record.KEKVersion = s.sealer.CurrentVersion()
-	record.SigningSecretSealed, err = s.sealer.SealWithAAD(signingSecret, providerAppAAD(record.CustomerID, "slack_bot", record.ProviderAppID))
-	s.Require().NoError(err)
-	record.SigningKEKVersion = s.sealer.CurrentVersion()
-	_, err = s.store.ConnectorOAuthClients.Upsert(context.Background(), record)
-	s.Require().NoError(err)
-	return *record
+	return seedSlackProviderApp(&s.RouterSuite, "slack_bot", signingSecret)
 }
 
 // connectedBot is the app's slack_bot connection of a workspace, made through the API and then
 // given the bot token as an install leaves it: the workspace as the account, connected now.
 func (s *SlackChannelSuite) connectedBot(team, token string) core.ConnectionRef {
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack_bot"), &created))
-	ref := core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: created.ID}
-	payload, err := json.Marshal(map[string]string{"access_token": token, "token_type": "bot"})
-	s.Require().NoError(err)
-	credentials, err := pgsealed.New(s.store, s.sealer)
-	s.Require().NoError(err)
-	s.Require().NoError(credentials.Update(context.Background(), ref, func(state *core.CredentialState, _ func() error) (bool, error) {
-		state.Credentials = core.StoredCredentials{Scheme: oauth2code.Name, Version: 1, Payload: payload}
-		state.Status = store.ConnectionConnected
-		state.AccountID = team
-		state.Metadata = map[string]string{"team_id": team, "bot_user_id": "U0000BOT"}
-		state.ConnectedAt = time.Now().UTC()
-		return true, nil
-	}))
-	return ref
+	return seedSlackConnection(&s.RouterSuite, "slack_bot", team, token)
 }
 
 // answering is an agent config of the test's app that binds the bot connection as fixed: the
 // agent that answers in the workspace.
 func (s *SlackChannelSuite) answering(connectionID string) store.AgentConfig {
-	config := store.AgentConfig{
-		CustomerID: s.customerID(), Name: "slack-" + s.utils.uuid(), Mode: store.AgentModeText, Models: store.AgentModels{LLM: "noted/noted-model"},
-		Connectors: []store.ConnectorBinding{{
-			Name: "slack", ConnectorID: "slack_bot",
-			Connection: store.ConnectionBinding{Type: "fixed", ConnectionID: connectionID},
-		}},
-	}
-	s.Require().NoError(s.store.AgentConfigs.Insert(context.Background(), &config))
-	return config
+	return seedSlackAgentConfig(&s.RouterSuite, "slack_bot", connectionID)
 }
 
 // deliver posts a Slack event to the test app's events URL, signed with its secret.

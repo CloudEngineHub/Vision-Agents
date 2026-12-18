@@ -350,9 +350,16 @@ func (s *AuthorizationsSuite) assertRefusedAtTheProvider(stored core.StoredCrede
 type definitionReads struct {
 	connector atomic.Pointer[string]
 	reads     atomic.Int64
+	expired   atomic.Int64
 }
 
-func (*definitionReads) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+func (r *definitionReads) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
+	if ctx.Err() != nil {
+		if connector := r.connector.Load(); connector != nil && strings.Contains(event.Query, "connector_definitions") &&
+			strings.Contains(event.Query, *connector) {
+			r.expired.Add(1)
+		}
+	}
 	return ctx
 }
 
@@ -361,6 +368,16 @@ func (r *definitionReads) AfterQuery(_ context.Context, event *bun.QueryEvent) {
 		strings.Contains(event.Query, *connector) {
 		r.reads.Add(1)
 	}
+}
+
+// expiredDuring counts queries to connector's definitions whose context had already expired
+// when the query started.
+func (r *definitionReads) expiredDuring(connector string, run func()) int64 {
+	r.expired.Store(0)
+	r.connector.Store(&connector)
+	defer r.connector.Store(nil)
+	run()
+	return r.expired.Load()
 }
 
 // clientConnection is a connector whose client is the app's own, put as the fake's, with its

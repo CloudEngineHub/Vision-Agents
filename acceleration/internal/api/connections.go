@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/getsentry/sentry-go"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/actingfor"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
@@ -534,23 +537,42 @@ func (s *Server) readHeldCredentials(ctx context.Context, connection store.Conne
 	return held, err
 }
 
-// revokeTimeout bounds a revoke after a delete: one revoke POST, which the scheme's egress
-// client caps at connectorHTTPTimeout (10 s, cmd/router/main.go), with room for the
-// definition and client secret reads before it. The resolver's retrieveTimeout
-// (resolver.go), which covers two such requests. Unverified, not measured.
+// revokeTimeout bounds a single revoke in revokeAtProvider or an entire batch in revokeGrants.
+// The scheme's egress client caps each revoke POST at connectorHTTPTimeout (10 s,
+// cmd/router/main.go), so 30 s leaves room for definition and client secret reads across up to
+// revokeConcurrency concurrent revokes.
 const revokeTimeout = 30 * time.Second
 
-// revokeAtProvider asks the provider to revoke the grant held names (RFC 7009 for
-// oauth2_code), when the manifest revision it was connected on says revoke_on_delete
-// (AI-1544): one the router is dropping, as after says, a connection's delete, its user's, a
-// refused consent's, or one whose client is about to go. A delete runs it after the store
-// deleted the row, so a delete the store refuses revokes nothing. The change stands whatever
-// the provider answers, so a failure is logged. Detached: once the router drops the tokens
-// it can never revoke them later, so a caller that hangs up must not cancel it. It says
-// whether the provider revoked the grant.
+// revokeConcurrency caps parallel grant revocations during a delete. This lets a batch finish
+// within revokeTimeout without unbounded outbound requests or database queries.
+const revokeConcurrency = 8
+
+// revokeBudget returns the configured revoke timeout, or revokeTimeout when a Server literal left
+// it zero.
+func (s *Server) revokeBudget() time.Duration {
+	if s.revokeTimeout > 0 {
+		return s.revokeTimeout
+	}
+	return revokeTimeout
+}
+
+// revokeAtProvider revokes one grant at the provider (RFC 7009 for oauth2_code) when its
+// manifest revision sets revoke_on_delete. Connection deletes and refused consents call it,
+// while batch deletes call revokeGrants. A delete runs it after removing the row so a refused
+// delete revokes nothing. It detaches from the caller's context because dropped tokens can
+// never be revoked later. Any failure is logged, and the return value reports success.
 func (s *Server) revokeAtProvider(ctx context.Context, connection store.ConnectorConnection, held core.CredentialState, after string) bool {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeTimeout)
+	if held.Credentials.Scheme == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.revokeBudget())
 	defer cancel()
+	return s.revokeOne(ctx, connection, held, after)
+}
+
+// revokeOne revokes one grant within ctx, logging any failure. Both single and batched revokes
+// call it to share one code path.
+func (s *Server) revokeOne(ctx context.Context, connection store.ConnectorConnection, held core.CredentialState, after string) bool {
 	revoked, err := s.revokeHeld(ctx, connection, held)
 	if err != nil {
 		s.logger.Error("could not revoke a grant at the provider", "after", after, "connection", connection.ID,
@@ -618,13 +640,48 @@ func (s *Server) readRevocableGrants(ctx context.Context, connections []store.Co
 	return held, errors.Join(unread...)
 }
 
-// revokeGrants revokes at the provider each of connections revocableGrants read, as
-// revokeAtProvider, one after another, and is those the provider revoked. One it did not read
-// holds nothing to revoke.
+// revokeGrants revokes each grant in held concurrently (up to revokeConcurrency) under one
+// revokeBudget timeout. It returns the connections that the provider revoked.
 func (s *Server) revokeGrants(ctx context.Context, connections []store.ConnectorConnection, held map[string]core.CredentialState, after string) []store.ConnectorConnection {
+	// We detach the batch context since caller cancellation must not leave remaining grants
+	// active at the provider once a delete starts.
+	batchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.revokeBudget())
+	defer cancel()
+
+	revokedMask := make([]bool, len(connections))
+	var group errgroup.Group
+	group.SetLimit(revokeConcurrency)
+	for i, connection := range connections {
+		cred := held[connection.ID]
+		if cred.Credentials.Scheme == "" {
+			continue
+		}
+		group.Go(func() error {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					s.logger.ErrorContext(batchCtx, "a grant revoke panicked", "after", after, "connection", connection.ID,
+						"connector", connection.ConnectorID, "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+					// Each worker clones the hub before reporting since multiple workers share batchCtx and
+					// could panic concurrently.
+					hub := sentry.GetHubFromContext(batchCtx)
+					if hub == nil {
+						hub = sentry.CurrentHub()
+					}
+					hub.Clone().RecoverWithContext(batchCtx, recovered)
+				}
+			}()
+			if s.revokeOne(batchCtx, connection, cred, after) {
+				revokedMask[i] = true
+			}
+			return nil
+		})
+	}
+	// Each worker handles its own error in revokeOne and returns nil, so Wait never sees one.
+	_ = group.Wait()
+
 	var revoked []store.ConnectorConnection
-	for _, connection := range connections {
-		if s.revokeAtProvider(ctx, connection, held[connection.ID], after) {
+	for i, connection := range connections {
+		if revokedMask[i] {
 			revoked = append(revoked, connection)
 		}
 	}
@@ -632,10 +689,10 @@ func (s *Server) revokeGrants(ctx context.Context, connections []store.Connector
 }
 
 // revokeHeld is revokeAtProvider's revoke, and whether the provider revoked the grant: false
-// with a nil error when there is nothing to revoke or the manifest does not opt in.
+// with a nil error when the manifest does not opt in.
 func (s *Server) revokeHeld(ctx context.Context, connection store.ConnectorConnection, held core.CredentialState) (bool, error) {
-	if held.Credentials.Scheme == "" {
-		return false, nil
+	if err := ctx.Err(); err != nil {
+		return false, err
 	}
 	definition, err := s.store.ConnectorDefinitions.Get(ctx, connection.CustomerID, connection.ConnectorID, held.DefinitionRevision)
 	if err != nil || !definition.Manifest.RevokeOnDelete {

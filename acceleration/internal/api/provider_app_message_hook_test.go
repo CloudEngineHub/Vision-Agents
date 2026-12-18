@@ -15,7 +15,6 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/chat"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/credentialstores/pgsealed"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
@@ -294,14 +293,7 @@ func (s *ProviderAppMessageHookSuite) TestAThreadOfThePinnedAppIsAnsweredByTheSe
 	workspace := s.slack.TeamID
 	token := s.slack.InstallBot()
 	bot := s.connectedBot(workspace, token)
-	config := store.AgentConfig{
-		CustomerID: s.customerID(), Name: "slack-" + s.utils.uuid(), Mode: store.AgentModeText, Models: store.AgentModels{LLM: "noted/noted-model"},
-		Connectors: []store.ConnectorBinding{{
-			Name: "slack", ConnectorID: "slack_bot",
-			Connection: store.ConnectionBinding{Type: "fixed", ConnectionID: bot.ConnectionID},
-		}},
-	}
-	s.Require().NoError(s.store.AgentConfigs.Insert(ctx, &config))
+	config := seedSlackAgentConfig(&s.RouterSuite, "slack_bot", bot.ConnectionID)
 	handOver := s.holdHandOffs()
 	status, _ := s.slack.Deliver(s.server.URL+providerAppEventsPath+"slack_bot/"+s.environment["SLACK_BOT_MCP_APP_ID"],
 		s.environment["SLACK_BOT_MCP_SIGNING_SECRET"], s.slackMessage(workspace, "U0000ALICE", "Can you check the build?"), 0)
@@ -342,22 +334,7 @@ func (s *ProviderAppMessageHookSuite) TestAThreadOfThePinnedAppIsAnsweredByTheSe
 // connectedBot is the app's slack_bot connection of a workspace, made through the API and then
 // given the bot token as an install leaves it, as SlackChannelSuite makes it.
 func (s *ProviderAppMessageHookSuite) connectedBot(team, token string) core.ConnectionRef {
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack_bot"), &created))
-	ref := core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: created.ID}
-	payload, err := json.Marshal(map[string]string{"access_token": token, "token_type": "bot"})
-	s.Require().NoError(err)
-	credentials, err := pgsealed.New(s.store, s.sealer)
-	s.Require().NoError(err)
-	s.Require().NoError(credentials.Update(context.Background(), ref, func(state *core.CredentialState, _ func() error) (bool, error) {
-		state.Credentials = core.StoredCredentials{Scheme: oauth2code.Name, Version: 1, Payload: payload}
-		state.Status = store.ConnectionConnected
-		state.AccountID = team
-		state.Metadata = map[string]string{"team_id": team, "bot_user_id": "U0000BOT"}
-		state.ConnectedAt = time.Now().UTC()
-		return true, nil
-	}))
-	return ref
+	return seedSlackConnection(&s.RouterSuite, "slack_bot", team, token)
 }
 
 // slackMessage is a message.channels event that starts a thread in C0000CHAN, mentioning the

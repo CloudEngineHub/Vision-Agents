@@ -767,7 +767,7 @@ func (a *mcpAnswer) answered() bool {
 // forcedDeleteWait bounds a forced delete's reads of its grants, which go on after the caller
 // hangs up and wait for each grant's credential lock without a limit of their own. It holds one
 // wait behind a refresh that keeps the lock for its whole bound (the resolver's retrieveTimeout,
-// 30 s), with room for the reads around it. Each revoke has its own bound (revokeTimeout), and
+// 30 s), with room for the reads around it. A revoke batch shares one bound (revokeTimeout), and
 // the store's delete gives up on a lock after the connection's lock_timeout.
 const forcedDeleteWait = time.Minute
 

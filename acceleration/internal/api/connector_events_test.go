@@ -137,13 +137,6 @@ func (s *ConnectorEventsSuite) SetupSuite() {
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
 	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(),
 		fstest.MapFS{"events_test_bot.yaml": {Data: []byte(eventsBot)}}))
-	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), fstest.MapFS{
-		"events_test_secretless.yaml": {Data: []byte(eventsBotAs("events_test_secretless", "EVENTS_TEST_SECRETLESS"))},
-
-		"events_test_unverifiable.yaml": {Data: []byte(strings.NewReplacer("kind: hmac_header", "kind: ed25519",
-			"    algorithm: sha256\n", "", "    encoding: hex\n", "", "    prefix: v0=\n", "").
-			Replace(eventsBotAs("events_test_unverifiable", "EVENTS_TEST_UNVERIFIABLE")))},
-	}))
 }
 
 func (s *ConnectorEventsSuite) SetupTest() {

@@ -15,7 +15,6 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/channelbridge"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/credentialstores/pgsealed"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
@@ -42,10 +41,8 @@ type EventForwardingSuite struct {
 	logged *lockedLog
 }
 
-// Serialized because TestAnEventTheForwarderFailsOnIsCountedFailed asserts exact counts on
-// the process-wide slack_bot Prometheus counter that other suites increment.
 func TestEventForwardingSuite(t *testing.T) {
-	runSerialSuite(t, new(EventForwardingSuite))
+	runSuite(t, new(EventForwardingSuite))
 }
 
 // SetupSuite registers hmac_header, oauth2_code and the real channel bridge, as
@@ -766,54 +763,18 @@ func (s *EventForwardingSuite) interaction(payload string) []byte {
 // providerApp is a Slack app of the test's customer with signingSecret sealed for it, as
 // SlackChannelSuite.providerApp writes one.
 func (s *EventForwardingSuite) providerApp(signingSecret string) store.ConnectorOAuthClient {
-	record := &store.ConnectorOAuthClient{
-		CustomerID: s.customerID(), ConnectorID: "slack_bot", Registration: core.ClientCustomer,
-		ClientID: "synthetic-client", AuthMethod: core.AuthClientSecretPost,
-		ProviderAppID: "A" + strings.ToUpper(strings.ReplaceAll(s.utils.uuid(), "-", "")),
-	}
-	var err error
-	record.SecretSealed, err = s.sealer.SealWithAAD("synthetic-client-secret", oauthClientAAD(record.CustomerID, "slack_bot"))
-	s.Require().NoError(err)
-	record.KEKVersion = s.sealer.CurrentVersion()
-	record.SigningSecretSealed, err = s.sealer.SealWithAAD(signingSecret, providerAppAAD(record.CustomerID, "slack_bot", record.ProviderAppID))
-	s.Require().NoError(err)
-	record.SigningKEKVersion = s.sealer.CurrentVersion()
-	_, err = s.store.ConnectorOAuthClients.Upsert(context.Background(), record)
-	s.Require().NoError(err)
-	return *record
+	return seedSlackProviderApp(&s.RouterSuite, "slack_bot", signingSecret)
 }
 
 // connectedBot is the app's slack_bot connection of the test's workspace, connected with a bot
 // token, as SlackChannelSuite.connectedBot makes one.
 func (s *EventForwardingSuite) connectedBot() string {
-	var created Connection
-	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned("slack_bot"), &created))
-	ref := core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: created.ID}
-	payload, err := json.Marshal(map[string]string{"access_token": s.slack.InstallBot(), "token_type": "bot"})
-	s.Require().NoError(err)
-	credentials, err := pgsealed.New(s.store, s.sealer)
-	s.Require().NoError(err)
-	s.Require().NoError(credentials.Update(context.Background(), ref, func(state *core.CredentialState, _ func() error) (bool, error) {
-		state.Credentials = core.StoredCredentials{Scheme: oauth2code.Name, Version: 1, Payload: payload}
-		state.Status = store.ConnectionConnected
-		state.AccountID = s.workspace
-		state.Metadata = map[string]string{"team_id": s.workspace, "bot_user_id": "U0000BOT"}
-		state.ConnectedAt = time.Now().UTC()
-		return true, nil
-	}))
-	return created.ID
+	return seedSlackConnection(&s.RouterSuite, "slack_bot", s.workspace, s.slack.InstallBot()).ConnectionID
 }
 
 // answering is an agent config of the test's app that binds the bot connection as fixed.
 func (s *EventForwardingSuite) answering(connectionID string) {
-	config := store.AgentConfig{
-		CustomerID: s.customerID(), Name: "slack-" + s.utils.uuid(), Mode: store.AgentModeText, Models: store.AgentModels{LLM: "noted/noted-model"},
-		Connectors: []store.ConnectorBinding{{
-			Name: "slack", ConnectorID: "slack_bot",
-			Connection: store.ConnectionBinding{Type: "fixed", ConnectionID: connectionID},
-		}},
-	}
-	s.Require().NoError(s.store.AgentConfigs.Insert(context.Background(), &config))
+	seedSlackAgentConfig(&s.RouterSuite, "slack_bot", connectionID)
 }
 
 // threadChannel is the test customer's one thread channel, once the bridge linked it.

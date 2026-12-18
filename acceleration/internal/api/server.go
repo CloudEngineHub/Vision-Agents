@@ -424,6 +424,7 @@ type Server struct {
 	forwardTimeout   time.Duration
 	exportWait       time.Duration
 	forcedDeleteWait time.Duration
+	revokeTimeout    time.Duration
 	askTimeout       time.Duration
 	// usageReportTimeout is how long a usage report waits for the usage service. Field so a test
 	// need not wait out the real time.
@@ -700,6 +701,7 @@ func NewServer(options Options, with ...Option) (*Server, error) {
 		forwardTimeout:     forwardTimeout,
 		exportWait:         exportWait,
 		forcedDeleteWait:   forcedDeleteWait,
+		revokeTimeout:      revokeTimeout,
 		askTimeout:         askTimeout,
 		usageReportTimeout: usagereport.DefaultReportTimeout,
 		healthcheckEvery:   healthcheckEvery,

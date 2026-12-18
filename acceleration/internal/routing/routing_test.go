@@ -1953,6 +1953,13 @@ func (s *RoutingSuite) TestDefaultConfigDeclaresVoicesForEverySTSModel() {
 	s.Equal("alloy", defaultVoice("openai/gpt-realtime-2.1"))
 	s.Equal("alloy", defaultVoice("openai/gpt-realtime-2"))
 
+	s.Contains(voiceIDs("openai/gpt-live-1.2"), "quartz")
+	s.Contains(voiceIDs("openai/gpt-live-1.2"), "gleam")
+	for _, voice := range []string{"tanyang", "bailin", "senda", "lino", "yaz", "orkun", "sandeul", "aabha", "yomna", "nader"} {
+		s.Contains(voiceIDs("openai/gpt-live-1.2"), voice)
+	}
+	s.Equal("marin", defaultVoice("openai/gpt-live-1.2"))
+
 	s.Contains(voiceIDs("openai/gpt-live-1"), "quartz")
 	s.Contains(voiceIDs("openai/gpt-live-1"), "gleam")
 	s.Equal("marin", defaultVoice("openai/gpt-live-1"))

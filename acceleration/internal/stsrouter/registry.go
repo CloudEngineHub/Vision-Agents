@@ -30,12 +30,14 @@ func DefaultRegistry() *Registry {
 			return nil, err
 		}
 		return openailive.New(openailive.Options{
-			Model:        spec.Model,
-			Voice:        spec.Voice,
-			Instructions: spec.STS.Instructions,
-			Tools:        spec.Tools,
-			Backend:      settings.BackendModel,
-			Logger:       spec.Logger,
+			Model:             spec.Model,
+			Voice:             spec.Voice,
+			Instructions:      spec.STS.Instructions,
+			Tools:             spec.Tools,
+			Backend:           settings.BackendModel,
+			SpeechEagerness:   settings.SpeechEagerness,
+			IncludeInputAudio: settings.IncludeInputAudio,
+			Logger:            spec.Logger,
 		})
 	})
 	registry.Register(openairealtime.XAI.Provider, realtime(openairealtime.XAI))
@@ -153,9 +155,12 @@ type realtimeSettings struct {
 }
 
 // liveSettings are what a caller can reach at OpenAI's Live models through overwrites: the
-// Responses model that reasoning and tools are delegated to, which is billed on its own.
+// Responses model that reasoning and tools are delegated to (billed on its own), how readily
+// the model starts replying during a pause, and whether delegated requests include caller audio.
 type liveSettings struct {
-	BackendModel string `json:"backend_model"`
+	BackendModel      string `json:"backend_model"`
+	SpeechEagerness   string `json:"speech_eagerness"`
+	IncludeInputAudio *bool  `json:"include_input_audio"`
 }
 
 // geminiLiveSettings exposes only the thinking level overwrite supported by Google's Live

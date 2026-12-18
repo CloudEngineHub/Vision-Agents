@@ -68,7 +68,7 @@ func newFakeLive(refuse string) *fakeLive {
 		}
 		fake.starts <- start
 
-		reply := `{"type":"session.started","session":{"id":"sess_123","model":"gpt-live-1"}}`
+		reply := `{"type":"session.started","session":{"id":"sess_123","model":"gpt-live-1.2"}}`
 		if fake.refuse != "" {
 			reply = fake.refuse
 		}
@@ -124,11 +124,14 @@ func (s *OpenAILiveSocketSuite) nextFrame(conn *websocket.Conn) map[string]any {
 func (s *OpenAILiveSocketSuite) TestSessionStartNamesTheModelTheAudioAndTheBackend() {
 	fake := newFakeLive("")
 	defer fake.close()
+	includeAudio := true
 	provider, conn := s.connect(fake, Options{
-		Voice:        "quartz",
-		Instructions: "Be brief.",
-		Tools:        []llm.Tool{{Name: "get_weather", Description: "Weather.", Parameters: map[string]any{"type": "object"}}},
-		Backend:      "gpt-5.6-luna",
+		Voice:             "quartz",
+		Instructions:      "Be brief.",
+		Tools:             []llm.Tool{{Name: "get_weather", Description: "Weather.", Parameters: map[string]any{"type": "object"}}},
+		Backend:           "gpt-5.6-luna",
+		SpeechEagerness:   "low",
+		IncludeInputAudio: &includeAudio,
 	})
 	defer s.hangUp(provider, conn)
 
@@ -136,8 +139,9 @@ func (s *OpenAILiveSocketSuite) TestSessionStartNamesTheModelTheAudioAndTheBacke
 	start := <-fake.starts
 	s.Equal("session.start", start["type"])
 	session := start["session"].(map[string]any)
-	s.Equal("gpt-live-1", session["model"], "the model goes in the frame, not on the URL")
+	s.Equal("gpt-live-1.2", session["model"], "the model goes in the frame, not on the URL")
 	s.Equal("Be brief.", session["instructions"])
+	s.Equal("low", session["speech_eagerness"])
 
 	audioConfig := session["audio"].(map[string]any)
 	s.Equal(map[string]any{"type": "audio/pcm", "rate": float64(24000)}, audioConfig["format"])
@@ -148,6 +152,7 @@ func (s *OpenAILiveSocketSuite) TestSessionStartNamesTheModelTheAudioAndTheBacke
 	responses := delegated["responses"].(map[string]any)
 	s.Equal("gpt-5.6-luna", responses["model"])
 	s.Equal("Be brief.", responses["instructions"], "the backend is the one that chooses the tools")
+	s.Equal(true, responses["include_input_audio"])
 	s.Equal("auto", responses["tool_choice"])
 	s.Equal(false, responses["parallel_tool_calls"])
 	tools := responses["tools"].([]any)
@@ -241,6 +246,7 @@ func (s *OpenAILiveSocketSuite) TestASessionAskingForNothingExtraSendsNothingExt
 
 	session := (<-fake.starts)["session"].(map[string]any)
 	s.NotContains(session, "instructions")
+	s.NotContains(session, "speech_eagerness")
 	s.NotContains(session["audio"].(map[string]any), "output", "no voice, so the model's own")
 	responses := session["delegation"].(map[string]any)["responses"].(map[string]any)
 	s.Equal(map[string]any{"model": DefaultBackend}, responses, "a backend with no tools is told nothing about them")
@@ -372,6 +378,11 @@ func (s *OpenAILiveSocketSuite) TestATypedTurnGoesToTheBackendAndAPromptToTheLiv
 		"content": []any{map[string]any{"type": "input_text", "text": "My order number is A0042."}},
 	}, typed["item"])
 	s.Equal("response.create", s.nextFrame(conn)["type"])
+	thinking := s.nextFrame(conn)
+	s.Equal("session.thinking.append", thinking["type"])
+	s.Contains(thinking, "delegation_id", "required even when it names no delegation")
+	s.Nil(thinking["delegation_id"])
+	s.Equal(`The caller typed "My order number is A0042.". Reply aloud now.`, thinking["content"])
 
 	s.Require().NoError(provider.Prompt("Greet the caller."))
 	prompt := s.spokenTo(conn)
@@ -443,7 +454,12 @@ func (s *OpenAILiveSocketSuite) spokenTo(conn *websocket.Conn) map[string]any {
 func (s *OpenAILiveSocketSuite) TestNewToolsReplaceTheWholeDelegation() {
 	fake := newFakeLive("")
 	defer fake.close()
-	provider, conn := s.connect(fake, Options{Instructions: "Be brief."})
+	includeAudio := true
+	provider, conn := s.connect(fake, Options{
+		Instructions:      "Be brief.",
+		SpeechEagerness:   "high",
+		IncludeInputAudio: &includeAudio,
+	})
 	defer s.hangUp(provider, conn)
 
 	s.Require().NoError(provider.SetTools([]llm.Tool{{Name: "get_time"}}))
@@ -454,6 +470,7 @@ func (s *OpenAILiveSocketSuite) TestNewToolsReplaceTheWholeDelegation() {
 	responses := session["delegation"].(map[string]any)["responses"].(map[string]any)
 	s.Equal(DefaultBackend, responses["model"], "the delegation is replaced whole, so the model goes again")
 	s.Equal("Be brief.", responses["instructions"])
+	s.NotContains(responses, "include_input_audio", "include_input_audio is immutable after startup")
 	s.Equal("get_time", responses["tools"].([]any)[0].(map[string]any)["name"])
 }
 

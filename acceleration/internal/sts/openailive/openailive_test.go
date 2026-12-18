@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/audio"
@@ -120,8 +123,18 @@ func (s *OpenAILiveSuite) TestNewRequiresAnAPIKey() {
 func (s *OpenAILiveSuite) TestNewRefusesARealtimeModel() {
 	_, err := New(Options{APIKey: "test-key", Model: "gpt-realtime-2"})
 	s.ErrorContains(err, "not a GPT-Live model")
+	s.True(Serves("gpt-live-1.2"))
 	s.True(Serves("gpt-live-1"))
 	s.False(Serves("gpt-realtime-2"))
+}
+
+func (s *OpenAILiveSuite) TestNewRefusesUnknownSpeechEagerness() {
+	for _, valid := range []string{"", "low", "medium", "high"} {
+		_, err := New(Options{APIKey: "test-key", SpeechEagerness: valid})
+		s.NoError(err, "speech_eagerness %q should be accepted", valid)
+	}
+	_, err := New(Options{APIKey: "test-key", SpeechEagerness: "auto"})
+	s.ErrorContains(err, "speech_eagerness must be low, medium, or high")
 }
 
 func (s *OpenAILiveSuite) TestWhatTheModelCannotDoItRefuses() {
@@ -531,6 +544,37 @@ func (s *OpenAILiveSuite) TestWorkHandedOverBeforeTheModelSpeaksOpensItsReply() 
 	calls := toolCalls(s.drain(provider))
 	s.Require().Len(calls, 1)
 	s.Equal(startedReplies(first)[0], calls[0].ResponseID)
+}
+
+func (s *OpenAILiveSuite) TestBackendProgressKeepsAPendingDelegatedReplyFromSettlingEmpty() {
+	// A delegation that finishes close to ReplyGap must not settle empty before the live
+	// model speaks its first chunk.
+	synctest.Test(s.T(), func(t *testing.T) {
+		const gap = 800 * time.Millisecond
+		provider, err := New(Options{APIKey: "test-key", ReplyGap: gap, Logger: slog.New(slog.DiscardHandler)})
+		require.NoError(t, err)
+		defer func() { _ = provider.Close() }()
+
+		provider.handleMessage(s.frame(delegated))
+		time.Sleep(500 * time.Millisecond)
+		provider.handleMessage(s.frame(`{"type":"response.event","delegation_id":"d1","event":{"type":"response.completed","response":{"id":"b1"}}}`))
+		time.Sleep(500 * time.Millisecond)
+		provider.handleMessage(s.frame(spoke(240)))
+
+		time.Sleep(gap)
+		synctest.Wait()
+
+		events := s.drain(provider)
+		assert.Len(t, startedReplies(events), 1, "backend progress keeps the same reply open until audio arrives")
+		assert.Len(t, completes(events), 1, "the reply settles once after audio stops")
+		var chunks int
+		for _, event := range events {
+			if _, ok := event.(sts.AudioChunk); ok {
+				chunks++
+			}
+		}
+		assert.Equal(t, 1, chunks, "the settled reply carries the audio spoken after backend completion")
+	})
 }
 
 func (s *OpenAILiveSuite) TestACallOfWorkHandedOverUnseenTakesTheReplyInFlight() {

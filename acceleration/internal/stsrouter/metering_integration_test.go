@@ -253,7 +253,7 @@ func (s *MeteringSuite) TestGPTLiveBillsSessionSecondsAndTheBackend() {
 		"session.close": `{"type":"session.closed","reason":"close_requested","usage":{"seconds":29.0}}`,
 	})
 	provider, err := openailive.New(openailive.Options{
-		APIKey: "k", URL: socket.url(), Backend: "gpt-5.6-luna", HandshakeTimeout: 5 * time.Second,
+		APIKey: "k", Model: "gpt-live-1", URL: socket.url(), Backend: "gpt-5.6-luna", HandshakeTimeout: 5 * time.Second,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	s.Require().NoError(err)
@@ -331,7 +331,7 @@ func (s *MeteringSuite) TestGPTLiveBillsOnlyItsSecondsWhenTheCallerSpeaksAfterTh
 		"session.close": `{"type":"session.closed","reason":"close_requested","usage":{"seconds":10.0}}`,
 	})
 	provider, err := openailive.New(openailive.Options{
-		APIKey: "k", URL: socket.url(), HandshakeTimeout: 5 * time.Second, ReplyGap: 50 * time.Millisecond,
+		APIKey: "k", Model: "gpt-live-1", URL: socket.url(), HandshakeTimeout: 5 * time.Second, ReplyGap: 50 * time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	s.Require().NoError(err)
@@ -387,7 +387,7 @@ func (s *MeteringSuite) TestAGPTLiveCallHungUpBeforeItsLastReportIsBilledItsSeco
 		"session.start": `{"type":"session.started","session":{"id":"sess_1","model":"gpt-live-1"}}`,
 	})
 	provider, err := openailive.New(openailive.Options{
-		APIKey: "k", URL: socket.url(), HandshakeTimeout: 5 * time.Second,
+		APIKey: "k", Model: "gpt-live-1", URL: socket.url(), HandshakeTimeout: 5 * time.Second,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	s.Require().NoError(err)
@@ -423,7 +423,7 @@ func (s *MeteringSuite) TestAGPTLiveReportAheadOfTheClockLeavesNothingUnreported
 		"session.start": `{"type":"session.started","session":{"id":"sess_1","model":"gpt-live-1"}}`,
 	})
 	provider, err := openailive.New(openailive.Options{
-		APIKey: "k", URL: socket.url(), HandshakeTimeout: 5 * time.Second,
+		APIKey: "k", Model: "gpt-live-1", URL: socket.url(), HandshakeTimeout: 5 * time.Second,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	s.Require().NoError(err)

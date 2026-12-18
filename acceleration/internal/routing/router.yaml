@@ -3249,7 +3249,81 @@ sts:
         trains_on_data: "no"
         retention: 30d
 
-    # GPT-Live-1 is not a Realtime model: it is served by the Live API at /v1/live/sessions,
+    # GPT-Live-1.2, released 18 December 2026 as the GA replacement for deprecated GPT-Live-1
+    # (sunset 2027-06-01). Served by the Live API over WebSockets at /v1/live/sessions, where
+    # it listens and speaks at once and hands reasoning and tools to a Responses backend
+    # (gpt-5.6-terra unless overwrites name another in backend_model). Overwrites also accept
+    # speech_eagerness (low, medium, high) and include_input_audio (bool). Live video input
+    # and standby are WebRTC-only on OpenAI's side, so this WebSocket entry does not claim
+    # image input. Active audio is $0.05 a minute of session, billed per second as the session
+    # reports them, with backend Responses tokens billed separately on top
+    # (developers.openai.com/api/docs/pricing, read 2026-12-18). OpenAI publish no language
+    # list, so these are the languages its 48 built-in voices are named for: Arabic, German,
+    # English, Spanish, French, Hindi, Japanese, Korean, Portuguese, Turkish and Mandarin.
+    # OpenAI do not train on API traffic; Live API retention is unknown.
+    - provider: openai
+      model: gpt-live-1.2
+      description: "OpenAI's full-duplex Live voice model, replacing GPT-Live-1 at the same active audio rate. Keeps talking while a tool runs; WebSocket sessions are audio-only and backend tokens are billed on top."
+      languages: [ar, de, en, es, fr, hi, ja, ko, pt, tr, zh]
+      voices:
+        - { id: marin, name: Marin, description: "Warm, natural", default: true }
+        - { id: gleam, name: Gleam, description: "North American English", gender: female }
+        - { id: meridian, name: Meridian, description: "North American English", gender: male }
+        - { id: halo, name: Halo, description: "British English", gender: female }
+        - { id: vesper, name: Vesper, description: "British English", gender: male }
+        - { id: pearl, name: Pearl, description: "Australian English", gender: female }
+        - { id: quartz, name: Quartz, description: "Australian English", gender: female }
+        - { id: ripple, name: Ripple, description: "Australian English", gender: male }
+        - { id: willow, name: Willow, description: "Irish English", gender: female }
+        - { id: stone, name: Stone, description: "Irish English", gender: male }
+        - { id: delta, name: Delta, description: "Southern U.S. English", gender: female }
+        - { id: cinder, name: Cinder, description: "Southern U.S. English", gender: male }
+        - { id: beacon, name: Beacon, description: "Filipino English", gender: male }
+        - { id: aabha, name: Aabha, description: "Indian English", gender: female }
+        - { id: yomna, name: Yomna, description: "Egyptian Arabic", gender: female }
+        - { id: nader, name: Nader, description: "Egyptian Arabic", gender: male }
+        - { id: calandria, name: Calandria, description: "Argentine Spanish", gender: female }
+        - { id: compas, name: Compás, description: "Argentine Spanish", gender: male }
+        - { id: hornero, name: Hornero, description: "Argentine Spanish", gender: male }
+        - { id: luciernaga, name: Luciérnaga, description: "Mexican Spanish", gender: female }
+        - { id: destello, name: Destello, description: "Mexican Spanish", gender: male }
+        - { id: senda, name: Senda, description: "Spanish (Spain)", gender: female }
+        - { id: lino, name: Lino, description: "Spanish (Spain)", gender: male }
+        - { id: bossa, name: Bossa, description: "Brazilian Portuguese", gender: female }
+        - { id: tempo, name: Tempo, description: "Brazilian Portuguese", gender: male }
+        - { id: nuri, name: Nuri, description: "German", gender: female }
+        - { id: juni, name: Juni, description: "German", gender: female }
+        - { id: flitz, name: Flitz, description: "German", gender: male }
+        - { id: brise, name: Brise, description: "French", gender: female }
+        - { id: sillage, name: Sillage, description: "French", gender: male }
+        - { id: nira, name: Nira, description: "Hindi", gender: female }
+        - { id: harema, name: Harema, description: "Japanese", gender: female }
+        - { id: shida, name: Shida, description: "Japanese", gender: male }
+        - { id: noeul, name: Noeul, description: "Korean", gender: female }
+        - { id: sandeul, name: Sandeul, description: "Korean", gender: male }
+        - { id: bailin, name: Bailin, description: "Mandarin Chinese", gender: female }
+        - { id: tanyang, name: Tanyang, description: "Mandarin Chinese", gender: male }
+        - { id: yaz, name: Yaz, description: "Turkish", gender: female }
+        - { id: orkun, name: Orkun, description: "Turkish", gender: male }
+        - { id: cedar, name: Cedar, description: "Clear, steady" }
+        - { id: alloy, name: Alloy, description: "Neutral, balanced" }
+        - { id: ash, name: Ash, description: "Clear, precise" }
+        - { id: ballad, name: Ballad, description: "Melodic, smooth" }
+        - { id: coral, name: Coral, description: "Warm, friendly" }
+        - { id: echo, name: Echo, description: "Resonant, deep" }
+        - { id: sage, name: Sage, description: "Calm, thoughtful" }
+        - { id: shimmer, name: Shimmer, description: "Bright, energetic" }
+        - { id: verse, name: Verse, description: "Versatile, expressive" }
+      realtime: true
+      tier: high-quality
+      supports: [full_duplex, tools, text, input_transcript, output_transcript]
+      data_policy:
+        trains_on_data: "no"
+        retention: unknown
+
+    # GPT-Live-1, now deprecated (sunset 2027-06-01) and replaced by GPT-Live-1.2 above at
+    # the same $0.05/min active audio price. It stays declared so configs naming it outright
+    # do not fail before OpenAI retire it. Served by the Live API at /v1/live/sessions,
     # which is its own package. It listens and speaks at once, has no turn detector to tune,
     # does not see, and hands reasoning and tools to a Responses backend, gpt-5.6-terra
     # unless overwrites name another in backend_model. Tools therefore run while the model
@@ -3263,7 +3337,7 @@ sts:
     # from their per-endpoint table, and what the backend calls it makes keep is not said.
     - provider: openai
       model: gpt-live-1
-      description: "Second on the Artificial Analysis board and keeps talking while a tool runs, but is slower to first audio and cannot see. Backend tokens are billed on top."
+      description: "OpenAI's previous full-duplex Live voice, now deprecated (sunset 2027-06-01). Replaced by GPT-Live-1.2 at the same price; backend tokens are billed on top."
       languages: [de, en, fr, hi, ja, ko, pt]
       voices:
         - { id: marin, name: Marin, description: "Warm, natural", default: true }
@@ -3470,6 +3544,7 @@ sts:
       description: "A native voice model that listens while it speaks."
       require_terms: [full_duplex]
       require_realtime: true
+      prefer: openai/gpt-live-1.2
 
     # A conversation the model can watch as well as hear. Pinned to GPT-Realtime-2.1.
     sts-vision:

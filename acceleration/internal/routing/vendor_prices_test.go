@@ -226,3 +226,13 @@ func (s *RoutingSuite) TestGeminiLive1AndDuplexCostWhatGoogleBills() {
 	thinking := Stat{Usage: Usage{InputTokens: 2_000_000, CachedInputTokens: 1_000_000, OutputTokens: 1_000_000}}
 	s.EqualValues(9_075_000, vendorCost(list, STS, duplex, thinking))
 }
+
+func (s *RoutingSuite) TestGPTLive12CostsWhatOpenAIBills() {
+	live, list := s.builtIn(STS, "openai/gpt-live-1.2")
+
+	minute := Stat{Meters: pricing.Quantities{pricing.SessionSeconds: 60}}
+	s.EqualValues(50_000, vendorCost(list, STS, live, minute), "$0.05/min active audio session")
+
+	audioMinute := Stat{Meters: pricing.Quantities{pricing.AudioMs: 60_000}}
+	s.EqualValues(50_000, vendorCost(list, STS, live, audioMinute), "$0.05/min free-reply audio reference")
+}

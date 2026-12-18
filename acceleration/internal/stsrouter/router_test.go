@@ -233,11 +233,23 @@ func (s *STSRouterSuite) TestOpenAIServesLiveAndRealtimeModelsFromOneName() {
 	s.T().Setenv("OPENAI_API_KEY", "sk-test")
 	registry := DefaultRegistry()
 
-	live, err := registry.Build("openai", routing.Spec{Model: "gpt-live-1"})
-	s.Require().NoError(err)
-	s.False(live.Capabilities().SemanticTurns, "the Live API has no turn detector to tune")
-	s.True(live.Capabilities().FullDuplex, "the Live API can listen while producing audio")
-	s.False(live.Capabilities().Accepts("image"), "the Live API does not see")
+	for _, model := range []string{"gpt-live-1.2", "gpt-live-1"} {
+		live, err := registry.Build("openai", routing.Spec{
+			Model:      model,
+			Overwrites: json.RawMessage(`{"speech_eagerness":"low","include_input_audio":true}`),
+		})
+		s.Require().NoError(err, model)
+		s.Equal(model, live.Model())
+		s.False(live.Capabilities().SemanticTurns, "the Live API has no turn detector to tune")
+		s.True(live.Capabilities().FullDuplex, "the Live API can listen while producing audio")
+		s.False(live.Capabilities().Accepts("image"), "the Live API over WebSocket does not see")
+	}
+
+	_, err := registry.Build("openai", routing.Spec{
+		Model:      "gpt-live-1.2",
+		Overwrites: json.RawMessage(`{"speech_eagerness":"auto"}`),
+	})
+	s.Require().ErrorContains(err, "speech_eagerness")
 
 	realtime, err := registry.Build("openai", routing.Spec{Model: "gpt-realtime-2"})
 	s.Require().NoError(err)
@@ -299,9 +311,11 @@ func (s *STSRouterSuite) TestEveryModelASessionBillsBesideItsOwnIsPriced() {
 		return routing.ProviderConfig{}
 	}
 
-	live, err := registry.Build("openai", routing.Spec{Model: "gpt-live-1"})
-	s.Require().NoError(err)
-	s.NoError(router.delegatedPriced(live, config("gpt-live-1")), "the default backend")
+	for _, model := range []string{"gpt-live-1.2", "gpt-live-1"} {
+		live, err := registry.Build("openai", routing.Spec{Model: model})
+		s.Require().NoError(err)
+		s.NoError(router.delegatedPriced(live, config(model)), "the default backend for %s", model)
+	}
 
 	for _, transcriber := range []string{"", "gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"} {
 		spec := routing.Spec{Model: "gpt-realtime-2.1", STS: options.STS{InputTranscript: &transcribed}}
@@ -323,7 +337,7 @@ func (s *STSRouterSuite) TestFullDuplexShortcutResolvesToOpenAILive() {
 	s.T().Cleanup(func() { _ = session.Close() })
 	s.Equal("openai", session.Provider())
 	s.Require().Len(built, 1)
-	s.Equal("gpt-live-1", built[0].Model)
+	s.Equal("gpt-live-1.2", built[0].Model)
 }
 
 func (s *STSRouterSuite) TestAConfigPromisingWhatItsProviderCannotSendIsRefusedAtBoot() {
@@ -721,8 +735,8 @@ func (s *STSRouterSuite) TestABackendModelOverwriteReachesOpenAIsLiveModelPastTh
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = session.Close() })
 
-	s.Equal("gpt-live-1", session.Model())
-	s.Equal([]string{"openai/gpt-realtime-2.1", "openai/gpt-realtime-2", "openai/gpt-live-1"}, built)
+	s.Equal("gpt-live-1.2", session.Model())
+	s.Equal([]string{"openai/gpt-realtime-2.1", "openai/gpt-realtime-2", "openai/gpt-live-1.2"}, built)
 }
 
 func (s *STSRouterSuite) TestSessionDropsStaleOutputTranscriptsAndSynthesizesClosingOutput() {
@@ -880,5 +894,5 @@ func (s *STSRouterSuite) TestGeminiLive1AndDuplexTargetsRouteWithoutHijackingSho
 	defaultDuplex, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "sts-duplex"})
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = defaultDuplex.Close() })
-	s.Equal("openai/gpt-live-1", defaultDuplex.Provider()+"/"+defaultDuplex.Model())
+	s.Equal("openai/gpt-live-1.2", defaultDuplex.Provider()+"/"+defaultDuplex.Model())
 }

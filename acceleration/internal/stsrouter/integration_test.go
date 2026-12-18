@@ -205,3 +205,51 @@ func (s *STSRouterIntegrationSuite) TestGeminiLiveDuplex1AnswersThroughTheRouter
 		}
 	}
 }
+
+func (s *STSRouterIntegrationSuite) TestGPTLive12AnswersThroughTheRouter() {
+	if os.Getenv("OPENAI_API_KEY") == "" {
+		s.T().Skip("OPENAI_API_KEY not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	on := true
+
+	session, err := s.router.Start(ctx, Request{
+		CustomerID: "integration",
+		Target:     "openai/gpt-live-1.2",
+		Options: options.STS{
+			Instructions:     "Answer in one short sentence.",
+			Voice:            "marin",
+			Text:             &on,
+			OutputTranscript: &on,
+		},
+	})
+	s.Require().NoError(err)
+	defer session.Close()
+
+	s.Equal("openai", session.Provider())
+	s.Equal("gpt-live-1.2", session.Model())
+	s.True(session.Capabilities().FullDuplex)
+	s.Require().NoError(session.SendText("Say hello.", sts.Participant{ID: "caller"}))
+
+	deadline := time.After(time.Minute)
+	var spoke bool
+	for {
+		select {
+		case event, open := <-session.Events():
+			s.Require().True(open, "the session ended before gpt-live-1.2 answered")
+			switch typed := event.(type) {
+			case sts.AudioChunk:
+				spoke = true
+			case sts.ResponseComplete:
+				s.True(spoke, "gpt-live-1.2 should have spoken before the reply settled")
+				s.Greater(typed.AudioDurationMs, 0.0)
+				return
+			case sts.Error:
+				s.Require().False(typed.Fatal, "provider error: %v", typed.Err)
+			}
+		case <-deadline:
+			s.FailNow("timed out waiting for gpt-live-1.2 reply through router")
+		}
+	}
+}

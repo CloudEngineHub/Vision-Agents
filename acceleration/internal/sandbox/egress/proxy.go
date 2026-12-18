@@ -442,8 +442,8 @@ func (p *Proxy) tunnel(conn net.Conn, t tunnel) {
 
 // inner forwards one request in t's tunnel: a GET or a HEAD, or one a grant's reads list (to a
 // GraphQL read, with queries alone; to a SQL read, one SELECT, as the host's dry run of it
-// says; to an LFS read, a download). It reads the grants again for each, and after a dry run, so
-// after Delete no request goes out on a tunnel the credential opened.
+// says; to an LFS read, a download). It reads the grants for each request, again after its body and after a dry run,
+// so a request sent after Delete reaches no host.
 func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Every read of the body, by a check, resendable or the forward, waits bodyTimeout at most for a byte, and less
@@ -465,15 +465,8 @@ func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 			refuseRequest(w, r, t.label, decisionDeniedRequest, http.StatusNotImplemented, "egress: protocol upgrades are not proxied")
 			return
 		}
-		record, _, err := p.lookup(r.Context(), t.credential)
-		if err != nil {
-			p.logger.Warn("the sandbox egress proxy could not read a sandbox's grants", "error", err)
-			refuseRequest(w, r, t.label, decisionError, http.StatusServiceUnavailable, "egress: the sandbox's grants cannot be read just now")
-			return
-		}
-		// No record, after Delete or expiry, grants nothing.
-		if !record.granted(host) {
-			refuseRequest(w, r, t.label, decisionDeniedHost, http.StatusForbidden, "egress: the sandbox's grant for this host has ended")
+		record, ok := p.stillGranted(w, r, t, host)
+		if !ok {
 			return
 		}
 		logger := p.logger.With("session", record.Session, "host", host)
@@ -537,6 +530,14 @@ func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 		defer release()
 		if p.cutOff(w, r, t, logger, body, false) {
 			return
+		}
+		// A body can end long after its headers came, even after its run ended, so the grants are read again before the
+		// dry run or the token. A request with no body needs no second read. A cancelled request (a body cut short, a
+		// sandbox gone) skips it too: the read would fail, and the forward fails without reaching the host.
+		if r.ContentLength != 0 && r.Context().Err() == nil {
+			if record, ok = p.stillGranted(w, r, t, host); !ok {
+				return
+			}
 		}
 		forward := &httputil.ReverseProxy{
 			Rewrite:   func(pr *httputil.ProxyRequest) { p.toHost(pr, t) },
@@ -637,6 +638,23 @@ func (p *Proxy) inner(t tunnel) http.HandlerFunc {
 	}
 }
 
+// stillGranted reads t's record from the store again and checks that it grants host. If the store cannot be read or
+// the record does not grant host, it answers the request and returns false.
+func (p *Proxy) stillGranted(w http.ResponseWriter, r *http.Request, t tunnel, host string) (Record, bool) {
+	record, _, err := p.lookup(r.Context(), t.credential)
+	if err != nil {
+		p.logger.Warn("the sandbox egress proxy could not read a sandbox's grants", "error", err)
+		refuseRequest(w, r, t.label, decisionError, http.StatusServiceUnavailable, "egress: the sandbox's grants cannot be read just now")
+		return Record{}, false
+	}
+	// No record, after Delete or expiry, grants nothing.
+	if !record.granted(host) {
+		refuseRequest(w, r, t.label, decisionDeniedHost, http.StatusForbidden, "egress: the sandbox's grant for this host has ended")
+		return Record{}, false
+	}
+	return record, true
+}
+
 // refuseBody answers a request whose body a check would read when the budget of kept bodies has no room for it:
 // 429 when its sandbox's bodies hold their whole share, 503 when every sandbox's bodies together hold the whole budget.
 func (p *Proxy) refuseBody(w http.ResponseWriter, r *http.Request, t tunnel, logger *slog.Logger, full room) {
@@ -693,20 +711,13 @@ func (p *Proxy) selectsOrRefuse(w http.ResponseWriter, r *http.Request, t tunnel
 		p.refuseWrite(w, r, t, logger.With("why", err.Error()), true, err)
 		return err
 	}
-	record, _, err := p.lookup(r.Context(), t.credential)
-	if err != nil {
-		p.logger.Warn("the sandbox egress proxy could not read a sandbox's grants", "error", err)
-		refuse(w, t.label, r.Method, decisionError, http.StatusServiceUnavailable, "egress: the sandbox's grants cannot be read just now")
-		return err
-	}
-	if !record.granted(t.host) {
-		refuse(w, t.label, r.Method, decisionDeniedHost, http.StatusForbidden, "egress: the sandbox's grant for this host has ended")
+	if _, ok := p.stillGranted(w, r, t, t.host); !ok {
 		return errGrantEnded
 	}
 	return nil
 }
 
-// errGrantEnded is a grant that ended during a request's dry run.
+// errGrantEnded is a request whose grants, read again after its dry run, ended or could not be read.
 var errGrantEnded = errors.New("egress: the grant ended during the dry run")
 
 // methodOverrides are the headers in which a client names the method a host should run in place

@@ -574,7 +574,7 @@ func (s *ProxySuite) TestAGrantThatEndsDuringTheDryRunSendsNothingOn() {
 	during = func() { s.NoError(s.store.Delete(context.Background(), s.credential)) }
 	status, body := query()
 	s.Equal(http.StatusForbidden, status)
-	s.Equal("egress: the sandbox's grant for this host has ended\n", body)
+	s.Equal(grantEnded+"\n", body)
 	s.Len(fake.requests(), 1)
 
 	grant := s.grant(s.placeholder, "bigquery.github.test")
@@ -583,7 +583,7 @@ func (s *ProxySuite) TestAGrantThatEndsDuringTheDryRunSendsNothingOn() {
 	during = lost.Close
 	status, body = query()
 	s.Equal(http.StatusServiceUnavailable, status)
-	s.Equal("egress: the sandbox's grants cannot be read just now\n", body)
+	s.Equal(grantsUnreadable+"\n", body)
 	s.Len(fake.requests(), 1)
 }
 

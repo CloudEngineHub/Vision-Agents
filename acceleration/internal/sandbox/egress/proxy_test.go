@@ -117,6 +117,7 @@ func (s *ProxySuite) SequentialTests() map[string]bool {
 		"TestASQLReadIsCountedAsTheOtherReadsAre":                                  true,
 		"TestASQLRequestNoCheckReadsTakesNoShare":                                  true,
 		"TestASandboxHoldsAtMostItsLimitOfTunnels":                                 true,
+		"TestASandboxThatHangsUpDuringTheDryRunGetsNoQueryRun":                     true,
 		"TestATunnelToAnAllowedDomainWhoseEndReadsNothingIsClosedAtTheIdleTimeout": true,
 		"TestAnAllowedDomainTunnelIsCountedAsBlindUnderOther":                      true,
 		"TestAnInformationalResponseDoesNotHideTheFinalStatus":                     true,
@@ -126,6 +127,7 @@ func (s *ProxySuite) SequentialTests() map[string]bool {
 		"TestGitLFSPushIsRefusedAtLocksVerifyWithTheHint":                          true,
 		"TestGrantsThatCannotBeReadAreCountedAsAnError":                            true,
 		"TestGrantsThatCannotBeReadInAnOpenTunnelAreCountedAsAnError":              true,
+		"TestGrantsThatCannotBeReadOnceTheBodyIsReadSendNothingOn":                 true,
 		"TestOpenTunnelsAreCountedUntilTheyClose":                                  true,
 		"TestStalledBodiesKeepNoMoreThanTheBudget":                                 true,
 		"TestTheLabelsHoldNoNameTheSandboxChoosesNorAnySecret":                     true,
@@ -529,7 +531,7 @@ func (s *ProxySuite) TestAGrantedHostTakesOnlyAGetOrAHead() {
 	}
 	s.Empty(s.granted.requests())
 	s.Equal(asked, s.asked)
-	s.Contains(s.logs.String(), "refused a request that may write")
+	s.Contains(s.logs.String(), logRefusedToWrite)
 }
 
 // TestARefusedMethodIsCountedAndLoggedBounded: a method a granted host does not take is

@@ -370,7 +370,7 @@ func (s *ProxySuite) TestAGitLFSRequestInATunnelWhoseGrantEndedGetsTheMessage() 
 	s.Require().NoError(err)
 	s.Equal(http.StatusForbidden, response.StatusCode)
 	s.Equal("application/vnd.git-lfs+json", response.Header.Get("Content-Type"))
-	s.Equal(lfsErrorBody("egress: the sandbox's grant for this host has ended"), body)
+	s.Equal(lfsErrorBody(grantEnded), body)
 	s.Len(s.granted.requests(), 1)
 }
 
@@ -438,7 +438,7 @@ func (s *ProxySuite) TestAGitLFSRequestWhenTheGrantsCannotBeReadGetsTheMessage()
 	s.Require().NoError(err)
 	s.Equal(http.StatusServiceUnavailable, response.StatusCode)
 	s.Equal("application/vnd.git-lfs+json", response.Header.Get("Content-Type"))
-	s.Equal(lfsErrorBody("egress: the sandbox's grants cannot be read just now"), body)
+	s.Equal(lfsErrorBody(grantsUnreadable), body)
 }
 
 // TestAnUnlistedGitLFSRequestWithAMethodOverrideLogsOneWhy: a refusal for two reasons logs the

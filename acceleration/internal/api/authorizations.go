@@ -228,6 +228,7 @@ func (s *Server) registerAuthorizations(route *apirouting.Router) {
 			"The consent uses the latest revision of the connector. After the consent connects the connection, the " +
 			"connection uses that revision. If the caller cannot read the connection, the response is a 404. " +
 			ownerNoLongerTakenDoc +
+			"If the latest revision no longer takes the auth_scheme of the connection, the response is a 409. " +
 			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"201": {Description: "The started consent"}},
 		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
@@ -451,6 +452,9 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 	// no longer takes.
 	if err := ownerTakenBy(latest, connection); err != nil {
 		return Authorization{}, err
+	}
+	if !slices.Contains(latest.Manifest.Schemes, connection.AuthScheme) {
+		return Authorization{}, authSchemeRemoved(latest, connection)
 	}
 	manifest, err := connectionManifest(ctx, c.store, connection, latest.Revision)
 	if err != nil {
@@ -1119,6 +1123,7 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 		state.Scopes = account.Scopes
 		// The connection reads the revision its grant was made on from now on.
 		state.DefinitionRevision = sealed.DefinitionRevision
+		state.Inputs = declaredInputs(state.Inputs, manifest)
 		// Unknown here: the expiry is inside the scheme's stored credentials, and the
 		// resolver (T12) sets it the first time it retrieves an access credential.
 		state.ExpiresAt = time.Time{}
@@ -1336,11 +1341,17 @@ func (s *Server) connectionManifest(ctx context.Context, connection store.Connec
 	return connectionManifest(ctx, s.store, connection, revision)
 }
 
-// connectionManifest keeps only the captured values revision still captures. A consent runs
-// on the latest revision (begin), which may have dropped a capture rule the connection's own
-// revision had; no template of revision can name that value, and Resolve refuses one it does
-// not capture. At the connection's own revision every value is one it captured, so nothing
-// is left out.
+// authSchemeRemoved refuses a consent for a connection whose auth_scheme the connector's latest
+// revision no longer takes. No write changes a connection's scheme, so the caller needs a new one.
+func authSchemeRemoved(latest store.ConnectorDefinition, connection store.ConnectorConnection) APIError {
+	return APIError{Type: ErrorTypeConflict, Code: codeAuthSchemeRemoved, Message: fmt.Sprintf(
+		"the connector with ID %q no longer takes the auth_scheme %q of the connection with ID %q: create a new connection with auth_scheme %q",
+		latest.ID, connection.AuthScheme, connection.ID, latest.Manifest.Schemes[0])}
+}
+
+// connectionManifest keeps only the inputs and captured values revision still declares. A
+// consent runs on the latest revision (begin), which may have dropped an input or a capture rule
+// the connection's own revision had (core.Manifest.ResolveStored).
 func connectionManifest(ctx context.Context, records *store.Store, connection store.ConnectorConnection, revision int) (core.ResolvedManifest, error) {
 	definition, err := records.ConnectorDefinitions.Get(ctx, connection.CustomerID, connection.ConnectorID, revision)
 	if err != nil {
@@ -1349,15 +1360,21 @@ func connectionManifest(ctx context.Context, records *store.Store, connection st
 	return definitionManifest(definition, connection)
 }
 
-// definitionManifest is definition resolved for the connection, as connectionManifest. Its
-// only error is Resolve's: definition does not take the connection's scheme, inputs or
-// captured values.
-func definitionManifest(definition store.ConnectorDefinition, connection store.ConnectorConnection) (core.ResolvedManifest, error) {
-	metadata := maps.Clone(connection.Metadata)
-	maps.DeleteFunc(metadata, func(name, _ string) bool {
-		return !slices.ContainsFunc(definition.Manifest.Capture, func(rule core.CaptureRule) bool { return rule.Name == name })
+// declaredInputs is the part of stored that manifest declares: the inputs a connection keeps when
+// it moves to manifest's revision. Resolve gives every declared input that has a value.
+func declaredInputs(stored map[string]string, manifest core.ResolvedManifest) map[string]string {
+	kept := maps.Clone(stored)
+	maps.DeleteFunc(kept, func(name, _ string) bool {
+		_, declared := manifest.Inputs[name]
+		return !declared
 	})
-	return definition.Resolve(connection.AuthScheme, connection.Inputs, metadata)
+	return kept
+}
+
+// definitionManifest is definition resolved for the connection, as connectionManifest. Its
+// only error is Resolve's: definition does not take the connection's scheme or inputs.
+func definitionManifest(definition store.ConnectorDefinition, connection store.ConnectorConnection) (core.ResolvedManifest, error) {
+	return definition.Resolve(connection.AuthScheme, connection.Inputs, connection.Metadata)
 }
 
 // openAttemptByID and openAttemptByState read an open attempt and open what it sealed. A

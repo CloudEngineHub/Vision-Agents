@@ -35,6 +35,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/resolver"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2cc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/slackapps"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
@@ -957,6 +958,133 @@ func (s *AuthorizationsSuite) TestAReconnectOnARevisionThatDroppedACaptureConnec
 	connection := s.get(id)
 	s.Equal(3, connection.DefinitionRevision)
 	s.NotContains(connection.Metadata, "app_id")
+}
+
+// storedOrg is the org input a sign-in beside client credentials stored.
+const storedOrg = "acme.example.com"
+
+// signInBesideCredentials is a connection by sign-in to a connector that also takes client
+// credentials on the host of its org input, as salesforce.yaml revision 4 did. The connection
+// stored org, and is connected on revision 2.
+func (s *AuthorizationsSuite) signInBesideCredentials() (connector, id string) {
+	connector = s.connector("inputs:\n  - name: org\n    pattern: '[a-z]+\\.example\\.com'\n    optional: true\n")
+	s.revise(connector, func(manifest *core.Manifest) {
+		manifest.Schemes = append(manifest.Schemes, oauth2cc.Name)
+		manifest.SchemeEndpoints = map[string]map[string]string{oauth2cc.Name: {
+			"token": "https://{org}/token", "mcp": manifest.Endpoints["mcp"]}}
+	})
+	sent := appOwned(connector, "org", storedOrg)
+	sent["auth_scheme"] = oauth2code.Name
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", sent, &created))
+	s.connect(created.ID)
+	return connector, created.ID
+}
+
+// A sign-in that stored org stays current when the latest revision drops client credentials and
+// org, as salesforce.yaml revision 5 dropped my_domain. Its consent moves it to that revision,
+// stores its inputs without org, and it still gets a credential. A build from before this change
+// reads the moved connection too. On base the list showed outdated and the consent answered 500.
+func (s *AuthorizationsSuite) TestAConsentOnARevisionThatDroppedAnInputTheConnectionStoredConnects() {
+	connector, id := s.signInBesideCredentials()
+	s.revise(connector, func(manifest *core.Manifest) {
+		manifest.Schemes, manifest.SchemeEndpoints, manifest.Inputs = []string{oauth2code.Name}, nil, nil
+	})
+	var listed ConnectionPage
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections?owner_type=app&connector_id="+connector, nil, &listed))
+	s.Require().Len(listed.Items, 1)
+	s.Require().Equal(ConnectionDefinitionStatus(store.DefinitionCurrent), listed.Items[0].DefinitionStatus)
+
+	s.connect(id)
+
+	connection := s.get(id)
+	s.Equal(3, connection.DefinitionRevision)
+	s.Equal(ConnectionDefinitionStatus(store.DefinitionCurrent), connection.DefinitionStatus)
+	s.Empty(connection.Inputs, "the move keeps only the inputs revision 3 declares")
+	s.NoError(s.resolvesOnAnOlderBuild(id))
+	_, err := s.resolver.Resolve(context.Background(), core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: id}, core.CredentialRequest{})
+	s.NoError(err)
+}
+
+// A consent that moves a connection to a revision that still declares its inputs keeps them all,
+// as on base.
+func (s *AuthorizationsSuite) TestAConsentOnARevisionThatKeepsTheConnectionsInputsKeepsThem() {
+	connector, id := s.signInBesideCredentials()
+	s.revise(connector, func(manifest *core.Manifest) {
+		manifest.Schemes, manifest.SchemeEndpoints = []string{oauth2code.Name}, nil
+	})
+
+	s.connect(id)
+
+	connection := s.get(id)
+	s.Equal(3, connection.DefinitionRevision)
+	s.Equal(map[string]string{"org": storedOrg}, connection.Inputs)
+}
+
+// resolvesOnAnOlderBuild resolves the stored connection id as a build from before ResolveStored
+// does, with Manifest.Resolve, which refuses an input the revision does not declare.
+func (s *RouterSuite) resolvesOnAnOlderBuild(id string) error {
+	connection, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), id)
+	s.Require().NoError(err)
+	definition, err := s.store.ConnectorDefinitions.Get(context.Background(), s.customerID(), connection.ConnectorID, connection.DefinitionRevision)
+	s.Require().NoError(err)
+	_, err = definition.Manifest.Resolve(connection.AuthScheme, connection.Inputs, connection.Metadata)
+	return err
+}
+
+// schemeRemovedRefusal is the answer to a consent for connection id of connector, by sign-in,
+// once the latest revision takes only client credentials.
+func schemeRemovedRefusal(connector, id string) string {
+	return fmt.Sprintf(`the connector with ID %q no longer takes the auth_scheme "oauth2_code" of the connection with ID %q: `+
+		`create a new connection with auth_scheme "oauth2_client_credentials"`, connector, id)
+}
+
+// A consent for a sign-in on a connector whose latest revision takes only client credentials
+// answers 409 and says which scheme a new connection takes. That create works on a deployment
+// with the scheme, and the old connection stays on its revision. Defect caught: the consent
+// answered 500.
+func (s *AuthorizationsSuite) TestAConsentOnARevisionThatDroppedTheConnectionsSchemeSaysToCreateANewConnection() {
+	connector, id := s.signInBesideCredentials()
+	s.revise(connector, func(manifest *core.Manifest) { manifest.Schemes = []string{oauth2cc.Name} })
+
+	status, body := s.serverClient.call(http.MethodPost, "/v1/agents/connections/"+id+"/authorizations", nil)
+
+	s.Require().Equal(http.StatusConflict, status, string(body))
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(body, &answered))
+	s.Equal(codeAuthSchemeRemoved, answered.Error.Code)
+	s.Equal(schemeRemovedRefusal(connector, id), answered.Error.Message)
+	s.Equal(2, s.get(id).DefinitionRevision)
+	clientCredentials, err := oauth2cc.New(oauth2cc.Config{HTTP: s.provider.Client()})
+	s.Require().NoError(err)
+	s.connectors.Schemes[oauth2cc.Name] = clientCredentials
+	s.T().Cleanup(func() { delete(s.connectors.Schemes, oauth2cc.Name) })
+	sent := appOwned(connector, "org", storedOrg)
+	sent["auth_scheme"] = oauth2cc.Name
+	status, body = s.serverClient.call(http.MethodPost, "/v1/agents/connections", sent)
+	s.Require().Equal(http.StatusCreated, status, string(body))
+	var created Connection
+	s.Require().NoError(json.Unmarshal(body, &created))
+	s.Equal(3, created.DefinitionRevision)
+}
+
+// A consent from the chat for the user's own sign-in gets the same refusal as the API.
+func (s *AuthorizationsSuite) TestAChatConsentOnARevisionThatDroppedTheConnectionsSchemeSaysToCreateANewConnection() {
+	connector, _ := s.signInBesideCredentials()
+	alice := s.data.createUser()
+	sent := userOwned(connector, alice)
+	sent["auth_scheme"] = oauth2code.Name
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.actingFor(alice).do(http.MethodPost, "/v1/agents/connections", sent, &created))
+	s.revise(connector, func(manifest *core.Manifest) { manifest.Schemes = []string{oauth2cc.Name} })
+
+	_, err := ConnectorConsents(s.store, s.connectors, s.sealer, nil, s.publicURL)(context.Background(), session.ConsentRequest{
+		CustomerID: s.customerID(), ConnectorID: connector, UserID: alice.userID, ConnectionID: created.ID})
+
+	refusal, refused := errors.AsType[APIError](err)
+	s.Require().True(refused, "%v", err)
+	s.Equal(codeAuthSchemeRemoved, refusal.Code)
+	s.Equal(schemeRemovedRefusal(connector, created.ID), refusal.Message)
 }
 
 // TestAReconnectThatDoesNotConnectKeepsTheRevision: the old grant, kept after a consent for

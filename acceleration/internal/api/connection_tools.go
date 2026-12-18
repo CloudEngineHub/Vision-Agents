@@ -417,6 +417,7 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 		// for the old one (store.ConnectorToolPin) are pinned again on the next session.
 		if savedAgain && state.DefinitionRevision != revision {
 			state.DefinitionRevision = revision
+			state.Inputs = declaredInputs(state.Inputs, manifest)
 			state.ConnectedAt = time.Now().UTC()
 		}
 		return true, nil

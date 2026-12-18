@@ -327,9 +327,10 @@ func (s *Server) createConnection(ctx context.Context, request *createConnection
 		}
 		scheme = chosen
 	}
-	// Resolve is what every later use of the connection reads it through, so an input it
-	// refuses here is one the connection could never be used with. Its errors name the input.
-	profile, err := definition.Resolve(scheme, sent.Inputs, nil)
+	// Every later use of the connection resolves its inputs again, so a value refused here would be refused there
+	// too. This is the manifest's Resolve and not the definition's, since only the manifest's refuses an input it
+	// does not declare.
+	profile, err := definition.Manifest.Resolve(scheme, sent.Inputs, nil)
 	if err != nil {
 		return nil, invalidRequest(err.Error()).Because("the connector's manifest refused the auth_scheme or an input")
 	}

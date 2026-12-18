@@ -360,6 +360,28 @@ func (s *ConsentSuite) TestASalesforceConnectionOnRevision5StillReachesSObjectAl
 	s.False(revision5Manifest.ReadsAsConnection(builtInManifest(s.T(), "salesforce")))
 }
 
+// A revision 4 sign-in stored my_domain, which Volt showed on the sign-in form. Its next consent
+// runs on the latest revision, which has no my_domain, so the value is left out. The connection
+// then gets sobject-reads, the default of the server input that revision 6 adds. That default
+// changes its MCP endpoint, so the connection is outdated.
+func (s *ConsentSuite) TestARevision4SignInThatStoredMyDomainResolvesOnTheLatestRevision() {
+	raw, err := os.ReadFile("testdata/salesforce_revision4.yaml")
+	s.Require().NoError(err)
+	revision4, err := core.ParseManifest(raw)
+	s.Require().NoError(err)
+	latest := builtInManifest(s.T(), "salesforce")
+	stored := map[string]string{"environment": "production", "my_domain": "acme.my.salesforce.com"}
+	_, err = revision4.Resolve(oauth2code.Name, stored, nil)
+	s.Require().NoError(err, "revision 4 took the value")
+
+	resolved, err := latest.ResolveStored(oauth2code.Name, stored, nil)
+
+	s.Require().NoError(err)
+	s.Equal(map[string]string{"environment": "production", "server": "sobject-reads"}, resolved.Inputs)
+	s.Equal("https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads", resolved.Endpoints["mcp"])
+	s.False(revision4.ReadsAsSchemeConnection(oauth2code.Name, latest))
+}
+
 // The fake's token response is RFC 6749's and carries no identity URL, and no personality
 // adds one, so this consent ends where the manifest says it must: no account, no connection.
 func (s *ConsentSuite) TestSalesforceRefusesATokenResponseWithoutAnIdentityURL() {

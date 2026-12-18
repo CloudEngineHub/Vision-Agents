@@ -100,10 +100,10 @@ func (d *ConnectorDefinition) Validate() error {
 		done()
 }
 
-// Resolve is the definition's manifest resolved for one connection (core.Manifest.Resolve),
-// marked built-in when the definition is stored under BuiltinCustomer.
+// Resolve is the definition's manifest resolved for what one connection stored
+// (core.Manifest.ResolveStored), marked built-in when the definition is stored under BuiltinCustomer.
 func (d ConnectorDefinition) Resolve(scheme string, inputs, metadata map[string]string) (core.ResolvedManifest, error) {
-	resolved, err := d.Manifest.Resolve(scheme, inputs, metadata)
+	resolved, err := d.Manifest.ResolveStored(scheme, inputs, metadata)
 	if err != nil {
 		return core.ResolvedManifest{}, err
 	}
@@ -441,7 +441,7 @@ func (r *ConnectorDefinitions) seedBuiltin(ctx context.Context, manifest core.Ma
 // How a connection's pinned revision compares with its connector's (DefinitionStatus.Status).
 const (
 	// DefinitionCurrent: the connection reads its connector's latest revision, or one that
-	// differs from it only in what no connection reads (core.Manifest.ReadsAsConnection).
+	// differs from it only in what the connection does not read (core.Manifest.ReadsAsSchemeConnection).
 	DefinitionCurrent = "current"
 	// DefinitionOutdated: a later revision changes what the connection reads, and the pinned
 	// one is not marked broken.
@@ -500,7 +500,7 @@ func (r *ConnectorDefinitions) Statuses(ctx context.Context, customerID string, 
 			// A pinned revision the customer cannot read is the zero manifest here, which reads
 			// as no stored one does.
 			at := pinned[pinnedRevision{connection.ConnectorID, connection.DefinitionRevision}]
-			if !at.ReadsAsConnection(newest[connection.ConnectorID].Manifest) {
+			if !at.ReadsAsSchemeConnection(connection.AuthScheme, newest[connection.ConnectorID].Manifest) {
 				status.Status = DefinitionOutdated
 			}
 		}

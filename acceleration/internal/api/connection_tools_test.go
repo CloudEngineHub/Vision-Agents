@@ -286,6 +286,43 @@ func (s *ConnectionToolsSuite) TestASalesforceConnectionTakesOnlyASignIn() {
 	s.Equal(map[string]string{"environment": "production", "server": "sobject-reads"}, created.Inputs)
 }
 
+// orgInput declares an optional input org.
+const orgInput = "inputs:\n  - name: org\n    pattern: '[a-z]+'\n    optional: true\n"
+
+// savedAgainOn is a bearer connection that stored org on revision 1 of a connector, after its
+// token is saved again once revision 2, which has extra, is the latest.
+func (s *ConnectionToolsSuite) savedAgainOn(extra string) (id string, saved Connection) {
+	connector := s.builtin(bearer.Name, 1, orgInput)
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(connector, "org", "acme"), &created))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials", s.bearerToken(1, s.token), nil))
+	s.builtin(bearer.Name, 2, extra)
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials",
+		s.bearerToken(s.get(created.ID).Revision, s.token), &saved))
+	return created.ID, saved
+}
+
+// A token saved again moves a bearer connection to a latest revision that dropped an input it
+// stored, and the move stores its inputs without that one. The connection is current, works,
+// and a build from before this change reads it too. On base it stayed on revision 1, outdated.
+func (s *ConnectionToolsSuite) TestATokenSavedAgainOnARevisionThatDroppedAStoredInputMovesTheConnectionWithoutIt() {
+	id, saved := s.savedAgainOn("")
+
+	s.Equal(2, saved.DefinitionRevision)
+	s.Equal(ConnectionDefinitionStatus(store.DefinitionCurrent), saved.DefinitionStatus)
+	s.Empty(saved.Inputs)
+	s.NoError(s.resolvesOnAnOlderBuild(id))
+	s.Equal(validationConnected, string(s.validate(id).Status))
+}
+
+// A token saved again on a revision that still declares the stored input keeps it, as on base.
+func (s *ConnectionToolsSuite) TestATokenSavedAgainOnARevisionThatKeepsTheStoredInputsKeepsThem() {
+	_, saved := s.savedAgainOn(orgInput)
+
+	s.Equal(2, saved.DefinitionRevision)
+	s.Equal(map[string]string{"org": "acme"}, saved.Inputs)
+}
+
 // A new Salesforce connection reaches the read-only server unless it picks sobject-all, and a
 // server the connector does not offer is refused when the connection is made.
 func (s *ConnectionToolsSuite) TestASalesforceConnectionPicksSObjectAllOnlyWhenAsked() {

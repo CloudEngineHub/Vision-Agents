@@ -168,6 +168,7 @@ func (l *locked) state() core.CredentialState {
 		Scopes:      slices.Clone(l.connection.GrantedScopes),
 		// The revision is read under the lock, since a consent moves it with the grant.
 		DefinitionRevision: l.connection.DefinitionRevision,
+		Inputs:             maps.Clone(l.connection.Inputs),
 	}
 	if l.connection.ExpiresAt != nil {
 		state.ExpiresAt = *l.connection.ExpiresAt
@@ -241,6 +242,7 @@ func (b *CredentialStore) commit(ctx context.Context, ref core.ConnectionRef, st
 	connection.Metadata = maps.Clone(state.Metadata)
 	connection.GrantedScopes = slices.Clone(state.Scopes)
 	connection.DefinitionRevision = state.DefinitionRevision
+	connection.Inputs = maps.Clone(state.Inputs)
 	connection.ExpiresAt = nil
 	if !state.ExpiresAt.IsZero() {
 		expires := state.ExpiresAt.UTC().Truncate(time.Microsecond)

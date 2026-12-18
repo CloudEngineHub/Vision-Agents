@@ -94,6 +94,8 @@ var Entries = []Entry{
 		"Add a client, then start the consent again."},
 	{ScopeSubsetOutdated, 409, "The scopes that the app requests from its users do not cover the scopes that the request needs. " +
 		"Set the scopes again with `PUT /v1/agents/connectors/{id}/scopes`."},
+	{AuthSchemeRemoved, 409, "The latest revision of the connector no longer takes the auth_scheme of the connection, so the consent cannot start. " +
+		"Create a new connection with an auth_scheme that the connector takes."},
 	{InvalidConfig, 400, "The router cannot start a session with the agent config of the run. Correct the agent config."},
 	{ConcurrencyLimited, 429, "The maximum number of runs in progress is reached for the app. " +
 		"Start the run again after the number of seconds in the `Retry-After` header."},

@@ -56,6 +56,7 @@ const (
 	ChannelConnectionTaken   = "channel_connection_taken"
 	NoOAuthClient            = "no_oauth_client"
 	ScopeSubsetOutdated      = "scope_subset_outdated"
+	AuthSchemeRemoved        = "auth_scheme_removed"
 	InvalidConfig            = "invalid_config"
 	ConcurrencyLimited       = "concurrency_limited"
 	ModelFailed              = "model_failed"

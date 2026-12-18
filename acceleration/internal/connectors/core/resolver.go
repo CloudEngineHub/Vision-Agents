@@ -121,4 +121,8 @@ type CredentialState struct {
 	// DefinitionRevision is the manifest revision the connection reads: the one the consent
 	// that stored Credentials ran on, which sets it. A refresh keeps it.
 	DefinitionRevision int
+	// Inputs are what the connection was created with. A write that moves DefinitionRevision
+	// keeps only the inputs that revision declares, since a build that refuses an undeclared
+	// input must still read the connection.
+	Inputs map[string]string
 }

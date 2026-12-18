@@ -155,7 +155,8 @@ type Manifest struct {
 // a method does not.
 //
 // Any other field counts, the name among them, since a consent shows the pinned name
-// (ConnectorConsents, internal/api/authorizations.go).
+// (ConnectorConsents, internal/api/authorizations.go). ReadsAsSchemeConnection also leaves out
+// what a connection of one scheme does not read.
 func (m Manifest) ReadsAsConnection(other Manifest) bool {
 	pinned, later := m.connectionReads(), other.connectionReads()
 	if !slices.ContainsFunc(pinned.Client.Registration, func(method ClientRegistrationMethod) bool {
@@ -193,6 +194,42 @@ func (m Manifest) connectionReads() Manifest {
 		m.Channel = &channel
 	}
 	return m
+}
+
+// ReadsAsSchemeConnection is ReadsAsConnection for a connection of scheme pinned to m. Such a
+// connection reads no other scheme and no endpoints of another scheme. It reads no input that
+// other drops, since other cannot use that input in a template, identity or vars entry, so
+// anything that read it already differs. An input that other adds still counts.
+func (m Manifest) ReadsAsSchemeConnection(scheme string, other Manifest) bool {
+	pinned, later := m.schemeReads(scheme), other.schemeReads(scheme)
+	// A manifest stored without inputs reads back with nil Inputs, so kept stays nil when none is left.
+	var kept []Input
+	for _, in := range pinned.Inputs {
+		if later.declaresInput(in.Name) {
+			kept = append(kept, in)
+		}
+	}
+	pinned.Inputs = kept
+	return pinned.ReadsAsConnection(later)
+}
+
+// schemeReads is m as a connection of scheme reads it: scheme alone, if m takes it, and the
+// endpoints Resolve gives that scheme.
+func (m Manifest) schemeReads(scheme string) Manifest {
+	m.Schemes = slices.DeleteFunc(slices.Clone(m.Schemes), func(name string) bool { return name != scheme })
+	if own, ok := m.SchemeEndpoints[scheme]; ok {
+		m.Endpoints = own
+	}
+	m.SchemeEndpoints = nil
+	return m
+}
+
+func (m Manifest) declaresInput(name string) bool {
+	return slices.ContainsFunc(m.Inputs, func(in Input) bool { return in.Name == name })
+}
+
+func (m Manifest) captures(name string) bool {
+	return slices.ContainsFunc(m.Capture, func(rule CaptureRule) bool { return rule.Name == name })
 }
 
 // BrokenRevisions are earlier revisions of a connector that share one reason for not
@@ -1187,7 +1224,7 @@ func (m Manifest) Resolve(scheme string, inputs, metadata map[string]string) (Re
 	}
 	resolved := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(inputs)) {
-		if !slices.ContainsFunc(m.Inputs, func(in Input) bool { return in.Name == name }) {
+		if !m.declaresInput(name) {
 			return ResolvedManifest{}, stack.Wrap(fmt.Errorf("the connector with ID %q has no input %q", m.ID, quote.Value(name)))
 		}
 	}
@@ -1209,7 +1246,7 @@ func (m Manifest) Resolve(scheme string, inputs, metadata map[string]string) (Re
 		resolved[in.Name] = value
 	}
 	for _, name := range slices.Sorted(maps.Keys(metadata)) {
-		if !slices.ContainsFunc(m.Capture, func(rule CaptureRule) bool { return rule.Name == name }) {
+		if !m.captures(name) {
 			return ResolvedManifest{}, stack.Wrap(fmt.Errorf("manifest %q: metadata %q is not captured by this manifest", m.ID, name))
 		}
 	}
@@ -1223,7 +1260,7 @@ func (m Manifest) Resolve(scheme string, inputs, metadata map[string]string) (Re
 		// Validate has already checked the braces. Only a scheme's own endpoints may name an optional input.
 		names, _ := placeholderNames(templates[role])
 		for _, name := range names {
-			if _, given := resolved[name]; !given && slices.ContainsFunc(m.Inputs, func(in Input) bool { return in.Name == name }) {
+			if _, given := resolved[name]; !given && m.declaresInput(name) {
 				return ResolvedManifest{}, stack.Wrap(fmt.Errorf("inputs.%s is required when auth_scheme is %q", name, scheme))
 			}
 		}
@@ -1261,6 +1298,17 @@ func (m Manifest) Resolve(scheme string, inputs, metadata map[string]string) (Re
 		RateLimit:       m.RateLimit,
 		ToolSources:     slices.Clone(m.ToolSources),
 	}, nil
+}
+
+// ResolveStored is Resolve for the inputs and captured values a connection stored. They may be
+// from an earlier revision, since a consent reads them on the latest revision before it moves the
+// connection there, and a token saved again keeps the captured values when it moves one. m cannot
+// name an input or a captured value it does not declare, so those are left out.
+func (m Manifest) ResolveStored(scheme string, inputs, metadata map[string]string) (ResolvedManifest, error) {
+	inputs, metadata = maps.Clone(inputs), maps.Clone(metadata)
+	maps.DeleteFunc(inputs, func(name, _ string) bool { return !m.declaresInput(name) })
+	maps.DeleteFunc(metadata, func(name, _ string) bool { return !m.captures(name) })
+	return m.Resolve(scheme, inputs, metadata)
 }
 
 // Apply applies the resolved manifest's capture and identity rules to what a consent returned:

@@ -72,7 +72,7 @@ func (s *StoreSuite) TestACreatedConnectionIsPendingAtRevisionOneWithNoCredentia
 	s.Equal(1, found.DefinitionRevision)
 	s.Equal(OwnerApp, found.OwnerType)
 	s.Empty(found.OwnerID)
-	s.Equal("test_key", found.AuthScheme)
+	s.Equal(testKey, found.AuthScheme)
 	s.Equal(map[string]string{"region": "eu"}, found.Inputs)
 	s.Equal(map[string]string{}, found.Metadata)
 	s.Equal("Support workspace", found.Label)

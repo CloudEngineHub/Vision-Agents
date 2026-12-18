@@ -73,6 +73,7 @@ const (
 	codeChannelConnectionTaken   = errcode.ChannelConnectionTaken
 	codeNoOAuthClient            = errcode.NoOAuthClient
 	codeScopeSubsetOutdated      = errcode.ScopeSubsetOutdated
+	codeAuthSchemeRemoved        = errcode.AuthSchemeRemoved
 	codeInvalidConfig            = errcode.InvalidConfig
 	codeConcurrencyLimited       = errcode.ConcurrencyLimited
 	codeModelFailed              = errcode.ModelFailed

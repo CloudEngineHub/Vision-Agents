@@ -147,6 +147,10 @@ Start from the closest existing file:
   `provider_app`, an input's `label` and `description`).
   `channel.reply.flags` reaches every connection at once: a reply reads it from the latest
   revision, and a revision that changes only it leaves them `current`.
+  Each connection is compared by its own scheme (`core.Manifest.ReadsAsSchemeConnection`): a
+  revision that drops another scheme, its `scheme_endpoints` and an input nothing else names
+  leaves a connection of the remaining scheme `current`. A stored value of a dropped input is
+  left out when the connection is read, so its next consent works.
 - **To retire a broken revision**, the new revision lists it in `broken_revisions` with a
   reason. Connections on it are asked to sign in again.
 - **Never delete a file to remove a connector.** Its revisions stay for the connections that

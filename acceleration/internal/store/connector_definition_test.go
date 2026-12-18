@@ -513,9 +513,17 @@ func (s *StoreSuite) TestAConnectionsDefinitionIsCurrentOutdatedOrBroken() {
 // acmeReadOnly is acmeManifest at revision 2 with its source listing a tool that only reads.
 var acmeReadOnly = strings.Replace(acmeManifest, "revision: 1", "revision: 2", 1) + "    read_only_tools: [search]\n"
 
-// pinnedTo is a connection to connector pinned to revision, as the statuses read takes it.
+// testKey is the store tests' static scheme, which acmeManifest takes beside oauth2_code.
+const testKey = "test_key"
+
+// pinnedTo is a connection to connector by oauth2_code pinned to revision, as the statuses read
+// takes it. Every connector these tests pin takes oauth2_code but whatsapp, which takes bearer.
 func pinnedTo(id, connector string, revision int) ConnectorConnection {
-	return ConnectorConnection{ID: id, CustomerID: "acme-app", ConnectorID: connector, DefinitionRevision: revision}
+	scheme := "oauth2_code"
+	if connector == "whatsapp" {
+		scheme = "bearer"
+	}
+	return ConnectorConnection{ID: id, CustomerID: "acme-app", ConnectorID: connector, DefinitionRevision: revision, AuthScheme: scheme}
 }
 
 // A later revision that changes only which tools only read changes nothing a connection
@@ -537,6 +545,43 @@ func (s *StoreSuite) TestOnlyARevisionChangingWhatAConnectionReadsMakesItOutdate
 	s.Equal(map[string]DefinitionStatus{
 		"one": {Status: DefinitionOutdated}, "two": {Status: DefinitionOutdated}, "three": {Status: DefinitionCurrent},
 	}, statuses)
+}
+
+// acmeKeyEndpoints is acmeManifest with test_key's own endpoints, at revision.
+func acmeKeyEndpoints(revision int, mcp string) string {
+	return strings.Replace(acmeManifest, "revision: 1", fmt.Sprintf("revision: %d", revision), 1) +
+		"scheme_endpoints:\n  test_key:\n    mcp: " + mcp + "\n"
+}
+
+// Each connection is compared by its own scheme. A revision that moves only test_key's MCP
+// server leaves an oauth2_code connection current. Defect caught: every connection of the
+// connector shown as outdated.
+func (s *StoreSuite) TestARevisionChangingOneSchemesEndpointsOutdatesOnlyThatSchemesConnections() {
+	s.seed(acmeKeyEndpoints(1, "https://keys.acme.example/mcp"))
+	s.seed(acmeKeyEndpoints(2, "https://keys.acme.example/v2/mcp"))
+	code, key := pinnedTo("code", "acme", 1), pinnedTo("key", "acme", 1)
+	key.AuthScheme = testKey
+
+	statuses, err := s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", []ConnectorConnection{code, key})
+
+	s.Require().NoError(err)
+	s.Equal(map[string]DefinitionStatus{"code": {Status: DefinitionCurrent}, "key": {Status: DefinitionOutdated}}, statuses)
+}
+
+// A revision that drops oauth2_code makes an oauth2_code connection outdated, as before. A
+// test_key connection stays current, since it never used oauth2_code. Defect caught: a
+// connection compared without its scheme, which reads both as current.
+func (s *StoreSuite) TestARevisionDroppingAConnectionsOwnSchemeOutdatesOnlyThatSchemesConnections() {
+	s.seed(acmeManifest)
+	s.seed(strings.Replace(strings.Replace(acmeManifest, "revision: 1", "revision: 2", 1),
+		"schemes: [oauth2_code, test_key, test_mtls]", "schemes: [test_key, test_mtls]", 1))
+	code, key := pinnedTo("code", "acme", 1), pinnedTo("key", "acme", 1)
+	key.AuthScheme = testKey
+
+	statuses, err := s.store.ConnectorDefinitions.Statuses(s.ctx, "acme-app", []ConnectorConnection{code, key})
+
+	s.Require().NoError(err)
+	s.Equal(map[string]DefinitionStatus{"code": {Status: DefinitionOutdated}, "key": {Status: DefinitionCurrent}}, statuses)
 }
 
 // Each connection is compared with its own connector's latest revision, from the revision it
@@ -1148,7 +1193,7 @@ func (s *StoreSuite) crmConnection(customerID string) ConnectorConnection {
 // crmConnectionAt is crmConnection made from revision.
 func (s *StoreSuite) crmConnectionAt(customerID string, revision int) ConnectorConnection {
 	connection := &ConnectorConnection{CustomerID: customerID, ConnectorID: "custom_crm", DefinitionRevision: revision,
-		OwnerType: OwnerApp, AuthScheme: "test_key"}
+		OwnerType: OwnerApp, AuthScheme: testKey}
 	s.Require().NoError(s.store.ConnectorConnections.Insert(s.ctx, testSchemes, connection))
 	return *connection
 }
@@ -1348,7 +1393,7 @@ func (s *StoreSuite) TestADeleteWaitsForAConnectionInProgressAndIsRefused() {
 
 	creator := s.router()
 	created := make(chan error, 1)
-	connection := &ConnectorConnection{CustomerID: "acme-app", ConnectorID: id, DefinitionRevision: 1, OwnerType: OwnerApp, AuthScheme: "test_key"}
+	connection := &ConnectorConnection{CustomerID: "acme-app", ConnectorID: id, DefinitionRevision: 1, OwnerType: OwnerApp, AuthScheme: testKey}
 	go func() { created <- creator.ConnectorConnections.Insert(s.ctx, testSchemes, connection) }()
 	// The two seconds and the ten milliseconds are assertTheWaitEnded's (credential_lock_test.go).
 	s.Require().Eventually(func() bool { return s.waitingForTable("connector_connections") == 1 },
@@ -1395,7 +1440,7 @@ func (s *StoreSuite) TestAConnectionWaitsForADeleteInProgressAndIsRefused() {
 	created := make(chan error, 1)
 	go func() {
 		created <- creator.ConnectorConnections.Insert(s.ctx, testSchemes, &ConnectorConnection{
-			CustomerID: "acme-app", ConnectorID: id, DefinitionRevision: 1, OwnerType: OwnerApp, AuthScheme: "test_key"})
+			CustomerID: "acme-app", ConnectorID: id, DefinitionRevision: 1, OwnerType: OwnerApp, AuthScheme: testKey})
 
 	}()
 	s.Eventually(func() bool { return s.waitingForALock() == 2 },
@@ -1619,7 +1664,7 @@ func (s *StoreSuite) acmeSeenBy(customerID string) map[string]bool {
 	seen["statuses"] = statuses["pinned"].Status == DefinitionOutdated
 
 	err = s.store.ConnectorConnections.Insert(s.ctx, testSchemes, &ConnectorConnection{CustomerID: customerID,
-		ConnectorID: "acme", DefinitionRevision: 1, OwnerType: OwnerApp, AuthScheme: "test_key"})
+		ConnectorID: "acme", DefinitionRevision: 1, OwnerType: OwnerApp, AuthScheme: testKey})
 
 	seen["connection"] = s.found(err)
 

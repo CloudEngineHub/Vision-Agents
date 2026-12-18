@@ -194,6 +194,38 @@ func (r *Spend) Daily(ctx context.Context, from, to time.Time) ([]DaySpend, erro
 	return all, nil
 }
 
+// HourSpend is the aggregate billable spend across all organizations in one UTC hour.
+type HourSpend struct {
+	Hour          time.Time `bun:"hour"`
+	CostMicros    int64     `bun:"cost_micros"`
+	Organizations int64     `bun:"organizations"`
+}
+
+// HourlyTotals is the aggregate billable spend and distinct organization count across all
+// providers in each UTC hour requests started in, from from to before to, ordered by hour. An
+// hour without spend has no row.
+func (r *Spend) HourlyTotals(ctx context.Context, from, to time.Time) ([]HourSpend, error) {
+	source := r.store.spendRows()
+	var all []HourSpend
+	err := source.db.NewSelect().TableExpr(source.table).
+		ColumnExpr("date_trunc('hour', started_at, 'UTC') AS hour").
+		ColumnExpr("SUM(cost_micros) AS cost_micros").
+		ColumnExpr("COUNT(DISTINCT NULLIF(organization_id, '')) AS organizations").
+		Where("started_at >= ?", from).
+		Where("started_at < ?", to).
+		Where("billable").
+		GroupExpr("1").
+		OrderExpr("hour").
+		Scan(ctx, &all)
+	if err != nil {
+		return nil, stack.Wrap(err)
+	}
+	for i := range all {
+		all[i].Hour = all[i].Hour.UTC()
+	}
+	return all, nil
+}
+
 // MeterUse is what some apps' work of one modality came to. Requests leaves out the sliced
 // time of runtime and sandboxes, which DurationMs measures instead.
 type MeterUse struct {

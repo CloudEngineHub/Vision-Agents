@@ -97,6 +97,9 @@ type hold struct {
 	// estimate it was reserved at, let go at expires if the work is never recorded.
 	settled bool
 	expires time.Time
+	// unfundedMicros is how much of this hold has already been added to the global unfunded
+	// spend circuit breaker, so settling the same usage id twice counts it once.
+	unfundedMicros int64
 	// grantsLetGo is when a count of the row let it go from its grants here, zero until then
 	// and for one let go uncounted.
 	grantsLetGo time.Time
@@ -479,6 +482,12 @@ func (e *Enforcer) Settle(owner routing.Owner, usageID uuid.UUID, micros int64) 
 	held.subjectsKey = strings.Join(held.subjects, subjectsSeparator)
 	held.app, held.micros, held.made = owner.CustomerID, micros, now
 	held.settled, held.expires = true, time.Time{}
+	if billed(organization) && !acct.read.IsZero() && !acct.standing.Funded {
+		if delta := micros - held.unfundedMicros; delta > 0 {
+			m.unfunded.add(at, delta)
+			held.unfundedMicros = micros
+		}
+	}
 	acct.holds[usageID] = held
 	acct.count(held, 1)
 	m.holdOf[usageID] = organization

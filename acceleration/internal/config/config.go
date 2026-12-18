@@ -343,6 +343,16 @@ type Limits struct {
 	// work (free models, guest tokens) still runs, and one turn can add more than one. Keep the list
 	// short: each app adds a series.
 	RefusalsByAppOrganizations []string `koanf:"refusals_by_app_organizations"`
+	// UnfundedHourlyLimitMicros caps aggregate billable spend across all unfunded organizations
+	// (usage.Standing.Funded == false) in a UTC hour; 0 turns it off.
+	UnfundedHourlyLimitMicros int64 `koanf:"unfunded_hourly_limit_micros"`
+	// UnfundedDailyLimitMicros caps aggregate billable spend across all unfunded organizations
+	// (usage.Standing.Funded == false) in a UTC day; 0 turns it off.
+	UnfundedDailyLimitMicros int64 `koanf:"unfunded_daily_limit_micros"`
+	// PlatformHourlyAlertMicros is an absolute hourly spend ceiling across all providers and
+	// organizations that triggers a platform burn-rate Slack alert; 0 uses only the relative
+	// 5x baseline (with a $50 floor) and $100 no-baseline threshold.
+	PlatformHourlyAlertMicros int64 `koanf:"platform_hourly_alert_micros"`
 }
 
 // Usage is the usage service the router ships the rows it writes to. An empty URL is none:
@@ -858,6 +868,9 @@ var variables = map[string]string{
 	"limits.staff_url":         "ROUTER_LIMITS_STAFF_URL",
 
 	"limits.refusals_by_app_organizations": "ROUTER_LIMITS_REFUSALS_BY_APP_ORGANIZATIONS",
+	"limits.unfunded_hourly_limit_micros":  "ROUTER_UNFUNDED_HOURLY_LIMIT_MICROS",
+	"limits.unfunded_daily_limit_micros":   "ROUTER_UNFUNDED_DAILY_LIMIT_MICROS",
+	"limits.platform_hourly_alert_micros":  "ROUTER_PLATFORM_HOURLY_ALERT_MICROS",
 
 	"knowledge.min_chunk":   "ROUTER_KNOWLEDGE_MIN_CHUNK",
 	"knowledge.max_heading": "ROUTER_KNOWLEDGE_MAX_HEADING",
@@ -1388,6 +1401,18 @@ func (c Config) validate() error {
 	if err := checkIDs("limits.refusals_by_app_organizations", "organization id", c.Limits.RefusalsByAppOrganizations); err != nil {
 		return err
 	}
+	if c.Limits.UnfundedHourlyLimitMicros < 0 {
+		return fmt.Errorf("config: limits.unfunded_hourly_limit_micros (ROUTER_UNFUNDED_HOURLY_LIMIT_MICROS) cannot be negative, got %d",
+			c.Limits.UnfundedHourlyLimitMicros)
+	}
+	if c.Limits.UnfundedDailyLimitMicros < 0 {
+		return fmt.Errorf("config: limits.unfunded_daily_limit_micros (ROUTER_UNFUNDED_DAILY_LIMIT_MICROS) cannot be negative, got %d",
+			c.Limits.UnfundedDailyLimitMicros)
+	}
+	if c.Limits.PlatformHourlyAlertMicros < 0 {
+		return fmt.Errorf("config: limits.platform_hourly_alert_micros (ROUTER_PLATFORM_HOURLY_ALERT_MICROS) cannot be negative, got %d",
+			c.Limits.PlatformHourlyAlertMicros)
+	}
 	if err := c.Async.validate(); err != nil {
 		return err
 	}
@@ -1847,6 +1872,9 @@ func (c Config) export() error {
 		"limits.staff_url":         c.Limits.StaffURL,
 
 		"limits.refusals_by_app_organizations": strings.Join(c.Limits.RefusalsByAppOrganizations, ","),
+		"limits.unfunded_hourly_limit_micros":  fmt.Sprint(c.Limits.UnfundedHourlyLimitMicros),
+		"limits.unfunded_daily_limit_micros":   fmt.Sprint(c.Limits.UnfundedDailyLimitMicros),
+		"limits.platform_hourly_alert_micros":  fmt.Sprint(c.Limits.PlatformHourlyAlertMicros),
 
 		"knowledge.min_chunk":   fmt.Sprint(c.Knowledge.MinChunk),
 		"knowledge.max_heading": fmt.Sprint(c.Knowledge.MaxHeading),

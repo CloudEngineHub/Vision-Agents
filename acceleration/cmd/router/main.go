@@ -974,7 +974,7 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 	}
 
 	// Periodic cost anomaly checks and activity digests run via the shared async runtime.
-	anomalies := costAnomalies(pgStore, sender, logger)
+	anomalies := costAnomalies(settings, pgStore, sender, logger)
 	if anomalies != nil {
 		defer anomalies.Close()
 	}

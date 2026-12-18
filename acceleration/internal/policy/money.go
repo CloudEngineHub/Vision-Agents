@@ -253,6 +253,9 @@ type money struct {
 	shared         map[uuid.UUID][]string
 	refreshedAt    time.Time
 	flushLogged    once
+
+	// unfunded caps aggregate billable spend across all unfunded organizations per UTC hour/day.
+	unfunded unfundedBreaker
 }
 
 // account is what an organization may do with money, read from the usage service (or from
@@ -378,6 +381,7 @@ func (m *money) start(e *Enforcer) {
 	m.enforcer, m.settings = e, e.settings
 	m.accounts, m.holdOf, m.failModes = map[string]*account{}, map[uuid.UUID]string{}, map[string]usage.FailMode{}
 	m.instance = uuid.NewString()
+	m.unfunded.init(m.settings, e.logger)
 	if m.settings.Mode == config.LimitsOff {
 		return
 	}
@@ -857,8 +861,15 @@ func (e *Enforcer) answer(organization, appID string, refusal, spend error, reas
 		args = append(args, "app", appID)
 	}
 	if enforced {
-		if reason == reasonSuspended && seen.why != "" && m.refusals.Due(organization+"\x00suspended_reason", logEvery) {
-			e.logger.Info("refused a suspended organization", append(args, "status_reason", seen.why)...)
+		switch reason {
+		case reasonSuspended:
+			if seen.why != "" && m.refusals.Due(organization+"\x00suspended_reason", logEvery) {
+				e.logger.Info("refused a suspended organization", append(args, "status_reason", seen.why)...)
+			}
+		case reasonUnfundedHourly:
+			unfundedCircuitBreakerRefusals.WithLabelValues("hourly").Inc()
+		case reasonUnfundedDaily:
+			unfundedCircuitBreakerRefusals.WithLabelValues("daily").Inc()
 		}
 		return refusal, spend
 	}
@@ -932,6 +943,11 @@ func (m *money) refusal(acct *account, key string, owner routing.Owner, decided 
 			}
 			if err := overHardLimit(standing, interval, pending, clock); err != nil {
 				return nil, err, string(interval) + "_spend_hard_limit", nil
+			}
+		}
+		if isBilled && !standing.Funded {
+			if err, reason := m.unfunded.check(clock); err != nil {
+				return nil, err, reason, nil
 			}
 		}
 	}

@@ -940,6 +940,10 @@ func (s *ExplainSuite) TestReads() {
 			_, err := store.Spend.Daily(ctx, s.base.AddDate(0, 0, -7), s.base)
 			return err
 		}},
+		{name: "Spend.HourlyTotals", index: "requests_started_idx", run: func(ctx context.Context, store *Store) error {
+			_, err := store.Spend.HourlyTotals(ctx, s.base.AddDate(0, 0, -7), s.base)
+			return err
+		}},
 		{name: "Spend.Meters", index: "requests_customer_spend_idx", run: func(ctx context.Context, store *Store) error {
 			_, err := store.Spend.Meters(ctx, []string{"customer-7", "customer-8"}, since)
 			return err
@@ -998,6 +1002,10 @@ func (s *ExplainSuite) TestReads() {
 		}},
 		{name: "Spend.Daily shipped", index: "shard_spend_hourly_started_idx", sharded: true, run: func(ctx context.Context, store *Store) error {
 			_, err := store.Spend.Daily(ctx, s.base.AddDate(0, 0, -7), s.base)
+			return err
+		}},
+		{name: "Spend.HourlyTotals shipped", index: "shard_spend_hourly_started_idx", sharded: true, run: func(ctx context.Context, store *Store) error {
+			_, err := store.Spend.HourlyTotals(ctx, s.base.AddDate(0, 0, -7), s.base)
 			return err
 		}},
 		{name: "Spend.Meters shipped", index: "shard_spend_hourly_customer_idx", sharded: true, run: func(ctx context.Context, store *Store) error {

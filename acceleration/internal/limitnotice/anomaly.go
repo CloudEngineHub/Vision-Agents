@@ -34,6 +34,11 @@ const (
 	// No document gives the figure; it is set to 20 dollars, the least a day's jump is worth an
 	// operator's look, and is the one number here to move if the channel is too noisy or quiet.
 	anomalyMinSpendMicros = 20_000_000
+	// platformHourlyMinSpendMicros is the floor for relative platform-wide hourly burn-rate
+	// alerts ($50/hr), and platformHourlyNoBaselineMicros ($100/hr) catches a spike even when
+	// there is no 7-day history for that hour yet.
+	platformHourlyMinSpendMicros   = 50_000_000
+	platformHourlyNoBaselineMicros = 100_000_000
 	// anomalyTimeout bounds one check, so a holder whose database stopped answering lets go of
 	// the lock rather than keep it while nobody checks.
 	anomalyTimeout = 2 * time.Minute
@@ -54,6 +59,10 @@ type AnomalyOptions struct {
 	// Digest has the check also post the activity digest of the day before, once per UTC day
 	// (postDigest).
 	Digest bool
+	// PlatformHourlyAlertMicros is an absolute hourly spend ceiling across all providers and
+	// organizations that triggers a platform burn-rate alert whenever reached; 0 relies on the
+	// relative 5x baseline ($50 floor) and $100 no-baseline thresholds alone.
+	PlatformHourlyAlertMicros int64
 }
 
 // Anomalies tells the operator, in the money limit notices' channel, of each organization whose
@@ -62,13 +71,14 @@ type AnomalyOptions struct {
 // lock does the check; the others try the lock again at the next tick. The holder also deletes
 // the activity past its keep, once a day (prune).
 type Anomalies struct {
-	store  *store.Store
-	lock   *store.ShipLock
-	sender *Sender
-	logger *slog.Logger
-	every  time.Duration
-	now    func() time.Time
-	digest bool
+	store                     *store.Store
+	lock                      *store.ShipLock
+	sender                    *Sender
+	logger                    *slog.Logger
+	every                     time.Duration
+	now                       func() time.Time
+	digest                    bool
+	platformHourlyAlertMicros int64
 
 	// mu serializes check passes so baselines and prunedDay are safe across async worker calls.
 	mu sync.Mutex
@@ -99,6 +109,7 @@ func NewAnomalies(options AnomalyOptions) *Anomalies {
 	return &Anomalies{
 		store: options.Store, lock: options.Store.CostAnomalyLock(), sender: options.Sender,
 		logger: logger, every: every, now: now, digest: options.Digest,
+		platformHourlyAlertMicros: options.PlatformHourlyAlertMicros,
 	}
 }
 
@@ -238,6 +249,61 @@ func (a *Anomalies) note(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
+	return a.notePlatform(ctx, now)
+}
+
+// notePlatform checks aggregate billable spend across all organizations and providers for the
+// previous and current UTC hours, so a burst near the end of an hour is never missed on the
+// next hourly check. Each hour is compared against the median of the same UTC hour over the
+// preceding anomalyDays days and against PlatformHourlyAlertMicros when set.
+func (a *Anomalies) notePlatform(ctx context.Context, now time.Time) error {
+	currentHour := now.UTC().Truncate(time.Hour)
+	prevHour := currentHour.Add(-time.Hour)
+	rows, err := a.store.Spend.HourlyTotals(ctx, prevHour.AddDate(0, 0, -anomalyDays), currentHour.Add(time.Hour))
+	if err != nil {
+		return err
+	}
+	byHour := make(map[time.Time]store.HourSpend, len(rows))
+	for _, row := range rows {
+		byHour[row.Hour.UTC()] = row
+	}
+	for _, hour := range []time.Time{prevHour, currentHour} {
+		cur, ok := byHour[hour]
+		if !ok || cur.CostMicros <= 0 {
+			continue
+		}
+		prior := make([]int64, 0, anomalyDays)
+		for daysAgo := 1; daysAgo <= anomalyDays; daysAgo++ {
+			if prev, ok := byHour[hour.AddDate(0, 0, -daysAgo)]; ok {
+				prior = append(prior, prev.CostMicros)
+			}
+		}
+		baseline := median(prior, anomalyDays)
+		hitCeiling := a.platformHourlyAlertMicros > 0 && cur.CostMicros >= a.platformHourlyAlertMicros
+		hitRelative := cur.CostMicros >= platformHourlyMinSpendMicros &&
+			((baseline > 0 && cur.CostMicros >= anomalyFactor*baseline) ||
+				(baseline == 0 && cur.CostMicros >= platformHourlyNoBaselineMicros))
+		if !hitCeiling && !hitRelative {
+			continue
+		}
+		var threshold int64
+		if hitCeiling {
+			threshold = a.platformHourlyAlertMicros
+		}
+		notice, err := store.PlatformCostAnomaly{
+			Hour:            hour,
+			SpentMicros:     cur.CostMicros,
+			BaselineMicros:  baseline,
+			ThresholdMicros: threshold,
+			Organizations:   cur.Organizations,
+		}.Notice()
+		if err != nil {
+			return err
+		}
+		if _, err := a.sender.Note(ctx, notice); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -278,6 +344,37 @@ func AnomalyMessage(environment string, links Links, anomaly store.CostAnomaly, 
 		float64(anomaly.SpentMicros)/float64(anomaly.BaselineMicros), anomalyDays, dollars(anomaly.BaselineMicros))
 	if staff := link(links.Staff, store.LimitNotice{OrganizationID: anomaly.OrganizationID}); staff != "" {
 		b.WriteString("\n<" + staff + "|Staff page>")
+	}
+	return b.String()
+}
+
+// PlatformAnomalyMessage is a platform-wide hourly burn-rate anomaly as it is posted, in Slack's
+// mrkdwn, showing the UTC hour, aggregate spend across all providers, active organization count,
+// and the baseline or threshold that triggered the alert.
+func PlatformAnomalyMessage(environment string, anomaly store.PlatformCostAnomaly) string {
+	var b strings.Builder
+	b.WriteString(EnvironmentTag(environment))
+	orgs := fmt.Sprintf("%d organizations", anomaly.Organizations)
+	if anomaly.Organizations == 1 {
+		orgs = "1 organization"
+	}
+	hour := anomaly.Hour.UTC().Format("2006-01-02 15:00") + " UTC"
+	fmt.Fprintf(&b, ":rotating_light: Platform spend across all providers reached %s across %s during %s, ",
+		dollars(anomaly.SpentMicros), orgs, hour)
+	switch {
+	case anomaly.ThresholdMicros > 0 && anomaly.BaselineMicros > 0:
+		fmt.Fprintf(&b, "exceeding the %s hourly ceiling (%.1fx the %d-day median of %s for this hour).",
+			dollars(anomaly.ThresholdMicros), float64(anomaly.SpentMicros)/float64(anomaly.BaselineMicros),
+			anomalyDays, dollars(anomaly.BaselineMicros))
+	case anomaly.ThresholdMicros > 0:
+		fmt.Fprintf(&b, "exceeding the %s hourly ceiling (%d-day median for this hour: %s).",
+			dollars(anomaly.ThresholdMicros), anomalyDays, dollars(anomaly.BaselineMicros))
+	case anomaly.BaselineMicros > 0:
+		fmt.Fprintf(&b, "%.1fx its %d-day median for this hour (%s).",
+			float64(anomaly.SpentMicros)/float64(anomaly.BaselineMicros), anomalyDays, dollars(anomaly.BaselineMicros))
+	default:
+		fmt.Fprintf(&b, "exceeding the %s no-baseline hourly threshold (%d-day median for this hour: %s).",
+			dollars(platformHourlyNoBaselineMicros), anomalyDays, dollars(0))
 	}
 	return b.String()
 }

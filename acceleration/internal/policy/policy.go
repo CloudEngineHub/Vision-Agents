@@ -117,6 +117,15 @@ type Settings struct {
 	// limit or its own spend limits, and in shadow of every one that would have been, on the
 	// admission's goroutine: it must not block. Nil tells nobody.
 	LimitHits publish.Publisher[LimitHit]
+	// UnfundedHourlyLimitMicros caps aggregate billable spend across all unfunded organizations
+	// (usage.Standing.Funded == false) in a UTC hour; 0 disables the hourly cap.
+	UnfundedHourlyLimitMicros int64
+	// UnfundedDailyLimitMicros caps aggregate billable spend across all unfunded organizations
+	// (usage.Standing.Funded == false) in a UTC day; 0 disables the daily cap.
+	UnfundedDailyLimitMicros int64
+	// UnfundedKeyPrefix namespaces the shared Redis keys of the unfunded spend circuit breaker.
+	// Empty uses "unfunded"; tests set a unique prefix to isolate parallel suites on Redis DB 0.
+	UnfundedKeyPrefix string
 }
 
 // LimitHit is an organization refused at a money limit, or one that would have been in shadow.

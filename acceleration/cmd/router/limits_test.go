@@ -86,12 +86,12 @@ func (s *LimitsSuite) TestTheCostAnomalyCheckRunsWhereThereIsAChannelAndPostgres
 	logger := slog.New(slog.DiscardHandler)
 	db := &store.Store{}
 	s.settings.Limits.SlackToken, s.settings.Limits.SlackChannel = "xoxb-test", "C123"
-	s.NotNil(costAnomalies(db, noticeSender(s.settings, db, logger), logger))
+	s.NotNil(costAnomalies(s.settings, db, noticeSender(s.settings, db, logger), logger))
 	s.settings.Limits.Mode = config.LimitsOff
-	s.NotNil(costAnomalies(db, noticeSender(s.settings, db, logger), logger), "spend is priced and recorded with limits off too")
+	s.NotNil(costAnomalies(s.settings, db, noticeSender(s.settings, db, logger), logger), "spend is priced and recorded with limits off too")
 
 	s.Nil(noticeSender(s.settings, nil, logger), "no Postgres to keep the notices in")
-	s.Nil(costAnomalies(nil, noticeSender(s.settings, db, logger), logger), "no Postgres to read the spend from")
+	s.Nil(costAnomalies(s.settings, nil, noticeSender(s.settings, db, logger), logger), "no Postgres to read the spend from")
 	s.settings.Limits.SlackToken = " "
 	s.Nil(noticeSender(s.settings, db, logger), "no token")
 	s.settings.Limits.SlackToken, s.settings.Limits.SlackChannel = "xoxb-test", ""
@@ -109,11 +109,11 @@ func (s *LimitsSuite) TestTheCheckRunsWithoutSlackAndPostsNothing() {
 	} {
 		set()
 		sender := noticeSender(s.settings, db, logger)
-		options, ok := costAnomalyOptions(db, sender, logger)
+		options, ok := costAnomalyOptions(s.settings, db, sender, logger)
 		s.Require().True(ok, name)
 		s.Nil(options.Sender, name)
 		s.False(options.Digest, name)
-		s.NotNil(costAnomalies(db, sender, logger), name)
+		s.NotNil(costAnomalies(s.settings, db, sender, logger), name)
 	}
 }
 
@@ -139,8 +139,18 @@ func (s *LimitsSuite) TestTheCostAnomalyCheckPostsTheActivityDigest() {
 	s.settings.Limits.SlackToken, s.settings.Limits.SlackChannel = "xoxb-test", "C123"
 
 	db, logger := &store.Store{}, slog.New(slog.DiscardHandler)
-	options, ok := costAnomalyOptions(db, noticeSender(s.settings, db, logger), logger)
+	options, ok := costAnomalyOptions(s.settings, db, noticeSender(s.settings, db, logger), logger)
 
 	s.Require().True(ok)
 	s.True(options.Digest)
+}
+
+func (s *LimitsSuite) TestPlatformHourlyAlertThresholdFlowsIntoCostAnomalyOptions() {
+	s.settings.Limits.PlatformHourlyAlertMicros = 75_000_000
+	db, logger := &store.Store{}, slog.New(slog.DiscardHandler)
+
+	options, ok := costAnomalyOptions(s.settings, db, nil, logger)
+
+	s.Require().True(ok)
+	s.EqualValues(75_000_000, options.PlatformHourlyAlertMicros)
 }

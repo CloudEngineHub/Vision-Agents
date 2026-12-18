@@ -1183,6 +1183,57 @@ func (s *ConfigSuite) TestLimitsModeMustBeKnown() {
 	}
 }
 
+func (s *ConfigSuite) TestUnfundedLimitsAndPlatformAlertDefaultToOffAndParseFromEnv() {
+	config, _, err := Load("")
+	s.Require().NoError(err)
+	s.Zero(config.Limits.UnfundedHourlyLimitMicros)
+	s.Zero(config.Limits.UnfundedDailyLimitMicros)
+	s.Zero(config.Limits.PlatformHourlyAlertMicros)
+
+	s.T().Setenv("ROUTER_UNFUNDED_HOURLY_LIMIT_MICROS", "50000000")
+	s.T().Setenv("ROUTER_UNFUNDED_DAILY_LIMIT_MICROS", "200000000")
+	s.T().Setenv("ROUTER_PLATFORM_HOURLY_ALERT_MICROS", "100000000")
+	config, _, err = Load("")
+	s.Require().NoError(err)
+	s.EqualValues(50_000_000, config.Limits.UnfundedHourlyLimitMicros)
+	s.EqualValues(200_000_000, config.Limits.UnfundedDailyLimitMicros)
+	s.EqualValues(100_000_000, config.Limits.PlatformHourlyAlertMicros)
+	s.Equal("50000000", os.Getenv("ROUTER_UNFUNDED_HOURLY_LIMIT_MICROS"))
+	s.Equal("200000000", os.Getenv("ROUTER_UNFUNDED_DAILY_LIMIT_MICROS"))
+	s.Equal("100000000", os.Getenv("ROUTER_PLATFORM_HOURLY_ALERT_MICROS"))
+}
+
+func (s *ConfigSuite) TestUnfundedLimitsAndPlatformAlertParseFromYAML() {
+	path := filepath.Join(s.T().TempDir(), "router.yaml")
+	s.Require().NoError(os.WriteFile(path, []byte(`
+limits:
+  unfunded_hourly_limit_micros: 25000000
+  unfunded_daily_limit_micros: 150000000
+  platform_hourly_alert_micros: 75000000
+`), 0o600))
+
+	config, _, err := Load(path)
+	s.Require().NoError(err)
+	s.EqualValues(25_000_000, config.Limits.UnfundedHourlyLimitMicros)
+	s.EqualValues(150_000_000, config.Limits.UnfundedDailyLimitMicros)
+	s.EqualValues(75_000_000, config.Limits.PlatformHourlyAlertMicros)
+}
+
+func (s *ConfigSuite) TestNegativeUnfundedLimitsAndPlatformAlertAreRefused() {
+	for envVar, field := range map[string]string{
+		"ROUTER_UNFUNDED_HOURLY_LIMIT_MICROS": "limits.unfunded_hourly_limit_micros",
+		"ROUTER_UNFUNDED_DAILY_LIMIT_MICROS":  "limits.unfunded_daily_limit_micros",
+		"ROUTER_PLATFORM_HOURLY_ALERT_MICROS": "limits.platform_hourly_alert_micros",
+	} {
+		s.Run(envVar, func() {
+			s.T().Setenv(envVar, "-1")
+			_, _, err := Load("")
+			s.Require().ErrorContains(err, field)
+			s.ErrorContains(err, envVar)
+		})
+	}
+}
+
 func (s *ConfigSuite) TestTheKMSKeyIsReadFromTheEnvironment() {
 	config, _, err := Load("")
 	s.Require().NoError(err)

@@ -134,6 +134,42 @@ func (s *ShardedStoreSuite) TestDailySpendSumsEveryShard() {
 	s.Equal([]DaySpend{{OrganizationID: "org-a", Day: day, CostMicros: 500}}, spent)
 }
 
+func (s *StoreSuite) TestHourlyTotalsAggregateBillableSpendAndDistinctOrgsPerUTCHour() {
+	h0 := time.Date(2026, 3, 10, 14, 0, 0, 0, time.UTC)
+	h1 := h0.Add(time.Hour)
+	s.orgSpend(s.store, "org-a", h0.Add(5*time.Minute), 300)
+	s.orgSpend(s.store, "org-a", h0.Add(45*time.Minute), 200)
+	s.orgSpend(s.store, "org-b", h0.Add(59*time.Minute), 400)
+	s.orgSpend(s.store, "org-c", h0.Add(10*time.Minute), 999, func(r *Request) { r.Billable = false })
+	s.orgSpend(s.store, "", h0.Add(20*time.Minute), 100, func(r *Request) { r.CustomerID = "app-unowned" })
+	s.orgSpend(s.store, "org-a", h0.Add(-time.Second), 50)
+	s.orgSpend(s.store, "org-d", h1.Add(15*time.Minute), 700)
+	s.orgSpend(s.store, "org-e", h1.Add(time.Hour), 800)
+	s.shipStats(h1.Add(2 * time.Hour))
+
+	totals, err := s.store.Spend.HourlyTotals(s.ctx, h0, h1.Add(time.Hour))
+
+	s.Require().NoError(err)
+	s.Equal([]HourSpend{
+		{Hour: h0, CostMicros: 1000, Organizations: 2},
+		{Hour: h1, CostMicros: 700, Organizations: 1},
+	}, totals)
+}
+
+func (s *ShardedStoreSuite) TestHourlyTotalsSumEveryShard() {
+	h0 := time.Date(2026, 3, 10, 14, 0, 0, 0, time.UTC)
+	s.orgSpend(s.store, "org-a", h0.Add(10*time.Minute), 300)
+	s.orgSpend(s.other, "org-a", h0.Add(20*time.Minute), 200)
+	s.orgSpend(s.other, "org-b", h0.Add(30*time.Minute), 400)
+	s.Require().NoError(s.store.ShipStats(s.ctx, h0.Add(time.Hour)))
+	s.Require().NoError(s.other.ShipStats(s.ctx, h0.Add(time.Hour)))
+
+	totals, err := s.store.Spend.HourlyTotals(s.ctx, h0, h0.Add(time.Hour))
+
+	s.Require().NoError(err)
+	s.Equal([]HourSpend{{Hour: h0, CostMicros: 900, Organizations: 2}}, totals)
+}
+
 // usedBy is a request of app's of modality at at, its quantities set by change.
 func (s *StoreSuite) usedBy(appID, modality string, at time.Time, change func(*Request)) {
 	request := &Request{Modality: modality, CustomerID: appID, Provider: "stub", Model: "stub", StartedAt: at, Success: true}
@@ -219,6 +255,10 @@ func (s *StoreSuite) TestSpendQueryBudgets() {
 	}), "an app in no organization looks up no apps: one sum")
 	s.Equal(1, s.countQueries(func() {
 		_, err := s.store.Spend.Daily(s.ctx, s.base, s.base.AddDate(0, 0, 1))
+		s.Require().NoError(err)
+	}))
+	s.Equal(1, s.countQueries(func() {
+		_, err := s.store.Spend.HourlyTotals(s.ctx, s.base, s.base.Add(time.Hour))
 		s.Require().NoError(err)
 	}))
 	s.Equal(1, s.countQueries(func() {

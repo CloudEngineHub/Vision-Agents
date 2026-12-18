@@ -31,6 +31,12 @@ const (
 // event destinations whose connector id is StreamSource, which need no provider app.
 const StreamSource = "stream"
 
+// PlatformOrganizationID is the sentinel organization_id used for deployment-wide notices
+// (such as hourly platform burn-rate anomalies) in the notices table.
+const PlatformOrganizationID = "__platform__"
+
+const platformAnomalyHourFormat = "2006-01-02T15Z"
+
 // Notice is something an organization is told once per kind and DedupeKey: the first router to
 // write the row is the one that sends it, and one whose send failed is sent by whichever router
 // claims it next. Each kind's own fields are in Payload, in the shape of LimitNotice,
@@ -61,7 +67,11 @@ func (n *Notice) Validate() error {
 		_, err := strconv.ParseInt(n.DedupeKey, 10, 64)
 		keyed = err == nil
 	case NoticeCostAnomaly:
-		_, err := time.Parse(time.DateOnly, n.DedupeKey)
+		layout := time.DateOnly
+		if n.OrganizationID == PlatformOrganizationID {
+			layout = platformAnomalyHourFormat
+		}
+		_, err := time.Parse(layout, n.DedupeKey)
 		keyed = err == nil
 	}
 	return validate("notice").
@@ -144,6 +154,32 @@ func (n Notice) CostAnomaly() (CostAnomaly, error) {
 		return CostAnomaly{}, stack.Wrap(fmt.Errorf("store: cost anomaly day: %w", err))
 	}
 	anomaly := CostAnomaly{OrganizationID: n.OrganizationID, Day: day}
+	return anomaly, n.decode(&anomaly)
+}
+
+// PlatformCostAnomaly is a UTC hour on which aggregate billable spend across all organizations
+// and providers jumped past the platform baseline or absolute hourly ceiling. It is stored as a
+// Notice of kind NoticeCostAnomaly under PlatformOrganizationID keyed by the UTC hour.
+type PlatformCostAnomaly struct {
+	Hour            time.Time `json:"-"`
+	SpentMicros     int64     `json:"spent_micros"`
+	BaselineMicros  int64     `json:"baseline_micros"`
+	ThresholdMicros int64     `json:"threshold_micros,omitempty"`
+	Organizations   int64     `json:"organizations"`
+}
+
+// Notice is the row the platform hourly anomaly is kept as.
+func (p PlatformCostAnomaly) Notice() (Notice, error) {
+	return noticeOf(PlatformOrganizationID, NoticeCostAnomaly, p.Hour.UTC().Format(platformAnomalyHourFormat), p)
+}
+
+// PlatformCostAnomaly reads the notice as a platform hourly cost anomaly.
+func (n Notice) PlatformCostAnomaly() (PlatformCostAnomaly, error) {
+	hour, err := time.Parse(platformAnomalyHourFormat, n.DedupeKey)
+	if err != nil {
+		return PlatformCostAnomaly{}, stack.Wrap(fmt.Errorf("store: platform cost anomaly hour: %w", err))
+	}
+	anomaly := PlatformCostAnomaly{Hour: hour.UTC()}
 	return anomaly, n.decode(&anomaly)
 }
 

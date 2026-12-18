@@ -273,6 +273,7 @@ type flushing struct {
 // admission counts as theirs from then on. A flush that fails keeps the holds to write again,
 // and admission goes on from memory until they have waited FlushMaxLag.
 func (m *money) flushPass(ctx context.Context) {
+	m.unfunded.sync(ctx)
 	now := time.Now()
 	plans, taken := m.planFlush(now)
 	if len(plans) == 0 {

@@ -73,8 +73,10 @@ func newPolicies(settings config.Config, configs *store.Store, usageClient *usag
 	}
 	policySettings := policy.Settings{
 		Mode: settings.Limits.Mode, Usage: usageClient, Counters: counters, Holds: holds,
-		BalanceNotices: balanceNoticeEnqueuer(configs, notified, logger),
-		LimitHits:      limitHitPublisher(notices, settings.Limits.RefusalsByAppOrganizations),
+		BalanceNotices:            balanceNoticeEnqueuer(configs, notified, logger),
+		LimitHits:                 limitHitPublisher(notices, settings.Limits.RefusalsByAppOrganizations),
+		UnfundedHourlyLimitMicros: settings.Limits.UnfundedHourlyLimitMicros,
+		UnfundedDailyLimitMicros:  settings.Limits.UnfundedDailyLimitMicros,
 	}
 	enforcer, err := policy.New(configs, policySettings, logger)
 	if err != nil {
@@ -127,8 +129,8 @@ func limitNotices(settings config.Config, sender *limitnotice.Sender, logger *sl
 // own baseline, and each day the day before's activity digest, and deletes the activity past its
 // keep, or nil when there is no Postgres. With no sender it posts nothing and still deletes. It
 // runs whatever the limits' mode: work is priced and recorded with limits off too.
-func costAnomalies(db *store.Store, sender *limitnotice.Sender, logger *slog.Logger) *limitnotice.Anomalies {
-	options, ok := costAnomalyOptions(db, sender, logger)
+func costAnomalies(settings config.Config, db *store.Store, sender *limitnotice.Sender, logger *slog.Logger) *limitnotice.Anomalies {
+	options, ok := costAnomalyOptions(settings, db, sender, logger)
 	if !ok {
 		return nil
 	}
@@ -138,11 +140,14 @@ func costAnomalies(db *store.Store, sender *limitnotice.Sender, logger *slog.Log
 // costAnomalyOptions is how costAnomalies configures the check, and false when it does not run.
 // Without a sender, which needs a Slack token and channel, the check only deletes old activity:
 // the retention does not depend on Slack.
-func costAnomalyOptions(db *store.Store, sender *limitnotice.Sender, logger *slog.Logger) (limitnotice.AnomalyOptions, bool) {
+func costAnomalyOptions(settings config.Config, db *store.Store, sender *limitnotice.Sender, logger *slog.Logger) (limitnotice.AnomalyOptions, bool) {
 	if db == nil {
 		return limitnotice.AnomalyOptions{}, false
 	}
-	return limitnotice.AnomalyOptions{Store: db, Sender: sender, Logger: logger, Digest: sender != nil}, true
+	return limitnotice.AnomalyOptions{
+		Store: db, Sender: sender, Logger: logger, Digest: sender != nil,
+		PlatformHourlyAlertMicros: settings.Limits.PlatformHourlyAlertMicros,
+	}, true
 }
 
 // usageCounters connects to the Redis the usage service keeps its spend counters in, or nil

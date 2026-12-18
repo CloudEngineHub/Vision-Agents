@@ -213,6 +213,13 @@ func (s *Sender) message(ctx context.Context, notice store.Notice) (string, erro
 		}
 		return Message(s.environment, s.links, limit, s.organization(ctx, limit.OrganizationID), s.app(ctx, limit.AppID)), nil
 	case store.NoticeCostAnomaly:
+		if notice.OrganizationID == store.PlatformOrganizationID {
+			anomaly, err := notice.PlatformCostAnomaly()
+			if err != nil {
+				return "", err
+			}
+			return PlatformAnomalyMessage(s.environment, anomaly), nil
+		}
 		anomaly, err := notice.CostAnomaly()
 		if err != nil {
 			return "", err

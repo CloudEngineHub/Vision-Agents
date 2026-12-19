@@ -9,7 +9,7 @@ Write it from your decision record (`decisions.md`). Start from the closest exis
 
 | Your provider | Copy |
 |---|---|
-| A hosted MCP server with OAuth and dynamic client registration | `linear.yaml` |
+| A hosted MCP server with OAuth and CIMD or dynamic client registration | `calcom.yaml`, `linear.yaml` |
 | OAuth with the customer's own app, registered by hand | `hubspot.yaml`, `google_drive.yaml` |
 | Receives messages (a channel) | `whatsapp.yaml` |
 | A bearer token only | `linq.yaml` |
@@ -67,10 +67,14 @@ apps that Stream staff link to it (`connectors` skill, section 1). Do not copy t
    (`SKILL.md`) blocks the merge: probe it.
 6. **Stream's own OAuth client** (only if `client.registration` lists `operator`): set
    `client.env: <ENV>`. The deployment reads `<ENV>_MCP_CLIENT_ID` and
-   `<ENV>_MCP_CLIENT_SECRET`. Add both to `acceleration/README.md`, «Configuration». The app
-   lives in a company account, not a person's, with one client for each environment. Register
-   `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback` of every environment in it.
-7. **A consent test.** Every OAuth built-in has one in `providers/consent_test.go`. It runs
+   `<ENV>_MCP_CLIENT_SECRET` Operator events also need `<ENV>_MCP_SIGNING_SECRET`, and
+   provider-app links also need `<ENV>_MCP_APP_ID`. Add them to `acceleration/README.md`,
+   «Configuration». The app lives in a company account, not a person's, with one client for
+   each environment. Register `<ROUTER_PUBLIC_URL>/v1/agents/connectors/oauth/callback` for
+   each environment in that app. Provision the secrets in every deployed environment, and
+   write a rotation runbook if the provider expires client secrets.
+7. **A consent test.** Every OAuth built-in has a passing consent test in
+   `providers/consent_test.go` for its main sign-in path (not only a refusal test). It runs
    `oauth2_code` against `internal/connectors/fakeprovider`, with the manifest's own endpoints
    pointed at the fake. New fake behaviour belongs in `fakeprovider`, not in the test. The
    fake answers in the shape of the provider's live answer, not of the example in its docs:
@@ -100,8 +104,10 @@ apps that Stream staff link to it (`connectors` skill, section 1). Do not copy t
 - **Find every place that names the old value.** `git grep` it across the repository: skills,
   docs, SDK notes and the tests that loop over `providers.FS`.
 - **Find every reader of the field.** A change to a field the code compares (such as
-  `channel.verifier.secret`) needs every reader of the old comparison changed. A change to
-  `schemes` also reaches `internal/session/connector_login.go`, the consent a chat asks for
+  `channel.verifier.secret`) needs every reader of the old comparison changed, including the
+  catalog reader (`toConnector` in `internal/api/connectors.go`) and OAuth client validation
+  (`internal/api/oauth_clients.go`; see #3343, #3352, #3407). A change to `schemes` also
+  affects `internal/session/connector_login.go`, which starts an in-conversation consent
   (#3432).
 - **Count what the change reaches.** A change to `client.registration`, `sensitive` or `owners`
   can stop existing connections or configs. Count them read-only on staging and prod before the

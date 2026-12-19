@@ -8,11 +8,21 @@ Dashboard: **Library › Connectors › New connector**. API: `POST /v1/agents/c
 `client`, `category`, `description`, `sync_hash`, `check_changes`, and the protections below).
 
 - The id starts with `custom_`, for example `custom_crm`. Built-ins never use that prefix.
-- `endpoint` is the MCP server's https URL.
+- `endpoint` is the MCP server's public https URL, and it is never shown again. When you
+  create or update a custom MCP connector with a new `endpoint`, the router probes it with an
+  unauthenticated MCP `initialize` request. A `401`, `403`, or `2xx` response with
+  `application/json` or `text/event-stream` passes. A non-MCP response gets `400
+  invalid_request`, and a timeout, a refused or reset connection, `429`, or `500`/`502`/`503`/`504` gets
+  `503 unavailable`. Any other connection failure, such as DNS or TLS, gets `400 invalid_request`.
 - `http` is an HTTP API in place of an MCP server: `base_url` and `tools`, each tool with
   `name`, `description`, `method`, `path`, `parameters` and `read_only` (only on a GET or a
   HEAD). Send `endpoint` or `http`, not both. `base_url` must be a public https URL, and it is
-  never shown again. `oauth2_code` is not available for one.
+  never shown again. Custom `http` connectors cannot use `oauth2_code` because they have no
+  authorization server endpoints.
+- The dashboard's custom connector form edits only MCP (`endpoint`) connectors and omits
+  `http` tools and the protections below. Saving in the dashboard creates a new revision
+  without those fields and clears them, so use the CLI (`connectors sync`) or the API to
+  manage custom HTTP connectors and protections.
 - `sync_hash` is the fingerprint of the file the CLI synced the connector from. The connector
   returns it until a create without one, from the dashboard or the API, clears it.
 - `check_changes: true` refuses the create (409 `unsynced_changes`) when the newest revision has no

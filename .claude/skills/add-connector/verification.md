@@ -19,7 +19,7 @@ connection id, and what you saw. No token, secret or handoff URL.
 | V1 | A real consent with an account outside Stream's own workspace or org. The consent screen shows the right app name | Every OAuth connector |
 | V2 | An agent on a real model calls a tool, and the provider shows the result. The connection's invocations and audit have the call. The provider acted as the expected app or person | Always |
 | V3 | V2 again for each scheme in `schemes` | More than one scheme |
-| V4 | A wrong or made-up credential does not show as connected | Always |
+| V4 | A wrong or made-up credential does not show as connected. When the connector takes a host input or custom URL, a bad host answers 4xx with a clear error, not 500 (#3089, #3210) | Always |
 | V5 | With no OAuth client of the app's own, the consent answers `no_oauth_client`, and the CLI and the dashboard say what to do | `customer` in `client.registration` |
 | V6 | A `fixed` binding works for an app connection and a `session` binding for a user connection. An owner the connector does not take gets a 400 | As `owners` says |
 | V7 | User B does not get user A's tools or data | `user` in `owners` |
@@ -28,9 +28,13 @@ connection id, and what you saw. No token, secret or handoff URL.
 | V10 | A config that grants a write tool with no `require_approval` is refused | `sensitive: true` |
 | V11 | Deleting the connection revokes the grant at the provider | `revoke_on_delete: true` |
 | V12 | Each message type, the signature check and the uninstall event (`channels.md`) | A channel |
-| V13 | The whole life of a connection through the CLI, in a normal browser: create, consent, list tools, bind, call, reconnect, delete. Then the same through the dashboard. Not through the API and curl | Always |
+| V13 | Run a connection's full lifecycle through the CLI in a normal browser: create, consent, list tools, bind, call, update or replace (OAuth reconnect in the CLI currently replaces the connection via delete and create), and delete. Repeat those steps in the dashboard, including in-place Reconnect. Cross-check both ways: create a connection in one interface, then inspect, bind, and delete it in the other. Deleting a bound connection answers 409 until you unbind it or pass `--force`; deleting a bound custom connector answers 409 naming the connection or agent config | Always |
 | V14 | V1, V2 and V4 on prod with the test app | Every built-in |
 
 Start the router locally first if you need to debug (`dashboard` skill), then move to
 staging. A new revision reaches a test connection only after its next consent or token save:
 connect again before you check it.
+
+**DCR test budget:** every `dcr` consent registers a new client at the provider (`calcom` hit
+its cap in #3438). Keep test consents minimal on `dcr`-only connectors, and list `cimd`
+ahead of `dcr` once a live consent with CIMD works on an HTTPS deployment.

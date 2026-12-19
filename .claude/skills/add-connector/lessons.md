@@ -22,6 +22,10 @@ line when a connector teaches something new. Read it before you start.
 | gmail, slack, salesforce | Connectors that read private data were not `sensitive` | #3345, #3359, #3409 |
 | slack | The dashboard did not ask for the signing secret of the customer's own Slack app, because one reader still compared the old value | #3352 |
 | linq, whatsapp | Photos and documents got no answer: only plain text was matched | #1351, #1730 |
+| calcom | DCR registers a new client on every consent and hit Cal.com's client cap; HTTPS deployments now use CIMD ahead of DCR | #3438 |
+| salesforce | Dropping a scheme and its input caused 500s on next consent and marked valid sign-ins outdated | #3418, #3432 |
+| metabase | A bad host input answered 500 instead of 400 naming the host | #3089 |
+| slack | Turning on `sensitive: true` and `owners: [user]` later broke existing agent configs that used wildcards or app connections | #3357 |
 
 After one connector fails, check every connector with the same setting: the same registration,
 the same scheme, the same kind of token.

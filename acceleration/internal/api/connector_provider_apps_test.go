@@ -11,13 +11,19 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/uptrace/bun"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys/appkeystest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
@@ -44,7 +50,8 @@ type ConnectorProviderAppsSuite struct {
 	environment map[string]string
 	staff       *testClient
 	// logged is what the router logged, for the line a configuration token that was lost leaves.
-	logged *lockedLog
+	logged    *lockedLog
+	queryHook *providerQueryHook
 }
 
 func TestConnectorProviderAppsSuite(t *testing.T) {
@@ -80,6 +87,8 @@ func (s *ConnectorProviderAppsSuite) SetupSuite() {
 	}
 	s.logged = &lockedLog{}
 	s.logs = s.logged
+	s.queryHook = &providerQueryHook{}
+	s.queryHooks = append(s.queryHooks, s.queryHook)
 	s.slackApps, err = slackapps.New(slackapps.Config{HTTP: s.slack.Client(), BaseURL: s.slack.URL + fakeprovider.PathSlackAPI})
 	s.Require().NoError(err)
 	s.operatorApps = ConnectorOperatorApps(getenv)
@@ -151,33 +160,18 @@ func (s *ConnectorProviderAppsSuite) TestStaffSettingStreamsAppWhoseRecordCannot
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 }
 
-// dropOnCreate passes each request on to base, and calls drop once Slack has answered the request
-// that creates an app.
-type dropOnCreate struct {
-	base http.RoundTripper
-	drop func()
-}
-
-func (d dropOnCreate) RoundTrip(r *http.Request) (*http.Response, error) {
-	resp, err := d.base.RoundTrip(r)
-	if strings.HasSuffix(r.URL.Path, "apps.manifest.create") {
-		d.drop()
-	}
-	return resp, err
-}
-
 // A PUT whose app loses internal_connectors while Slack creates the app answers 404, as for an
 // unknown connector. The app Slack made is deleted.
 func (s *ConnectorProviderAppsSuite) TestAPutWhoseAppLosesTheConnectorDuringTheCreateIsNotFoundAndDeletesTheApp() {
 	s.useInternalApp()
 	connector := s.internalBuiltin()
-	client := *s.slack.Client()
-	client.Transport = dropOnCreate{base: client.Transport, drop: s.dropInternalConnectors}
-	apps, err := slackapps.New(slackapps.Config{HTTP: &client, BaseURL: s.slack.URL + fakeprovider.PathSlackAPI})
-	s.Require().NoError(err)
-	was := s.router.slackApps
-	s.router.slackApps = apps
-	s.T().Cleanup(func() { s.router.slackApps = was })
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		resp, err := base.RoundTrip(r)
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.create") {
+			s.dropInternalConnectors()
+		}
+		return resp, err
+	})
 	before := len(s.slack.SlackApps())
 
 	status, failure := s.serverClient.failureDetail(http.MethodPut, providerAppPath(connector), s.withToken("Acme"))
@@ -325,19 +319,24 @@ func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenWhoseEverySaveFailsI
 	s.Less(took, 2*time.Second, "the saves wait for nothing beside the two pauses")
 	s.Equal(http.StatusInternalServerError, status)
 	s.Equal("something went wrong", failure)
+	s.assertLostConfigTokenLogged(logged, 3)
+	s.False(strings.Contains(s.logged.String(), given), "nor the refresh token the call sent")
+}
+
+func (s *ConnectorProviderAppsSuite) assertLostConfigTokenLogged(loggedBefore, attempts int) {
+	s.T().Helper()
 	lost := linesWith(s.logged, configTokenLost)
-	s.Require().Len(lost, logged+1, "one error for the pair, not one for each save")
+	s.Require().Len(lost, loggedBefore+1, "one error for the pair, not one for each save")
 	line := lost[len(lost)-1]
 	s.Contains(line, "level=ERROR")
 	s.Contains(line, s.customerID())
 	s.Contains(line, "slack_bot")
-	s.Contains(line, "attempts=3")
+	s.Contains(line, fmt.Sprintf("attempts=%d", attempts))
 	s.Equal([]string{"time", "level", "msg", "app_id", "connector", "attempts", "error"}, logAttributes(line),
 		"no field beside these, so none can hold the sealed pair or a token")
 	// The router's logger masks a Slack token as [redacted], so a token the line held would show as that.
 	s.NotContains(line, "[redacted]", "neither the configuration token nor its refresh token is logged")
 	s.False(strings.Contains(s.logged.String(), "xoxe"), "nor in the clear")
-	s.False(strings.Contains(s.logged.String(), given), "nor the refresh token the call sent")
 }
 
 func (s *ConnectorProviderAppsSuite) TestARotatedConfigTokenThatPostgresRefusesIsNotSavedAgain() {
@@ -605,6 +604,636 @@ func (s *ConnectorProviderAppsSuite) TestOnlyStaffMaySetStreamsOwnApp() {
 	s.Equal(http.StatusUnauthorized, s.serverClient.do(http.MethodPut, operatorAppPath(s.customerID()), nil, nil))
 	_, err := s.store.ConnectorOAuthClients.Get(context.Background(), s.customerID(), "slack_bot")
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+}
+
+const (
+	// providerAppTestWait is short so each timeout test finishes fast.
+	// A 10x longer deadline still exceeds providerAppWaitCap.
+	providerAppTestWait = time.Second
+	// providerAppBudgetTestWait gives each step over a second of headroom against real KMS,
+	// database, and scheduler jitter while still letting a shared budget fail deterministically.
+	providerAppBudgetTestWait = 2 * time.Second
+	providerAppSlowStep       = 800 * time.Millisecond
+	providerAppMinFreshBudget = providerAppBudgetTestWait - 600*time.Millisecond
+	providerAppRotateBudget   = 2500 * time.Millisecond
+	providerAppRotateStep     = 1400 * time.Millisecond
+	providerAppSealStep       = 1300 * time.Millisecond
+	providerAppWaitCap        = 6 * time.Second
+)
+
+func (s *ConnectorProviderAppsSuite) TestCreatingTheAppFinishesSealingWhenCallerCancels() {
+	before := len(s.slack.SlackApps())
+	keys, entered, release := s.holdUnwrap(s.customerID())
+	ctx, cancel := context.WithCancel(s.T().Context())
+	defer cancel()
+	s.restoreConnectorDataKeys()
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		resp, err := base.RoundTrip(r)
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.create") {
+			s.router.connectorDataKeys = keys
+			cancel()
+		}
+		return resp, err
+	})
+
+	answer := s.serveWhileHeld(ctx, http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"), entered, release)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.False(all[before].Deleted)
+}
+
+func (s *ConnectorProviderAppsSuite) TestCreatingTheAppTimesOutSealingAtForcedDeleteWait() {
+	before := len(s.slack.SlackApps())
+	timedOutBefore := len(linesWith(s.logged, "context deadline exceeded"))
+	keys, _, _ := s.holdUnwrap(s.customerID())
+	s.boundForcedDelete(providerAppBudgetTestWait)
+	s.restoreConnectorDataKeys()
+	var createDone, orphanStart atomic.Pointer[time.Time]
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.delete") {
+			now := time.Now()
+			orphanStart.CompareAndSwap(nil, &now)
+		}
+		resp, err := base.RoundTrip(r)
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.create") {
+			s.router.connectorDataKeys = keys
+			now := time.Now()
+			createDone.CompareAndSwap(nil, &now)
+		}
+		return resp, err
+	})
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"), providerAppWaitCap)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	start, end := createDone.Load(), orphanStart.Load()
+	s.Require().NotNil(start)
+	s.Require().NotNil(end)
+	sealTook := end.Sub(*start)
+	s.GreaterOrEqual(sealTook, providerAppBudgetTestWait)
+	s.Less(sealTook, 2*providerAppBudgetTestWait)
+	s.Len(linesWith(s.logged, "context deadline exceeded"), timedOutBefore+1)
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.True(all[before].Deleted, "deleteOrphan gets its own budget after sealing times out")
+}
+
+func (s *ConnectorProviderAppsSuite) TestCreatingTheAppFinishesSavingRecordWhenCallerCancels() {
+	before := len(s.slack.SlackApps())
+	ctx, cancel := context.WithCancel(s.T().Context())
+	defer cancel()
+	var probe deadlineProbe
+	s.onProviderQuery(func(query string, qCtx context.Context) context.Context {
+		if strings.Contains(query, providerAppSave) {
+			probe.check(qCtx, cancel, false)
+		}
+		return qCtx
+	})
+
+	answer := s.serveProviderApp(ctx, http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"))
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.requireDetached(&probe)
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.False(all[before].Deleted)
+}
+
+func (s *ConnectorProviderAppsSuite) TestCreatingTheAppTimesOutSavingRecordAtForcedDeleteWait() {
+	before := len(s.slack.SlackApps())
+	s.boundForcedDelete(providerAppTestWait)
+	probe := s.holdProviderQuery(providerAppSave)
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"), providerAppWaitCap)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.requireTimedOut(probe)
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.True(all[before].Deleted, "deleteOrphan gets its own budget after saving times out")
+}
+
+func (s *ConnectorProviderAppsSuite) TestCreatingTheAppGivesSavingRecordItsOwnBudgetAfterSlowSealing() {
+	before := len(s.slack.SlackApps())
+	s.boundForcedDelete(providerAppBudgetTestWait)
+	keys, _, release := s.holdUnwrap(s.customerID())
+	s.restoreConnectorDataKeys()
+	var releaseOnce sync.Once
+	released := make(chan struct{})
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		resp, err := base.RoundTrip(r)
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.create") {
+			s.router.connectorDataKeys = keys
+			releaseOnce.Do(func() {
+				go func() {
+					defer close(released)
+					time.Sleep(providerAppSlowStep)
+					release()
+				}()
+			})
+		}
+		return resp, err
+	})
+	var probe deadlineProbe
+	s.onProviderQuery(func(query string, qCtx context.Context) context.Context {
+		if strings.Contains(query, providerAppSave) {
+			probe.check(qCtx, nil, false)
+		}
+		return qCtx
+	})
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"), providerAppWaitCap)
+	s.awaitRelease(released)
+
+	s.Equal(http.StatusCreated, answer.Code, answer.Body.String())
+	s.requireDetached(&probe)
+	s.Greater(time.Duration(probe.waitLeft.Load()), providerAppMinFreshBudget)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.False(all[before].Deleted)
+}
+
+const (
+	providerAppDeleteClient = `DELETE FROM "connector_oauth_clients"`
+	providerAppDeleteToken  = `DELETE FROM "connector_config_tokens"`
+)
+
+func (s *ConnectorProviderAppsSuite) TestDeletingTheAppFinishesRemovingRowsWhenCallerCancels() {
+	created := s.create("Acme")
+	ctx, cancel := context.WithCancel(s.T().Context())
+	defer cancel()
+	var clients, tokens deadlineProbe
+	s.onProviderQuery(func(query string, qCtx context.Context) context.Context {
+		switch {
+		case strings.Contains(query, providerAppDeleteClient):
+			clients.check(qCtx, cancel, false)
+		case strings.Contains(query, providerAppDeleteToken):
+			tokens.check(qCtx, nil, false)
+		}
+		return qCtx
+	})
+
+	answer := s.serveProviderApp(ctx, http.MethodDelete, providerAppPath("slack_bot"), nil)
+
+	s.Equal(http.StatusNoContent, answer.Code, answer.Body.String())
+	s.True(s.slackApp(created.ProviderAppID).Deleted)
+	s.requireDetached(&clients)
+	s.requireDetached(&tokens)
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+	_, err = s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorConfigToken)
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingTheAppTimesOutRemovingRowsAtForcedDeleteWait() {
+	s.create("Acme")
+	s.boundForcedDelete(providerAppTestWait)
+	probe := s.holdProviderQuery(providerAppDeleteClient)
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodDelete, providerAppPath("slack_bot"), nil, providerAppWaitCap)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.requireTimedOut(probe)
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err)
+	_, err = s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err)
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingTheAppGivesRemovingConfigTokenItsOwnBudgetAfterSlowClientDelete() {
+	s.create("Acme")
+	s.boundForcedDelete(providerAppBudgetTestWait)
+	var probe deadlineProbe
+	s.onProviderQuery(func(query string, qCtx context.Context) context.Context {
+		switch {
+		case strings.Contains(query, providerAppDeleteClient):
+			time.Sleep(providerAppSlowStep)
+		case strings.Contains(query, providerAppDeleteToken):
+			probe.check(qCtx, nil, false)
+		}
+		return qCtx
+	})
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodDelete, providerAppPath("slack_bot"), nil, providerAppWaitCap)
+
+	s.Equal(http.StatusNoContent, answer.Code, answer.Body.String())
+	s.requireDetached(&probe)
+	s.Greater(time.Duration(probe.waitLeft.Load()), providerAppMinFreshBudget)
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+	_, err = s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorConfigToken)
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingTheAppTimesOutRemovingConfigTokenAtForcedDeleteWait() {
+	s.create("Acme")
+	s.boundForcedDelete(providerAppTestWait)
+	probe := s.holdProviderQuery(providerAppDeleteToken)
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodDelete, providerAppPath("slack_bot"), nil, providerAppWaitCap)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.requireTimedOut(probe)
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+	_, err = s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err)
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingAnOrphanAppFinishesWhenCallerCancels() {
+	before := len(s.slack.SlackApps())
+	s.failFirstQueries(providerAppSave, 1)
+	ctx, cancel := context.WithCancel(s.T().Context())
+	defer cancel()
+	var probe deadlineProbe
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.delete") {
+			probe.check(r.Context(), cancel, false)
+		}
+		return base.RoundTrip(r)
+	})
+
+	answer := s.serveProviderApp(ctx, http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"))
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.requireDetached(&probe)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.True(all[before].Deleted)
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingAnOrphanAppTimesOutAtForcedDeleteWait() {
+	before := len(s.slack.SlackApps())
+	s.failFirstQueries(providerAppSave, 1)
+	s.boundForcedDelete(providerAppTestWait)
+	probe := s.holdSlackCall("apps.manifest.delete")
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"), providerAppWaitCap)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.requireTimedOut(probe)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.False(all[before].Deleted)
+}
+
+func (s *ConnectorProviderAppsSuite) TestRotatingTheConfigTokenFinishesWhenCallerCancels() {
+	s.create("Acme")
+	s.expireConfigToken()
+	keys, entered, release := s.holdUnwrap(s.customerID())
+	s.useConnectorDataKeys(keys)
+	rotations := s.slack.ConfigTokenRotations()
+	ctx, cancel := context.WithCancel(s.T().Context())
+	defer cancel()
+	var rotate deadlineProbe
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "tooling.tokens.rotate") {
+			rotate.check(r.Context(), cancel, false)
+		}
+		return base.RoundTrip(r)
+	})
+
+	answer := s.serveWhileHeld(ctx, http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"}, entered, release)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.requireDetached(&rotate)
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"}, nil))
+	s.Equal(rotations+1, s.slack.ConfigTokenRotations(), "the rotated token was saved after caller disconnect")
+}
+
+func (s *ConnectorProviderAppsSuite) TestRotatingTheConfigTokenTimesOutAtForcedDeleteWait() {
+	before := len(s.slack.SlackApps())
+	s.boundForcedDelete(providerAppTestWait)
+	probe := s.holdSlackCall("tooling.tokens.rotate")
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"), providerAppWaitCap)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.requireTimedOut(probe)
+	s.Equal(before, len(s.slack.SlackApps()))
+	_, err := s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorConfigToken)
+}
+
+func (s *ConnectorProviderAppsSuite) TestSealingARotatedConfigTokenGivesSealingItsOwnBudgetAfterSlowRotation() {
+	s.create("Acme")
+	s.expireConfigToken()
+	rotations := s.slack.ConfigTokenRotations()
+	keys, _, release := s.holdUnwrap(s.customerID())
+	s.useConnectorDataKeys(keys)
+	s.boundForcedDelete(providerAppRotateBudget)
+	var rotate deadlineProbe
+	var releaseOnce sync.Once
+	released := make(chan struct{})
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "tooling.tokens.rotate") {
+			rotate.check(r.Context(), nil, false)
+			time.Sleep(providerAppRotateStep)
+			resp, err := base.RoundTrip(r)
+			releaseOnce.Do(func() {
+				go func() {
+					defer close(released)
+					time.Sleep(providerAppSealStep)
+					release()
+				}()
+			})
+			return resp, err
+		}
+		return base.RoundTrip(r)
+	})
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"}, providerAppWaitCap)
+	s.awaitRelease(released)
+
+	s.Equal(http.StatusOK, answer.Code, answer.Body.String())
+	s.requireDetached(&rotate)
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"}, nil))
+	s.Equal(rotations+1, s.slack.ConfigTokenRotations(), "the rotated token was saved after a slow rotation")
+}
+
+func (s *ConnectorProviderAppsSuite) TestSealingARotatedConfigTokenTimesOutAtForcedDeleteWaitAndLogsLostToken() {
+	s.create("Acme")
+	s.expireConfigToken()
+	keys, _, _ := s.holdUnwrap(s.customerID())
+	s.useConnectorDataKeys(keys)
+	s.boundForcedDelete(providerAppBudgetTestWait)
+	logged := len(linesWith(s.logged, configTokenLost))
+	var rotateDone, sealDone atomic.Pointer[time.Time]
+	s.logged.whenWritten(func(line string) {
+		if strings.Contains(line, configTokenLost) {
+			now := time.Now()
+			sealDone.CompareAndSwap(nil, &now)
+		}
+	})
+	s.T().Cleanup(func() { s.logged.whenWritten(nil) })
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "tooling.tokens.rotate") {
+			resp, err := base.RoundTrip(r)
+			done := time.Now()
+			rotateDone.Store(&done)
+			return resp, err
+		}
+		return base.RoundTrip(r)
+	})
+
+	answer, _ := s.serveProviderAppWithin(s.T().Context(), http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"}, providerAppWaitCap)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	start, end := rotateDone.Load(), sealDone.Load()
+	s.Require().NotNil(start)
+	s.Require().NotNil(end)
+	sealTook := end.Sub(*start)
+	s.GreaterOrEqual(sealTook, providerAppBudgetTestWait)
+	s.Less(sealTook, 2*providerAppBudgetTestWait)
+	s.assertLostConfigTokenLogged(logged, 0)
+}
+
+type deadlineProbe struct {
+	ran      atomic.Bool
+	hasDL    atomic.Bool
+	deadline atomic.Int64
+	waitLeft atomic.Int64
+	err      atomic.Pointer[error]
+}
+
+func (p *deadlineProbe) check(ctx context.Context, cancel context.CancelFunc, wait bool) {
+	if !p.ran.CompareAndSwap(false, true) {
+		return
+	}
+	if cancel != nil {
+		cancel()
+	}
+	dl, ok := ctx.Deadline()
+	p.hasDL.Store(ok)
+	if ok {
+		p.deadline.Store(dl.UnixNano())
+		p.waitLeft.Store(int64(time.Until(dl)))
+	}
+	err := ctx.Err()
+	if wait {
+		err = waitContextDone(ctx, providerAppWaitCap)
+	}
+	p.err.Store(&err)
+}
+
+func (s *ConnectorProviderAppsSuite) requireDetached(p *deadlineProbe) {
+	s.T().Helper()
+	s.Require().True(p.ran.Load())
+	s.NoError(*p.err.Load())
+	s.True(p.hasDL.Load())
+}
+
+func (s *ConnectorProviderAppsSuite) requireTimedOut(p *deadlineProbe) {
+	s.T().Helper()
+	s.Require().True(p.ran.Load())
+	s.Require().True(p.hasDL.Load())
+	s.LessOrEqual(time.Duration(p.waitLeft.Load()), providerAppTestWait)
+	s.ErrorIs(*p.err.Load(), context.DeadlineExceeded)
+}
+
+func (s *ConnectorProviderAppsSuite) holdProviderQuery(marker string) *deadlineProbe {
+	var probe deadlineProbe
+	s.onProviderQuery(func(query string, qCtx context.Context) context.Context {
+		if strings.Contains(query, marker) {
+			probe.check(qCtx, nil, true)
+		}
+		return qCtx
+	})
+	return &probe
+}
+
+func (s *ConnectorProviderAppsSuite) holdSlackCall(method string) *deadlineProbe {
+	var probe deadlineProbe
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, method) {
+			probe.check(r.Context(), nil, true)
+			return nil, *probe.err.Load()
+		}
+		return base.RoundTrip(r)
+	})
+	return &probe
+}
+
+func (s *ConnectorProviderAppsSuite) holdUnwrap(customerID string) (*appkeys.Keys, <-chan struct{}, func()) {
+	kms := appkeystest.NewKMS()
+	appkeystest.AddKey(s.T(), s.store, kms, customerID, 1)
+	options := appkeystest.Options()
+	options.Seal = true
+	options.KMSTimeout = 5 * time.Second
+	options.Logger = s.router.logger
+	var armed atomic.Bool
+	var nowCalls atomic.Int32
+	entered := make(chan struct{})
+	var enteredOnce sync.Once
+	options.Now = func() time.Time {
+		// Once the leader holds the unwrap, the follower's Seal runs failedLately then Keys.key;
+		// the second Now call runs inside Keys.key right before it waits on the unwrap.
+		if armed.Load() && nowCalls.Add(1) == 2 {
+			enteredOnce.Do(func() { close(entered) })
+		}
+		return time.Now()
+	}
+	keys, err := appkeys.New(s.store, kms, options)
+	s.Require().NoError(err)
+	kms.Hold()
+	leaderDone := make(chan struct{})
+	go func() {
+		defer close(leaderDone)
+		_, _ = keys.Open(s.T().Context(), customerID, 1, nil, nil)
+	}()
+	s.Require().Eventually(func() bool { return kms.Unwraps() == 1 }, 5*time.Second, time.Millisecond)
+	armed.Store(true)
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			kms.Release()
+			<-leaderDone
+		})
+	}
+	s.T().Cleanup(release)
+	return keys, entered, release
+}
+
+func (s *ConnectorProviderAppsSuite) awaitRelease(released <-chan struct{}) {
+	s.T().Helper()
+	select {
+	case <-released:
+	case <-time.After(providerAppWaitCap):
+		s.FailNow("sealing release did not finish")
+	}
+}
+
+func (s *ConnectorProviderAppsSuite) restoreConnectorDataKeys() {
+	was := s.router.connectorDataKeys
+	s.T().Cleanup(func() { s.router.connectorDataKeys = was })
+}
+
+func (s *ConnectorProviderAppsSuite) useConnectorDataKeys(keys *appkeys.Keys) {
+	s.restoreConnectorDataKeys()
+	s.router.connectorDataKeys = keys
+}
+
+func (s *ConnectorProviderAppsSuite) serveWhileHeld(ctx context.Context, method, path string, body any, entered <-chan struct{}, release func()) *httptest.ResponseRecorder {
+	request := s.newProviderAppRequest(ctx, method, path, body)
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		recorder := httptest.NewRecorder()
+		s.server.Config.Handler.ServeHTTP(recorder, request)
+		answered <- recorder
+	}()
+	select {
+	case answer := <-answered:
+		s.FailNow(method+" "+path+" ended before KMS was released", answer.Body.String())
+		return nil
+	case <-entered:
+	case <-time.After(providerAppWaitCap):
+		s.FailNow(method + " " + path + " did not reach KMS hold within " + providerAppWaitCap.String())
+		return nil
+	}
+	release()
+	select {
+	case answer := <-answered:
+		return answer
+	case <-time.After(providerAppWaitCap):
+		s.FailNow(method + " " + path + " did not answer after KMS release within " + providerAppWaitCap.String())
+		return nil
+	}
+}
+
+func (s *ConnectorProviderAppsSuite) serveProviderAppWithin(ctx context.Context, method, path string, body any, limit time.Duration) (*httptest.ResponseRecorder, time.Duration) {
+	request := s.newProviderAppRequest(ctx, method, path, body)
+	started := time.Now()
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		recorder := httptest.NewRecorder()
+		s.server.Config.Handler.ServeHTTP(recorder, request)
+		answered <- recorder
+	}()
+	select {
+	case answer := <-answered:
+		return answer, time.Since(started)
+	case <-time.After(limit):
+		s.FailNow(method + " " + path + " did not answer within " + limit.String())
+		return nil, 0
+	}
+}
+
+func (s *ConnectorProviderAppsSuite) newProviderAppRequest(ctx context.Context, method, path string, body any) *http.Request {
+	var reader io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		s.Require().NoError(err)
+		reader = bytes.NewReader(encoded)
+	}
+	request := httptest.NewRequestWithContext(ctx, method, s.serverClient.requestURL(s.serverClient.base(), path), reader)
+	request.Header = s.serverClient.header.Clone()
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	return request
+}
+
+type providerQueryHook struct {
+	act atomic.Pointer[func(string, context.Context) context.Context]
+}
+
+func (h *providerQueryHook) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
+	fn := h.act.Load()
+	if fn == nil {
+		return ctx
+	}
+	return (*fn)(event.Query, ctx)
+}
+
+func (*providerQueryHook) AfterQuery(context.Context, *bun.QueryEvent) {}
+
+func (s *ConnectorProviderAppsSuite) onProviderQuery(fn func(string, context.Context) context.Context) {
+	s.queryHook.act.Store(&fn)
+	s.T().Cleanup(func() { s.queryHook.act.Store(nil) })
+}
+
+type slackRoundTrip struct {
+	base http.RoundTripper
+	fn   func(http.RoundTripper, *http.Request) (*http.Response, error)
+}
+
+func (t slackRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) {
+	return t.fn(t.base, r)
+}
+
+func (s *ConnectorProviderAppsSuite) onSlackRoundTrip(fn func(http.RoundTripper, *http.Request) (*http.Response, error)) {
+	client := *s.slack.Client()
+	client.Transport = slackRoundTrip{base: client.Transport, fn: fn}
+	apps, err := slackapps.New(slackapps.Config{HTTP: &client, BaseURL: s.slack.URL + fakeprovider.PathSlackAPI})
+	s.Require().NoError(err)
+	was := s.router.slackApps
+	s.router.slackApps = apps
+	s.T().Cleanup(func() { s.router.slackApps = was })
+}
+
+func (s *ConnectorProviderAppsSuite) serveProviderApp(ctx context.Context, method, path string, body any) *httptest.ResponseRecorder {
+	recorder := httptest.NewRecorder()
+	s.server.Config.Handler.ServeHTTP(recorder, s.newProviderAppRequest(ctx, method, path, body))
+	return recorder
+}
+
+func waitContextDone(ctx context.Context, limit time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(limit):
+		return nil
+	}
 }
 
 // create is the app's backend creating its Slack app with a fresh configuration token.

@@ -24,11 +24,14 @@ import (
 )
 
 // configTokenMargin is how long before its expiry a configuration token is rotated rather
-// than used. A PUT spends it on up to two Slack calls after the rotation check (create, then
-// update), each bounded by the egress client's timeout (connectorHTTPTimeout, 10 s, in
-// cmd/router), so a token with a minute left outlives them. Not a Slack value: Slack only
-// recommends rotating «before it expires, rather than waiting for it to expire»
-// (https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests#config-tokens).
+// than used. A PUT spends the token on up to two Slack calls after the rotation check (create,
+// then update or orphan delete), each bounded by connectorHTTPTimeout (10 s in cmd/router),
+// with KMS sealing (auth.app_keys_kms_timeout, 3 s) and the OAuth client upsert
+// (statement_timeout, 8 s) between them. Those intermediate steps each have their own
+// forcedDeleteBudget() (1 minute by default), so a stall near that bound can expire a token
+// that started just over a minute from expiry before the second Slack call runs. Not a Slack
+// value: Slack only recommends rotating «before it expires, rather than waiting for it to
+// expire» (https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests#config-tokens).
 const configTokenMargin = time.Minute
 
 // configTokenRecord is the record label the appkeys counters use for configuration tokens.
@@ -302,12 +305,16 @@ func (s *Server) setConnectorProviderApp(ctx context.Context, request *providerA
 		}
 		// Slack has already created the app. Sealing its secrets can now ask KMS, and a caller
 		// that goes away must not fail that, because the router would then delete the new app.
-		record, err := s.managedRecord(context.WithoutCancel(ctx), customerID, manifest.ID, pin, created)
+		recordCtx, cancelRecord := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
+		defer cancelRecord()
+		record, err := s.managedRecord(recordCtx, customerID, manifest.ID, pin, created)
 		if err != nil {
 			return s.deleteOrphan(ctx, token, created.AppID, err)
 		}
 
-		_, err = s.store.ConnectorOAuthClients.Upsert(context.WithoutCancel(ctx), record)
+		upsertCtx, cancelUpsert := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
+		defer cancelUpsert()
+		_, err = s.store.ConnectorOAuthClients.Upsert(upsertCtx, record)
 		if err != nil {
 			return s.deleteOrphan(ctx, token, created.AppID,
 				providerAppPutFailure(err, apierr.ConnectorNotFound(quote.Value(manifest.ID))))
@@ -355,11 +362,14 @@ func (s *Server) deleteConnectorProviderApp(ctx context.Context, request *delete
 			return slackFailure(err)
 		}
 
-		detached := context.WithoutCancel(ctx)
-		if err := s.store.ConnectorOAuthClients.Delete(detached, customerID, request.ID, core.ClientManaged); err != nil {
+		clientCtx, cancelClient := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
+		defer cancelClient()
+		if err := s.store.ConnectorOAuthClients.Delete(clientCtx, customerID, request.ID, core.ClientManaged); err != nil {
 			return err
 		}
-		return s.store.ConnectorConfigTokens.Delete(detached, customerID, request.ID)
+		tokenCtx, cancelToken := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
+		defer cancelToken()
+		return s.store.ConnectorConfigTokens.Delete(tokenCtx, customerID, request.ID)
 	})
 
 	if err != nil {
@@ -529,7 +539,9 @@ func (s *Server) applyProviderAppManifest(ctx context.Context, manifest core.Man
 // delete that fails too is joined to it, with the app id, for whoever has to delete the app
 // by hand.
 func (s *Server) deleteOrphan(ctx context.Context, token, appID string, why error) error {
-	if err := s.slackApps.Delete(context.WithoutCancel(ctx), token, appID); err != nil {
+	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
+	defer cancel()
+	if err := s.slackApps.Delete(detached, token, appID); err != nil {
 		return errors.Join(why, stack.Wrap(fmt.Errorf("api: Slack app %s was created but not recorded, and could not be deleted: %w", appID, err)))
 	}
 	return why
@@ -580,8 +592,9 @@ func (s *Server) configToken(ctx context.Context, customerID, connectorID, sent 
 		}
 		refresh = opened.RefreshToken
 	}
-	detached := context.WithoutCancel(ctx)
-	rotated, err := s.slackApps.Rotate(detached, refresh)
+	rotateCtx, cancelRotate := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
+	defer cancelRotate()
+	rotated, err := s.slackApps.Rotate(rotateCtx, refresh)
 	if errors.Is(err, slackapps.ErrInvalidRefreshToken) {
 		if sent != "" {
 			return "", invalidRequest("Slack refused config_refresh_token: set the refresh token of an app configuration token from the app settings of Slack")
@@ -595,15 +608,17 @@ func (s *Server) configToken(ctx context.Context, customerID, connectorID, sent 
 	if err != nil {
 		return "", stack.Wrap(err)
 	}
-	sealed, kekVersion, dataKeyVersion, err := sealOAuthSecret(detached, s.connectorSecrets, s.connectorDataKeys,
+	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
+	defer cancelSave()
+	sealed, kekVersion, dataKeyVersion, err := sealOAuthSecret(saveCtx, s.connectorSecrets, s.connectorDataKeys,
 		newConfigTokenRecord(customerID, connectorID), string(blob), configTokenAAD(customerID, connectorID))
-	if err != nil {
-		return "", err
+	attempts := 0
+	if err == nil {
+		attempts, err = s.saveConfigToken(saveCtx, &store.ConnectorConfigToken{
+			CustomerID: customerID, ConnectorID: connectorID,
+			TokensSealed: sealed, KEKVersion: kekVersion, TokensDataKeyVersion: dataKeyVersion, ExpiresAt: rotated.ExpiresAt,
+		})
 	}
-	attempts, err := s.saveConfigToken(detached, &store.ConnectorConfigToken{
-		CustomerID: customerID, ConnectorID: connectorID,
-		TokensSealed: sealed, KEKVersion: kekVersion, TokensDataKeyVersion: dataKeyVersion, ExpiresAt: rotated.ExpiresAt,
-	})
 	if err != nil {
 		s.logger.Error("could not save a rotated app configuration token; its customer must send a new config_refresh_token",
 			"app_id", customerID, "connector", connectorID, "attempts", attempts, "error", err)

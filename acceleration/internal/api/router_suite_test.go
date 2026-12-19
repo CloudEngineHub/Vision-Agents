@@ -3416,3 +3416,9 @@ func (s *RouterSuite) revise(connector string, change func(*core.Manifest)) {
 	s.Require().NoError(err)
 	s.Require().Equal(latest.Revision+1, revised.Revision)
 }
+
+// boundForcedDelete sets the bound of detached waits that read forcedDeleteBudget() for the test.
+func (s *RouterSuite) boundForcedDelete(wait time.Duration) {
+	s.router.forcedDeleteWait = wait
+	s.T().Cleanup(func() { s.router.forcedDeleteWait = forcedDeleteWait })
+}

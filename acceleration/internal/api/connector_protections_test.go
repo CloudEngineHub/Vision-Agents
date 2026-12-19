@@ -781,12 +781,6 @@ func (s *AuthorizationsSuite) giveUpLines(connector string) []string {
 	return lines
 }
 
-// boundForcedDelete sets the bound of a forced delete's waits to wait for the test.
-func (s *AuthorizationsSuite) boundForcedDelete(wait time.Duration) {
-	s.router.forcedDeleteWait = wait
-	s.T().Cleanup(func() { s.router.forcedDeleteWait = forcedDeleteWait })
-}
-
 // forcedDeleteWithin is the answer to a forced delete of connector, which must come within
 // limit. A delete still waiting then is left to the test's cleanup.
 func (s *AuthorizationsSuite) forcedDeleteWithin(connector string, limit time.Duration) *httptest.ResponseRecorder {

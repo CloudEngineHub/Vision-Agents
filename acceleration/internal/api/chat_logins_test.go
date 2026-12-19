@@ -401,6 +401,7 @@ func (s *ChatLoginsSuite) TestAChatLoginPicksAnOlderConnectionWhoseSchemeIsStill
 // TestAChatLoginRetriesWithoutASelectedConnectionWhoseSchemeWasDropped checks that a chat whose
 // selected connection uses a dropped scheme starts a consent for a new connection and updates its selection.
 func (s *ChatLoginsSuite) TestAChatLoginRetriesWithoutASelectedConnectionWhoseSchemeWasDropped() {
+	s.listingReturnURLs()
 	s.enableClientCredentials()
 	connector, grant := s.connectorOf(oauth2code.Name+", "+oauth2cc.Name, "scopes:\n  list: [chat:write]\n")
 	old := s.userConnection(s.client, connector, oauth2cc.Name)

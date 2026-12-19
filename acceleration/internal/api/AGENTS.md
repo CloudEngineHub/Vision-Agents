@@ -29,7 +29,7 @@ mounted with `route.<Method>` and `routing.LegacyHumaController`; do not add new
 - `validation/`: transport-free rules for values that more than one request names, such as a user id Stream keeps for itself (`!anon`).
 - `validation/field/`: the transport-free field refusals a request type's `Validate` method returns.
 - `actingfor/`: refuses a backend that acts for a user id Stream keeps for itself.
-- `returnurl/`: checks the `return_url` a consent or a session goes back to.
+- `returnurl/`: checks the `return_url` a consent or a session goes back to, and matches a device's `return_url` against the `allowed_return_urls` of the app policy.
 - `serverside/`: refuses the fields only a backend may send (`serverside:"true"`) when a device sends them.
 - `jsonkeys/`: finds two keys of a JSON body that fill one struct field, such as `name` and `NAME`.
 - `valuerule/`: the router's own value rules for a request body field (`validate:"notblank"`), added to the schema Huma checks.

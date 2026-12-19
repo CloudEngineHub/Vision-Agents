@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"net/http"
 	"testing"
@@ -321,4 +322,102 @@ func (s *PoliciesSuite) TestAToolOutputRetentionOutsideItsBoundsIsRefused() {
 		s.Equal(http.StatusBadRequest, status, retention)
 		s.Contains(string(body), `"code":"validation_failed"`, retention)
 	}
+}
+
+func (s *PoliciesSuite) TestAllowedReturnURLsAreStoredAndReadBack() {
+	entries := []string{"https://app.example/connected/*", "com.example.app:/connected", "http://127.0.0.1/callback"}
+
+	stored := s.put(map[string]any{"allowed_return_urls": entries})
+
+	s.Equal(entries, stored.AllowedReturnURLs)
+	var read Policy
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/policies/app", nil, &read))
+	s.Equal(entries, read.AllowedReturnURLs)
+}
+
+func (s *PoliciesSuite) TestAnAllowedReturnURLThatCannotBeAnEntryIsRefusedAtItsIndex() {
+	status, refused := s.serverClient.failureDetail(http.MethodPut, "/v1/policies/app", map[string]any{"allowed_return_urls": []string{
+		"https://app.example/connected?from=app", listedReturnURL, "com.example.app:",
+	}})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{
+		Message: "validation failed: must not have a query (body.allowed_return_urls[0]); must have a host or a path " +
+			"after the scheme, such as com.example.app:/connected (body.allowed_return_urls[2])",
+		Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+		DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
+		ExceptionFields: map[string]string{
+			"allowed_return_urls.0": "must not have a query",
+			"allowed_return_urls.2": "must have a host or a path after the scheme, such as com.example.app:/connected",
+		},
+	}, refused)
+	var read Policy
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/policies/app", nil, &read))
+	s.Nil(read.AllowedReturnURLs, "nothing of a refused policy is written")
+}
+
+func (s *PoliciesSuite) TestRepeatedAllowedReturnURLsAreRefused() {
+	s.assertEntriesRefused([]string{"https://app.example/a", "https://app.example/a"}, "expected array items to be unique")
+}
+
+func (s *PoliciesSuite) TestMoreThan32AllowedReturnURLsAreRefused() {
+	many := make([]string, 33)
+	for i := range many {
+		many[i] = fmt.Sprintf("https://app.example/%d", i)
+	}
+
+	s.assertEntriesRefused(many, "expected array length <= 32")
+
+	s.Len(s.put(map[string]any{"allowed_return_urls": many[:32]}).AllowedReturnURLs, 32)
+}
+
+// assertEntriesRefused checks that saving entries as the app's allowed_return_urls answers a 400
+// with problem on the list.
+func (s *PoliciesSuite) assertEntriesRefused(entries []string, problem string) {
+	s.T().Helper()
+	status, refused := s.serverClient.failureDetail(http.MethodPut, "/v1/policies/app",
+		map[string]any{"allowed_return_urls": entries})
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{
+		Message: "validation failed: " + problem + " (body.allowed_return_urls)",
+		Type:    ErrorTypeInvalidRequest, Code: "validation_failed",
+		DocURL:          "https://getstream.io/agents/docs/api/errors/#validation_failed",
+		ExceptionFields: map[string]string{"allowed_return_urls": problem},
+	}, refused)
+}
+
+// assertAllowedReturnURLsRefused checks that client puts allowed_return_urls, a list and an empty
+// one, at path and gets the 400 that names policy.
+func (s *PoliciesSuite) assertAllowedReturnURLsRefused(client *testClient, path, policy string) {
+	s.T().Helper()
+	for _, entries := range [][]string{{listedReturnURL}, {}} {
+		status, refused := client.failureDetail(http.MethodPut, path, map[string]any{"allowed_return_urls": entries})
+
+		s.Equal(http.StatusBadRequest, status, path)
+		s.Equal(ErrorDetail{
+			Message: "validation failed: must be set in the app policy, not in " + policy + " (body.allowed_return_urls)",
+			Type:    ErrorTypeInvalidRequest, Code: "validation_failed",
+			DocURL:          "https://getstream.io/agents/docs/api/errors/#validation_failed",
+			ExceptionFields: map[string]string{"allowed_return_urls": "must be set in the app policy, not in " + policy},
+		}, refused, path)
+	}
+}
+
+func (s *PoliciesSuite) TestAllowedReturnURLsAreRefusedInTheOrganizationPolicyOfTheApp() {
+	s.assertAllowedReturnURLsRefused(s.serverClient, "/v1/policies/organization", "the organization policy")
+
+	var organization Policy
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/policies/organization", nil, &organization))
+	s.Nil(organization.AllowedReturnURLs)
+}
+
+func (s *PoliciesSuite) TestAllowedReturnURLsAreRefusedInTheOrganizationPolicyOfACustomer() {
+	s.assertAllowedReturnURLsRefused(s.staff(),
+		s.customerPolicyPath(s.app.organization.ID, "organization", s.app.organization.ID), "the organization policy")
+}
+
+func (s *PoliciesSuite) TestAllowedReturnURLsAreRefusedInAUserPolicy() {
+	s.assertAllowedReturnURLsRefused(s.staff(),
+		s.customerPolicyPath(s.app.organization.ID, "user", store.UserScopeID(s.customerID(), "ann")), "a user policy")
 }

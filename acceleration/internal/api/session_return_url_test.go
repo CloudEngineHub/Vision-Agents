@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"testing"
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/returnurl"
@@ -22,11 +23,15 @@ import (
 // appOrigin is appReturnURL's origin, which the launch page takes the handoff from.
 const appOrigin = "https://app.example"
 
+// listedReturnURL is the entry the tests list and the return_url they send to match it.
+const listedReturnURL = "https://app.example/connected"
+
 // badReturnURL is plain http on a host that is not loopback, which checkReturnURL refuses
 // (RFC 8252 sections 7.3 and 8.3).
 const badReturnURL = "http://app.example/connectors/done"
 
 func (s *ChatLoginsSuite) TestAChatLoginOfASessionWithAReturnURLIsLaunchedFromItsOriginAndGoesBackThere() {
+	s.listingReturnURLs()
 	connector, grant := s.connector()
 	opened := s.client.createSession(s.returningTo(s.session(s.config(connector, grant), nil), appReturnURL))
 	events := s.client.opens("/v1/agents/sessions/" + opened.Id + "/events")
@@ -41,6 +46,7 @@ func (s *ChatLoginsSuite) TestAChatLoginOfASessionWithAReturnURLIsLaunchedFromIt
 }
 
 func (s *ChatLoginsSuite) TestAStepUpOfASessionWithAReturnURLIsLaunchedFromItsOriginAndGoesBackThere() {
+	s.listingReturnURLs()
 	mine, events, opened := s.steppingUpReturningTo(pointerTo(appReturnURL))
 
 	s.ask(opened)
@@ -55,6 +61,7 @@ func (s *ChatLoginsSuite) TestAStepUpOfASessionWithAReturnURLIsLaunchedFromItsOr
 // authentication sheet, as it does a sign-in's, and the callback hands the sheet back to the
 // app's own scheme.
 func (s *ChatLoginsSuite) TestAStepUpOfASessionReturningToANativeAppIsHandedOffFromItsFragment() {
+	s.listingReturnURLs()
 	mine, events, opened := s.steppingUpReturningTo(pointerTo(nativeReturnURL))
 
 	s.ask(opened)
@@ -109,6 +116,7 @@ func (s *ChatLoginsSuite) TestAStepUpOfASessionWithoutAReturnURLIsLaunchedAndEnd
 // TestAChatCarriedOnAfterItEndedStillGoesBackToItsReturnURL: the session ended, so the next
 // message carries it on from its row (reopenedFromRow), as another process would.
 func (s *ChatLoginsSuite) TestAChatCarriedOnAfterItEndedStillGoesBackToItsReturnURL() {
+	s.listingReturnURLs()
 	connector, grant := s.connector()
 	opened := s.client.createSession(s.returningTo(s.session(s.config(connector, grant), nil), appReturnURL))
 	s.Eventually(func() bool { return s.storedReturnURL(opened.Id) == appReturnURL }, settleFor, 20*time.Millisecond,
@@ -125,6 +133,7 @@ func (s *ChatLoginsSuite) TestAChatCarriedOnAfterItEndedStillGoesBackToItsReturn
 // its own chat is carried on from. (A fork of a stored parent runs on the default model rather
 // than the config's, so the logging-in model does not ask for a login here; the next test does.)
 func (s *ChatLoginsSuite) TestAForkOfAnEndedSessionKeepsItsParentsReturnURL() {
+	s.listingReturnURLs()
 	connector, grant := s.connector()
 	opened := s.client.createSession(s.returningTo(s.session(s.config(connector, grant), nil), appReturnURL))
 	s.Require().Eventually(func() bool { return s.storedReturnURL(opened.Id) == appReturnURL }, settleFor, 20*time.Millisecond,
@@ -140,6 +149,7 @@ func (s *ChatLoginsSuite) TestAForkOfAnEndedSessionKeepsItsParentsReturnURL() {
 // TestAForkNamingAConfigGoesBackToItsParentsReturnURL: a config named on the fork replaces the
 // parent's models, not where the caller's consents go back to.
 func (s *ChatLoginsSuite) TestAForkNamingAConfigGoesBackToItsParentsReturnURL() {
+	s.listingReturnURLs()
 	connector, grant := s.connector()
 	config := s.config(connector, grant)
 	opened := s.client.createSession(s.returningTo(s.session(config, nil), appReturnURL))
@@ -184,6 +194,20 @@ func (s *SocketSessionSuite) TestASocketSessionWithAPlainHTTPReturnURLIsRefused(
 	s.True(websocket.IsCloseError(err, websocket.ClosePolicyViolation), "the socket closes: %v", err)
 }
 
+// listingReturnURLs gives the test an app of its own whose policy lists appReturnURL and
+// nativeReturnURL, so the device of s.client may send them. The fixture's app is shared, so its
+// policy stays as it is.
+func (s *ChatLoginsSuite) listingReturnURLs() {
+	s.useApp(s.data.createApp())
+	s.allowReturnURLs("https://app.example/connectors/done", "io.getstream.assistant:/gmail")
+}
+
+// allowReturnURLs replaces the app policy with one that lists entries as allowed_return_urls.
+func (s *RouterSuite) allowReturnURLs(entries ...string) {
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/policies/app",
+		map[string]any{"allowed_return_urls": append([]string{}, entries...)}, nil))
+}
+
 // returningTo is request with returnURL as its return_url.
 func (s *ChatLoginsSuite) returningTo(request CreateSessionRequest, returnURL string) CreateSessionRequest {
 	request.ReturnUrl = &returnURL
@@ -220,7 +244,7 @@ func (s *ChatLoginsSuite) backAtTheApp(connection string) string {
 }
 
 // storedReturnURL is the session row's return_url, empty for NULL or no row yet.
-func (s *ChatLoginsSuite) storedReturnURL(id string) string {
+func (s *RouterSuite) storedReturnURL(id string) string {
 	var stored sql.NullString
 	err := s.store.ShardDB().QueryRowContext(context.Background(),
 		"SELECT return_url FROM agent_sessions WHERE id = ?", id).Scan(&stored)
@@ -232,7 +256,7 @@ func (s *ChatLoginsSuite) storedReturnURL(id string) string {
 }
 
 // storedWithoutReturnURL is whether the session's row exists with return_url NULL.
-func (s *ChatLoginsSuite) storedWithoutReturnURL(id string) bool {
+func (s *RouterSuite) storedWithoutReturnURL(id string) bool {
 	var count int
 	err := s.store.ShardDB().QueryRowContext(context.Background(),
 		"SELECT count(*) FROM agent_sessions WHERE id = ? AND return_url IS NULL", id).Scan(&count)
@@ -258,4 +282,240 @@ func (s *ChatLoginsSuite) fork(id string, request ForkSessionRequest) Session {
 	s.Require().Equal(http.StatusCreated, s.serverClient.actingFor(s.client).do(http.MethodPost,
 		"/v1/agents/sessions/"+id+"/fork", request, &forked))
 	return forked
+}
+
+// AllowedReturnURLsSuite checks a return_url that a client device sets against the
+// allowed_return_urls of the app policy. Each test has an app of its own, since it writes the
+// app policy.
+type AllowedReturnURLsSuite struct {
+	RouterSuite
+}
+
+func TestAllowedReturnURLsSuite(t *testing.T) {
+	runSuite(t, new(AllowedReturnURLsSuite))
+}
+
+func (s *AllowedReturnURLsSuite) SetupTest() {
+	s.useApp(s.data.createApp())
+}
+
+// unlistedReturnURL is the answer to a client device whose return_url matches no entry.
+var unlistedReturnURL = ErrorDetail{
+	Message: "validation failed: must match an entry in allowed_return_urls of the app policy: add this return_url " +
+		"to that list from your backend (body.return_url)",
+	Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+	DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
+	ExceptionFields: map[string]string{
+		"return_url": "must match an entry in allowed_return_urls of the app policy: add this return_url to that list from your backend",
+	},
+}
+
+// returningTo is a text session with the id given and returnURL as its return_url.
+func returningTo(id, returnURL string) CreateSessionRequest {
+	request := textSession(&id)
+	request.ReturnUrl = &returnURL
+	return request
+}
+
+// assertRefused checks that client's session with returnURL gets unlistedReturnURL and is not created.
+func (s *AllowedReturnURLsSuite) assertRefused(client *testClient, returnURL string) {
+	s.T().Helper()
+	id := s.utils.uuid()
+
+	status, refused := client.failureDetail(http.MethodPost, "/v1/agents/sessions", returningTo(id, returnURL))
+
+	s.Equal(http.StatusBadRequest, status, returnURL)
+	s.Equal(unlistedReturnURL, refused, returnURL)
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/sessions/"+id, nil, nil), returnURL)
+}
+
+// assertKept checks that client's session with returnURL is created and keeps returnURL.
+func (s *AllowedReturnURLsSuite) assertKept(client *testClient, returnURL string) {
+	s.T().Helper()
+	opened := client.createSession(returningTo(s.utils.uuid(), returnURL))
+	s.Eventually(func() bool { return s.storedReturnURL(opened.Id) == returnURL }, settleFor, 20*time.Millisecond,
+		"the row keeps %s", returnURL)
+}
+
+func (s *AllowedReturnURLsSuite) TestAReturnURLFromADeviceIsKeptWhenAnEntryMatchesIt() {
+	s.allowReturnURLs("https://other.example/connected", "https://app.example/connected/*", "com.example.app:/connected")
+
+	s.assertKept(s.client, "https://app.example/connected/done?from=chat")
+	s.assertKept(s.guestClient, "https://APP.example:443/connected/")
+	s.assertKept(s.client, "com.example.app:/connected")
+}
+
+func (s *AllowedReturnURLsSuite) TestAReturnURLFromADeviceIsRefusedWhenNoEntryMatchesIt() {
+	s.allowReturnURLs(listedReturnURL, "com.example.app:/connected")
+
+	for _, device := range []*testClient{s.client, s.guestClient, s.anonymousClient} {
+		s.assertRefused(device, "https://app.example/connected/")
+	}
+	s.assertRefused(s.client, "https://app.example/connected/../admin")
+	s.assertRefused(s.client, "com.example.other:/connected")
+	s.assertRefused(s.client, "http://localhost:5173/connected")
+}
+
+func (s *AllowedReturnURLsSuite) TestAReturnURLFromADeviceIsRefusedUntilTheAppListsIt() {
+	s.assertRefused(s.client, listedReturnURL)
+	s.allowReturnURLs()
+	s.assertRefused(s.client, listedReturnURL)
+
+	s.allowReturnURLs(listedReturnURL)
+
+	s.assertKept(s.client, listedReturnURL)
+}
+
+// A backend's return_url that no entry lists is accepted and stored.
+func (s *AllowedReturnURLsSuite) TestAReturnURLFromABackendNeedsNoEntry() {
+	s.allowReturnURLs(listedReturnURL)
+
+	s.assertKept(s.serverClient, "https://unlisted.example/connected")
+	s.assertKept(s.serverClient.actingFor(s.client), "com.example.unlisted:/connected")
+}
+
+// A device session with no return_url, or an empty one, needs no entry.
+func (s *AllowedReturnURLsSuite) TestADeviceSessionWithNoReturnURLNeedsNoEntry() {
+	for _, returnURL := range []*string{nil, pointerTo("")} {
+		request := textSession(nil)
+		request.ReturnUrl = returnURL
+		opened := s.client.createSession(request)
+		s.Eventually(func() bool { return s.storedWithoutReturnURL(opened.Id) }, settleFor, 20*time.Millisecond)
+	}
+}
+
+// A return_url of a wrong shape gets the shape refusal and not the unlisted one: the shape is checked first.
+func (s *AllowedReturnURLsSuite) TestAReturnURLFromADeviceWithAWrongShapeGetsTheShapeRefusal() {
+	id := s.utils.uuid()
+
+	status, refused := s.client.failureDetail(http.MethodPost, "/v1/agents/sessions", returningTo(id, badReturnURL))
+
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{
+		Message: "validation failed: must use https, or http with a loopback host: localhost, 127.0.0.0/8 or [::1] " +
+			"(body.return_url)",
+		Type: ErrorTypeInvalidRequest, Code: "validation_failed",
+		DocURL: "https://getstream.io/agents/docs/api/errors/#validation_failed",
+		ExceptionFields: map[string]string{
+			"return_url": "must use https, or http with a loopback host: localhost, 127.0.0.0/8 or [::1]",
+		},
+	}, refused)
+}
+
+func (s *AllowedReturnURLsSuite) TestAFailedReadOfTheAppPolicyIsAnInternalErrorAndOpensNoSession() {
+	s.failQueries(`WHERE (scope = 'app')`)
+	id := s.utils.uuid()
+
+	status, refused := s.client.failureDetail(http.MethodPost, "/v1/agents/sessions", returningTo(id, listedReturnURL))
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal("internal_error", refused.Code)
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/sessions/"+id, nil, nil))
+}
+
+// A start frame gets the answer that POST /v1/agents/sessions gives to the same session.
+func (s *SocketSessionSuite) TestASocketSessionWithAReturnURLTheAppDoesNotListIsRefused() {
+	s.useApp(s.data.createApp())
+	sent := map[string]any{"config_id": s.greets("hello"), "return_url": listedReturnURL}
+
+	refused := s.startRefused(s.client, sent)
+
+	s.Equal(map[string]any{
+		"type": "error", "error": unlistedReturnURL.Message, "code": unlistedReturnURL.Code,
+		"error_type": string(unlistedReturnURL.Type), "doc_url": unlistedReturnURL.DocURL,
+	}, refused)
+	status, created := s.client.failureDetail(http.MethodPost, "/v1/agents/sessions", sent)
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unlistedReturnURL, created)
+}
+
+func (s *SocketSessionSuite) TestARefusedStartFrameOpensNoSession() {
+	s.useApp(s.data.createApp())
+	sent := map[string]any{"config_id": s.greets("hello"), "return_url": listedReturnURL}
+
+	s.startRefused(s.client, sent)
+
+	s.Never(func() bool { return s.sessionsOfTheApp() > 0 }, dropped, 10*time.Millisecond, "the refused start frame opened a session")
+}
+
+// sessionsOfTheApp is the number of session rows of the suite's app.
+func (s *RouterSuite) sessionsOfTheApp() int {
+	var count int
+	err := s.store.ShardDB().QueryRowContext(context.Background(),
+		"SELECT count(*) FROM agent_sessions WHERE customer_id = ?", s.customerID()).Scan(&count)
+	s.Require().NoError(err)
+	return count
+}
+
+// A start frame that names a config the app does not have, with a return_url it does not list,
+// is refused for the return_url, as POST /v1/agents/sessions refuses it.
+func (s *SocketSessionSuite) TestAStartFrameWithAnUnlistedReturnURLAndAnUnknownConfigIsRefusedForTheReturnURL() {
+	s.useApp(s.data.createApp())
+	sent := map[string]any{"config_id": s.utils.uuid(), "return_url": listedReturnURL}
+
+	refused := s.startRefused(s.client, sent)
+
+	status, created := s.client.failureDetail(http.MethodPost, "/v1/agents/sessions", sent)
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(unlistedReturnURL, created)
+	s.Equal(map[string]any{
+		"type": "error", "error": unlistedReturnURL.Message, "code": unlistedReturnURL.Code,
+		"error_type": string(unlistedReturnURL.Type), "doc_url": unlistedReturnURL.DocURL,
+	}, refused)
+}
+
+// A backend's start frame needs no entry for its return_url, and the session keeps it.
+func (s *SocketSessionSuite) TestAReturnURLFromABackendNeedsNoEntryOnTheSocket() {
+	s.useApp(s.data.createApp())
+	s.allowReturnURLs(listedReturnURL)
+
+	connection := s.serverClient.opens("/v1/agents/socket")
+	s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": map[string]any{
+		"config_id": s.greets("hello"), "return_url": "https://unlisted.example/connected",
+	}}))
+	answered := s.readFrame(connection)
+
+	s.Require().Equal("session", answered["type"], "the socket answered %v", answered)
+	id := answered["session"].(map[string]any)["id"].(string)
+	s.Eventually(func() bool { return s.storedReturnURL(id) == "https://unlisted.example/connected" }, settleFor, 20*time.Millisecond)
+}
+
+func (s *SocketSessionSuite) TestASocketSessionWithAReturnURLTheAppListsOpens() {
+	s.useApp(s.data.createApp())
+	s.allowReturnURLs(listedReturnURL)
+
+	connection := s.client.opens("/v1/agents/socket")
+	s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": map[string]any{
+		"config_id": s.greets("hello"), "return_url": listedReturnURL,
+	}}))
+	answered := s.readFrame(connection)
+
+	s.Require().Equal("session", answered["type"], "the socket answered %v", answered)
+	id := answered["session"].(map[string]any)["id"].(string)
+	s.Eventually(func() bool { return s.storedReturnURL(id) == listedReturnURL }, settleFor, 20*time.Millisecond)
+}
+
+func (s *SocketSessionSuite) TestASocketSessionIsRefusedAsAnInternalErrorWhenTheAppPolicyCannotBeRead() {
+	s.useApp(s.data.createApp())
+	config := s.greets("hello")
+	s.failQueries(`WHERE (scope = 'app')`)
+
+	refused := s.startRefused(s.client, map[string]any{"config_id": config, "return_url": listedReturnURL})
+
+	internal := internalError()
+	s.Equal(map[string]any{
+		"type": "error", "error": "something went wrong", "code": "internal_error",
+		"error_type": string(internal.Type), "doc_url": internal.DocURL(),
+	}, refused)
+}
+
+// startRefused sends a start frame with session as client, and returns the error frame the
+// router answers with before it closes the socket.
+func (s *SocketSessionSuite) startRefused(client *testClient, session map[string]any) map[string]any {
+	connection := client.opens("/v1/agents/socket")
+	s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": session}))
+	refused := s.readFrame(connection)
+	_, _, err := connection.ReadMessage()
+	s.True(websocket.IsCloseError(err, websocket.ClosePolicyViolation), "the socket closes: %v", err)
+	return refused
 }

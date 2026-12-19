@@ -1791,7 +1791,7 @@ components:
           description: The email address of the end user. For a connection that a user owns, if the connector sets owner_email, the account that the user signs in with must have this email address.
           type: string
         return_url:
-          description: The page of your app where the browser goes when the consent ends. The router adds connection_id and status to its query. By default, the browser goes to the dashboard. It must be an absolute https URL. For a native app, use its private-use scheme in reverse domain form, for example com.example.app:/connected.
+          description: The page of your app where the browser goes when the consent ends. The router adds connection_id and status to its query. By default, the browser goes to the dashboard. It must be an absolute https URL. For a native app, use its private-use scheme in reverse domain form, for example com.example.app:/connected. It needs no entry in allowed_return_urls of the app policy.
           type: string
       type: object
     AvailableNumber:
@@ -4845,7 +4845,7 @@ components:
           $ref: '#/components/schemas/ResumeHistory'
           description: How the router sends the earlier conversation of a continued session to the model. A field that you set replaces the same field of the agent config and of the policies of the app and the organization. The session stores these values and uses them when it opens again. Only a server-side caller can set it.
         return_url:
-          description: The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization.
+          description: The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization. A return_url from a client device must also match an entry in allowed_return_urls of the app policy.
           type: string
         search:
           description: The model for web search, or none for no search tool. Only a server-side caller can set it. By default, the session uses the search of the agent config, or search-fast if there is no config.
@@ -8078,7 +8078,7 @@ components:
         - vendor_call_id
       type: object
     Policy:
-      description: 'The policy of an organization or an app: data handling, prompt injection, allowed models and usage labels. If you do not set a field, the policy has no value for it, and the value of the other level applies.'
+      description: 'The policy of an organization or an app: data handling, prompt injection, allowed models and usage labels. If you do not set a field, the policy has no value for it, and the value of the other level applies. The exception is allowed_return_urls, which only the app policy has.'
       properties:
         allowed_models:
           description: The models that the router can route requests to, as provider/model, in all modalities. Each model must be available on this deployment or be a custom model. By default, all models are allowed. With an empty list, no model is allowed. The router refuses a request if all of its models are outside the list. A failover never uses such a model.
@@ -8087,6 +8087,17 @@ components:
           items:
             type: string
           type: array
+        allowed_return_urls:
+          description: The return URLs that a client device of the app can send as return_url when it creates a session. A return_url from a client device must match one entry, so with no entry a device cannot set one. A return_url from your backend needs no entry. An entry matches a URL with the same scheme, host, port and path, and the router ignores the query of the URL. An entry that ends in /* also matches each path under it, for example https://app.example/connected/*. An http loopback entry with no port matches each port. An entry must not have a query. Set this list only in the app policy.
+          example:
+            - https://app.example/connected
+            - com.example.app:/connected
+          items:
+            type: string
+          maxItems: 32
+          nullable: true
+          type: array
+          uniqueItems: true
         balance_warning_micros:
           description: 'The balance warning threshold of the organization, in millionths of a dollar. At or below it, each response to a backend has the header X-Stream-Balance-Warning: low. The stream event destinations of the organization get one account.balance_low event. It overrides the threshold of the tier and the threshold that Stream set for the organization. By default, one of those applies. You can set it only in the organization policy.'
           example: 20000000
@@ -20123,7 +20134,7 @@ paths:
 
         If the session starts with a floor_control model, it uses that model when it opens again. Otherwise, it uses the floor_control that the agent config has when the session opens again.
 
-        The router stores return_url for a new session, a continued session and a fork.
+        The router stores return_url for a new session, a continued session and a fork. A return_url from a client device must match an entry in allowed_return_urls of the app policy. Otherwise, the response is a 400 validation_failed.
 
         With the prefix "custom:" in voice, the router refuses a name that is not one of your voices. Without the prefix, the router passes such a name to the voice library of the provider.
 
@@ -22405,7 +22416,7 @@ paths:
     get:
       description: |-
         Opens a voice session that sends its audio over this WebSocket. The session does not join a Stream call. OpenAPI cannot describe the frames after the upgrade. Each text frame is a JSON object with a `type`.
-        The first frame of the client must be `start`, and it must arrive in 30 seconds. It has `session`, a `CreateSessionRequest`, and an optional `sample_rate`. The sample rate must be from 8000 to 192000. Defaults to 16000. The router checks `session` with the rules of `createSession`. You cannot set `call`. The session is always a voice session.
+        The first frame of the client must be `start`, and it must arrive in 30 seconds. It has `session`, a `CreateSessionRequest`, and an optional `sample_rate`. The sample rate must be from 8000 to 192000. Defaults to 16000. The router checks `session` with the rules of `createSession`. A `return_url` from a client device must match an entry in `allowed_return_urls` of the app policy. You cannot set `call`. The session is always a voice session.
         The router answers with a `session` frame, which has the `Session` and the `sample_rate`. After it, the binary frames in the two directions are PCM16 mono audio at that rate: the audio of the person to the router, and the speech of the agent to the client, at the speed of a call. The router sends `cleared` when it discards speech that it sent before, because the person interrupted the agent. Tool calls and all other events go over the events socket of the session (`watchSession`).
         If the router refuses the start, it sends an `error` frame and closes the socket with 1008. The frame has the fields `error` (the message), `code`, `error_type` and `doc_url`. The `code` field has the value of `code` in the `createSession` response for the same refusal. The `error_type` field has the value of `type` in that response. The `doc_url` field has the value of `doc_url` in that response.
         If the caller used all of the daily quota, the router refuses the upgrade with a 429 and `Retry-After`. A speech-to-speech session ends when the caller uses all of the daily quota. If the user cannot open a voice session, the router refuses the upgrade with a 403 and the code `permission_denied`.
@@ -27148,7 +27159,7 @@ paths:
       summary: List the phone vendors
   /v1/policies/app:
     get:
-      description: Gets the policy of the calling app. The organization policy also applies. For data_policy, prompt_injection, prompt_injection_fail_closed, allowed_models, require_own_stream_app and tool_output_retention, the app can make it stricter. The app cannot make it weaker. The tags of the organization override the tags of the app. The quota and resume_history of the app replace those of the organization, for each value that the app sets. A client device cannot call it.
+      description: Gets the policy of the calling app. The organization policy also applies. For data_policy, prompt_injection, prompt_injection_fail_closed, allowed_models, require_own_stream_app and tool_output_retention, the app can make it stricter. The app cannot make it weaker. The tags of the organization override the tags of the app. The quota and resume_history of the app replace those of the organization, for each value that the app sets. Only the app policy has allowed_return_urls. A client device cannot call it.
       operationId: getAppPolicy
       responses:
         "200":
@@ -27180,7 +27191,7 @@ paths:
           $ref: '#/components/responses/Unavailable'
       summary: Get the app policy
     put:
-      description: Replaces the policy of the calling app. If you do not set a field, the app policy has no value for it, and the value of the organization policy applies. A client device cannot call it.
+      description: 'Replaces the policy of the calling app. If you do not set a field, the app policy has no value for it, and the value of the organization policy applies. The exception is allowed_return_urls: the organization policy has none, so with no entry here a client device cannot set return_url. A client device cannot call it.'
       operationId: updateAppPolicy
       requestBody:
         content:

@@ -449,6 +449,9 @@ func (s *Server) updateCustomerPolicy(ctx context.Context, request *updateCustom
 	auditedAs := id
 	if scope == store.ScopeUser {
 		appID, userID, _ := store.SplitUserScopeID(id)
+		if sent.AllowedReturnURLs != nil {
+			return nil, returnURLsOutsideAppPolicy("a user policy")
+		}
 		if sent.DataPolicy != nil || sent.PromptInjection != nil || sent.PromptInjectionFailClosed != nil ||
 			sent.AllowedModels != nil || sent.Tags != nil || sent.RequireOwnStreamApp != nil || sent.BalanceWarningMicros != nil {
 			return nil, errUserPolicyQuotaOnly

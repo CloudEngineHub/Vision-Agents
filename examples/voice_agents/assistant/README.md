@@ -50,7 +50,17 @@ STREAM_ACCELERATION_CUSTOMER_ID=examples \
 go run ./backend
 ```
 
-It listens on `:8098`, beside the demo's on `:8099`. Then run one of the apps, as its README says.
+It listens on `:8098`, beside the demo's on `:8099`.
+
+Each app names its own scheme as the `return_url` of a conversation, so a sign-in comes back to
+it (see [Gmail and Linear](#gmail-and-linear)). The router accepts a `return_url` from a phone only
+when the app policy lists it. List it once from the backend, before the first conversation: call
+updateAppPolicy (`PUT /v1/policies/app`) as a server-side caller, with the scheme and path your app
+sends in `allowed_return_urls`, for example `com.example.app:/connected`. Add one entry for each
+app. This call replaces the whole app policy. Without the entry, the router refuses each new
+conversation of the app with a 400 `validation_failed` on `return_url`.
+
+Then run one of the apps, as its README says.
 
 The router needs `GOOGLE_API_KEY` for the agent's model, and `DEEPGRAM_API_KEY` and
 `INWORLD_API_KEY` for a call. Web search needs one of `EXA_API_KEY`, `TAVILY_API_KEY` or
@@ -65,9 +75,9 @@ Linear call waits for you to sign in. Its step in the reply asks you to connect 
 Connect and Not now.
 
 Connect opens the router's sign-in page, with the handoff token in its fragment. You sign in at
-Linear, the router stores the grant, and it hands the sign-in back to the app's own scheme, which
-every new conversation names as its session's `return_url`. The router takes one only in reverse
-domain form (RFC 8252 section 7.1). The call that waited then carries on in the same reply, on
+Linear, the router stores the grant, and it hands the sign-in back to the app's own scheme. Every
+new conversation names that scheme as its session's `return_url`. The router takes one only in
+reverse domain form (RFC 8252 section 7.1), and only when the app policy lists it (see [Run it](#run-it)). The call that waited then carries on in the same reply, on
 your own account, and the agent answers with the list. Later conversations use the account with
 no sign-in.
 

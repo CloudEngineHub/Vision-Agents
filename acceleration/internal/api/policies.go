@@ -8,7 +8,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/returnurl"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -43,18 +45,19 @@ type Policy struct {
 	RequireOwnStreamApp       *bool             `json:"require_own_stream_app,omitempty" doc:"If true, the router never writes the data of the app to the Stream app of the router in app mode, also when the app has no registered Stream app of its own. The app can only read the data that it wrote there before. A true value in the organization policy or the app policy applies to the app. In the organization policy, only the operator of the router can change it. If you do not set it in an update of the organization policy, the stored value does not change."`
 	ResumeHistory             *ResumeHistory    `json:"resume_history,omitempty" doc:"How the sessions of this scope get the history of a conversation that they continue. The most specific level applies, for each field: a server-side session request, then its agent config, then the app policy, then the organization policy, then the default of the router."`
 	BalanceWarningMicros      *int64            `json:"balance_warning_micros,omitempty" minimum:"0" example:"20000000" doc:"The balance warning threshold of the organization, in millionths of a dollar. At or below it, each response to a backend has the header X-Stream-Balance-Warning: low. The stream event destinations of the organization get one account.balance_low event. It overrides the threshold of the tier and the threshold that Stream set for the organization. By default, one of those applies. You can set it only in the organization policy."`
+	AllowedReturnURLs         []string          `json:"allowed_return_urls,omitempty" maxItems:"32" uniqueItems:"true" example:"[\"https://app.example/connected\",\"com.example.app:/connected\"]" doc:"The return URLs that a client device of the app can send as return_url when it creates a session. A return_url from a client device must match one entry, so with no entry a device cannot set one. A return_url from your backend needs no entry. An entry matches a URL with the same scheme, host, port and path, and the router ignores the query of the URL. An entry that ends in /* also matches each path under it, for example https://app.example/connected/*. An http loopback entry with no port matches each port. An entry must not have a query. Set this list only in the app policy."`
 	ToolOutputRetention       *string           `json:"tool_output_retention,omitempty" pattern:"^(|none|[1-9][0-9]*[hd])$" patternDescription:"none, a number of hours such as 12h, or a number of days such as 30d" example:"30d" doc:"How long a session stores the tool data of its recorded turns: the tool arguments and result, the search query and the tool error text. With none, the session stores no tool data. With a duration from 1h to 3650d, such as 12h or 30d, the router removes the data within minutes after that time from the call. The item still has its tool name, time, call ID and failure state, so the item order and the tool usage do not change. By default, or with an empty string, the session stores the data for its full life. The shortest value of the organization policy, the app policy and the output_retention of the tool group or connector binding applies. A change applies to the tool calls that the router records after it. When you delete a session, the router deletes all its data at once."`
 }
 
 func (*Policy) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Description = "The policy of an organization or an app: data handling, prompt injection, allowed " +
 		"models and usage labels. If you do not set a field, the policy has no value for it, and the value of " +
-		"the other level applies."
+		"the other level applies. The exception is allowed_return_urls, which only the app policy has."
 	return schema
 }
 
 // Resolve refuses a retired budget (with its own budget_moved code) and any retention,
-// data policy or tag that no tag on the struct can check.
+// data policy, tag or allowed return URL that no tag on the struct can check.
 func (p *Policy) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 	if p.Budget != nil {
 		return []error{errBudgetMoved}
@@ -63,11 +66,18 @@ func (p *Policy) Resolve(_ huma.Context, prefix *huma.PathBuffer) []error {
 	if message, ok := toolOutputRetentionComplaint("tool_output_retention", options.Retention(value(p.ToolOutputRetention))); !ok {
 		retention = invalid(prefix, "tool_output_retention", message, nil)
 	}
-	return problems(
+	found := problems(
 		retention,
 		errorDetailFrom(prefix, "data_policy", toStorePolicyDataPolicy(p.DataPolicy).Floor().Validate()),
 		errorDetailFrom(prefix, "tags", routing.Tags(p.Tags).Validate()),
 	)
+	for i, entry := range p.AllowedReturnURLs {
+		if err := returnurl.CheckEntry(entry); err != nil {
+			location := fmt.Sprintf("%s[%d]", prefix.With("allowed_return_urls"), i)
+			found = append(found, &huma.ErrorDetail{Message: err.Error(), Location: location})
+		}
+	}
+	return found
 }
 
 // PolicyDataPolicy is what a policy requires of what happens to what its requests send. It has
@@ -140,7 +150,7 @@ func (s *Server) registerPolicies(route *apirouting.Router) {
 			"prompt_injection, prompt_injection_fail_closed, allowed_models, require_own_stream_app and " +
 			"tool_output_retention, the app can make it stricter. The app cannot make it weaker. The tags of the organization " +
 			"override the tags of the app. The quota and resume_history of the app replace those of the " +
-			"organization, for each value that the app sets. A client device cannot call it.",
+			"organization, for each value that the app sets. Only the app policy has allowed_return_urls. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The app policy"},
 		},
@@ -150,7 +160,9 @@ func (s *Server) registerPolicies(route *apirouting.Router) {
 		OperationID: "updateAppPolicy",
 		Summary:     "Replace the app policy",
 		Description: "Replaces the policy of the calling app. If you do not set a field, the app policy has no " +
-			"value for it, and the value of the organization policy applies. A client device cannot call it.",
+			"value for it, and the value of the organization policy applies. The exception is allowed_return_urls: " +
+			"the organization policy has none, so with no entry here a client device cannot set return_url. " +
+			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The stored policy"}},
 		Errors:    errs,
 	}, s.updateAppPolicy))
@@ -260,6 +272,7 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 		RequireOwnStreamApp:       sent.RequireOwnStreamApp,
 		BalanceWarningMicros:      sent.BalanceWarningMicros,
 		ToolOutputRetention:       options.Retention(value(sent.ToolOutputRetention)),
+		AllowedReturnURLs:         sent.AllowedReturnURLs,
 	}
 	if sent.ResumeHistory != nil {
 		resume := resumeHistoryOr(store.ResumeHistory{}, sent.ResumeHistory)
@@ -268,6 +281,10 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 	// Credit is the organization's, so the balance it is warned at is too.
 	if scope == store.ScopeApp && sent.BalanceWarningMicros != nil {
 		return Policy{}, invalidRequest("an app policy must not have balance_warning_micros: set it in the organization policy")
+	}
+	// The list belongs to one app, but any app's backend can write its organization's policy, so the organization policy refuses it.
+	if scope == store.ScopeOrganization && sent.AllowedReturnURLs != nil {
+		return Policy{}, returnURLsOutsideAppPolicy("the organization policy")
 	}
 	// Any app's backend can write its organization's policy, so the one setting that keeps
 	// every app of an organization out of the shared Stream app is the operator's alone. It
@@ -305,6 +322,11 @@ func (s *Server) savePolicy(ctx context.Context, scope store.PolicyScope, id str
 	return s.loadPolicy(ctx, scope, id)
 }
 
+// returnURLsOutsideAppPolicy refuses allowed_return_urls in a policy that is not an app's.
+func returnURLsOutsideAppPolicy(policy string) error {
+	return validationError(field.List(field.Invalid("body.allowed_return_urls", "must be set in the app policy, not in "+policy, nil)))
+}
+
 // loadPolicy reads a scope's policy.
 func (s *Server) loadPolicy(ctx context.Context, scope store.PolicyScope, id string) (Policy, error) {
 	document, err := s.store.Policies.Get(ctx, scope, id)
@@ -322,6 +344,7 @@ func (s *Server) loadPolicy(ctx context.Context, scope store.PolicyScope, id str
 		ResumeHistory:             renderedResumeHistory(value(document.ResumeHistory)),
 		BalanceWarningMicros:      document.BalanceWarningMicros,
 		ToolOutputRetention:       optional(string(document.ToolOutputRetention)),
+		AllowedReturnURLs:         document.AllowedReturnURLs,
 	}, nil
 }
 

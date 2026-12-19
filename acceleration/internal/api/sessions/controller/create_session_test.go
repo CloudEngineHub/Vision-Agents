@@ -267,3 +267,8 @@ func (s *CreateSessionControllerSuite) TestAZoneNobodyCheckedNamedIsNotStored() 
 
 	s.Empty(s.logged.String())
 }
+
+// A deployment with no store begins no consent, so a device's return_url is not checked.
+func (s *CreateSessionControllerSuite) TestADeploymentWithNoStoreDoesNotCheckADevicesReturnURL() {
+	s.NoError(RefuseReturnURL(s.device, nil, reqctx.Identity{AppID: "acme"}, new("https://app.example/connected")))
+}

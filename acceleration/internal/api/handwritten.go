@@ -300,7 +300,8 @@ func documentHandWritten(api huma.API) {
 			"The first frame of the client must be `start`, and it must arrive in 30 seconds. It has " +
 			"`session`, a `CreateSessionRequest`, and an optional `sample_rate`. The sample rate must be " +
 			"from 8000 to 192000. Defaults to 16000. The router checks `session` with the rules of " +
-			"`createSession`. You cannot set `call`. The session is always a voice session.\n" +
+			"`createSession`. A `return_url` from a client device must match an entry in `allowed_return_urls` of the " +
+			"app policy. You cannot set `call`. The session is always a voice session.\n" +
 			"The router answers with a `session` frame, which has the `Session` and the `sample_rate`. After " +
 			"it, the binary frames in the two directions are PCM16 mono audio at that rate: the audio of the " +
 			"person to the router, and the speech of the agent to the client, at the speed of a call. The router " +

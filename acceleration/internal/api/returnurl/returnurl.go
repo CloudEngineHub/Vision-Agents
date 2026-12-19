@@ -15,6 +15,8 @@ import (
 // it keeps (ConnectorEventDestinationRequest.url).
 const MaxBytes = 2048
 
+func errTooLong() error { return fmt.Errorf("must have %d bytes or fewer", MaxBytes) }
+
 // Check is why raw cannot be a consent's return_url, or nil. The launch page posts
 // the handoff to its origin's opener and the callback sends the browser to it, so it must be
 // a page a browser opens: an http(s) URL with a host. Or it is a native app's own scheme,
@@ -22,7 +24,7 @@ const MaxBytes = 2048
 // rather than an opener, so it needs no host and no origin.
 func Check(raw string) error {
 	if len(raw) > MaxBytes {
-		return fmt.Errorf("must have %d bytes or fewer", MaxBytes)
+		return errTooLong()
 	}
 	parsed, err := url.Parse(raw)
 	app := err == nil && NativeAppScheme(parsed.Scheme)

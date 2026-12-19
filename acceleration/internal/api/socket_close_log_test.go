@@ -411,6 +411,38 @@ func (s *SocketCloseLogSuite) TestAVoiceSocketNamingACallIsARefusal() {
 	s.Contains(s.closeLine(id), " close_reason=refused close_code=1008 ")
 }
 
+// Catches a start frame refused for a return_url the app does not list logged as a failure of the
+// router's own.
+func (s *SocketCloseLogSuite) TestAVoiceSocketWithAnUnlistedReturnURLIsARefusal() {
+	id := rand.Text()
+	connection := s.client.withRequestID(id).opens("/v1/agents/socket")
+
+	s.Require().NoError(connection.WriteJSON(map[string]any{
+		"type": "start", "session": map[string]any{"return_url": listedReturnURL},
+	}))
+	s.Contains(s.await(connection, "error")["error"], "allowed_return_urls")
+	_, _ = s.socketEnd(connection)
+
+	s.Contains(s.closeLine(id), " close_reason=refused close_code=1008 ")
+}
+
+// Catches the failure of the app policy read logged with no app, since the line has no context.
+func (s *SocketCloseLogSuite) TestAFailedReadOfTheAppPolicyOnTheVoiceSocketIsLoggedWithTheApp() {
+	// An app of its own, since a policy that an earlier test read is cached and the failure would not reach it.
+	s.useApp(s.data.createApp())
+	id := rand.Text()
+	connection := s.client.withRequestID(id).opens("/v1/agents/socket")
+	s.failQueries(`WHERE (scope = 'app')`)
+
+	s.Require().NoError(connection.WriteJSON(map[string]any{
+		"type": "start", "session": map[string]any{"return_url": listedReturnURL},
+	}))
+	_, _ = s.socketEnd(connection)
+
+	s.NotEmpty(lineWith(s.logged, `msg="could not read the app policy of a socket session"`, " app_id="+s.customerID()+" "))
+	s.Contains(s.closeLine(id), " close_reason=server_error close_code=1008 ")
+}
+
 // Catches a caller naming a conversation another session holds open logged as a failure of the
 // router's own.
 func (s *SocketCloseLogSuite) TestAVoiceSocketForAConversationHeldOpenIsARefusal() {

@@ -162,23 +162,71 @@ func secretValues(scheme Scheme, credential AccessCredential) []string {
 	return secretStrings(credential)
 }
 
-// redactionFrom builds plain, URL-escaped, and JSON-escaped forms of values over one byte,
-// since providers may echo any form. It marks valid %XX escapes on each form so matching
-// folds hex case only inside those escapes, and sorts longest-first to redact nested values
-// whole.
+// redactionFrom builds plain, single/double URL-escaped, and JSON-escaped forms of values over
+// one byte because providers may echo them. Longest forms sort first so nested values are redacted whole.
 func redactionFrom(found []string) redaction {
+	return redactionFromMax(found, 0)
+}
+
+// redactionFromMax builds the same forms as redactionFrom while skipping inputs and derived
+// forms longer than maxLen when maxLen > 0, since whole-match redaction cannot match them.
+func redactionFromMax(found []string, maxLen int) redaction {
 	var r redaction
-	for _, s := range found {
+	var seenRaw map[string]string
+	add := func(raw string) string {
+		if maxLen > 0 && len(raw) > maxLen {
+			return ""
+		}
+		if text, ok := seenRaw[raw]; ok {
+			return text
+		}
+		if seenRaw == nil {
+			seenRaw = make(map[string]string, 16)
+		}
+		form := newRedactionForm(raw)
+		seenRaw[raw] = form.text
+		if !slices.ContainsFunc(r, func(existing redactionForm) bool { return existing.text == form.text }) {
+			r = append(r, form)
+		}
+		return form.text
+	}
+	addPathJSON := func(x string) string {
+		text := add(x)
+		if text == "" {
+			return ""
+		}
+		if strings.IndexByte(x, '&') >= 0 {
+			add(strings.ReplaceAll(x, "&", `\u0026`))
+		}
+		return text
+	}
+	for i, s := range found {
 		// Why: a one-byte value, the path "/" of a URL with none, would take every such byte
 		// out of the body, and a byte alone names nothing.
-		if len(s) <= 1 {
+		if len(s) <= 1 || (maxLen > 0 && len(s) > maxLen) || slices.Contains(found[:i], s) {
 			continue
 		}
-		forms := append([]string{s, url.QueryEscape(s), url.PathEscape(s)}, jsonEscaped(s)...)
-		for _, raw := range forms {
-			form := newRedactionForm(raw)
-			if !slices.ContainsFunc(r, func(existing redactionForm) bool { return existing.text == form.text }) {
-				r = append(r, form)
+		add(s)
+		for _, j := range jsonEscaped(s) {
+			add(j)
+		}
+		q := url.QueryEscape(s)
+		if maxLen <= 0 || len(q) <= maxLen {
+			qLow := add(q)
+			add(url.QueryEscape(q))
+			addPathJSON(url.PathEscape(q))
+			if qLow != "" && qLow != q {
+				add(url.QueryEscape(qLow))
+				addPathJSON(url.PathEscape(qLow))
+			}
+		}
+		if p := url.PathEscape(s); p != q && (maxLen <= 0 || len(p) <= maxLen) {
+			pLow := addPathJSON(p)
+			add(url.QueryEscape(p))
+			addPathJSON(url.PathEscape(p))
+			if pLow != "" && pLow != p {
+				add(url.QueryEscape(pLow))
+				addPathJSON(url.PathEscape(pLow))
 			}
 		}
 	}

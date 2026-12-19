@@ -2489,6 +2489,44 @@ func (s *AuthorizationsSuite) TestAConsentAtACustomConnectorWithATokenInItsPathL
 		"oauth2code: no usable protected resource metadata for "+server.URL, core.LoggedError(err))
 }
 
+func (s *AuthorizationsSuite) TestAConsentWhoseCodeExchangeFailsLogsOnlyItsHost() {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}))
+	s.T().Cleanup(server.Close)
+	token := "tok" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	connector := "custom_fake" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	raw := strings.Replace(
+		s.fakeManifest(connector, 1, "customer", ""),
+		"token: "+s.provider.URL+fakeprovider.PathToken,
+		"token: "+server.URL+"/token/s/"+token+"/exchange",
+		1,
+	)
+	manifest, err := core.ParseManifest([]byte(raw))
+	s.Require().NoError(err)
+	_, err = s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
+	s.Require().NoError(err)
+	s.putClient(connector, s.provider.ClientSecret)
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", appOwned(connector), &created))
+
+	alice := s.browser()
+	callback := s.consent(alice.handOff(s.start(created.ID)))
+	response := alice.get(callback.String())
+
+	s.Equal(http.StatusFound, response.StatusCode)
+	s.Equal(s.landing(created.ID, consentFailed), response.Header.Get("Location"))
+	s.Len(response.Header.Values("Set-Cookie"), 1)
+	s.Equal(ConnectionStatus(store.ConnectionPending), s.get(created.ID).Status)
+	line := s.logged.line(s.T(), "a consent did not complete", created.ID)
+	s.Contains(line, ` error="oauth2code: token: Post \"`+server.URL+`\": EOF"`)
+	s.NotContains(line, token)
+	s.NotContains(s.logged.String(), token)
+}
+
 // TestAConsentWithoutAClientForAPublicClientAsksForNoSecret (AI-1357): PUT oauth-client
 // refuses a client_secret for auth_method none, so the answer asks for the client_id alone.
 func (s *AuthorizationsSuite) TestAConsentWithoutAClientForAPublicClientAsksForNoSecret() {

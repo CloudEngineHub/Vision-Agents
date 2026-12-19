@@ -422,13 +422,15 @@ func read(body io.Reader) ([]byte, error) {
 	return bytes.TrimSpace(raw), nil
 }
 
-// readError is a response body that the router could not read. Its text has no cause, because
-// the cause can contain hosts and addresses. The log line has the cause (core.LoggedError).
+// readError omits the cause from Error since it can hold hosts and addresses. LoggedText keeps
+// the cause with any URLs reduced to their scheme and host.
 type readError struct{ cause error }
 
 func (e *readError) Error() string { return "the router cannot read the answer of the provider" }
 
-func (e *readError) LoggedText() string { return e.Error() + ": " + e.cause.Error() }
+func (e *readError) LoggedText() string {
+	return e.Error() + ": " + core.KeepHosts(core.LoggedError(e.cause))
+}
 
 func (e *readError) Unwrap() error { return e.cause }
 

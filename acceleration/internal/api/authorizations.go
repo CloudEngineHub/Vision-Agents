@@ -1142,7 +1142,7 @@ func (s *Server) completeConsentLocked(ctx context.Context, row store.ConnectorA
 		return consentFailed, core.CredentialState{}, core.StoredCredentials{}
 	}
 	if err != nil {
-		s.logger.Info("a consent did not complete", "connection", row.ConnectionID, "error", err)
+		s.logger.Info("a consent did not complete", "connection", row.ConnectionID, "error", core.LoggedError(err))
 		return consentFailed, core.CredentialState{}, core.StoredCredentials{}
 	}
 

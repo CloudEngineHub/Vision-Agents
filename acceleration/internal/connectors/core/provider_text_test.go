@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -127,6 +129,22 @@ func (s *LoggedDescriptionSuite) TestAJSONEscapedEchoOfASecretIsRedacted() {
 	s.Equal("go [redacted], php [redacted], plain [redacted], plain php [redacted]", core.LoggedDescription(text, secret))
 }
 
+func (s *LoggedDescriptionSuite) TestADoubleURLEscapedEchoOfASecretIsRedacted() {
+	secret := "a b/c&d"
+	text := "qq a%2Bb%252Fc%2526d, qq-l a%2bb%252fc%2526d, pq a+b%252Fc%2526d, pq-l a+b%252fc%2526d, qp a%2520b%252Fc%26d, qp-l a%2520b%252fc%26d, pp a%2520b%252Fc&d, pp-l a%2520b%252fc&d"
+
+	s.Equal("qq [redacted], qq-l [redacted], pq [redacted], pq-l [redacted], qp [redacted], qp-l [redacted], pp [redacted], pp-l [redacted]", core.LoggedDescription(text, secret))
+}
+
+func (s *LoggedDescriptionSuite) TestAPathEscapedJSONHTMLEscapedEchoOfASecretIsRedacted() {
+	secret := "a b/c&d"
+	text := `p a%20b%2Fc\u0026d, p-l a%20b%2fc\u0026d, pp a%2520b%252Fc\u0026d, pp-l a%2520b%252fc\u0026d`
+
+	s.Equal("p [redacted], p-l [redacted], pp [redacted], pp-l [redacted]", core.LoggedDescription(text, secret))
+	s.Equal("p [redacted], pp [redacted]",
+		core.LoggedDescription(`p a%20b%2Fc\u0026d\u0026e, pp a%2520b%252fc\u0026d\u0026e`, "a b/c&d&e"))
+}
+
 // TestASecretHoldingAnotherIsTakenOutWhole (AI-3675 S1.2): api_key's key may hold its header
 // name, and taking the name out first would leave the rest of the key.
 func (s *LoggedDescriptionSuite) TestASecretHoldingAnotherIsTakenOutWhole() {
@@ -164,6 +182,66 @@ func (s *LoggedDescriptionSuite) TestADescriptionOf256BytesIsKeptWhole() {
 
 func (s *LoggedDescriptionSuite) TestACompleteTextEndingWithASecretPrefixIsKept() {
 	s.Equal("prefix abcd", core.LoggedDescription("prefix abcd", "abcd/ef"))
+}
+
+func (s *LoggedDescriptionSuite) TestLoggedDescriptionSkipsOversizedSecretsWithLowAllocations() {
+	slash100K := strings.Repeat("/", 100_000)
+
+	emptyAllocs := testing.AllocsPerRun(10, func() {
+		s.Empty(core.LoggedDescription("", slash100K))
+	})
+	s.Zero(emptyAllocs)
+
+	deniedAllocs := testing.AllocsPerRun(10, func() {
+		s.Equal("denied", core.LoggedDescription("denied", slash100K))
+	})
+	s.Less(deniedAllocs, float64(10))
+
+	longText := strings.Repeat("a", 100_000)
+	slash40K := strings.Repeat("/", 40_000)
+	// When the secret fits in text (40 KB <= 100 KB) but its URL-escaped form does not
+	// (120 KB > 100 KB), skip double-escaping so allocations stay well below 2 MB.
+	bytes40K := measureAllocBytes(func() {
+		_ = core.LoggedDescription(longText, slash40K)
+	})
+	s.Less(bytes40K, uint64(1_500_000))
+
+	space40K := strings.Repeat(" ", 40_000)
+	bytesSpace40K := measureAllocBytes(func() {
+		_ = core.LoggedDescription(longText, space40K)
+	})
+	s.Less(bytesSpace40K, uint64(1_300_000))
+
+	slash30KAmp := strings.Repeat("/", 30_000) + "&"
+	bytes30KAmp := measureAllocBytes(func() {
+		_ = core.LoggedDescription(longText, slash30KAmp)
+	})
+	s.Less(bytes30KAmp, uint64(5_000_000))
+}
+
+func (s *LoggedDescriptionSuite) TestExactLengthEncodedFormsAreRedacted() {
+	s.Equal("[redacted]", core.LoggedDescription("a%2Fb", "a/b"))
+	s.Equal("[redacted]", core.LoggedDescription("a%20b", "a b"))
+}
+
+func (s *LoggedDescriptionSuite) TestLeadingAmpersandPathEscapedJSONFormIsRedacted() {
+	s.Equal("[redacted]", core.LoggedDescription(`\u0026a%2Fb`, "&a/b"))
+}
+
+func measureAllocBytes(fn func()) uint64 {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	// Warm up runtime state and take the minimum of three runs because GC or pool misses under -race add jitter.
+	fn()
+	minBytes := ^uint64(0)
+	for range 3 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		fn()
+		runtime.ReadMemStats(&after)
+		minBytes = min(minBytes, after.TotalAlloc-before.TotalAlloc)
+	}
+	return minBytes
 }
 
 // LoggedMessageSuite is what a log line says of the error a call returned (LoggedMessage,
@@ -238,6 +316,60 @@ func (s *LoggedMessageSuite) TestAnUppercaseSchemeKeepsOnlyItsHost() {
 	err := errors.New(`Get "HTTPS://crm.example/mcp?access_token=` + queryToken + `": EOF`)
 
 	s.Equal(`Get "https://crm.example": EOF`, core.LoggedMessage(err, nil))
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsHandlesEscapedQuotesAndBackslashes() {
+	s.Equal(`Post "https://evil.example": redirect refused`,
+		core.KeepHosts(`Post "https://evil.example/cb?a=\"b&secret=1": redirect refused`))
+	s.Equal(`Post "https://evil.example": redirect refused`,
+		core.KeepHosts(`Post "https://evil.example/cb?a=1\\": redirect refused`))
+	s.Equal(`Post "https://evil.example": redirect refused`,
+		core.KeepHosts(`Post "https://evil.example/cb?a=\\\"b&secret=1": redirect refused`))
+	s.Equal(`Post "https://evil.example": redirect refused`,
+		core.KeepHosts(`Post "https://evil.example/cb?a=1\nb&secret=1": redirect refused`))
+	s.Equal(`Post "https://evil.example": redirect refused`,
+		core.KeepHosts(`Post "https://evil.example/cb?a=1\"": redirect refused`))
+	s.Equal(`Post "<url>": redirect refused`,
+		core.KeepHosts(`Post "https://evil.example\\?secret=1": redirect refused`))
+	s.Equal(`see https://evil.example\ next`,
+		core.KeepHosts(`see https://evil.example/path\ next`))
+	s.Equal(`plain prose with "quotes" and \\ backslashes`,
+		core.KeepHosts(`plain prose with "quotes" and \\ backslashes`))
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsRedactsNonHTTPSchemesAndRespectsBoundaries() {
+	s.Equal(`Post "ftp://evil.example": refused`,
+		core.KeepHosts(`Post "ftp://user:pass@evil.example/path?k=v": refused`))
+	s.Equal(`Post "ftp://evil.example": refused`,
+		core.KeepHosts(`Post "FTP://user:pass@evil.example/path?k=v": refused`))
+	s.Equal(`Post "<url>": refused`,
+		core.KeepHosts(`Post "file:///etc/passwd?k=v": refused`))
+	s.Equal(`Post "gopher://evil.example": refused`,
+		core.KeepHosts(`Post "gopher://evil.example/1/secret?k=v": refused`))
+	s.Equal(`Post "custom+scheme://evil.example": refused`,
+		core.KeepHosts(`Post "custom+scheme://user:pass@evil.example/p?k=v": refused`))
+	s.Equal(`Post "foo+https://evil.example": refused`,
+		core.KeepHosts(`Post "foo+https://evil.example/p?k=v": refused`))
+	s.Equal(`Post "s3://evil.example": refused`,
+		core.KeepHosts(`Post "s3://user:pass@evil.example/p?k=v": refused`))
+	s.Equal(`Post "s-://evil.example": refused`,
+		core.KeepHosts(`Post "s-://user:pass@evil.example/p?k=v": refused`))
+	s.Equal(`Post "s.://evil.example": refused`,
+		core.KeepHosts(`Post "s.://user:pass@evil.example/p?k=v": refused`))
+	s.Equal(`Post "s+://evil.example": refused`,
+		core.KeepHosts(`Post "s+://user:pass@evil.example/p?k=v": refused`))
+	s.Equal(`Post "a://evil.example": refused`,
+		core.KeepHosts(`Post "a://user:pass@evil.example/p?k=v": refused`))
+	s.Equal(`bad(https://evil.example 123https://evil.example 1.https://evil.example 1+https://evil.example`,
+		core.KeepHosts(`bad(https://evil.example/p?k=v) 123https://evil.example/p?k=v 1.https://evil.example/p?k=v 1+https://evil.example/p?k=v`))
+	s.Equal(`Post "https://a.example": Get "ftp://b.example": refused`,
+		core.KeepHosts(`Post "https://a.example/p?x=1": Get "ftp://user:pass@b.example/q?s=2": refused`))
+	s.Equal(`the separator is :// and scheme ftp:// or a+b:// has no path`,
+		core.KeepHosts(`the separator is :// and scheme ftp:// or a+b:// has no path`))
+	s.Equal("see path\\to\\file and ctrl\x01://evil.example/p?k=v",
+		core.KeepHosts("see path\\to\\file and ctrl\x01://evil.example/p?k=v"))
+	s.Equal("Post \"<url>\": refused",
+		core.KeepHosts("Post \"https://evil.example/\x00?s=1\": refused"))
 }
 
 // The one KiB is 1024 bytes, not whatever core.MessageBytes holds.

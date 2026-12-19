@@ -663,6 +663,39 @@ func (s *TransportsSuite) TestAnExchangeRedactStripsLowercasePercentEscapedURI()
 	s.Equal("keep %2F [redacted] %2B [redacted]", exchange.Redact("keep %2F /a%2fb/mcp?k=v%3D1%26z %2B /a%2Fb/mcp?k=v%3d1%26z"))
 }
 
+func (s *TransportsSuite) TestAnExchangeRedactAndErrorBodyStripDoubleEncodedAndPathJSONSecrets() {
+	secret := "a b/c&d"
+	s.resolver.renew(secret)
+	s.provider.accept(secret)
+	body := `qq a%2Bb%252Fc%2526d qql a%2bb%252fc%2526d pq a+b%252Fc%2526d pql a+b%252fc%2526d qp a%2520b%252Fc%26d qpl a%2520b%252fc%26d pp a%2520b%252Fc&d ppl a%2520b%252fc&d pj a%20b%2fc\u0026d ppj a%2520b%252Fc\u0026d ppjl a%2520b%252fc\u0026d`
+	s.provider.answer(http.StatusBadRequest, nil, body)
+	ctx, exchange := core.WithExchange(context.Background())
+
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+
+	s.Require().NoError(err)
+	s.read(response)
+	want := "qq [redacted] qql [redacted] pq [redacted] pql [redacted] qp [redacted] qpl [redacted] pp [redacted] ppl [redacted] pj [redacted] ppj [redacted] ppjl [redacted]"
+	s.Equal(want, exchange.ErrorBody())
+	s.Equal(want, exchange.Redact(body))
+	s.Equal(want, exchange.RedactCredential(body))
+}
+
+func (s *TransportsSuite) TestAnExchangeKeepsNoStartOfADoubleEncodedPathJSONSecretItsKiBEndsInside() {
+	secret := "a b/c&d"
+	s.resolver.renew(secret)
+	s.provider.accept(secret)
+	before := strings.Repeat("b", 1009)
+	s.provider.answer(http.StatusBadRequest, nil, before+`a%2520b%252fc\u0026d tail`)
+	ctx, exchange := core.WithExchange(context.Background())
+
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+
+	s.Require().NoError(err)
+	s.read(response)
+	s.Equal(before, exchange.ErrorBody())
+}
+
 // TestAnExchangeKeepsNoStartOfATokenItsKiBEndsInside: the KiB ends on the first 4 bytes of
 // the token the provider repeats, which are cut off with it.
 func (s *TransportsSuite) TestAnExchangeKeepsNoStartOfATokenItsKiBEndsInside() {
@@ -765,6 +798,24 @@ func (s *TransportsSuite) TestAnExchangeRedactOnNonMatchingLargeBodyWithPercentA
 
 		allocs := testing.AllocsPerRun(10, func() {
 			if got := exchange.Redact(largeBody); got != largeBody {
+				s.Fail("unexpected change")
+			}
+		})
+		s.Zero(allocs)
+	})
+
+	s.Run("non-matching double-encoded and path-json forms", func() {
+		s.resolver.renew("a b/c&d")
+		s.provider.accept("a b/c&d")
+		s.provider.answer(http.StatusBadRequest, nil, "ok")
+		ctx, exchange := core.WithExchange(context.Background())
+		response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+		s.Require().NoError(err)
+		s.read(response)
+		htmlBody := largeBody + `\u0026`
+
+		allocs := testing.AllocsPerRun(10, func() {
+			if got := exchange.Redact(htmlBody); got != htmlBody {
 				s.Fail("unexpected change")
 			}
 		})

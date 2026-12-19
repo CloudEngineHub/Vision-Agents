@@ -15,6 +15,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"testing/iotest"
 	"time"
 	"unicode/utf8"
 
@@ -1419,6 +1420,132 @@ func (s *OAuth2CodeSuite) TestRevokeRedirectRefusalRedactsLocationAndKeepsPrefix
 	s.Require().Error(err)
 	s.Equal(core.OutcomeUncertain, s.outcome(err).Kind)
 	s.Equal(`uncertain: oauth2code: revoke: Post "https://redirect.example": redirect refused`, core.LoggedError(err))
+}
+
+type loggedTextCause struct {
+	raw  string
+	safe string
+}
+
+func (e loggedTextCause) Error() string      { return e.raw }
+func (e loggedTextCause) LoggedText() string { return e.safe }
+
+func (s *OAuth2CodeSuite) redirectRefusalServer(location string) (*httptest.Server, *http.Client) {
+	redirect := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", location)
+		w.WriteHeader(http.StatusFound)
+	}))
+	s.T().Cleanup(redirect.Close)
+	client := redirect.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
+	return redirect, client
+}
+
+func (s *OAuth2CodeSuite) assertRevokeRedirectRefusalLogsHost(location, wantHost string) {
+	srv := fakeprovider.New(s.T())
+	redirect, client := s.redirectRefusalServer(location)
+	resolved := s.preregistered(srv)
+	_, stored := s.connected(srv, resolved, nil)
+	resolved.Endpoints["revoke"] = redirect.URL + "/revoke/secret-seg?tok=secret-val"
+	scheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+
+	err := scheme.Revoke(s.ctx, stored, resolved)
+	s.Require().Error(err)
+	s.Equal(fmt.Sprintf(`uncertain: oauth2code: revoke: Post %q: redirect refused`, wantHost), core.LoggedError(err))
+}
+
+func (s *OAuth2CodeSuite) assertExchangeRedirectRefusalLogsHost(location, wantHost string) {
+	srv := fakeprovider.New(s.T())
+	redirect, client := s.redirectRefusalServer(location)
+	resolved := s.preregistered(srv)
+	resolved.Endpoints["token"] = redirect.URL + "/token/secret-seg?tok=secret-val"
+	scheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+	out, callback := s.consent(srv, scheme, resolved)
+
+	_, _, err := scheme.Complete(s.ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out.State, Query: callback})
+	s.Require().Error(err)
+	s.Equal(fmt.Sprintf(`oauth2code: token: Post %q: redirect refused`, wantHost), core.LoggedError(err))
+}
+
+const (
+	redirectHostHTTPS         = "https://redir.example"
+	redirectHostFTP           = "ftp://redir.example"
+	redirectLocationQuote     = `https://redir.example/cb?a="b&secret=redir-tok`
+	redirectLocationBackslash = `https://redir.example/cb?a=1\`
+	redirectLocationFTP       = "ftp://user:pass@redir.example/cb?code=redir-tok"
+)
+
+func (s *OAuth2CodeSuite) TestRevokeRedirectRefusalWithEscapedQuoteRedactsLocation() {
+	s.assertRevokeRedirectRefusalLogsHost(redirectLocationQuote, redirectHostHTTPS)
+}
+
+func (s *OAuth2CodeSuite) TestRevokeRedirectRefusalWithTrailingBackslashRedactsLocation() {
+	s.assertRevokeRedirectRefusalLogsHost(redirectLocationBackslash, redirectHostHTTPS)
+}
+
+func (s *OAuth2CodeSuite) TestRevokeRedirectRefusalWithNonHTTPSchemeRedactsLocation() {
+	s.assertRevokeRedirectRefusalLogsHost(redirectLocationFTP, redirectHostFTP)
+}
+
+func (s *OAuth2CodeSuite) TestExchangeRedirectRefusalWithEscapedQuoteRedactsLocation() {
+	s.assertExchangeRedirectRefusalLogsHost(redirectLocationQuote, redirectHostHTTPS)
+}
+
+func (s *OAuth2CodeSuite) TestExchangeRedirectRefusalWithTrailingBackslashRedactsLocation() {
+	s.assertExchangeRedirectRefusalLogsHost(redirectLocationBackslash, redirectHostHTTPS)
+}
+
+func (s *OAuth2CodeSuite) TestExchangeRedirectRefusalWithNonHTTPSchemeRedactsLocation() {
+	s.assertExchangeRedirectRefusalLogsHost(redirectLocationFTP, redirectHostFTP)
+}
+
+func (s *OAuth2CodeSuite) TestReadErrorLoggedTextRedactsURLsAndUsesCauseLoggedText() {
+	srv := fakeprovider.New(s.T())
+	resolved := s.preregistered(srv)
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(iotest.ErrReader(&url.Error{Op: "Get", URL: "https://read.example/cb/read-seg?tok=read-tok", Err: io.EOF})),
+			Request:    r,
+		}, nil
+	})}
+	scheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+	out, callback := s.consent(srv, scheme, resolved)
+
+	_, _, err := scheme.Complete(s.ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out.State, Query: callback})
+	s.Require().Error(err)
+	s.Equal(`the router cannot read the answer of the provider: Get "https://read.example": EOF`, core.LoggedError(err))
+
+	ctx, cancel := context.WithCancel(s.ctx)
+	cancelClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		cancel()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(iotest.ErrReader(&url.Error{Op: "Get", URL: "ftp://user:pass@read.example/cb?tok=read-tok", Err: io.EOF})),
+			Request:    r,
+		}, nil
+	})}
+	cancelScheme := s.scheme(cancelClient, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+	out2, callback2 := s.consent(srv, cancelScheme, resolved)
+	_, _, cutErr := cancelScheme.Complete(ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out2.State, Query: callback2})
+	s.Require().Error(cutErr)
+	s.Equal(`context canceled: the router cannot read the answer of the provider: Get "ftp://read.example": EOF`, core.LoggedError(cutErr))
+
+	safeClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(iotest.ErrReader(loggedTextCause{raw: "secret-raw", safe: "see https://read.example/secret?tok=1"})),
+			Request:    r,
+		}, nil
+	})}
+	safeScheme := s.scheme(safeClient, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+	out3, callback3 := s.consent(srv, safeScheme, resolved)
+	_, _, safeErr := safeScheme.Complete(s.ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out3.State, Query: callback3})
+	s.Require().Error(safeErr)
+	s.Equal(`the router cannot read the answer of the provider: see https://read.example`, core.LoggedError(safeErr))
 }
 
 func (s *OAuth2CodeSuite) TestRefreshAndExchangeTransportErrorsRedactURLsAndKeepPrefix() {

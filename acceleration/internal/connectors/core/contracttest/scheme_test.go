@@ -49,3 +49,15 @@ func (s *FormsSuite) TestFormsKeepInvalidPercentSequencesAndTrailingPercentExact
 		s.NotContains(got, unexpected)
 	}
 }
+
+func (s *FormsSuite) TestFormsIncludeLowercasePercentEscapesForQuotedAndJSONForms() {
+	got := forms("X-Key%2FA\x01\"b\\c")
+
+	s.Contains(got, `X-Key%2FA\x01\"b\\c`)
+	s.Contains(got, `X-Key%2fA\x01\"b\\c`)
+	s.Contains(got, `X-Key%2FA\u0001\"b\\c`)
+	s.Contains(got, `X-Key%2fA\u0001\"b\\c`)
+	s.NotContains(got, `X-Key%2fa\x01\"b\\c`)
+	s.NotContains(got, `X-Key%2fa\u0001\"b\\c`)
+	s.NotContains(got, `x-key%2fA\u0001\"b\\c`)
+}

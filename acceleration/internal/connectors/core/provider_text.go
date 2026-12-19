@@ -15,7 +15,7 @@ import (
 const DescriptionBytes = 256
 
 // LoggedDescription is a provider's error_description (RFC 6749 sections 4.1.2.1 and 5.2) as a
-// log line has it: each of secrets replaced by [redacted], every http or https URL kept to its
+// log line has it: each of secrets replaced by [redacted], every scheme:// URL kept to its
 // scheme and host (KeepHosts), cut to DescriptionBytes at a UTF-8 boundary. secrets are what
 // the request carried that the provider may echo, such as the refresh token and the client
 // secret; one of a byte or none is left alone, as redactionOf leaves it.
@@ -23,7 +23,10 @@ const DescriptionBytes = 256
 // Example: "refresh token rt-1 revoked, see https://idp.example/e?t=rt-1" with secret rt-1 is
 // "refresh token [redacted] revoked, see https://idp.example".
 func LoggedDescription(text string, secrets ...string) string {
-	return quote.CutAtRune(KeepHosts(redactionFrom(secrets).apply(text, true)), DescriptionBytes)
+	if text == "" {
+		return ""
+	}
+	return quote.CutAtRune(KeepHosts(redactionFromMax(secrets, len(text)).apply(text, true)), DescriptionBytes)
 }
 
 // MessageBytes bounds provider_message on a log line (LoggedMessage): 1 KiB, the ticket's choice
@@ -36,7 +39,7 @@ const MessageBytes = 1 << 10
 // or the JSON-RPC error's text, or the refusal's reason (session's dispatcher.recheck), and
 // for an UnreachedError its Message followed by its Err's text. Empty for nil.
 //
-// Every http or https URL in it keeps only its scheme and host, since its userinfo, path or
+// Every scheme:// URL in it keeps only its scheme and host, since its userinfo, path or
 // query can carry a token. The text is searched rather than a *url.Error unwrapped: the MCP
 // SDK also flattens one into text with %v, where errors.As no longer finds it (go-sdk v1.8.0
 // mcp/streamable.go:2174 and :2560), and a connector's endpoints are all https
@@ -68,18 +71,19 @@ func LoggedMessage(err error, redact func(string) string) string {
 }
 
 // LoggedBody is the start of a 4xx's or a 5xx's body (Exchange.ErrorBody, already redacted) as
-// a log line has it: without the UTF-8 sequence its 1 KiB cut may end inside, with every http or
-// https URL kept to its scheme and host (KeepHosts), at most maxErrorExcerpt bytes.
+// a log line has it: without the UTF-8 sequence its 1 KiB cut may end inside, with every scheme://
+// URL kept to its scheme and host (KeepHosts), at most maxErrorExcerpt bytes.
 func LoggedBody(body string) string {
 	return quote.CutAtRune(KeepHosts(wholeRunes(body)), maxErrorExcerpt)
 }
 
-// anyURL is an http or https URL in a text, up to the space or quote that ends it.
-var anyURL = regexp.MustCompile(`(?i)https?://[^\s"]+`)
+// anyURL matches a scheme:// URL up to whitespace or an unescaped quote, because quoted
+// error strings escape inner quotes as \" and backslashes as \\.
+var anyURL = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://(?:\\[^\s]|[^\s"\\])+`)
 
-// KeepHosts is text with every http or https URL in it kept to its scheme and host, since a
-// URL's userinfo, path or query can carry a token. A URL that does not parse with a host
-// becomes "<url>".
+// KeepHosts is text with every scheme:// URL in it kept to its scheme and host, since a URL's
+// userinfo, path or query can carry a token. A URL that does not parse with a host becomes
+// "<url>".
 //
 // Example: `Post "https://crm.example/mcp?access_token=x": EOF` is
 // `Post "https://crm.example": EOF`.

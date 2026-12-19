@@ -348,9 +348,8 @@ func (s *Server) getConnectorOAuthClient(ctx context.Context, request *getOAuthC
 	}}, nil
 }
 
-// oauthClientLockWait bounds how long a shared lock 846 waiter waits, since
-// deleteConnectorOAuthClient holds exclusive lock 846 across grant reads, revokeGrants, and
-// DeleteIfUnchanged.
+// oauthClientLockWait bounds shared OAuth client lock waits, since deleteConnectorOAuthClient
+// and forced deleteConnector hold the exclusive lock to read and revoke grants before deleting.
 func (s *Server) oauthClientLockWait() time.Duration {
 	return 2*s.forcedDeleteBudget() + s.revokeBudget()
 }
@@ -405,7 +404,7 @@ func (s *Server) deleteConnectorOAuthClient(ctx context.Context, request *delete
 			return nil, endErr
 		}
 		if s.forcedDeleteRanOut(ctx, lockCtx, request.ID) {
-			s.logger.WarnContext(ctx, oauthClientLockTimeoutLog, "connector", request.ID, "error", err)
+			s.logger.WarnContext(ctx, oauthClientLockTimeoutLog, "connector", quote.Value(request.ID), "error", err)
 			return nil, errForcedDeleteWait(request.ID)
 		}
 		return nil, err
@@ -453,7 +452,7 @@ func (s *Server) revokeClientGrants(ctx context.Context, customerID, connectorID
 			return store.ConnectorOAuthClient{}, nil, nil, false, endErr
 		}
 		if s.forcedDeleteRanOut(ctx, listCtx, connectorID) {
-			s.logger.WarnContext(ctx, oauthClientListTimeoutLog, "connector", connectorID, "error", err)
+			s.logger.WarnContext(ctx, oauthClientListTimeoutLog, "connector", quote.Value(connectorID), "error", err)
 			return store.ConnectorOAuthClient{}, nil, nil, false, errForcedDeleteWait(connectorID)
 		}
 		return store.ConnectorOAuthClient{}, nil, nil, false, err
@@ -483,6 +482,14 @@ func (s *Server) revokeClientGrants(ctx context.Context, customerID, connectorID
 	}
 	if unread != nil {
 		s.logger.WarnContext(ctx, unreadGrantLog, "error", unread)
+	}
+	// An older pod or another client's consent can replace a grant between listing and reading.
+	// We skip any grant that no longer belongs to this customer client.
+	for id, state := range held {
+		client, ok := core.ClientOf(s.connectors.Schemes, state.Credentials)
+		if !ok || client.Registration != core.ClientCustomer || client.ID != record.ClientID {
+			delete(held, id)
+		}
 	}
 	if !hasRevocableGrant(held) {
 		return store.ConnectorOAuthClient{}, nil, nil, false, nil

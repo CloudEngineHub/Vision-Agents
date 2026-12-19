@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"runtime/debug"
@@ -19,6 +20,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -564,7 +566,7 @@ func (s *Server) revokeBudget() time.Duration {
 // It detaches from the caller's context because dropped tokens can never be revoked later.
 // Any failure is logged, and the return value reports success.
 func (s *Server) revokeAtProvider(ctx context.Context, connection store.ConnectorConnection, held core.CredentialState, after string) bool {
-	if held.Credentials.Scheme == "" {
+	if held.Credentials.Scheme == "" || core.IsStatic(s.connectors.Schemes, connection.AuthScheme) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.revokeBudget())
@@ -577,10 +579,35 @@ func (s *Server) revokeAtProvider(ctx context.Context, connection store.Connecto
 func (s *Server) revokeOne(ctx context.Context, connection store.ConnectorConnection, held core.CredentialState, after string) bool {
 	revoked, err := s.revokeHeld(ctx, connection, held)
 	if err != nil {
-		s.logger.Error("could not revoke a grant at the provider", "after", after, "connection", connection.ID,
+		// Revoke logs client-status invalid_grant codes at WARN because the token is typically revoked
+		// or expired, though Slack's invalid_auth can also mean a disallowed IP address.
+		level := slog.LevelError
+		if isRevokeWarning(err) {
+			level = slog.LevelWarn
+		}
+		s.logger.Log(ctx, level, "could not revoke a grant at the provider", "after", after, "connection", connection.ID,
 			"connector", connection.ConnectorID, "error", core.LoggedError(err))
 	}
 	return revoked
+}
+
+func isRevokeWarning(err error) bool {
+	_, clientRemoved := errors.AsType[*oauth2code.ClientRemovedError](err)
+	if clientRemoved {
+		return false
+	}
+	tokenErr, hasTokenErr := errors.AsType[*oauth2code.TokenError](err)
+	if !hasTokenErr {
+		return false
+	}
+	if tokenErr.Status >= http.StatusInternalServerError {
+		return false
+	}
+	if tokenErr.Code == "" || tokenErr.Code == "ok_false" {
+		return false
+	}
+	outcome, ok := errors.AsType[*core.OutcomeError](err)
+	return ok && outcome.Outcome.Kind == core.OutcomeInvalidGrant
 }
 
 // revocableGrants is the credential state of each of connections whose manifest revision says
@@ -614,6 +641,10 @@ func (s *Server) readRevocableGrants(ctx context.Context, connections []store.Co
 			unread = append(unread, stack.Wrap(fmt.Errorf("api: stop reading grants before connection %s (%d remaining): %w",
 				connection.ID, len(connections)-i, err)))
 			break
+		}
+		// We skip reading definitions and secrets for static credentials because static credentials have no revocation endpoint.
+		if core.IsStatic(s.connectors.Schemes, connection.AuthScheme) {
+			continue
 		}
 		key := revision{connection.ConnectorID, connection.DefinitionRevision}
 		revokes, read := optsIn[key]
@@ -708,11 +739,13 @@ func (s *Server) revokeGrants(ctx context.Context, connections []store.Connector
 	return revoked
 }
 
-// revokeHeld is revokeAtProvider's revoke, and whether the provider revoked the grant: false
-// with a nil error when the manifest does not opt in.
+// revokeHeld revokes a grant at the provider unless the scheme is static or revoke_on_delete is false, returning (false, nil) so revokeOne skips logging.
 func (s *Server) revokeHeld(ctx context.Context, connection store.ConnectorConnection, held core.CredentialState) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
+	}
+	if core.IsStatic(s.connectors.Schemes, connection.AuthScheme) {
+		return false, nil
 	}
 	definition, err := s.store.ConnectorDefinitions.Get(ctx, connection.CustomerID, connection.ConnectorID, held.DefinitionRevision)
 	if err != nil || !definition.Manifest.RevokeOnDelete {

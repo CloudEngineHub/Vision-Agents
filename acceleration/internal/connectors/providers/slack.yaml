@@ -32,7 +32,9 @@ id: slack
 # dashboard asks for the Slack app's ID and signing secret beside its client. 12 lets only a
 # user own a connection (owners). 13 marks it sensitive and says in the description that a send
 # needs approval. 14 marks 5 to 7 broken. 15 turns on revoke_on_delete and sets revoke_token to
-# access so deleting, reconnecting, or removing the client revokes the user token at auth.revoke.
+# access so connection delete, user delete, app OAuth client removal, refused consent
+# (account_mismatch), OAuth reconnect, and PUT .../credentials replacement (when neither
+# token is reused) revoke the user token at auth.revoke.
 revision: 15
 # Only a user may own a connection, since its token is one person's Slack user token and an app
 # connection would share that person's messages with every user of the app.
@@ -40,7 +42,9 @@ owners: [user]
 # A Slack user token reads one person's DMs and private channels, so a config that binds slack
 # must hold every tool that sends data out for a person's approval.
 sensitive: true
-# Deleting, reconnecting, or removing the client revokes the Slack user token at auth.revoke.
+# Connection delete, user delete, app OAuth client removal, refused consent
+# (account_mismatch), OAuth reconnect, and PUT .../credentials replacement (when neither
+# token is reused) revoke the Slack user token at auth.revoke.
 revoke_on_delete: true
 # Slack's auth.revoke ends access tokens (xoxe.xoxp-...), not rotating refresh tokens (xoxe-1-...).
 revoke_token: access

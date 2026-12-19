@@ -3671,7 +3671,7 @@ components:
           readOnly: true
           type: integer
         revoke_on_delete:
-          description: If true, the router revokes the grant at the provider when it deletes a connection. It is present only for a custom connector.
+          description: If true, the router revokes an OAuth grant at the provider when you delete a connection, user, or your OAuth client, or run a forced connector delete. It also revokes the grant when a consent ends with account_mismatch. After an OAuth reconnect or PUT /v1/agents/connections/{id}/credentials, the router revokes the old grant if neither the access nor refresh token is reused. It is present only for a custom connector.
           type: boolean
         sandbox:
           $ref: '#/components/schemas/ConnectorSandbox'
@@ -5095,7 +5095,7 @@ components:
           minimum: 1
           type: integer
         revoke_on_delete:
-          description: If true, the router revokes the grant at the revocation_endpoint of the provider (RFC 8414) when it deletes a connection. It does the same when it deletes the user of the connection, the OAuth client of the app or the connector. It needs oauth2_code in schemes.
+          description: If true, the router revokes an OAuth grant at the provider's revocation_endpoint (RFC 8414). Revocation runs when you delete a connection, user, or your OAuth client, or run a forced connector delete. It also runs when a consent ends with account_mismatch. After an OAuth reconnect or PUT /v1/agents/connections/{id}/credentials, the router revokes the old grant if neither the access nor refresh token is reused. If you set revoke_on_delete to true, schemes must include oauth2_code. By default, the router does not revoke grants.
           type: boolean
         schemes:
           description: The auth schemes that a connection can use. Each scheme must be available on this deployment. The schemes must be unique. A custom connector cannot use oauth2_client_credentials. An http custom connector cannot use oauth2_code. If you set oauth2_code, client.registration must not be empty.

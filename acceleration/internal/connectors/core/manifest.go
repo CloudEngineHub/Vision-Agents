@@ -110,11 +110,9 @@ type Manifest struct {
 	// from the id_token too. Left out of the JSON when false, so the JSON of every manifest
 	// stored before it stays as it was.
 	OwnerEmail bool `yaml:"owner_email,omitempty" json:"owner_email,omitempty"`
-	// RevokeOnDelete has a connection's delete ask the provider to revoke its grant
-	// (Scheme.Revoke) once the row is gone, as do its user's delete, a refused consent and the
-	// removal of the client that issued it. A failure is logged and the change stands. Opt-in
-	// (AI-1544), and left out of the JSON when false, so the JSON of every manifest stored
-	// before it stays as it was.
+	// RevokeOnDelete revokes OAuth grants via Scheme.Revoke without failing the change on errors.
+	// On reconnect or PUT .../credentials, it revokes the old grant only when neither token is reused.
+	// False stays out of JSON because stored manifests must keep their previous JSON.
 	RevokeOnDelete bool `yaml:"revoke_on_delete,omitempty" json:"revoke_on_delete,omitempty"`
 	// RevokeToken sets the token Revoke sends ("access", or "" for the RFC 7009 refresh-token
 	// default). Empty values stay out of JSON so stored manifests marshal as before.

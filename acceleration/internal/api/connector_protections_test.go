@@ -17,6 +17,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/apikey"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -153,6 +154,114 @@ func (s *AuthorizationsSuite) TestDeletingAConnectionOfACustomConnectorWithoutRe
 
 	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
 	s.NoError(s.renew(stored, manifest))
+}
+
+func (s *AuthorizationsSuite) mixedRevokingConnector(staticScheme core.Scheme) string {
+	name := staticScheme.Name()
+	s.connectors.Schemes[name] = staticScheme
+	s.T().Cleanup(func() { delete(s.connectors.Schemes, name) })
+	return s.customAtFake(func(c *core.CustomConnector) {
+		c.Schemes = []string{oauth2code.Name, name}
+		c.RevokeOnDelete = true
+	})
+}
+
+func (s *AuthorizationsSuite) appConnectionWithScheme(connector, scheme string) string {
+	body := appOwned(connector)
+	body["auth_scheme"] = scheme
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections", body, &created))
+	return created.ID
+}
+
+func (s *AuthorizationsSuite) ownersConnectionWithScheme(connector string, owner *testClient, scheme string) string {
+	body := userOwned(connector, owner)
+	body["auth_scheme"] = scheme
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.actingFor(owner).do(http.MethodPost, "/v1/agents/connections", body, &created))
+	return created.ID
+}
+
+func (s *AuthorizationsSuite) putStaticCredentials(client *testClient, id string, expectedRevision int, values map[string]string) {
+	status, body := client.call(http.MethodPut, "/v1/agents/connections/"+id+"/credentials", map[string]any{
+		"expected_revision": expectedRevision,
+		"values":            values,
+	})
+	s.Require().Equal(http.StatusOK, status, string(body))
+}
+
+func (s *AuthorizationsSuite) TestDeletingAStaticConnectionOnAMixedRevokingConnectorSendsNoRevokeAndLogsNoError() {
+	connector := s.mixedRevokingConnector(bearer.New())
+	id := s.appConnectionWithScheme(connector, bearer.Name)
+	s.putStaticCredentials(s.serverClient, id, 1, map[string]string{bearer.SuppliedToken: "tok-" + s.utils.uuid()})
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+
+	var status int
+	reads := s.definitionReads.during(connector, func() {
+		status = s.serverClient.do(http.MethodDelete, "/v1/agents/connections/"+id, nil, nil)
+	})
+
+	s.Require().Equal(http.StatusNoContent, status)
+	s.Zero(reads)
+	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Empty(s.logged.lines(revokeFailed, id))
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+id, nil, nil))
+}
+
+func (s *AuthorizationsSuite) TestReplacingStaticCredentialsOnAMixedRevokingConnectorSendsNoRevokeAndLogsNoError() {
+	connector := s.mixedRevokingConnector(apikey.New())
+	id := s.appConnectionWithScheme(connector, apikey.Name)
+	s.putStaticCredentials(s.serverClient, id, 1, map[string]string{apikey.SuppliedKey: "key-1-" + s.utils.uuid(), apikey.SuppliedHeader: "X-Api-Key"})
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+
+	s.putStaticCredentials(s.serverClient, id, 2, map[string]string{apikey.SuppliedKey: "key-2-" + s.utils.uuid(), apikey.SuppliedHeader: "X-Api-Key"})
+
+	s.Equal(3, s.get(id).Revision)
+	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Empty(s.logged.lines(revokeFailed, id))
+}
+
+func (s *AuthorizationsSuite) TestDeletingAUserWithStaticAndOAuthConnectionsOnAMixedRevokingConnectorRevokesOnlyOAuth() {
+	connector := s.mixedRevokingConnector(bearer.New())
+	alice := s.data.createUser()
+	staticID := s.ownersConnectionWithScheme(connector, alice, bearer.Name)
+	s.putStaticCredentials(s.serverClient.actingFor(alice), staticID, 1, map[string]string{bearer.SuppliedToken: "tok-" + s.utils.uuid()})
+	// Sealing under an unknown key fails the test if readRevocableGrants tries to unseal the static credential.
+	s.sealUnderUnknownKey(staticID)
+	oauthID := s.ownersConnectionWithScheme(connector, alice, oauth2code.Name)
+	s.Require().Equal(s.landing(oauthID, consentConnected), s.finishAs(alice, oauthID))
+	oauthStored, oauthManifest := s.held(oauthID)
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+
+	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/users/"+alice.userID+"/connections", nil, nil))
+
+	s.Equal(before+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.assertRefusedAtTheProvider(oauthStored, oauthManifest)
+	s.Empty(s.logged.lines(revokeFailed, staticID))
+	s.Empty(s.logged.lines(revokeFailed, oauthID))
+	s.NotContains(s.logged.String(), "read the tokens of connection "+staticID)
+	s.Equal(http.StatusNotFound, s.serverClient.actingFor(alice).do(http.MethodGet, "/v1/agents/connections/"+staticID, nil, nil))
+	s.Equal(http.StatusNotFound, s.serverClient.actingFor(alice).do(http.MethodGet, "/v1/agents/connections/"+oauthID, nil, nil))
+}
+
+func (s *AuthorizationsSuite) TestAForcedDeleteOfAMixedRevokingConnectorSkipsStaticAndRevokesOAuth() {
+	connector := s.mixedRevokingConnector(apikey.New())
+	staticID := s.appConnectionWithScheme(connector, apikey.Name)
+	s.putStaticCredentials(s.serverClient, staticID, 1, map[string]string{apikey.SuppliedKey: "key-" + s.utils.uuid(), apikey.SuppliedHeader: "X-Api-Key"})
+	// Sealing under an unknown key turns an unnecessary unseal into a 500 on forced connector delete.
+	s.sealUnderUnknownKey(staticID)
+	oauthID := s.appConnectionWithScheme(connector, oauth2code.Name)
+	s.connect(oauthID)
+	oauthStored, oauthManifest := s.held(oauthID)
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+
+	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+connector+"?force=true", nil, nil))
+
+	s.Equal(before+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.assertRefusedAtTheProvider(oauthStored, oauthManifest)
+	s.assertConnectorDeleted(connector, []string{staticID, oauthID})
+	s.Empty(s.logged.lines(revokeFailed, staticID))
+	s.Empty(s.logged.lines(revokeFailed, oauthID))
 }
 
 // A forced delete of a custom connector with revoke_on_delete revokes the grant of each connection

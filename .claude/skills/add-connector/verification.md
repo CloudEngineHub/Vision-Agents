@@ -26,7 +26,7 @@ connection id, and what you saw. No token, secret or handoff URL.
 | V8 | An expired access token renews with no action. A grant revoked at the provider makes the connection ask for a reconnect, and the reconnect works | The provider has refresh or revoke |
 | V9 | A tool whose scope the grant lacks asks for a step-up or fails with a clear message | Tools need different scopes |
 | V10 | A config that grants a write tool with no `require_approval` is refused | `sensitive: true` |
-| V11 | Deleting the connection revokes the grant at the provider | `revoke_on_delete: true` |
+| V11 | The grant is revoked at the provider on connection delete, user delete, app OAuth client delete, forced connector delete, and `account_mismatch` consent failure. On OAuth reconnect or `PUT .../credentials`, the old grant is revoked when neither the access nor refresh token is reused | `revoke_on_delete: true` |
 | V12 | Each message type, the signature check and the uninstall event (`channels.md`) | A channel |
 | V13 | Run a connection's full lifecycle through the CLI in a normal browser: create, consent, list tools, bind, call, update or replace (OAuth reconnect in the CLI currently replaces the connection via delete and create), and delete. Repeat those steps in the dashboard, including in-place Reconnect. Cross-check both ways: create a connection in one interface, then inspect, bind, and delete it in the other. Deleting a bound connection answers 409 until you unbind it or pass `--force`; deleting a bound custom connector answers 409 naming the connection or agent config | Always |
 | V14 | V1, V2 and V4 on prod with the test app | Every built-in |

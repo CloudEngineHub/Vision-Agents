@@ -558,10 +558,11 @@ func (s *Server) revokeBudget() time.Duration {
 }
 
 // revokeAtProvider revokes one grant at the provider (RFC 7009 for oauth2_code) when its
-// manifest revision sets revoke_on_delete. Connection deletes and refused consents call it,
-// while batch deletes call revokeGrants. A delete runs it after removing the row so a refused
-// delete revokes nothing. It detaches from the caller's context because dropped tokens can
-// never be revoked later. Any failure is logged, and the return value reports success.
+// manifest revision sets revoke_on_delete. Connection deletes, refused consents, and
+// reconnects or credential replacements with new tokens call it, while batch deletes call
+// revokeGrants. A delete runs it after removing the row so a refused delete revokes nothing.
+// It detaches from the caller's context because dropped tokens can never be revoked later.
+// Any failure is logged, and the return value reports success.
 func (s *Server) revokeAtProvider(ctx context.Context, connection store.ConnectorConnection, held core.CredentialState, after string) bool {
 	if held.Credentials.Scheme == "" {
 		return false

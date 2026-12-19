@@ -1537,7 +1537,7 @@ func (s *AuthorizationsSuite) TestASlackConnectionOnRevisionSevenIsRefusedUntilI
 	s.connect(created.ID)
 	s.Equal(&ConnectionClient{Registration: ConnectorClientRegistrationMethod(core.ClientOperator), ClientID: s.provider.ClientID},
 		s.get(created.ID).Client)
-	s.seedSlackRevisionAtFake(connector, 14, "")
+	s.seedSlackRevisionAtFake(connector, 15, "")
 	ref := core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: created.ID}
 	refreshes := s.provider.Hits(fakeprovider.PathToken)
 
@@ -1566,7 +1566,7 @@ func (s *AuthorizationsSuite) TestASlackConnectionOnRevisionSevenIsRefusedUntilI
 	s.connect(created.ID)
 
 	moved := s.get(created.ID)
-	s.Equal(14, moved.DefinitionRevision)
+	s.Equal(15, moved.DefinitionRevision)
 	s.Equal(ConnectionDefinitionStatus(store.DefinitionCurrent), moved.DefinitionStatus)
 	s.Empty(moved.DefinitionBrokenReason)
 	s.Equal(&ConnectionClient{Registration: ConnectorClientRegistrationMethod(core.ClientCustomer), ClientID: s.provider.ClientID}, moved.Client)
@@ -1588,7 +1588,7 @@ func (s *AuthorizationsSuite) TestASlackConnectionOnRevisionNineStillRefreshesWi
 	s.connect(created.ID)
 	s.Equal(&ConnectionClient{Registration: ConnectorClientRegistrationMethod(core.ClientOperator), ClientID: s.provider.ClientID},
 		s.get(created.ID).Client)
-	s.seedSlackRevisionAtFake(connector, 14, "")
+	s.seedSlackRevisionAtFake(connector, 15, "")
 	ref := core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: created.ID}
 	refreshes := s.provider.Hits(fakeprovider.PathToken)
 
@@ -1613,7 +1613,7 @@ func (s *AuthorizationsSuite) TestASlackConnectionOnRevisionNineStillRefreshesWi
 	s.connect(created.ID)
 
 	moved := s.get(created.ID)
-	s.Equal(14, moved.DefinitionRevision)
+	s.Equal(15, moved.DefinitionRevision)
 	s.Equal(&ConnectionClient{Registration: ConnectorClientRegistrationMethod(core.ClientCustomer), ClientID: s.provider.ClientID}, moved.Client)
 }
 
@@ -1629,7 +1629,7 @@ func (s *AuthorizationsSuite) TestASlackConnectionOnRevisionNineThroughTheAppsOw
 	s.connect(created.ID)
 	s.Equal(&ConnectionClient{Registration: ConnectorClientRegistrationMethod(core.ClientCustomer), ClientID: s.provider.ClientID},
 		s.get(created.ID).Client)
-	s.seedSlackRevisionAtFake(connector, 14, "")
+	s.seedSlackRevisionAtFake(connector, 15, "")
 	ref := core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: created.ID}
 	refreshes := s.provider.Hits(fakeprovider.PathToken)
 
@@ -1676,6 +1676,255 @@ func (s *AuthorizationsSuite) TestAnAppConnectionToSlackOnABrokenRevisionShowsBr
 	s.Require().NoError(json.Unmarshal(payload, &answered), string(payload))
 	s.Equal(ownerConflict("slack", "user"), answered.Error)
 	s.Zero(s.attempts())
+}
+
+// Deleting a slack revision 15 user connection posts its access token to auth.revoke, so
+// subsequent MCP and auth.revoke calls using the copied token fail.
+func (s *AuthorizationsSuite) TestDeletingASlackConnectionRevokesItsAccessTokenAtAuthRevoke() {
+	connector, _, _, tokens, sent := s.newSlackRevokeFixture(true, false)
+	alice := s.data.createUser()
+	id := s.ownersConnection(connector, alice)
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	stored, manifest := s.held(id)
+	firstAccess := tokens()[0]
+	s.Require().Equal(http.StatusOK, s.mcpStatus(stored, manifest))
+	revoked := len(s.provider.Revoked())
+
+	s.Require().Equal(http.StatusNoContent, s.serverClient.actingFor(alice).do(http.MethodDelete, "/v1/agents/connections/"+id, nil, nil))
+
+	s.Equal([]string{firstAccess}, sent())
+	s.Equal([]string{"access_token"}, s.provider.Revoked()[revoked:])
+	s.Equal(http.StatusUnauthorized, s.mcpStatus(stored, manifest))
+	var refused *core.OutcomeError
+	s.Require().ErrorAs(s.scheme.Revoke(s.T().Context(), stored, manifest), &refused)
+	var tokenErr *oauth2code.TokenError
+	s.Require().ErrorAs(refused, &tokenErr)
+	s.Equal(http.StatusOK, tokenErr.Status)
+	s.Equal("invalid_auth", tokenErr.Code)
+	s.Empty(s.logged.lines(revokeFailed, id))
+}
+
+// Deleting a slack revision 15 connection whose auth.revoke answers HTTP 200 invalid_auth logs
+// the failure and still completes the delete.
+func (s *AuthorizationsSuite) TestDeletingASlackConnectionLogsHTTP200InvalidAuthFromAuthRevoke() {
+	connector, _, _, _, _ := s.newSlackRevokeFixture(true, false)
+	alice := s.data.createUser()
+	id := s.ownersConnection(connector, alice)
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	stored, manifest := s.held(id)
+	s.Require().NoError(s.scheme.Revoke(s.T().Context(), stored, manifest))
+
+	s.Require().Equal(http.StatusNoContent, s.serverClient.actingFor(alice).do(http.MethodDelete, "/v1/agents/connections/"+id, nil, nil))
+
+	s.Equal(http.StatusNotFound, s.serverClient.actingFor(alice).do(http.MethodGet, "/v1/agents/connections/"+id, nil, nil))
+	line := s.logged.line(s.T(), revokeFailed, id)
+	s.Contains(line, "HTTP 200")
+	s.Contains(line, "invalid_auth")
+}
+
+// Reconnecting a slack revision 15 user connection when Slack issues a new access token revokes
+// the replaced access token while keeping the new token working and writing no grant_revoked row.
+func (s *AuthorizationsSuite) TestReconnectingASlackConnectionRevokesTheReplacedAccessToken() {
+	connector, _, _, tokens, sent := s.newSlackRevokeFixture(true, false)
+	alice := s.data.createUser()
+	id := s.ownersConnection(connector, alice)
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	firstStored, firstManifest := s.held(id)
+	firstAccess := tokens()[0]
+	revoked := len(s.provider.Revoked())
+
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	secondStored, secondManifest := s.held(id)
+	s.Require().NotEqual(firstAccess, tokens()[1])
+
+	s.Equal([]string{firstAccess}, sent())
+	s.Equal([]string{"access_token"}, s.provider.Revoked()[revoked:])
+	s.Equal(http.StatusUnauthorized, s.mcpStatus(firstStored, firstManifest))
+	s.Equal(http.StatusOK, s.mcpStatus(secondStored, secondManifest))
+	rows := s.connectorAudit(id)
+	s.Require().Len(rows, 2)
+	s.Equal(ConnectorAuditAction(store.AuditGrantCreated), rows[0].Action)
+	s.Equal(ConnectorAuditAction(store.AuditGrantCreated), rows[1].Action)
+	s.Empty(s.logged.lines(revokeFailed, id))
+}
+
+// Reconnecting a slack revision 15 user connection when Slack reuses the same access token skips
+// revocation so the active token keeps working.
+func (s *AuthorizationsSuite) TestReconnectingASlackConnectionWithReusedAccessTokenSkipsRevoke() {
+	connector, _, _, _, sent := s.newSlackRevokeFixture(true, true)
+	alice := s.data.createUser()
+	id := s.ownersConnection(connector, alice)
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	secondStored, secondManifest := s.held(id)
+
+	s.Empty(sent())
+	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal(http.StatusOK, s.mcpStatus(secondStored, secondManifest))
+}
+
+// Reconnecting a slack revision 15 user connection as another Slack user refuses with
+// account_mismatch and revokes only the newly issued access token.
+func (s *AuthorizationsSuite) TestReconnectingASlackConnectionAsAnotherUserRevokesOnlyTheNewAccessToken() {
+	connector, _, _, tokens, sent := s.newSlackRevokeFixture(true, false)
+	alice := s.data.createUser()
+	id := s.ownersConnection(connector, alice)
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	firstStored, firstManifest := s.held(id)
+	revoked := len(s.provider.Revoked())
+	s.provider.SwitchAccount()
+
+	s.Equal(s.landing(id, consentAccountMismatch), s.finishAs(alice, id))
+
+	s.Equal([]string{tokens()[1]}, sent())
+	s.Equal([]string{"access_token"}, s.provider.Revoked()[revoked:])
+	s.Equal(http.StatusOK, s.mcpStatus(firstStored, firstManifest))
+	s.Empty(s.logged.lines(revokeFailed, id))
+}
+
+// Deleting a user who holds a slack revision 15 connection posts its access token to auth.revoke.
+func (s *AuthorizationsSuite) TestDeletingAUserWithASlackConnectionRevokesItsAccessToken() {
+	connector, _, _, tokens, sent := s.newSlackRevokeFixture(true, false)
+	alice := s.data.createUser()
+	id := s.ownersConnection(connector, alice)
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	stored, manifest := s.held(id)
+	firstAccess := tokens()[0]
+	revoked := len(s.provider.Revoked())
+
+	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/users/"+alice.userID+"/connections", nil, nil))
+
+	s.Equal([]string{firstAccess}, sent())
+	s.Equal([]string{"access_token"}, s.provider.Revoked()[revoked:])
+	s.Equal(http.StatusUnauthorized, s.mcpStatus(stored, manifest))
+	s.Empty(s.logged.lines(revokeFailed, id))
+}
+
+// Removing the app's own Slack OAuth client revokes its slack revision 15 connection's access
+// token before deleting the client and moves the connection to needs_reauthorization.
+func (s *AuthorizationsSuite) TestRemovingTheAppsSlackClientRevokesItsConnectionsAccessToken() {
+	connector, _, _, tokens, sent := s.newSlackRevokeFixture(true, false)
+	alice := s.data.createUser()
+	id := s.ownersConnection(connector, alice)
+	s.Require().Equal(s.landing(id, consentConnected), s.finishAs(alice, id))
+	stored, manifest := s.held(id)
+	firstAccess := tokens()[0]
+	revoked := len(s.provider.Revoked())
+
+	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+connector+"/oauth-client", nil, nil))
+
+	s.Equal([]string{firstAccess}, sent())
+	s.Equal([]string{"access_token"}, s.provider.Revoked()[revoked:])
+	s.Equal(ConnectionStatus(store.ConnectionNeedsReauthorization), s.getAs(alice, id).Status)
+	s.Equal(http.StatusUnauthorized, s.mcpStatus(stored, manifest))
+	s.Empty(s.logged.lines(revokeFailed, id))
+}
+
+// A slack connection pinned to revision 14 skips revocation on delete and on its upgrade
+// reconnect to revision 15, then revokes its access token when deleted after moving to revision 15.
+func (s *AuthorizationsSuite) TestASlackConnectionOnRevision14DoesNotRevokeUntilReconnectedToRevision15() {
+	connector, tokenURL, revokeURL, tokens, sent := s.newSlackRevokeFixture(false, false)
+	alice := s.data.createUser()
+	keptOn14 := s.ownersConnection(connector, alice)
+	s.Require().Equal(s.landing(keptOn14, consentConnected), s.finishAs(alice, keptOn14))
+	keptStored, keptManifest := s.held(keptOn14)
+	bob := s.data.createUser()
+	upgraded := s.ownersConnection(connector, bob)
+	s.Require().Equal(s.landing(upgraded, consentConnected), s.finishAs(bob, upgraded))
+	s.seedSlackUserAtFake(connector, tokenURL, revokeURL, true)
+
+	s.Equal(14, s.getAs(alice, keptOn14).DefinitionRevision)
+	s.Equal(ConnectionDefinitionStatus(store.DefinitionOutdated), s.getAs(alice, keptOn14).DefinitionStatus)
+	s.Require().Equal(http.StatusNoContent, s.serverClient.actingFor(alice).do(http.MethodDelete, "/v1/agents/connections/"+keptOn14, nil, nil))
+	s.Empty(sent())
+	s.Equal(http.StatusOK, s.mcpStatus(keptStored, keptManifest))
+
+	s.Require().Equal(s.landing(upgraded, consentConnected), s.finishAs(bob, upgraded))
+	s.Empty(sent(), "the replaced grant was pinned to revision 14")
+	s.Equal(15, s.getAs(bob, upgraded).DefinitionRevision)
+	s.Equal(ConnectionDefinitionStatus(store.DefinitionCurrent), s.getAs(bob, upgraded).DefinitionStatus)
+	upgradedStored, upgradedManifest := s.held(upgraded)
+	upgradedAccess := tokens()[len(tokens())-1]
+	revoked := len(s.provider.Revoked())
+
+	s.Require().Equal(http.StatusNoContent, s.serverClient.actingFor(bob).do(http.MethodDelete, "/v1/agents/connections/"+upgraded, nil, nil))
+
+	s.Equal([]string{upgradedAccess}, sent())
+	s.Equal([]string{"access_token"}, s.provider.Revoked()[revoked:])
+	s.Equal(http.StatusUnauthorized, s.mcpStatus(upgradedStored, upgradedManifest))
+}
+
+// newSlackRevokeFixture configures fakeprovider in Slack user-token mode, seeds a Slack built-in
+// that keeps owners: [user], and returns recorders for issued access tokens and revoked tokens.
+func (s *AuthorizationsSuite) newSlackRevokeFixture(revoking, reuseAccess bool) (
+	connector, tokenURL, revokeURL string,
+	issued func() []string,
+	sent func() []string,
+) {
+	s.provider.Use(fakeprovider.CommaScopes, fakeprovider.SlackUserToken)
+	var mu sync.Mutex
+	var issuedTokens, sentTokens []string
+	tokenSrv := s.newRewritingTokenServer(func(attempt int, token map[string]any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if reuseAccess && attempt > 1 && len(issuedTokens) > 0 {
+			token[oauth2code.SuppliedAccessToken] = issuedTokens[0]
+		}
+		access, _ := token[oauth2code.SuppliedAccessToken].(string)
+		issuedTokens = append(issuedTokens, access)
+	})
+	revokeSrv := s.newProxyingRevokeServer(func(token string, _ *http.Request) (int, bool) {
+		mu.Lock()
+		sentTokens = append(sentTokens, token)
+		mu.Unlock()
+		return 0, true
+	})
+	connector = "slackfake" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	tokenURL, revokeURL = tokenSrv.URL+fakeprovider.PathToken, revokeSrv.URL+fakeprovider.PathRevoke
+	s.seedSlackUserAtFake(connector, tokenURL, revokeURL, revoking)
+	s.putClient(connector, s.provider.ClientSecret)
+	issued = func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), issuedTokens...)
+	}
+	sent = func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), sentTokens...)
+	}
+	return connector, tokenURL, revokeURL, issued, sent
+}
+
+// seedSlackUserAtFake seeds providers/slack.yaml under id with owners: [user] kept, endpoints at
+// the fake, and client.env set to FAKE. revoking=false seeds revision 14 without revocation fields.
+func (s *AuthorizationsSuite) seedSlackUserAtFake(id, tokenURL, revokeURL string, revoking bool) {
+	raw, err := fs.ReadFile(providers.FS, "slack.yaml")
+	s.Require().NoError(err)
+	manifest := string(raw)
+	for from, to := range map[string]string{
+		"\nid: slack\n": "\nid: " + id + "\n",
+		"authorize: https://slack.com/oauth/v2_user/authorize": "authorize: " + s.provider.URL + fakeprovider.PathAuthorize,
+		"token: https://slack.com/api/oauth.v2.user.access":    "token: " + tokenURL,
+		"revoke: https://slack.com/api/auth.revoke":            "revoke: " + revokeURL,
+		"mcp: https://mcp.slack.com/mcp":                       "mcp: " + s.provider.URL + fakeprovider.PathMCP,
+		"resource: https://mcp.slack.com\n":                    "resource: " + s.provider.URL + fakeprovider.PathMCP + "\n",
+		"env: SLACK\n":                                         "env: FAKE\n",
+	} {
+		s.Require().Equal(1, strings.Count(manifest, from), from)
+		manifest = strings.Replace(manifest, from, to, 1)
+	}
+	revision := 15
+	if !revoking {
+		revision = 14
+		for _, line := range []string{"revoke_on_delete: true\n", "revoke_token: access\n"} {
+			s.Require().Equal(1, strings.Count(manifest, line), line)
+			manifest = strings.Replace(manifest, line, "", 1)
+		}
+	}
+	seedBuiltInAs(s.T(), s.store, manifest, id, revision, "")
 }
 
 // seedSlackRevisionAtFake seeds providers/slack.yaml as the given revision of the built-in id,
@@ -2895,6 +3144,12 @@ func (s *AuthorizationsSuite) consent(authorize string) *url.URL {
 func (s *AuthorizationsSuite) get(id string) Connection {
 	var connection Connection
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+id, nil, &connection))
+	return connection
+}
+
+func (s *AuthorizationsSuite) getAs(owner *testClient, id string) Connection {
+	var connection Connection
+	s.Require().Equal(http.StatusOK, s.serverClient.actingFor(owner).do(http.MethodGet, "/v1/agents/connections/"+id, nil, &connection))
 	return connection
 }
 

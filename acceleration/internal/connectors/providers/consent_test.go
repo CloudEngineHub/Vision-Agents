@@ -771,8 +771,8 @@ func (s *ConsentSuite) TestAnInternalConnectorWithoutTheAppsClientIsRefusedRathe
 	s.Equal(0, srv.Hits(fakeprovider.PathRegister))
 }
 
-// No built-in revokes its grant when a connection is deleted. A manifest opts in with revoke_on_delete.
-func (s *ConsentSuite) TestNoBuiltInRevokesItsGrantWhenAConnectionIsDeleted() {
+// Only slack revokes its grant when a connection is deleted. Other manifests must opt in with revoke_on_delete.
+func (s *ConsentSuite) TestOnlySlackRevokesItsGrantWhenAConnectionIsDeleted() {
 	files, err := fs.Glob(providers.FS, "*.yaml")
 	s.Require().NoError(err)
 	var revoking []string
@@ -785,7 +785,7 @@ func (s *ConsentSuite) TestNoBuiltInRevokesItsGrantWhenAConnectionIsDeleted() {
 			revoking = append(revoking, manifest.ID)
 		}
 	}
-	s.Empty(revoking)
+	s.Equal([]string{"slack"}, revoking)
 }
 
 // The storefront answers without a credential (shopify.dev Policy and FAQs, opened

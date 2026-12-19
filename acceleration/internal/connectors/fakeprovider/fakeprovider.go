@@ -159,6 +159,9 @@ const (
 	// values are synthetic; token_type "user" and a refresh answering the same keys are
 	// unverified. Only Slack has this shape, so it is named for Slack. Its MCP endpoint names
 	// the user who consented in every tool's description, as Slack's does (describedFor).
+	// With CommaScopes, PathRevoke revokes a live access token and returns HTTP 200
+	// {"ok":true}. Refresh, unknown, and revoked tokens return HTTP 200
+	// {"ok":false,"error":"invalid_auth"} (docs.slack.dev/reference/methods/auth.revoke).
 	SlackUserToken Personality = "slack_user_token"
 	// CallbackRealmID adds realmId to the callback, as QuickBooks does: Intuit's SDK reads it
 	// from the redirect (oauth-jsclient src/OAuthClient.js createToken, params.realmId).

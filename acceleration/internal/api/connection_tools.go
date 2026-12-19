@@ -384,15 +384,20 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 	}
 	stale := false
 	var committed *core.CredentialState
+	var previous core.CredentialState
 	// The tokens a write replaces, and those it stores, for a scheme that names them.
 	change := core.CredentialChange{Current: core.FingerprintsOf(s.connectors.Schemes, credentials)}
 	err = s.credentials.Update(ctx, ref, func(state *core.CredentialState, _ func() error) (bool, error) {
+		// We clear the previous grant and stale flag on entry because a retry of this closure must start empty.
+		previous = core.CredentialState{}
+		stale = false
 		if state.Revision != sent.ExpectedRevision {
 			stale = true
 			return false, nil
 		}
 		// The credential store leaves the revision it committed here (core.CredentialStore).
 		committed = state
+		previous = *state
 		change.Previous = core.FingerprintsOf(s.connectors.Schemes, state.Credentials)
 		// A write that connects a connection that was not connected begins a grant, as a
 		// consent does (authorizations.go); one that replaces a connected one's keeps it.
@@ -433,7 +438,15 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 	}
 	s.auditGrant(ctx, connection.CustomerID, connection.ID, connection.ConnectorID, connection.OwnerType,
 		store.AuditGrantCreated, store.AuditReasonCredentials, committed.Revision, "", change)
-	return s.getConnection(ctx, &connectionRequest{ID: connection.ID})
+	// Read the committed connection before revoking so a slow revoke cannot push this read past the caller's deadline.
+	out, readErr := s.getConnection(ctx, &connectionRequest{ID: connection.ID})
+	if previous.Credentials.Scheme != "" &&
+		(previous.DefinitionRevision != latest.Revision || latest.Manifest.RevokeOnDelete) &&
+		!core.CredentialsShareToken(s.connectors.Schemes, previous.Credentials, credentials) {
+		// We revoke the previous grant here because nothing else can revoke a replaced grant later.
+		s.revokeAtProvider(ctx, connection, previous, "reconnect")
+	}
+	return out, readErr
 }
 
 // validateConnection checks the connection (checkConnection) and records what it found as the

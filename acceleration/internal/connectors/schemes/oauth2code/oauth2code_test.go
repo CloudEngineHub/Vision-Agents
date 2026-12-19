@@ -949,6 +949,35 @@ func (s *OAuth2CodeSuite) TestAMismatchedIssuerWithoutASchemeIsNotRepeated() {
 		"oauth2code: metadata at "+srv.URL+` names issuer "<not an absolute URL>", not `+strconv.Quote(srv.URL), core.LoggedError(err))
 }
 
+func (s *OAuth2CodeSuite) TestSharesTokenDetectsReusedTokensWithoutUsingShortFingerprints() {
+	scheme := s.scheme(&http.Client{}, oauth2code.Config{})
+	cred := func(access, refresh string) core.StoredCredentials {
+		raw, err := json.Marshal(map[string]any{
+			"access_token":  access,
+			"refresh_token": refresh,
+		})
+		s.Require().NoError(err)
+		return core.StoredCredentials{Scheme: oauth2code.Name, Version: 1, Payload: raw}
+	}
+
+	const accessA, accessB = "access-a", "access-b"
+	const refreshA, refreshB = "refresh-a", "refresh-b"
+	// Distinct tokens sharing the same 4-byte SHA-256 fingerprint (c85b19ae) must not be
+	// treated as matching.
+	const collideA, collideB = "tok-25250", "tok-61579"
+	s.Require().Equal(core.Fingerprint(collideA), core.Fingerprint(collideB))
+
+	s.True(scheme.SharesToken(cred(accessA, refreshA), cred(accessB, refreshA)), "reused refresh token")
+	s.True(scheme.SharesToken(cred(accessA, ""), cred(accessA, "")), "reused access token without refresh token")
+	s.True(scheme.SharesToken(cred(accessA, refreshA), cred(accessA, refreshB)), "reused access token with rotated refresh token")
+
+	s.False(scheme.SharesToken(cred(accessA, refreshA), cred(accessB, refreshB)), "distinct tokens")
+	s.False(scheme.SharesToken(cred(accessA, ""), cred(accessB, "")), "distinct access tokens with empty refresh tokens")
+	s.False(scheme.SharesToken(cred(collideA, collideA), cred(collideB, collideB)), "fingerprint collision is not a token match")
+	s.False(scheme.SharesToken(core.StoredCredentials{Scheme: oauth2code.Name, Version: 2, Payload: cred(accessA, refreshA).Payload}, cred(accessA, refreshA)), "invalid first payload")
+	s.False(scheme.SharesToken(cred(accessA, refreshA), core.StoredCredentials{Scheme: oauth2code.Name, Version: 1, Payload: []byte("{")}), "invalid second payload")
+}
+
 // resolve is a manifest file resolved for oauth2_code.
 func (s *OAuth2CodeSuite) resolve(path string, inputs map[string]string) core.ResolvedManifest {
 	raw, err := os.ReadFile(path)

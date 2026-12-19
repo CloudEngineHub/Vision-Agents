@@ -82,9 +82,13 @@ Export(AccessCredential)    -> ExportedCredential{Authorization, Bearer <access 
                             the AccessCredential carries the registration of the client the grant was issued to,
                             never the refresh token; one that names no client, or another scheme's, is refused
 Revoke(stored, m)           endpoints.revoke or the discovered revocation_endpoint (else ErrNoRevocationEndpoint),
-                            RFC 7009 with the refresh token (else the access token); unsupported_token_type ->
-                            ErrTokenTypeNotRevocable; 200 -> nil, not proof, and the access token may work until
-                            it expires (§2.1 only if the server revokes access tokens)
+                            RFC 7009 with the refresh token (else the access token), or only the access token
+                            when m.RevokeToken is "access"; unsupported_token_type -> ErrTokenTypeNotRevocable
+                            at any status; an HTTP 200 JSON body with a refusal (non-empty/non-false error or
+                            boolean ok:false) fails as a *core.OutcomeError (any JSON refusal uses code
+                            "ok_false" when error has no non-blank string); empty or non-JSON 200 -> nil, not
+                            proof, and the access token may work until it expires (§2.1 only if the server
+                            revokes access tokens)
 ```
 
 ## Rules

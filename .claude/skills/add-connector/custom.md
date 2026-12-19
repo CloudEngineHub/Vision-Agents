@@ -49,8 +49,10 @@ Dashboard: **Library › Connectors › New connector**. API: `POST /v1/agents/c
     id, for example `["sub"]`. A reconnect to another account is then refused. Both need
     `oauth2_code` in `schemes` and `openid` in `scopes`.
   - `revoke_on_delete: true` revokes the grant at the provider's `revocation_endpoint` when the
-    connection, its user, the app's OAuth client or the connector is deleted. `refresh_ttl_seconds`
-    is how long a refresh token lives. Both need `oauth2_code`.
+    connection, its user, or the app's OAuth client is deleted, or when the connector is
+    force-deleted. It also revokes on a consent refused for another account and on a reconnect
+    or credential replacement that replaces tokens with new ones. `refresh_ttl_seconds` is how
+    long a refresh token lives. Both need `oauth2_code`.
   - `rate_limit_per` says which calls pause after the provider answers 429: `app` pauses every
     connection of the app, `tenant` every connection with the same first `identity` claim, and
     `user` every connection to the same account, which `identity` names. Without `identity`, a

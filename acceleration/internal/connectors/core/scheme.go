@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,6 +70,28 @@ type SecretValuer interface {
 func IsStatic(schemes map[string]Scheme, name string) bool {
 	_, ok := schemes[name].(Static)
 	return ok
+}
+
+// TokenSharer is an optional Scheme interface for stored credentials whose tokens a provider
+// can reuse across consents, such as a refresh token or an access token that a later consent
+// adds scopes to. A scheme that does not implement it falls back to comparing stored payloads.
+type TokenSharer interface {
+	// SharesToken reports whether a and b hold any non-empty token in common, so revoking
+	// one at the provider could invalidate the other.
+	SharesToken(a, b StoredCredentials) bool
+}
+
+// CredentialsShareToken reports whether previous and current share a token so revoking
+// previous at the provider could invalidate current. Schemes implementing TokenSharer compare
+// their own fields; other schemes match only when scheme, version, and payload bytes match.
+func CredentialsShareToken(schemes map[string]Scheme, previous, current StoredCredentials) bool {
+	if previous.Scheme == "" || previous.Scheme != current.Scheme {
+		return false
+	}
+	if sharer, ok := schemes[previous.Scheme].(TokenSharer); ok {
+		return sharer.SharesToken(previous, current)
+	}
+	return previous.Version == current.Version && subtle.ConstantTimeCompare(previous.Payload, current.Payload) == 1
 }
 
 // Exporter is a Scheme whose access credential the app's backend may take and send to the

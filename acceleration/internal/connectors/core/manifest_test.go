@@ -571,6 +571,38 @@ func (s *ManifestSuite) TestAManifestWithoutSensitiveOrOutboundMarshalsWithoutTh
 	s.NotContains(string(raw), "read_only_tools")
 }
 
+func (s *ManifestSuite) TestRevokeTokenAcceptsEmptyAndAccessAndCopiesOnResolve() {
+	plain, err := ParseManifest(minimal(""))
+	s.Require().NoError(err)
+	s.Empty(plain.RevokeToken)
+	plainJSON, err := json.Marshal(plain)
+	s.Require().NoError(err)
+	s.NotContains(string(plainJSON), "revoke_token")
+	plainResolved, err := plain.Resolve("oauth2_code", nil, nil)
+	s.Require().NoError(err)
+	s.Empty(plainResolved.RevokeToken)
+
+	access, err := ParseManifest(minimal("revoke_token: access\n"))
+	s.Require().NoError(err)
+	s.Equal(RevokeTokenAccess, access.RevokeToken)
+	accessJSON, err := json.Marshal(access)
+	s.Require().NoError(err)
+	s.Contains(string(accessJSON), `"revoke_token":"access"`)
+	var decoded Manifest
+	s.Require().NoError(json.Unmarshal(accessJSON, &decoded))
+	s.Equal(RevokeTokenAccess, decoded.RevokeToken)
+	accessResolved, err := access.Resolve("oauth2_code", nil, nil)
+	s.Require().NoError(err)
+	s.Equal(RevokeTokenAccess, accessResolved.RevokeToken)
+}
+
+func (s *ManifestSuite) TestRevokeTokenRefusesUnknownValues() {
+	for _, value := range []string{"refresh", "Access", "all", "1"} {
+		_, err := ParseManifest(minimal("revoke_token: " + value + "\n"))
+		s.ErrorContains(err, `manifest "example": revoke_token: "`+value+`" is not one of [access]`, value)
+	}
+}
+
 func (s *ManifestSuite) TestAManifestNamesItsEarlierBrokenRevisionsWithAReason() {
 	parsed, err := ParseManifest([]byte("id: example\nrevision: 6\nname: Example\nschemes: [oauth2_code]\n" +
 		"broken_revisions:\n  - revisions: [1, 2]\n    reason: reads the wrong path\n  - revisions: [4]\n    reason: no scopes\n"))

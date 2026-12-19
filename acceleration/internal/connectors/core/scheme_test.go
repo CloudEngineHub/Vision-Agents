@@ -1,10 +1,12 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -132,4 +134,77 @@ func (s *StoredCredentialsSuite) TestJSONKeepsThePayloadForSealing() {
 	var back StoredCredentials
 	s.Require().NoError(json.Unmarshal(raw, &back))
 	s.Equal(s.stored, back)
+}
+
+type stubScheme struct {
+	name string
+}
+
+func (s stubScheme) Name() string { return s.name }
+func (stubScheme) Begin(context.Context, BeginInput) (BeginOutput, error) {
+	return BeginOutput{}, nil
+}
+func (stubScheme) Complete(context.Context, CompleteInput) (StoredCredentials, AccountInfo, error) {
+	return StoredCredentials{}, AccountInfo{}, nil
+}
+func (stubScheme) Retrieve(context.Context, StoredCredentials, ResolvedManifest, RetrieveOptions) (AccessCredential, StoredCredentials, error) {
+	return AccessCredential{}, StoredCredentials{}, nil
+}
+func (stubScheme) Wrap(base http.RoundTripper, _ AccessCredential) http.RoundTripper {
+	return base
+}
+func (stubScheme) Classify(*http.Response, []byte, error) Outcome { return Outcome{} }
+func (stubScheme) Revoke(context.Context, StoredCredentials, ResolvedManifest) error {
+	return nil
+}
+
+type tokenSharerStub struct {
+	stubScheme
+	shares bool
+}
+
+func (t tokenSharerStub) SharesToken(StoredCredentials, StoredCredentials) bool {
+	return t.shares
+}
+
+type CredentialsShareTokenSuite struct {
+	suite.Suite
+}
+
+func TestCredentialsShareTokenSuite(t *testing.T) {
+	suite.Run(t, new(CredentialsShareTokenSuite))
+}
+
+func (s *CredentialsShareTokenSuite) TestDifferentOrEmptySchemesNeverShareTokens() {
+	const schemeA, schemeB = "scheme_a", "scheme_b"
+	payload := json.RawMessage(`{"token":"same"}`)
+	schemes := map[string]Scheme{schemeA: stubScheme{name: schemeA}, schemeB: stubScheme{name: schemeB}}
+
+	s.False(CredentialsShareToken(schemes, StoredCredentials{Version: 1, Payload: payload}, StoredCredentials{Scheme: schemeA, Version: 1, Payload: payload}))
+	s.False(CredentialsShareToken(schemes, StoredCredentials{Version: 1, Payload: payload}, StoredCredentials{Version: 1, Payload: payload}))
+	s.False(CredentialsShareToken(schemes, StoredCredentials{Scheme: schemeA, Version: 1, Payload: payload}, StoredCredentials{Scheme: schemeB, Version: 1, Payload: payload}))
+}
+
+func (s *CredentialsShareTokenSuite) TestFallbackComparesVersionAndPayloadBytes() {
+	const scheme = "plain"
+	payloadA := json.RawMessage(`{"token":"alpha"}`)
+	payloadB := json.RawMessage(`{"token":"beta"}`)
+	schemes := map[string]Scheme{scheme: stubScheme{name: scheme}}
+
+	s.True(CredentialsShareToken(schemes, StoredCredentials{Scheme: scheme, Version: 1, Payload: payloadA}, StoredCredentials{Scheme: scheme, Version: 1, Payload: payloadA}))
+	s.False(CredentialsShareToken(schemes, StoredCredentials{Scheme: scheme, Version: 1, Payload: payloadA}, StoredCredentials{Scheme: scheme, Version: 2, Payload: payloadA}))
+	s.False(CredentialsShareToken(schemes, StoredCredentials{Scheme: scheme, Version: 1, Payload: payloadA}, StoredCredentials{Scheme: scheme, Version: 1, Payload: payloadB}))
+}
+
+func (s *CredentialsShareTokenSuite) TestTokenSharerOverridesFallbackPayloadComparison() {
+	const schemeMatch, schemeDiffer = "sharer_match", "sharer_differ"
+	payloadA := json.RawMessage(`{"token":"one"}`)
+	payloadB := json.RawMessage(`{"token":"two"}`)
+	schemes := map[string]Scheme{
+		schemeMatch:  tokenSharerStub{stubScheme: stubScheme{name: schemeMatch}, shares: true},
+		schemeDiffer: tokenSharerStub{stubScheme: stubScheme{name: schemeDiffer}, shares: false},
+	}
+
+	s.True(CredentialsShareToken(schemes, StoredCredentials{Scheme: schemeMatch, Version: 1, Payload: payloadA}, StoredCredentials{Scheme: schemeMatch, Version: 1, Payload: payloadB}))
+	s.False(CredentialsShareToken(schemes, StoredCredentials{Scheme: schemeDiffer, Version: 1, Payload: payloadA}, StoredCredentials{Scheme: schemeDiffer, Version: 1, Payload: payloadA}))
 }

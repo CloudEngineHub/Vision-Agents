@@ -162,7 +162,25 @@ var (
 	_ core.Exporter      = (*Scheme)(nil)
 	_ core.Fingerprinter = (*Scheme)(nil)
 	_ core.ClientNamer   = (*Scheme)(nil)
+	_ core.TokenSharer   = (*Scheme)(nil)
 )
+
+// SharesToken reports whether a and b share a non-empty access token or refresh token, so
+// revoking one at the provider could invalidate the other.
+func (*Scheme) SharesToken(a, b core.StoredCredentials) bool {
+	pa, err := open(a)
+	if err != nil {
+		return false
+	}
+	pb, err := open(b)
+	if err != nil {
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(pa.AccessToken), []byte(pb.AccessToken)) == 1 {
+		return true
+	}
+	return pa.RefreshToken != "" && subtle.ConstantTimeCompare([]byte(pa.RefreshToken), []byte(pb.RefreshToken)) == 1
+}
 
 // New checks cfg and returns the scheme.
 func New(cfg Config) (*Scheme, error) {

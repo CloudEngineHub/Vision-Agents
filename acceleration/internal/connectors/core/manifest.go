@@ -116,6 +116,9 @@ type Manifest struct {
 	// (AI-1544), and left out of the JSON when false, so the JSON of every manifest stored
 	// before it stays as it was.
 	RevokeOnDelete bool `yaml:"revoke_on_delete,omitempty" json:"revoke_on_delete,omitempty"`
+	// RevokeToken sets the token Revoke sends ("access", or "" for the RFC 7009 refresh-token
+	// default). Empty values stay out of JSON so stored manifests marshal as before.
+	RevokeToken string `yaml:"revoke_token,omitempty" json:"revoke_token,omitempty"`
 	// Channel is how the connector is an inbound channel (channel.go). A connector has
 	// sources, a channel, or both.
 	Channel *ChannelRule `yaml:"channel,omitempty" json:"channel,omitempty"`
@@ -666,6 +669,10 @@ const (
 	RateLimitPerUser   RateLimitScope = "user"
 )
 
+// RevokeTokenAccess asks Revoke to send the access token instead of the refresh token that
+// RFC 7009 section 2 prefers.
+const RevokeTokenAccess = "access"
+
 // sourceHeaderMCPPrefix starts every header the MCP transport defines: Mcp-Session-Id,
 // Mcp-Protocol-Version, Mcp-Method, Mcp-Name and Mcp-Param-* (go-sdk v1.8.0
 // mcp/streamable_headers.go:24-29), lowercase.
@@ -699,6 +706,9 @@ var (
 	// scopeSeparators: a space is RFC 6749 section 3.3; a comma is what Slack and Shopify
 	// take (architecture doc, stress-test rows 4 and 5).
 	scopeSeparators = []string{" ", ","}
+	// revokeTokens lists the non-empty values revoke_token accepts. An empty string keeps the
+	// RFC 7009 default.
+	revokeTokens = []string{RevokeTokenAccess}
 )
 
 var (
@@ -1088,6 +1098,10 @@ func (m Manifest) problems() error {
 		fail("rate_limit.max_concurrent_calls", "cannot be negative")
 	}
 
+	if m.RevokeToken != "" && !slices.Contains(revokeTokens, m.RevokeToken) {
+		fail("revoke_token", "%q is not one of %v", m.RevokeToken, revokeTokens)
+	}
+
 	for i, source := range m.ToolSources {
 		field := fmt.Sprintf("tool_sources[%d]", i)
 		if !identifier.MatchString(source.Kind) {
@@ -1294,6 +1308,7 @@ func (m Manifest) Resolve(scheme string, inputs, metadata map[string]string) (Re
 		Identity:        slices.Clone(m.Identity),
 		Capture:         slices.Clone(m.Capture),
 		OwnerEmail:      m.OwnerEmail,
+		RevokeToken:     m.RevokeToken,
 		Refresh:         m.Refresh,
 		RateLimit:       m.RateLimit,
 		ToolSources:     slices.Clone(m.ToolSources),

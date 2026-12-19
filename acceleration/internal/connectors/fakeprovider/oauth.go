@@ -609,8 +609,8 @@ func (s *Server) slackShape(body map[string]any, g *grant) map[string]any {
 	return body
 }
 
-// revoke is RFC 7009. Revoking any token of a grant ends the whole grant (§2.1 lets a server
-// do so), and the answer is 200 whether the token was known or not (§2.2).
+// revoke implements RFC 7009 revocation by default. Under CommaScopes and SlackUserToken,
+// revoke matches Slack's auth.revoke and accepts only live access tokens.
 func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -644,6 +644,18 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.is(AccessTokenNotRevocable) && s.access[token] != nil {
 		s.tokenError(w, http.StatusBadRequest, "unsupported_token_type", "")
+		return
+	}
+	if s.is(CommaScopes) && s.is(SlackUserToken) {
+		// Slack's auth.revoke invalidates live access tokens only, so refresh tokens and
+		// unknown or already-revoked tokens answer HTTP 200 with ok:false and invalid_auth.
+		a := s.access[token]
+		if a == nil || a.grant.revoked {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "invalid_auth"})
+			return
+		}
+		a.grant.revoked = true
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 	if a := s.access[token]; a != nil {

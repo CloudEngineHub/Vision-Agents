@@ -38,6 +38,9 @@ type ResolvedManifest struct {
 	// OwnerEmail is the manifest's owner_email: a user-owned connection's first consent must
 	// sign in as the email its app said the owner has.
 	OwnerEmail bool
+	// RevokeToken copies the manifest's revoke_token setting ("" for RFC 7009, "access" for the
+	// access token). Empty values stay out of JSON so older resolved manifest snapshots stay unchanged.
+	RevokeToken string `json:",omitempty"`
 	// ToolSources are the tool sources the connector offers. A ToolSource finds its own by Kind
 	// and reads its endpoint from Endpoints under the role the rule names.
 	ToolSources []SourceRule

@@ -31,14 +31,19 @@ id: slack
 # client.registration, so a consent needs the app's own Slack app. 11 adds provider_app, so a
 # dashboard asks for the Slack app's ID and signing secret beside its client. 12 lets only a
 # user own a connection (owners). 13 marks it sensitive and says in the description that a send
-# needs approval. 14 marks 5 to 7 broken.
-revision: 14
+# needs approval. 14 marks 5 to 7 broken. 15 turns on revoke_on_delete and sets revoke_token to
+# access so deleting, reconnecting, or removing the client revokes the user token at auth.revoke.
+revision: 15
 # Only a user may own a connection, since its token is one person's Slack user token and an app
 # connection would share that person's messages with every user of the app.
 owners: [user]
 # A Slack user token reads one person's DMs and private channels, so a config that binds slack
 # must hold every tool that sends data out for a person's approval.
 sensitive: true
+# Deleting, reconnecting, or removing the client revokes the Slack user token at auth.revoke.
+revoke_on_delete: true
+# Slack's auth.revoke ends access tokens (xoxe.xoxp-...), not rotating refresh tokens (xoxe-1-...).
+revoke_token: access
 # Revisions 1 to 4 captured user_id at $.authed_user.id. The live oauth.v2.user.access
 # response (token rotation on) has user_id at the top and no authed_user: router log
 # «capture user_id: token_response has no $.authed_user.id» on 2026-10-08, and the shape the
@@ -60,8 +65,8 @@ endpoints:
   # [mcp]; [proto]:10-11
   authorize: https://slack.com/oauth/v2_user/authorize
   token: https://slack.com/api/oauth.v2.user.access
-  # [revoke] says GET https://slack.com/api/auth.revoke, and does not say whether it takes a
-  # user token. # unverified
+  # Slack's doc ([revoke]) lists GET, though a 2026-12-18 POST probe got HTTP 200 invalid_auth.
+  # Live rotating user tokens (xoxe.xoxp-...) and tokens_revoked emission remain # unverified.
   revoke: https://slack.com/api/auth.revoke
   # [mcp]; [proto]:6
   mcp: https://mcp.slack.com/mcp

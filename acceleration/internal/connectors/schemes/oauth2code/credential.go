@@ -132,18 +132,18 @@ func Bearer(base http.RoundTripper, accessToken string) http.RoundTripper {
 	return bearer{base: base, authorization: "Bearer " + accessToken}
 }
 
-// Revoke asks the provider to revoke the grant (RFC 7009) at the manifest's revoke
-// endpoint, else the one the authorization server's metadata named. It sends the refresh
-// token when there is one, since section 2 makes revoking a refresh token a MUST and an
-// access token only a SHOULD, and the access token otherwise.
+// Revoke asks the provider to revoke the grant (RFC 7009) at the manifest's revoke endpoint
+// or the endpoint from server metadata. By default Revoke sends the refresh token when
+// present, or the access token otherwise, since section 2 prefers revoking refresh tokens.
+// When m.RevokeToken is core.RevokeTokenAccess, Revoke sends the access token.
 //
-// A nil error means the endpoint answered 200, which section 2.2 also answers for a token
-// it did not know: it is not proof that anything was revoked. Nor does it end the access
-// token: section 2.1 has the server «also invalidate all access tokens based on the same
-// authorization grant» only if it «supports the revocation of access tokens», so the access
-// token may work until it expires. ErrTokenTypeNotRevocable is the server saying it does not
-// revoke that kind of token (section 2.2.1, unsupported_token_type). Any other refusal is a
-// *core.OutcomeError; section 2.2.1 answers 503 when the client should try again.
+// A nil error means HTTP 200 without a non-empty JSON error value (other than false) or
+// boolean ok: false. Empty or non-JSON 200 bodies succeed because section 2.2 lets servers
+// return 200 even for unknown tokens. A 200 response does not prove revocation, and the
+// server invalidates access tokens only if the server supports access-token revocation
+// (section 2.1). ErrTokenTypeNotRevocable means unsupported_token_type at any status
+// (section 2.2.1). Other refusals return a *core.OutcomeError, including HTTP 200 error
+// bodies and 503 retries (section 2.2.1).
 func (s *Scheme) Revoke(ctx context.Context, stored core.StoredCredentials, m core.ResolvedManifest) error {
 	current, err := open(stored)
 	if err != nil {
@@ -163,30 +163,67 @@ func (s *Scheme) Revoke(ctx context.Context, stored core.StoredCredentials, m co
 	}
 	form := url.Values{}
 	// RFC 7009 section 2.1: token, and token_type_hint naming which kind it is.
-	if current.RefreshToken != "" {
-		form.Set("token", current.RefreshToken)
-		form.Set("token_type_hint", "refresh_token")
-	} else {
+	// open guarantees current.AccessToken is non-empty, so RevokeTokenAccess sends the access token.
+	if m.RevokeToken == core.RevokeTokenAccess || current.RefreshToken == "" {
 		form.Set("token", current.AccessToken)
 		form.Set("token_type_hint", "access_token")
+	} else {
+		form.Set("token", current.RefreshToken)
+		form.Set("token_type_hint", "refresh_token")
 	}
 	response, raw, err := s.tokenPost(ctx, endpoint, form, c)
-	if err == nil && response.StatusCode == http.StatusOK {
+	var code string
+	var refused bool
+	if err == nil {
+		code, refused = revokeErrorCode(raw)
+	}
+	if err == nil && response.StatusCode == http.StatusOK && !refused {
 		return nil
 	}
-	if err == nil && errorCode(raw) == "unsupported_token_type" {
+	if err == nil && code == "unsupported_token_type" {
 		return fmt.Errorf("%w (%s, HTTP %d)", ErrTokenTypeNotRevocable, form.Get("token_type_hint"), response.StatusCode)
 	}
 	outcome := s.Classify(response, raw, err)
 	if outcome.Kind == core.OutcomeOK {
-		// A refusal Classify has no more to say about, such as a 404: nothing was revoked,
-		// and nothing else changed.
+		// Refusals that Classify leaves as OutcomeOK (such as 404 or an HTTP 200 error body) are
+		// transient, since nothing was revoked and nothing else changed.
 		outcome.Kind = core.OutcomeTransient
 	}
 	if err == nil {
-		err = &TokenError{Status: response.StatusCode, Code: ErrorCode(raw, form.Get("token"), c.Secret)}
+		errCode := core.LoggedDescription(code, current.AccessToken, current.RefreshToken, c.Secret)
+		if errCode == "" && refused {
+			errCode = "ok_false"
+		}
+		err = &TokenError{Status: response.StatusCode, Code: errCode}
 	}
 	return &core.OutcomeError{Outcome: outcome, Err: fmt.Errorf("oauth2code: revoke: %w", err)}
+}
+
+// revokeErrorCode reads a JSON error code or refusal signal from a revocation response.
+// RFC 7009 allows an empty or non-JSON 200 body, so those return no failure.
+func revokeErrorCode(raw []byte) (code string, refused bool) {
+	if len(raw) == 0 {
+		return "", false
+	}
+	body, err := decodeObject(raw)
+	if err != nil {
+		return "", false
+	}
+	switch value := body["error"].(type) {
+	case string:
+		code = strings.TrimSpace(value)
+		refused = code != ""
+	case bool:
+		refused = value
+	case nil:
+	default:
+		// Non-string error values (object, number, array) still refuse without leaking nested fields.
+		refused = true
+	}
+	if ok, isBool := body["ok"].(bool); isBool && !ok {
+		refused = true
+	}
+	return code, refused
 }
 
 // refresh is the refresh_token grant (RFC 6749 section 6) with one grace retry, and the

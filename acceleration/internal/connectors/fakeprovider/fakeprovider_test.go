@@ -575,6 +575,61 @@ func (s *FakeProviderSuite) TestSlackUserTokenAnswersTheLiveKeysThatTheSlackMani
 	s.ElementsMatch(live, slices.Collect(maps.Keys(refreshed)), "a refresh repeats the keys, which is unverified at Slack")
 }
 
+func (s *FakeProviderSuite) TestSlackUserTokenRevokeAcceptsLiveAccessTokenAndRejectsOthers() {
+	srv := fakeprovider.New(s.T(), fakeprovider.CommaScopes, fakeprovider.SlackUserToken)
+	issued := s.connect(srv, url.Values{"scope": {"search:read.public"}})
+	access := issued["access_token"].(string)
+	refresh := issued["refresh_token"].(string)
+
+	status, body := s.post(srv, fakeprovider.PathRevoke, url.Values{"token": {refresh}}, true)
+	s.Equal(http.StatusOK, status)
+	s.Equal(map[string]any{"ok": false, "error": "invalid_auth"}, body)
+	s.Equal(http.StatusOK, s.call(srv, access).StatusCode, "rejecting a refresh token leaves the access token live")
+
+	status, body = s.post(srv, fakeprovider.PathRevoke, url.Values{"token": {"unknown-token"}}, true)
+	s.Equal(http.StatusOK, status)
+	s.Equal(map[string]any{"ok": false, "error": "invalid_auth"}, body)
+
+	status, body = s.post(srv, fakeprovider.PathRevoke, url.Values{"token": {access}}, true)
+	s.Equal(http.StatusOK, status)
+	s.Equal(map[string]any{"ok": true}, body)
+	s.Equal(http.StatusUnauthorized, s.call(srv, access).StatusCode, "revoking the access token ends its grant")
+
+	status, body = s.post(srv, fakeprovider.PathRevoke, url.Values{"token": {access}}, true)
+	s.Equal(http.StatusOK, status)
+	s.Equal(map[string]any{"ok": false, "error": "invalid_auth"}, body)
+
+	s.Equal([]string{"refresh_token", "", "access_token", "access_token"}, srv.Revoked())
+}
+
+func (s *FakeProviderSuite) TestCommaScopesAloneKeepsRFC7009RevokeBehavior() {
+	s.assertRFC7009RevokeBehavior(fakeprovider.CommaScopes)
+}
+
+func (s *FakeProviderSuite) TestSlackUserTokenAloneKeepsRFC7009RevokeBehavior() {
+	s.assertRFC7009RevokeBehavior(fakeprovider.SlackUserToken)
+}
+
+func (s *FakeProviderSuite) assertRFC7009RevokeBehavior(personalities ...fakeprovider.Personality) {
+	srv := fakeprovider.New(s.T(), personalities...)
+	issued := s.connect(srv, url.Values{"scope": {"chat:write"}})
+	access := issued["access_token"].(string)
+	refresh := issued["refresh_token"].(string)
+
+	request, err := http.NewRequest(http.MethodPost, srv.URL+fakeprovider.PathRevoke, strings.NewReader(url.Values{"token": {refresh}}.Encode()))
+	s.Require().NoError(err)
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.SetBasicAuth(srv.ClientID, srv.ClientSecret)
+	response, err := srv.Client().Do(request)
+	s.Require().NoError(err)
+	defer response.Body.Close()
+	raw, err := io.ReadAll(response.Body)
+	s.Require().NoError(err)
+	s.Equal(http.StatusOK, response.StatusCode)
+	s.Empty(raw)
+	s.Equal(http.StatusUnauthorized, s.call(srv, access).StatusCode)
+}
+
 func (s *FakeProviderSuite) TestClientCredentialsIssuesAnAccessTokenAloneToAnAuthenticatedClient() {
 	srv := fakeprovider.New(s.T(), fakeprovider.ClientCredentials)
 	grant := url.Values{"grant_type": {"client_credentials"}}

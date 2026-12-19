@@ -5,11 +5,13 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
@@ -65,6 +67,38 @@ func TestAnImportedHTTPToolKeepsTheFieldsTheAPITakes(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, setFields(httpTools(sent)), setFields(core.HTTPSource(imported.ToolSources).HTTPTools))
+}
+
+// api/openapi.yaml is what every client generator reads, so we pin it against Spec() here
+// because PostureSuite only runs with the integration tag.
+func TestTheCommittedSpecIsRenderedFromTheOperations(t *testing.T) {
+	committed, err := os.ReadFile("../../api/openapi.yaml")
+	require.NoError(t, err)
+	rendered, err := Spec()
+	require.NoError(t, err)
+
+	require.Equal(t, string(rendered), string(committed), "run go run ./cmd/openapi in acceleration/")
+}
+
+// The router accepts read_only and read_only_tools on an MCP update without endpoint, so we pin
+// both field descriptions on CustomConnectorRequest against drift.
+func TestCustomConnectorReadOnlyDescriptions(t *testing.T) {
+	props := (&Server{}).newAPI(chi.NewRouter()).OpenAPI().Components.Schemas.Map()["CustomConnectorRequest"].Properties
+	require.Equal(t,
+		"If true, each tool of the MCP server only reads. Set it for a sensitive connector whose tools never write, "+
+			"so that an agent config can grant them. The router trusts each tool that the server lists, now and later. "+
+			"Set it only for a server that you control. You can set read_only only for an MCP connector. "+
+			"Set it with endpoint, or without endpoint in an update that keeps the stored endpoint. "+
+			"For an http connector, set read_only on each tool in http.tools that only reads. "+
+			"You cannot set both read_only and read_only_tools. By default, the tools of the connector can write.",
+		props["read_only"].Description)
+	require.Equal(t,
+		"The names of the tools of the MCP server that only read, for a server that also has tools that write. "+
+			"You can set read_only_tools only for an MCP connector. "+
+			"Set it with endpoint, or without endpoint in an update that keeps the stored endpoint. "+
+			"For an http connector, set read_only on each tool in http.tools that only reads. "+
+			"You cannot set both read_only and read_only_tools.",
+		props["read_only_tools"].Description)
 }
 
 // fieldsOf is the names of tool's fields, and of parameter's as "Parameters.<name>".

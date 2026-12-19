@@ -5076,10 +5076,10 @@ components:
           $ref: '#/components/schemas/ConnectorRateLimitScope'
           description: The connections that pause together after the provider answers 429. The router pauses the calls until the Retry-After time passes. By default, a 429 pauses no call.
         read_only:
-          description: If true, each tool of the MCP server only reads. Set it for a sensitive connector whose tools never write, so that an agent config can grant them. The router trusts each tool that the server lists, now and later. Set it only for a server that you control. You can set it only with endpoint. By default, the tools of the connector can write.
+          description: If true, each tool of the MCP server only reads. Set it for a sensitive connector whose tools never write, so that an agent config can grant them. The router trusts each tool that the server lists, now and later. Set it only for a server that you control. You can set read_only only for an MCP connector. Set it with endpoint, or without endpoint in an update that keeps the stored endpoint. For an http connector, set read_only on each tool in http.tools that only reads. You cannot set both read_only and read_only_tools. By default, the tools of the connector can write.
           type: boolean
         read_only_tools:
-          description: The names of the tools of the MCP server that only read, for a server that also has tools that write. You can set it only with endpoint, and not with read_only.
+          description: The names of the tools of the MCP server that only read, for a server that also has tools that write. You can set read_only_tools only for an MCP connector. Set it with endpoint, or without endpoint in an update that keeps the stored endpoint. For an http connector, set read_only on each tool in http.tools that only reads. You cannot set both read_only and read_only_tools.
           items:
             maxLength: 128
             minLength: 1

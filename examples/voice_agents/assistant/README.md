@@ -58,7 +58,9 @@ when the app policy lists it. List it once from the backend, before the first co
 updateAppPolicy (`PUT /v1/policies/app`) as a server-side caller, with the scheme and path your app
 sends in `allowed_return_urls`, for example `com.example.app:/connected`. Add one entry for each
 app. This call replaces the whole app policy. Without the entry, the router refuses each new
-conversation of the app with a 400 `validation_failed` on `return_url`.
+conversation of the app with a 400 `validation_failed` on `return_url`. If you remove the entry
+later, a conversation that continues loses its `return_url`, and its sign-ins go back to the
+dashboard.
 
 Then run one of the apps, as its README says.
 

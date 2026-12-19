@@ -855,6 +855,31 @@ func (s *SessionSuite) opened(callID string, owner Owner) *Session {
 	})
 }
 
+func (s *SessionSuite) TestASessionAnUnknownKindOpenedIsNotOneTheServerOpened() {
+	s.manages()
+
+	found := Found{Live: s.opened("call-kiosk", device("acme", "kiosk-1", auth.Kind("kiosk")))}
+
+	s.True(found.BackendOpened(), "an unknown kind is not an end user's device")
+	s.False(found.ServerOpened())
+}
+
+func (s *SessionSuite) TestASessionTheServerOpenedIsOneTheServerOpened() {
+	s.manages()
+
+	found := Found{Live: s.opened("call-server", backendFor("acme", "alice"))}
+
+	s.True(found.ServerOpened())
+}
+
+func (s *SessionSuite) TestASessionAnEndUsersDeviceOpenedIsNotOneTheServerOpened() {
+	s.manages()
+
+	found := Found{Live: s.opened("call-alice", device("acme", "alice", auth.KindAuthenticated))}
+
+	s.False(found.ServerOpened())
+}
+
 func (s *SessionSuite) TestAPersonReachesTheSessionTheyOpened() {
 	s.manages()
 	alice := device("acme", "alice", auth.KindAuthenticated)

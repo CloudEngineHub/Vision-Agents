@@ -370,7 +370,7 @@ func (s *AllowedReturnURLsSuite) TestAReturnURLFromADeviceIsRefusedUntilTheAppLi
 func (s *AllowedReturnURLsSuite) TestAReturnURLFromABackendNeedsNoEntry() {
 	s.allowReturnURLs(listedReturnURL)
 
-	s.assertKept(s.serverClient, "https://unlisted.example/connected")
+	s.assertKept(s.serverClient, backendReturnURL)
 	s.assertKept(s.serverClient.actingFor(s.client), "com.example.unlisted:/connected")
 }
 
@@ -471,13 +471,13 @@ func (s *SocketSessionSuite) TestAReturnURLFromABackendNeedsNoEntryOnTheSocket()
 
 	connection := s.serverClient.opens("/v1/agents/socket")
 	s.Require().NoError(connection.WriteJSON(map[string]any{"type": "start", "session": map[string]any{
-		"config_id": s.greets("hello"), "return_url": "https://unlisted.example/connected",
+		"config_id": s.greets("hello"), "return_url": backendReturnURL,
 	}}))
 	answered := s.readFrame(connection)
 
 	s.Require().Equal("session", answered["type"], "the socket answered %v", answered)
 	id := answered["session"].(map[string]any)["id"].(string)
-	s.Eventually(func() bool { return s.storedReturnURL(id) == "https://unlisted.example/connected" }, settleFor, 20*time.Millisecond)
+	s.Eventually(func() bool { return s.storedReturnURL(id) == backendReturnURL }, settleFor, 20*time.Millisecond)
 }
 
 func (s *SocketSessionSuite) TestASocketSessionWithAReturnURLTheAppListsOpens() {

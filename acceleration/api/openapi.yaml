@@ -4845,7 +4845,7 @@ components:
           $ref: '#/components/schemas/ResumeHistory'
           description: How the router sends the earlier conversation of a continued session to the model. A field that you set replaces the same field of the agent config and of the policies of the app and the organization. The session stores these values and uses them when it opens again. Only a server-side caller can set it.
         return_url:
-          description: The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization. A return_url from a client device must also match an entry in allowed_return_urls of the app policy.
+          description: The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization. A return_url from a client device must also match an entry in allowed_return_urls of the app policy. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks.
           type: string
         search:
           description: The model for web search, or none for no search tool. Only a server-side caller can set it. By default, the session uses the search of the agent config, or search-fast if there is no config.
@@ -8088,7 +8088,7 @@ components:
             type: string
           type: array
         allowed_return_urls:
-          description: The return URLs that a client device of the app can send as return_url when it creates a session. A return_url from a client device must match one entry, so with no entry a device cannot set one. A return_url from your backend needs no entry. An entry matches a URL with the same scheme, host, port and path, and the router ignores the query of the URL. An entry that ends in /* also matches each path under it, for example https://app.example/connected/*. An http loopback entry with no port matches each port. An entry must not have a query. Set this list only in the app policy.
+          description: The return URLs that a client device of the app can send as return_url when it creates a session. A return_url from a client device must match one entry, so with no entry a device cannot set one. A return_url from your backend needs no entry. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks. An entry matches a URL with the same scheme, host, port and path, and the router ignores the query of the URL. An entry that ends in /* also matches each path under it, for example https://app.example/connected/*. An http loopback entry with no port matches each port. An entry must not have a query. Set this list only in the app policy.
           example:
             - https://app.example/connected
             - com.example.app:/connected
@@ -20134,7 +20134,7 @@ paths:
 
         If the session starts with a floor_control model, it uses that model when it opens again. Otherwise, it uses the floor_control that the agent config has when the session opens again.
 
-        The router stores return_url for a new session, a continued session and a fork. A return_url from a client device must match an entry in allowed_return_urls of the app policy. Otherwise, the response is a 400 validation_failed.
+        The router stores return_url for a new session, a continued session and a fork. A return_url from a client device must match an entry in allowed_return_urls of the app policy. Otherwise, the response is a 400 validation_failed. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks. A session that your backend opened keeps its return_url when it is continued, and when your backend forks it.
 
         With the prefix "custom:" in voice, the router refuses a name that is not one of your voices. Without the prefix, the router passes such a name to the voice library of the provider.
 

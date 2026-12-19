@@ -536,6 +536,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	// from all the others.
 	if spec.Reopened.IsZero() {
 		spec.BackendOpened = !DeviceKind(spec.CallerKind)
+		spec.ServerOpened = spec.CallerKind.IsServer()
 	}
 	if err := m.checkPermissions(ctx, &spec); err != nil {
 		return nil, err
@@ -1849,6 +1850,30 @@ func (f Found) ConfigID() string {
 		return f.Stored.ConfigID
 	}
 	return ""
+}
+
+// BackendOpened reports whether a kind other than an end user's device opened the session, for a
+// live session and for a stored one.
+func (f Found) BackendOpened() bool {
+	switch {
+	case f.Live != nil:
+		return f.Live.Spec().BackendOpened
+	case f.Stored != nil:
+		return !DeviceKind(auth.Kind(f.Stored.CallerKind))
+	}
+	return false
+}
+
+// ServerOpened reports whether a server-side caller opened the session, for a live session and for
+// a stored one.
+func (f Found) ServerOpened() bool {
+	switch {
+	case f.Live != nil:
+		return f.Live.Spec().ServerOpened
+	case f.Stored != nil:
+		return auth.Kind(f.Stored.CallerKind).IsServer()
+	}
+	return false
 }
 
 // Query returns the sessions an owner may have, most recently updated first, including ones

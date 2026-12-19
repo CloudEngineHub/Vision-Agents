@@ -557,11 +557,6 @@ func (s *ProjectTagSuite) closeOn(sessions *session.Manager, id string) {
 	s.Require().NoError(sessions.FlushRecords(context.Background()))
 }
 
-func (s *ProjectTagSuite) stored(id string) bool {
-	_, err := s.store.Sessions.Get(context.Background(), s.customerID(), id)
-	return err == nil
-}
-
 // fromBefore makes a session's row one written before it kept its project tag.
 func (s *ProjectTagSuite) fromBefore(id string) {
 	s.stop(id)

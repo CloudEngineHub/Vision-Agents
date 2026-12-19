@@ -27,12 +27,37 @@ func RefuseReturnURL(ctx context.Context, st *store.Store, identity reqctx.Ident
 	if identity.ServerSide || sent == "" || st == nil {
 		return nil
 	}
-	policy, err := st.Policies.Get(ctx, store.ScopeApp, identity.AppID)
+	listed, err := listedReturnURL(ctx, st, identity.AppID, sent)
 	if err != nil {
 		return err
 	}
-	if returnurl.Allowed(policy.AllowedReturnURLs, sent) {
-		return nil
+	if !listed {
+		return errUnlistedReturnURL
 	}
-	return errUnlistedReturnURL
+	return nil
+}
+
+// CarriedReturnURL is the return_url that a continued or forked session takes from its source session.
+// It is dropped when no entry matches it any more, unless trusted is true or there is no store.
+func CarriedReturnURL(ctx context.Context, st *store.Store, appID string, trusted bool, returnURL string) (string, error) {
+	if trusted || returnURL == "" || st == nil {
+		return returnURL, nil
+	}
+	listed, err := listedReturnURL(ctx, st, appID, returnURL)
+	if err != nil {
+		return "", err
+	}
+	if !listed {
+		return "", nil
+	}
+	return returnURL, nil
+}
+
+// listedReturnURL reports whether an entry in allowed_return_urls of the app policy matches returnURL.
+func listedReturnURL(ctx context.Context, st *store.Store, appID, returnURL string) (bool, error) {
+	policy, err := st.Policies.Get(ctx, store.ScopeApp, appID)
+	if err != nil {
+		return false, err
+	}
+	return returnurl.Allowed(policy.AllowedReturnURLs, returnURL), nil
 }

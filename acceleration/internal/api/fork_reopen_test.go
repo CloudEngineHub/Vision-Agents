@@ -359,7 +359,8 @@ func (s *ForkReopenSuite) forkPointOf(id string) store.ForkPoint {
 	return *row.ForkPoint
 }
 
-func (s *ForkReopenSuite) stopped(id string) {
+// stopped closes session id once its row is written, so the next request continues it from the row.
+func (s *RouterSuite) stopped(id string) {
 	s.Require().Eventually(func() bool {
 		_, err := s.store.Sessions.Get(context.Background(), s.customerID(), id)
 		return err == nil
@@ -371,8 +372,14 @@ func (s *ForkReopenSuite) stopped(id string) {
 
 // ends are the ways a fork ends before it is carried on: stopped, so it is carried on from its
 // row, or ended here, so it is from the spec it ran on.
-func (s *ForkReopenSuite) ends() map[string]func(id string) {
+func (s *RouterSuite) ends() map[string]func(id string) {
 	return map[string]func(id string){"stopped": s.stopped, "ended here": s.endHere}
+}
+
+// stored is whether session id has a row.
+func (s *RouterSuite) stored(id string) bool {
+	_, err := s.store.Sessions.Get(context.Background(), s.customerID(), id)
+	return err == nil
 }
 
 func firstLine(text string) string {

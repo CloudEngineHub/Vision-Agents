@@ -149,6 +149,9 @@ type Spec struct {
 	// A carry-on keeps the value. It is false unless set, so a path that does not set it checks
 	// the carry-on in full.
 	BackendOpened bool
+	// ServerOpened is true when the session was first opened by a server-side caller, whose kind is
+	// auth.KindServer. A carry-on keeps the value. Unlike BackendOpened, it is false for any other kind.
+	ServerOpened bool
 	// weighed are the connections a delegation's sensitive check weighed for this child agent's
 	// session bindings, by alias, "" for none (childRunner.sensitiveComplaint). Its session opens
 	// each of those bindings there, so it opens no connection the check did not weigh.
@@ -387,9 +390,9 @@ type Spec struct {
 	// bindings, one per alias. Only references: the session checks each against the
 	// binding and the verified Caller when it opens, and again on every call.
 	ConnectorSelections []ConnectorSelection
-	// ReturnURL is the app's page a consent this session asks for in the chat goes back to,
-	// the session request's return_url, checked when the session was created. Empty is the
-	// dashboard.
+	// ReturnURL is the app's page a consent this session asks for in the chat goes back to: the
+	// session request's return_url. A device's return_url is checked when the session is created and
+	// again when it is continued or forked. Empty is the dashboard.
 	ReturnURL string
 	// ServerInstructions are what those servers said at initialize about using their
 	// tools, added after Instructions. The session fills it in once they are open.

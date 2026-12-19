@@ -272,3 +272,32 @@ func (s *CreateSessionControllerSuite) TestAZoneNobodyCheckedNamedIsNotStored() 
 func (s *CreateSessionControllerSuite) TestADeploymentWithNoStoreDoesNotCheckADevicesReturnURL() {
 	s.NoError(RefuseReturnURL(s.device, nil, reqctx.Identity{AppID: "acme"}, new("https://app.example/connected")))
 }
+
+// A deployment with no store has no app policy, so a carried-on session keeps a device's return_url.
+func (s *CreateSessionControllerSuite) TestADeploymentWithNoStoreCarriesADevicesReturnURLOn() {
+	carried, err := CarriedReturnURL(s.device, nil, "acme", false, "https://app.example/connected")
+
+	s.NoError(err)
+	s.Equal("https://app.example/connected", carried)
+}
+
+// The closed store fails every read, so these show that the app policy is not read.
+func (s *CreateSessionControllerSuite) TestABackendsReturnURLIsCarriedOnWithoutAReadOfTheAppPolicy() {
+	carried, err := CarriedReturnURL(s.device, s.closedStore(), "acme", true, "https://unlisted.example/connected")
+
+	s.NoError(err)
+	s.Equal("https://unlisted.example/connected", carried)
+}
+
+func (s *CreateSessionControllerSuite) TestASessionWithNoReturnURLIsCarriedOnWithoutAReadOfTheAppPolicy() {
+	carried, err := CarriedReturnURL(s.device, s.closedStore(), "acme", false, "")
+
+	s.NoError(err)
+	s.Empty(carried)
+}
+
+func (s *CreateSessionControllerSuite) TestAFailedReadOfTheAppPolicyFailsTheCarryOn() {
+	_, err := CarriedReturnURL(s.device, s.closedStore(), "acme", false, "https://app.example/connected")
+
+	s.Error(err)
+}

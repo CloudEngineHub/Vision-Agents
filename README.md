@@ -294,22 +294,6 @@ Yes. Stream is HIPAA compliant with a Business Associate Agreement (BAA), alongs
 ISO 27001, and GDPR compliance, encryption in transit and at rest, audit logs, and dedicated
 single-tenant shards. Because Stream Agents is built around Sovereign AI, you also control which
 providers touch PHI: route only to HIPAA-eligible model and telephony vendors, use zero-retention
-sessions, or self-host the source-available Go stack and open-weight models on your own infrastructure.
+sessions, or self-host the open-source Go stack and open-weight models on your own infrastructure.
 See [Stream security](https://getstream.io/security/) and
 [healthcare solutions](https://getstream.io/chat/solutions/healthcare/).
-
-## License
-
-The source code in this repository is licensed under the [Elastic License 2.0](LICENSE) (ELv2),
-from Stream.io, Inc. You may use, copy, distribute, modify, and self-host it. You may not provide
-it to third parties as a hosted or managed service that gives them access to a substantial set of
-its features, or alter, remove, or obscure its licensing, copyright, or other notices.
-
-Versions released before the move to ELv2, up to and including `accelerate-v0.6.<LAST_APACHE_TAG>`,
-were released under the Apache License 2.0 and remain available under it.
-
-The client and server SDKs live in their own `stream-agents-*` repositories and stay under the
-Apache License 2.0.
-
-"Stream" and "Stream Agents" are trademarks of Stream.io, Inc. The license does not grant any
-rights to them.

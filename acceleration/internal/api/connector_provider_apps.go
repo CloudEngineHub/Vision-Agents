@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -347,11 +348,19 @@ func (s *Server) deleteConnectorProviderApp(ctx context.Context, request *delete
 	}
 	err := s.store.ConnectorConfigTokens.WithProviderAppLock(ctx, customerID, request.ID, func() error {
 		record, err := s.store.ConnectorOAuthClients.Get(ctx, customerID, request.ID)
-		if errors.Is(err, store.ErrNoConnectorOAuthClient) || err == nil && record.Registration != core.ClientManaged {
+		if errors.Is(err, store.ErrNoConnectorOAuthClient) {
+			// We delete the configuration token even when the client row is missing, because an
+			// earlier delete removes the client row first.
+			if err := s.store.ConnectorConfigTokens.Delete(ctx, customerID, request.ID); err != nil {
+				return err
+			}
 			return managedAppNotFound(request.ID)
 		}
 		if err != nil {
 			return err
+		}
+		if record.Registration != core.ClientManaged {
+			return managedAppNotFound(request.ID)
 		}
 		token, err := s.configToken(ctx, customerID, request.ID, "")
 		if err != nil {
@@ -534,15 +543,14 @@ func (s *Server) applyProviderAppManifest(ctx context.Context, manifest core.Man
 	return nil
 }
 
-// deleteOrphan deletes an app Slack created that could not be recorded, so no app is left in
-// the customer's workspace that nothing here manages, and returns why it was not recorded. A
-// delete that fails too is joined to it, with the app id, for whoever has to delete the app
-// by hand.
+// deleteOrphan deletes an unrecorded Slack app so the app does not stay in the customer's workspace.
+// deleteOrphan logs delete failures itself because answerFailure drops errors joined with an APIError.
 func (s *Server) deleteOrphan(ctx context.Context, token, appID string, why error) error {
 	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
 	defer cancel()
 	if err := s.slackApps.Delete(detached, token, appID); err != nil {
-		return errors.Join(why, stack.Wrap(fmt.Errorf("api: Slack app %s was created but not recorded, and could not be deleted: %w", appID, err)))
+		s.logger.ErrorContext(detached, "could not delete an unrecorded Slack app",
+			"provider_app", appID, "request_id", RequestIDFrom(detached), "error", err)
 	}
 	return why
 }
@@ -735,7 +743,8 @@ func toProviderApp(record store.ConnectorOAuthClient) ConnectorProviderApp {
 	}
 }
 
-// providerAppsURL is whether publicURL is one Slack sends consents and events to: an https URL.
+// providerAppsURL reports whether publicURL is a lowercase https URL with a host for Slack callbacks and events.
 func providerAppsURL(publicURL string) bool {
-	return strings.HasPrefix(strings.TrimRight(publicURL, "/"), "https://")
+	parsed, err := url.Parse(publicURL)
+	return err == nil && strings.HasPrefix(publicURL, "https://") && parsed.Hostname() != ""
 }

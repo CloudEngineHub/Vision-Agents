@@ -31,6 +31,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/slackapps"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/verifiers/hmacheader"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/errcode"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -453,9 +454,196 @@ func (s *ConnectorProviderAppsSuite) TestDeletingTheAppDeletesItAtSlackAndRemove
 	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
 	_, err = s.store.ConnectorConfigTokens.Get(context.Background(), s.customerID(), "slack_bot")
 	s.ErrorIs(err, store.ErrNoConnectorConfigToken)
-	status, failure := s.serverClient.failure(http.MethodDelete, providerAppPath("slack_bot"), nil)
+	status, failure := s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
 	s.Equal(http.StatusNotFound, status)
-	s.Equal(`the connector with ID "slack_bot" has no provider app that the router created`, failure)
+	s.Equal(managedAppNotFoundDetail("slack_bot"), failure)
+}
+
+func (s *ConnectorProviderAppsSuite) TestRetryingDeleteRemovesStrandedConfigTokenAndAnswersNotFound() {
+	other := s.data.createApp()
+	s.seedConfigTokenFor(other.app.ID)
+
+	s.create("Acme")
+	s.failFirstQueries(providerAppDeleteToken, 1)
+
+	status, failure := s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	_, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorOAuthClient)
+	_, err = s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.Require().NoError(err, "the first delete stranded the config token")
+
+	status, failure = s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(managedAppNotFoundDetail("slack_bot"), failure)
+	_, err = s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.ErrorIs(err, store.ErrNoConnectorConfigToken)
+	_, err = s.store.ConnectorConfigTokens.Get(s.T().Context(), other.app.ID, "slack_bot")
+	s.NoError(err, "another tenant's stranded config token stays intact")
+}
+
+func (s *ConnectorProviderAppsSuite) TestRetryingDeleteWhoseTokenCleanupFailsReturnsInternalError() {
+	s.create("Acme")
+	s.failFirstQueries(providerAppDeleteToken, 2)
+
+	status, failure := s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	status, failure = s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	_, err := s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err, "the token stays when cleanup fails")
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingWithACustomerOAuthClientAnswersNotFoundAndKeepsConfigToken() {
+	s.Require().NoError(s.insertCustomerOAuthClient(s.T().Context()))
+	s.seedConfigToken()
+
+	status, failure := s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(managedAppNotFoundDetail("slack_bot"), failure)
+	_, err := s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err)
+	record, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.Require().NoError(err)
+	s.Equal(core.ClientCustomer, record.Registration)
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingWithAnOperatorOAuthClientAnswersNotFoundAndKeepsConfigToken() {
+	s.Require().Equal(http.StatusCreated, s.staff.do(http.MethodPut, operatorAppPath(s.customerID()), nil, nil))
+	s.T().Cleanup(func() {
+		s.staff.do(http.MethodDelete, operatorAppPath(s.customerID()), nil, nil)
+	})
+	s.seedConfigToken()
+
+	status, failure := s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(managedAppNotFoundDetail("slack_bot"), failure)
+	_, err := s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err)
+	record, err := s.store.ConnectorOAuthClients.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.Require().NoError(err)
+	s.Equal(core.ClientOperator, record.Registration)
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingWithoutClientOrConfigTokenIsNotFound() {
+	status, failure := s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
+
+	s.Equal(http.StatusNotFound, status)
+	s.Equal(managedAppNotFoundDetail("slack_bot"), failure)
+}
+
+func (s *ConnectorProviderAppsSuite) TestDeletingWhenOAuthClientLookupFailsReturnsInternalErrorAndKeepsConfigToken() {
+	s.seedConfigToken()
+	s.failFirstQueries(providerAppGetClient, 1)
+
+	status, failure := s.serverClient.failureDetail(http.MethodDelete, providerAppPath("slack_bot"), nil)
+
+	s.Equal(http.StatusInternalServerError, status)
+	s.Equal(internalFailure, failure)
+	_, err := s.store.ConnectorConfigTokens.Get(s.T().Context(), s.customerID(), "slack_bot")
+	s.NoError(err)
+}
+
+func (s *ConnectorProviderAppsSuite) TestFailedOrphanDeleteOnConflictReturnsConflictAndLogsError() {
+	before := len(s.slack.SlackApps())
+	given := s.slack.NewConfigToken()
+	logged := len(linesWith(s.logged, orphanDeleteFailed))
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.delete") {
+			return slackInternalErrorResponse(r), nil
+		}
+		resp, err := base.RoundTrip(r)
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.create") {
+			if insertErr := s.insertCustomerOAuthClient(r.Context()); insertErr != nil {
+				return nil, insertErr
+			}
+		}
+		return resp, err
+	})
+
+	response := s.serverClient.raw(http.MethodPut, providerAppPath("slack_bot"),
+		ConnectorProviderAppRequest{Name: "Acme", ConfigRefreshToken: given})
+	var answered ErrorResponse
+	s.Require().NoError(json.NewDecoder(response.Body).Decode(&answered))
+
+	s.Equal(http.StatusConflict, response.StatusCode)
+	s.Equal(ErrorDetail{
+		Type:    ErrorTypeConflict,
+		Code:    errcode.Conflict,
+		Message: "the OAuth client of the connector has another registration: delete the OAuth client first",
+		DocURL:  "https://getstream.io/agents/docs/api/errors/#conflict",
+	}, answered.Error)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.assertOrphanDeleteLogged(logged, all[before].AppID, response.Header.Get(RequestIDHeader),
+		"slackapps: apps.manifest.delete answered internal_error", given)
+}
+
+func (s *ConnectorProviderAppsSuite) TestFailedOrphanDeleteOnInternalErrorReturnsInternalErrorAndLogsError() {
+	before := len(s.slack.SlackApps())
+	given := s.slack.NewConfigToken()
+	logged := len(linesWith(s.logged, orphanDeleteFailed))
+	s.failFirstQueries(providerAppSave, 1)
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "apps.manifest.delete") {
+			return slackInternalErrorResponse(r), nil
+		}
+		return base.RoundTrip(r)
+	})
+
+	response := s.serverClient.raw(http.MethodPut, providerAppPath("slack_bot"),
+		ConnectorProviderAppRequest{Name: "Acme", ConfigRefreshToken: given})
+	var answered ErrorResponse
+	s.Require().NoError(json.NewDecoder(response.Body).Decode(&answered))
+
+	s.Equal(http.StatusInternalServerError, response.StatusCode)
+	s.Equal(internalFailure, answered.Error)
+	all := s.slack.SlackApps()
+	s.Require().Len(all, before+1)
+	s.assertOrphanDeleteLogged(logged, all[before].AppID, response.Header.Get(RequestIDHeader),
+		"slackapps: apps.manifest.delete answered internal_error", given)
+}
+
+func (s *ConnectorProviderAppsSuite) TestPathOnlyPublicURLIsRefusedForProviderApps() {
+	s.assertPublicURLRefusedForProviderApps("https:///foo")
+}
+
+func (s *ConnectorProviderAppsSuite) TestPortOnlyPublicURLIsRefusedForProviderApps() {
+	s.assertPublicURLRefusedForProviderApps("https://:8080")
+}
+
+func (s *ConnectorProviderAppsSuite) TestSchemeOnlyPublicURLIsRefusedForProviderApps() {
+	s.assertPublicURLRefusedForProviderApps("https://")
+}
+
+func (s *ConnectorProviderAppsSuite) TestHTTPPublicURLIsRefusedForProviderApps() {
+	s.assertPublicURLRefusedForProviderApps("http://example.com")
+}
+
+func (s *ConnectorProviderAppsSuite) TestMalformedPublicURLIsRefusedForProviderApps() {
+	s.assertPublicURLRefusedForProviderApps("https://bad host")
+}
+
+func (s *ConnectorProviderAppsSuite) TestUppercaseSchemeHTTPSURLIsRefusedForProviderApps() {
+	before := len(s.slack.SlackApps())
+	s.assertPublicURLRefusedForProviderApps(uppercaseHTTPSPublicURL)
+	s.Len(s.slack.SlackApps(), before)
+}
+
+func (s *ConnectorProviderAppsSuite) TestValidPublicURLsAreAcceptedByProviderAppsConsents() {
+	userConnector := s.userSlackConnector()
+	request := session.ConsentRequest{CustomerID: s.customerID(), ConnectorID: userConnector, UserID: "chat-user"}
+
+	for _, valid := range []string{"https://example.com", "https://example.com:8443", "https://example.com/prefix", "https://[::1]:8443"} {
+		_, err := ConnectorConsents(s.store, s.connectors, s.sealer, nil, valid)(s.T().Context(), request)
+		s.Require().Error(err)
+		s.Contains(err.Error(), "provider-app", valid)
+	}
 }
 
 func (s *ConnectorProviderAppsSuite) TestAnAppAlreadyDeletedInSlackIsRemovedHereToo() {
@@ -764,6 +952,7 @@ func (s *ConnectorProviderAppsSuite) TestCreatingTheAppGivesSavingRecordItsOwnBu
 }
 
 const (
+	providerAppGetClient    = `SELECT "coc"."customer_id"`
 	providerAppDeleteClient = `DELETE FROM "connector_oauth_clients"`
 	providerAppDeleteToken  = `DELETE FROM "connector_config_tokens"`
 )
@@ -874,6 +1063,7 @@ func (s *ConnectorProviderAppsSuite) TestDeletingAnOrphanAppFinishesWhenCallerCa
 
 func (s *ConnectorProviderAppsSuite) TestDeletingAnOrphanAppTimesOutAtForcedDeleteWait() {
 	before := len(s.slack.SlackApps())
+	logged := len(linesWith(s.logged, orphanDeleteFailed))
 	s.failFirstQueries(providerAppSave, 1)
 	s.boundForcedDelete(providerAppTestWait)
 	probe := s.holdSlackCall("apps.manifest.delete")
@@ -885,6 +1075,7 @@ func (s *ConnectorProviderAppsSuite) TestDeletingAnOrphanAppTimesOutAtForcedDele
 	all := s.slack.SlackApps()
 	s.Require().Len(all, before+1)
 	s.False(all[before].Deleted)
+	s.assertOrphanDeleteLogged(logged, all[before].AppID, answer.Header().Get(RequestIDHeader), "context deadline exceeded", "")
 }
 
 func (s *ConnectorProviderAppsSuite) TestRotatingTheConfigTokenFinishesWhenCallerCancels() {
@@ -1440,5 +1631,119 @@ func (s *ConnectorProviderAppsSuite) internalBuiltin() string {
 	shipped, err := fs.ReadFile(providers.FS, "slack_bot.yaml")
 	s.Require().NoError(err)
 	seedBuiltInAs(s.T(), s.store, string(shipped)+internalLine, id, 1, "")
+	return id
+}
+
+const orphanDeleteFailed = "could not delete an unrecorded Slack app"
+
+func managedAppNotFoundDetail(connectorID string) ErrorDetail {
+	return ErrorDetail{
+		Type:    ErrorTypeNotFound,
+		Code:    errcode.NotFound,
+		DocURL:  "https://getstream.io/agents/docs/api/errors/#not_found",
+		Message: `the connector with ID "` + connectorID + `" has no provider app that the router created`,
+	}
+}
+
+func (s *ConnectorProviderAppsSuite) seedConfigToken() {
+	s.T().Helper()
+	s.seedConfigTokenFor(s.customerID())
+}
+
+func (s *ConnectorProviderAppsSuite) seedConfigTokenFor(customerID string) {
+	s.T().Helper()
+	err := s.store.ConnectorConfigTokens.Upsert(s.T().Context(), &store.ConnectorConfigToken{
+		CustomerID:   customerID,
+		ConnectorID:  "slack_bot",
+		TokensSealed: []byte("sealed-config-token"),
+		KEKVersion:   1,
+		ExpiresAt:    time.Now().Add(time.Hour).UTC(),
+	})
+	s.Require().NoError(err)
+}
+
+func (s *ConnectorProviderAppsSuite) insertCustomerOAuthClient(ctx context.Context) error {
+	_, err := s.store.ConnectorOAuthClients.Upsert(ctx, &store.ConnectorOAuthClient{
+		CustomerID:          s.customerID(),
+		ConnectorID:         "slack_bot",
+		Registration:        core.ClientCustomer,
+		ClientID:            "customer-client-" + rand.Text(),
+		AuthMethod:          core.AuthClientSecretPost,
+		SecretSealed:        []byte("sealed-secret"),
+		KEKVersion:          1,
+		ProviderAppID:       "A" + rand.Text()[:12],
+		SigningSecretSealed: []byte("sealed-signing"),
+		SigningKEKVersion:   1,
+	})
+	return err
+}
+
+func slackInternalErrorResponse(r *http.Request) *http.Response {
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"ok":false,"error":"internal_error"}`)),
+		Request:    r,
+	}
+}
+
+func (s *ConnectorProviderAppsSuite) assertOrphanDeleteLogged(loggedBefore int, appID, requestID, causeContains, secret string) {
+	s.T().Helper()
+	s.NotEmpty(requestID)
+	lines := linesWith(s.logged, orphanDeleteFailed)
+	s.Require().Len(lines, loggedBefore+1)
+	line := lines[len(lines)-1]
+	s.Contains(line, "level=ERROR")
+	s.Contains(line, "provider_app="+appID)
+	s.Contains(line, "request_id="+requestID)
+	s.Contains(line, "app_id="+s.customerID())
+	s.Contains(line, causeContains)
+	s.Equal([]string{"time", "level", "msg", "provider_app", "request_id", "error", "app_id", "api_key"}, logAttributes(line))
+	s.NotContains(line, "[redacted]")
+	s.NotContains(line, "xoxe")
+	if secret != "" {
+		s.NotContains(line, secret)
+	}
+}
+
+func (s *ConnectorProviderAppsSuite) assertPublicURLRefusedForProviderApps(publicURL string) {
+	s.T().Helper()
+	public := s.router.publicURL
+	s.T().Cleanup(func() { s.router.publicURL = public })
+	s.router.publicURL = publicURL
+
+	status, failure := s.serverClient.failureDetail(http.MethodPut, providerAppPath("slack_bot"), s.withToken("Acme"))
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{
+		Type:    ErrorTypeInvalidRequest,
+		Code:    errcode.NotConfigured,
+		Message: "this deployment cannot create provider apps",
+		DocURL:  "https://getstream.io/agents/docs/api/errors/#not_configured",
+		Context: &ErrorContext{Feature: "provider_apps"},
+	}, failure)
+
+	status, failure = s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections/"+s.connection()+"/authorizations", nil)
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(codeNoOAuthClient, failure.Code)
+	s.NotContains(failure.Message, "provider-app")
+	s.Contains(failure.Message, "oauth-client")
+
+	request := session.ConsentRequest{CustomerID: s.customerID(), ConnectorID: s.userSlackConnector(), UserID: "chat-user"}
+	_, err := ConnectorConsents(s.store, s.connectors, s.sealer, nil, publicURL)(s.T().Context(), request)
+	s.Require().Error(err)
+	s.NotContains(err.Error(), "provider-app")
+	s.Contains(err.Error(), "oauth-client")
+}
+
+func (s *ConnectorProviderAppsSuite) userSlackConnector() string {
+	s.T().Helper()
+	raw, err := fs.ReadFile(providers.FS, "slack_bot.yaml")
+	s.Require().NoError(err)
+	id := "custom_slackbot" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	file := strings.Replace(withoutOwners(s.T(), string(raw)), "\nid: slack_bot\n", "\nid: "+id+"\n", 1)
+	copied, err := core.ParseManifest([]byte(file))
+	s.Require().NoError(err)
+	_, err = s.store.ConnectorDefinitions.Revise(s.T().Context(), s.customerID(), copied)
+	s.Require().NoError(err)
 	return id
 }

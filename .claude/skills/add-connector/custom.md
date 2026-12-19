@@ -14,6 +14,10 @@ Dashboard: **Library › Connectors › New connector**. API: `POST /v1/agents/c
   `application/json` or `text/event-stream` passes. A non-MCP response gets `400
   invalid_request`, and a timeout, a refused or reset connection, `429`, or `500`/`502`/`503`/`504` gets
   `503 unavailable`. Any other connection failure, such as DNS or TLS, gets `400 invalid_request`.
+  An update of an MCP connector that sets neither `endpoint` nor `http` keeps the stored one,
+  with no probe. If another request changes the connector to another definition, or deletes it,
+  during that update, the update is refused with a 409 `conflict`: get the connector and send
+  the update again.
 - `http` is an HTTP API in place of an MCP server: `base_url` and `tools`, each tool with
   `name`, `description`, `method`, `path`, `parameters` and `read_only` (only on a GET or a
   HEAD). Send `endpoint` or `http`, not both. `base_url` must be a public https URL, and it is

@@ -56,6 +56,19 @@ var ErrNoConnectorDefinition = errors.New("store: no such connector definition")
 // as a dashboard edit, and saying something else, so storing the sync would write over it.
 var ErrChangedOutsideSync = errors.New("store: the connector was changed outside a sync")
 
+// ErrKeptRevisionMoved says that the latest revision is no longer the row whose MCP endpoint a
+// write kept, or that the connector is gone. Storing the write would bring back an endpoint that
+// another write changed or deleted.
+var ErrKeptRevisionMoved = errors.New("store: the connector changed after the revision its endpoint was kept from")
+
+// KeptRevision names the stored row whose MCP endpoint a write kept. A revision number alone is
+// not enough: a connector that is deleted and created again counts from revision 1 once more, so
+// the time the row was created tells the new row from the old one. The zero value is no kept row.
+type KeptRevision struct {
+	Revision  int
+	CreatedAt time.Time
+}
+
 // Get is one revision of a connector's manifest. Built-ins are stored under
 // BuiltinCustomer; a custom definition under the customer that made it.
 type ConnectorDefinition struct {
@@ -143,14 +156,17 @@ func (r *ConnectorDefinitions) Seed(ctx context.Context, fsys fs.FS) error {
 // revision is replaced: the store numbers revisions. It is no sync, so the revision it returns
 // carries no sync hash.
 func (r *ConnectorDefinitions) Revise(ctx context.Context, customerID string, manifest core.Manifest) (ConnectorDefinition, error) {
-	return r.ReviseSynced(ctx, customerID, manifest, "", false)
+	return r.ReviseSynced(ctx, customerID, manifest, "", false, KeptRevision{})
 }
 
 // ReviseSynced is Revise for a write that carries the fingerprint of the file it came from,
 // which the revision it returns then carries: empty for a write that is not a sync. With
 // checkChanges, a manifest other than the newest revision's is refused with
-// ErrChangedOutsideSync when that revision carries no hash.
-func (r *ConnectorDefinitions) ReviseSynced(ctx context.Context, customerID string, manifest core.Manifest, syncHash string, checkChanges bool) (ConnectorDefinition, error) {
+// ErrChangedOutsideSync when that revision carries no hash. keptFrom is the row whose MCP
+// endpoint the manifest kept, or the zero value. When it is set and the latest row is another
+// one, or the connector is gone, the write is refused with ErrKeptRevisionMoved, unless the
+// manifest equals the latest, which moves nothing.
+func (r *ConnectorDefinitions) ReviseSynced(ctx context.Context, customerID string, manifest core.Manifest, syncHash string, checkChanges bool, keptFrom KeptRevision) (ConnectorDefinition, error) {
 	if customerID == BuiltinCustomer {
 		return ConnectorDefinition{}, stack.Wrap(errCustomerRequired)
 	}
@@ -158,7 +174,7 @@ func (r *ConnectorDefinitions) ReviseSynced(ctx context.Context, customerID stri
 	if err := probe.Validate(); err != nil {
 		return ConnectorDefinition{}, stack.Wrap(err)
 	}
-	return r.saveRevision(ctx, customerID, manifest, syncHash, checkChanges)
+	return r.saveRevision(ctx, customerID, manifest, syncHash, checkChanges, keptFrom)
 }
 
 // Get returns one revision of a definition the customer can see: a built-in
@@ -306,7 +322,7 @@ func (r *ConnectorDefinitions) Select(ctx context.Context, customerID string, fi
 // starting at once, or two requests creating the same custom id, take turns: the second
 // finds the first's revision and either matches it or follows it. The primary key would
 // refuse a duplicate revision anyway; the lock is what turns that into a wait, not an error.
-func (r *ConnectorDefinitions) saveRevision(ctx context.Context, customerID string, manifest core.Manifest, syncHash string, checkChanges bool) (ConnectorDefinition, error) {
+func (r *ConnectorDefinitions) saveRevision(ctx context.Context, customerID string, manifest core.Manifest, syncHash string, checkChanges bool, keptFrom KeptRevision) (ConnectorDefinition, error) {
 	var saved ConnectorDefinition
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockUntilCommit(ctx, tx, customerID+"/"+manifest.ID, definitionLockSeed); err != nil {
@@ -316,6 +332,11 @@ func (r *ConnectorDefinitions) saveRevision(ctx context.Context, customerID stri
 		latest, err := latestDefinition(ctx, tx, ownedBy(customerID), manifest.ID)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
+			// The check runs under the lock, so a delete that came after the read of the kept
+			// endpoint is not undone.
+			if keptFrom.Revision > 0 {
+				return ErrKeptRevisionMoved
+			}
 			manifest.Revision = 1
 		case err != nil:
 			return err
@@ -323,6 +344,14 @@ func (r *ConnectorDefinitions) saveRevision(ctx context.Context, customerID stri
 			same, err := sameManifest(latest.Manifest, manifest)
 			if err != nil {
 				return err
+			}
+			// A write of the definition the connector already has moves nothing, so it is not refused
+			// even when the latest revision is not the one that was read.
+			// The creation time is compared too, since a connector deleted and created again
+			// starts at revision 1 once more.
+			moved := latest.Revision != keptFrom.Revision || !latest.CreatedAt.Equal(keptFrom.CreatedAt)
+			if keptFrom.Revision > 0 && moved && !same {
+				return ErrKeptRevisionMoved
 			}
 			if same {
 				saved = latest

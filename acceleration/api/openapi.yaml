@@ -5044,7 +5044,7 @@ components:
           maxLength: 1000
           type: string
         endpoint:
-          description: The URL of the MCP server, over Streamable HTTP. It must be a public https URL with no userinfo, query or fragment. You cannot set both endpoint and http.
+          description: The URL of the MCP server, over Streamable HTTP. It must be a public https URL with no userinfo, query or fragment. You must set it for a new MCP connector. If you set neither endpoint nor http in an update of an MCP connector, the stored URL does not change. The router does not show it after it stores it. You cannot set both endpoint and http.
           maxLength: 2048
           type: string
         http:
@@ -17248,6 +17248,8 @@ paths:
 
         If the MCP endpoint is new, in a first revision or a changed one, the router tries it first. The router opens an MCP session with it, with no credential. If the server does not answer as an MCP server, the response is a 400, and the router stores nothing. The router accepts a server that answers 401 or 403. If the server does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 or 504, the response is a 503 unavailable. The same request can succeed later.
 
+        An update of an MCP connector that sets neither endpoint nor http keeps the stored endpoint, and the router does not try it again. If another request changes the connector to another definition, or deletes it, after the router reads the stored endpoint, the response is a 409 conflict, and the router stores nothing. Get the connector and send the update again.
+
         A client device cannot call it.
       operationId: createConnector
       requestBody:
@@ -17280,6 +17282,12 @@ paths:
           $ref: '#/components/responses/PaymentRequired'
         "403":
           $ref: '#/components/responses/Forbidden'
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Conflict
         "500":
           $ref: '#/components/responses/InternalError'
         "503":

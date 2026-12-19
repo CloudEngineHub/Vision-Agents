@@ -1522,7 +1522,7 @@ func (s *ConnectorsSuite) TestAConnectorWithBothOrNeitherOfEndpointAndHTTPIsRefu
 		status, failure := s.serverClient.failure(http.MethodPost, "/v1/agents/connectors", sent)
 
 		s.Equal(http.StatusBadRequest, status, name)
-		s.Equal("you must set exactly one of endpoint and http", failure, name)
+		s.Equal(neitherEndpointNorHTTP.Message, failure, name)
 		s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+sent["id"].(string), nil, nil), name)
 	}
 }

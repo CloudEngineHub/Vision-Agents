@@ -274,7 +274,7 @@ type CustomConnectorRequest struct {
 	Name        string           `json:"name" minLength:"1"`
 	Category    string           `json:"category,omitempty"`
 	Description string           `json:"description,omitempty"`
-	Endpoint    string           `json:"endpoint,omitempty" doc:"The URL of the MCP server, over Streamable HTTP. It must be a public https URL with no userinfo, query or fragment. You cannot set both endpoint and http."`
+	Endpoint    string           `json:"endpoint,omitempty" doc:"The URL of the MCP server, over Streamable HTTP. It must be a public https URL with no userinfo, query or fragment. You must set it for a new MCP connector. If you set neither endpoint nor http in an update of an MCP connector, the stored URL does not change. The router does not show it after it stores it. You cannot set both endpoint and http."`
 	HTTP        *CustomHTTPAPI   `json:"http,omitempty" doc:"An HTTP API and its tools, in place of an MCP server. You cannot set both endpoint and http."`
 	Schemes     []string         `json:"schemes" minItems:"1" doc:"The auth schemes that a connection can use. Each scheme must be available on this deployment. The schemes must be unique. A custom connector cannot use oauth2_client_credentials. An http custom connector cannot use oauth2_code. If you set oauth2_code, client.registration must not be empty."`
 	Scopes      []string         `json:"scopes,omitempty" uniqueItems:"true" doc:"The scopes that a consent requests."`
@@ -301,7 +301,7 @@ func (*CustomConnectorRequest) TransformSchema(_ huma.Registry, schema *huma.Sch
 	properties["name"].MaxLength = new(core.CustomNameMaxLength)
 	properties["category"].MaxLength = new(core.CustomCategoryMaxLength)
 	properties["description"].MaxLength = new(core.CustomDescriptionMaxLength)
-	properties["endpoint"].MaxLength = new(core.CustomEndpointMaxLength)
+	properties[endpointField].MaxLength = new(core.CustomEndpointMaxLength)
 	properties["scopes"].MaxItems = new(core.CustomScopesMaxItems)
 	properties["scopes"].Items.Pattern, properties["scopes"].Items.PatternDescription = core.ScopeTokenPattern, core.ScopeTokenDescription
 	properties["sync_hash"].MaxLength = new(store.SyncHashMaxLength)
@@ -478,9 +478,13 @@ func (s *Server) registerConnectors(route *apirouting.Router) {
 			"response is a 400, and the router stores nothing. The router accepts a server that answers 401 or 403. " +
 			"If the server does not answer in time, refuses or closes the connection, or answers 429, 500, 502, 503 " +
 			"or 504, the response is a 503 unavailable. The same request can succeed later.\n\n" +
+			"An update of an MCP connector that sets neither endpoint nor http keeps the stored endpoint, and the router does not try it again. If " +
+			"another request changes the connector to another definition, or deletes it, after the router reads the " +
+			"stored endpoint, the response is a 409 conflict, and the router stores nothing. Get the connector and send the update again.\n\n" +
 			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"200": {Description: "The stored connector"}},
-		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict,
+			http.StatusServiceUnavailable},
 	}, s.createConnector))
 	route.Delete("/agents/connectors/{id}", apirouting.LegacyHumaController(huma.Operation{
 		OperationID:   "deleteConnector",
@@ -587,21 +591,44 @@ func (s *Server) createConnector(ctx context.Context, request *createConnectorRe
 	if s.store == nil {
 		return nil, errNoConnectors
 	}
-	manifest, err := s.customManifest(ctx, request.Body)
+	sent := request.Body
+	// kept is the row whose endpoint the update keeps, the zero value when the caller sent one.
+	var kept store.KeptRevision
+	if sent.Endpoint == "" && sent.HTTP == nil {
+		// The router never shows the endpoint, so an update that leaves it out keeps the stored one.
+		latest, err := s.store.ConnectorDefinitions.Latest(ctx, customerID, sent.ID)
+		if err != nil && !errors.Is(err, store.ErrNoConnectorDefinition) {
+			return nil, err
+		}
+		sent.Endpoint = latest.Manifest.Endpoints[core.SourceKindMCP]
+		kept = store.KeptRevision{Revision: latest.Revision, CreatedAt: latest.CreatedAt}
+	}
+	manifest, err := s.customManifest(ctx, sent, kept.Revision > 0)
+	var storedRefused storedEndpointRefused
+	if errors.As(err, &storedRefused) {
+		return nil, invalidRequest(err.Error()).WithExceptionFields(map[string]string{endpointField: err.Error()})
+	}
 	if err != nil {
 		return nil, invalidRequest(err.Error())
 	}
 	if manifest.ID == store.StreamSource {
 		return nil, invalidRequest(fmt.Sprintf("the ID %q is reserved", store.StreamSource))
 	}
-	if err := s.tryNewEndpoint(ctx, customerID, manifest); err != nil {
-		return nil, err
+	// A kept endpoint is the stored one, so there is no new endpoint to try.
+	if kept.Revision == 0 {
+		if err := s.tryNewEndpoint(ctx, customerID, manifest); err != nil {
+			return nil, err
+		}
 	}
 	// Every refusal a caller can cause is above, so what the store refuses here is a bug.
 	definition, err := s.store.ConnectorDefinitions.ReviseSynced(ctx, customerID, manifest, request.Body.SyncHash,
-		request.Body.CheckChanges)
+		request.Body.CheckChanges, kept)
 	if errors.Is(err, store.ErrChangedOutsideSync) {
 		return nil, errChangedOutsideSync
+	}
+	if errors.Is(err, store.ErrKeptRevisionMoved) {
+		return nil, conflict(fmt.Sprintf("the connector with ID %q changed during this update: "+
+			"get the connector and send the update again", quote.Value(manifest.ID)))
 	}
 	if err != nil {
 		return nil, err
@@ -905,7 +932,9 @@ func namedFew(names []string) string {
 }
 
 // customManifest is the manifest a custom MCP or http definition is stored as, or why it cannot be.
-func (s *Server) customManifest(ctx context.Context, sent CustomConnectorRequest) (core.Manifest, error) {
+// kept says the endpoint is the stored one. The caller did not send it and cannot read it, so its
+// refusal names no host.
+func (s *Server) customManifest(ctx context.Context, sent CustomConnectorRequest, kept bool) (core.Manifest, error) {
 	if (sent.Endpoint == "") == (sent.HTTP == nil) {
 		return core.Manifest{}, stack.Wrap(errors.New("you must set exactly one of endpoint and http"))
 	}
@@ -933,11 +962,23 @@ func (s *Server) customManifest(ctx context.Context, sent CustomConnectorRequest
 		return manifest, nil
 	}
 	// Last, since it resolves the host: the checks above cost nothing.
-	if err := core.CheckPublicURL(ctx, "endpoint", sent.Endpoint); err != nil {
+	if err := core.CheckPublicURL(ctx, endpointField, sent.Endpoint); err != nil {
+		if kept {
+			return core.Manifest{}, stack.Wrap(storedEndpointRefused{fmt.Sprintf("the stored endpoint of the connector with ID %q has no "+
+				"public address now: send a new endpoint", quote.Value(sent.ID))})
+		}
 		return core.Manifest{}, err
 	}
 	return manifest, nil
 }
+
+// endpointField is the name of the endpoint in a request body.
+const endpointField = "endpoint"
+
+// storedEndpointRefused is the refusal of an endpoint the update kept, not one the caller sent.
+type storedEndpointRefused struct{ message string }
+
+func (e storedEndpointRefused) Error() string { return e.message }
 
 // httpTools is sent as core's tools, field by field.
 func httpTools(sent []CustomHTTPTool) []core.HTTPTool {

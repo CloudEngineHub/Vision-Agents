@@ -2047,23 +2047,45 @@ func (s *PolicySuite) TestZeroBalanceRecheckIsCoalesced() {
 		return acct != nil && !acct.read.IsZero()
 	}, 5*time.Second, 5*time.Millisecond, "the initial pass reads zero")
 
+	// The first check's read is held until every admission below has begun, so they all overlap it.
+	// They call the check directly, because Admit first reads the app's policies from the store when they are not cached, and on a slow machine those reads spread the admissions out so they no longer overlap.
+	gate := newStandingsGate(1)
+	enforcer.front.standingsGate.Store(gate)
+	defer gate.openFirst()
+	gate.openRest()
+	first := make(chan bool, 1)
+	go func() { first <- enforcer.money.recheckBalance(s.ctx, s.org, time.Now()) }()
+	s.eventually(func() bool { return gate.holdingFirst.Load() == 1 }, 5*time.Second, time.Millisecond, "the first check's read is held")
+
 	before := enforcer.front.standings.Load()
-	var wg sync.WaitGroup
-	errs := make([]error, 8)
-	for i := range errs {
-		wg.Add(1)
-		go func(i int) {
+	const admissions = 8
+	var began, wg sync.WaitGroup
+	began.Add(admissions)
+	wg.Add(admissions)
+	for range admissions {
+		go func() {
 			defer wg.Done()
-			errs[i] = s.admit(enforcer.Enforcer, s.app).Spend
-		}(i)
+			since := time.Now()
+			began.Done()
+			enforcer.money.recheckBalance(s.ctx, s.org, since)
+		}()
 	}
+	late := time.Now()
+	began.Wait()
+	gate.openFirst()
 	wg.Wait()
-	for _, err := range errs {
-		s.ErrorIs(err, ErrNoCredits)
-	}
+	// Only a read that landed moves standingFrom; one that hit recheckTimeout (1 s) does not, so a standings read slower than that fails here.
+	s.eventually(func() bool {
+		enforcer.money.mu.Lock()
+		defer enforcer.money.mu.Unlock()
+		return !enforcer.money.accounts[s.org].standingFrom.Before(late)
+	}, 5*time.Second, time.Millisecond, "the shared read did not land within recheckTimeout")
+	s.True(<-first, "the first check's own read serves it")
 	// An admission that began after a read was asked waits for the next, which every admission
 	// that began meanwhile shares.
-	s.Less(enforcer.front.standings.Load()-before, int64(len(errs)), "concurrent admissions share the live checks")
+	s.EqualValues(1, enforcer.front.standings.Load()-before, "concurrent admissions share the live checks")
+	s.True(enforcer.money.recheckBalance(s.ctx, s.org, late), "an admission that began before the shared read was asked is served by it")
+	s.EqualValues(1, enforcer.front.standings.Load()-before, "an admission that arrives after the shared read landed asks no read of its own")
 }
 
 func (s *PolicySuite) TestCreditGrantedRightAfterARecheckOfZeroIsAdmitted() {

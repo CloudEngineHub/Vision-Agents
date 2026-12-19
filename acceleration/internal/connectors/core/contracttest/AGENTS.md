@@ -30,7 +30,7 @@ A new source adopts it with one test function, as `sources/mcp/source_test.go` (
 | `TestClassifyMakes…` (seven) | One answer or more per outcome, from a real local server: 200 OK; 401 `invalid_token` InvalidGrant; a bare 401 (`resource_metadata`, no `error`, MCP's shape) to a request Wrap put the scheme's credential on InvalidGrant; 403 `insufficient_scope` ScopeRequired with its scopes; 429 RateLimited with `Retry-After`; 503 and a refused dial Transient; 500 and a connection closed after the request Uncertain |
 | `TestRevokeSaysWhatItDid` | nil means the provider refuses the credential afterwards; an error (`Subject.RevokeErr`) means it still takes it, and is not an `*core.OutcomeError` |
 
-After every test, `TearDownTest` looks for every secret `Subject.Secrets` named in every error text, every URL Wrap sent or Begin returned, and every line written to the test's logger, which is also `slog.Default()` while the test runs (JSON and text handlers both). It looks for each secret in every form `forms` lists: as it is, percent-encoded as `net/url` writes a query value, a path segment, a path, a fragment and userinfo, and escaped as both slog handlers write a string. A hand-rolled encoding (lowercase hex, base64) is not among them.
+After every test, `TearDownTest` looks for every secret `Subject.Secrets` named in every error text, every URL Wrap sent or Begin returned, and every line written to the test's logger, which is also `slog.Default()` while the test runs (JSON and text handlers both). It looks for each secret in every form `forms` lists: as it is, percent-encoded as `net/url` writes a query value, a path segment, a path, a fragment and userinfo (and their lowercase-hex `%xx` variants), and escaped as both slog handlers write a string. A hand-rolled encoding like base64 is not among them.
 
 A fixture secret should hold characters those forms write differently (`+ / = ; , @ : ? # " \` and an inner space, as `apikey_test.go`'s key does), so a secret in a URL or a log line cannot pass because it was written encoded.
 
@@ -60,4 +60,4 @@ An interactive scheme also sets `Consent` (the browser: `fakeprovider.Server.Con
 
 ## Tests
 
-From `acceleration/`: `go test -race ./internal/connectors/...`. The package has no tests of its own; each scheme's `Test*SchemeContract` runs it, and a contract change is checked by breaking a scheme by hand and watching the suite fail (the PR that added it lists the mutations it was run against).
+From `acceleration/`: `go test -race ./internal/connectors/...`. `scheme_test.go` pins `forms`'s secret encodings; each scheme's `Test*SchemeContract` runs the contract suites, and a contract change is checked by breaking a scheme by hand and watching the suite fail (the PR that added it lists the mutations it was run against).

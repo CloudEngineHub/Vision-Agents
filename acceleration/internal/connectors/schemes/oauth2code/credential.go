@@ -175,7 +175,7 @@ func (s *Scheme) Revoke(ctx context.Context, stored core.StoredCredentials, m co
 	var code string
 	var refused bool
 	if err == nil {
-		code, refused = revokeErrorCode(raw)
+		code, refused = RevokeErrorCode(raw)
 	}
 	if err == nil && response.StatusCode == http.StatusOK && !refused {
 		return nil
@@ -199,9 +199,9 @@ func (s *Scheme) Revoke(ctx context.Context, stored core.StoredCredentials, m co
 	return &core.OutcomeError{Outcome: outcome, Err: fmt.Errorf("oauth2code: revoke: %w", err)}
 }
 
-// revokeErrorCode reads a JSON error code or refusal signal from a revocation response.
-// RFC 7009 allows an empty or non-JSON 200 body, so those return no failure.
-func revokeErrorCode(raw []byte) (code string, refused bool) {
+// RevokeErrorCode reads a JSON error code or refusal signal from a revocation response for both
+// OAuth schemes. RFC 7009 allows empty or non-JSON 200 bodies, so those return no failure.
+func RevokeErrorCode(raw []byte) (code string, refused bool) {
 	if len(raw) == 0 {
 		return "", false
 	}

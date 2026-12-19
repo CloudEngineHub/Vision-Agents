@@ -633,6 +633,8 @@ func (s *TransportsSuite) TestAnExchangeKeepsNoPathQueryOrTokenTheProviderEchoes
 			"unknown parameters [redacted]"},
 		{"escaped path", "/a%20b/mcp?x=1", "Cannot POST /a%20b/mcp, that is /a b/mcp",
 			"Cannot POST [redacted], that is [redacted]"},
+		{"lowercase escaped uri", "/a%2Fb/mcp?k=v%3D1%26z", "Cannot POST /a%2fb/mcp?k=v%3d1%26z, query k=v%3d1%26z",
+			"Cannot POST [redacted], query [redacted]"},
 		{"root path", "/", "see a/b", "see a/b"},
 	}
 	for _, c := range cases {
@@ -649,6 +651,18 @@ func (s *TransportsSuite) TestAnExchangeKeepsNoPathQueryOrTokenTheProviderEchoes
 	}
 }
 
+func (s *TransportsSuite) TestAnExchangeRedactStripsLowercasePercentEscapedURI() {
+	s.provider.answer(http.StatusBadRequest, nil, "")
+	ctx, exchange := core.WithExchange(context.Background())
+
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/a%2Fb/mcp?k=v%3D1%26z")
+
+	s.Require().NoError(err)
+	s.read(response)
+	s.Equal("echo [redacted]", exchange.Redact("echo /a%2fb/mcp?k=v%3d1%26z"))
+	s.Equal("keep %2F [redacted] %2B [redacted]", exchange.Redact("keep %2F /a%2fb/mcp?k=v%3D1%26z %2B /a%2Fb/mcp?k=v%3d1%26z"))
+}
+
 // TestAnExchangeKeepsNoStartOfATokenItsKiBEndsInside: the KiB ends on the first 4 bytes of
 // the token the provider repeats, which are cut off with it.
 func (s *TransportsSuite) TestAnExchangeKeepsNoStartOfATokenItsKiBEndsInside() {
@@ -661,6 +675,101 @@ func (s *TransportsSuite) TestAnExchangeKeepsNoStartOfATokenItsKiBEndsInside() {
 	s.Require().NoError(err)
 	s.read(response)
 	s.Equal(before, exchange.ErrorBody())
+}
+
+func (s *TransportsSuite) TestAnExchangeKeepsNoStartOfAMixedCaseEscapedPathItsKiBEndsInside() {
+	for _, prefixLen := range []int{1019, 1015, 1023} {
+		before := strings.Repeat("b", prefixLen)
+		s.provider.answer(http.StatusBadRequest, nil, before+"/c%2Fd/mcp is not found")
+		ctx, exchange := core.WithExchange(context.Background())
+
+		response, err := s.postWith(ctx, s.client(), s.provider.URL+"/c%2fd/mcp")
+
+		s.Require().NoError(err)
+		s.read(response)
+		s.Equal(before, exchange.ErrorBody(), "prefix length %d", prefixLen)
+	}
+}
+
+func (s *TransportsSuite) TestAnExchangeKeepsNoHexLeadingSecretPrefixAfterPercentItsKiBEndsInside() {
+	s.resolver.renew("AB1234")
+	s.provider.accept("AB1234")
+	before := strings.Repeat("b", 1019) + "50%"
+	s.provider.answer(http.StatusBadRequest, nil, before+"AB1234 tail")
+	ctx, exchange := core.WithExchange(context.Background())
+
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+
+	s.Require().NoError(err)
+	s.read(response)
+	s.Equal(before, exchange.ErrorBody())
+}
+
+func (s *TransportsSuite) TestAnExchangeKeepsNoPrefixSplitBetweenPercentHexAndSecondDigitItsKiBEndsInside() {
+	before := strings.Repeat("b", 1020)
+	s.provider.answer(http.StatusBadRequest, nil, before+"/c%Ab/mcp is not found")
+	ctx, exchange := core.WithExchange(context.Background())
+
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/c%ab/mcp")
+
+	s.Require().NoError(err)
+	s.read(response)
+	s.Equal(before, exchange.ErrorBody())
+}
+
+func (s *TransportsSuite) TestAnExchangeRedactOnNonMatchingLargeBodyWithPercentAllocatesNothing() {
+	largeBody := strings.Repeat("x", 64<<10) + "%2F" + strings.Repeat("y", 64<<10)
+
+	s.Run("no redaction forms", func() {
+		s.resolver.renew("")
+		s.provider.accept("")
+		s.provider.answer(http.StatusBadRequest, nil, "ok")
+		ctx, exchange := core.WithExchange(context.Background())
+		response, err := s.postWith(ctx, s.client(), s.provider.URL+"/")
+		s.Require().NoError(err)
+		s.read(response)
+
+		allocs := testing.AllocsPerRun(10, func() {
+			if got := exchange.Redact(largeBody); got != largeBody {
+				s.Fail("unexpected change")
+			}
+		})
+		s.Zero(allocs)
+	})
+
+	s.Run("non-matching forms without percent escapes", func() {
+		s.resolver.renew("secret-no-percent")
+		s.provider.accept("secret-no-percent")
+		s.provider.answer(http.StatusBadRequest, nil, "ok")
+		ctx, exchange := core.WithExchange(context.Background())
+		response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+		s.Require().NoError(err)
+		s.read(response)
+
+		allocs := testing.AllocsPerRun(10, func() {
+			if got := exchange.RedactCredential(largeBody); got != largeBody {
+				s.Fail("unexpected change")
+			}
+		})
+		s.Zero(allocs)
+	})
+
+	s.Run("non-matching forms with percent escapes", func() {
+		s.resolver.renew("secret%2Fwith%2Bpercent")
+		s.provider.accept("secret%2Fwith%2Bpercent")
+		s.provider.answer(http.StatusBadRequest, nil, "ok")
+		ctx, exchange := core.WithExchange(context.Background())
+		response, err := s.postWith(ctx, s.client(), s.provider.URL+"/a%2Fb/mcp")
+		s.Require().NoError(err)
+		s.read(response)
+
+		allocs := testing.AllocsPerRun(10, func() {
+			if got := exchange.Redact(largeBody); got != largeBody {
+				s.Fail("unexpected change")
+			}
+		})
+		s.Zero(allocs)
+	})
 }
 
 func (s *TransportsSuite) TestACorrelationIsWhatTheContextCarries() {

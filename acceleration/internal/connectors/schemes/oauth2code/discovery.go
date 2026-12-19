@@ -308,18 +308,26 @@ func (s *Scheme) authorizationServer(ctx context.Context, issuer string) (author
 }
 
 // hostsLogged is an error whose text names a URL with a path or query that can hold a token: a
-// discovery the caller's context ended, or a registration that failed or was cut. It is no
-// DiscoveryError, which the API refuses as the app's mistake. Its log line keeps each URL to its
-// host (core.HostsLogged).
+// discovery the caller's context ended, a registration that failed or was cut, or a token or
+// revocation request transport error. It is no DiscoveryError, which the API refuses as the
+// app's mistake. Its log line keeps each URL to its host (core.HostsLogged).
 type hostsLogged struct{ error }
 
 func (e *hostsLogged) Unwrap() error { return e.error }
 
 func (*hostsLogged) LoggedWithHostsOnly() {}
 
-// LoggedText keeps every URL in the log line to its host. core.LoggedError reads a LoggedText
-// inside the error before it looks for HostsLogged, so the cut happens here too.
-func (e *hostsLogged) LoggedText() string { return core.KeepHosts(core.LoggedError(e.error)) }
+// LoggedText strips URLs in a wrapped LoggedText to scheme and host. Otherwise it returns "" so
+// core.LoggedError uses HostsLogged and keeps outer error prefixes.
+func (e *hostsLogged) LoggedText() string {
+	var written interface{ LoggedText() string }
+	if errors.As(e.error, &written) {
+		if text := written.LoggedText(); text != "" {
+			return core.KeepHosts(text)
+		}
+	}
+	return ""
+}
 
 // ended is a discovery that the caller's context ended: err with the context's error added.
 func ended(ctx context.Context, err error) error {

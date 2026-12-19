@@ -9,8 +9,10 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"time"
@@ -1333,6 +1335,116 @@ func (s *OAuth2CodeSuite) TestARefusedRevocationIsAnOutcomeError() {
 	err = scheme.Revoke(s.ctx, stored, resolved)
 	s.Equal(core.OutcomeTransient, s.outcome(err).Kind)
 	s.Equal(http.StatusOK, s.call(srv, s.accessToken(stored)), "nothing was revoked")
+}
+
+func (s *OAuth2CodeSuite) TestRevokeTransportErrorRedactsEndpointURLAndKeepsPrefix() {
+	const path = "/revoke/secret-seg"
+	const query = "tok=secret-val"
+	srv := fakeprovider.New(s.T())
+	resolved := s.preregistered(srv)
+	resolved.Endpoints["revoke"] = srv.URL + path + "?" + query
+	_, stored := s.connected(srv, resolved, nil)
+	dialErr := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	for name, tc := range map[string]struct {
+		wrote  bool
+		retErr error
+		kind   core.OutcomeKind
+		logged string
+		check  func(error)
+	}{
+		"not sent": {
+			retErr: io.EOF,
+			kind:   core.OutcomeTransient,
+			logged: fmt.Sprintf(`transient: oauth2code: revoke: oauth2code: the request was not sent: Post %q: EOF`, srv.URL),
+		},
+		"dial op error": {
+			wrote:  true,
+			retErr: dialErr,
+			kind:   core.OutcomeTransient,
+			logged: fmt.Sprintf(`transient: oauth2code: revoke: Post %q: dial tcp: connection refused`, srv.URL),
+			check: func(err error) {
+				var opErr *net.OpError
+				s.Require().True(errors.As(err, &opErr))
+				s.Equal("dial", opErr.Op)
+			},
+		},
+		"deadline exceeded": {
+			wrote:  true,
+			retErr: context.DeadlineExceeded,
+			kind:   core.OutcomeUncertain,
+			logged: fmt.Sprintf(`uncertain: oauth2code: revoke: Post %q: context deadline exceeded`, srv.URL),
+			check:  func(err error) { s.ErrorIs(err, context.DeadlineExceeded) },
+		},
+		"canceled": {
+			wrote:  true,
+			retErr: context.Canceled,
+			kind:   core.OutcomeUncertain,
+			logged: fmt.Sprintf(`uncertain: oauth2code: revoke: Post %q: context canceled`, srv.URL),
+			check:  func(err error) { s.ErrorIs(err, context.Canceled) },
+		},
+	} {
+		client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if tc.wrote {
+				httptrace.ContextClientTrace(r.Context()).WroteRequest(httptrace.WroteRequestInfo{})
+			}
+			return nil, tc.retErr
+		})}
+		scheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+		err := scheme.Revoke(s.ctx, stored, resolved)
+		s.Require().Error(err, name)
+		s.Equal(tc.kind, s.outcome(err).Kind, name)
+		s.Equal(tc.logged, core.LoggedError(err), name)
+		s.Contains(err.Error(), "secret-seg", name)
+		if tc.check != nil {
+			tc.check(err)
+		}
+	}
+}
+
+func (s *OAuth2CodeSuite) TestRevokeRedirectRefusalRedactsLocationAndKeepsPrefix() {
+	srv := fakeprovider.New(s.T())
+	redirect := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "https://redirect.example/cb/redir-secret?code=redir-tok")
+		w.WriteHeader(http.StatusFound)
+	}))
+	s.T().Cleanup(redirect.Close)
+	resolved := s.preregistered(srv)
+	_, stored := s.connected(srv, resolved, nil)
+	resolved.Endpoints["revoke"] = redirect.URL + "/revoke/secret-seg?tok=secret-val"
+	client := redirect.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
+	scheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+
+	err := scheme.Revoke(s.ctx, stored, resolved)
+	s.Require().Error(err)
+	s.Equal(core.OutcomeUncertain, s.outcome(err).Kind)
+	s.Equal(`uncertain: oauth2code: revoke: Post "https://redirect.example": redirect refused`, core.LoggedError(err))
+}
+
+func (s *OAuth2CodeSuite) TestRefreshAndExchangeTransportErrorsRedactURLsAndKeepPrefix() {
+	srv := fakeprovider.New(s.T())
+	resolved := s.preregistered(srv)
+	resolved.Endpoints["refresh"] = srv.URL + "/refresh/secret-seg?tok=secret-val"
+	_, stored := s.connected(srv, resolved, nil)
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/refresh/secret-seg" {
+			httptrace.ContextClientTrace(r.Context()).WroteRequest(httptrace.WroteRequestInfo{})
+		}
+		return nil, io.EOF
+	})}
+	scheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+	s.now = s.now.Add(fakeprovider.AccessTTL)
+	_, _, refreshErr := scheme.Retrieve(s.ctx, stored, resolved, core.RetrieveOptions{})
+	s.Require().Error(refreshErr)
+	s.Equal(core.OutcomeUncertain, s.outcome(refreshErr).Kind)
+	s.Equal(fmt.Sprintf(`uncertain: oauth2code: refresh: Post %q: EOF`, srv.URL), core.LoggedError(refreshErr))
+
+	resolved.Endpoints["token"] = srv.URL + "/token/secret-seg?tok=secret-val"
+	exchangeScheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+	out, callback := s.consent(srv, exchangeScheme, resolved)
+	_, _, exchangeErr := exchangeScheme.Complete(s.ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out.State, Query: callback})
+	s.Require().Error(exchangeErr)
+	s.Equal(fmt.Sprintf(`oauth2code: token: oauth2code: the request was not sent: Post %q: EOF`, srv.URL), core.LoggedError(exchangeErr))
 }
 
 // TestARevokeRefusedWithTheTokenAsItsErrorQuotesNoSecret is AI-1649's Done when: a revoke

@@ -558,11 +558,11 @@ func same(a, b core.StoredCredentials) bool {
 
 // forms are the texts secret is written as: itself; percent-encoded as net/url writes it in a
 // query value (QueryEscape, which url.Values.Encode uses), a path segment (PathEscape), and a
-// URL's path, fragment and userinfo (what URL.String writes for each); and escaped as slog
-// writes a string value, with strconv.Quote in the text handler and JSON string escapes
-// without HTML escaping in the JSON one (log/slog handler.go:572-577 and json_handler.go:181-185,
-// go1.27). Texts are not decoded instead, since a log line can hold a URL and cannot be
-// decoded as a whole.
+// URL's path, fragment and userinfo (what URL.String writes for each), plus lowercase-hex %xx
+// variants of those forms; and escaped as slog writes a string value, with strconv.Quote in the
+// text handler and JSON string escapes without HTML escaping in the JSON one (log/slog
+// handler.go:572-577 and json_handler.go:181-185, go1.27). Texts are not decoded instead, since
+// a log line can hold a URL and cannot be decoded as a whole.
 func forms(secret string) []string {
 	u := url.URL{Path: secret, Fragment: secret, User: url.User(secret)}
 	quoted := strconv.Quote(secret)
@@ -571,18 +571,47 @@ func forms(secret string) []string {
 	encoder.SetEscapeHTML(false)
 	_ = encoder.Encode(secret)
 	jsoned := strings.TrimSuffix(escaped.String(), "\n")
-	all := []string{
+	urlForms := []string{
 		secret,
 		url.QueryEscape(secret),
 		url.PathEscape(secret),
 		u.EscapedPath(),
 		u.EscapedFragment(),
 		u.User.String(),
+	}
+	all := []string{
 		quoted[1 : len(quoted)-1],
 		jsoned[1 : len(jsoned)-1],
 	}
+	for _, f := range urlForms {
+		all = append(all, f, lowerPercentEscapes(f))
+	}
 	slices.Sort(all)
 	return slices.Compact(all)
+}
+
+func lowerPercentEscapes(s string) string {
+	if strings.IndexByte(s, '%') < 0 {
+		return s
+	}
+	out := []byte(s)
+	for i := 0; i+2 < len(out); i++ {
+		if out[i] == '%' && isHex(out[i+1]) && isHex(out[i+2]) {
+			out[i+1], out[i+2] = lowerHex(out[i+1]), lowerHex(out[i+2])
+		}
+	}
+	return string(out)
+}
+
+func isHex(b byte) bool {
+	return b >= '0' && b <= '9' || b >= 'A' && b <= 'F' || b >= 'a' && b <= 'f'
+}
+
+func lowerHex(b byte) byte {
+	if b >= 'A' && b <= 'F' {
+		return b + ('a' - 'A')
+	}
+	return b
 }
 
 func ok(status int) bool {

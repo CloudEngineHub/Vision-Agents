@@ -40,6 +40,84 @@ func (s *LoggedDescriptionSuite) TestAURLEscapedEchoOfASecretIsRedacted() {
 	s.Equal("bad [redacted], path [redacted], raw [redacted]", core.LoggedDescription(text, "s3cr/et+tok=en&x"))
 }
 
+func (s *LoggedDescriptionSuite) TestALowercasePercentEscapedEchoOfASecretIsRedacted() {
+	text := "query s3cr%2fet%2btok%3den%26x, path s3cr%2fet+tok=en&x, upper s3cr%2Fet%2Btok%3Den%26x"
+
+	s.Equal("query [redacted], path [redacted], upper [redacted]", core.LoggedDescription(text, "s3cr/et+tok=en&x"))
+}
+
+func (s *LoggedDescriptionSuite) TestNonEscapeLettersStayCaseSensitive() {
+	s.Equal("header [redacted], literal x-key",
+		core.LoggedDescription("header X-Key, literal x-key", "X-Key"))
+	s.Equal("pair [redacted], lower-pair X-ab",
+		core.LoggedDescription("pair X-AB, lower-pair X-ab", "X-AB"))
+	s.Equal("mixed [redacted], lower-non-esc x-key%2fa",
+		core.LoggedDescription("mixed X-Key%2fA, lower-non-esc x-key%2fa", "X-Key%2FA"))
+	s.Equal("pct [redacted], non-esc %00X-ab",
+		core.LoggedDescription("pct %00X-AB, non-esc %00X-ab", "%00X-AB"))
+}
+
+func (s *LoggedDescriptionSuite) TestMixedCasePercentEscapesNormalizeBothNibbles() {
+	s.Equal("hex [redacted]", core.LoggedDescription("hex s%a2%af%fa", "s%A2%aF%Fa"))
+	s.Equal("raw [redacted]", core.LoggedDescription(`raw a"b\c`, `a"b\c`))
+}
+
+func (s *LoggedDescriptionSuite) TestInvalidPercentHexNibblesMatchOnlyExactCase() {
+	s.Equal("ok [redacted], bad-second s%a2%Fg",
+		core.LoggedDescription("ok s%a2%FG, bad-second s%a2%Fg", "s%A2%FG"))
+	s.Equal("ok [redacted], bad-first s%a2%gF",
+		core.LoggedDescription("ok s%a2%GF, bad-first s%a2%gF", "s%A2%GF"))
+	s.Equal("ok [redacted], bad-G s%0f%Gf",
+		core.LoggedDescription("ok s%0f%GF, bad-G s%0f%Gf", "s%0F%GF"))
+	s.Equal("ok [redacted], bad-second-nonhex s%f/a",
+		core.LoggedDescription("ok s%F/a, bad-second-nonhex s%f/a", "s%F/a"))
+}
+
+func (s *LoggedDescriptionSuite) TestPercentHexDigitBoundariesRejectAdjacentNonHexASCII() {
+	const boundarySecret = "s%0F%9F%fA%/F%:F%@F%`F%gF"
+	s.Equal("ok [redacted]", core.LoggedDescription("ok s%0f%9f%fa%/F%:F%@F%`F%gF", boundarySecret))
+	s.Equal("bad-slash s%0f%9f%fa%/f%:F%@F%`F%gF", core.LoggedDescription("bad-slash s%0f%9f%fa%/f%:F%@F%`F%gF", boundarySecret))
+	s.Equal("bad-colon s%0f%9f%fa%/F%:f%@F%`F%gF", core.LoggedDescription("bad-colon s%0f%9f%fa%/F%:f%@F%`F%gF", boundarySecret))
+	s.Equal("bad-at s%0f%9f%fa%/F%:F%@f%`F%gF", core.LoggedDescription("bad-at s%0f%9f%fa%/F%:F%@f%`F%gF", boundarySecret))
+	s.Equal("bad-tick s%0f%9f%fa%/F%:F%@F%`f%gF", core.LoggedDescription("bad-tick s%0f%9f%fa%/F%:F%@F%`f%gF", boundarySecret))
+	s.Equal("bad-g s%0f%9f%fa%/F%:F%@F%`F%gf", core.LoggedDescription("bad-g s%0f%9f%fa%/F%:F%@F%`F%gf", boundarySecret))
+}
+
+func (s *LoggedDescriptionSuite) TestTrailingPercentAndShortEscapeAreRedactedExact() {
+	s.Equal("tail [redacted]", core.LoggedDescription("tail ab%2", "ab%2"))
+	s.Equal("short ab%", core.LoggedDescription("short ab%", "ab%2"))
+}
+
+func (s *LoggedDescriptionSuite) TestAMixedCasePercentEscapedEchoOfASecretIsRedacted() {
+	s.Equal("mixed [redacted], byte-a [redacted], byte-b [redacted], utf8-a [redacted], utf8-b [redacted]",
+		core.LoggedDescription(
+			"mixed s4cr%2Fet%2btok%3Den%26y, byte-a s%Fa, byte-b s%fA, utf8-a caf%c3%A9%21, utf8-b caf%C3%a9%21",
+			"s4cr/et+tok=en&y", "s\xfa", "café!",
+		))
+	s.Equal("upper [redacted], lower-non-esc z-key%2fa",
+		core.LoggedDescription("upper Z-Key%2FA, lower-non-esc z-key%2fa", "Z-Key%2fA"))
+}
+
+func (s *LoggedDescriptionSuite) TestPercentRedactionPreservesUnmatchedCaseAndHandlesMultipleAndNestedSecrets() {
+	const shortKey = "Z-Key%2fB"
+	s.Equal("[redacted]", core.LoggedDescription("Z-Key%2FB", shortKey))
+	s.Equal("[redacted] tail", core.LoggedDescription("Z-Key%2FB tail", shortKey))
+	s.Equal("keep %2F before [redacted] then [redacted] dup [redacted][redacted] adj [redacted][redacted] nest [redacted] tail [redacted] and %2B",
+		core.LoggedDescription(
+			"keep %2F before Z-Key%2FB then Z-Key%2fB dup Z-Key%2FBZ-Key%2fB adj Z-Key%2fBY-Tok%2b1 nest Z-Key-9f8e%2FA tail Z-Key%2FB and %2B",
+			shortKey, "Y-Tok%2B1", "Z-Key-9f8e%2fA",
+		))
+	s.Equal("overlap a[redacted] end", core.LoggedDescription("overlap aa%2fb end", "a%2Fb"))
+	s.Equal("lower-key AB%2f1", core.LoggedDescription("lower-key AB%2f1", "ab%2f1"))
+}
+
+func (s *LoggedDescriptionSuite) TestHexLeadingSecretAfterPercentIsRedacted() {
+	s.Equal("50%[redacted] tail", core.LoggedDescription("50%AB1234 tail", "AB1234"))
+	s.Equal("50%[redacted] tail", core.LoggedDescription("50%AB%2f12 tail", "AB%2F12"))
+	s.Equal("50%ab%2f12 tail", core.LoggedDescription("50%ab%2f12 tail", "AB%2F12"))
+	s.Equal("pct [redacted], bad %%2g", core.LoggedDescription("pct %%2f, bad %%2g", "%%2F", "%%2G"))
+}
+
 // TestAJSONEscapedEchoOfASecretIsRedacted: a JSON body echoes a secret escaped, its & as \u0026
 // by Go's encoding/json, its / as \/ by PHP's json_encode, or with only its " and \ escaped.
 func (s *LoggedDescriptionSuite) TestAJSONEscapedEchoOfASecretIsRedacted() {
@@ -82,6 +160,10 @@ func (s *LoggedDescriptionSuite) TestADescriptionOf256BytesIsKeptWhole() {
 	text := strings.Repeat("a", 254) + "é"
 
 	s.Equal(text, core.LoggedDescription(text))
+}
+
+func (s *LoggedDescriptionSuite) TestACompleteTextEndingWithASecretPrefixIsKept() {
+	s.Equal("prefix abcd", core.LoggedDescription("prefix abcd", "abcd/ef"))
 }
 
 // LoggedMessageSuite is what a log line says of the error a call returned (LoggedMessage,

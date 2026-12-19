@@ -122,9 +122,17 @@ func (b *recordedBody) readRest() (bool, error) {
 // redacted is what a redaction puts in place of what it takes out.
 const redacted = "[redacted]"
 
+// redactionForm is one secret or request form to redact. When hexMask is non-nil,
+// hexMask[j] is true iff byte j is a hex digit inside a valid %XX escape of text, and text
+// holds that hex digit in lowercase.
+type redactionForm struct {
+	text    string
+	hexMask []bool
+}
+
 // redaction is what a provider's error body may echo of the request that must not be kept,
 // in the order it is taken out: the path and query together before the path apart.
-type redaction []string
+type redaction []redactionForm
 
 // redactionOf is what of request and credential an error body must not keep: the request's
 // path and query, together and apart, as sent and decoded, and each string in the
@@ -154,28 +162,63 @@ func secretValues(scheme Scheme, credential AccessCredential) []string {
 	return secretStrings(credential)
 }
 
-// redactionFrom is the redaction of each of found longer than a byte, each as it is,
-// URL-escaped and JSON-escaped: a token request's form body is urlencoded (url.Values.Encode,
-// QueryEscape), and its basic auth carries the client secret QueryEscaped (RFC 6749 section
-// 2.3.1), so a provider may echo either form. A JSON body escapes what it echoes (jsonEscaped).
-// The longest is taken out first, so a string that holds another goes out whole: api_key's key
-// X-Key-9f8e holds its header X-Key, which taken out first would leave -9f8e (AI-3675 S1.2).
+// redactionFrom builds plain, URL-escaped, and JSON-escaped forms of values over one byte,
+// since providers may echo any form. It marks valid %XX escapes on each form so matching
+// folds hex case only inside those escapes, and sorts longest-first to redact nested values
+// whole.
 func redactionFrom(found []string) redaction {
 	var r redaction
 	for _, s := range found {
 		// Why: a one-byte value, the path "/" of a URL with none, would take every such byte
 		// out of the body, and a byte alone names nothing.
-		if len(s) > 1 {
-			r = append(r, s)
-			for _, escaped := range append([]string{url.QueryEscape(s), url.PathEscape(s)}, jsonEscaped(s)...) {
-				if !slices.Contains(r, escaped) {
-					r = append(r, escaped)
-				}
+		if len(s) <= 1 {
+			continue
+		}
+		forms := append([]string{s, url.QueryEscape(s), url.PathEscape(s)}, jsonEscaped(s)...)
+		for _, raw := range forms {
+			form := newRedactionForm(raw)
+			if !slices.ContainsFunc(r, func(existing redactionForm) bool { return existing.text == form.text }) {
+				r = append(r, form)
 			}
 		}
 	}
-	slices.SortStableFunc(r, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+	slices.SortStableFunc(r, func(a, b redactionForm) int { return cmp.Compare(len(b.text), len(a.text)) })
 	return r
+}
+
+// newRedactionForm records s with any valid %XX escapes lowercased and marked in hexMask so
+// matching folds hex case only inside those escapes while leaving non-escape letters exact.
+func newRedactionForm(s string) redactionForm {
+	if strings.IndexByte(s, '%') < 0 {
+		return redactionForm{text: s}
+	}
+	var out []byte
+	var mask []bool
+	for i := 0; i+2 < len(s); i++ {
+		if s[i] == '%' && isHex(s[i+1]) && isHex(s[i+2]) {
+			if out == nil {
+				out = []byte(s)
+				mask = make([]bool, len(s))
+			}
+			out[i+1], out[i+2] = lowerHex(s[i+1]), lowerHex(s[i+2])
+			mask[i+1], mask[i+2] = true, true
+		}
+	}
+	if out == nil {
+		return redactionForm{text: s}
+	}
+	return redactionForm{text: string(out), hexMask: mask}
+}
+
+func isHex(b byte) bool {
+	return b >= '0' && b <= '9' || b >= 'A' && b <= 'F' || b >= 'a' && b <= 'f'
+}
+
+func lowerHex(b byte) byte {
+	if b >= 'A' && b <= 'F' {
+		return b + ('a' - 'A')
+	}
+	return b
 }
 
 // jsonEscaped is s as a JSON string's content may hold it: as Go's encoding/json writes it,
@@ -216,20 +259,89 @@ func appendStrings(found []string, value any) []string {
 // apply is text with each of r replaced by redacted. Text that is not the whole body may end
 // inside one of r, which is cut off: of a body cut at 1 KiB, the start of the token it echoes.
 func (r redaction) apply(text string, whole bool) string {
-	for _, s := range r {
-		text = strings.ReplaceAll(text, s, redacted)
+	if len(r) == 0 || text == "" {
+		return text
+	}
+	for _, f := range r {
+		if f.hexMask == nil {
+			text = strings.ReplaceAll(text, f.text, redacted)
+		} else {
+			text = replacePercentFold(text, f)
+		}
 	}
 	if whole {
 		return text
 	}
 	cut := 0
-	for _, s := range r {
-		for k := min(len(s)-1, len(text)); k > cut; k-- {
-			if strings.HasSuffix(text, s[:k]) {
+	for _, f := range r {
+		for k := min(len(f.text)-1, len(text)); k > cut; k-- {
+			var matched bool
+			if f.hexMask == nil {
+				matched = strings.HasSuffix(text, f.text[:k])
+			} else {
+				matched = matchPercentFold(text[len(text)-k:], f)
+			}
+			if matched {
 				cut = k
 				break
 			}
 		}
 	}
 	return text[:len(text)-cut]
+}
+
+// replacePercentFold replaces every occurrence of f in text, folding ASCII hex case only at
+// positions marked in f.hexMask, without allocating when text contains no match.
+func replacePercentFold(text string, f redactionForm) string {
+	idx := indexPercentFold(text, f)
+	if idx < 0 {
+		return text
+	}
+	var out strings.Builder
+	out.Grow(len(text))
+	pos := 0
+	for {
+		out.WriteString(text[pos : pos+idx])
+		out.WriteString(redacted)
+		pos += idx + len(f.text)
+		next := indexPercentFold(text[pos:], f)
+		if next < 0 {
+			out.WriteString(text[pos:])
+			return out.String()
+		}
+		idx = next
+	}
+}
+
+func indexPercentFold(text string, f redactionForm) int {
+	n := len(f.text)
+	if len(text) < n {
+		return -1
+	}
+	first := f.text[0]
+	for pos := 0; pos <= len(text)-n; {
+		off := strings.IndexByte(text[pos:len(text)-n+1], first)
+		if off < 0 {
+			return -1
+		}
+		pos += off
+		if matchPercentFold(text[pos:pos+n], f) {
+			return pos
+		}
+		pos++
+	}
+	return -1
+}
+
+func matchPercentFold(candidate string, f redactionForm) bool {
+	for j := 0; j < len(candidate); j++ {
+		if f.hexMask[j] {
+			if lowerHex(candidate[j]) != f.text[j] {
+				return false
+			}
+		} else if candidate[j] != f.text[j] {
+			return false
+		}
+	}
+	return true
 }

@@ -247,9 +247,10 @@ func (s *Scheme) Classify(resp *http.Response, body []byte, err error) core.Outc
 // refresh token, and the client is not the router's to revoke: it lives on at the provider,
 // so whoever holds its secret can still get a token until the customer rotates it there.
 //
-// nil means the endpoint answered 200, which section 2.2 also answers for a token it did
-// not know. ErrNoRevocationEndpoint and ErrTokenTypeNotRevocable say nothing was revoked;
-// any other refusal is a *core.OutcomeError.
+// HTTP 200 returns nil when the JSON body has no refusal (no ok:false and no error other than
+// false, null, or blank text), even if the body is empty or non-JSON (section 2.2).
+// ErrNoRevocationEndpoint means no revoke endpoint is configured, unsupported_token_type at any
+// status returns ErrTokenTypeNotRevocable (section 2.2.1), and other refusals return *core.OutcomeError.
 func (s *Scheme) Revoke(ctx context.Context, stored core.StoredCredentials, m core.ResolvedManifest) error {
 	current, err := open(stored)
 	if err != nil {
@@ -267,19 +268,29 @@ func (s *Scheme) Revoke(ctx context.Context, stored core.StoredCredentials, m co
 	form.Set("token", current.AccessToken)
 	form.Set("token_type_hint", "access_token")
 	response, raw, err := s.oauth.TokenRequest(ctx, endpoint, form, oauth2code.Client{ID: current.ClientID, Secret: current.ClientSecret, AuthMethod: method})
-	if err == nil && response.StatusCode == http.StatusOK {
+	var code string
+	var refused bool
+	if err == nil {
+		code, refused = oauth2code.RevokeErrorCode(raw)
+	}
+	if err == nil && response.StatusCode == http.StatusOK && !refused {
 		return nil
 	}
-	if err == nil && errorCode(raw) == "unsupported_token_type" {
+	if err == nil && code == "unsupported_token_type" {
 		return stack.Wrap(fmt.Errorf("%w (HTTP %d)", ErrTokenTypeNotRevocable, response.StatusCode))
 	}
 	outcome := s.Classify(response, raw, err)
 	if outcome.Kind == core.OutcomeOK {
-		// A refusal Classify has no more to say about, such as a 404: nothing was revoked.
+		// Classify returns OutcomeOK for unmapped refusals like 404 or an HTTP 200 error body.
+		// We mark those refusals transient because revocation failed without invalidating the grant.
 		outcome.Kind = core.OutcomeTransient
 	}
 	if err == nil {
-		err = &oauth2code.TokenError{Status: response.StatusCode, Code: oauth2code.ErrorCode(raw, current.AccessToken, current.ClientSecret)}
+		errCode := core.LoggedDescription(code, current.AccessToken, current.ClientSecret)
+		if errCode == "" && refused {
+			errCode = "ok_false"
+		}
+		err = &oauth2code.TokenError{Status: response.StatusCode, Code: errCode}
 	}
 	return &core.OutcomeError{Outcome: outcome, Err: stack.Wrap(fmt.Errorf("oauth2cc: revoke: %w", err))}
 }

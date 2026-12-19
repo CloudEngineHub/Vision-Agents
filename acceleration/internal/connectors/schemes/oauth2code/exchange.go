@@ -171,10 +171,11 @@ func (s *Scheme) tokenPost(ctx context.Context, endpoint string, form url.Values
 	request.Header.Set("Accept", "application/json")
 	response, err := s.cfg.HTTP.Do(request)
 	if err != nil {
+		// Transport errors can include full endpoint or redirect URLs, so hostsLogged makes core.LoggedError keep only scheme and host.
 		if !wrote.Load() {
-			return nil, nil, fmt.Errorf("%w: %w", errNotSent, err)
+			return nil, nil, &hostsLogged{fmt.Errorf("%w: %w", errNotSent, err)}
 		}
-		return nil, nil, err
+		return nil, nil, &hostsLogged{err}
 	}
 	defer response.Body.Close()
 	raw, err := read(response.Body)

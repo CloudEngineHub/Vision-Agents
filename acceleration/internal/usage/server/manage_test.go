@@ -320,9 +320,42 @@ func (s *ServerSuite) TestGetTierAnswersTheFallbackForAnUnknownName() {
 
 	s.Equal(server.TierAnswer{Tier: file.Tiers[1]}, known)
 	s.Equal(server.TierAnswer{Tier: file.Tiers[0], FallbackTier: true}, unknown)
-	var list server.TierList
+	var list usage.TierList
 	s.ok(http.StatusOK, &list, http.MethodGet, "/v1/manage/tiers", nil)
 	s.Equal(file.Tiers, list.Tiers)
+}
+
+func (s *ServerSuite) TestARouterListsTheTiersWithTheIngestToken() {
+	file := s.seedDevTiers()
+
+	tiers, err := s.service.Client.Tiers(s.ctx)
+
+	s.Require().NoError(err)
+	s.Equal(file.Tiers, tiers)
+}
+
+// The tier list takes the ingest token only. The manage key does not open it.
+func (s *ServerSuite) TestTheTierListTakesNoOtherCredential() {
+	s.seedDevTiers()
+	for name, header := range map[string][2]string{
+		"no credential":    {},
+		"a wrong token":    {"Authorization", "Bearer " + s.service.Token + "x"},
+		"the manage key":   {"X-Manage-Key", s.service.ManageKey},
+		"the key as token": {"Authorization", "Bearer " + s.service.ManageKey},
+	} {
+		request, err := http.NewRequestWithContext(s.ctx, http.MethodGet, s.service.URL+usage.PathTiers, nil)
+		s.Require().NoError(err)
+		if header[0] != "" {
+			request.Header.Set(header[0], header[1])
+		}
+		response, err := http.DefaultClient.Do(request)
+		s.Require().NoError(err)
+		answer, err := io.ReadAll(response.Body)
+		s.Require().NoError(err)
+		s.Require().NoError(response.Body.Close())
+		s.Equal(http.StatusUnauthorized, response.StatusCode, "%s: %s", name, answer)
+		s.NotContains(string(answer), "tier-a", name)
+	}
 }
 
 func (s *ServerSuite) TestDeletingTheDefaultTierIsAConflict() {

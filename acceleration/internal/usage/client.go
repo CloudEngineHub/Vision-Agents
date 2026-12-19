@@ -20,6 +20,7 @@ const (
 	PathEvents    = "/v1/events"
 	PathWindows   = "/v1/windows"
 	PathStandings = "/v1/standings"
+	PathTiers     = "/v1/tiers"
 	// PathManage prefixes the management API, which takes the manage key and never the
 	// ingest token.
 	PathManage = "/v1/manage"
@@ -170,6 +171,13 @@ func (c *Client) Standings(ctx context.Context, query StandingQuery) ([]Standing
 		standings = append(standings, answer.Standings...)
 	}
 	return standings, nil
+}
+
+// Tiers reads every tier row, by name.
+func (c *Client) Tiers(ctx context.Context) ([]Tier, error) {
+	var answer TierList
+	err := c.get(ctx, PathTiers, nil, &answer)
+	return answer.Tiers, err
 }
 
 // ForgetUser replaces an end user's id in the service's events and windows, as actor, with the

@@ -93,9 +93,9 @@ The service reads its settings from the environment:
   USAGE_ADDR           API listener (default :8070)
   USAGE_METRICS_ADDR   /metrics on a listener of its own (default: none)
   USAGE_POSTGRES_DSN   the service's own database (required)
-  USAGE_INGEST_TOKEN   bearer token of /v1/events, /v1/windows, /v1/standings, /v1/accounts/{organization_id}
-                       and its /credits, /teams and /usage, /v1/reports/usage-days and
-                       /v1/reports/credit-days (required)
+  USAGE_INGEST_TOKEN   bearer token of /v1/events, /v1/windows, /v1/standings, /v1/tiers,
+                       /v1/accounts/{organization_id} and its /credits, /teams and /usage,
+                       /v1/reports/usage-days and /v1/reports/credit-days (required)
   USAGE_REDIS_URL      the routers' Redis, where window totals are mirrored (default: none)
   USAGE_MANAGE_KEY     X-Manage-Key of the management API, /v1/manage (default: none, the API answers 404)
   USAGE_TIERS_FILE     a tier file: its tiers the database lacks are added at start (default: none,

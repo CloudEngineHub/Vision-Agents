@@ -364,13 +364,8 @@ type OrganizationPath struct {
 	OrganizationID string `path:"organization_id" doc:"The organization: 1 to 255 bytes of UTF-8, without | { } or a control character."`
 }
 
-// TierList is every tier row.
-type TierList struct {
-	Tiers []usage.Tier `json:"tiers"`
-}
-
 type tierListOutput struct {
-	Body TierList
+	Body usage.TierList
 }
 
 func (s *Server) listTiers(ctx context.Context, _ *struct{}) (*tierListOutput, error) {
@@ -378,7 +373,7 @@ func (s *Server) listTiers(ctx context.Context, _ *struct{}) (*tierListOutput, e
 	if err != nil {
 		return nil, s.failed(err, "list tiers")
 	}
-	return &tierListOutput{Body: TierList{Tiers: tiers}}, nil
+	return &tierListOutput{Body: usage.TierList{Tiers: tiers}}, nil
 }
 
 // TierAnswer is the tier a name answers.

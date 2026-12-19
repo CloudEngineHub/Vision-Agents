@@ -91,6 +91,8 @@ func (s *PolicySuite) TestAFailedReadKeepsTheLastTier() {
 	t.clock = t.clock.Add(tierTTL)
 
 	s.Equal("tier-a", t.enforcer.tier(s.ctx, s.org))
+	_, read := t.enforcer.knownTier(s.org)
+	s.True(read, "a tier read once stays read when a later read fails")
 }
 
 func (s *PolicySuite) TestDropTierClearsCachedTierWithoutTouchingOtherOrgsOrDecisions() {

@@ -5,6 +5,9 @@ package policy
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -12,11 +15,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/uptrace/bun"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/usage/usagetest"
 )
 
 // unjoined writes an organization's tier without telling the enforcer, so the first admission
@@ -39,7 +44,7 @@ func (s *PolicySuite) patient() *reading {
 // the enforcer already knows.
 func (s *PolicySuite) learnTier(enforcer *reading, tier string, mode usage.FailMode) {
 	stamp := uuid.NewString()
-	app, org := "learn-app-"+stamp, "learn-org-"+stamp
+	app, org := "learn-app-"+stamp, learnOrg+stamp
 	s.registerApp(s.store, app, org)
 	s.joinTier(enforcer, app, org, tier)
 	s.eventually(func() bool {
@@ -141,16 +146,16 @@ func (s *PolicySuite) TestAFirstCallWaitsAtMostFirstReadForAStandingThatDoesNotL
 		"admitted once the standing lands")
 }
 
-// Right after a router starts, it knows no tier's fail mode. A first call whose read does not
-// land in time is then admitted until MaxStale, as before the first read was waited for. It is
-// not refused, because the tier may fail open.
+// Until a standing names a tier, a router that cannot read the tier list does not know that tier's
+// fail mode. A first call whose read misses the wait is then admitted for up to MaxStale, because
+// the tier may fail open.
 func (s *PolicySuite) TestAFirstCallOfATierNotLearnedYetIsAdmittedWhenItsReadDoesNotLand() {
 	for _, tier := range []string{closedTier, openTier} {
 		s.Run(tier, func() {
 			stamp := uuid.NewString()
 			app, org := "cold-app-"+stamp, "cold-org-"+stamp
 			s.registerApp(s.store, app, org)
-			enforcer := s.billed(func(settings *Settings) { settings.MaxStale, settings.FirstRead = time.Minute, 100*time.Millisecond })
+			enforcer := s.untiered(func(settings *Settings) { settings.MaxStale, settings.FirstRead = time.Minute, 100*time.Millisecond })
 			enforcer.front.stalled.Store(true)
 			defer enforcer.front.stalled.Store(false)
 			s.joinTier(unjoined{}, app, org, tier)
@@ -175,10 +180,591 @@ func (s *PolicySuite) TestAFirstCallOfAKnownOpenTierIsAdmittedWhenItsReadDoesNot
 	s.NoError(enforcer.Reserve(s.owner(), newID(), 1_000_000, time.Minute))
 }
 
+// The router reads every tier's fail mode when it starts. A first call whose read does not land in
+// time then follows its tier at once, as for a tier a standing already told the router about.
+func (s *PolicySuite) TestAFirstCallOfAClosedTierIsRefusedAtOnceRightAfterStart() {
+	enforcer := s.listedOnce()
+
+	spend := s.coldFirstCall(enforcer, closedTier)
+
+	s.Require().ErrorIs(spend, ErrNoCredits)
+	s.Equal(errUnreadable.Error(), spend.Error())
+}
+
+func (s *PolicySuite) TestAFirstCallOfAnOpenTierIsAdmittedRightAfterStart() {
+	enforcer := s.listedOnce()
+
+	s.NoError(s.coldFirstCall(enforcer, openTier))
+}
+
+// A standing never names a tier for an organization with no tier, so only the tier list gives its
+// fail mode. That is the default tier's, and it fails closed when there is no default row.
+func (s *PolicySuite) TestAFirstCallWithNoTierFollowsTheDefaultTierRightAfterStart() {
+	enforcer := s.listedOnce()
+
+	spend := s.coldFirstCall(enforcer, "")
+
+	s.Require().ErrorIs(spend, ErrNoCredits)
+	s.Equal(errUnreadable.Error(), spend.Error())
+}
+
+func (s *PolicySuite) TestAFirstCallOfATierWithNoRowFollowsTheDefaultTierRightAfterStart() {
+	enforcer := s.listedOnce()
+
+	spend := s.coldFirstCall(enforcer, rowlessTier)
+
+	s.Require().ErrorIs(spend, ErrNoCredits)
+	s.Equal(errUnreadable.Error(), spend.Error())
+}
+
+// A router that has read the tier list but not yet the organization's own tier does not know which
+// row answers for it. A first call whose read misses the wait is then admitted for up to MaxStale,
+// as on a router with no tier list, since its tier may fail open. Here every slot of first
+// standings is busy, so nothing reads the organization's tier.
+func (s *PolicySuite) TestAFirstCallWhoseTierIsNotReadYetIsAdmittedWhenEverySlotIsBusy() {
+	enforcer, hold := s.hung(func(settings *Settings) { settings.MaxStale, settings.FirstRead = time.Minute, 100*time.Millisecond })
+	s.tiersRead(enforcer, 5*time.Second)
+	s.hangStandingSlots(enforcer, hold, cap(enforcer.money.standingSlots))
+	s.joinTier(unjoined{}, s.app, s.org, openTier)
+
+	spend := s.admit(enforcer.Enforcer, s.app).Spend
+
+	_, read := enforcer.knownTier(s.org)
+	s.Require().False(read, "the organization's tier is not read yet")
+	s.NoError(spend)
+}
+
+// A first call whose read of the organization's tier fails is admitted for up to MaxStale too: a
+// tier that could not be read is not the same as no tier.
+func (s *PolicySuite) TestAFirstCallWhoseTierCannotBeReadIsAdmittedWhenItsReadDoesNotLand() {
+	own, err := store.Open(s.dsn)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { s.Require().NoError(own.Close()) })
+	failing := &tierFail{prefix: unreadableOrg}
+	own.GlobalDB().AddQueryHook(failing)
+	enforcer := s.billedOn(own, func(settings *Settings) { settings.MaxStale, settings.FirstRead = time.Minute, 100*time.Millisecond })
+	s.tiersRead(enforcer, 5*time.Second)
+	stamp := uuid.NewString()
+	app, org := "unreadable-app-"+stamp, unreadableOrg+stamp
+	s.joinTier(unjoined{}, app, org, openTier)
+	enforcer.front.stalled.Store(true)
+	defer enforcer.front.stalled.Store(false)
+
+	spend := s.admit(enforcer.Enforcer, app).Spend
+
+	s.Require().Positive(failing.failed.Load(), "the organization's tier read failed")
+	s.NoError(spend)
+}
+
+// A default row that fails open applies to an organization with no tier.
+func (s *PolicySuite) TestAnOpenDefaultRowAdmitsAFirstCallWithNoTier() {
+	_, enforcer := s.ownDefaultRow(usage.FailOpen, usage.Tier{Name: closedTier, FailMode: usage.FailClosed})
+
+	s.NoError(s.coldFirstCall(enforcer, ""))
+}
+
+// A default row that fails open applies to a tier with no row.
+func (s *PolicySuite) TestAnOpenDefaultRowAdmitsAFirstCallOfATierWithNoRow() {
+	_, enforcer := s.ownDefaultRow(usage.FailOpen, usage.Tier{Name: closedTier, FailMode: usage.FailClosed})
+
+	s.NoError(s.coldFirstCall(enforcer, rowlessTier))
+}
+
+// A tier with its own row keeps its own fail mode beside an open default row.
+func (s *PolicySuite) TestAnOpenDefaultRowLeavesAClosedTierWithARowClosed() {
+	_, enforcer := s.ownDefaultRow(usage.FailOpen, usage.Tier{Name: closedTier, FailMode: usage.FailClosed})
+
+	s.ErrorIs(s.coldFirstCall(enforcer, closedTier), ErrNoCredits)
+}
+
+// A router whose first read of the tiers fails reads them again on a later tick.
+func (s *PolicySuite) TestTheTiersAreReadAgainAfterAFailedRead() {
+	enforcer := s.untiered(func(settings *Settings) {
+		settings.MaxStale, settings.FirstRead, settings.Fresh = time.Minute, 100*time.Millisecond, 100*time.Millisecond
+	})
+	s.eventually(func() bool { return strings.Contains(enforcer.logs.String(), tiersReadFailed) },
+		5*time.Second, 5*time.Millisecond, "the first read fails")
+	s.NoError(s.coldFirstCall(enforcer, closedTier), "as on base while no tier is known")
+
+	enforcer.front.tiersGone.Store(false)
+
+	s.tiersRead(enforcer, 5*time.Second)
+	s.ErrorIs(s.coldFirstCall(enforcer, closedTier), ErrNoCredits)
+}
+
+// tiersReadFailed starts the log line of a failed tier read.
+const tiersReadFailed = "could not read the tiers"
+
+// A usage service without the tier route fails the tier read every Fresh; a failed read of
+// standings is still logged beside it.
+func (s *PolicySuite) TestAFailedStandingsReadIsLoggedWhileTheTierReadFails() {
+	enforcer := s.untiered(func(settings *Settings) {
+		settings.MaxStale, settings.FirstRead, settings.Fresh = time.Minute, 50*time.Millisecond, 50*time.Millisecond
+	})
+	enforcer.front.standingsDown.Store(true)
+	s.eventually(func() bool { return strings.Contains(enforcer.logs.String(), tiersReadFailed) },
+		5*time.Second, 5*time.Millisecond, "the tier read fails and is logged")
+	s.joinTier(unjoined{}, s.app, s.org, openTier)
+
+	s.admit(enforcer.Enforcer, s.app)
+
+	s.eventually(func() bool {
+		return strings.Contains(enforcer.logs.String(), "could not read organizations' standings")
+	},
+		5*time.Second, 5*time.Millisecond, "the standings read fails and is logged")
+}
+
+// A tier read that fails every Fresh is logged once a minute, not every Fresh.
+func (s *PolicySuite) TestAFailingTierReadIsLoggedOnceAMinute() {
+	enforcer := s.untiered(func(settings *Settings) { settings.Fresh = 20 * time.Millisecond })
+	s.eventually(func() bool { return enforcer.front.tiers.Load() >= 5 }, 5*time.Second, 5*time.Millisecond,
+		"the tier read has failed five times")
+
+	s.Equal(1, strings.Count(enforcer.logs.String(), tiersReadFailed))
+}
+
+// Every failed tier read is counted, though the log line comes once a minute.
+func (s *PolicySuite) TestEveryFailedTierReadIsCounted() {
+	before := testutil.ToFloat64(refreshErrors)
+	enforcer := s.untiered(func(settings *Settings) { settings.Fresh = 20 * time.Millisecond })
+	s.eventually(func() bool { return enforcer.front.tiers.Load() >= 5 }, 5*time.Second, 5*time.Millisecond,
+		"the tier read has failed five times")
+	reads := enforcer.front.tiers.Load()
+
+	s.GreaterOrEqual(testutil.ToFloat64(refreshErrors)-before, float64(reads-1))
+}
+
+// A standings read that fails on several Freshes in a row logs one line, not one per failure.
+func (s *PolicySuite) TestRepeatedFailingStandingsReadsLogOneLineNotOnePerFailure() {
+	enforcer := s.untiered(func(settings *Settings) { settings.Fresh = 20 * time.Millisecond })
+	enforcer.front.standingsDown.Store(true)
+	s.admit(enforcer.Enforcer, s.app)
+	s.eventually(func() bool { return enforcer.front.standings.Load() >= 5 }, 5*time.Second, 5*time.Millisecond,
+		"the standings read has failed five times")
+	time.Sleep(100 * time.Millisecond)
+
+	s.Equal(1, strings.Count(enforcer.logs.String(), "could not read organizations' standings"))
+}
+
+// A read of the tiers that the usage service never answers is given up after readTimeout, five
+// seconds, so a later tick reads them.
+func (s *PolicySuite) TestATierReadThatIsNeverAnsweredIsGivenUpAndReadAgain() {
+	service := s.usage()
+	f := s.front(service)
+	never := make(chan struct{})
+	f.tiersHold.Store(&never)
+	enforcer := s.billedThrough(f, service, s.store, func(settings *Settings) { settings.Fresh = 100 * time.Millisecond })
+	s.eventually(func() bool { return f.tiersHeld.Load() == 1 }, 5*time.Second, time.Millisecond, "the first read is held")
+
+	s.tiersRead(enforcer, 10*time.Second)
+}
+
+// The tier list is read again every Fresh. With Fresh at 50 ms, a read every 500 ms (ten times
+// Fresh) makes only three reads in 1.2 s, so the test fails. A read every two to four times Fresh
+// still makes six, so the test does not catch that.
+func (s *PolicySuite) TestTheTiersAreReadAgainEveryFresh() {
+	enforcer := s.billed(func(settings *Settings) { settings.Fresh = 50 * time.Millisecond })
+
+	s.eventually(func() bool { return enforcer.front.tiers.Load() >= 6 }, 1200*time.Millisecond, 5*time.Millisecond,
+		"six reads of the tier list within 1.2 s")
+}
+
+// A tier changed after the router started has the fail mode of the newest read.
+func (s *PolicySuite) TestATierChangedAfterStartFollowsTheNewerRead() {
+	tier := s.ownTier(usage.FailClosed)
+	enforcer := s.billed(func(settings *Settings) {
+		settings.MaxStale, settings.FirstRead, settings.Fresh = time.Minute, 100*time.Millisecond, 100*time.Millisecond
+	})
+	s.tiersRead(enforcer, 5*time.Second)
+	s.ErrorIs(s.coldFirstCall(enforcer, tier), ErrNoCredits)
+
+	s.ownTier(usage.FailOpen)
+
+	s.eventually(func() bool { return s.coldFirstCall(enforcer, tier) == nil }, 5*time.Second, 20*time.Millisecond,
+		"admitted once a later read finds the tier open")
+}
+
+// A tier deleted after the router started follows the default tier, which fails closed in these
+// tests.
+func (s *PolicySuite) TestATierDeletedAfterStartFollowsTheDefaultTier() {
+	tier := s.ownTier(usage.FailOpen)
+	enforcer := s.billed(func(settings *Settings) {
+		settings.MaxStale, settings.FirstRead, settings.Fresh = time.Minute, 100*time.Millisecond, 100*time.Millisecond
+	})
+	// No standing lands, so only the tier list can tell the router that the tier is gone.
+	enforcer.front.standingsDown.Store(true)
+	s.tiersRead(enforcer, 5*time.Second)
+	s.NoError(s.coldFirstCall(enforcer, tier))
+
+	s.deleteTier(s.usage(), tier)
+
+	s.eventually(func() bool { return errors.Is(s.coldFirstCall(enforcer, tier), ErrNoCredits) }, 5*time.Second, 20*time.Millisecond,
+		"refused once a later read finds no row for the tier")
+}
+
+// A standing that lands after the tier list was read overrides the list's fail mode for its tier.
+func (s *PolicySuite) TestAStandingThatLandsAfterTheTiersWereReadOverridesThem() {
+	tier := s.ownTier(usage.FailOpen)
+	enforcer := s.listedOnce()
+
+	s.ownTier(usage.FailClosed)
+	s.learnTier(enforcer, tier, usage.FailClosed)
+
+	s.ErrorIs(s.coldFirstCall(enforcer, tier), ErrNoCredits)
+}
+
+// A standing that lands while the tier list is being read is newer than the list, as when an
+// operator closes the tier meanwhile. Its fail mode stays when the list lands.
+func (s *PolicySuite) TestAStandingThatLandsWhileTheTiersAreReadKeepsItsFailMode() {
+	tier := s.ownTier(usage.FailOpen)
+	enforcer := s.listedOnce()
+	land := s.readTiersHeld(enforcer)
+
+	s.ownTier(usage.FailClosed)
+	s.learnTier(enforcer, tier, usage.FailClosed)
+	land()
+
+	s.ErrorIs(s.coldFirstCall(enforcer, tier), ErrNoCredits)
+}
+
+// A standing asked for before the tier list was read, but answered after it, is newer than the
+// list too: what counts is when the standing landed.
+func (s *PolicySuite) TestAStandingAnsweredAfterTheTiersWereReadKeepsItsFailMode() {
+	tier := s.ownTier(usage.FailOpen)
+	enforcer := s.listedOnce()
+	gate := newStandingsGate(1)
+	gate.openRest()
+	enforcer.front.standingsGate.Store(gate)
+	defer gate.openFirst()
+	org := learnOrg + uuid.NewString()
+	s.joinTier(unjoined{}, "", org, tier)
+	enforcer.money.want(org)
+	s.eventually(func() bool { return gate.holdingFirst.Load() == 1 }, 5*time.Second, time.Millisecond, "the standing is asked for")
+	land := s.readTiersHeld(enforcer)
+
+	s.ownTier(usage.FailClosed)
+	gate.openFirst()
+	s.eventually(func() bool {
+		enforcer.money.mu.Lock()
+		defer enforcer.money.mu.Unlock()
+		return enforcer.money.failModes[tier] == usage.FailClosed
+	}, 5*time.Second, 5*time.Millisecond, "the standing lands")
+	land()
+
+	s.ErrorIs(s.coldFirstCall(enforcer, tier), ErrNoCredits)
+}
+
+// A tier list read after a standing landed is the newer, so it replaces the standing's fail mode.
+func (s *PolicySuite) TestTheTiersReadAfterAStandingLandedReplaceItsFailMode() {
+	tier := s.ownTier(usage.FailOpen)
+	enforcer := s.listedOnce()
+	s.ownTier(usage.FailClosed)
+	s.learnTierOnce(enforcer, tier)
+
+	s.ownTier(usage.FailOpen)
+	enforcer.money.tiersPass(s.ctx)
+
+	s.NoError(s.coldFirstCall(enforcer, tier))
+}
+
+// A tier deleted after a standing named it follows the default tier once the tiers are read
+// again, which fails closed in these tests.
+func (s *PolicySuite) TestATierDeletedAfterAStandingNamedItFollowsTheDefaultTier() {
+	tier := s.ownTier(usage.FailOpen)
+	enforcer := s.listedOnce()
+	s.learnTierOnce(enforcer, tier)
+
+	s.deleteTier(s.usage(), tier)
+	enforcer.money.tiersPass(s.ctx)
+
+	s.ErrorIs(s.coldFirstCall(enforcer, tier), ErrNoCredits)
+}
+
+// An organization with no tier follows the default tier. A standing of the default tier that lands
+// after the tier list was read counts for it, as for an organization on the default tier.
+func (s *PolicySuite) TestADefaultTierStandingThatLandsAfterTheTiersWereReadCountsForNoTier() {
+	service, enforcer := s.ownDefaultRow(usage.FailOpen)
+
+	service.SetTier(s.T(), usage.Tier{Name: usage.DefaultTier, FailMode: usage.FailClosed})
+	s.learnTier(enforcer, usage.DefaultTier, usage.FailClosed)
+
+	s.refusedWithNoTierAndOnTheDefaultTier(enforcer)
+}
+
+// A standing of the default tier that lands while the tier list is read is newer than the list, so
+// it counts for an organization with no tier too.
+func (s *PolicySuite) TestADefaultTierStandingThatLandsWhileTheTiersAreReadCountsForNoTier() {
+	service, enforcer := s.ownDefaultRow(usage.FailOpen)
+	land := s.readTiersHeld(enforcer)
+
+	service.SetTier(s.T(), usage.Tier{Name: usage.DefaultTier, FailMode: usage.FailClosed})
+	s.learnTier(enforcer, usage.DefaultTier, usage.FailClosed)
+	land()
+
+	s.refusedWithNoTierAndOnTheDefaultTier(enforcer)
+}
+
+// A tier list read after a standing of the default tier landed is the newer, so its default row
+// counts for an organization with no tier and for one on the default tier.
+func (s *PolicySuite) TestTheTiersReadAfterADefaultTierStandingLandedCountForNoTier() {
+	service, enforcer := s.ownDefaultRow(usage.FailOpen)
+	s.learnTierOnce(enforcer, usage.DefaultTier)
+
+	service.SetTier(s.T(), usage.Tier{Name: usage.DefaultTier, FailMode: usage.FailClosed})
+	enforcer.money.tiersPass(s.ctx)
+
+	s.refusedWithNoTierAndOnTheDefaultTier(enforcer)
+}
+
+// A standing of a tier with no row carries the default row, so a standing of it that lands after
+// one of the default tier counts for an organization with no tier.
+func (s *PolicySuite) TestAStandingOfATierWithNoRowThatLandsAfterADefaultTierStandingCountsForNoTier() {
+	service, enforcer := s.ownDefaultRow(usage.FailClosed)
+	s.forget(enforcer, s.learnTierOnce(enforcer, usage.DefaultTier))
+
+	service.SetTier(s.T(), usage.Tier{Name: usage.DefaultTier, FailMode: usage.FailOpen})
+	s.learnTierOnce(enforcer, rowlessTier)
+
+	s.NoError(s.coldFirstCall(enforcer, ""))
+}
+
+// A standing of a tier with no row that lands while the tier list is read is newer than the list,
+// so it counts for an organization with no tier.
+func (s *PolicySuite) TestAStandingOfATierWithNoRowThatLandsWhileTheTiersAreReadCountsForNoTier() {
+	service, enforcer := s.ownDefaultRow(usage.FailOpen)
+	land := s.readTiersHeld(enforcer)
+
+	service.SetTier(s.T(), usage.Tier{Name: usage.DefaultTier, FailMode: usage.FailClosed})
+	s.learnTierOnce(enforcer, rowlessTier)
+	land()
+
+	s.ErrorIs(s.coldFirstCall(enforcer, ""), ErrNoCredits)
+}
+
+// A tier with a row of its own keeps its fail mode under its own name, so its standing leaves the
+// default tier's alone.
+func (s *PolicySuite) TestAStandingOfATierWithItsOwnRowLeavesTheDefaultTiersFailMode() {
+	_, enforcer := s.ownDefaultRow(usage.FailClosed, usage.Tier{Name: openTier, FailMode: usage.FailOpen})
+
+	s.learnTierOnce(enforcer, openTier)
+
+	s.ErrorIs(s.coldFirstCall(enforcer, ""), ErrNoCredits)
+}
+
+// A tier can lose its row after the tier list was read. A standing of the tier then carries the
+// default row, so the tier's mode from the list goes at once: here an open tier whose default row
+// fails closed.
+func (s *PolicySuite) TestAFirstCallOfATierDeletedAfterTheTiersWereReadFollowsTheDefaultTier() {
+	_, enforcer := s.deletedAfterListed()
+
+	s.ErrorIs(s.coldFirstCall(enforcer, openTier), ErrNoCredits)
+}
+
+func (s *PolicySuite) TestTheAdmissionOfAnAccountNeverReadOnATierDeletedAfterTheTiersWereReadIsRefused() {
+	_, enforcer := s.deletedAfterListed(maxStale(300 * time.Millisecond))
+	s.downOnTier(enforcer, openTier)
+
+	s.refusedAdmission(s.unreadAdmission(enforcer))
+}
+
+func (s *PolicySuite) TestTheLimitsOfAnAccountNeverReadOnATierDeletedAfterTheTiersWereReadAreRefused() {
+	s.limitApp()
+	_, enforcer := s.deletedAfterListed()
+	s.downOnTier(enforcer, openTier)
+
+	s.EqualError(s.limitedAdmission(enforcer), balanceCannotRead)
+}
+
+func (s *PolicySuite) TestASandboxOfAnAccountNeverReadOnATierDeletedAfterTheTiersWereReadIsRefused() {
+	_, enforcer := s.deletedAfterListed(maxStale(300 * time.Millisecond))
+	s.downOnTier(enforcer, openTier)
+
+	s.refusedSandbox(s.unreadSandbox(enforcer))
+}
+
+// A tier list read that started before a standing found the tier without its row is older than
+// the standing, so it does not bring back the tier's open mode.
+func (s *PolicySuite) TestATierListReadBeforeAStandingFoundTheTierDeletedKeepsItsOpenModeGone() {
+	enforcer := s.deletedWhileListRead(usage.FailClosed, usage.Tier{Name: openTier, FailMode: usage.FailOpen})
+
+	s.ErrorIs(s.coldFirstCall(enforcer, openTier), ErrNoCredits)
+}
+
+// The same holds for a closed tier whose default row fails open: the tier admits once its closed
+// mode is gone.
+func (s *PolicySuite) TestATierListReadBeforeAStandingFoundTheTierDeletedKeepsItsClosedModeGone() {
+	enforcer := s.deletedWhileListRead(usage.FailOpen, usage.Tier{Name: closedTier, FailMode: usage.FailClosed})
+
+	s.NoError(s.coldFirstCall(enforcer, closedTier))
+}
+
+// A tier list read after the tier got its row back is newer than the standing that found it
+// gone, so the tier follows its own row again.
+func (s *PolicySuite) TestATierThatGetsItsRowBackFollowsItOnceTheTiersAreReadAgain() {
+	service, enforcer := s.deletedAfterListed()
+
+	service.SetTier(s.T(), usage.Tier{Name: openTier, FailMode: usage.FailOpen})
+	enforcer.money.tiersPass(s.ctx)
+
+	s.NoError(s.coldFirstCall(enforcer, openTier))
+}
+
+// deletedAfterListed is an enforcer that read the tier list of a usage service of the test's own,
+// whose default row fails closed, while openTier was open. Then the tier lost its row and a
+// standing of it landed.
+func (s *PolicySuite) deletedAfterListed(change ...func(*Settings)) (*usagetest.Service, *reading) {
+	service := s.ownUsage(usage.FailClosed, usage.Tier{Name: openTier, FailMode: usage.FailOpen})
+	enforcer := s.listedOn(service, change...)
+	s.deleteTier(service, openTier)
+	s.learnTierOnce(enforcer, openTier)
+	return service, enforcer
+}
+
+// deletedWhileListRead is an enforcer whose usage service has a default row failing as mode beside
+// tier. A read of the tier list starts, then the tier loses its row and a standing of it lands,
+// and only then does the list read land.
+func (s *PolicySuite) deletedWhileListRead(mode usage.FailMode, tier usage.Tier) *reading {
+	service := s.ownUsage(mode, tier)
+	enforcer := s.listedOn(service)
+	land := s.readTiersHeld(enforcer)
+	s.deleteTier(service, tier.Name)
+	s.learnTierOnce(enforcer, tier.Name)
+	land()
+	return enforcer
+}
+
+// deleteTier deletes a tier's row from the usage service.
+func (s *PolicySuite) deleteTier(service *usagetest.Service, tier string) {
+	s.Equal(http.StatusNoContent, service.Manage(s.T(), http.MethodDelete, "/tiers/"+tier, nil))
+}
+
+// refusedWithNoTierAndOnTheDefaultTier checks that a cold first call is refused at once both for an
+// organization with no tier and for one on the default tier.
+func (s *PolicySuite) refusedWithNoTierAndOnTheDefaultTier(enforcer *reading) {
+	s.ErrorIs(s.coldFirstCall(enforcer, ""), ErrNoCredits, "no tier")
+	s.ErrorIs(s.coldFirstCall(enforcer, usage.DefaultTier), ErrNoCredits, "the default tier")
+}
+
+// ownUsage is a usage service of the test's own, whose default row fails as mode, beside the other
+// tiers given.
+func (s *PolicySuite) ownUsage(mode usage.FailMode, tiers ...usage.Tier) *usagetest.Service {
+	service := usagetest.Start(s.T(), usagetest.Options{
+		DSN: usagetest.Database(s.T(), fmt.Sprintf("usage_policy_tiers_%d", s.workerID)), ManageKey: "manage-" + uuid.NewString(),
+		Logger: slog.New(slog.DiscardHandler),
+	})
+	for _, tier := range append([]usage.Tier{{Name: usage.DefaultTier, FailMode: mode}}, tiers...) {
+		service.SetTier(s.T(), tier)
+	}
+	return service
+}
+
+// ownDefaultRow is ownUsage and an enforcer that has read its tier list.
+func (s *PolicySuite) ownDefaultRow(mode usage.FailMode, tiers ...usage.Tier) (*usagetest.Service, *reading) {
+	service := s.ownUsage(mode, tiers...)
+	return service, s.listedOn(service)
+}
+
+// learnTierOnce makes the enforcer learn the fail mode of a tier from one standing, and holds every
+// standings call after it, so no standing of the tier lands later. It waits for the standing
+// itself, since the tier list may already give the same fail mode. It returns the organization
+// whose standing it was.
+func (s *PolicySuite) learnTierOnce(enforcer *reading, tier string) string {
+	gate := newStandingsGate(1)
+	gate.openFirst()
+	enforcer.front.standingsGate.Store(gate)
+	s.T().Cleanup(gate.openRest)
+	org := learnOrg + uuid.NewString()
+	s.joinTier(unjoined{}, "", org, tier)
+	enforcer.money.want(org)
+	s.eventually(func() bool {
+		enforcer.money.mu.Lock()
+		defer enforcer.money.mu.Unlock()
+		return !enforcer.money.accounts[org].read.IsZero()
+	}, 5*time.Second, 5*time.Millisecond, "a standing of the tier lands")
+	return org
+}
+
+// forget drops an organization's account, so no later pass reads its standing again.
+func (s *PolicySuite) forget(enforcer *reading, org string) {
+	enforcer.money.mu.Lock()
+	defer enforcer.money.mu.Unlock()
+	delete(enforcer.money.accounts, org)
+}
+
+// listedOnce is a billed enforcer that has read the tier list.
+func (s *PolicySuite) listedOnce() *reading {
+	return s.listedOn(s.usage())
+}
+
+// listedOn is an enforcer reading service that has read its tier list, with settings changed
+// after its own. Fresh is one minute so only the read made at start can answer, not a later tick.
+func (s *PolicySuite) listedOn(service *usagetest.Service, change ...func(*Settings)) *reading {
+	enforcer := s.billedThrough(s.front(service), service, s.store, append([]func(*Settings){func(settings *Settings) {
+		settings.MaxStale, settings.FirstRead, settings.Fresh = time.Minute, 100*time.Millisecond, time.Minute
+	}}, change...)...)
+	s.tiersRead(enforcer, 5*time.Second)
+	return enforcer
+}
+
+// ownTier sets a tier of the test's own to mode and returns its name.
+func (s *PolicySuite) ownTier(mode usage.FailMode) string {
+	tier := "tier-" + s.org
+	s.usage().SetTier(s.T(), usage.Tier{Name: tier, FailMode: mode})
+	return tier
+}
+
+// readTiersHeld starts a read of the tier list whose answer, read from the service at once, is
+// held until land is called. land returns once the read is applied.
+func (s *PolicySuite) readTiersHeld(enforcer *reading) (land func()) {
+	hold := make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(hold) }) }
+	s.T().Cleanup(release)
+	held := enforcer.front.tiersHeld.Load()
+	enforcer.front.tiersHold.Store(&hold)
+	applied := make(chan struct{})
+	go func() {
+		defer close(applied)
+		enforcer.money.tiersPass(s.ctx)
+	}()
+	s.eventually(func() bool { return enforcer.front.tiersHeld.Load() > held }, 5*time.Second, time.Millisecond, "the tier list is read")
+	return func() {
+		release()
+		select {
+		case <-applied:
+		case <-time.After(2 * readTimeout):
+			s.FailNow("the tier list read never returned")
+		}
+	}
+}
+
+// tiersRead waits up to within for the enforcer to read the tier list.
+func (s *PolicySuite) tiersRead(enforcer *reading, within time.Duration) {
+	s.eventually(func() bool {
+		enforcer.money.mu.Lock()
+		defer enforcer.money.mu.Unlock()
+		return enforcer.money.tiersListed
+	}, within, 5*time.Millisecond, "the tiers are read")
+}
+
+// coldFirstCall returns the spend result of the first call of a new organization while the usage
+// service answers nothing. The organization is on tier, or on no tier when tier is empty.
+func (s *PolicySuite) coldFirstCall(enforcer *reading, tier string) error {
+	stamp := uuid.NewString()
+	app, org := "cold-app-"+stamp, "cold-org-"+stamp
+	s.joinTier(unjoined{}, app, org, tier)
+	// The router reads the organization's tier first, so the answer does not hang on that read
+	// landing within FirstRead on a slow machine.
+	enforcer.tier(s.ctx, org)
+	enforcer.front.stalled.Store(true)
+	defer enforcer.front.stalled.Store(false)
+	return s.admit(enforcer.Enforcer, app).Spend
+}
+
 // A cold organization on a tier not learned yet is refused once it has gone unread for MaxStale:
 // the default tier answers because no tier row is known.
 func (s *PolicySuite) TestAFirstCallOfATierNotLearnedYetFollowsTheDefaultOnceUnreadForMaxStale() {
-	enforcer := s.billed(func(settings *Settings) {
+	enforcer := s.untiered(func(settings *Settings) {
 		settings.MaxStale, settings.FirstRead = 300*time.Millisecond, 50*time.Millisecond
 	})
 	enforcer.front.stalled.Store(true)
@@ -198,7 +784,7 @@ func (s *PolicySuite) TestAFirstCallOfATierNotLearnedYetFollowsTheDefaultOnceUnr
 // MaxStale. Once an admission waited in vain for the first standing, a reservation follows the
 // tier at once as well.
 func (s *PolicySuite) TestAReservationOnAnAccountNeverReadFollowsTheTierOnceAnAdmissionMissedIt() {
-	enforcer := s.billed(func(settings *Settings) { settings.MaxStale = time.Minute })
+	enforcer := s.billed(maxStale(time.Minute))
 	s.learnTier(enforcer, closedTier, usage.FailClosed)
 	enforcer.front.stalled.Store(true)
 	// The front cannot close while a call is stalled, so the test releases it.
@@ -217,13 +803,11 @@ func (s *PolicySuite) TestAReservationOnAnAccountNeverReadFollowsTheTierOnceAnAd
 // closed. A reservation on it keeps to MaxStale, because no admission waited in vain.
 func (s *PolicySuite) TestAReservationOnAKnownClosedTierWaitsForMaxStaleUntilAnAdmissionMissed() {
 	s.usage().Credit(s.T(), s.org, 10_000_000)
-	enforcer := s.billed(func(settings *Settings) { settings.MaxStale = time.Minute })
+	enforcer := s.billed(maxStale(time.Minute))
 	s.learnTier(enforcer, closedTier, usage.FailClosed)
 	s.joinTier(enforcer, s.app, s.org, closedTier)
 	s.read(enforcer.Enforcer, s.org)
-	enforcer.money.mu.Lock()
-	delete(enforcer.money.accounts, s.org)
-	enforcer.money.mu.Unlock()
+	s.forget(enforcer, s.org)
 	enforcer.front.stalled.Store(true)
 	defer enforcer.front.stalled.Store(false)
 
@@ -231,7 +815,7 @@ func (s *PolicySuite) TestAReservationOnAKnownClosedTierWaitsForMaxStaleUntilAnA
 }
 
 func (s *PolicySuite) TestAReservationOnAnAccountUnreadForMaxStaleFollowsTheTier() {
-	enforcer := s.billed(func(settings *Settings) { settings.MaxStale = 500 * time.Millisecond })
+	enforcer := s.billed(maxStale(500 * time.Millisecond))
 	enforcer.front.stalled.Store(true)
 	defer enforcer.front.stalled.Store(false)
 	s.joinTier(unjoined{}, s.app, s.org, closedTier)
@@ -249,7 +833,7 @@ func (s *PolicySuite) TestAReservationOnAnAccountUnreadForMaxStaleFollowsTheTier
 
 // First calls that arrive together share one wait: none of them waits past FirstRead.
 func (s *PolicySuite) TestFirstCallsThatArriveTogetherShareOneWait() {
-	enforcer := s.billed(func(settings *Settings) { settings.MaxStale = time.Minute })
+	enforcer := s.billed(maxStale(time.Minute))
 	s.learnTier(enforcer, closedTier, usage.FailClosed)
 	enforcer.front.stalled.Store(true)
 	defer enforcer.front.stalled.Store(false)
@@ -319,9 +903,7 @@ func (s *PolicySuite) TestAnAccountDroppedAfterItsIdleTimeIsReadAgainBeforeItsNe
 	enforcer := s.patient()
 	s.joinTier(enforcer, s.app, s.org, openTier)
 	s.read(enforcer.Enforcer, s.org)
-	enforcer.money.mu.Lock()
-	delete(enforcer.money.accounts, s.org)
-	enforcer.money.mu.Unlock()
+	s.forget(enforcer, s.org)
 
 	s.Require().NoError(s.admit(enforcer.Enforcer, s.app).Spend)
 	err := enforcer.Reserve(s.owner(), newID(), 6_000_000, time.Minute)
@@ -350,7 +932,7 @@ func (s *PolicySuite) TestABurstOfFirstCallsIsAdmittedOnAHealthyServiceWhoseStan
 // at the same time. The money loop's own read is held up, so only first standings are read. No
 // step waits a duration the machine's load can stretch: each waits for a state.
 func (s *PolicySuite) TestFirstCallsBeyondOneStandingsCallAreReadBesideEachOther() {
-	enforcer, hold := s.hung(func(settings *Settings) { settings.MaxStale = time.Minute })
+	enforcer, hold := s.hung(maxStale(time.Minute))
 	s.holdMoneyLoop(enforcer, hold)
 	slots := cap(enforcer.money.standingSlots)
 	gate := newStandingsGate(slots)
@@ -494,7 +1076,7 @@ func (s *PolicySuite) TestAFirstStandingThatFailsAtOnceRefusesAFirstCallOfAClose
 // reservation right after it, with the read still under way, keeps to MaxStale.
 func (s *PolicySuite) TestACallerThatHangsUpDuringTheFirstWaitDoesNotMarkItMissed() {
 	s.usage().Credit(s.T(), s.org, 10_000_000)
-	enforcer := s.billed(func(settings *Settings) { settings.MaxStale = time.Minute })
+	enforcer := s.billed(maxStale(time.Minute))
 	s.learnTier(enforcer, closedTier, usage.FailClosed)
 	enforcer.front.standingsAfter.Store(int64(200 * time.Millisecond))
 	s.joinTier(unjoined{}, s.app, s.org, closedTier)
@@ -530,9 +1112,32 @@ func (s *PolicySuite) TestAnAccountAlreadyReadIsAdmittedWithNoReadOfItsOwn() {
 const (
 	// hungOrg starts the id of an organization whose reads a tierHold holds.
 	hungOrg = "hung-org-"
+	// learnOrg starts the id of an organization whose standing teaches the enforcer a tier.
+	learnOrg = "learn-org-"
+	// unreadableOrg starts the id of an organization whose tier reads a tierFail fails.
+	unreadableOrg = "unreadable-org-"
 	// allAnswered is what a test of many first calls expects of every one.
 	allAnswered = "every funded first call is admitted on its standing"
 )
+
+// tierFail is a query hook that fails each read of the tier of an organization whose id has
+// prefix, as a Postgres blip would. failed counts the reads it failed.
+type tierFail struct {
+	prefix string
+	failed atomic.Int64
+}
+
+func (h *tierFail) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
+	if strings.Contains(event.Query, `"tier"`) && strings.Contains(event.Query, h.prefix) {
+		h.failed.Add(1)
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		return cancelled
+	}
+	return ctx
+}
+
+func (*tierFail) AfterQuery(context.Context, *bun.QueryEvent) {}
 
 // tierHold is a query hook that holds each read naming an organization whose id has prefix until
 // the read's context ends, as a store read that hangs. holding counts the reads it held.
@@ -596,7 +1201,7 @@ func (s *PolicySuite) hangStandingSlots(enforcer *reading, hold *tierHold, slots
 // No more than eight batches of first standings are read at once: with eight hung, the next first
 // standing waits for a slot.
 func (s *PolicySuite) TestANinthBatchOfFirstStandingsWaitsForASlot() {
-	enforcer, hold := s.hung(func(settings *Settings) { settings.MaxStale = time.Minute })
+	enforcer, hold := s.hung(maxStale(time.Minute))
 	s.hangStandingSlots(enforcer, hold, 8)
 	s.joinTier(unjoined{}, s.app, s.org, closedTier)
 

@@ -58,6 +58,11 @@ type Tier struct {
 	Limits   Limits   `json:"limits" doc:"The tier's settings. A setting left out is no limit."`
 }
 
+// TierList is every tier row.
+type TierList struct {
+	Tiers []Tier `json:"tiers"`
+}
+
 // BuiltInDefaultTier answers for every tier string while the database has no DefaultTier row:
 // fail closed, and no other setting.
 func BuiltInDefaultTier() Tier {

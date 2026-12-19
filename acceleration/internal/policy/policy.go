@@ -238,10 +238,13 @@ type Enforcer struct {
 	localBookings localBookings
 }
 
-// tierSeen is an organization's tier, empty when none is known, and when it was last read.
+// tierSeen is an organization's tier, empty when none is known, and when it was last read. read
+// is false until a read of the tier succeeds, so an organization with no tier and one whose tier
+// is not read yet differ.
 type tierSeen struct {
 	tier string
 	at   time.Time
+	read bool
 }
 
 // decision is what an app's policies say. Read through the store's cache, so from process memory once
@@ -536,7 +539,7 @@ func (e *Enforcer) tier(ctx context.Context, organizationID string) string {
 		if e.tierGen == gen {
 			current := e.tiers[organizationID]
 			if err == nil {
-				current.tier = recorded
+				current.tier, current.read = recorded, true
 			}
 			current.at = e.now()
 			e.tiers[organizationID] = current

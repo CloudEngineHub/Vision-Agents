@@ -213,9 +213,16 @@ type money struct {
 	// holdOf is the account each hold is kept under, by usage id, so an ack naming another
 	// organization still finds it.
 	holdOf map[uuid.UUID]string
-	// failModes is what each tier string's row said at the last standing that named it, for an
-	// organization not read yet.
+	// failModes holds each tier's fail mode, from the last tier list or a standing that landed
+	// after it. A standing of a tier with no row writes the default tier's entry and removes the
+	// tier's own. It answers for an organization whose balance has not been read yet.
 	failModes map[string]usage.FailMode
+	// failModeAt is when a standing last wrote each tier's fail mode, so a tier list read before
+	// that does not overwrite the newer mode.
+	failModeAt map[string]time.Time
+	// tiersListed is whether a tier list was read. Until then a tier with no mode in failModes is
+	// unknown and waits for MaxStale; after, it follows the default tier's mode in failModes.
+	tiersListed bool
 	// shippedAt is when the limits loop last asked the shard which held rows it shipped.
 	shippedAt time.Time
 
@@ -248,7 +255,10 @@ type money struct {
 	recheckSlots chan struct{}
 
 	errorLogged once
-	refusals    quota.Throttle
+	// tiersErrorLogged spaces the tier read's error on its own: a usage service without the tier
+	// route fails it every Fresh, and that must not hide a failed standings read.
+	tiersErrorLogged once
+	refusals         quota.Throttle
 	// waiting spaces the warning about holds that wait on a read, per account.
 	waiting quota.Throttle
 
@@ -395,6 +405,7 @@ func (s *subjectSpend) spentIn(interval usage.Interval, start time.Time) int64 {
 func (m *money) start(e *Enforcer) {
 	m.enforcer, m.settings = e, e.settings
 	m.accounts, m.holdOf, m.failModes = map[string]*account{}, map[uuid.UUID]string{}, map[string]usage.FailMode{}
+	m.failModeAt = map[string]time.Time{}
 	m.instance = uuid.NewString()
 	m.unfunded.init(m.settings, e.logger)
 	if m.settings.Mode == config.LimitsOff {
@@ -427,6 +438,44 @@ func (m *money) start(e *Enforcer) {
 		reconcile(ctx)
 		m.every(ctx, reconcileEvery, nil, reconcile)
 	}()
+	if m.settings.Usage != nil {
+		// The tiers are read at start too, so the first calls already know their tier's fail mode.
+		m.loops.Add(1)
+		go func() {
+			m.tiersPass(ctx)
+			m.every(ctx, m.settings.Fresh, nil, m.tiersPass)
+		}()
+	}
+}
+
+// tiersPass reads every tier's fail mode. A failed read keeps the fail modes known so far.
+func (m *money) tiersPass(ctx context.Context) {
+	started := time.Now()
+	call, cancel := context.WithTimeout(ctx, readTimeout)
+	tiers, err := m.settings.Usage.Tiers(call)
+	cancel()
+	if err != nil {
+		m.failedReadSpacedBy(&m.tiersErrorLogged, "could not read the tiers, answering with the fail modes last read", err)
+		return
+	}
+	modes := map[string]usage.FailMode{usage.DefaultTier: usage.BuiltInDefaultTier().FailMode}
+	for _, tier := range tiers {
+		modes[tier.Name] = tier.FailMode
+	}
+	m.mu.Lock()
+	// A standing that landed while the list was read is newer, as when an operator changed or
+	// deleted the tier meanwhile, so what it wrote stays until the next list.
+	for tier, at := range m.failModeAt {
+		if at.After(started) {
+			if mode, ok := m.failModes[tier]; ok {
+				modes[tier] = mode
+			} else {
+				delete(modes, tier)
+			}
+		}
+	}
+	m.failModes, m.tiersListed = modes, true
+	m.mu.Unlock()
 }
 
 // stop ends the loops and waits for their passes to finish.
@@ -586,7 +635,17 @@ func (m *money) landed(keys []string, standings map[string]usage.Standing, lande
 		if standing, ok := standings[key]; ok {
 			acct.standing, acct.read = standing, landed[key]
 			if standing.OrganizationTier != "" && standing.Tier.FailMode != "" {
-				m.failModes[standing.OrganizationTier] = standing.Tier.FailMode
+				// A tier with no row answers with the default tier's mode, so it is kept as that.
+				tier := standing.OrganizationTier
+				if standing.FallbackTier {
+					// The tier may have lost its row since the list was read, so its old mode goes
+					// at once, and a list read that started before now cannot bring it back.
+					delete(m.failModes, tier)
+					m.failModeAt[tier] = now
+					tier = usage.DefaultTier
+				}
+				m.failModes[tier] = standing.Tier.FailMode
+				m.failModeAt[tier] = now
 			}
 		}
 		if unread[key] {
@@ -651,8 +710,13 @@ func (m *money) standings(ctx context.Context, keys []string) (map[string]usage.
 
 // failedRead counts a background read that failed and logs it, at most once a minute.
 func (m *money) failedRead(message string, err error, args ...any) {
+	m.failedReadSpacedBy(&m.errorLogged, message, err, args...)
+}
+
+// failedReadSpacedBy is failedRead with the once-a-minute slot the caller names.
+func (m *money) failedReadSpacedBy(logged *once, message string, err error, args ...any) {
 	refreshErrors.Inc()
-	if m.errorLogged.due(logEvery) {
+	if logged.due(logEvery) {
 		m.enforcer.logger.Error(message, append(args, "error", err)...)
 	}
 }
@@ -1230,22 +1294,44 @@ func (m *money) see(acct *account, refs []usage.SubjectRef, now time.Time) {
 	}
 }
 
-// failsClosed reports, under m.mu, whether the account's tier refuses billable work it cannot
-// check: as its standing says once one landed, else as the last standing of the tier the
-// organization was last seen on said. An account with neither, as an app in no organization,
-// follows the default tier, which fails closed.
+// failsClosed reports whether the tier refuses billable work it cannot check. It uses the standing
+// once one landed, else the tier the organization was last seen on, and an unknown fail mode
+// counts as closed. The caller holds m.mu.
 func (m *money) failsClosed(acct *account, organization string) bool {
 	if !acct.read.IsZero() && acct.standing.Tier.FailMode != "" {
 		return acct.standing.Tier.FailMode != usage.FailOpen
 	}
-	return m.failModes[m.enforcer.knownTier(organization)] != usage.FailOpen
+	mode, _ := m.tierFailMode(organization)
+	return mode != usage.FailOpen
 }
 
-// failModeKnown reports, under m.mu, whether a standing of the organization's tier has told this
-// process its fail mode.
+// failModeKnown reports, under m.mu, whether this process knows the fail mode of the
+// organization's tier.
 func (m *money) failModeKnown(organization string) bool {
-	_, known := m.failModes[m.enforcer.knownTier(organization)]
+	_, known := m.tierFailMode(organization)
 	return known
+}
+
+// tierFailMode returns the fail mode of the tier the organization was last seen on, and whether
+// it is known. Once the tier list was read, a tier with no row, or no tier, gets the default tier's.
+// The fail mode is not known while this process has not read the organization's tier, since its
+// tier may have a row of its own. The caller holds m.mu.
+func (m *money) tierFailMode(organization string) (usage.FailMode, bool) {
+	tier, read := m.enforcer.knownTier(organization)
+	if !read {
+		return "", false
+	}
+	if mode, ok := m.failModes[tier]; ok {
+		return mode, true
+	}
+	// With no tier list read, a default tier standing says nothing about a tier it did not name:
+	// those keep the answer given before the list existed (closed).
+	if !m.tiersListed {
+		return "", false
+	}
+	// This is the mode an organization on the default tier reads too, so a standing of that tier
+	// that landed after the list counts for both.
+	return m.failModes[usage.DefaultTier], true
 }
 
 // overHardLimit is the refusal for an organization with no room left under its spend hard limit
@@ -1326,11 +1412,13 @@ func who(key string) []any {
 	return []any{"organization", key}
 }
 
-// knownTier is the tier this process last knew the organization by, without reading anything.
-func (e *Enforcer) knownTier(organizationID string) string {
+// knownTier is the tier this process last knew the organization by, without reading anything,
+// and whether this process has read it.
+func (e *Enforcer) knownTier(organizationID string) (string, bool) {
 	e.tiersMu.Lock()
 	defer e.tiersMu.Unlock()
-	return e.tiers[organizationID].tier
+	seen := e.tiers[organizationID]
+	return seen.tier, seen.read
 }
 
 func mapsKeys[V any](m map[string]V) func(func(string) bool) {

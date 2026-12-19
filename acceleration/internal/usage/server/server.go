@@ -204,6 +204,17 @@ func (s *Server) register(router chi.Router) huma.API {
 		Security: security,
 		Errors:   []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusRequestEntityTooLarge, http.StatusServiceUnavailable},
 	}, s.standings)
+	huma.Register(api, huma.Operation{
+		OperationID: "readTiers",
+		Method:      http.MethodGet,
+		Path:        usage.PathTiers,
+		Summary:     "List the tiers",
+		Description: "Every tier row, by name. A tier string with no row follows the `default` row. If there is no " +
+			"`default` row, such a tier string fails closed and has no limits.",
+		Tags:     []string{tag},
+		Security: security,
+		Errors:   []int{http.StatusUnauthorized, http.StatusServiceUnavailable},
+	}, s.listTiers)
 	s.registerAccounts(api)
 	s.registerReports(api)
 	s.registerManage(api)

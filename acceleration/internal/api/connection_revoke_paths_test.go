@@ -920,8 +920,14 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientWithoutTheOptInLeavesItsC
 func (s *AuthorizationsSuite) TestRemovingAProviderAppWithoutAClientRemovesIt() {
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, "/v1/agents/connectors/linq/oauth-client",
 		ConnectorOAuthClientRequest{ProviderAppID: "line-" + s.utils.uuid(), SigningSecret: "whsec_" + s.utils.uuid()}, nil))
+	var listQueries atomic.Int32
+	s.onQueryRead("cc.client_registration =", func(ctx context.Context) context.Context {
+		listQueries.Add(1)
+		return ctx
+	})
 
 	s.Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/linq/oauth-client", nil, nil))
+	s.Zero(listQueries.Load())
 }
 
 // A revoke the provider refuses is logged, and the client is removed all the same.

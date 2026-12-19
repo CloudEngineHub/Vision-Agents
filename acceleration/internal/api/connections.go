@@ -617,7 +617,7 @@ func isRevokeWarning(err error) bool {
 func (s *Server) revocableGrants(ctx context.Context, connections []store.ConnectorConnection) map[string]core.CredentialState {
 	held, unread := s.readRevocableGrants(ctx, connections)
 	if unread != nil {
-		s.logger.Warn("could not read whether a connection's grant is revoked", "error", unread)
+		s.logger.Warn(unreadGrantLog, "error", unread)
 	}
 	return held
 }

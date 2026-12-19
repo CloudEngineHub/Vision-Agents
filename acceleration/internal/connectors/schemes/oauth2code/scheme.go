@@ -338,6 +338,12 @@ func (s *Scheme) Begin(ctx context.Context, in core.BeginInput) (core.BeginOutpu
 	return core.BeginOutput{AuthorizeURL: authorize.String(), State: raw}, nil
 }
 
+// UsesCustomerClient reports whether an attempt state was started with a customer-registered OAuth client.
+func UsesCustomerClient(state []byte) bool {
+	var a attempt
+	return json.Unmarshal(state, &a) == nil && a.Client.RegistrationMethod == core.ClientCustomer
+}
+
 // Complete checks the callback against the attempt, redeems the code and applies the
 // resolved manifest's capture and identity rules to the callback and the token response.
 func (s *Scheme) Complete(ctx context.Context, in core.CompleteInput) (core.StoredCredentials, core.AccountInfo, error) {

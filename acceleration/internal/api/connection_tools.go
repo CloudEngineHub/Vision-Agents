@@ -333,16 +333,63 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 			return nil, err
 		}
 	}
+	ref := core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID}
+	var previous core.CredentialState
+	var credentials core.StoredCredentials
+	// Take a shared lock on 846 for customer-client imports so concurrent imports run together
+	// while client deletes wait, and release it before reading back or revoking the old grant.
+	if connection.AuthScheme == oauth2code.Name && slices.Contains(manifest.Client.Registration, core.ClientCustomer) {
+		lockCtx, cancelLock := context.WithTimeout(ctx, s.oauthClientLockWait())
+		defer cancelLock()
+		var innerErr error
+		err := s.store.ConnectorOAuthClients.WithOAuthClientSharedLock(lockCtx, connection.CustomerID, connection.ConnectorID, func() error {
+			previous, credentials, innerErr = s.putConnectionCredentialsLocked(ctx, connection, manifest, scheme, ref, sent, revision, savedAgain)
+			return nil
+		})
+		if err != nil {
+			if endErr := contextEnded(ctx); endErr != nil {
+				return nil, endErr
+			}
+			if contextEnded(lockCtx) != nil {
+				s.logger.WarnContext(ctx, oauthClientLockTimeoutLog,
+					"app_id", connection.CustomerID, "connection", connection.ID, "connector", connection.ConnectorID, "error", err)
+				return nil, unavailable(fmt.Sprintf("the OAuth client of the connector with ID %q is busy: try again", quote.Value(connection.ConnectorID)))
+			}
+			return nil, err
+		}
+		if innerErr != nil {
+			return nil, innerErr
+		}
+	} else {
+		var err error
+		previous, credentials, err = s.putConnectionCredentialsLocked(ctx, connection, manifest, scheme, ref, sent, revision, savedAgain)
+		if err != nil {
+			return nil, err
+		}
+	}
+	// Read the committed connection before revoking so a slow revoke cannot push this read past the caller's deadline.
+	out, readErr := s.getConnection(ctx, &connectionRequest{ID: connection.ID})
+	if previous.Credentials.Scheme != "" &&
+		(previous.DefinitionRevision != latest.Revision || latest.Manifest.RevokeOnDelete) &&
+		!core.CredentialsShareToken(s.connectors.Schemes, previous.Credentials, credentials) {
+		// We revoke the previous grant here because nothing else can revoke a replaced grant later.
+		s.revokeAtProvider(ctx, connection, previous, "reconnect")
+	}
+	return out, readErr
+}
+
+func (s *Server) putConnectionCredentialsLocked(ctx context.Context, connection store.ConnectorConnection,
+	manifest core.ResolvedManifest, scheme core.Scheme, ref core.ConnectionRef, sent ConnectionCredentials,
+	revision int, savedAgain bool) (core.CredentialState, core.StoredCredentials, error) {
 	values := sent.Values
 	if values == nil {
 		values = map[string]string{}
 	}
-	ref := core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID}
 	credentials, account, err := scheme.Complete(ctx, core.CompleteInput{Ref: ref, Manifest: manifest, Supplied: values})
 	// When a key is not available (for example, KMS is down), keyFault gives a 503, because the
 	// same request can succeed later.
 	if errors.Is(err, pgsealed.ErrKeyUnavailable) {
-		return nil, keyFault(ctx, err)
+		return core.CredentialState{}, core.StoredCredentials{}, keyFault(ctx, err)
 	}
 	// These errors are not a refusal of the credentials:
 	//   - the router cannot reach the token endpoint,
@@ -351,12 +398,12 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 	// Their text can contain hosts, addresses and SQL. The router returns them unchanged, and the
 	// caller gets a 500.
 	if _, unreached := errors.AsType[net.Error](err); unreached || store.Transient(err) || errors.Is(err, errClientUnreadable) {
-		return nil, err
+		return core.CredentialState{}, core.StoredCredentials{}, err
 	}
 	if err != nil {
 		if refused, ok := errors.AsType[*core.EndpointError](err); ok {
 			recordFailure(ctx, err, "")
-			return nil, invalidRequest(refused.Error())
+			return core.CredentialState{}, core.StoredCredentials{}, invalidRequest(refused.Error())
 		}
 		// The token endpoint refused the client or gave no token (oauth2cc). The caller gets the
 		// error code of the provider. The code shows what to correct at the provider. The request
@@ -366,21 +413,21 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 			reason, refused := tokenRefusal(err)
 			switch {
 			case !refused:
-				return nil, invalidRequest("the provider did not give an access token: try again later")
+				return core.CredentialState{}, core.StoredCredentials{}, invalidRequest("the provider did not give an access token: try again later")
 			case outcome.Outcome.Kind == core.OutcomeInvalidGrant:
-				return nil, invalidRequest("the provider refused the client with " + reason +
+				return core.CredentialState{}, core.StoredCredentials{}, invalidRequest("the provider refused the client with " + reason +
 					": check client_id, client_secret and the settings of the client at the provider")
 			}
-			return nil, invalidRequest("the provider refused the token request with " + reason +
+			return core.CredentialState{}, core.StoredCredentials{}, invalidRequest("the provider refused the token request with " + reason +
 				": check the settings of the client at the provider")
 		}
 		if _, ok := errors.AsType[*oauth2code.DiscoveryError](err); ok {
 			recordFailure(ctx, err, "")
-			return nil, invalidRequest(oauth2code.ErrNoAuthorizationServer.Error())
+			return core.CredentialState{}, core.StoredCredentials{}, invalidRequest(oauth2code.ErrNoAuthorizationServer.Error())
 		}
 		// A scheme's error names what is wrong, never the value (core AGENTS.md, «Secrets never
 		// print»; contracttest's TestAnErrorAboutAnUnusableValueDoesNotQuoteIt).
-		return nil, invalidRequest(err.Error())
+		return core.CredentialState{}, core.StoredCredentials{}, invalidRequest(err.Error())
 	}
 	stale := false
 	var committed *core.CredentialState
@@ -428,25 +475,18 @@ func (s *Server) putConnectionCredentials(ctx context.Context, request *putConne
 		return true, nil
 	})
 	if errors.Is(err, store.ErrNoConnectorConnection) {
-		return nil, connectionNotFound(connection.ID)
+		return core.CredentialState{}, core.StoredCredentials{}, connectionNotFound(connection.ID)
 	}
 	if err != nil {
-		return nil, keyFault(ctx, err)
+		return core.CredentialState{}, core.StoredCredentials{}, keyFault(ctx, err)
 	}
 	if stale {
-		return nil, errStaleRevision
+		return core.CredentialState{}, core.StoredCredentials{}, errStaleRevision
 	}
 	s.auditGrant(ctx, connection.CustomerID, connection.ID, connection.ConnectorID, connection.OwnerType,
 		store.AuditGrantCreated, store.AuditReasonCredentials, committed.Revision, "", change)
-	// Read the committed connection before revoking so a slow revoke cannot push this read past the caller's deadline.
-	out, readErr := s.getConnection(ctx, &connectionRequest{ID: connection.ID})
-	if previous.Credentials.Scheme != "" &&
-		(previous.DefinitionRevision != latest.Revision || latest.Manifest.RevokeOnDelete) &&
-		!core.CredentialsShareToken(s.connectors.Schemes, previous.Credentials, credentials) {
-		// We revoke the previous grant here because nothing else can revoke a replaced grant later.
-		s.revokeAtProvider(ctx, connection, previous, "reconnect")
-	}
-	return out, readErr
+	s.recordClient(ctx, connection.CustomerID, connection.ID, credentials)
+	return previous, credentials, nil
 }
 
 // validateConnection checks the connection (checkConnection) and records what it found as the

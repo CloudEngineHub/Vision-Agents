@@ -365,12 +365,17 @@ func (s *AuthorizationsSuite) TestAForcedDeleteThatTheStoreFailsLeavesAConnectio
 	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(ids[1]).Status)
 }
 
-// Removing the app's client also marks a connection connected again after its own revoke, while
-// the next one runs: the new grant came from the client being removed, so it ends with it.
+// Deleting the app's client blocks a reconnect while revoking until the client row is gone.
+// The reconnect fails without a token exchange, so every revoked connection needs a reconnect.
 func (s *AuthorizationsSuite) TestRemovingTheAppsClientMarksAConnectionReconnectedDuringItsRevokes() {
 	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
 	ids := s.connectedAppConnections(connector, 2)
+	b, callback := s.startedCallback(ids[0])
+	beforeToken := s.provider.Hits(fakeprovider.PathToken)
 	second, resume := make(chan struct{}), make(chan struct{})
+	var resumeOnce sync.Once
+	release := func() { resumeOnce.Do(func() { close(resume) }) }
+	defer release()
 	var revokes atomic.Int32
 	s.provider.BeforeRevoke(func() {
 		if revokes.Add(1) == 2 {
@@ -385,10 +390,15 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientMarksAConnectionReconnect
 	}()
 
 	<-second
-	s.connect(ids[0])
-	close(resume)
+	reconnected := make(chan string, 1)
+	go func() { reconnected <- b.finish(callback).Header.Get("Location") }()
+	s.awaitOAuthClientWaiter(connector)
+	s.Equal(beforeToken, s.provider.Hits(fakeprovider.PathToken))
+	release()
 
 	s.Equal(http.StatusNoContent, <-answered)
+	s.Equal(s.landing(ids[0], consentFailed), <-reconnected)
+	s.Equal(beforeToken, s.provider.Hits(fakeprovider.PathToken))
 	for _, id := range ids {
 		s.Equal(ConnectionStatus(store.ConnectionNeedsReauthorization), s.get(id).Status, id)
 	}

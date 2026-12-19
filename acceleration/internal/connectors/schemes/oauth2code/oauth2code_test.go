@@ -1251,3 +1251,13 @@ func (s *OAuth2CodeSuite) discovering(endpoints map[string]string) core.Resolved
 	resolved.Client.Registration = []core.ClientRegistrationMethod{core.ClientOperator}
 	return resolved
 }
+
+func (s *OAuth2CodeSuite) TestUsesCustomerClientMatchesOnlyCustomerAttempts() {
+	s.True(oauth2code.UsesCustomerClient([]byte(`{"client":{"owner":"customer"}}`)))
+	s.False(oauth2code.UsesCustomerClient([]byte(`{"client":{"owner":"managed"}}`)))
+	s.False(oauth2code.UsesCustomerClient([]byte(`{"client":{"owner":"operator"}}`)))
+	s.False(oauth2code.UsesCustomerClient([]byte(`{"client":{"owner":"cimd"}}`)))
+	s.False(oauth2code.UsesCustomerClient([]byte(`{"client":{"owner":"dcr"}}`)))
+	s.False(oauth2code.UsesCustomerClient([]byte(`{bad`)))
+	s.False(oauth2code.UsesCustomerClient(nil))
+}

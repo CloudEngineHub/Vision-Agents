@@ -1371,6 +1371,10 @@ func (r *memoryResolver) Revoke(context.Context, core.ConnectionRef, core.Signal
 	return nil
 }
 
+func (r *memoryResolver) RevokeOfClient(ctx context.Context, ref core.ConnectionRef, why core.SignalKind, _ core.ClientRegistrationMethod, _ string) error {
+	return r.Revoke(ctx, ref, why, time.Time{})
+}
+
 func (r *memoryResolver) renew(token string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

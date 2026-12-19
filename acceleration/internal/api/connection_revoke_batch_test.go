@@ -24,11 +24,6 @@ import (
 )
 
 // boundRevoke sets the router's revoke timeout to the given duration for the current test.
-func (s *AuthorizationsSuite) boundRevoke(wait time.Duration) {
-	s.router.revokeTimeout = wait
-	s.T().Cleanup(func() { s.router.revokeTimeout = revokeTimeout })
-}
-
 // newRevokingClient creates a custom connector opting into revoke_on_delete at revokeURL, puts its
 // OAuth client, and connects n app-owned connections.
 func (s *AuthorizationsSuite) newRevokingClient(revokeURL string, n int) (string, []string) {
@@ -185,6 +180,13 @@ func (p panicOnTokenScheme) Revoke(ctx context.Context, stored core.StoredCreden
 		panic(revokePanicMessage)
 	}
 	return p.Scheme.Revoke(ctx, stored, m)
+}
+
+func (p panicOnTokenScheme) Client(stored core.StoredCredentials) (core.OAuthClient, error) {
+	if namer, ok := p.Scheme.(core.ClientNamer); ok {
+		return namer.Client(stored)
+	}
+	return core.OAuthClient{}, nil
 }
 
 // Removing an OAuth client with 20 stalling revokes stops at one wave after the batch timeout.

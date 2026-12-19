@@ -475,7 +475,7 @@ func (r *UseCases) WithSettleLock(ctx context.Context, useCase UseCase, fn func(
 		return stack.Wrap(fmt.Errorf("store: settle lock connection: %w", err))
 	}
 	key := credentialLockKey(useCase.CustomerID, useCase.ID)
-	locked, err := tryAdvisoryLock(ctx, conn, settleLockNamespace, key)
+	locked, err := tryAdvisoryLock(ctx, conn, settleLockNamespace, key, false)
 	if err != nil {
 		return stack.Wrap(fmt.Errorf("store: settle lock: %w", err))
 	}
@@ -483,7 +483,7 @@ func (r *UseCases) WithSettleLock(ctx context.Context, useCase UseCase, fn func(
 		_ = conn.Close()
 		return nil
 	}
-	defer releaseCredentialLock(ctx, conn, settleLockNamespace, key)
+	defer releaseCredentialLock(ctx, conn, settleLockNamespace, key, false)
 	return fn()
 }
 

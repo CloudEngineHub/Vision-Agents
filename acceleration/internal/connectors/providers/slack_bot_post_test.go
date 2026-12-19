@@ -290,3 +290,7 @@ func (r *botResolver) Invalidate(_ context.Context, _ core.ConnectionRef, reject
 func (*botResolver) Revoke(context.Context, core.ConnectionRef, core.SignalKind, time.Time) error {
 	return nil
 }
+
+func (*botResolver) RevokeOfClient(context.Context, core.ConnectionRef, core.SignalKind, core.ClientRegistrationMethod, string) error {
+	return nil
+}

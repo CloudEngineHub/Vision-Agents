@@ -64,6 +64,10 @@ type Resolver interface {
 	// (Signal.At), zero when it does not say: a connection a consent connected after it
 	// holds a newer grant than the one the signal is about, and stays connected.
 	Revoke(ctx context.Context, ref ConnectionRef, why SignalKind, endedAt time.Time) error
+	// RevokeOfClient marks a connected connection as needing a reconnect only when its stored
+	// credentials were issued by the given OAuth client registration and client ID, regardless of
+	// when the grant was connected.
+	RevokeOfClient(ctx context.Context, ref ConnectionRef, why SignalKind, registration ClientRegistrationMethod, clientID string) error
 }
 
 // CredentialRequest is what one call asks of a credential.

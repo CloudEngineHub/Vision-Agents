@@ -35,8 +35,11 @@ func oauthClientNotFound(connectorID string) APIError {
 // record. Each secret has its own label, so one cannot be opened as the other under the app's
 // data key.
 const (
-	clientSecretRecord  = "connector_oauth_client_secrets"
-	signingSecretRecord = "connector_signing_secrets"
+	clientSecretRecord        = "connector_oauth_client_secrets"
+	signingSecretRecord       = "connector_signing_secrets"
+	unreadGrantLog            = "could not read whether a connection's grant is revoked"
+	oauthClientLockTimeoutLog = "could not lock the connector's OAuth client in time"
+	oauthClientListTimeoutLog = "could not list the connector's grants in time"
 )
 
 // Both series start at 0 when the router starts, so a dashboard has a series to read before
@@ -218,10 +221,13 @@ func (s *Server) registerOAuthClients(route *apirouting.Router) {
 			"The connections that the client connected cannot refresh their tokens: connect them again. " +
 			"If the connector manifest sets revoke_on_delete, the router first asks the provider to revoke " +
 			"the grants of these connections. The connections are not deleted. " +
+			"If waiting for an active consent or reading the connections times out, nothing changes and the response is a 503. " +
+			"Then send the request again. " +
 			"If no OAuth client is set for the connector, the response is a 404. " +
 			"A client device cannot call it.",
 		Responses: map[string]*huma.Response{"204": {Description: "The OAuth client is deleted"}},
-		Errors:    []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
+			http.StatusNotFound, http.StatusServiceUnavailable},
 	}, s.deleteConnectorOAuthClient))
 }
 
@@ -342,6 +348,13 @@ func (s *Server) getConnectorOAuthClient(ctx context.Context, request *getOAuthC
 	}}, nil
 }
 
+// oauthClientLockWait bounds how long a shared lock 846 waiter waits, since
+// deleteConnectorOAuthClient holds exclusive lock 846 across grant reads, revokeGrants, and
+// DeleteIfUnchanged.
+func (s *Server) oauthClientLockWait() time.Duration {
+	return 2*s.forcedDeleteBudget() + s.revokeBudget()
+}
+
 // deleteConnectorOAuthClient removes the caller's own client for a connector.
 func (s *Server) deleteConnectorOAuthClient(ctx context.Context, request *deleteOAuthClientRequest) (*struct{}, error) {
 	customerID, ok := CustomerFrom(ctx)
@@ -351,88 +364,133 @@ func (s *Server) deleteConnectorOAuthClient(ctx context.Context, request *delete
 	if s.store == nil {
 		return nil, errNoConnectors
 	}
-	record, revoking, err := s.revokeClientGrants(ctx, customerID, request.ID)
+	// Lock wait, grant listing, and grant reads share one deadline so they fit in one timeout budget.
+	deadline := time.Now().Add(s.forcedDeleteBudget())
+	lockCtx, cancelLock := context.WithDeadline(ctx, deadline)
+	defer cancelLock()
+	var record store.ConnectorOAuthClient
+	var revoked []store.ConnectorConnection
+	var held map[string]core.CredentialState
+	var revoking, deleted bool
+	var apiErr error
+	// We take an exclusive lock on 846 so active shared consents finish and new ones wait until
+	// the client row is gone.
+	err := s.store.ConnectorOAuthClients.WithOAuthClientLock(lockCtx, customerID, request.ID, func() error {
+		var err error
+		record, revoked, held, revoking, err = s.revokeClientGrants(ctx, customerID, request.ID, deadline)
+		if err != nil {
+			apiErr = err
+			return nil
+		}
+		if revoking {
+			// We detach after starting revokes so a caller disconnect cannot leave the client row behind.
+			deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
+			defer cancel()
+			// A conditional delete leaves a replacement client installed after caller disconnect intact.
+			deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(deleteCtx, customerID, request.ID,
+				core.ClientCustomer, record.ClientID, record.UpdatedAt)
+			apiErr = err
+			return nil
+		}
+		err = s.store.ConnectorOAuthClients.Delete(ctx, customerID, request.ID, core.ClientCustomer)
+		if errors.Is(err, store.ErrNoConnectorOAuthClient) {
+			apiErr = oauthClientNotFound(request.ID)
+			return nil
+		}
+		apiErr = err
+		return nil
+	})
 	if err != nil {
+		if endErr := contextEnded(ctx); endErr != nil {
+			return nil, endErr
+		}
+		if s.forcedDeleteRanOut(ctx, lockCtx, request.ID) {
+			s.logger.WarnContext(ctx, oauthClientLockTimeoutLog, "connector", request.ID, "error", err)
+			return nil, errForcedDeleteWait(request.ID)
+		}
 		return nil, err
 	}
-	if revoking {
-		// We detach after starting revokes so a caller disconnect cannot leave the client row behind.
-		deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.forcedDeleteBudget())
-		defer cancel()
-		// A conditional delete leaves a replacement client installed after caller disconnect intact.
-		_, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(deleteCtx, customerID, request.ID,
-			core.ClientCustomer, record.ClientID, record.UpdatedAt)
-		return nil, err
+	// Mark connections after releasing lock 846 because the client row is already gone and
+	// marking can take up to revokeBudget.
+	if len(revoked) > 0 {
+		if deleted {
+			s.markRevokedOfClient(context.WithoutCancel(ctx), revoked, core.ClientCustomer, record.ClientID)
+		} else {
+			// A concurrent update kept a replacement client row (possibly with the same client_id),
+			// so only grants connected before the read are marked revoked.
+			s.markRevoked(context.WithoutCancel(ctx), revoked, held)
+		}
 	}
-	err = s.store.ConnectorOAuthClients.Delete(ctx, customerID, request.ID, core.ClientCustomer)
-	if errors.Is(err, store.ErrNoConnectorOAuthClient) {
-		return nil, oauthClientNotFound(request.ID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return nil, nil
+	return nil, apiErr
 }
 
 // revokeClientGrants revokes at the provider the grants the app's own client for the connector
 // issued, for a manifest that opts in (revocableGrants). It runs before the client goes, since
 // the revoke authenticates with its secret (oauth2code's clientSecret answers ClientRemovedError
 // once it is gone). The connections stay, as the delete leaves them: they need a reconnect, and
-// the agent configs that bind them still name them. Each one revoked is marked so at once, as a
-// refused refresh would mark it later, so its export and its use answer the reconnect error, not
-// the access token the provider just revoked. It returns the read client record and whether it
-// started revoking any grant, so the caller deletes only that client even if the request is canceled.
-func (s *Server) revokeClientGrants(ctx context.Context, customerID, connectorID string) (store.ConnectorOAuthClient, bool, error) {
+// the agent configs that bind them still name them. It returns the read client record, the
+// connections whose grants were revoked, their read credential states so the caller marks them
+// after releasing lock 846, and whether it started revoking any grant, so the caller deletes only
+// that client even if the request is canceled.
+func (s *Server) revokeClientGrants(ctx context.Context, customerID, connectorID string, deadline time.Time) (store.ConnectorOAuthClient, []store.ConnectorConnection, map[string]core.CredentialState, bool, error) {
 	record, err := s.store.ConnectorOAuthClients.Get(ctx, customerID, connectorID)
 	if errors.Is(err, store.ErrNoConnectorOAuthClient) {
-		return store.ConnectorOAuthClient{}, false, nil
+		return store.ConnectorOAuthClient{}, nil, nil, false, nil
 	}
 	if err != nil {
-		return store.ConnectorOAuthClient{}, false, err
+		return store.ConnectorOAuthClient{}, nil, nil, false, err
 	}
-	// A provider app's record holds no client, so no grant was issued to it.
-	if record.ClientID == "" {
-		return store.ConnectorOAuthClient{}, false, nil
+	// Non-customer rows are not deleted here, so we must not revoke their grants.
+	// A provider-app row without a client ID holds no OAuth client and issued no grants.
+	if record.Registration != core.ClientCustomer || record.ClientID == "" {
+		return store.ConnectorOAuthClient{}, nil, nil, false, nil
 	}
-	deadline := time.Now().Add(s.forcedDeleteBudget())
 	listCtx, cancelList := context.WithDeadline(ctx, deadline)
 	granted, err := s.store.ConnectorConnections.SelectGrantedOfClient(listCtx, customerID, connectorID, core.ClientCustomer, record.ClientID)
 	cancelList()
 	if err != nil {
-		return store.ConnectorOAuthClient{}, false, err
+		if endErr := contextEnded(ctx); endErr != nil {
+			return store.ConnectorOAuthClient{}, nil, nil, false, endErr
+		}
+		if s.forcedDeleteRanOut(ctx, listCtx, connectorID) {
+			s.logger.WarnContext(ctx, oauthClientListTimeoutLog, "connector", connectorID, "error", err)
+			return store.ConnectorOAuthClient{}, nil, nil, false, errForcedDeleteWait(connectorID)
+		}
+		return store.ConnectorOAuthClient{}, nil, nil, false, err
 	}
 	if len(granted) == 0 {
-		return store.ConnectorOAuthClient{}, false, nil
+		return store.ConnectorOAuthClient{}, nil, nil, false, nil
 	}
 	reads, cancelReads := context.WithDeadline(ctx, deadline)
 	held, unread := s.readRevocableGrants(reads, granted)
 	readsErr := reads.Err()
 	cancelReads()
 	if err := contextEnded(ctx); err != nil {
-		return store.ConnectorOAuthClient{}, false, err
+		return store.ConnectorOAuthClient{}, nil, nil, false, err
 	}
-	if s.forcedDeleteRanOut(ctx, reads, connectorID) || readsErr != nil {
+	if s.forcedDeleteRanOut(ctx, reads, connectorID) {
+		// We log the grant-read error here because a 503 APIError bypasses the 500 failure logger.
 		if unread != nil {
-			return store.ConnectorOAuthClient{}, false, unread
+			s.logger.WarnContext(ctx, unreadGrantLog, "error", unread)
 		}
-		if readsErr != nil {
-			return store.ConnectorOAuthClient{}, false, stack.Wrap(readsErr)
+		return store.ConnectorOAuthClient{}, nil, nil, false, errForcedDeleteWait(connectorID)
+	}
+	if readsErr != nil {
+		if unread != nil {
+			return store.ConnectorOAuthClient{}, nil, nil, false, unread
 		}
-		return store.ConnectorOAuthClient{}, false, stack.Wrap(context.DeadlineExceeded)
+		return store.ConnectorOAuthClient{}, nil, nil, false, stack.Wrap(readsErr)
 	}
 	if unread != nil {
-		s.logger.WarnContext(ctx, "could not read whether a connection's grant is revoked", "error", unread)
+		s.logger.WarnContext(ctx, unreadGrantLog, "error", unread)
 	}
 	if !hasRevocableGrant(held) {
-		return store.ConnectorOAuthClient{}, false, nil
+		return store.ConnectorOAuthClient{}, nil, nil, false, nil
 	}
 	// We detach once revocation starts so a caller disconnect cannot leave remaining grants live or
 	// the client row behind.
 	detached := context.WithoutCancel(ctx)
-	// No held: a grant a consent got during the revokes came from the client that goes now, so
-	// it ends too.
-	s.markRevoked(detached, s.revokeGrants(detached, granted, held, "client_delete"), nil)
-	return record, true, nil
+	return record, s.revokeGrants(detached, granted, held, "client_delete"), held, true, nil
 }
 
 func hasRevocableGrant(held map[string]core.CredentialState) bool {
@@ -447,6 +505,28 @@ func hasRevocableGrant(held map[string]core.CredentialState) bool {
 // markRevoked marks revoked connections as needing a reconnect so exports and tool calls do not
 // send revoked tokens. It runs detached under revokeBudget with bounded concurrency.
 func (s *Server) markRevoked(ctx context.Context, connections []store.ConnectorConnection, held map[string]core.CredentialState) {
+	s.markConnectionsRevoked(ctx, connections, func(markCtx context.Context, ref core.ConnectionRef) error {
+		// Revoke skips marking a grant connected more than a second after endedAt. Subtracting one
+		// second preserves any grant reconnected after the read.
+		var endedAt time.Time
+		if held != nil {
+			endedAt = held[ref.ConnectionID].ConnectedAt.Add(-time.Second)
+		}
+		return s.connectorResolver.Revoke(markCtx, ref, core.SignalRevoked, endedAt)
+	})
+}
+
+// markRevokedOfClient marks connections whose stored credentials still belong to the deleted
+// client as needing a reconnect, even if committed after readRevocableGrants by an older pod.
+func (s *Server) markRevokedOfClient(ctx context.Context, connections []store.ConnectorConnection,
+	registration core.ClientRegistrationMethod, clientID string) {
+	s.markConnectionsRevoked(ctx, connections, func(markCtx context.Context, ref core.ConnectionRef) error {
+		return s.connectorResolver.RevokeOfClient(markCtx, ref, core.SignalRevoked, registration, clientID)
+	})
+}
+
+func (s *Server) markConnectionsRevoked(ctx context.Context, connections []store.ConnectorConnection,
+	mark func(context.Context, core.ConnectionRef) error) {
 	if s.connectorResolver == nil || len(connections) == 0 {
 		return
 	}
@@ -470,13 +550,7 @@ func (s *Server) markRevoked(ctx context.Context, connections []store.ConnectorC
 				}
 			}()
 			ref := core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID}
-			// Revoke skips marking a grant connected more than a second after endedAt. Subtracting one
-			// second preserves any grant reconnected after the read.
-			var endedAt time.Time
-			if held != nil {
-				endedAt = held[connection.ID].ConnectedAt.Add(-time.Second)
-			}
-			if err := s.connectorResolver.Revoke(markCtx, ref, core.SignalRevoked, endedAt); err != nil {
+			if err := mark(markCtx, ref); err != nil {
 				s.logger.ErrorContext(markCtx, "could not mark a revoked connection as needing a reconnect",
 					"connection", connection.ID, "error", err)
 			}

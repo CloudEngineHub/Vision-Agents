@@ -438,6 +438,41 @@ func (s *ResolverSuite) TestRevokeRefusesAKindThatIsNoSignal() {
 	s.Equal(store.ConnectionConnected, s.f.stored(ref).Status)
 }
 
+func (s *ResolverSuite) TestRevokeOfClientMarksMatchingClientEvenWithNewerConnectedAt() {
+	ref := s.f.connected()
+	s.f.update(ref, func(state *core.CredentialState) {
+		state.ConnectedAt = time.Now().UTC().Add(time.Hour)
+	})
+
+	s.Require().NoError(s.f.router(s.f.srv.Client()).RevokeOfClient(
+		s.f.ctx, ref, core.SignalRevoked, core.ClientOperator, s.f.srv.ClientID))
+
+	stored := s.f.stored(ref)
+	s.Equal(store.ConnectionNeedsReauthorization, stored.Status)
+	s.Equal(revoked, stored.LastError)
+}
+
+func (s *ResolverSuite) TestRevokeOfClientPreservesDifferentRegistrationOrClientID() {
+	otherReg := s.f.connected()
+	s.Require().NoError(s.f.router(s.f.srv.Client()).RevokeOfClient(
+		s.f.ctx, otherReg, core.SignalRevoked, core.ClientCustomer, s.f.srv.ClientID))
+	s.Equal(store.ConnectionConnected, s.f.stored(otherReg).Status)
+
+	otherID := s.f.connected()
+	s.Require().NoError(s.f.router(s.f.srv.Client()).RevokeOfClient(
+		s.f.ctx, otherID, core.SignalRevoked, core.ClientOperator, "other-client-id"))
+	s.Equal(store.ConnectionConnected, s.f.stored(otherID).Status)
+}
+
+func (s *ResolverSuite) TestRevokeOfClientRequiresRegistrationAndClientID() {
+	ref := s.f.connected()
+	r := s.f.router(s.f.srv.Client())
+
+	s.Error(r.RevokeOfClient(s.f.ctx, ref, core.SignalRevoked, "", s.f.srv.ClientID))
+	s.Error(r.RevokeOfClient(s.f.ctx, ref, core.SignalRevoked, core.ClientOperator, ""))
+	s.Equal(store.ConnectionConnected, s.f.stored(ref).Status)
+}
+
 func (s *ResolverSuite) TestRoutersResolvingADueCredentialAtOnceRefreshItOnce() {
 	ref := s.f.connected()
 	before := s.f.stored(ref).Revision

@@ -34,7 +34,8 @@ import (
 )
 
 // maxConns is how many Postgres connections one router's serving pool holds at most: every
-// query but those on the connection a credential or provider app lock is held on (lockConns).
+// query but those on a connection held by credential/provider-app locks (locks) or OAuth client
+// locks (clientLocks), each capped at lockConns (40 + 16 + 16 = 72 total).
 const maxConns = 40
 
 // Store reads and writes router statistics.
@@ -50,6 +51,10 @@ type Store struct {
 	locks *bun.DB
 	// lockSlots caps how many of locks' connections one customer's locks hold.
 	lockSlots lockSlots
+	// clientLocks is separate from locks because callers take credential locks while holding a
+	// client lock. Sharing one pool or slot cap can deadlock.
+	clientLocks     *bun.DB
+	clientLockSlots lockSlots
 	// globalDSN and shardDSN are what a migration of global and shard connects with: the
 	// migrate DSNs, or what they were opened with.
 	globalDSN, shardDSN string
@@ -303,7 +308,7 @@ func (s *Store) Close() error {
 	s.stop()
 	s.retrying.Wait()
 	s.closeRedis()
-	return errors.Join(s.closeShards(), s.locks.Close(), s.global.Close())
+	return errors.Join(s.closeShards(), s.clientLocks.Close(), s.locks.Close(), s.global.Close())
 }
 
 // Ping verifies the shared database and this shard's are usable. Another shard being down

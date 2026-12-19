@@ -50,6 +50,11 @@ Revoke(ref, why, endedAt)         why is revoked, uninstalled or rotated, else r
     (needs_reauthorization, lostRefresh)      save (saveAgain) finds it moved and leaves it
     connected_at after endedAt + 1 s       -> nothing more: a newer grant than the
                                               signal's (endedAt zero: never)
+
+RevokeOfClient(ref, why, registration, clientID)
+  same as Revoke, except it checks core.ClientOf(schemes, state.Credentials) instead of
+  endedAt: leaves connections whose registration or clientID differs connected, and marks
+  matching grants regardless of connected_at
 ```
 
 ## Cache

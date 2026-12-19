@@ -317,6 +317,26 @@ func (r *Resolver) Invalidate(ctx context.Context, ref core.ConnectionRef, rejec
 // delivery of tokens_revoked and its retry minutes later, and keeps its status. endedAt is
 // to the second, so the grant must have begun after the whole second it names.
 func (r *Resolver) Revoke(ctx context.Context, ref core.ConnectionRef, why core.SignalKind, endedAt time.Time) error {
+	return r.revoke(ctx, ref, why, func(state core.CredentialState) bool {
+		return !endedAt.IsZero() && state.ConnectedAt.After(endedAt.Add(time.Second))
+	})
+}
+
+// RevokeOfClient ends a connection's grant only when its stored credentials were issued by the
+// given OAuth client registration and client ID, regardless of when the grant was connected.
+func (r *Resolver) RevokeOfClient(ctx context.Context, ref core.ConnectionRef, why core.SignalKind,
+	registration core.ClientRegistrationMethod, clientID string) error {
+	if registration == "" || clientID == "" {
+		return stack.Wrap(errors.New("resolver: client registration and id are required"))
+	}
+	return r.revoke(ctx, ref, why, func(state core.CredentialState) bool {
+		client, ok := core.ClientOf(r.schemes, state.Credentials)
+		return !ok || client.Registration != registration || client.ID != clientID
+	})
+}
+
+func (r *Resolver) revoke(ctx context.Context, ref core.ConnectionRef, why core.SignalKind,
+	skip func(core.CredentialState) bool) error {
 	lastError, known := revokedErrors[why]
 	if !known {
 		return stack.Wrap(fmt.Errorf("resolver: %q is not a signal that ends a grant", why))
@@ -330,7 +350,7 @@ func (r *Resolver) Revoke(ctx context.Context, ref core.ConnectionRef, why core.
 		if state.Status != store.ConnectionConnected && !checkpointed {
 			return false, nil
 		}
-		if !endedAt.IsZero() && state.ConnectedAt.After(endedAt.Add(time.Second)) {
+		if skip != nil && skip(*state) {
 			return false, nil
 		}
 		state.Status, state.LastError = store.ConnectionNeedsReauthorization, lastError

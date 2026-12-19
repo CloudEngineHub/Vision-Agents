@@ -331,7 +331,7 @@ const keptIdle = 2
 // 3 each of its 8 routers opens, and CI's Postgres keeps the default max_connections of 100
 // (AI-3960).
 func trimIdle(store *Store) {
-	for _, db := range []*bun.DB{store.global, store.shard, store.locks} {
+	for _, db := range []*bun.DB{store.global, store.shard, store.locks, store.clientLocks} {
 		trimPool(db)
 	}
 }
@@ -365,7 +365,7 @@ var trimCheckMu sync.Mutex
 func (s *StoreSuite) checkTrimmed(store *Store, setup func()) {
 	trimCheckMu.Lock()
 	defer trimCheckMu.Unlock()
-	for _, db := range []*bun.DB{store.global, store.shard, store.locks} {
+	for _, db := range []*bun.DB{store.global, store.shard, store.locks, store.clientLocks} {
 		size := db.Stats().MaxOpenConnections
 		s.warm(db)
 		s.Require().Equal(size, db.Stats().Idle, "a pool keeps the connections a test opened")
@@ -379,6 +379,7 @@ func (s *StoreSuite) checkTrimmed(store *Store, setup func()) {
 	}
 	s.Equal(maxConns, store.global.Stats().MaxOpenConnections)
 	s.Equal(lockConns, store.locks.Stats().MaxOpenConnections)
+	s.Equal(lockConns, store.clientLocks.Stats().MaxOpenConnections)
 }
 
 func (s *StoreSuite) TestATestStartsWithoutTheIdleConnectionsAnEarlierOneLeft() {

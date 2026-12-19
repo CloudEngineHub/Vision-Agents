@@ -46,7 +46,7 @@ type Options struct {
 	ShardRedis Redis
 	// MaxOpenConns caps each serving pool (global and shard). Zero uses maxConns.
 	MaxOpenConns int
-	// MaxLockConns caps the credential and provider-app lock pool. Zero uses lockConns.
+	// MaxLockConns caps both the credential/provider-app lock pool (locks) and the OAuth client lock pool (clientLocks). Zero uses lockConns.
 	MaxLockConns int
 	// redisHook sees every Redis command, for the tests counting round trips.
 	redisHook rueidishook.Hook
@@ -69,7 +69,11 @@ func OpenShards(options Options) (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	s := &Store{global: db, shard: db, locks: locks,
+	clientLocks, err := connect(options.DSN, locksConns)
+	if err != nil {
+		return nil, errors.Join(err, locks.Close(), db.Close())
+	}
+	s := &Store{global: db, shard: db, locks: locks, clientLocks: clientLocks,
 		globalDSN: cmp.Or(options.MigrateDSN, options.DSN), shardDSN: cmp.Or(options.MigrateDSN, options.DSN),
 		retries: make(chan struct{}, forgetSlots), lost: make(chan struct{}, forgetSlots), polls: make(chan struct{}, pollSlots), writeTimeout: cmp.Or(options.writeTimeout, writeTimeout)}
 	s.closing, s.stop = context.WithCancel(context.Background())

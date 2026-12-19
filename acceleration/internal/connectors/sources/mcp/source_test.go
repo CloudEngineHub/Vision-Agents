@@ -700,6 +700,10 @@ func (r *memoryResolver) Revoke(context.Context, core.ConnectionRef, core.Signal
 	return nil
 }
 
+func (r *memoryResolver) RevokeOfClient(context.Context, core.ConnectionRef, core.SignalKind, core.ClientRegistrationMethod, string) error {
+	return nil
+}
+
 func (r *memoryResolver) renewTo(token string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

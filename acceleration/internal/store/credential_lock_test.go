@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 )
 
 // router is another router's store: a pool of its own on the suite's database, connected
@@ -410,6 +412,7 @@ func (s *StoreSuite) TestAWaiterPastItsDeadlineReturnsAndLeavesNoLockOrConnectio
 		})
 
 	s.ErrorIs(err, context.DeadlineExceeded)
+	s.ErrorContains(err, "wait for credential lock")
 	s.Less(time.Since(began), time.Second, "the waiter returns at its deadline, not when the lock frees")
 	s.assertTheWaitEnded(waiter)
 	release()
@@ -513,10 +516,13 @@ func (s *StoreSuite) TestClosingTheStoreClosesItsLockPool() {
 	s.Require().NoError(router.ConnectorConnections.WithLocked(s.ctx, "acme-app", connection.ID,
 		func(*ConnectorConnection, func() error) (bool, error) { return false, nil }))
 	s.Require().Equal(1, router.locks.Stats().OpenConnections, "the lock's connection stays open in the lock pool")
+	s.Require().NoError(router.ConnectorOAuthClients.WithOAuthClientLock(s.ctx, "acme-app", "github", func() error { return nil }))
+	s.Require().Equal(1, router.clientLocks.Stats().OpenConnections, "the OAuth client lock's connection stays open in clientLocks")
 
 	s.Require().NoError(router.Close())
 
 	s.Zero(router.locks.Stats().OpenConnections)
+	s.Zero(router.clientLocks.Stats().OpenConnections)
 }
 
 func (s *StoreSuite) TestAProviderAppLockIsHeldOnTheLockPool() {
@@ -626,6 +632,7 @@ func (s *StoreSuite) TestACustomersLockSlotIsGivenBackHoweverItsLockEnds() {
 	err := router.ConnectorConnections.WithLocked(ctx, "acme-app", connection.ID,
 		func(*ConnectorConnection, func() error) (bool, error) { return false, nil })
 	s.ErrorIs(err, context.DeadlineExceeded)
+	s.ErrorContains(err, "credential lock slot")
 	release()
 	s.Zero(router.lockSlots.callersOf("acme-app"), "a lock that gave up waiting for a slot leaves none counted")
 	s.Zero(router.lockSlots.customersLocking(), "a customer whose locks all ended leaves no entry in the map")
@@ -764,4 +771,293 @@ func (s *StoreSuite) TestALockCutByItsDeadlineBeforeTheContextSaysSoFailsWithThe
 	s.Require().Equal(1, warm.locks.Stats().Idle, "the next lock reuses this connection")
 	s.ErrorIs(locked(warm), context.DeadlineExceeded, "a pg_try_advisory_lock cut by the deadline")
 	s.assertNothingIsHeld(warm)
+}
+
+func (s *StoreSuite) TestFourOAuthClientLocksAcquiringCredentialLocksDoNotDeadlock() {
+	router := s.router()
+	ready := make(chan struct{}, lockConnsPerCustomer)
+	release := make(chan struct{})
+	done := make(chan error, lockConnsPerCustomer)
+	for i := range lockConnsPerCustomer {
+		conn := s.connection("acme-app", nil)
+		connector := "conn-" + string(rune('a'+i))
+		go func() {
+			done <- router.ConnectorOAuthClients.WithOAuthClientLock(s.ctx, "acme-app", connector, func() error {
+				ready <- struct{}{}
+				<-release
+				return router.ConnectorConnections.WithLocked(s.ctx, "acme-app", conn.ID,
+					func(*ConnectorConnection, func() error) (bool, error) { return false, nil })
+			})
+		}()
+	}
+	for range lockConnsPerCustomer {
+		select {
+		case <-ready:
+		case <-time.After(5 * time.Second):
+			s.FailNow("four OAuth client locks did not enter concurrently")
+		}
+	}
+	s.Equal(lockConnsPerCustomer, router.clientLocks.Stats().InUse)
+	s.Zero(router.locks.Stats().InUse)
+	close(release)
+	for range lockConnsPerCustomer {
+		select {
+		case err := <-done:
+			s.Require().NoError(err)
+		case <-time.After(5 * time.Second):
+			s.FailNow("OAuth client locks deadlocked acquiring credential locks")
+		}
+	}
+	s.Zero(router.clientLockSlots.callersOf("acme-app"))
+	s.Zero(router.lockSlots.callersOf("acme-app"))
+	s.Zero(router.clientLocks.Stats().InUse)
+	s.Zero(router.locks.Stats().InUse)
+}
+
+func (s *StoreSuite) TestOAuthClientLockRequiresCustomerAndConnector() {
+	s.ErrorIs(s.store.ConnectorOAuthClients.WithOAuthClientLock(s.ctx, "", "github", func() error { return nil }), errNoOAuthClientKey)
+	s.ErrorIs(s.store.ConnectorOAuthClients.WithOAuthClientLock(s.ctx, "acme-app", "", func() error { return nil }), errNoOAuthClientKey)
+	s.ErrorIs(s.store.ConnectorOAuthClients.WithOAuthClientSharedLock(s.ctx, "", "github", func() error { return nil }), errNoOAuthClientKey)
+	s.ErrorIs(s.store.ConnectorOAuthClients.WithOAuthClientSharedLock(s.ctx, "acme-app", "", func() error { return nil }), errNoOAuthClientKey)
+	_, err := s.store.ConnectorOAuthClients.Get(s.ctx, "", "github")
+	s.ErrorIs(err, errNoOAuthClientKey)
+	s.ErrorIs(s.store.ConnectorOAuthClients.Delete(s.ctx, "acme-app", "", core.ClientCustomer), errNoOAuthClientKey)
+}
+
+func (s *StoreSuite) TestOpenShardsCapsBothLockPoolsToMaxLockConns() {
+	router, err := OpenShards(Options{DSN: s.dsn, ShardDSN: s.shardDSN, MaxLockConns: 2})
+	s.Require().NoError(err)
+	defer func() { s.NoError(router.Close()) }()
+
+	s.Equal(2, router.locks.Stats().MaxOpenConnections)
+	s.Equal(2, router.clientLocks.Stats().MaxOpenConnections)
+}
+
+const (
+	oauthClientLockWaitMsg = "wait for oauth client lock"
+	oauthClientLockConnMsg = "oauth client lock connection"
+)
+
+func (s *StoreSuite) TestOAuthClientLockErrorsNameOAuthClientLock() {
+	router := s.router()
+	c1, err := router.clientLocks.DB.Conn(s.ctx)
+	s.Require().NoError(err)
+	c2, err := router.clientLocks.DB.Conn(s.ctx)
+	s.Require().NoError(err)
+	s.Require().NoError(c1.Close())
+	s.Require().NoError(c2.Close())
+	held, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+	done := make(chan error, 1)
+	go func() {
+		done <- router.ConnectorOAuthClients.WithOAuthClientLock(s.ctx, "acme-app", "github", func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-held:
+	case <-time.After(5 * time.Second):
+		s.FailNow("holder did not acquire OAuth client lock")
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 300*time.Millisecond)
+	defer cancel()
+	err = router.ConnectorOAuthClients.WithOAuthClientLock(ctx, "acme-app", "github", func() error { return nil })
+	unblock()
+	select {
+	case holdErr := <-done:
+		s.Require().NoError(holdErr)
+	case <-time.After(5 * time.Second):
+		s.FailNow("holder did not exit after release")
+	}
+	s.ErrorIs(err, context.DeadlineExceeded)
+	s.ErrorContains(err, oauthClientLockWaitMsg)
+
+	closed, err := s.openRouter()
+	s.Require().NoError(err)
+	s.Require().NoError(closed.Close())
+	err = closed.ConnectorOAuthClients.WithOAuthClientLock(s.ctx, "acme-app", "github", func() error { return nil })
+	s.ErrorContains(err, oauthClientLockConnMsg)
+}
+
+func (s *StoreSuite) TestOAuthClientLockEndedContextAtConnReturnsLockWaitError() {
+	router, err := OpenShards(Options{DSN: s.dsn, ShardDSN: s.shardDSN, MaxLockConns: 1})
+	s.Require().NoError(err)
+	defer func() { s.NoError(router.Close()) }()
+
+	// An un-warmed pool fails locks.Conn(ctx) before dialing when the deadline has already passed.
+	err = router.ConnectorOAuthClients.WithOAuthClientLock(deadlinePassedUnsaid{s.ctx}, "acme-app", "github", func() error {
+		s.Fail("an expired context never acquires the OAuth client lock")
+		return nil
+	})
+	s.ErrorIs(err, context.DeadlineExceeded)
+	s.ErrorContains(err, oauthClientLockWaitMsg)
+	s.NotContains(err.Error(), oauthClientLockConnMsg)
+
+	// Hold the pool's single connection so locks.Conn(ctx) blocks until canceled.
+	held, err := router.clientLocks.DB.Conn(s.ctx)
+	s.Require().NoError(err)
+	defer func() { _ = held.Close() }()
+
+	cause := errors.New("caller gone")
+	ctx, cancel := context.WithCancelCause(s.ctx)
+	defer cancel(nil)
+	done := make(chan error, 1)
+	go func() {
+		done <- router.ConnectorOAuthClients.WithOAuthClientLock(ctx, "acme-app", "github", func() error {
+			s.Fail("a canceled context never acquires the OAuth client lock")
+			return nil
+		})
+	}()
+	s.Require().Eventually(func() bool {
+		return router.clientLocks.Stats().WaitCount == 1
+	}, 5*time.Second, time.Millisecond)
+	cancel(cause)
+
+	select {
+	case err = <-done:
+	case <-time.After(5 * time.Second):
+		s.FailNow("WithOAuthClientLock did not exit after cancel")
+	}
+	s.ErrorIs(err, cause)
+	s.ErrorContains(err, oauthClientLockWaitMsg)
+	s.NotContains(err.Error(), oauthClientLockConnMsg)
+	s.Zero(router.clientLockSlots.callersOf("acme-app"))
+
+	shortCtx, stop := context.WithTimeout(s.ctx, 20*time.Millisecond)
+	defer stop()
+	err = router.ConnectorOAuthClients.WithOAuthClientLock(shortCtx, "acme-app", "github", func() error {
+		s.Fail("a timed-out context never acquires the OAuth client lock")
+		return nil
+	})
+	s.ErrorIs(err, context.DeadlineExceeded)
+	s.ErrorContains(err, oauthClientLockWaitMsg)
+	s.NotContains(err.Error(), oauthClientLockConnMsg)
+	s.Zero(router.clientLockSlots.callersOf("acme-app"))
+}
+
+func (s *StoreSuite) TestOAuthClientSharedLocksRunConcurrently() {
+	router := s.router()
+	entered := make(chan struct{}, 2)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+	defer cancel()
+	done := make(chan error, 2)
+	for range 2 {
+		go func() {
+			done <- router.ConnectorOAuthClients.WithOAuthClientSharedLock(ctx, "acme-app", "github", func() error {
+				entered <- struct{}{}
+				<-release
+				return nil
+			})
+		}()
+	}
+	for range 2 {
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			s.FailNow("concurrent shared OAuth client locks blocked each other")
+		}
+	}
+	s.Equal(2, router.clientLocks.Stats().InUse)
+	unblock()
+	for range 2 {
+		s.Require().NoError(<-done)
+	}
+	s.Equal(2, router.clientLocks.Stats().OpenConnections, "pg_advisory_unlock_shared returns connections to clientLocks")
+	s.Zero(router.clientLocks.Stats().InUse)
+	s.Zero(router.clientLockSlots.callersOf("acme-app"))
+	s.Require().NoError(router.ConnectorOAuthClients.WithOAuthClientLock(ctx, "acme-app", "github", func() error { return nil }))
+}
+
+func (s *StoreSuite) holdOAuthClientLock(router *Store, shared bool, connector string) func() {
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	fn := router.ConnectorOAuthClients.WithOAuthClientLock
+	if shared {
+		fn = router.ConnectorOAuthClients.WithOAuthClientSharedLock
+	}
+	go func() {
+		done <- fn(s.ctx, "acme-app", connector, func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-held:
+	case <-time.After(5 * time.Second):
+		s.FailNow("holder did not acquire OAuth client lock")
+	}
+	var releaseOnce sync.Once
+	return func() {
+		releaseOnce.Do(func() {
+			close(release)
+			select {
+			case err := <-done:
+				s.Require().NoError(err)
+			case <-time.After(5 * time.Second):
+				s.FailNow("holder did not exit after release")
+			}
+		})
+	}
+}
+
+func (s *StoreSuite) TestOAuthClientSharedAndExclusiveLocksBlockEachOther() {
+	router := s.router()
+	waiter := s.router()
+
+	// Exclusive lock blocks while a shared lock is held, then succeeds after release.
+	releaseShared := s.holdOAuthClientLock(router, true, "github")
+	defer releaseShared()
+	ctx1, cancel1 := context.WithTimeout(s.ctx, 200*time.Millisecond)
+	defer cancel1()
+	err := waiter.ConnectorOAuthClients.WithOAuthClientLock(ctx1, "acme-app", "github", func() error {
+		s.Fail("exclusive lock ran while shared lock was held")
+		return nil
+	})
+	s.ErrorIs(err, context.DeadlineExceeded)
+	s.ErrorContains(err, oauthClientLockWaitMsg)
+	releaseShared()
+	s.Require().NoError(waiter.ConnectorOAuthClients.WithOAuthClientLock(s.ctx, "acme-app", "github", func() error { return nil }))
+
+	// Shared lock blocks while an exclusive lock is held, then succeeds after release.
+	releaseExclusive := s.holdOAuthClientLock(router, false, "github")
+	defer releaseExclusive()
+	ctx2, cancel2 := context.WithTimeout(s.ctx, 200*time.Millisecond)
+	defer cancel2()
+	err = waiter.ConnectorOAuthClients.WithOAuthClientSharedLock(ctx2, "acme-app", "github", func() error {
+		s.Fail("shared lock ran while exclusive lock was held")
+		return nil
+	})
+	s.ErrorIs(err, context.DeadlineExceeded)
+	s.ErrorContains(err, oauthClientLockWaitMsg)
+	releaseExclusive()
+	s.Require().NoError(waiter.ConnectorOAuthClients.WithOAuthClientSharedLock(s.ctx, "acme-app", "github", func() error { return nil }))
+}
+
+func (s *StoreSuite) TestOAuthClientSharedLockErrorsNameOAuthClientLock() {
+	router := s.router()
+	release := s.holdOAuthClientLock(router, false, "github")
+	defer release()
+	waiter := s.router()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 200*time.Millisecond)
+	defer cancel()
+	err := waiter.ConnectorOAuthClients.WithOAuthClientSharedLock(ctx, "acme-app", "github", func() error { return nil })
+	release()
+	s.ErrorIs(err, context.DeadlineExceeded)
+	s.ErrorContains(err, oauthClientLockWaitMsg)
+
+	closed, err := s.openRouter()
+	s.Require().NoError(err)
+	s.Require().NoError(closed.Close())
+	err = closed.ConnectorOAuthClients.WithOAuthClientSharedLock(s.ctx, "acme-app", "github", func() error { return nil })
+	s.ErrorContains(err, oauthClientLockConnMsg)
 }

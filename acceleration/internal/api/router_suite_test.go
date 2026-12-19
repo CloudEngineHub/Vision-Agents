@@ -3422,3 +3422,9 @@ func (s *RouterSuite) boundForcedDelete(wait time.Duration) {
 	s.router.forcedDeleteWait = wait
 	s.T().Cleanup(func() { s.router.forcedDeleteWait = forcedDeleteWait })
 }
+
+// boundRevoke sets the bound of detached revocations that read revokeBudget() for the test.
+func (s *RouterSuite) boundRevoke(wait time.Duration) {
+	s.router.revokeTimeout = wait
+	s.T().Cleanup(func() { s.router.revokeTimeout = revokeTimeout })
+}

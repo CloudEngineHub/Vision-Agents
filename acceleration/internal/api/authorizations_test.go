@@ -67,6 +67,8 @@ type AuthorizationsSuite struct {
 	grantReads *grantReads
 	// beforeQuery runs a test's act before one query.
 	beforeQuery *beforeQuery
+	// afterSelect runs a test callback once after a matching SELECT query to inject a concurrent step.
+	afterSelect *afterSelect
 	// logged is what the router logged, for the lines a consent that ends otherwise leaves.
 	logged *lockedLog
 	// endpointRefused, when set, is why the scheme refuses every endpoint.
@@ -128,7 +130,8 @@ func (s *AuthorizationsSuite) SetupSuite() {
 	s.definitionReads = &definitionReads{}
 	s.grantReads = &grantReads{}
 	s.beforeQuery = &beforeQuery{}
-	s.queryHooks = append(s.queryHooks, s.definitionReads, s.grantReads, s.beforeQuery)
+	s.afterSelect = &afterSelect{}
+	s.queryHooks = append(s.queryHooks, s.definitionReads, s.grantReads, s.beforeQuery, s.afterSelect)
 	s.RouterSuite.SetupSuite()
 }
 

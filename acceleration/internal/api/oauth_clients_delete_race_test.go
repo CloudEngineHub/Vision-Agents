@@ -11,14 +11,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing/fstest"
 	"time"
 
+	"github.com/uptrace/bun"
+
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
@@ -33,23 +37,286 @@ func (s *AuthorizationsSuite) assertNonCustomerClientDeleteReturns404(registrati
 		`UPDATE connector_oauth_clients SET registration = ?, provider_app_id = ? WHERE customer_id = ? AND connector_id = ?`,
 		registration, providerAppID, s.customerID(), connector)
 	s.Require().NoError(err)
+	var beforeStored StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, &beforeStored))
+	var listQueries, deleteQueries atomic.Int32
+	s.onQueryRead("cc.client_registration =", func(ctx context.Context) context.Context {
+		listQueries.Add(1)
+		return ctx
+	})
+	s.beforeQueryOnce(`DELETE FROM "connector_oauth_clients"`, func() {
+		deleteQueries.Add(1)
+	})
+
+	answer := s.serveDeleteAnswer(context.Background(), oauthClientPath(connector))
+
+	s.assertOAuthClientNotFound(connector, answer)
+	s.Zero(listQueries.Load())
+	s.Zero(deleteQueries.Load())
+	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status)
+	var got StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, &got))
+	s.Equal(beforeStored, got)
+}
+
+func (s *AuthorizationsSuite) assertOAuthClientNotFound(connector string, answer *httptest.ResponseRecorder) {
+	s.T().Helper()
+	s.Equal(http.StatusNotFound, answer.Code, answer.Body.String())
+	var resp ErrorResponse
+	s.Require().NoError(json.Unmarshal(answer.Body.Bytes(), &resp), answer.Body.String())
+	s.Equal(ErrorDetail{
+		Message: `no OAuth client is set for the connector with ID "` + connector + `"`,
+		Type:    "not_found",
+		Code:    "not_found",
+		DocURL:  "https://getstream.io/agents/docs/api/errors/#not_found",
+	}, resp.Error)
+}
+
+type afterSelect struct{ step atomic.Pointer[queryStep] }
+
+func (*afterSelect) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+	return ctx
+}
+
+func (a *afterSelect) AfterQuery(_ context.Context, event *bun.QueryEvent) {
+	if step := a.step.Load(); step != nil && strings.HasPrefix(event.Query, "SELECT ") &&
+		strings.Contains(event.Query, step.marker) && a.step.CompareAndSwap(step, nil) {
+		step.run()
+	}
+}
+
+func (s *AuthorizationsSuite) afterSelectOnce(value string, run func()) {
+	s.afterSelect.step.Store(&queryStep{marker: value, run: run})
+	s.T().Cleanup(func() { s.afterSelect.step.Store(nil) })
+}
+
+func (s *AuthorizationsSuite) waitNextMicrosecond(after time.Time) {
+	s.T().Helper()
+	deadline := time.Now().Add(time.Second)
+	for !time.Now().UTC().Truncate(time.Microsecond).After(after) {
+		if time.Now().After(deadline) {
+			s.FailNow("clock did not advance past previous updated_at")
+		}
+		runtime.Gosched()
+	}
+}
+
+func (s *AuthorizationsSuite) assertNonRevokingDeletePreservesPut(connector string, replacement ConnectorOAuthClientRequest, verify func(StoredConnectorOAuthClient)) {
+	s.T().Helper()
+	var initial StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, &initial))
+	var hookRan atomic.Bool
+	var putStatus atomic.Int32
+	var replaced ConnectorOAuthClient
+	s.beforeQueryOnce(`DELETE FROM "connector_oauth_clients"`, func() {
+		hookRan.Store(true)
+		s.waitNextMicrosecond(initial.UpdatedAt)
+		putStatus.Store(int32(s.serverClient.do(http.MethodPut, oauthClientPath(connector), replacement, &replaced)))
+	})
+
+	answer := s.serveDeleteAnswer(context.Background(), oauthClientPath(connector))
+
+	s.Require().Equal(http.StatusNoContent, answer.Code, answer.Body.String())
+	s.Require().True(hookRan.Load(), "DELETE query did not run")
+	s.Require().Equal(http.StatusOK, int(putStatus.Load()))
+	var got StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, &got))
+	s.Equal(replaced.ClientID, got.ClientID)
+	s.Equal(replaced.ProviderAppID, got.ProviderAppID)
+	s.Equal(replaced.UpdatedAt, got.UpdatedAt)
+	s.True(got.UpdatedAt.After(initial.UpdatedAt))
+	if verify != nil {
+		verify(got)
+	}
+}
+
+func (s *AuthorizationsSuite) assertClientSecretStored(connector, clientID, secret string) {
+	s.T().Helper()
+	found, ok, err := ConnectorClients(s.store, s.sealer, nil, func(string) string { return "" })(
+		context.Background(), core.ConnectionRef{CustomerID: s.customerID()}, core.ResolvedManifest{ConnectorID: connector}, core.ClientCustomer)
+	s.Require().NoError(err)
+	s.True(ok)
+	s.Equal(oauth2code.Client{ID: clientID, Secret: secret}, found)
+}
+
+func (s *AuthorizationsSuite) TestRemovingTheAppsClientWithoutOptInPreservesReplacementClient() {
+	connector, _ := s.clientConnection(s.provider.URL+fakeprovider.PathRevoke, "")
+	replacement := ConnectorOAuthClientRequest{ClientID: "replacement-" + s.utils.uuid(), ClientSecret: "secret-" + s.utils.uuid()}
+
+	s.assertNonRevokingDeletePreservesPut(connector, replacement, nil)
+}
+
+func (s *AuthorizationsSuite) TestRemovingTheAppsClientWithoutOptInPreservesRotatedClient() {
+	connector, _ := s.clientConnection(s.provider.URL+fakeprovider.PathRevoke, "")
+	secret := "rotated-" + s.utils.uuid()
+	replacement := ConnectorOAuthClientRequest{ClientID: s.provider.ClientID, ClientSecret: secret}
+
+	s.assertNonRevokingDeletePreservesPut(connector, replacement, func(StoredConnectorOAuthClient) {
+		s.assertClientSecretStored(connector, s.provider.ClientID, secret)
+	})
+}
+
+func (s *AuthorizationsSuite) TestRemovingTheAppsClientWithZeroGrantsPreservesReplacementClient() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+	replacement := ConnectorOAuthClientRequest{ClientID: "replacement-" + s.utils.uuid(), ClientSecret: "secret-" + s.utils.uuid()}
+
+	s.assertNonRevokingDeletePreservesPut(connector, replacement, nil)
+	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
+}
+
+func (s *AuthorizationsSuite) assertDeleteStopsWhenCallerHangsUp(connector string) {
+	s.T().Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.beforeQueryOnce(`DELETE FROM "connector_oauth_clients"`, cancel)
+
+	answer := s.serveDeleteAnswer(ctx, oauthClientPath(connector))
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.Contains(answer.Body.String(), `"code":"internal_error"`)
+}
+
+func (s *AuthorizationsSuite) TestRemovingTheAppsClientWithZeroGrantsPreservesRotatedClient() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+	secret := "rotated-" + s.utils.uuid()
+	replacement := ConnectorOAuthClientRequest{ClientID: s.provider.ClientID, ClientSecret: secret}
+
+	s.assertNonRevokingDeletePreservesPut(connector, replacement, func(StoredConnectorOAuthClient) {
+		s.assertClientSecretStored(connector, s.provider.ClientID, secret)
+	})
+	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
+}
+
+func (s *AuthorizationsSuite) TestRemovingTheAppsClientWithZeroGrantsStopsDeleteWhenCallerHangsUp() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	before := s.provider.Hits(fakeprovider.PathRevoke)
+
+	s.assertDeleteStopsWhenCallerHangsUp(connector)
+
+	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, nil))
+}
+
+func (s *AuthorizationsSuite) assertSwitchedAwayDeletePreservesPut(replacement ConnectorOAuthClientRequest, verify func(StoredConnectorOAuthClient)) {
+	connector := s.operatorCustomerRevokingConnector()
+	id := s.appConnection(connector)
+	b, callback := s.startedCallback(id)
+	s.withFakeClient(connector)
+	s.connect(id)
+	hitsAfterReconnect := s.reconnectOperatorBetweenListAndRead([]*browser{b}, []*url.URL{callback}, []string{id})
+
+	s.assertNonRevokingDeletePreservesPut(connector, replacement, verify)
+	s.Equal(hitsAfterReconnect(), s.provider.Hits(fakeprovider.PathRevoke))
+	stored, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), id)
+	s.Require().NoError(err)
+	s.Equal(core.ClientOperator, stored.Client.Registration)
+	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status)
+}
+
+func (s *AuthorizationsSuite) TestRemovingTheAppsClientWhenAllConnectionsSwitchedAwayPreservesReplacementClient() {
+	replacement := ConnectorOAuthClientRequest{ClientID: "replacement-" + s.utils.uuid(), ClientSecret: "secret-" + s.utils.uuid()}
+	s.assertSwitchedAwayDeletePreservesPut(replacement, nil)
+}
+
+func (s *AuthorizationsSuite) TestRemovingTheAppsClientWhenAllConnectionsSwitchedAwayPreservesRotatedClient() {
+	secret := "rotated-" + s.utils.uuid()
+	replacement := ConnectorOAuthClientRequest{ClientID: s.provider.ClientID, ClientSecret: secret}
+	s.assertSwitchedAwayDeletePreservesPut(replacement, func(got StoredConnectorOAuthClient) {
+		s.assertClientSecretStored(got.ConnectorID, s.provider.ClientID, secret)
+	})
+}
+
+func (s *AuthorizationsSuite) TestRemovingAProviderAppWithoutAClientPreservesReplacement() {
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: "line-" + s.utils.uuid(), SigningSecret: "whsec_" + s.utils.uuid()}, nil))
+	var listQueries atomic.Int32
+	s.onQueryRead("cc.client_registration =", func(ctx context.Context) context.Context {
+		listQueries.Add(1)
+		return ctx
+	})
+	newApp, newSigning := "line-"+s.utils.uuid(), "whsec_"+s.utils.uuid()
+	replacement := ConnectorOAuthClientRequest{ProviderAppID: newApp, SigningSecret: newSigning}
+
+	s.assertNonRevokingDeletePreservesPut("linq", replacement, func(StoredConnectorOAuthClient) {
+		_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", newApp)
+		s.Require().NoError(err)
+		s.Equal(newSigning, secret)
+	})
+	s.Zero(listQueries.Load())
+}
+
+func (s *AuthorizationsSuite) TestRemovingAProviderAppWithoutAClientPreservesRotatedSigningSecret() {
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
+	app := "line-" + s.utils.uuid()
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: "whsec_" + s.utils.uuid()}, nil))
+	var listQueries atomic.Int32
+	s.onQueryRead("cc.client_registration =", func(ctx context.Context) context.Context {
+		listQueries.Add(1)
+		return ctx
+	})
+	rotatedSigning := "whsec_" + s.utils.uuid()
+	replacement := ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: rotatedSigning}
+
+	s.assertNonRevokingDeletePreservesPut("linq", replacement, func(StoredConnectorOAuthClient) {
+		_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", app)
+		s.Require().NoError(err)
+		s.Equal(rotatedSigning, secret)
+	})
+	s.Zero(listQueries.Load())
+}
+
+func (s *AuthorizationsSuite) TestRemovingAProviderAppWithoutAClientStopsDeleteWhenCallerHangsUp() {
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), providers.FS))
+	app := "line-" + s.utils.uuid()
+	signing := "whsec_" + s.utils.uuid()
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, oauthClientPath("linq"),
+		ConnectorOAuthClientRequest{ProviderAppID: app, SigningSecret: signing}, nil))
 	var listQueries atomic.Int32
 	s.onQueryRead("cc.client_registration =", func(ctx context.Context) context.Context {
 		listQueries.Add(1)
 		return ctx
 	})
 
-	answer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connectors/"+connector+"/oauth-client")
+	s.assertDeleteStopsWhenCallerHangsUp("linq")
 
-	s.Equal(http.StatusNotFound, answer.Code, answer.Body.String())
-	s.Contains(answer.Body.String(), `"code":"not_found"`)
-	s.Contains(answer.Body.String(), `"no OAuth client is set for the connector with ID \"`+connector+`\""`)
 	s.Zero(listQueries.Load())
-	s.Equal(before, s.provider.Hits(fakeprovider.PathRevoke))
-	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status)
 	var got StoredConnectorOAuthClient
-	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+connector+"/oauth-client", nil, &got))
-	s.Equal(ConnectorClientRegistrationMethod(registration), got.Registration)
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath("linq"), nil, &got))
+	s.Equal(app, got.ProviderAppID)
+	_, secret, err := ProviderApp(context.Background(), s.store, s.sealer, nil, "linq", app)
+	s.Require().NoError(err)
+	s.Equal(signing, secret)
+}
+
+func (s *AuthorizationsSuite) TestRemovingAMissingClientPreservesConcurrentInsertAndReturns404() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	s.Require().NoError(s.store.ConnectorOAuthClients.Delete(context.Background(), s.customerID(), connector, core.ClientCustomer))
+	s.Require().Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, nil))
+	var deleteQueries atomic.Int32
+	var putStatus atomic.Int32
+	var created ConnectorOAuthClient
+	s.beforeQueryOnce(`DELETE FROM "connector_oauth_clients"`, func() {
+		deleteQueries.Add(1)
+	})
+	s.afterSelectOnce(`FROM "connector_oauth_clients"`, func() {
+		putStatus.Store(int32(s.serverClient.do(http.MethodPut, oauthClientPath(connector),
+			ConnectorOAuthClientRequest{ClientID: "inserted-" + s.utils.uuid(), ClientSecret: "secret-" + s.utils.uuid()}, &created)))
+	})
+
+	answer := s.serveDeleteAnswer(context.Background(), oauthClientPath(connector))
+
+	s.assertOAuthClientNotFound(connector, answer)
+	s.Require().Equal(http.StatusCreated, int(putStatus.Load()))
+	s.Zero(deleteQueries.Load())
+	var got StoredConnectorOAuthClient
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, &got))
+	s.Equal(created.ClientID, got.ClientID)
+	s.Equal(created.UpdatedAt, got.UpdatedAt)
 }
 
 func (s *AuthorizationsSuite) TestRemovingAManagedClientWithMatchingClientIDReturns404WithoutRevoking() {

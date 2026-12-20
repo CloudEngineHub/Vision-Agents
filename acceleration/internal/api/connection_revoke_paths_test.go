@@ -926,7 +926,8 @@ func (s *AuthorizationsSuite) TestRemovingAProviderAppWithoutAClientRemovesIt() 
 		return ctx
 	})
 
-	s.Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/linq/oauth-client", nil, nil))
+	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/linq/oauth-client", nil, nil))
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, oauthClientPath("linq"), nil, nil))
 	s.Zero(listQueries.Load())
 }
 

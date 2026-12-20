@@ -15,7 +15,11 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -37,16 +41,29 @@ const (
 // answer with (Scheme.Classify, «first 1 MiB», internal/connectors/core/AGENTS.md).
 const maxResponseBytes = 1 << 20
 
+const (
+	// unknownErrorCode replaces an empty or blank Slack error code so logs and 503 responses never show a blank one.
+	unknownErrorCode = "unknown_error"
+	// redactedLocationMsg replaces net/http's parse error so a raw redirect Location header never reaches logs.
+	redactedLocationMsg = "failed to parse Location header"
+	// redactedURL replaces relative, unparseable, or non-printable URLs so transport and Slack errors never leak paths or control characters.
+	redactedURL = "<url>"
+	// refreshTokenField is the form field Rotate sends to tooling.tokens.rotate, so c.call can redact the refresh token from errors.
+	refreshTokenField = "refresh_token"
+)
+
 // Error is Slack's answer {"ok": false, "error": code} to one method: «For failure results,
 // the error property will contain a short machine-readable error code»
-// (https://docs.slack.dev/apis/web-api/). A code is never a secret, so it is safe to show.
+// (https://docs.slack.dev/apis/web-api/). Client calls redact request tokens in Code.
+// Error.Error sanitizes Code again for direct &Error{} values, so logs and 503 responses
+// drop scheme:// URLs, control characters, and extra bytes.
 type Error struct {
 	Method string
 	Code   string
 }
 
 func (e *Error) Error() string {
-	return fmt.Sprintf("slackapps: %s answered %s", e.Method, e.Code)
+	return fmt.Sprintf("slackapps: %s answered %s", e.Method, sanitizeErrorCode(e.Code))
 }
 
 // Is matches a sentinel below by its code alone, whatever the method.
@@ -206,7 +223,7 @@ func (c *Client) Rotate(ctx context.Context, refreshToken string) (ConfigToken, 
 		// 1633138860, 43,200 s (12 h) apart.
 		Exp int64 `json:"exp"`
 	}
-	if err := c.call(ctx, methodRotate, "", url.Values{"refresh_token": {refreshToken}}, &answer); err != nil {
+	if err := c.call(ctx, methodRotate, "", url.Values{refreshTokenField: {refreshToken}}, &answer); err != nil {
 		return ConfigToken{}, err
 	}
 	if answer.Token == "" || answer.RefreshToken == "" || answer.Exp <= 0 {
@@ -220,9 +237,10 @@ func (c *Client) Rotate(ctx context.Context, refreshToken string) (ConfigToken, 
 // (https://docs.slack.dev/apis/web-api/). The body is form-encoded, which every method here
 // accepts (each page's «Content types»).
 func (c *Client) call(ctx context.Context, method, token string, form url.Values, into any) error {
+	secrets := []string{token, form.Get(refreshTokenField)}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+method, strings.NewReader(form.Encode()))
 	if err != nil {
-		return stack.Wrap(fmt.Errorf("slackapps: %s: %w", method, err))
+		return newCallError(method, err, secrets...)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if token != "" {
@@ -230,7 +248,7 @@ func (c *Client) call(ctx context.Context, method, token string, form url.Values
 	}
 	response, err := c.http.Do(request)
 	if err != nil {
-		return stack.Wrap(fmt.Errorf("slackapps: %s: %w", method, err))
+		return newCallError(method, err, secrets...)
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusTooManyRequests {
@@ -241,7 +259,7 @@ func (c *Client) call(ctx context.Context, method, token string, form url.Values
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes))
 	if err != nil {
-		return stack.Wrap(fmt.Errorf("slackapps: %s: %w", method, err))
+		return newCallError(method, err, secrets...)
 	}
 	var status struct {
 		OK    bool   `json:"ok"`
@@ -251,7 +269,7 @@ func (c *Client) call(ctx context.Context, method, token string, form url.Values
 		return stack.Wrap(fmt.Errorf("slackapps: %s answered something that is not JSON", method))
 	}
 	if !status.OK {
-		return stack.Wrap(&Error{Method: method, Code: status.Error})
+		return stack.Wrap(&Error{Method: method, Code: sanitizeErrorCode(status.Error, secrets...)})
 	}
 	if into == nil {
 		return nil
@@ -260,4 +278,127 @@ func (c *Client) call(ctx context.Context, method, token string, form url.Values
 		return stack.Wrap(fmt.Errorf("slackapps: %s answered an ok it could not read", method))
 	}
 	return nil
+}
+
+// callError holds a sanitized message for Error() and wraps the sanitized cause for Unwrap(), so errors.Is still works.
+type callError struct {
+	msg string
+	err error
+}
+
+func (e *callError) Error() string { return e.msg }
+
+func (e *callError) Unwrap() error { return e.err }
+
+// multiCallError holds a sanitized message for Error() and preserves multi-error unwrapping, so errors.Is and errors.As reach every scrubbed child.
+type multiCallError struct {
+	msg  string
+	errs []error
+}
+
+func (e *multiCallError) Error() string { return e.msg }
+
+func (e *multiCallError) Unwrap() []error { return e.errs }
+
+func newCallError(method string, err error, secrets ...string) error {
+	scrubbed, _ := scrubError(err, secrets...)
+	return stack.Wrap(&callError{
+		msg: fmt.Sprintf("slackapps: %s: %s", method, quote.CutAtRune(scrubbed.Error(), core.DescriptionBytes)),
+		err: scrubbed,
+	})
+}
+
+// scrubError scrubs *url.Error fields behind errors.As while keeping Unwrap chains intact, since
+// callers like deleteOrphan log err directly and core.KeepHosts or core.LoggedMessage only return text.
+func scrubError(err error, secrets ...string) (error, bool) {
+	if err == nil {
+		return nil, false
+	}
+	if ue, ok := err.(*url.Error); ok {
+		op := sanitizeText(ue.Op, secrets...)
+		safe := safeURL(ue.URL)
+		inner, innerChanged := scrubError(ue.Err, secrets...)
+		if op == ue.Op && safe == ue.URL && !innerChanged {
+			return err, false
+		}
+		return &url.Error{Op: op, URL: safe, Err: inner}, true
+	}
+	text := err.Error()
+	cleaned := sanitizeText(text, secrets...)
+	if multi, ok := err.(interface{ Unwrap() []error }); ok {
+		children := multi.Unwrap()
+		scrubbed := make([]error, len(children))
+		childrenChanged := false
+		for i, child := range children {
+			var changed bool
+			scrubbed[i], changed = scrubError(child, secrets...)
+			if changed {
+				childrenChanged = true
+			}
+		}
+		if cleaned == text && !childrenChanged {
+			return err, false
+		}
+		// We sanitize wrapped errors behind Unwrap too so walking the error chain cannot read removed URLs or secrets.
+		return &multiCallError{msg: cleaned, errs: scrubbed}, true
+	}
+	inner, innerChanged := scrubError(errors.Unwrap(err), secrets...)
+	if cleaned == text && !innerChanged {
+		return err, false
+	}
+	// We sanitize wrapped errors behind Unwrap too so walking the error chain cannot read removed URLs or secrets.
+	return &callError{msg: cleaned, err: inner}, true
+}
+
+func safeURL(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return redactedURL
+	}
+	origin := parsed.Scheme + "://" + parsed.Host
+	if replaceNonPrintable(origin) != origin {
+		return redactedURL
+	}
+	return quote.Value(origin)
+}
+
+func sanitizeErrorCode(raw string, secrets ...string) string {
+	cleaned := quote.Value(sanitizeText(raw, secrets...))
+	if strings.TrimSpace(cleaned) == "" {
+		return unknownErrorCode
+	}
+	return cleaned
+}
+
+func sanitizeText(text string, secrets ...string) string {
+	if idx := strings.Index(text, redactedLocationMsg+" "); idx >= 0 {
+		text = text[:idx+len(redactedLocationMsg)]
+	}
+	return replaceNonPrintable(core.LoggedDescription(text, secrets...))
+}
+
+func replaceNonPrintable(text string) string {
+	var b strings.Builder
+	changed := false
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if (r == utf8.RuneError && size == 1) || !unicode.IsPrint(r) {
+			if !changed {
+				b.Grow(len(text))
+				b.WriteString(text[:i])
+				changed = true
+			}
+			b.WriteByte(' ')
+		} else if changed {
+			b.WriteString(text[i : i+size])
+		}
+		i += size
+	}
+	if !changed {
+		return text
+	}
+	return b.String()
 }

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -9,8 +10,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 // Scheme is one way to acquire stored credentials, get an access credential from them, apply
@@ -341,7 +347,7 @@ type HostsLogged interface {
 // LoggedError is err as a log line has it: with why its endpoint was refused, when one was, and
 // that endpoint kept to its scheme and host. An error with text written for the log (LoggedText)
 // is logged as that text alone, since its message can quote what a caller or a provider sent.
-// An error that wraps a HostsLogged is logged with every URL kept to its scheme and host.
+// An error that wraps a HostsLogged is logged with every URL kept to its scheme and host, or "<url>".
 func LoggedError(err error) string {
 	var written interface{ LoggedText() string }
 	if errors.As(err, &written) && written.LoggedText() != "" {
@@ -351,7 +357,81 @@ func LoggedError(err error) string {
 		return KeepHosts(err.Error()) + ": " + refused.Err.Error()
 	}
 	if _, ok := errors.AsType[HostsLogged](err); ok {
-		return KeepHosts(err.Error())
+		return keepHostsInError(err)
 	}
 	return err.Error()
+}
+
+// errors.As cannot find the inner *url.Error because net/http formats Location parse errors with %v.
+const unparseableLocation = "failed to parse Location header"
+
+// HostOnlyURLOr reduces raw to scheme://host capped at quote.Limit, or returns fallback, because
+// paths, queries, userinfo, opaque URLs, and unsafe host bytes can leak secrets.
+func HostOnlyURLOr(raw, fallback string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.Opaque != "" || hasUnsafeHost(parsed.Host) {
+		return fallback
+	}
+	return quote.Value(parsed.Scheme + "://" + parsed.Host)
+}
+
+func hostOnlyURL(raw string) string {
+	return HostOnlyURLOr(raw, "<url>")
+}
+
+// hasUnsafeHost rejects %, ", \, spaces, and non-printable runes because parsed hosts can carry decoded IPv6 zones, quote escapes, or invisible separators.
+func hasUnsafeHost(host string) bool {
+	for _, r := range host {
+		if r == '%' || r == '"' || r == '\\' || !unicode.IsPrint(r) || unicode.IsSpace(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func keepHostsInError(err error) string {
+	return KeepHosts(replaceURLErrors(err.Error(), err))
+}
+
+type urlReplacement struct {
+	raw       string
+	sanitized string
+}
+
+func replaceURLErrors(text string, err error) string {
+	var replacements []urlReplacement
+	collectURLErrors(err, &replacements)
+	slices.SortStableFunc(replacements, func(a, b urlReplacement) int {
+		return cmp.Compare(len(b.raw), len(a.raw))
+	})
+	for _, r := range replacements {
+		text = strings.ReplaceAll(text, r.raw, r.sanitized)
+	}
+	return text
+}
+
+func collectURLErrors(err error, out *[]urlReplacement) {
+	if u, ok := err.(*url.Error); ok {
+		if u == nil {
+			return
+		}
+		var inner string
+		if u.Err != nil {
+			inner = replaceURLErrors(u.Err.Error(), u.Err)
+			if strings.HasPrefix(inner, unparseableLocation+" ") {
+				inner = unparseableLocation
+			}
+		}
+		sanitized := fmt.Sprintf("%s %q: %s", u.Op, hostOnlyURL(u.URL), inner)
+		*out = append(*out, urlReplacement{raw: u.Error(), sanitized: sanitized})
+		return
+	}
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, child := range wrapped.Unwrap() {
+			collectURLErrors(child, out)
+		}
+	case interface{ Unwrap() error }:
+		collectURLErrors(wrapped.Unwrap(), out)
+	}
 }

@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
-	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 // maxResponseBytes caps what is read from any discovery, registration or token response.
@@ -362,20 +361,17 @@ type cutAnswer struct{ cause, err error }
 
 func (e *cutAnswer) Error() string { return e.cause.Error() + ": " + e.err.Error() }
 
-func (e *cutAnswer) LoggedText() string { return e.cause.Error() + ": " + core.LoggedError(e.err) }
+func (e *cutAnswer) LoggedText() string {
+	return e.cause.Error() + ": " + core.LoggedError(&hostsLogged{e.err})
+}
 
 func (e *cutAnswer) Unwrap() []error { return []error{e.cause, e.err} }
 
-// sentValue is a resource or issuer a server's metadata named, as a discovery error repeats
-// it: its scheme and host cut to quote.Limit, or "<not an absolute URL>". The server writes
-// it, as long as the 1 MiB response, and a path or a value without a scheme, such as
-// host/mcp/s/<token>/mcp, can carry a token core.KeepHosts does not find.
+// sentValue reduces a resource or issuer value to scheme://host (capped at quote.Limit) or
+// "<not an absolute URL>" for discovery and id_token issuer errors, because untrusted
+// metadata and id_token claims can embed tokens in paths, queries, unsafe hosts, or non-URL strings.
 func sentValue(value string) string {
-	u, err := url.Parse(value)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "<not an absolute URL>"
-	}
-	return quote.Value(u.Scheme + "://" + u.Host)
+	return core.HostOnlyURLOr(value, "<not an absolute URL>")
 }
 
 // getJSON reads one metadata document. found is false for a 404 or 410, which is how a
@@ -429,7 +425,7 @@ type readError struct{ cause error }
 func (e *readError) Error() string { return "the router cannot read the answer of the provider" }
 
 func (e *readError) LoggedText() string {
-	return e.Error() + ": " + core.KeepHosts(core.LoggedError(e.cause))
+	return e.Error() + ": " + core.LoggedError(&hostsLogged{e.cause})
 }
 
 func (e *readError) Unwrap() error { return e.cause }

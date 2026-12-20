@@ -1499,6 +1499,31 @@ func (s *OAuth2CodeSuite) TestExchangeRedirectRefusalWithNonHTTPSchemeRedactsLoc
 	s.assertExchangeRedirectRefusalLogsHost(redirectLocationFTP, redirectHostFTP)
 }
 
+func (s *OAuth2CodeSuite) TestRedirectRefusalsRedactRelativeOpaqueAndSpacedLocations() {
+	for _, tc := range []struct {
+		location string
+		wantHost string
+	}{
+		{"/other/cb?secret=redir-tok", "<url>"},
+		{"//redir.example/cb?secret=redir-tok", "<url>"},
+		{"data:text/plain;base64,redir-tok", "<url>"},
+		{"https://redir.example/cb?a=b c&secret=redir-tok", "https://redir.example"},
+	} {
+		s.assertRevokeRedirectRefusalLogsHost(tc.location, tc.wantHost)
+		s.assertExchangeRedirectRefusalLogsHost(tc.location, tc.wantHost)
+	}
+
+	srv := fakeprovider.New(s.T())
+	redirect, client := s.redirectRefusalServer("https://redir.example 2&secret=redir-tok")
+	resolved := s.preregistered(srv)
+	resolved.Endpoints["token"] = redirect.URL + "/token/secret-seg?tok=secret-val"
+	scheme := s.scheme(client, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+	out, callback := s.consent(srv, scheme, resolved)
+	_, _, err := scheme.Complete(s.ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out.State, Query: callback})
+	s.Require().Error(err)
+	s.Equal(fmt.Sprintf(`oauth2code: token: Post %q: failed to parse Location header`, redirect.URL), core.LoggedError(err))
+}
+
 func (s *OAuth2CodeSuite) TestReadErrorLoggedTextRedactsURLsAndUsesCauseLoggedText() {
 	srv := fakeprovider.New(s.T())
 	resolved := s.preregistered(srv)
@@ -1546,6 +1571,20 @@ func (s *OAuth2CodeSuite) TestReadErrorLoggedTextRedactsURLsAndUsesCauseLoggedTe
 	_, _, safeErr := safeScheme.Complete(s.ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out3.State, Query: callback3})
 	s.Require().Error(safeErr)
 	s.Equal(`the router cannot read the answer of the provider: see https://read.example`, core.LoggedError(safeErr))
+
+	relClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(iotest.ErrReader(&url.Error{Op: "Get", URL: "/rel/read-seg?tok=read-tok", Err: io.EOF})),
+			Request:    r,
+		}, nil
+	})}
+	relScheme := s.scheme(relClient, oauth2code.Config{Clients: s.operator(srv), Now: s.clock})
+	out4, callback4 := s.consent(srv, relScheme, resolved)
+	_, _, relErr := relScheme.Complete(s.ctx, core.CompleteInput{Ref: s.ref, Manifest: resolved, State: out4.State, Query: callback4})
+	s.Require().Error(relErr)
+	s.Equal(`the router cannot read the answer of the provider: Get "<url>": EOF`, core.LoggedError(relErr))
 }
 
 func (s *OAuth2CodeSuite) TestRefreshAndExchangeTransportErrorsRedactURLsAndKeepPrefix() {

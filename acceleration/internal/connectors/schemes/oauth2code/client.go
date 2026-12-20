@@ -274,7 +274,8 @@ func (s *Scheme) register(ctx context.Context, ref core.ConnectionRef, m core.Re
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, d.Registration, bytes.NewReader(body))
 	if err != nil {
-		return client{}, err
+		// We wrap with hostsLogged (not ErrRegistration) because the request error quotes the registration URL.
+		return client{}, &hostsLogged{err}
 	}
 	// RFC 7591 section 3.1: a JSON body.
 	request.Header.Set("Content-Type", "application/json")
@@ -351,7 +352,9 @@ type cutRegistration struct {
 
 func (e *cutRegistration) Unwrap() error { return e.error }
 
-func (e *cutRegistration) LoggedText() string { return e.Error() + ": " + core.LoggedError(e.answer) }
+func (e *cutRegistration) LoggedText() string {
+	return core.LoggedError(&hostsLogged{e.error}) + ": " + core.LoggedError(&hostsLogged{e.answer})
+}
 
 // registrationError is ": <error>: <error_description>" from a refused registration's body, the
 // error response of RFC 7591 section 3.2.2, or "" when the body is not one. Only those two

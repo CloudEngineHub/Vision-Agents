@@ -1,6 +1,7 @@
 package slackapps
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
@@ -15,17 +16,46 @@ import (
 // Limits from the app manifest reference (https://docs.slack.dev/reference/app-manifest,
 // opened October 6, 2026).
 const (
-	// maxNameLength: display_information.name, «Maximum length is 35 characters».
-	maxNameLength = 35
+	// MaxNameLength: display_information.name, «Maximum length is 35 characters».
+	MaxNameLength = 35
 	// maxDescriptionLength: display_information.description, «Maximum length is 140
 	// characters».
 	maxDescriptionLength = 140
-	// maxAllowedIPAddressRanges: settings.allowed_ip_address_ranges, «Maximum 10 items».
-	maxAllowedIPAddressRanges = 10
+	// MaxAllowedIPAddressRanges: settings.allowed_ip_address_ranges, «Maximum 10 items».
+	MaxAllowedIPAddressRanges = 10
 	// maxEvents: settings.event_subscriptions.bot_events and user_events, «A maximum of 100
 	// event types can be used».
 	maxEvents = 100
 )
+
+var (
+	// ErrInvalidURL is returned when a redirect or request URL is not an https URL with a host.
+	ErrInvalidURL = errors.New("slackapps: URL is not an https URL")
+	// ErrInvalidName is returned when a manifest name is empty or longer than MaxNameLength characters.
+	ErrInvalidName = fmt.Errorf("name must have 1 to %d characters", MaxNameLength)
+	// ErrTooManyIPRanges is returned when allowed_ip_address_ranges has more than MaxAllowedIPAddressRanges items.
+	ErrTooManyIPRanges = fmt.Errorf("allowed_ip_address_ranges must have %d items or fewer", MaxAllowedIPAddressRanges)
+)
+
+// InvalidIPRangeError reports an allowed_ip_address_ranges entry that is not an IP address or a CIDR range.
+type InvalidIPRangeError struct {
+	Value string
+}
+
+func (e *InvalidIPRangeError) Error() string {
+	return fmt.Sprintf("the value %q in allowed_ip_address_ranges is not an IP address or a CIDR range", quote.Value(e.Value))
+}
+
+// TooManyEventsError reports a connector whose channel subscriptions exceed Slack's manifest limit.
+type TooManyEventsError struct {
+	ConnectorID string
+	Count       int
+	Limit       int
+}
+
+func (e *TooManyEventsError) Error() string {
+	return fmt.Sprintf("slackapps: %q subscribes to %d events, more than Slack's %d", quote.Value(e.ConnectorID), e.Count, e.Limit)
+}
 
 // slackHost is where Slack's OAuth endpoints are: https://slack.com/oauth/v2/authorize for a
 // bot token and https://slack.com/oauth/v2_user/authorize for a user token
@@ -104,7 +134,7 @@ type Template struct {
 	// subscriptions: the URL names the app id, which only apps.manifest.create returns.
 	RequestURL string
 	// AllowedIPAddressRanges restricts the app's tokens to these addresses or CIDR ranges,
-	// at most maxAllowedIPAddressRanges. Empty restricts nothing.
+	// at most MaxAllowedIPAddressRanges. Empty restricts nothing.
 	AllowedIPAddressRanges []string
 }
 
@@ -158,7 +188,7 @@ func ManifestFor(connector core.Manifest, template Template) (Manifest, error) {
 			events = slices.Clone(connector.Channel.Subscriptions)
 		}
 		if len(events) > maxEvents {
-			return Manifest{}, stack.Wrap(fmt.Errorf("slackapps: %s subscribes to %d events, more than Slack's %d", connector.ID, len(events), maxEvents))
+			return Manifest{}, stack.Wrap(&TooManyEventsError{ConnectorID: connector.ID, Count: len(events), Limit: maxEvents})
 		}
 		subscriptions := &EventSubscriptions{RequestURL: template.RequestURL}
 		if user {
@@ -174,8 +204,8 @@ func ManifestFor(connector core.Manifest, template Template) (Manifest, error) {
 // checkTemplate holds the template to the manifest reference's limits, so a request Slack
 // would refuse is refused before any call.
 func checkTemplate(template Template) error {
-	if template.Name == "" || utf8.RuneCountInString(template.Name) > maxNameLength {
-		return stack.Wrap(fmt.Errorf("name must have 1 to %d characters", maxNameLength))
+	if template.Name == "" || utf8.RuneCountInString(template.Name) > MaxNameLength {
+		return stack.Wrap(ErrInvalidName)
 	}
 	// settings.event_subscriptions.request_url is «the full https URL», and a redirect URL
 	// is where an https consent returns to (RFC 6749 section 3.1.2.1).
@@ -186,18 +216,18 @@ func checkTemplate(template Template) error {
 	for _, address := range addresses {
 		parsed, err := url.Parse(address)
 		if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
-			return stack.Wrap(fmt.Errorf("slackapps: %q is not an https URL", address))
+			return stack.Wrap(ErrInvalidURL)
 		}
 	}
-	if len(template.AllowedIPAddressRanges) > maxAllowedIPAddressRanges {
-		return stack.Wrap(fmt.Errorf("allowed_ip_address_ranges must have %d items or fewer", maxAllowedIPAddressRanges))
+	if len(template.AllowedIPAddressRanges) > MaxAllowedIPAddressRanges {
+		return stack.Wrap(ErrTooManyIPRanges)
 	}
 	for _, allowed := range template.AllowedIPAddressRanges {
 		if _, err := netip.ParsePrefix(allowed); err == nil {
 			continue
 		}
 		if _, err := netip.ParseAddr(allowed); err != nil {
-			return stack.Wrap(fmt.Errorf("the value %q in allowed_ip_address_ranges is not an IP address or a CIDR range", quote.Value(allowed)))
+			return stack.Wrap(&InvalidIPRangeError{Value: allowed})
 		}
 	}
 	return nil

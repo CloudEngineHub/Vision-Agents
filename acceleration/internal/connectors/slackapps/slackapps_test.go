@@ -167,7 +167,23 @@ func (s *SlackAppsSuite) TestWithoutARequestURLTheAppSubscribesToNothing() {
 func (s *SlackAppsSuite) TestANameLongerThanSlacksLimitIsRefused() {
 	_, err := slackapps.ManifestFor(s.connector(), slackapps.Template{Name: strings.Repeat("a", 36), RedirectURL: redirectURL})
 
-	s.ErrorContains(err, "1 to 35 characters")
+	s.Require().ErrorIs(err, slackapps.ErrInvalidName)
+	s.Equal("name must have 1 to 35 characters", err.Error())
+}
+
+func (s *SlackAppsSuite) TestAnEmptyNameIsRefused() {
+	_, err := slackapps.ManifestFor(s.connector(), slackapps.Template{Name: "", RedirectURL: redirectURL})
+
+	s.Require().ErrorIs(err, slackapps.ErrInvalidName)
+	s.Equal("name must have 1 to 35 characters", err.Error())
+}
+
+func (s *SlackAppsSuite) TestANameAtSlacksLimitSucceeds() {
+	name := strings.Repeat("a", 35)
+	manifest, err := slackapps.ManifestFor(s.connector(), slackapps.Template{Name: name, RedirectURL: redirectURL})
+
+	s.Require().NoError(err)
+	s.Equal(name, manifest.DisplayInformation.Name)
 }
 
 func (s *SlackAppsSuite) TestMoreThanTenIPRangesAreRefused() {
@@ -178,13 +194,36 @@ func (s *SlackAppsSuite) TestMoreThanTenIPRangesAreRefused() {
 
 	_, err := slackapps.ManifestFor(s.connector(), slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, AllowedIPAddressRanges: ranges})
 
-	s.ErrorContains(err, "must have 10 items or fewer")
+	s.Require().ErrorIs(err, slackapps.ErrTooManyIPRanges)
+	s.Equal("allowed_ip_address_ranges must have 10 items or fewer", err.Error())
+}
+
+func (s *SlackAppsSuite) TestTenIPRangesSucceed() {
+	ranges := make([]string, 10)
+	for i := range ranges {
+		ranges[i] = fmt.Sprintf("203.0.113.%d/32", i)
+	}
+
+	manifest, err := slackapps.ManifestFor(s.connector(), slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, AllowedIPAddressRanges: ranges})
+
+	s.Require().NoError(err)
+	s.Equal(ranges, manifest.Settings.AllowedIPAddressRanges)
 }
 
 func (s *SlackAppsSuite) TestAnIPRangeThatIsNotOneIsRefused() {
 	_, err := slackapps.ManifestFor(s.connector(), slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, AllowedIPAddressRanges: []string{"router.example"}})
 
-	s.ErrorContains(err, "not an IP address or a CIDR range")
+	var invalidIP *slackapps.InvalidIPRangeError
+	s.Require().ErrorAs(err, &invalidIP)
+	s.Equal("router.example", invalidIP.Value)
+	s.Equal(`the value "router.example" in allowed_ip_address_ranges is not an IP address or a CIDR range`, err.Error())
+}
+
+func (s *SlackAppsSuite) TestInvalidIPRangeErrorBoundsLongValue() {
+	long := strings.Repeat("x", quote.Limit+50)
+	err := &slackapps.InvalidIPRangeError{Value: long}
+
+	s.Equal(fmt.Sprintf("the value %q in allowed_ip_address_ranges is not an IP address or a CIDR range", long[:quote.Limit]), err.Error())
 }
 
 func (s *SlackAppsSuite) TestAConnectorThatDoesNotAuthorizeAtSlackGetsNoSlackApp() {
@@ -193,7 +232,104 @@ func (s *SlackAppsSuite) TestAConnectorThatDoesNotAuthorizeAtSlackGetsNoSlackApp
 
 	s.False(slackapps.Serves(connector))
 	_, err := slackapps.ManifestFor(connector, slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL})
-	s.ErrorContains(err, "does not authorize at slack.com")
+	s.Equal("slackapps: "+connector.ID+" does not authorize at slack.com", err.Error())
+}
+
+func (s *SlackAppsSuite) TestAConnectorWithMoreThanHundredEventsIsRefused() {
+	connector := s.connector()
+	connector.Channel.Subscriptions = make([]string, 101)
+	for i := range connector.Channel.Subscriptions {
+		connector.Channel.Subscriptions[i] = fmt.Sprintf("event_%d", i)
+	}
+
+	_, err := slackapps.ManifestFor(connector, slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, RequestURL: requestURL})
+
+	var tooMany *slackapps.TooManyEventsError
+	s.Require().ErrorAs(err, &tooMany)
+	s.Equal(&slackapps.TooManyEventsError{ConnectorID: connector.ID, Count: 101, Limit: 100}, tooMany)
+	s.Equal(fmt.Sprintf("slackapps: %q subscribes to 101 events, more than Slack's 100", connector.ID), err.Error())
+}
+
+func (s *SlackAppsSuite) TestTooManyEventsErrorQuotesAndBoundsConnectorID() {
+	longID := strings.Repeat("c", quote.Limit+50)
+	longErr := &slackapps.TooManyEventsError{ConnectorID: longID, Count: 101, Limit: 100}
+	s.Equal(fmt.Sprintf("slackapps: %q subscribes to 101 events, more than Slack's 100", longID[:quote.Limit]), longErr.Error())
+
+	dirtyErr := &slackapps.TooManyEventsError{ConnectorID: "custom_bot\nFORGED=1", Count: 101, Limit: 100}
+	s.Equal(`slackapps: "custom_bot\nFORGED=1" subscribes to 101 events, more than Slack's 100`, dirtyErr.Error())
+}
+
+func (s *SlackAppsSuite) TestAConnectorWithHundredEventsSucceeds() {
+	connector := s.connector()
+	connector.Channel.Subscriptions = make([]string, 100)
+	for i := range connector.Channel.Subscriptions {
+		connector.Channel.Subscriptions[i] = fmt.Sprintf("event_%d", i)
+	}
+
+	manifest, err := slackapps.ManifestFor(connector, slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, RequestURL: requestURL})
+
+	s.Require().NoError(err)
+	s.Require().NotNil(manifest.Settings.EventSubscriptions)
+	s.Len(manifest.Settings.EventSubscriptions.BotEvents, 100)
+}
+
+func (s *SlackAppsSuite) assertInvalidManifestURL(tmpl slackapps.Template, forbidden ...string) {
+	s.T().Helper()
+	_, err := slackapps.ManifestFor(s.connector(), tmpl)
+
+	s.Require().ErrorIs(err, slackapps.ErrInvalidURL)
+	s.Equal("slackapps: URL is not an https URL", err.Error())
+	s.assertNotExposed(err, forbidden...)
+}
+
+func (s *SlackAppsSuite) TestEmptyRedirectURLIsRefusedWithInvalidURL() {
+	s.assertInvalidManifestURL(slackapps.Template{Name: "Acme agent", RedirectURL: ""})
+}
+
+func (s *SlackAppsSuite) TestNonHTTPSRedirectURLIsRefusedWithoutQuotingIt() {
+	s.assertInvalidManifestURL(
+		slackapps.Template{Name: "Acme agent", RedirectURL: "http://user:secret@internal.corp:8443/cb?k=v"},
+		"http://", "user", "secret", "internal.corp", "8443", "/cb", "k=v",
+	)
+}
+
+func (s *SlackAppsSuite) TestSchemeOnlyRedirectURLIsRefusedWithInvalidURL() {
+	s.assertInvalidManifestURL(slackapps.Template{Name: "Acme agent", RedirectURL: "https://"}, "https://")
+}
+
+func (s *SlackAppsSuite) TestPathOnlyRedirectURLIsRefusedWithoutQuotingIt() {
+	s.assertInvalidManifestURL(
+		slackapps.Template{Name: "Acme agent", RedirectURL: "https:///internal-cb?k=v"},
+		"https://", "internal-cb", "k=v",
+	)
+}
+
+func (s *SlackAppsSuite) TestUnparseableRedirectURLIsRefusedWithoutQuotingIt() {
+	s.assertInvalidManifestURL(
+		slackapps.Template{Name: "Acme agent", RedirectURL: "https://user:secret@internal.corp:8443/bad%zz?k=v"},
+		"https://", "user", "secret", "internal.corp", "8443", "bad%zz", "k=v",
+	)
+}
+
+func (s *SlackAppsSuite) TestNonHTTPSRequestURLIsRefusedWithoutQuotingIt() {
+	s.assertInvalidManifestURL(
+		slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, RequestURL: "http://user:secret@internal.corp:8443/events?k=v"},
+		"http://", "user", "secret", "internal.corp", "8443", "/events", "k=v",
+	)
+}
+
+func (s *SlackAppsSuite) TestPathOnlyRequestURLIsRefusedWithoutQuotingIt() {
+	s.assertInvalidManifestURL(
+		slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, RequestURL: "https:///internal-events?k=v"},
+		"https://", "internal-events", "k=v",
+	)
+}
+
+func (s *SlackAppsSuite) TestUnparseableRequestURLIsRefusedWithoutQuotingIt() {
+	s.assertInvalidManifestURL(
+		slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, RequestURL: "https://user:secret@internal.corp:8443/bad%zz?k=v"},
+		"https://", "user", "secret", "internal.corp", "8443", "bad%zz", "k=v",
+	)
 }
 
 func (s *SlackAppsSuite) TestCredentialsAndConfigTokensNeverPrintTheirSecrets() {

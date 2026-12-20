@@ -1,9 +1,15 @@
 package api
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/slackapps"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
 
 // ProviderAppsURLSuite tests providerAppsURL with valid and invalid ROUTER_PUBLIC_URL values.
@@ -60,4 +66,50 @@ func (s *ProviderAppsURLSuite) TestHTTPSHostWithPathPrefixIsAccepted() {
 
 func (s *ProviderAppsURLSuite) TestHTTPSIPv6HostWithPortIsAccepted() {
 	s.True(providerAppsURL("https://[::1]:8443"))
+}
+
+// ProviderAppManifestFailureSuite tests providerAppManifestFailure without requiring Postgres.
+type ProviderAppManifestFailureSuite struct {
+	suite.Suite
+}
+
+func TestProviderAppManifestFailureSuite(t *testing.T) {
+	suite.Run(t, new(ProviderAppManifestFailureSuite))
+}
+
+func (s *ProviderAppManifestFailureSuite) TestProviderAppManifestFailureMapsNameAndIPRangeCount() {
+	wantName := invalidRequest("name must have 1 to 35 characters")
+	wantIPCount := invalidRequest("allowed_ip_address_ranges must have 10 items or fewer")
+	s.Equal(wantName, providerAppManifestFailure(slackapps.ErrInvalidName))
+	s.Equal(wantName, providerAppManifestFailure(fmt.Errorf("wrap: %w", slackapps.ErrInvalidName)))
+	s.Equal(wantIPCount, providerAppManifestFailure(slackapps.ErrTooManyIPRanges))
+	s.Equal(wantIPCount, providerAppManifestFailure(fmt.Errorf("wrap: %w", slackapps.ErrTooManyIPRanges)))
+}
+
+func (s *ProviderAppManifestFailureSuite) TestProviderAppManifestFailureMapsAndBoundsInvalidIPRange() {
+	long := strings.Repeat("x", quote.Limit+50)
+	s.Equal(invalidRequest(`the value "router.example" in allowed_ip_address_ranges is not an IP address or a CIDR range`),
+		providerAppManifestFailure(fmt.Errorf("wrap: %w", &slackapps.InvalidIPRangeError{Value: "router.example"})))
+	s.Equal(invalidRequest(fmt.Sprintf("the value %q in allowed_ip_address_ranges is not an IP address or a CIDR range", long[:quote.Limit])),
+		providerAppManifestFailure(&slackapps.InvalidIPRangeError{Value: long}))
+}
+
+func (s *ProviderAppManifestFailureSuite) TestProviderAppManifestFailureMapsAndBoundsTooManyEvents() {
+	longID := strings.Repeat("c", quote.Limit+50)
+	s.Equal(invalidRequest(`the connector with ID "custom_bot" subscribes to 101 events, more than Slack's limit of 100: set 100 or fewer in channel.subscriptions`),
+		providerAppManifestFailure(fmt.Errorf("wrap: %w", &slackapps.TooManyEventsError{ConnectorID: "custom_bot", Count: 101, Limit: 100})))
+	s.Equal(invalidRequest(fmt.Sprintf("the connector with ID %q subscribes to 101 events, more than Slack's limit of 100: set 100 or fewer in channel.subscriptions", longID[:quote.Limit])),
+		providerAppManifestFailure(&slackapps.TooManyEventsError{ConnectorID: longID, Count: 101, Limit: 100}))
+}
+
+func (s *ProviderAppManifestFailureSuite) TestProviderAppManifestFailureHidesURLAndUnknownErrors() {
+	want := invalidRequest(providerAppsUnavailableMessage)
+	s.Equal(want, providerAppManifestFailure(slackapps.ErrInvalidURL))
+	s.Equal(want, providerAppManifestFailure(fmt.Errorf("wrap: %w", slackapps.ErrInvalidURL)))
+	raw := errors.New(`slackapps: "https://user:secret@internal.corp:8443/bad%zz?k=v" is not an https URL`)
+	got := providerAppManifestFailure(raw)
+	s.Equal(want, got)
+	for _, secret := range []string{"user", "secret", "internal.corp", "8443", "bad%zz", "k=v", "slackapps", "https://"} {
+		s.NotContains(got.Error(), secret)
+	}
 }

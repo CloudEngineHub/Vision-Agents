@@ -54,6 +54,9 @@ var errConfigTokenKeyUnavailable = unavailable("the router cannot read the store
 // the same app. A new name, as signingSecretSuffix is.
 const operatorAppIDSuffix = "_MCP_APP_ID"
 
+// providerAppsUnavailableMessage is the fixed message for missing setup and URL errors so deployment URLs stay hidden.
+const providerAppsUnavailableMessage = "this deployment cannot create provider apps"
+
 // managedAppNotFound is the error for a connector that has no provider app the router created.
 func managedAppNotFound(connectorID string) APIError {
 	return notFound(fmt.Sprintf("the connector with ID %q has no provider app that the router created", quote.Value(connectorID)))
@@ -252,11 +255,11 @@ func (s *Server) setConnectorProviderApp(ctx context.Context, request *providerA
 		return nil, errNoConnectors
 	}
 	if s.connectorSecrets == nil || s.slackApps == nil {
-		return nil, notConfigured("connectors", "this deployment cannot create provider apps")
+		return nil, notConfigured("connectors", providerAppsUnavailableMessage)
 	}
 	public := strings.TrimRight(s.publicURL, "/")
 	if !providerAppsURL(public) {
-		return nil, notConfigured("provider_apps", "this deployment cannot create provider apps")
+		return nil, notConfigured("provider_apps", providerAppsUnavailableMessage)
 	}
 	manifest, err := s.managedConnector(ctx, customerID, request.ID)
 	if err != nil {
@@ -269,7 +272,7 @@ func (s *Server) setConnectorProviderApp(ctx context.Context, request *providerA
 	}
 	initial, err := slackapps.ManifestFor(manifest, template)
 	if err != nil {
-		return nil, invalidRequest(err.Error())
+		return nil, providerAppManifestFailure(err)
 	}
 	// The pin of a new record, read before anything is created at Slack.
 	var pin int64
@@ -531,7 +534,7 @@ func (s *Server) applyProviderAppManifest(ctx context.Context, manifest core.Man
 	}
 	applied, err := slackapps.ManifestFor(manifest, template)
 	if err != nil {
-		return invalidRequest(err.Error())
+		return providerAppManifestFailure(err)
 	}
 	err = s.slackApps.Update(ctx, token, appID, applied)
 	if errors.Is(err, slackapps.ErrAppNotFound) {
@@ -705,6 +708,26 @@ func slackFailure(err error) error {
 		return unavailable(fmt.Sprintf("Slack refused the call %s with the error %q", refused.Method, refused.Code))
 	}
 	return err
+}
+
+// providerAppManifestFailure maps ManifestFor errors to 400 responses, since raw errors can quote deployment URLs.
+func providerAppManifestFailure(err error) error {
+	if invalidIP, ok := errors.AsType[*slackapps.InvalidIPRangeError](err); ok {
+		return invalidRequest(fmt.Sprintf("the value %q in allowed_ip_address_ranges is not an IP address or a CIDR range", quote.Value(invalidIP.Value)))
+	}
+	if tooManyEvents, ok := errors.AsType[*slackapps.TooManyEventsError](err); ok {
+		return invalidRequest(fmt.Sprintf("the connector with ID %q subscribes to %d events, more than Slack's limit of %d: set %d or fewer in channel.subscriptions",
+			quote.Value(tooManyEvents.ConnectorID), tooManyEvents.Count, tooManyEvents.Limit, tooManyEvents.Limit))
+	}
+	switch {
+	case errors.Is(err, slackapps.ErrInvalidName):
+		return invalidRequest(fmt.Sprintf("name must have 1 to %d characters", slackapps.MaxNameLength))
+	case errors.Is(err, slackapps.ErrTooManyIPRanges):
+		return invalidRequest(fmt.Sprintf("allowed_ip_address_ranges must have %d items or fewer", slackapps.MaxAllowedIPAddressRanges))
+	default:
+		// ErrInvalidURL and unrecognized errors return a fixed message so deployment URLs stay hidden.
+		return invalidRequest(providerAppsUnavailableMessage)
+	}
 }
 
 // providerAppPutFailure is the answer to a provider app record the store refused.

@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -194,6 +196,43 @@ func (s *ConnectorProviderAppsSuite) TestAPublicURLThatIsNotHTTPSIsRefusedInFixe
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal("this deployment cannot create provider apps", failure,
 		"nothing of the public URL, which only the operator sets")
+}
+
+func (s *ConnectorProviderAppsSuite) TestMalformedAppIDOnUpdateDoesNotLeakDeploymentURL() {
+	s.create("Acme")
+	badAppID := "A%zz-" + rand.Text()[:6]
+	_, err := s.store.GlobalDB().ExecContext(s.T().Context(),
+		"UPDATE connector_oauth_clients SET provider_app_id = ? WHERE customer_id = ? AND connector_id = 'slack_bot'",
+		badAppID, s.customerID())
+	s.Require().NoError(err)
+
+	public := s.router.publicURL
+	s.T().Cleanup(func() { s.router.publicURL = public })
+	// Keep the query string out so badAppID stays in the path and url.Parse rejects "%zz".
+	s.router.publicURL = "https://user:secret@internal.corp:8443/prefix"
+
+	status, body := s.serverClient.call(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"})
+
+	s.assertInvalidManifestURLResponse(body, status,
+		"user", "secret", "internal.corp", "8443", "prefix", badAppID, "slackapps")
+}
+
+func (s *ConnectorProviderAppsSuite) TestInvalidIPRangeAnswersExactInvalidRequest() {
+	sent := s.withToken("Acme")
+	sent.AllowedIPAddressRanges = []string{"router.example"}
+
+	status, body := s.serverClient.call(http.MethodPut, providerAppPath("slack_bot"), sent)
+
+	s.assertInvalidRequestDetail(body, status, `the value "router.example" in allowed_ip_address_ranges is not an IP address or a CIDR range`)
+}
+
+func (s *ConnectorProviderAppsSuite) TestConnectorWithMoreThanHundredEventsAnswersInvalidRequestWithoutPackagePrefix() {
+	id := s.slackConnectorWithSubscriptions(101)
+
+	status, body := s.serverClient.call(http.MethodPut, providerAppPath(id), s.withToken("Acme"))
+
+	s.assertInvalidRequestDetail(body, status, fmt.Sprintf("the connector with ID %q subscribes to 101 events, more than Slack's limit of 100: set 100 or fewer in channel.subscriptions", id))
+	s.NotContains(string(body), "slackapps:")
 }
 
 func (s *ConnectorProviderAppsSuite) TestOnlyTheAppsBackendMayDeleteTheProviderApp() {
@@ -1733,6 +1772,51 @@ func (s *ConnectorProviderAppsSuite) assertPublicURLRefusedForProviderApps(publi
 	s.Require().Error(err)
 	s.NotContains(err.Error(), "provider-app")
 	s.Contains(err.Error(), "oauth-client")
+}
+
+func (s *ConnectorProviderAppsSuite) assertInvalidRequestDetail(rawBody []byte, status int, wantMessage string) {
+	s.T().Helper()
+	s.Equal(http.StatusBadRequest, status, string(rawBody))
+	var envelope map[string]any
+	s.Require().NoError(json.Unmarshal(rawBody, &envelope))
+	s.Equal([]string{"duration", "error"}, slices.Sorted(maps.Keys(envelope)))
+	detail, ok := envelope["error"].(map[string]any)
+	s.Require().True(ok)
+	s.Equal([]string{"code", "doc_url", "message", "type"}, slices.Sorted(maps.Keys(detail)))
+
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(rawBody, &answered))
+	s.Equal(ErrorDetail{
+		Type:    ErrorTypeInvalidRequest,
+		Code:    errcode.InvalidRequest,
+		Message: wantMessage,
+		DocURL:  "https://getstream.io/agents/docs/api/errors/#invalid_request",
+	}, answered.Error)
+}
+
+func (s *ConnectorProviderAppsSuite) assertInvalidManifestURLResponse(rawBody []byte, status int, forbidden ...string) {
+	s.T().Helper()
+	s.assertInvalidRequestDetail(rawBody, status, providerAppsUnavailableMessage)
+	for _, secret := range forbidden {
+		s.NotContains(string(rawBody), secret)
+	}
+}
+
+func (s *ConnectorProviderAppsSuite) slackConnectorWithSubscriptions(count int) string {
+	s.T().Helper()
+	raw, err := fs.ReadFile(providers.FS, "slack_bot.yaml")
+	s.Require().NoError(err)
+	id := "custom_slack" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	file := strings.Replace(withoutOwners(s.T(), string(raw)), "\nid: slack_bot\n", "\nid: "+id+"\n", 1)
+	manifest, err := core.ParseManifest([]byte(file))
+	s.Require().NoError(err)
+	manifest.Channel.Subscriptions = make([]string, count)
+	for i := range count {
+		manifest.Channel.Subscriptions[i] = fmt.Sprintf("event_%d", i)
+	}
+	_, err = s.store.ConnectorDefinitions.Revise(s.T().Context(), s.customerID(), manifest)
+	s.Require().NoError(err)
+	return id
 }
 
 func (s *ConnectorProviderAppsSuite) userSlackConnector() string {

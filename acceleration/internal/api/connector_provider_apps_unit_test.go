@@ -65,7 +65,13 @@ func (s *ProviderAppsURLSuite) TestHTTPSHostWithPathPrefixIsAccepted() {
 }
 
 func (s *ProviderAppsURLSuite) TestHTTPSIPv6HostWithPortIsAccepted() {
-	s.True(providerAppsURL("https://[::1]:8443"))
+	s.True(providerAppsURL("https://[2606:4700:4700::1111]:8443"))
+}
+
+func (s *ProviderAppsURLSuite) TestLoopbackAndMetadataHTTPSURLsAreRejected() {
+	s.False(providerAppsURL("https://[::1]:8443"))
+	s.False(providerAppsURL("https://127.0.0.1:8080"))
+	s.False(providerAppsURL("https://169.254.169.254"))
 }
 
 // ProviderAppManifestFailureSuite tests providerAppManifestFailure without requiring Postgres.

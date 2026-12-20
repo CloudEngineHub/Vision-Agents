@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
@@ -128,6 +130,86 @@ func ValidatePublicHTTPSURL(ctx context.Context, raw string) error {
 // may be http and carry a query or fragment; its host passes the same checks.
 func ValidatePublicPageURL(ctx context.Context, raw string) error {
 	return defaultPolicy.validatePage(ctx, raw)
+}
+
+// ValidBaseURL reports whether raw is a lowercase http or https URL with an ASCII host, canonical port (1-65535), and clean path.
+// ValidBaseURL rejects userinfo, queries, fragments, backslashes, "%", controls, whitespace, empty labels, dot segments, interior "//", and invalid UTF-8, without DNS lookups.
+func ValidBaseURL(raw string) bool {
+	_, ok := parseBaseURL(raw, false)
+	return ok
+}
+
+// ValidHTTPSBaseURL reports whether raw is a lowercase https base URL matching ValidBaseURL.
+// It performs no DNS lookup.
+func ValidHTTPSBaseURL(raw string) bool {
+	_, ok := parseBaseURL(raw, true)
+	return ok
+}
+
+// ValidPublicHTTPSBaseURL enforces ValidHTTPSBaseURL rules and rejects local or non-public hosts without DNS lookups.
+// ValidPublicHTTPSBaseURL rejects localhost, *.localhost subdomains, numeric non-IP hosts, trailing-dot numeric hosts, and non-public IP literals.
+func ValidPublicHTTPSBaseURL(raw string) bool {
+	parsed, ok := parseBaseURL(raw, true)
+	if !ok || checkHost(parsed) != nil {
+		return false
+	}
+	host := strings.TrimRight(strings.ToLower(parsed.Hostname()), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return isPublic(ip)
+	}
+	return true
+}
+
+// parseBaseURL checks the syntax of an http or https base URL without resolving DNS names.
+func parseBaseURL(raw string, httpsOnly bool) (*url.URL, bool) {
+	if !utf8.ValidString(raw) || strings.ContainsAny(raw, "?#\\%") {
+		return nil, false
+	}
+	for _, r := range raw {
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			return nil, false
+		}
+	}
+	if !strings.HasPrefix(raw, "https://") && (httpsOnly || !strings.HasPrefix(raw, "http://")) {
+		return nil, false
+	}
+	_, rest, _ := strings.Cut(raw, "://")
+	_, rawPath, _ := strings.Cut(rest, "/")
+	if trimmedPath := strings.TrimRight(rawPath, "/"); trimmedPath != "" {
+		for _, seg := range strings.Split(trimmedPath, "/") {
+			switch seg {
+			case "", ".", "..":
+				return nil, false
+			}
+		}
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.User != nil || strings.HasSuffix(parsed.Host, ":") {
+		return nil, false
+	}
+	host := parsed.Hostname()
+	if host == "" || strings.HasPrefix(host, ".") || strings.Contains(host, "..") || !isASCII(host) {
+		return nil, false
+	}
+	if rawPort := parsed.Port(); rawPort != "" && rawPort[0] == '0' {
+		return nil, false
+	}
+	if _, err := port(parsed); err != nil {
+		return nil, false
+	}
+	return parsed, true
+}
+
+func isASCII(s string) bool {
+	for _, r := range s {
+		if r > unicode.MaxASCII {
+			return false
+		}
+	}
+	return true
 }
 
 // NewClient is how connector traffic leaves the router. wrap adds what a scheme puts on

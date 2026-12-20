@@ -198,6 +198,77 @@ func (s *EgressSuite) TestARefusedShapeIsNotErrNoPublicAddress() {
 	}
 }
 
+func (s *EgressSuite) TestValidBaseURLAcceptsHTTPAndHTTPSAndRejectsUnsafeShapes() {
+	for _, raw := range []string{
+		"http://localhost:8080", "http://127.0.0.1:8080", "http://127.0.0.1:54321", "http://[::1]:8080",
+		"https://router.example", "https://router.example.", "https://router.example/",
+		"https://router.example/prefix", "https://router.example/prefix/",
+		"https://region-1.router.example.com//", "https://router.example:8443/",
+		"https://[2606:4700:4700::1111]:8443", "https://router.example:1", "https://router.example:65535",
+	} {
+		s.Truef(ValidBaseURL(raw), "%s should pass ValidBaseURL", raw)
+	}
+	for _, raw := range []string{
+		"", "/", "HTTPS://router.example", "HTTP://router.example", "ftp://router.example",
+		"https:router.example", "https://", "https:///foo", "https://:8080", "http://:8080",
+		"https://user:pass@router.example", "https://@router.example",
+		"https://router.example?a=1", "https://router.example?",
+		"https://router.example#frag", "https://router.example#",
+		`https://evil.com\@router.example`, `https://router.example\foo`, `https://router.example/\foo`,
+		"https://router.example/\x80", "https://router.example/\n", "https://router.example/\x00",
+		"https://router.example/\x01", "https://router.example/\x1f", "https://router.example/\x7f",
+		"https://router.example/\u0080", "https://router.example/\u0085", "https://router.example/\u009f",
+		"https://router.example/\u00a0", "https://router.example/\u3000", "https://router.example\u0085",
+		"https://router.example/prefix ", "https://router.example/a b", "https://bad host",
+		"https://router.example/bad%zz", "https://[invalid", "https://[fe80::1%25en0]", "https://foo%25bar",
+		"https://router.example%2540evil.com", "https://example%2ecom",
+		"https://router.example/%3f", "https://router.example/%23", "https://router.example/%5c",
+		"https://router.example/%2f", "https://router.example/%80",
+		"https://router.example:", "https://[::1]:", "https://router.example:0443", "https://router.example:080",
+		"https://router.example:0", "https://router.example:65536", "https://router.example:abc",
+		"https://.", "https://..", "https://.router.example", "https://router..example",
+		"https://localhost..", "https://127.0.0.1..", "https://8.8.8.8..",
+		"https://ｌocalhost", "https://127。0。0。1", "https://router.example？foo",
+		"https://router.example/.", "https://router.example/..", "https://router.example/a/../b",
+		"https://router.example/a/.", "https://router.example/prefix//sub", "https://router.example//evil.com",
+	} {
+		s.Falsef(ValidBaseURL(raw), "%s should fail ValidBaseURL", raw)
+		s.Falsef(ValidHTTPSBaseURL(raw), "%s should fail ValidHTTPSBaseURL", raw)
+		s.Falsef(ValidPublicHTTPSBaseURL(raw), "%s should fail ValidPublicHTTPSBaseURL", raw)
+	}
+}
+
+func (s *EgressSuite) TestValidHTTPSBaseURLRequiresLowercaseHTTPS() {
+	for _, raw := range []string{"https://localhost:8443", "https://127.0.0.1:8443", "https://router.example/prefix"} {
+		s.Truef(ValidHTTPSBaseURL(raw), "%s should pass ValidHTTPSBaseURL", raw)
+	}
+	for _, raw := range []string{"http://localhost:8080", "http://127.0.0.1:8080", "http://router.example"} {
+		s.Falsef(ValidHTTPSBaseURL(raw), "%s should fail ValidHTTPSBaseURL", raw)
+		s.Falsef(ValidPublicHTTPSBaseURL(raw), "%s should fail ValidPublicHTTPSBaseURL", raw)
+	}
+}
+
+func (s *EgressSuite) TestValidPublicHTTPSBaseURLRejectsLocalAndNonPublicHosts() {
+	for _, raw := range []string{
+		"https://router.example", "https://router.example.", "https://router.example:8443/prefix",
+		"https://notlocalhost", "https://8.8.8.8", "https://[2606:4700:4700::1111]:8443",
+	} {
+		s.Truef(ValidPublicHTTPSBaseURL(raw), "%s should pass ValidPublicHTTPSBaseURL", raw)
+	}
+	for _, raw := range []string{
+		"https://localhost", "https://localhost.", "https://localhost..", "https://LOCALHOST.",
+		"https://api.localhost", "https://api.localhost.", "https://sub.localhost..", "https://api.LOCALHOST.",
+		"https://127.0.0.1.", "https://127.0.0.1..", "https://127.0.0.1:8080", "https://[::1]:8443", "https://[::ffff:127.0.0.1]:8443",
+		"https://8.8.8.8.", "https://8.8.8.8..", "https://0x7f000001..", "https://2130706433..",
+		"https://169.254.169.254", "https://10.0.0.1", "https://0.0.0.0", "https://[::]",
+		"https://[fe80::1%25en0]", "https://[2606:4700:4700::1111%25en0]", "https://[fe80::1%25]", "https://foo%25bar",
+		"https://2130706433", "https://0x7f000001", "https://127.1", "https://010.0.0.1", "https://example.123",
+		"https://.", "https://..", "https://router..example", "https://ｌocalhost", "https://127。0。0。1",
+	} {
+		s.Falsef(ValidPublicHTTPSBaseURL(raw), "%s should fail ValidPublicHTTPSBaseURL", raw)
+	}
+}
+
 func (s *EgressSuite) TestAPublicPageMayBeHTTPAndCarryAQueryOrFragment() {
 	policy := policy{resolver: publicAnswers()}
 	for _, raw := range []string{

@@ -332,6 +332,36 @@ func (s *SlackAppsSuite) TestUnparseableRequestURLIsRefusedWithoutQuotingIt() {
 	)
 }
 
+func (s *SlackAppsSuite) TestUnsafeRedirectAndRequestURLShapesAreRefusedWithoutQuotingThem() {
+	unsafe := []string{
+		"https://user:secret@internal.corp:8443/path",
+		"https://internal.corp/path?k=secret",
+		"https://internal.corp/path?",
+		"https://internal.corp/path#secret",
+		"https://internal.corp/path#",
+		`https://evil.com\@internal.corp/path`,
+		"https://internal.corp/\x80",
+		"https://:8080/path",
+		"https://internal.corp:0/path",
+		"https://internal.corp:65536/path",
+		"HTTPS://internal.corp/path",
+		"https://127.0.0.1:8080/path",
+		"https://[::1]:8443/path",
+		"https://169.254.169.254/path",
+		"https://localhost/path",
+		"https://localhost../path",
+		"https://../path",
+		"https://ｌocalhost/path",
+		"https://internal.corp:0443/path",
+		"https://internal.corp/a/../b",
+		"https://2130706433/path",
+	}
+	for _, raw := range unsafe {
+		s.assertInvalidManifestURL(slackapps.Template{Name: "Acme agent", RedirectURL: raw}, "secret", "internal.corp", "169.254.169.254")
+		s.assertInvalidManifestURL(slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL, RequestURL: raw}, "secret", "internal.corp", "169.254.169.254")
+	}
+}
+
 func (s *SlackAppsSuite) TestCredentialsAndConfigTokensNeverPrintTheirSecrets() {
 	credentials := slackapps.Credentials{AppID: "A0123456789", ClientID: "1.2", ClientSecret: "client-secret-value", SigningSecret: "signing-secret-value"}
 	token := slackapps.ConfigToken{Token: "xoxe.xoxp-token-value", RefreshToken: "xoxe-refresh-value", ExpiresAt: time.Now()}

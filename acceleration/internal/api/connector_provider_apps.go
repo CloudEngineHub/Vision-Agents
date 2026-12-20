@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/slackapps"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
@@ -766,8 +766,7 @@ func toProviderApp(record store.ConnectorOAuthClient) ConnectorProviderApp {
 	}
 }
 
-// providerAppsURL reports whether publicURL is a lowercase https URL with a host for Slack callbacks and events.
+// providerAppsURL reports whether publicURL is a public lowercase https base URL, since Slack callbacks and events require public HTTPS.
 func providerAppsURL(publicURL string) bool {
-	parsed, err := url.Parse(publicURL)
-	return err == nil && strings.HasPrefix(publicURL, "https://") && parsed.Hostname() != ""
+	return egress.ValidPublicHTTPSBaseURL(publicURL)
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/mcpevents/tasks"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/routing"
@@ -150,8 +151,8 @@ func New(options Options) (*Service, error) {
 	if options.Store == nil || options.Sessions == nil || options.Transports == nil || options.Secrets == nil {
 		return nil, stack.Wrap(errors.New("mcpevents: a store, sessions, transports and a sealer are required"))
 	}
-	if options.PublicURL == "" {
-		return nil, stack.Wrap(errors.New("mcpevents: the router's public url is required"))
+	if !egress.ValidBaseURL(strings.TrimRight(options.PublicURL, "/")) {
+		return nil, stack.Wrap(errors.New("mcpevents: the router's public url must be an http or https URL without userinfo, query or fragment"))
 	}
 	leaseFor := options.Lease
 	if leaseFor <= 0 {
@@ -170,9 +171,9 @@ func New(options Options) (*Service, error) {
 		secrets:    options.Secrets,
 		dataKeys:   options.DataKeys,
 		publicURL:  strings.TrimRight(options.PublicURL, "/"),
-		lease:     leaseFor,
-		tasks:     options.Tasks,
-		logger:    logger,
+		lease:      leaseFor,
+		tasks:      options.Tasks,
+		logger:     logger,
 		kick:       make(chan struct{}, 1),
 		ctx:        ctx,
 		cancel:     cancel,

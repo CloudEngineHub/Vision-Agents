@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
@@ -29,7 +30,7 @@ const (
 )
 
 var (
-	// ErrInvalidURL is returned when a redirect or request URL is not an https URL with a host.
+	// ErrInvalidURL is returned when a redirect or request URL is not a valid public https base URL.
 	ErrInvalidURL = errors.New("slackapps: URL is not an https URL")
 	// ErrInvalidName is returned when a manifest name is empty or longer than MaxNameLength characters.
 	ErrInvalidName = fmt.Errorf("name must have 1 to %d characters", MaxNameLength)
@@ -214,8 +215,7 @@ func checkTemplate(template Template) error {
 		addresses = append(addresses, template.RequestURL)
 	}
 	for _, address := range addresses {
-		parsed, err := url.Parse(address)
-		if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+		if !egress.ValidPublicHTTPSBaseURL(address) {
 			return stack.Wrap(ErrInvalidURL)
 		}
 	}

@@ -30,6 +30,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -55,10 +56,10 @@ const (
 
 // connectorCallbackURL is the redirect URI every consent of a router at publicURL sends, and
 // so the one a provider has to have registered for the OAuth client: publicURL followed by
-// ConnectorCallbackPath. Empty when publicURL is, since no consent can start then (begin).
+// ConnectorCallbackPath. It is empty when publicURL is empty or invalid, since no consent can start then.
 func connectorCallbackURL(publicURL string) string {
 	base := strings.TrimRight(publicURL, "/")
-	if base == "" {
+	if !egress.ValidBaseURL(base) {
 		return ""
 	}
 	return base + ConnectorCallbackPath
@@ -293,11 +294,11 @@ func (s *Server) consents() consents {
 // tool call needs one (session.Consents). It begins the same attempt createAuthorization
 // does. It uses the connection chosen, else the caller's newest connection to the connector
 // in any status, else a new one. It returns nil when connectors are off or ROUTER_PUBLIC_URL
-// is unset, and the session then leaves out any binding with no usable connection.
+// is unset or invalid, and the session then leaves out any binding with no usable connection.
 // dataKeys is nil when no KMS key wraps data keys.
 func ConnectorConsents(records *store.Store, registry core.Registry, secrets *auth.Sealer, dataKeys *appkeys.Keys,
 	publicURL string) session.Consents {
-	if records == nil || secrets == nil || len(registry.Schemes) == 0 || strings.TrimRight(publicURL, "/") == "" {
+	if records == nil || secrets == nil || len(registry.Schemes) == 0 || !egress.ValidBaseURL(strings.TrimRight(publicURL, "/")) {
 		return nil
 	}
 	// cmd/router builds the Slack apps client wherever connector secrets exist (main.go), and
@@ -448,7 +449,7 @@ func (c consents) begin(ctx context.Context, connection store.ConnectorConnectio
 	// Checked here, not at the callback: a consent the provider cannot send back would
 	// otherwise be found out only after the user approved it.
 	public := strings.TrimRight(c.publicURL, "/")
-	if public == "" {
+	if !egress.ValidBaseURL(public) {
 		return Authorization{}, notConfigured("consents", "this deployment cannot start consents").Because("the deployment has no public URL for consents")
 	}
 	scheme, found := c.registry.Schemes[connection.AuthScheme]
@@ -873,8 +874,13 @@ func (s *Server) handOffConnectorLaunch(w http.ResponseWriter, r *http.Request) 
 		writeError(w, errNoAttempt)
 		return
 	}
-	public, err := parseOrigin(s.publicURL)
-	if err != nil || r.Header.Get("Origin") != public {
+	var public string
+	var err error
+	valid := egress.ValidBaseURL(s.publicURL)
+	if valid {
+		public, err = parseOrigin(s.publicURL)
+	}
+	if !valid || err != nil || r.Header.Get("Origin") != public {
 		writeError(w, forbidden("the handoff must come from the launch page"))
 		return
 	}
@@ -1343,11 +1349,11 @@ func (s *Server) serveConnectorClientMetadata(w http.ResponseWriter, _ *http.Req
 	_ = json.NewEncoder(w).Encode(document)
 }
 
-// ConnectorClientMetadataURL is the router's client_id under CIMD for publicURL, and empty
-// when publicURL is not https, which CIMD section 3 requires of a client_id URL.
+// ConnectorClientMetadataURL returns the router's OAuth client_id URL for Client ID Metadata Documents (CIMD) on publicURL.
+// ConnectorClientMetadataURL returns empty unless publicURL is a valid https base URL, because CIMD section 3 requires https.
 func ConnectorClientMetadataURL(publicURL string) string {
 	base := strings.TrimRight(publicURL, "/")
-	if !strings.HasPrefix(base, "https://") {
+	if !egress.ValidHTTPSBaseURL(base) {
 		return ""
 	}
 	return base + ConnectorClientMetadataPath
@@ -1371,7 +1377,7 @@ func (s *Server) attemptCookie(id, value string, expires time.Time) *http.Cookie
 		Value:    value,
 		Path:     ConnectorCallbackPath,
 		HttpOnly: true,
-		Secure:   strings.HasPrefix(s.publicURL, "https://"),
+		Secure:   egress.ValidHTTPSBaseURL(s.publicURL),
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 	}
@@ -1550,13 +1556,14 @@ func authorizeState(authorizeURL string) (string, error) {
 // has: scheme and host lowercased and the scheme's default port dropped, as the URL
 // Standard's parser leaves them.
 func parseOrigin(raw string) (string, error) {
+	errInvalidOrigin := errors.New("api: not an http(s) URL with a host")
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.User != nil || parsed.Host == "" {
-		return "", errors.New("api: not an http(s) URL with a host")
+	if err != nil || parsed.User != nil || parsed.Hostname() == "" {
+		return "", errInvalidOrigin
 	}
 	scheme := strings.ToLower(parsed.Scheme)
 	if scheme != "http" && scheme != "https" {
-		return "", errors.New("api: not an http(s) URL with a host")
+		return "", errInvalidOrigin
 	}
 	host := strings.ToLower(parsed.Hostname())
 	if strings.Contains(host, ":") {

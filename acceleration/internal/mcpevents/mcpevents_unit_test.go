@@ -10,6 +10,9 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/session"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
 
@@ -141,6 +144,19 @@ func (s *UnitSuite) TestNewRefusesMissingOptions() {
 	_, err := New(Options{})
 
 	s.ErrorContains(err, "a store, sessions, transports and a sealer are required")
+}
+
+func (s *UnitSuite) TestNewValidatesPublicURLAndAllowsLocalHTTP() {
+	base := Options{Store: &store.Store{}, Sessions: &session.Manager{}, Transports: &core.Transports{}, Secrets: &auth.Sealer{}}
+	base.PublicURL = "http://127.0.0.1:8080"
+	_, err := New(base)
+	s.Require().NoError(err)
+
+	for _, bad := range []string{"", "/", "https://user:pass@router.example", "https://router.example?a=1", "https://:8080"} {
+		base.PublicURL = bad
+		_, err = New(base)
+		s.ErrorContains(err, "http or https URL without userinfo, query or fragment", bad)
+	}
 }
 
 func (s *UnitSuite) TestADeliveryTheDatabaseCouldNotPlaceIsLoggedAndAnsweredWithNothingOfIt() {

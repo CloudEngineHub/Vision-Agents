@@ -1078,9 +1078,7 @@ func toConnector(definition store.ConnectorDefinition, publicURL string, operato
 			IDLabel:     text.IDLabel, IDDescription: text.IDDescription,
 			SecretLabel: text.SecretLabel, SecretDescription: text.SecretDescription,
 		}
-		if strings.TrimRight(publicURL, "/") != "" {
-			providerApp.EventsURLPrefix = providerAppEventsURLPrefix(publicURL, definition.ID)
-		}
+		providerApp.EventsURLPrefix = providerAppEventsURLPrefix(publicURL, definition.ID)
 	}
 	shown := Connector{
 		Sandbox:     sandbox,

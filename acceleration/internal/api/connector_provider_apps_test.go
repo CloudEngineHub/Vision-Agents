@@ -208,13 +208,30 @@ func (s *ConnectorProviderAppsSuite) TestMalformedAppIDOnUpdateDoesNotLeakDeploy
 
 	public := s.router.publicURL
 	s.T().Cleanup(func() { s.router.publicURL = public })
-	// Keep the query string out so badAppID stays in the path and url.Parse rejects "%zz".
-	s.router.publicURL = "https://user:secret@internal.corp:8443/prefix"
+	// We use a valid public HTTPS URL so badAppID reaches applyProviderAppManifest and parseBaseURL rejects "%".
+	s.router.publicURL = "https://internal.corp:8443/prefix"
 
 	status, body := s.serverClient.call(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"})
 
 	s.assertInvalidManifestURLResponse(body, status,
-		"user", "secret", "internal.corp", "8443", "prefix", badAppID, "slackapps")
+		"internal.corp", "8443", "prefix", badAppID, "slackapps")
+}
+
+func (s *ConnectorProviderAppsSuite) TestQueryAppIDOnUpdateDoesNotLeakDeploymentURL() {
+	s.create("Acme")
+	badAppID := "A123-" + rand.Text()[:6] + "?secret=1"
+	_, err := s.store.GlobalDB().ExecContext(s.T().Context(),
+		"UPDATE connector_oauth_clients SET provider_app_id = ? WHERE customer_id = ? AND connector_id = 'slack_bot'",
+		badAppID, s.customerID())
+	s.Require().NoError(err)
+
+	public := s.router.publicURL
+	s.T().Cleanup(func() { s.router.publicURL = public })
+	s.router.publicURL = "https://internal.corp:8443/prefix"
+
+	status, body := s.serverClient.call(http.MethodPut, providerAppPath("slack_bot"), ConnectorProviderAppRequest{Name: "Acme"})
+
+	s.assertInvalidManifestURLResponse(body, status, "internal.corp", "8443", "prefix", badAppID, "secret", "slackapps")
 }
 
 func (s *ConnectorProviderAppsSuite) TestInvalidIPRangeAnswersExactInvalidRequest() {
@@ -649,15 +666,15 @@ func (s *ConnectorProviderAppsSuite) TestFailedOrphanDeleteOnInternalErrorReturn
 }
 
 func (s *ConnectorProviderAppsSuite) TestPathOnlyPublicURLIsRefusedForProviderApps() {
-	s.assertPublicURLRefusedForProviderApps("https:///foo")
+	s.assertInvalidBaseURLRefused("https:///foo")
 }
 
 func (s *ConnectorProviderAppsSuite) TestPortOnlyPublicURLIsRefusedForProviderApps() {
-	s.assertPublicURLRefusedForProviderApps("https://:8080")
+	s.assertInvalidBaseURLRefused("https://:8080")
 }
 
 func (s *ConnectorProviderAppsSuite) TestSchemeOnlyPublicURLIsRefusedForProviderApps() {
-	s.assertPublicURLRefusedForProviderApps("https://")
+	s.assertInvalidBaseURLRefused("https://")
 }
 
 func (s *ConnectorProviderAppsSuite) TestHTTPPublicURLIsRefusedForProviderApps() {
@@ -665,20 +682,43 @@ func (s *ConnectorProviderAppsSuite) TestHTTPPublicURLIsRefusedForProviderApps()
 }
 
 func (s *ConnectorProviderAppsSuite) TestMalformedPublicURLIsRefusedForProviderApps() {
-	s.assertPublicURLRefusedForProviderApps("https://bad host")
+	s.assertInvalidBaseURLRefused("https://bad host")
 }
 
 func (s *ConnectorProviderAppsSuite) TestUppercaseSchemeHTTPSURLIsRefusedForProviderApps() {
 	before := len(s.slack.SlackApps())
-	s.assertPublicURLRefusedForProviderApps(uppercaseHTTPSPublicURL)
+	s.assertInvalidBaseURLRefused(uppercaseHTTPSPublicURL)
 	s.Len(s.slack.SlackApps(), before)
+}
+
+func (s *ConnectorProviderAppsSuite) TestUnsafePublicURLsAreRefusedForProviderApps() {
+	for _, bad := range []string{
+		"https://user:secret@internal.corp:8443/prefix",
+		"https://router.example?a=1",
+		"https://router.example#frag",
+		"https://router.example:0",
+		"https://router.example:65536",
+		`https://evil.com\@router.example`,
+		"https://router.example/\x80",
+	} {
+		s.assertInvalidBaseURLRefused(bad)
+	}
+	for _, bad := range []string{
+		"https://[::1]:8443",
+		"https://127.0.0.1:8080",
+		"https://169.254.169.254",
+		"https://localhost:8443",
+		"https://2130706433",
+	} {
+		s.assertPublicURLRefusedForProviderApps(bad)
+	}
 }
 
 func (s *ConnectorProviderAppsSuite) TestValidPublicURLsAreAcceptedByProviderAppsConsents() {
 	userConnector := s.userSlackConnector()
 	request := session.ConsentRequest{CustomerID: s.customerID(), ConnectorID: userConnector, UserID: "chat-user"}
 
-	for _, valid := range []string{"https://example.com", "https://example.com:8443", "https://example.com/prefix", "https://[::1]:8443"} {
+	for _, valid := range []string{"https://example.com", "https://example.com:8443", "https://example.com/prefix", "https://[2606:4700:4700::1111]:8443"} {
 		_, err := ConnectorConsents(s.store, s.connectors, s.sealer, nil, valid)(s.T().Context(), request)
 		s.Require().Error(err)
 		s.Contains(err.Error(), "provider-app", valid)
@@ -1745,7 +1785,7 @@ func (s *ConnectorProviderAppsSuite) assertOrphanDeleteLogged(loggedBefore int, 
 	}
 }
 
-func (s *ConnectorProviderAppsSuite) assertPublicURLRefusedForProviderApps(publicURL string) {
+func (s *ConnectorProviderAppsSuite) assertProviderAppsNotConfigured(publicURL string) {
 	s.T().Helper()
 	public := s.router.publicURL
 	s.T().Cleanup(func() { s.router.publicURL = public })
@@ -1760,8 +1800,29 @@ func (s *ConnectorProviderAppsSuite) assertPublicURLRefusedForProviderApps(publi
 		DocURL:  "https://getstream.io/agents/docs/api/errors/#not_configured",
 		Context: &ErrorContext{Feature: "provider_apps"},
 	}, failure)
+}
 
-	status, failure = s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections/"+s.connection()+"/authorizations", nil)
+func (s *ConnectorProviderAppsSuite) assertInvalidBaseURLRefused(publicURL string) {
+	s.T().Helper()
+	s.assertProviderAppsNotConfigured(publicURL)
+
+	status, failure := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections/"+s.connection()+"/authorizations", nil)
+	s.Equal(http.StatusBadRequest, status)
+	s.Equal(ErrorDetail{
+		Type:    ErrorTypeInvalidRequest,
+		Code:    errcode.NotConfigured,
+		Message: "this deployment cannot start consents",
+		DocURL:  "https://getstream.io/agents/docs/api/errors/#not_configured",
+		Context: &ErrorContext{Feature: "consents"},
+	}, failure)
+	s.Nil(ConnectorConsents(s.store, s.connectors, s.sealer, nil, publicURL))
+}
+
+func (s *ConnectorProviderAppsSuite) assertPublicURLRefusedForProviderApps(publicURL string) {
+	s.T().Helper()
+	s.assertProviderAppsNotConfigured(publicURL)
+
+	status, failure := s.serverClient.failureDetail(http.MethodPost, "/v1/agents/connections/"+s.connection()+"/authorizations", nil)
 	s.Equal(http.StatusBadRequest, status)
 	s.Equal(codeNoOAuthClient, failure.Code)
 	s.NotContains(failure.Message, "provider-app")

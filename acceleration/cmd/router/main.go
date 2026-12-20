@@ -1704,7 +1704,7 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 	// reconciliations run through the shared async runtime.
 	var mcpEventsService *mcpevents.Service
 	if connectorResolver != nil && connectorSecrets != nil && pgStore != nil && sessions != nil &&
-		strings.HasPrefix(settings.PublicURL, "https://") {
+		egress.ValidHTTPSBaseURL(settings.PublicURL) {
 		mcpEventsService, err = mcpevents.New(mcpevents.Options{
 			Store: pgStore, Sessions: sessions, Registry: connectors, Transports: connectorTransports,
 			Secrets: connectorSecrets, DataKeys: connectorDataKeys, PublicURL: settings.PublicURL, Tasks: taskManager, Logger: logger,

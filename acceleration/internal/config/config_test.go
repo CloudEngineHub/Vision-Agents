@@ -979,9 +979,17 @@ func (s *ConfigSuite) TestARegionsOwnURLThatNoPathCanFollowIsRefused() {
 		"region-1.router.example.com",
 		"ftp://region-1.router.example.com",
 		"https://",
+		"https://:8080",
 		"https://user@region-1.router.example.com",
 		"https://region-1.router.example.com/?region=1",
+		"https://region-1.router.example.com?",
 		"https://region-1.router.example.com/#region",
+		"https://region-1.router.example.com#",
+		`https://region-1.router.example.com\bad`,
+		"https://region-1.router.example.com/\x80",
+		"HTTPS://region-1.router.example.com",
+		"https://region-1.router.example.com:0",
+		"https://region-1.router.example.com:65536",
 		"https://region 1.router.example.com",
 	} {
 		s.T().Setenv("ROUTER_REGION_PUBLIC_URL", region)
@@ -994,6 +1002,23 @@ func (s *ConfigSuite) TestARegionsOwnURLThatNoPathCanFollowIsRefused() {
 	s.T().Setenv("ROUTER_REGION_PUBLIC_URL", "http://localhost:8080/")
 	_, _, err := Load("")
 	s.NoError(err, "a local router's address is taken")
+}
+
+func (s *ConfigSuite) TestInvalidPublicURLIsRefusedWithoutEchoingPassword() {
+	s.T().Setenv("ROUTER_PUBLIC_URL", "https://ops:public-password@router.example.com")
+	_, _, err := Load("")
+	s.Require().ErrorContains(err, "public_url (ROUTER_PUBLIC_URL) must be an http or https address")
+	s.NotContains(err.Error(), "public-password")
+
+	for _, bad := range []string{
+		"https://:8080", "https://router.example.com?a=1", "https://router.example.com#",
+		`https://router.example.com\bad`, "https://router.example.com/\x80",
+		"https://router.example.com:0", "https://router.example.com:65536",
+	} {
+		s.T().Setenv("ROUTER_PUBLIC_URL", bad)
+		_, _, err = Load("")
+		s.ErrorContains(err, "public_url (ROUTER_PUBLIC_URL) must be an http or https address", bad)
+	}
 }
 
 // A region URL with a password in it is refused without the password, since the error goes to

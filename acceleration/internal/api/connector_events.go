@@ -13,6 +13,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/routes"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/eventforward"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -33,8 +34,13 @@ const providerAppEventsPath = routes.Version + routes.ProviderAppEventsPath
 
 // providerAppEventsURLPrefix is the URL a connector's provider apps deliver to, without the
 // app's id: the public URL, providerAppEventsPath and the connector id, ending in "/".
+// The prefix is empty when publicURL is empty or invalid, so the API never returns a malformed webhook URL.
 func providerAppEventsURLPrefix(publicURL, connectorID string) string {
-	return strings.TrimRight(publicURL, "/") + providerAppEventsPath + connectorID + "/"
+	base := strings.TrimRight(publicURL, "/")
+	if !egress.ValidBaseURL(base) {
+		return ""
+	}
+	return base + providerAppEventsPath + connectorID + "/"
 }
 
 // maxConnectorEventBytes caps the body read before it is verified. Slack's pages name no

@@ -508,6 +508,8 @@ func (s *AuthorizationsSuite) TestAConsentWhoseConnectionCannotBeReadIsLogged() 
 	s.Equal(http.StatusFound, finished.StatusCode)
 	s.Equal(s.landing(id, consentFailed), finished.Header.Get("Location"))
 	line := s.logged.line(s.T(), "could not read the connection a consent finished for", id)
+	s.Contains(line, "level=ERROR")
+	s.Contains(line, "app_id="+s.customerID())
 	s.Contains(line, " connector="+connector+" ")
 	s.Contains(line, " error=")
 	for _, sent := range []string{callback.Query().Get("state"), callback.Query().Get("code")} {

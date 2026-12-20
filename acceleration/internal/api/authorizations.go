@@ -1037,7 +1037,10 @@ func (s *Server) endConsent(w http.ResponseWriter, r *http.Request, returnTo, co
 	http.Redirect(w, r, destination.String(), http.StatusFound)
 }
 
-const consentClientLockLog = "could not lock the connector's OAuth client for a consent"
+const (
+	consentClientLockLog     = "could not lock the connector's OAuth client for a consent"
+	consentConnectionReadLog = "could not read the connection a consent finished for"
+)
 
 // completeConsent exchanges the callback through the scheme and stores what it got, and
 // says how the consent ended.
@@ -1050,8 +1053,8 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 	}
 	connection, err := s.store.ConnectorConnections.Get(ctx, row.CustomerID, row.ConnectionID)
 	if err != nil {
-		s.logger.Error("could not read the connection a consent finished for", "connection", row.ConnectionID,
-			"connector", sealed.ConnectorID, "error", err)
+		s.logger.ErrorContext(ctx, consentConnectionReadLog, "app_id", row.CustomerID,
+			"connection", row.ConnectionID, "connector", sealed.ConnectorID, "error", err)
 		return consentFailed
 	}
 	latest, err := s.store.ConnectorDefinitions.Latest(ctx, row.CustomerID, connection.ConnectorID)
@@ -1067,7 +1070,11 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 			"connection", row.ConnectionID, "connector", sealed.ConnectorID)
 		return consentFailed
 	}
-	manifest, err := s.connectionManifest(ctx, connection, sealed.DefinitionRevision)
+	var manifest core.ResolvedManifest
+	definition, err := s.store.ConnectorDefinitions.Get(ctx, connection.CustomerID, connection.ConnectorID, sealed.DefinitionRevision)
+	if err == nil {
+		manifest, err = definitionManifest(definition, connection)
+	}
 	if err != nil {
 		s.logger.Error("could not resolve a connection's manifest for its consent", "connection", row.ConnectionID, "error", err)
 		return consentFailed
@@ -1076,20 +1083,35 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 		s.logger.Info("a before_complete hook refused a consent", "connection", row.ConnectionID, "error", err)
 		return consentFailed
 	}
-	// Take a shared lock on 846 so concurrent consents run together while deletes wait, and skip
-	// callbacks with an error or without one non-empty code since they fail in scheme.Complete
-	// without touching OAuth client rows.
+	// We take the shared OAuth client lock so deletes wait for consents on customer clients and
+	// revoke_on_delete custom connectors. Callbacks with an error or without a single non-empty
+	// code skip the lock because they never exchange a code.
 	var outcome string
 	var previous core.CredentialState
 	var credentials core.StoredCredentials
 	if sealed.Scheme == oauth2code.Name &&
-		oauth2code.UsesCustomerClient(sealed.State) &&
+		(oauth2code.UsesCustomerClient(sealed.State) ||
+			(strings.HasPrefix(connection.ConnectorID, store.CustomPrefix) && definition.Manifest.RevokeOnDelete)) &&
 		query.Get("error") == "" &&
 		len(query["code"]) == 1 &&
 		query["code"][0] != "" {
 		lockCtx, cancelLock := context.WithTimeout(ctx, s.oauthClientLockWait())
 		defer cancelLock()
 		err := s.store.ConnectorOAuthClients.WithOAuthClientSharedLock(lockCtx, row.CustomerID, connection.ConnectorID, func() error {
+			// We re-read the connection inside the OAuth client lock because a forced delete can
+			// remove the connection while a DCR or CIMD consent waits. For those clients,
+			// oauth2code does not query Postgres before calling /token.
+			if _, getErr := s.store.ConnectorConnections.Get(ctx, row.CustomerID, row.ConnectionID); getErr != nil {
+				if errors.Is(getErr, store.ErrNoConnectorConnection) {
+					s.logger.InfoContext(ctx, consentConnectionReadLog, "app_id", row.CustomerID,
+						"connection", row.ConnectionID, "connector", sealed.ConnectorID, "error", getErr)
+				} else {
+					s.logger.ErrorContext(ctx, consentConnectionReadLog, "app_id", row.CustomerID,
+						"connection", row.ConnectionID, "connector", sealed.ConnectorID, "error", getErr)
+				}
+				outcome = consentFailed
+				return nil
+			}
 			outcome, previous, credentials = s.completeConsentLocked(ctx, row, sealed, query, connection, manifest, scheme, ref)
 			return nil
 		})

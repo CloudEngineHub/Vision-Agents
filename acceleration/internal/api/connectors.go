@@ -847,9 +847,9 @@ func (s *Server) deleteConnector(ctx context.Context, request *deleteConnectorRe
 		lockCtx, cancelLock := context.WithDeadline(ctx, deadline)
 		defer cancelLock()
 		var innerErr error
-		// We hold the exclusive OAuth client lock so active customer-client consents and imports
-		// finish first. New customer-client consents and imports wait until the definition and
-		// client rows are gone.
+		// We hold the exclusive OAuth client lock so active customer-client imports and consents
+		// on customer clients or revoke_on_delete custom connectors finish before we list grants.
+		// New matching imports and consents wait until the delete ends.
 		err = s.store.ConnectorOAuthClients.WithOAuthClientLock(lockCtx, customerID, request.ID, func() error {
 			detached := context.WithoutCancel(ctx)
 			reads, cancelReads := context.WithDeadline(detached, deadline)

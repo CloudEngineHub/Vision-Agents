@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	"encoding/json"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -122,13 +123,37 @@ func (b *recordedBody) readRest() (bool, error) {
 // redacted is what a redaction puts in place of what it takes out.
 const redacted = "[redacted]"
 
-// redactionForm is one secret or request form to redact. When hexMask is non-nil,
-// hexMask[j] is true iff byte j is a hex digit inside a valid %XX escape of text, and text
-// holds that hex digit in lowercase.
+// redactionForm is one form of a secret or request value to strip from error bodies.
+// hexMask marks lowercase hex digits in %XX, %25XX, or \uXXXX escapes to match them in any case.
 type redactionForm struct {
 	text    string
 	hexMask []bool
 }
+
+type foldFlags uint8
+
+const (
+	foldDoublePercent foldFlags = 1 << iota
+	foldJSON
+)
+
+type formKey struct {
+	raw   string
+	flags foldFlags
+}
+
+const (
+	// pathEscapedExtras lists the bytes beyond RFC 3986 unreserved that url.PathEscape leaves
+	// unescaped, because length checks and RFC 3986 guards depend on them.
+	pathEscapedExtras = "$&+:=@"
+	// ecUnreservedExtras lists the bytes beyond RFC 3986 unreserved that JavaScript
+	// encodeURIComponent (ECMA-262) leaves unescaped, because its forms and length checks need them.
+	ecUnreservedExtras = "!*'()"
+	htmlAmp            = "&amp;"
+)
+
+// html4Replacer writes &quot; and leaves single quotes literal because Go's html.EscapeString writes &#34; and &#39; instead.
+var html4Replacer = strings.NewReplacer("&", htmlAmp, "<", "&lt;", ">", "&gt;", "\"", "&quot;")
 
 // redaction is what a provider's error body may echo of the request that must not be kept,
 // in the order it is taken out: the path and query together before the path apart.
@@ -162,8 +187,10 @@ func secretValues(scheme Scheme, credential AccessCredential) []string {
 	return secretStrings(credential)
 }
 
-// redactionFrom builds plain, single/double URL-escaped, and JSON-escaped forms of values over
-// one byte because providers may echo them. Longest forms sort first so nested values are redacted whole.
+// redactionFrom builds plain, URL-escaped, HTML-escaped, and JSON-escaped forms of values over one byte and sorts
+// them longest first so nested values are redacted whole. It omits triple URL-escaping, JSON-then-URL,
+// URL-after-HTML, HTML-after-JSON, HTML-after-URL (except & on PathEscape), &apos;, extra numeric HTML entities,
+// and mixed-quote or &<>-only HTML variants because emitting every combination would amplify allocations.
 func redactionFrom(found []string) redaction {
 	return redactionFromMax(found, 0)
 }
@@ -172,33 +199,45 @@ func redactionFrom(found []string) redaction {
 // forms longer than maxLen when maxLen > 0, since whole-match redaction cannot match them.
 func redactionFromMax(found []string, maxLen int) redaction {
 	var r redaction
-	var seenRaw map[string]string
-	add := func(raw string) string {
+	var seenRaw map[formKey]string
+	add := func(raw string, flags foldFlags) string {
 		if maxLen > 0 && len(raw) > maxLen {
 			return ""
 		}
-		if text, ok := seenRaw[raw]; ok {
+		key := formKey{raw: raw, flags: flags}
+		if text, ok := seenRaw[key]; ok {
 			return text
 		}
 		if seenRaw == nil {
-			seenRaw = make(map[string]string, 16)
+			seenRaw = make(map[formKey]string, 16)
 		}
-		form := newRedactionForm(raw)
-		seenRaw[raw] = form.text
-		if !slices.ContainsFunc(r, func(existing redactionForm) bool { return existing.text == form.text }) {
+		form := newRedactionForm(raw, flags)
+		seenRaw[key] = form.text
+		if idx := slices.IndexFunc(r, func(existing redactionForm) bool { return existing.text == form.text }); idx >= 0 {
+			r[idx].hexMask = mergeHexMask(r[idx].hexMask, form.hexMask)
+		} else {
 			r = append(r, form)
 		}
 		return form.text
 	}
-	addPathJSON := func(x string) string {
-		text := add(x)
-		if text == "" {
-			return ""
+	addQuery := func(x string, flags foldFlags) {
+		if maxLen > 0 && queryEscapeLen(x) > maxLen {
+			return
 		}
-		if strings.IndexByte(x, '&') >= 0 {
-			add(strings.ReplaceAll(x, "&", `\u0026`))
+		add(url.QueryEscape(x), flags)
+	}
+	addPathEscaped := func(x string, flags foldFlags) {
+		if add(x, flags) == "" {
+			return
 		}
-		return text
+		if count := strings.Count(x, "&"); count > 0 {
+			if maxLen <= 0 || len(x)+5*count <= maxLen {
+				add(strings.ReplaceAll(x, "&", `\u0026`), flags)
+			}
+			if maxLen <= 0 || len(x)+4*count <= maxLen {
+				add(strings.ReplaceAll(x, "&", htmlAmp), flags)
+			}
+		}
 	}
 	for i, s := range found {
 		// Why: a one-byte value, the path "/" of a URL with none, would take every such byte
@@ -206,27 +245,51 @@ func redactionFromMax(found []string, maxLen int) redaction {
 		if len(s) <= 1 || (maxLen > 0 && len(s) > maxLen) || slices.Contains(found[:i], s) {
 			continue
 		}
-		add(s)
+		add(s, 0)
 		for _, j := range jsonEscaped(s) {
-			add(j)
+			add(j, foldJSON)
 		}
-		q := url.QueryEscape(s)
-		if maxLen <= 0 || len(q) <= maxLen {
-			qLow := add(q)
-			add(url.QueryEscape(q))
-			addPathJSON(url.PathEscape(q))
-			if qLow != "" && qLow != q {
-				add(url.QueryEscape(qLow))
-				addPathJSON(url.PathEscape(qLow))
+		if strings.ContainsAny(s, "&<>\"") && (maxLen <= 0 || htmlEscapedLen(s, false) <= maxLen) {
+			add(html4Replacer.Replace(s), 0)
+		}
+		if strings.ContainsAny(s, "\"'") && (maxLen <= 0 || htmlEscapedLen(s, true) <= maxLen) {
+			add(html.EscapeString(s), 0)
+		}
+		var q string
+		if maxLen <= 0 || queryEscapeLen(s) <= maxLen {
+			q = url.QueryEscape(s)
+			add(q, 0)
+			addQuery(q, foldDoublePercent)
+			if maxLen <= 0 || pathEscapeLen(q) <= maxLen {
+				addPathEscaped(url.PathEscape(q), foldDoublePercent)
 			}
 		}
-		if p := url.PathEscape(s); p != q && (maxLen <= 0 || len(p) <= maxLen) {
-			pLow := addPathJSON(p)
-			add(url.QueryEscape(p))
-			addPathJSON(url.PathEscape(p))
-			if pLow != "" && pLow != p {
-				add(url.QueryEscape(pLow))
-				addPathJSON(url.PathEscape(pLow))
+		if maxLen <= 0 || pathEscapeLen(s) <= maxLen {
+			if p := url.PathEscape(s); p != q {
+				addPathEscaped(p, 0)
+				addQuery(p, foldDoublePercent)
+				if maxLen <= 0 || pathEscapeLen(p) <= maxLen {
+					addPathEscaped(url.PathEscape(p), foldDoublePercent)
+				}
+			}
+		}
+		// Any '+' in q came from a space because QueryEscape encodes literal '+' as '%2B'.
+		// We skip building RFC 3986 form u unless q has '+' and s has pathEscapedExtras, because otherwise u equals q or p.
+		if q != "" && strings.IndexByte(q, '+') >= 0 && strings.ContainsAny(s, pathEscapedExtras) {
+			if maxLen <= 0 || len(q)+2*strings.Count(q, "+") <= maxLen {
+				u := strings.ReplaceAll(q, "+", "%20")
+				add(u, 0)
+				addQuery(u, foldDoublePercent)
+			}
+		}
+		if strings.ContainsAny(s, ecUnreservedExtras) {
+			if ecLen := escapedLen(s, isECUnreserved); ecLen > len(s) && (maxLen <= 0 || ecLen <= maxLen) {
+				ec := encodeURIComponent(s, ecLen)
+				add(ec, 0)
+				if maxLen <= 0 || len(ec)+2*strings.Count(ec, "%") <= maxLen {
+					add(strings.ReplaceAll(ec, "%", "%25"), foldDoublePercent)
+				}
+				addQuery(ec, foldDoublePercent)
 			}
 		}
 	}
@@ -234,28 +297,130 @@ func redactionFromMax(found []string, maxLen int) redaction {
 	return r
 }
 
-// newRedactionForm records s with any valid %XX escapes lowercased and marked in hexMask so
-// matching folds hex case only inside those escapes while leaving non-escape letters exact.
-func newRedactionForm(s string) redactionForm {
-	if strings.IndexByte(s, '%') < 0 {
+func mergeHexMask(dst, src []bool) []bool {
+	if src == nil {
+		return dst
+	}
+	if dst == nil {
+		return src
+	}
+	for j := range dst {
+		dst[j] = dst[j] || src[j]
+	}
+	return dst
+}
+
+// newRedactionForm lowercases and marks %XX, flagged %25XX, and flagged \uXXXX hex digits in hexMask to fold only escape case.
+// newRedactionForm skips \\ pairs on JSON forms because \\uXXXX is a literal backslash, not a Unicode escape.
+func newRedactionForm(s string, flags foldFlags) redactionForm {
+	foldJSON := flags&foldJSON != 0
+	if strings.IndexByte(s, '%') < 0 && (!foldJSON || strings.IndexByte(s, '\\') < 0) {
 		return redactionForm{text: s}
 	}
+	foldDouble := flags&foldDoublePercent != 0
 	var out []byte
 	var mask []bool
-	for i := 0; i+2 < len(s); i++ {
-		if s[i] == '%' && isHex(s[i+1]) && isHex(s[i+2]) {
-			if out == nil {
-				out = []byte(s)
-				mask = make([]bool, len(s))
+	mark := func(start, end int) {
+		if out == nil {
+			out = []byte(s)
+			mask = make([]bool, len(s))
+		}
+		for j := start; j < end; j++ {
+			out[j] = lowerHex(out[j])
+			mask[j] = true
+		}
+	}
+	for i := 0; i < len(s); i++ {
+		if foldJSON && s[i] == '\\' {
+			if i+1 < len(s) && s[i+1] == '\\' {
+				i++
+				continue
 			}
-			out[i+1], out[i+2] = lowerHex(s[i+1]), lowerHex(s[i+2])
-			mask[i+1], mask[i+2] = true, true
+			if i+5 < len(s) && s[i+1] == 'u' && isHex(s[i+2]) && isHex(s[i+3]) && isHex(s[i+4]) && isHex(s[i+5]) {
+				mark(i+2, i+6)
+				i += 5
+				continue
+			}
+			continue
+		}
+		if s[i] == '%' && i+2 < len(s) && isHex(s[i+1]) && isHex(s[i+2]) {
+			mark(i+1, i+3)
+			if foldDouble && s[i+1] == '2' && s[i+2] == '5' && i+4 < len(s) && isHex(s[i+3]) && isHex(s[i+4]) {
+				mark(i+3, i+5)
+			}
 		}
 	}
 	if out == nil {
 		return redactionForm{text: s}
 	}
 	return redactionForm{text: string(out), hexMask: mask}
+}
+
+func isUnreserved(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' ||
+		b == '-' || b == '_' || b == '.' || b == '~'
+}
+
+func isECUnreserved(b byte) bool {
+	return isUnreserved(b) || strings.IndexByte(ecUnreservedExtras, b) >= 0
+}
+
+func escapedLen(s string, keep func(byte) bool) int {
+	n := len(s)
+	for i := 0; i < len(s); i++ {
+		if !keep(s[i]) {
+			n += 2
+		}
+	}
+	return n
+}
+
+func queryEscapeLen(s string) int {
+	return escapedLen(s, func(b byte) bool { return isUnreserved(b) || b == ' ' })
+}
+
+func pathEscapeLen(s string) int {
+	return escapedLen(s, func(b byte) bool { return isUnreserved(b) || strings.IndexByte(pathEscapedExtras, b) >= 0 })
+}
+
+func encodeURIComponent(s string, size int) string {
+	const hexDigits = "0123456789ABCDEF"
+	var out strings.Builder
+	out.Grow(size)
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if isECUnreserved(c) {
+			out.WriteByte(c)
+		} else {
+			out.WriteByte('%')
+			out.WriteByte(hexDigits[c>>4])
+			out.WriteByte(hexDigits[c&0x0f])
+		}
+	}
+	return out.String()
+}
+
+func htmlEscapedLen(s string, goEscape bool) int {
+	n := len(s)
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '&':
+			n += 4
+		case '<', '>':
+			n += 3
+		case '"':
+			if goEscape {
+				n += 4
+			} else {
+				n += 5
+			}
+		case '\'':
+			if goEscape {
+				n += 4
+			}
+		}
+	}
+	return n
 }
 
 func isHex(b byte) bool {

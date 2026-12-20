@@ -681,6 +681,77 @@ func (s *TransportsSuite) TestAnExchangeRedactAndErrorBodyStripDoubleEncodedAndP
 	s.Equal(want, exchange.RedactCredential(body))
 }
 
+func (s *TransportsSuite) TestAnExchangeRedactsRFC3986EncodeURIComponentHTMLAndMixedEscapes() {
+	secret := "a b!c/d&e<f\"g'h"
+	s.resolver.renew(secret)
+	s.provider.accept(secret)
+	body := strings.Join([]string{
+		"rfc a%20b%21c%2Fd%26e%3Cf%22g%27h",
+		"rfc2 a%2520b%2521c%252fd%2526e%253Cf%2522g%2527h",
+		"ec a%20b!c%2Fd%26e%3Cf%22g'h",
+		"ec2 a%2520b!c%252fd%2526e%253Cf%2522g'h",
+		"qec a%2520b%21c%252fd%2526e%253Cf%2522g%27h",
+		"h4 a b!c/d&amp;e&lt;f&quot;g'h",
+		"goh a b!c/d&amp;e&lt;f&#34;g&#39;h",
+		"ph a%20b%21c%2Fd&amp;e%3Cf%22g%27h",
+		"pph a%2520b%2521c%252fd&amp;e%253Cf%2522g%2527h",
+		`ju a b!c/d\u0026e\u003Cf\"g'h`,
+	}, " ")
+	s.provider.answer(http.StatusBadRequest, nil, body)
+	ctx, exchange := core.WithExchange(context.Background())
+
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+
+	s.Require().NoError(err)
+	s.read(response)
+	want := "rfc [redacted] rfc2 [redacted] ec [redacted] ec2 [redacted] qec [redacted] h4 [redacted] goh [redacted] ph [redacted] pph [redacted] ju [redacted]"
+	s.Equal(want, exchange.ErrorBody())
+	s.Equal(want, exchange.Redact(body))
+	s.Equal(want, exchange.RedactCredential(body))
+}
+
+func (s *TransportsSuite) TestAnExchangeKeepsNoStartOfUppercaseJSONOrMixedDoubleEscapeItsKiBEndsInside() {
+	s.resolver.renew("a/b<c")
+	s.provider.accept("a/b<c")
+	before := strings.Repeat("b", 1012)
+	s.provider.answer(http.StatusBadRequest, nil, before+"a%252fb%253Cc tail")
+	ctx, exchange := core.WithExchange(context.Background())
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+	s.Require().NoError(err)
+	s.read(response)
+	s.Equal(before, exchange.ErrorBody())
+
+	s.resolver.renew("a<b")
+	s.provider.accept("a<b")
+	beforeJSON := strings.Repeat("b", 1017)
+	s.provider.answer(http.StatusBadRequest, nil, beforeJSON+`a\u003Cb tail`)
+	ctxJSON, exchangeJSON := core.WithExchange(context.Background())
+	responseJSON, err := s.postWith(ctxJSON, s.client(), s.provider.URL+"/mcp")
+	s.Require().NoError(err)
+	s.read(responseJSON)
+	s.Equal(beforeJSON, exchangeJSON.ErrorBody())
+}
+
+func (s *TransportsSuite) TestAnExchangeKeepsLiteralBackslashJSONAndSinglePercentCase() {
+	s.resolver.renew(`a\u003cb`)
+	s.provider.accept(`a\u003cb`)
+	s.provider.answer(http.StatusBadRequest, nil, "ok")
+	ctx, exchange := core.WithExchange(context.Background())
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+	s.Require().NoError(err)
+	s.read(response)
+	s.Equal(`a\\u003Cb [redacted]`, exchange.Redact(`a\\u003Cb a\\u003cb`))
+
+	s.resolver.renew("%ab")
+	s.provider.accept("%ab")
+	s.provider.answer(http.StatusBadRequest, nil, "ok")
+	ctxPct, exchangePct := core.WithExchange(context.Background())
+	responsePct, err := s.postWith(ctxPct, s.client(), s.provider.URL+"/mcp")
+	s.Require().NoError(err)
+	s.read(responsePct)
+	s.Equal("%25AB %2525AB [redacted]", exchangePct.Redact("%25AB %2525AB %25ab"))
+}
+
 func (s *TransportsSuite) TestAnExchangeKeepsNoStartOfADoubleEncodedPathJSONSecretItsKiBEndsInside() {
 	secret := "a b/c&d"
 	s.resolver.renew(secret)
@@ -812,7 +883,7 @@ func (s *TransportsSuite) TestAnExchangeRedactOnNonMatchingLargeBodyWithPercentA
 		response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
 		s.Require().NoError(err)
 		s.read(response)
-		htmlBody := largeBody + `\u0026`
+		htmlBody := largeBody + `\u0026\u003C&amp;`
 
 		allocs := testing.AllocsPerRun(10, func() {
 			if got := exchange.Redact(htmlBody); got != htmlBody {

@@ -217,6 +217,44 @@ func (s *LoggedDescriptionSuite) TestLoggedDescriptionSkipsOversizedSecretsWithL
 		_ = core.LoggedDescription(longText, slash30KAmp)
 	})
 	s.Less(bytes30KAmp, uint64(5_000_000))
+
+	spaceAmp25K := strings.Repeat(" &", 25_000)
+	bytesSpaceAmp25K := measureAllocBytes(func() {
+		_ = core.LoggedDescription(longText, spaceAmp25K)
+	})
+	s.Less(bytesSpaceAmp25K, uint64(2_800_000))
+}
+
+func (s *LoggedDescriptionSuite) TestRFC3986EncodeURIComponentAndHTMLEscapedSecretsAreRedacted() {
+	secret := "a b!c&d<e\"f'g"
+	text := strings.Join([]string{
+		"rfc a%20b%21c%26d%3Ce%22f%27g",
+		"rfc2 a%2520b%2521c%2526d%253ce%2522f%2527g",
+		"ec a%20b!c%26d%3Ce%22f'g",
+		"ec2 a%2520b!c%2526d%253ce%2522f'g",
+		"qec a%2520b%21c%2526d%253Ce%2522f%27g",
+		"h4 a b!c&amp;d&lt;e&quot;f'g",
+		"goh a b!c&amp;d&lt;e&#34;f&#39;g",
+		"ph a%20b%21c&amp;d%3Ce%22f%27g",
+		"pph a%2520b%2521c&amp;d%253Ce%2522f%2527g",
+	}, " ")
+	s.Equal("rfc [redacted] rfc2 [redacted] ec [redacted] ec2 [redacted] qec [redacted] h4 [redacted] goh [redacted] ph [redacted] pph [redacted]",
+		core.LoggedDescription(text, secret))
+}
+
+func (s *LoggedDescriptionSuite) TestUppercaseJSONUnicodeAndMixedInnerDoubleEscapesAreRedacted() {
+	s.Equal("json [redacted] esc [redacted] dbl [redacted] keep literal \\\\u003C",
+		core.LoggedDescription(`json a\u003Cb esc a\\\u003Cb dbl a%252fb%253Cc keep literal \\u003C`, "a<b", `a\<b`, "a/b<c", `a\u003cb`))
+	s.Equal("keep %25AB and %2525AB", core.LoggedDescription("keep %25AB and %2525AB", "%ab"))
+}
+
+func (s *LoggedDescriptionSuite) TestNormalNonSecretTextIsUnchanged() {
+	s.Equal("access denied for scope read:user, see https://idp.example",
+		core.LoggedDescription("access denied for scope read:user, see https://idp.example/docs?x=1", "rt-secret/1&2"))
+	s.Equal("plain text with &lt;tag&gt; and !*'() symbols",
+		core.LoggedDescription("plain text with &lt;tag&gt; and !*'() symbols", "tok/1!2&3"))
+	s.Equal(`literal \\u003c and %25AB and &amp;`,
+		core.LoggedDescription(`literal \\u003c and %25AB and &amp;`, "a/b<c&d"))
 }
 
 func (s *LoggedDescriptionSuite) TestExactLengthEncodedFormsAreRedacted() {
@@ -246,10 +284,10 @@ const seeRedactedURL = "see <url>"
 func measureAllocBytes(fn func()) uint64 {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
-	// Warm up runtime state and take the minimum of three runs because GC or pool misses under -race add jitter.
+	// Warm up runtime state and take the minimum of twelve runs because GC or pool misses under -race add jitter.
 	fn()
 	minBytes := ^uint64(0)
-	for range 3 {
+	for range 12 {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		fn()

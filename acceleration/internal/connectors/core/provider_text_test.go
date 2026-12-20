@@ -228,6 +228,21 @@ func (s *LoggedDescriptionSuite) TestLeadingAmpersandPathEscapedJSONFormIsRedact
 	s.Equal("[redacted]", core.LoggedDescription(`\u0026a%2Fb`, "&a/b"))
 }
 
+func (s *LoggedDescriptionSuite) TestEncodedURLsInDescriptionKeepOnlyTheirHosts() {
+	text := `token rt-1 failed, see https:\/\/idp.example\/e?t=rt-1 and https%3A%2F%2Fother.example%2Fp%3Fs%3D2`
+
+	s.Equal("token [redacted] failed, see https://idp.example and https://other.example",
+		core.LoggedDescription(text, "rt-1"))
+}
+
+func (s *LoggedDescriptionSuite) TestEncodedHostnameBytesInPercentEncodedURLsAreRedacted() {
+	const secret = "rt-1"
+	s.Equal(seeRedactedURL, core.LoggedDescription("see https%3A%2F%2F%72%74-1.example%2Fp?x=1", secret))
+	s.Equal(seeRedactedURL, core.LoggedDescription("see https%3A%2F%2Frt%2D1.example%2Fp?x=1", secret))
+}
+
+const seeRedactedURL = "see <url>"
+
 func measureAllocBytes(fn func()) uint64 {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
@@ -370,6 +385,200 @@ func (s *LoggedMessageSuite) TestKeepHostsRedactsNonHTTPSchemesAndRespectsBounda
 		core.KeepHosts("see path\\to\\file and ctrl\x01://evil.example/p?k=v"))
 	s.Equal("Post \"<url>\": refused",
 		core.KeepHosts("Post \"https://evil.example/\x00?s=1\": refused"))
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsDecodesJSONEscapedSlashes() {
+	s.Equal(`{"url":"https://evil.example"}`,
+		core.KeepHosts(`{"url":"https:\/\/evil.example\/cb?secret=1"}`))
+	s.Equal(`{"url":"https://evil.example"}`,
+		core.KeepHosts(`{"url":"https://evil.example\/cb?secret=1"}`))
+	s.Equal(`{"url":"https://evil.example"}`,
+		core.KeepHosts(`{"url":"https:\//evil.example\/cb?s=1"}`))
+	s.Equal(`{"url":"https://evil.example"}`,
+		core.KeepHosts(`{"url":"https:/\/evil.example\/cb?s=1"}`))
+	s.Equal(`{"url":"https://evil.example:8443"}`,
+		core.KeepHosts(`{"url":"HTTPS:\/\/evil.example:8443\/cb?a=\"b&secret=1"}`))
+	s.Equal(`{"url":"https://evil.example"}`,
+		core.KeepHosts(`{"url":"https:\/\/evil.example\/"}`))
+	s.Equal(`{"url":"https://evil.example"}`,
+		core.KeepHosts(`{"url":"https:\/\/evil.example"}`))
+	s.Equal(`{"url":"<url>"}`,
+		core.KeepHosts(`{"url":"https:\/\/evil.example\cb?secret=1"}`))
+	s.Equal(`{"url":"<url>"}`,
+		core.KeepHosts(`{"url":"https://evil.example\\/cb?s=1"}`))
+	s.Equal(`{"url":"<url>"}`,
+		core.KeepHosts(`{"url":"https://evil.example\\\/cb?s=1"}`))
+	s.Equal(`{"url":"<url>"}`,
+		core.KeepHosts(`{"url":"https:\/\/evil.example\\\/cb?s=1"}`))
+	s.Equal(`{"url":"https://evil.example"}`,
+		core.KeepHosts(`{"url":"https:\/\/evil.example\/cb?a=1\nb&secret=1"}`))
+	s.Equal("see https://evil.example\fnext",
+		core.KeepHosts("see https://evil.example/p?s=1\fnext"))
+	s.Equal("see https://evil.example\r\nnext",
+		core.KeepHosts("see https://evil.example/p?s=1\r\nnext"))
+	s.Equal(`<url>`,
+		core.KeepHosts(`https:\/\/evil.example%2Fcb?s=1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https:\/\/evil.example\/p?a=%zz`))
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsDecodesPercentEncodedURLSeparators() {
+	s.Equal(`{"redirect":"https://evil.example"}`,
+		core.KeepHosts(`{"redirect":"https%3A%2F%2Fevil.example%2Fcb%3Fsecret%3D1"}`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https%3a%2f%2fevil.example%2fcb%3fsecret%3d1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`HTTPS%3a%2F%2fevil.example%2Fcb%3Fsecret%3D1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https:%2F%2Fevil.example%2Fp%3Fs%3D1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https%3A//evil.example/p?s=1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https:/%2Fevil.example/p?s=1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https:%2F/evil.example/p?s=1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https:\/%2Fevil.example\/p?s=1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https%3A\/\/evil.example\/p?s=1`))
+	s.Equal(`custom+scheme://evil.example`,
+		core.KeepHosts(`custom+scheme%3A%2F%2Fuser:pass@evil.example%2Fp%3Fk%3Dv`))
+	s.Equal(`<url>`,
+		core.KeepHosts(`https%3A%2F%2Fevil.example%2Fcb%3Fs%3D1%zz`))
+	s.Equal(`<url>`,
+		core.KeepHosts(`https%3A%2F%2Fevil.example%252Fcb`))
+	s.Equal(`<url>`,
+		core.KeepHosts(`https%3A%2F%2Fevil.example%5C%2Fcb`))
+	s.Equal(`<url>`,
+		core.KeepHosts(`https%3A%2F%2Fevil.example\%2Fcb`))
+	s.Equal(`https://[::1]:8080`,
+		core.KeepHosts(`https%3A%2F%2F%5B%3A%3A1%5D%3A8080%2Fp%3Fs%3D1`))
+	s.Equal(`<url>`,
+		core.KeepHosts(`https%3A%2F%2F%5Bfe80%3A%3A1%2525zone%5D%2Fp`))
+	s.Equal(`<url>`,
+		core.KeepHosts(`https://evil.example%2Fcb?s=1`))
+	s.Equal(`https://evil.example`,
+		core.KeepHosts(`https://evil.example/p?next=https%3A%2F%2Fother.example%2Fq%3Fs%3D1`))
+	s.Equal(`<url>`,
+		core.KeepHosts(`https://evil.example%2Fcb?next=https%3A%2F%2Fother.example`))
+	s.Equal(`https://evil3a.example`,
+		core.KeepHosts(`https%3A%2F%2Fevil3a.example%2Fp`))
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsDecodesAllSevenStructuralURLDelimiters() {
+	for _, raw := range []string{
+		`https%3A%2F%2Fuser%3Apass%40evil.example%3A8443%2Fp%3Fa%3D1%23frag`,
+		`https%3a%2f%2fuser%3apass%40evil.example%3a8443%2fp%3fa%3d1%23frag`,
+		`https%3A%2f%2Fuser%40evil.example%3a8443%2Fp%3fa%3D1%23frag`,
+	} {
+		s.Equal(`https://evil.example:8443`, core.KeepHosts(raw), raw)
+	}
+	for _, raw := range []string{
+		`https%3A%2F%2Fevil.example%3Fs%3D1`,
+		`https%3a%2f%2fevil.example%3fs%3d1`,
+		`https%3A%2F%2Fevil.example%23frag`,
+		`https%3A%2F%2Fsecret%40evil.example`,
+		`https%3A%2F%2Fevil.example%2F`,
+	} {
+		s.Equal(`https://evil.example`, core.KeepHosts(raw), raw)
+	}
+	for _, raw := range []string{
+		`https%3a%2f%2f%5b%3a%3a1%5d%3a8080%2fp%3fs%3d1`,
+		`https%3A%2f%2f%5B%3a%3A1%5d%3A8080%2Fp`,
+	} {
+		s.Equal(`https://[::1]:8080`, core.KeepHosts(raw), raw)
+	}
+	s.Equal(`https://[::1]`, core.KeepHosts(`https%3a%2F%2f%5b%3A%3a1%5D%3F%23`))
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsRejectsInvalidQueryEscapeAndNonDelimiterHostEscapes() {
+	for _, raw := range []string{
+		`https%3A%2F%2Fevil.example%2Fp%3Fa%3D%zz`,
+		`https%3A%2F%2Fevil.example%2A8080`,
+		`https%3A%2F%2Fevil.example%308080`,
+		`https%3A%2F%2Fevil%6F.example`,
+		`https%3A%2F%2Fevil%2D1.example`,
+		`https%3A%2F%2Fevil%39.example`,
+		`https%3A%2F%2Fevil%63.example`,
+		`https%3A%2F%2F%70evil.example`,
+		`https%3A%2F%2F%41evil.example`,
+		`https%3A%2F%2F%6b%3A%3A1%5D%2Fp`,
+		`https%3A%2F%2F%5A%3A%3A1%5D%2Fp`,
+		`https%3A%2F%2F%5B%3A%3A1%2d%2Fp`,
+		`https%3A%2F%2F%5B%3A%3A1%5e%2Fp`,
+	} {
+		s.Equal(`<url>`, core.KeepHosts(raw), raw)
+	}
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsRejectsHostDelimitersUnsafeHostsAndEmptyHostname() {
+	s.Equal(`<url>`, core.KeepHosts(`https://:8080/p?s=1`))
+	s.Equal(`<url>`, core.KeepHosts(`https://:/p?s=1`))
+	s.Equal(`<url>`, core.KeepHosts(`https://user:pass@:8080/p?s=1`))
+	s.Equal(`<url>`, core.KeepHosts(`https%3A%2F%2F:8080%2Fp%3Fs%3D1`))
+
+	for _, delim := range []string{"!", "$", "&", "'", "(", ")", "*", "+", ",", ";", "=", "<", ">", "]", "_", "~", "»", "’", "：", "／", "é"} {
+		s.Equal(`<url>`, core.KeepHosts("https://evil.example"+delim+"SECRET"), "delimiter %q", delim)
+	}
+	s.Equal(`<url>`, core.KeepHosts(`https://_evil.example/p?s=1`))
+	s.Equal(`<url>`, core.KeepHosts(`https://!SECRET`))
+	s.Equal(`<url>`, core.KeepHosts(`https%3A%2F%2Fevil.example%27SECRET`))
+	s.Equal(`<url>`, core.KeepHosts(`https://[fe80::1%25secret-zone]/p`))
+	s.Equal(`(<url>`, core.KeepHosts(`(https://evil.example)`))
+	s.Equal(`bad(https://evil.example`, core.KeepHosts(`bad(https://evil.example/p?k=v)`))
+
+	s.Equal(`Get https://evil.example: EOF`, core.KeepHosts(`Get https://evil.example: EOF`))
+	s.Equal(`Get <url> EOF`, core.KeepHosts(`Get https://evil.example:8080: EOF`))
+	s.Equal(`https://a-z.A-Z.0-9.example.:8443`,
+		core.KeepHosts(`https://a-z.A-Z.0-9.example.:8443/p?s=1`))
+	s.Equal(`https://127.0.0.1:8080`, core.KeepHosts(`https://127.0.0.1:8080/p?s=1`))
+	s.Equal(`https://[::1]`, core.KeepHosts(`https://[::1]/p?s=1`))
+	s.Equal(`https://[::1]:8080`, core.KeepHosts(`https://[::1]:8080/p?s=1`))
+	s.Equal(`Get https://[::1]: EOF`, core.KeepHosts(`Get https://[::1]: EOF`))
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsRedactsDigitLeadingSchemes() {
+	s.Equal(`<url>`, core.KeepHosts(`123://evil.example/p?t=SECRET`))
+	s.Equal(`<url>`, core.KeepHosts(`123:\/\/evil.example\/p?t=SECRET`))
+	s.Equal(`<url>`, core.KeepHosts(`123%3A%2F%2Fevil.example%2Fp%3Ft%3DSECRET`))
+	s.Equal(`<url>`, core.KeepHosts(`1.2+3-4://evil.example/p?t=SECRET`))
+	for _, raw := range []string{
+		`0://evil.example/p?t=SECRET`,
+		`9://evil.example/p?t=SECRET`,
+		`10://evil.example/p?t=SECRET`,
+		`19://evil.example/p?t=SECRET`,
+	} {
+		s.Equal(`<url>`, core.KeepHosts(raw), raw)
+	}
+}
+
+func (s *LoggedMessageSuite) TestKeepHostsLeavesOpaqueURIsAndNonURLSlashesUnchanged() {
+	for _, unchanged := range []string{
+		`data:text/html,<script>alert(1)</script>`,
+		`javascript:alert(1)`,
+		`mailto:alice@example.com?subject=secret`,
+		`http: error secret`,
+		`oauth2code: error secret`,
+		`{"path":"a\/b"}`,
+		`https://`,
+		`https:\/\/`,
+		`https%3A%2F%2F`,
+	} {
+		s.Equal(unchanged, core.KeepHosts(unchanged), unchanged)
+	}
+}
+
+func (s *LoggedMessageSuite) TestLoggedBodyAndLoggedMessageRedactEncodedURLsAndKeepNonURLSlashes() {
+	body := `{"error":"redirect","url":"https:\/\/evil.example\/cb?secret=1","next":"https%3A%2F%2Fother.example%2Fp%3Ft%3D2","path":"a\/b"}`
+	s.Equal(`{"error":"redirect","url":"https://evil.example","next":"https://other.example","path":"a\/b"}`,
+		core.LoggedBody(body))
+
+	err := errors.New(`{"url":"https:\/\/evil.example\/cb?secret=1","next":"https%3A%2F%2Fother.example%2Fp%3Ft%3D2","empty":"https://:8080/p?s=1"}`)
+	s.Equal(`{"url":"https://evil.example","next":"https://other.example","empty":"<url>"}`,
+		core.LoggedMessage(err, nil))
+
+	s.Equal(seeRedactedURL, core.LoggedBody("see https%3A%2F%2F%72%74-1.example%2Fp"))
+	s.Equal(seeRedactedURL, core.KeepHosts("see https%3A%2F%2F%65vil.example%2Fp"))
 }
 
 // The one KiB is 1024 bytes, not whatever core.MessageBytes holds.

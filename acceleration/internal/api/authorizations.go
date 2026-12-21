@@ -1044,8 +1044,10 @@ func (s *Server) endConsent(w http.ResponseWriter, r *http.Request, returnTo, co
 }
 
 const (
-	consentClientLockLog     = "could not lock the connector's OAuth client for a consent"
-	consentConnectionReadLog = "could not read the connection a consent finished for"
+	consentClientLockLog         = "could not lock the connector's OAuth client for a consent"
+	consentConnectionReadLog     = "could not read the connection a consent finished for"
+	consentPrevDefinitionReadLog = "could not read the previous connector definition for a consent"
+	consentDeletedGrantLog       = "a connection was deleted while its consent finished, so its new grant was not stored"
 )
 
 // completeConsent exchanges the callback through the scheme and stores what it got, and
@@ -1089,18 +1091,51 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 		s.logger.Info("a before_complete hook refused a consent", "connection", row.ConnectionID, "error", err)
 		return consentFailed
 	}
-	// We take the shared OAuth client lock so deletes wait for consents on customer clients and
-	// revoke_on_delete custom connectors. Callbacks with an error or without a single non-empty
-	// code skip the lock because they never exchange a code.
+	// We take the shared OAuth client lock so deletes wait for consents on customer clients, stored
+	// customer-client grants, and revoke_on_delete custom connectors. Callbacks with an error or
+	// without a single non-empty code skip the lock because they never exchange a code.
+	isCustom := strings.HasPrefix(connection.ConnectorID, store.CustomPrefix)
+	needsClientLock := false
+	if sealed.Scheme == oauth2code.Name && query.Get("error") == "" && len(query["code"]) == 1 && query["code"][0] != "" {
+		needsClientLock = oauth2code.UsesCustomerClient(sealed.State) || (isCustom && definition.Manifest.RevokeOnDelete) ||
+			(len(connection.CredentialsSealed) > 0 && connection.Client.Registration == core.ClientCustomer)
+		if !needsClientLock && isCustom && len(connection.CredentialsSealed) > 0 && connection.DefinitionRevision != sealed.DefinitionRevision {
+			// We check the stored connection revision read before the lock here. We hold OAuth
+			// client lock 846 when it differs because reconnecting off a revoke_on_delete revision
+			// still revokes the old grant.
+			previousDef, prevErr := s.store.ConnectorDefinitions.Get(ctx, connection.CustomerID, connection.ConnectorID, connection.DefinitionRevision)
+			if prevErr != nil {
+				switch {
+				case errors.Is(prevErr, store.ErrNoConnectorDefinition):
+					s.logger.InfoContext(ctx, consentPrevDefinitionReadLog,
+						"app_id", row.CustomerID, "connection", row.ConnectionID, "connector", sealed.ConnectorID,
+						"revision", connection.DefinitionRevision, "error", prevErr)
+				case errors.Is(prevErr, context.Canceled):
+					// We stop quietly without logging an error because the caller disconnected.
+				default:
+					s.logger.ErrorContext(ctx, consentPrevDefinitionReadLog,
+						"app_id", row.CustomerID, "connection", row.ConnectionID, "connector", sealed.ConnectorID,
+						"revision", connection.DefinitionRevision, "error", prevErr)
+				}
+				return consentFailed
+			}
+			needsClientLock = previousDef.Manifest.RevokeOnDelete
+		}
+	}
 	var outcome string
 	var previous core.CredentialState
 	var credentials core.StoredCredentials
-	if sealed.Scheme == oauth2code.Name &&
-		(oauth2code.UsesCustomerClient(sealed.State) ||
-			(strings.HasPrefix(connection.ConnectorID, store.CustomPrefix) && definition.Manifest.RevokeOnDelete)) &&
-		query.Get("error") == "" &&
-		len(query["code"]) == 1 &&
-		query["code"][0] != "" {
+	finish := func() {
+		outcome, previous, credentials = s.completeConsentLocked(ctx, row, sealed, query, connection, manifest, scheme, ref)
+		if outcome == consentConnected && previous.Credentials.Scheme != "" &&
+			(previous.DefinitionRevision != latest.Revision || latest.Manifest.RevokeOnDelete) &&
+			!core.CredentialsShareToken(s.connectors.Schemes, previous.Credentials, credentials) {
+			// We revoke the replaced grant before releasing OAuth client lock 846 because a forced
+			// connector delete can drop that grant's definition revision first.
+			s.revokeAtProvider(ctx, connection, previous, "reconnect")
+		}
+	}
+	if needsClientLock {
 		lockCtx, cancelLock := context.WithTimeout(ctx, s.oauthClientLockWait())
 		defer cancelLock()
 		err := s.store.ConnectorOAuthClients.WithOAuthClientSharedLock(lockCtx, row.CustomerID, connection.ConnectorID, func() error {
@@ -1118,7 +1153,7 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 				outcome = consentFailed
 				return nil
 			}
-			outcome, previous, credentials = s.completeConsentLocked(ctx, row, sealed, query, connection, manifest, scheme, ref)
+			finish()
 			return nil
 		})
 		if err != nil {
@@ -1129,20 +1164,14 @@ func (s *Server) completeConsent(ctx context.Context, row store.ConnectorAuthori
 			return consentFailed
 		}
 	} else {
-		outcome, previous, credentials = s.completeConsentLocked(ctx, row, sealed, query, connection, manifest, scheme, ref)
+		finish()
 	}
 	if outcome != consentConnected {
 		return outcome
 	}
-	// Release lock 846 before reconciling subscriptions and revoking the replaced grant so a
-	// client delete does not wait on those follow-up steps.
+	// We release OAuth client lock 846 before reconciling subscriptions because a connector delete
+	// does not need to wait on them.
 	s.reconcileMCPEvents(ctx, row.CustomerID, row.ConnectionID, sealed.ConnectorID)
-	if previous.Credentials.Scheme != "" &&
-		(previous.DefinitionRevision != latest.Revision || latest.Manifest.RevokeOnDelete) &&
-		!core.CredentialsShareToken(s.connectors.Schemes, previous.Credentials, credentials) {
-		// We revoke the previous grant here because nothing else can revoke a replaced grant later.
-		s.revokeAtProvider(ctx, connection, previous, "reconnect")
-	}
 	return consentConnected
 }
 
@@ -1229,6 +1258,14 @@ func (s *Server) completeConsentLocked(ctx context.Context, row store.ConnectorA
 		state.ConnectedAt = time.Now().UTC()
 		return true, nil
 	})
+	if errors.Is(err, store.ErrNoConnectorConnection) || errors.Is(err, store.ErrConnectorConnectionChanged) {
+		s.logger.InfoContext(ctx, consentDeletedGrantLog,
+			"app_id", row.CustomerID, "connection", row.ConnectionID, "connector", sealed.ConnectorID, "error", err)
+		// We revoke the newly issued tokens here because a concurrent delete removed the connection before the grant could be saved.
+		s.revokeAtProvider(ctx, connection, core.CredentialState{Credentials: credentials, Metadata: account.Metadata,
+			DefinitionRevision: sealed.DefinitionRevision}, "deleted_connection")
+		return consentFailed, core.CredentialState{}, core.StoredCredentials{}
+	}
 	if err != nil {
 		s.logger.Error("could not store a consent's credentials", "connection", row.ConnectionID, "error", err)
 		return consentFailed, core.CredentialState{}, core.StoredCredentials{}

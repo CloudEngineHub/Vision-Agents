@@ -18,7 +18,9 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/credentialstores/pgsealed"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/fakeprovider"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/providers"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/bearer"
@@ -201,10 +203,9 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientWithZeroGrantsStopsDelete
 func (s *AuthorizationsSuite) assertSwitchedAwayDeletePreservesPut(replacement ConnectorOAuthClientRequest, verify func(StoredConnectorOAuthClient)) {
 	connector := s.operatorCustomerRevokingConnector()
 	id := s.appConnection(connector)
-	b, callback := s.startedCallback(id)
 	s.withFakeClient(connector)
 	s.connect(id)
-	hitsAfterReconnect := s.reconnectOperatorBetweenListAndRead([]*browser{b}, []*url.URL{callback}, []string{id})
+	hitsAfterReconnect := s.reconnectOperatorBetweenListAndRead([]string{id})
 
 	s.assertNonRevokingDeletePreservesPut(connector, replacement, verify)
 	s.Equal(hitsAfterReconnect(), s.provider.Hits(fakeprovider.PathRevoke))
@@ -699,35 +700,24 @@ func (s *AuthorizationsSuite) TestFailedConsentSkipsMCPEventReconcile() {
 	s.Zero(s.mcpEventSubscriptionCount(id))
 }
 
-func (s *AuthorizationsSuite) TestReconnectRestoresMCPEventSubscriptionsBeforeProviderRevoke() {
+func (s *AuthorizationsSuite) TestReconnectRevokesPreviousGrantBeforeRestoringMCPEventSubscriptions() {
 	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
 	id := s.appConnection(connector)
 	s.connect(id)
 	s.setupMCPEventSubscription(connector, id)
 
-	entered, release := make(chan struct{}), make(chan struct{})
-	var revokes atomic.Int32
-	var releaseOnce sync.Once
-	unblock := func() { releaseOnce.Do(func() { close(release) }) }
-	defer unblock()
-	s.provider.BeforeRevoke(func() {
-		if revokes.Add(1) == 1 {
-			close(entered)
-			<-release
-		}
-	})
-	defer s.provider.BeforeRevoke(nil)
-
+	entered, unblock := s.pauseFirstRevoke()
 	b, callback := s.startedCallback(id)
 	done := make(chan string, 1)
 	go func() { done <- b.finish(callback).Header.Get("Location") }()
 	awaitWithin(s, entered, "reconnect did not enter revokeAtProvider")
 
-	s.Equal(1, s.mcpEventSubscriptionCount(id))
+	s.Zero(s.mcpEventSubscriptionCount(id))
 
 	unblock()
 	location := awaitWithin(s, done, "reconnect did not finish after releasing revoke")
 	s.Equal(s.landing(id, consentConnected), location)
+	s.Equal(1, s.mcpEventSubscriptionCount(id))
 }
 
 func (s *AuthorizationsSuite) assertForcedDeleteWarnLine(message, connector string) {
@@ -747,8 +737,6 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientPreservesANonCustomerReco
 	connector := s.operatorCustomerRevokingConnector()
 
 	ids := []string{s.appConnection(connector), s.appConnection(connector)}
-	// Start an operator consent before installing the customer client so this attempt skips lock 846.
-	staleBrowser, staleCallback := s.startedCallback(ids[0])
 	s.withFakeClient(connector)
 	s.connect(ids[0])
 	s.connect(ids[1])
@@ -772,7 +760,9 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientPreservesANonCustomerReco
 	}()
 	awaitWithin(s, revokeEntered, "delete did not enter revoke")
 
-	s.Equal(s.landing(ids[0], consentConnected), s.finishCallbackWithin(staleBrowser, staleCallback))
+	// During a rolling deploy an older pod without lock 846 can switch a connection to the
+	// operator client while delete is revoking, so markRevokedOfClient must preserve it.
+	s.swapGrantToOperator(context.Background(), ids[0])
 	unblock()
 
 	answer := awaitWithin(s, deleted, "delete did not return after releasing revoke")
@@ -821,10 +811,11 @@ func (s *AuthorizationsSuite) pauseFirstRevoke() (<-chan struct{}, func()) {
 	return entered, unblock
 }
 
-func (s *AuthorizationsSuite) TestCustomerConsentReleasesOAuthClientLockBeforeReconnectRevoke() {
+func (s *AuthorizationsSuite) TestCustomerConsentHoldsOAuthClientLockDuringReconnectRevoke() {
 	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
 	id := s.appConnection(connector)
 	s.connect(id)
+	firstStored, firstManifest := s.held(id)
 	before := s.provider.Hits(fakeprovider.PathRevoke)
 	entered, unblock := s.pauseFirstRevoke()
 
@@ -833,12 +824,20 @@ func (s *AuthorizationsSuite) TestCustomerConsentReleasesOAuthClientLockBeforeRe
 	go func() { done <- b.finish(callback).Header.Get("Location") }()
 	awaitWithin(s, entered, "reconnect did not enter revokeAtProvider")
 
-	s.assertOAuthClientLockReleased(connector, "lock 846 must already be released before reconnect revokeAtProvider")
+	deleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { deleted <- s.serveDeleteAnswer(context.Background(), s.forcedConnectorPath(connector)) }()
+	s.awaitOAuthClientWaiter(connector)
+	s.Empty(deleted)
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+connector, nil, nil))
 	unblock()
 
 	location := awaitWithin(s, done, "reconnect did not finish after releasing revoke")
 	s.Equal(s.landing(id, consentConnected), location)
-	s.Equal(before+1, s.provider.Hits(fakeprovider.PathRevoke))
+	delAnswer := awaitWithin(s, deleted, "forced delete did not finish after reconnect released lock 846")
+	s.Require().Equal(http.StatusNoContent, delAnswer.Code, delAnswer.Body.String())
+	s.Equal(before+2, s.provider.Hits(fakeprovider.PathRevoke))
+	s.assertRefusedAtTheProvider(firstStored, firstManifest)
+	s.assertConnectorDeleted(connector, []string{id})
 }
 
 func (s *AuthorizationsSuite) TestRemovingTheAppsClientReleasesOAuthClientLockBeforeMarkingRevoked() {
@@ -1658,13 +1657,28 @@ func (s *AuthorizationsSuite) TestForcedConnectorDeleteReleasesOAuthClientLockBe
 	s.Require().Equal(http.StatusNoContent, answer.Code, answer.Body.String())
 }
 
-func (s *AuthorizationsSuite) reconnectOperatorBetweenListAndRead(browsers []*browser, callbacks []*url.URL, ids []string) func() int {
+func (s *AuthorizationsSuite) swapGrantToOperator(ctx context.Context, id string) {
+	ref := core.ConnectionRef{CustomerID: s.customerID(), ConnectionID: id}
+	s.Require().NoError(s.router.credentials.Update(ctx, ref, func(state *core.CredentialState, _ func() error) (bool, error) {
+		var doc map[string]any
+		s.Require().NoError(json.Unmarshal(state.Credentials.Payload, &doc))
+		doc["client"].(map[string]any)["owner"] = string(core.ClientOperator)
+		payload, err := json.Marshal(doc)
+		s.Require().NoError(err)
+		state.Credentials.Payload = payload
+		return true, nil
+	}))
+	s.Require().NoError(s.store.ConnectorConnections.SetClient(ctx, s.customerID(), id,
+		store.ConnectorConnectionClient{Registration: core.ClientOperator, ClientID: s.provider.ClientID}))
+}
+
+func (s *AuthorizationsSuite) reconnectOperatorBetweenListAndRead(ids []string) func() int {
 	var swapped atomic.Bool
 	var hitsAfter atomic.Int64
 	s.onQueryRead(`FROM "connector_definitions"`, func(ctx context.Context) context.Context {
 		if swapped.CompareAndSwap(false, true) {
-			for i, b := range browsers {
-				s.Equal(s.landing(ids[i], consentConnected), s.finishCallbackWithin(b, callbacks[i]))
+			for _, id := range ids {
+				s.swapGrantToOperator(ctx, id)
 			}
 			hitsAfter.Store(int64(s.provider.Hits(fakeprovider.PathRevoke)))
 		}
@@ -1679,11 +1693,10 @@ func (s *AuthorizationsSuite) reconnectOperatorBetweenListAndRead(browsers []*br
 func (s *AuthorizationsSuite) TestRemovingTheAppsClientSkipsAnOperatorReconnectBetweenListingAndRead() {
 	connector := s.operatorCustomerRevokingConnector()
 	operatorID, customerID := s.appConnection(connector), s.appConnection(connector)
-	staleBrowser, staleCallback := s.startedCallback(operatorID)
 	s.withFakeClient(connector)
 	s.connect(operatorID)
 	s.connect(customerID)
-	hitsAfterReconnect := s.reconnectOperatorBetweenListAndRead([]*browser{staleBrowser}, []*url.URL{staleCallback}, []string{operatorID})
+	hitsAfterReconnect := s.reconnectOperatorBetweenListAndRead([]string{operatorID})
 
 	answer := s.serveDeleteAnswer(context.Background(), oauthClientPath(connector))
 
@@ -1709,17 +1722,14 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientDeletesClientWithoutRevok
 func (s *AuthorizationsSuite) assertOperatorReconnectsDeleteWithoutRevoke(n int) {
 	connector := s.operatorCustomerRevokingConnector()
 	ids := make([]string, n)
-	browsers := make([]*browser, n)
-	callbacks := make([]*url.URL, n)
 	for i := range n {
 		ids[i] = s.appConnection(connector)
-		browsers[i], callbacks[i] = s.startedCallback(ids[i])
 	}
 	s.withFakeClient(connector)
 	for _, id := range ids {
 		s.connect(id)
 	}
-	hitsAfterReconnect := s.reconnectOperatorBetweenListAndRead(browsers, callbacks, ids)
+	hitsAfterReconnect := s.reconnectOperatorBetweenListAndRead(ids)
 
 	answer := s.serveDeleteAnswer(context.Background(), oauthClientPath(connector))
 
@@ -2108,4 +2118,710 @@ func (s *AuthorizationsSuite) TestRev1DCRConsentWithoutRevokeOnDeleteSkipsOAuthC
 	s.Require().NoError(err)
 	s.Equal(core.ClientDCR, stored.Client.Registration)
 	s.Equal(1, stored.DefinitionRevision)
+}
+
+type pauseAfterTokenTransport struct {
+	base    http.RoundTripper
+	paused  atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (t *pauseAfterTokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err == nil && req.URL.Path == fakeprovider.PathToken && t.paused.CompareAndSwap(false, true) {
+		close(t.entered)
+		<-t.release
+	}
+	return resp, err
+}
+
+func (s *AuthorizationsSuite) pauseAfterFirstTokenExchange() (<-chan struct{}, func()) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	transport := &pauseAfterTokenTransport{
+		base:    s.provider.Client().Transport,
+		entered: entered,
+		release: release,
+	}
+	scheme, err := oauth2code.New(oauth2code.Config{
+		HTTP: &http.Client{Transport: transport},
+		Clients: func(ctx context.Context, ref core.ConnectionRef, m core.ResolvedManifest, registration core.ClientRegistrationMethod) (oauth2code.Client, bool, error) {
+			return ConnectorClients(s.store, s.sealer, s.clientKeys.Load(), func(string) string { return "" })(ctx, ref, m, registration)
+		},
+		PublicEndpoint: loopbackOrPublic,
+	})
+	s.Require().NoError(err)
+	previous := s.connectors.Schemes[oauth2code.Name]
+	s.connectors.Schemes[oauth2code.Name] = scheme
+	s.T().Cleanup(func() {
+		unblock()
+		s.connectors.Schemes[oauth2code.Name] = previous
+	})
+	return entered, unblock
+}
+
+func (s *AuthorizationsSuite) grantRevokedAuditCount(id string) int {
+	events, err := s.store.ConnectorAuditEvents.Select(context.Background(), s.customerID(), store.AuditFilter{ConnectionID: id})
+	s.Require().NoError(err)
+	count := 0
+	for _, event := range events {
+		if event.Action == store.AuditGrantRevoked && event.Reason == store.AuditReasonDeleted {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *AuthorizationsSuite) TestDeletingAPendingConnectionWaitsForCredentialLock() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	release := s.holdCredentials(id)
+	defer release()
+
+	deleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { deleted <- s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id) }()
+	s.awaitCredentialWaiter(id)
+	s.Empty(deleted)
+	release()
+
+	answer := awaitWithin(s, deleted, "pending delete did not finish after releasing credential lock")
+	s.Require().Equal(http.StatusNoContent, answer.Code, answer.Body.String())
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+id, nil, nil))
+}
+
+func (s *AuthorizationsSuite) TestDeletingAPendingConnectionAfterConcurrentConsentCommitsRevokesAndAuditsFreshGrant() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	b, callback := s.startedCallback(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	beforeRevoked := len(s.provider.Revoked())
+	tokenEntered, unblockToken := s.pauseAfterFirstTokenExchange()
+	recordEntered, unblockRecord := s.pauseFirstClientRecord()
+	defer unblockToken()
+	defer unblockRecord()
+
+	consentDone := make(chan string, 1)
+	go func() { consentDone <- b.finish(callback).Header.Get("Location") }()
+	awaitWithin(s, tokenEntered, "consent did not finish /token exchange")
+
+	// We pause deleteConnection after reading the pending row until consent commits because we
+	// want deleteConnection to enter lock 839 with empty pre-lock CredentialsSealed.
+	s.afterSelectOnce(`FROM "connector_connections"`, func() {
+		unblockToken()
+		awaitWithin(s, recordEntered, "consent did not commit credentials before delete acquired lock 839")
+	})
+
+	deleted := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+	s.Require().Equal(http.StatusNoContent, deleted.Code, deleted.Body.String())
+	unblockRecord()
+
+	s.Equal(s.landing(id, consentConnected), awaitWithin(s, consentDone, "consent did not finish after delete"))
+	s.Equal(beforeRevoke+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal([]string{"refresh_token"}, s.provider.Revoked()[beforeRevoked:])
+	s.Equal(1, s.grantRevokedAuditCount(id))
+	s.Empty(s.logged.lines(revokeFailed, id))
+	s.Empty(s.logged.lines(deleteTokenReadWarnLog, id))
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+id, nil, nil))
+}
+
+func (s *AuthorizationsSuite) TestConsentRevokesNewlyMintedGrantWhenConnectionIsDeletedDuringTokenExchange() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	b, callback := s.startedCallback(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	beforeRevoked := len(s.provider.Revoked())
+	tokenEntered, unblockToken := s.pauseAfterFirstTokenExchange()
+	revokeEntered, unblockRevoke := s.pauseFirstRevoke()
+	defer unblockToken()
+	defer unblockRevoke()
+
+	consentDone := make(chan string, 1)
+	go func() { consentDone <- b.finish(callback).Header.Get("Location") }()
+	awaitWithin(s, tokenEntered, "consent did not reach post-token pause")
+
+	delAnswer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+	s.Require().Equal(http.StatusNoContent, delAnswer.Code, delAnswer.Body.String())
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Zero(s.grantRevokedAuditCount(id))
+
+	unblockToken()
+	awaitWithin(s, revokeEntered, "consent did not revoke newly minted grant after delete")
+
+	// Forced connector delete must block on lock 846 until the deleted_connection revocation
+	// finishes because deleting early drops the connector definitions.
+	forcedDeleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { forcedDeleted <- s.serveDeleteAnswer(context.Background(), s.forcedConnectorPath(connector)) }()
+	s.awaitOAuthClientWaiter(connector)
+	s.Empty(forcedDeleted)
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+connector, nil, nil))
+	unblockRevoke()
+
+	s.Equal(s.landing(id, consentFailed), awaitWithin(s, consentDone, "consent did not finish after revoke"))
+	forcedAnswer := awaitWithin(s, forcedDeleted, "forced delete did not finish after deleted_connection revoke")
+	s.Require().Equal(http.StatusNoContent, forcedAnswer.Code, forcedAnswer.Body.String())
+	s.Equal(beforeRevoke+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal([]string{"refresh_token"}, s.provider.Revoked()[beforeRevoked:])
+	s.Zero(s.grantRevokedAuditCount(id))
+	lines := s.logged.lines(consentDeletedGrantLog, id)
+	s.Require().Len(lines, 1)
+	s.Contains(lines[0], "level=INFO")
+	s.Contains(lines[0], "app_id="+s.customerID())
+	s.Contains(lines[0], "connector="+connector)
+	s.Contains(lines[0], "error=")
+	s.assertConnectorDeleted(connector, []string{id})
+}
+
+func (s *AuthorizationsSuite) TestDeletedConnectionRevokesNewlyMintedRev2GrantWhenUpgradingFromNonRevokingRev1() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, false)
+	id := s.appConnection(connector)
+	s.reviseCustomDiscoveringConnector(connector, core.ClientDCR, true)
+	b, callback := s.startedCallback(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	beforeRevoked := len(s.provider.Revoked())
+	tokenEntered, unblockToken := s.pauseAfterFirstTokenExchange()
+	defer unblockToken()
+
+	consentDone := make(chan string, 1)
+	go func() { consentDone <- b.finish(callback).Header.Get("Location") }()
+	awaitWithin(s, tokenEntered, "consent did not reach post-token pause")
+
+	delAnswer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+	s.Require().Equal(http.StatusNoContent, delAnswer.Code, delAnswer.Body.String())
+	unblockToken()
+
+	s.Equal(s.landing(id, consentFailed), awaitWithin(s, consentDone, "consent did not finish after delete"))
+	s.Equal(beforeRevoke+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal([]string{"refresh_token"}, s.provider.Revoked()[beforeRevoked:])
+	s.Zero(s.grantRevokedAuditCount(id))
+	lines := s.logged.lines(consentDeletedGrantLog, id)
+	s.Require().Len(lines, 1)
+	s.Contains(lines[0], "level=INFO")
+	s.Contains(lines[0], "app_id="+s.customerID())
+	s.Contains(lines[0], "connector="+connector)
+	s.Contains(lines[0], "error=")
+}
+
+func (s *AuthorizationsSuite) TestConsentRevokesNewlyMintedGrantWhenConnectionIsSoftDeletedBeforeSave() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	b, callback := s.startedCallback(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	beforeRevoked := len(s.provider.Revoked())
+	s.beforeQueryOnce("AND (revision = 1) AND (deleted_at IS NULL)", func() {
+		s.Require().NoError(s.store.ConnectorConnections.Delete(context.Background(), s.customerID(), id))
+	})
+
+	location := s.finishCallbackWithin(b, callback)
+
+	s.Equal(s.landing(id, consentFailed), location)
+	s.Equal(beforeRevoke+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal([]string{"refresh_token"}, s.provider.Revoked()[beforeRevoked:])
+	s.Zero(s.grantRevokedAuditCount(id))
+	lines := s.logged.lines(consentDeletedGrantLog, id)
+	s.Require().Len(lines, 1)
+	s.Contains(lines[0], "level=INFO")
+	s.Contains(lines[0], "app_id="+s.customerID())
+	s.Contains(lines[0], "connector="+connector)
+	s.Contains(lines[0], "error=")
+}
+
+func (s *AuthorizationsSuite) TestDeletingABoundConnectionRevokesNothingAndLogsNoReadWarning() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", map[string]any{
+		"name": "binder-" + s.utils.uuid(), "connectors": []map[string]any{{"name": "crm", "connector_id": connector,
+			"connection": map[string]any{"type": "fixed", "connection_id": id}, "tools": []map[string]any{}, "tool_patterns": []string{"*"}}},
+	}, nil))
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+
+	answer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+
+	s.Equal(http.StatusConflict, answer.Code, answer.Body.String())
+	s.Contains(answer.Body.String(), `"code":"conflict"`)
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Zero(s.grantRevokedAuditCount(id))
+	s.Empty(s.logged.lines(deleteTokenReadWarnLog, id))
+	s.NoError(s.refresh(id))
+}
+
+func (s *AuthorizationsSuite) TestDeletingAConnectionRemovedBeforeCredentialLockReturns404WithoutWarningOrRevoke() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	release := s.holdCredentials(id)
+	defer release()
+
+	deleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { deleted <- s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id) }()
+	s.awaitCredentialWaiter(id)
+	s.Require().NoError(s.store.ConnectorConnections.Delete(context.Background(), s.customerID(), id))
+	release()
+
+	answer := awaitWithin(s, deleted, "delete did not finish after releasing credential lock")
+	s.Equal(http.StatusNotFound, answer.Code, answer.Body.String())
+	var resp ErrorResponse
+	s.Require().NoError(json.Unmarshal(answer.Body.Bytes(), &resp), answer.Body.String())
+	s.Equal(ErrorDetail{
+		Message: `the connection with ID "` + id + `" does not exist`,
+		Type:    "not_found",
+		Code:    "not_found",
+		DocURL:  "https://getstream.io/agents/docs/api/errors/#not_found",
+	}, resp.Error)
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Zero(s.grantRevokedAuditCount(id))
+	s.Empty(s.logged.lines(deleteTokenReadWarnLog, id))
+}
+
+func (s *AuthorizationsSuite) TestDeletingAConnectionWithUnreadableKeyStillDeletesWithWarning() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.sealUnderUnknownKey(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+
+	answer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+
+	s.Require().Equal(http.StatusNoContent, answer.Code, answer.Body.String())
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal(1, s.grantRevokedAuditCount(id))
+	lines := s.logged.lines(deleteTokenReadWarnLog, id)
+	s.Require().Len(lines, 1)
+	s.Contains(lines[0], "level=WARN")
+	s.Contains(lines[0], "app_id="+s.customerID())
+	s.Contains(lines[0], "error=")
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+id, nil, nil))
+}
+
+func (s *AuthorizationsSuite) TestDeletingAConnectionWithPreCallbackStoreErrorReturns500WithoutDeletingOrWarning() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	var seen atomic.Int32
+	s.onQueryRead(`FROM "connector_connections"`, func(ctx context.Context) context.Context {
+		if seen.Add(1) == 2 {
+			expired, cancel := context.WithDeadline(ctx, time.Now().Add(-time.Second))
+			cancel()
+			return expired
+		}
+		return ctx
+	})
+
+	answer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.Contains(answer.Body.String(), `"code":"internal_error"`)
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Zero(s.grantRevokedAuditCount(id))
+	s.Empty(s.logged.lines(deleteTokenReadWarnLog, id))
+	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status)
+}
+
+func (s *AuthorizationsSuite) TestDeletingABoundConnectionWithUnreadableKeyReturns409() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs", map[string]any{
+		"name": "binder-" + s.utils.uuid(), "connectors": []map[string]any{{"name": "crm", "connector_id": connector,
+			"connection": map[string]any{"type": "fixed", "connection_id": id}, "tools": []map[string]any{}, "tool_patterns": []string{"*"}}},
+	}, nil))
+	s.sealUnderUnknownKey(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+
+	answer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+
+	s.Equal(http.StatusConflict, answer.Code, answer.Body.String())
+	s.Contains(answer.Body.String(), `"code":"conflict"`)
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Zero(s.grantRevokedAuditCount(id))
+	lines := s.logged.lines(deleteTokenReadWarnLog, id)
+	s.Require().Len(lines, 1)
+	s.Contains(lines[0], "level=WARN")
+	s.Contains(lines[0], "app_id="+s.customerID())
+	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status)
+}
+
+func (s *AuthorizationsSuite) TestDeletingAConnectionWithUnreadableKeyCanceledBeforeFallbackDoesNotWarnOrDelete() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.sealUnderUnknownKey(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.afterSelectOnce(`FROM "connector_connections"`, func() {
+		s.afterSelectOnce(`FROM "connector_connections"`, cancel)
+	})
+
+	answer := s.serveDeleteAnswer(ctx, "/v1/agents/connections/"+id)
+
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.Contains(answer.Body.String(), `"code":"internal_error"`)
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Zero(s.grantRevokedAuditCount(id))
+	s.Empty(s.logged.lines(deleteTokenReadWarnLog, id))
+	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status)
+}
+
+func (s *AuthorizationsSuite) TestDeletingAConnectionCanceledWaitingForCredentialLockDoesNotDelete() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	release := s.holdCredentials(id)
+	defer release()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	deleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { deleted <- s.serveDeleteAnswer(ctx, "/v1/agents/connections/"+id) }()
+	s.awaitCredentialWaiter(id)
+	cancel()
+
+	answer := awaitWithin(s, deleted, "delete did not stop after caller canceled waiting for credential lock")
+	release()
+	s.Equal(http.StatusInternalServerError, answer.Code, answer.Body.String())
+	s.Contains(answer.Body.String(), `"code":"internal_error"`)
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Zero(s.grantRevokedAuditCount(id))
+	s.Empty(s.logged.lines(deleteTokenReadWarnLog, id))
+	s.Equal(ConnectionStatus(store.ConnectionConnected), s.get(id).Status)
+}
+
+func (s *AuthorizationsSuite) TestDeletingAConnectionWithoutCredentialStoreStillDeletes() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	previous := s.router.credentials
+	s.router.credentials = nil
+	s.T().Cleanup(func() { s.router.credentials = previous })
+
+	answer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+
+	s.Require().Equal(http.StatusNoContent, answer.Code, answer.Body.String())
+	s.Equal(beforeRevoke, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal(1, s.grantRevokedAuditCount(id))
+	s.Empty(s.logged.lines(deleteTokenReadWarnLog, id))
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+id, nil, nil))
+}
+
+func (s *AuthorizationsSuite) TestDeletingAConnectionSealedUnderAnOldKeyVersionSucceedsWithoutRewrap() {
+	connector := s.customAtFake(func(c *core.CustomConnector) { c.RevokeOnDelete = true })
+	id := s.appConnection(connector)
+	s.connect(id)
+	stored, manifest := s.held(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	rotated, err := auth.NewSealerWithKeyring(2, map[int]string{1: suiteKEK, 2: suiteKEK + " v2"})
+	s.Require().NoError(err)
+	rotatedCreds, err := pgsealed.New(s.store, rotated)
+	s.Require().NoError(err)
+	previous := s.router.credentials
+	s.router.credentials = rotatedCreds
+	s.T().Cleanup(func() { s.router.credentials = previous })
+
+	answer := s.serveDeleteAnswer(context.Background(), "/v1/agents/connections/"+id)
+
+	s.Require().Equal(http.StatusNoContent, answer.Code, answer.Body.String())
+	s.Equal(beforeRevoke+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.assertRefusedAtTheProvider(stored, manifest)
+	s.Equal(1, s.grantRevokedAuditCount(id))
+	s.Empty(s.logged.lines(deleteTokenReadWarnLog, id))
+}
+
+func (s *AuthorizationsSuite) TestForcedConnectorDeleteWaitsForRev1ToRev2DCRReconnectRevoke() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, true)
+	id := s.appConnection(connector)
+	s.connect(id)
+	firstStored, firstManifest := s.held(id)
+	s.reviseCustomDiscoveringConnector(connector, core.ClientDCR, false)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	beforeRevoked := len(s.provider.Revoked())
+	entered, unblock := s.pauseFirstRevoke()
+
+	b, callback := s.startedCallback(id)
+	done := make(chan string, 1)
+	go func() { done <- b.finish(callback).Header.Get("Location") }()
+	awaitWithin(s, entered, "rev1-to-rev2 reconnect did not enter revokeAtProvider")
+
+	deleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { deleted <- s.serveDeleteAnswer(context.Background(), s.forcedConnectorPath(connector)) }()
+	s.awaitOAuthClientWaiter(connector)
+	s.Empty(deleted)
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+connector, nil, nil))
+	unblock()
+
+	s.Equal(s.landing(id, consentConnected), awaitWithin(s, done, "reconnect did not finish after releasing revoke"))
+	delAnswer := awaitWithin(s, deleted, "forced delete did not finish after rev1-to-rev2 reconnect released lock 846")
+	s.Require().Equal(http.StatusNoContent, delAnswer.Code, delAnswer.Body.String())
+	s.Equal(beforeRevoke+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal([]string{"refresh_token"}, s.provider.Revoked()[beforeRevoked:])
+	s.assertRefusedAtTheProvider(firstStored, firstManifest)
+	s.assertConnectorDeleted(connector, []string{id})
+}
+
+func (s *AuthorizationsSuite) TestRev1FalseToRev2TrueDCRReconnectHoldsOAuthClientLock() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, false)
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.reviseCustomDiscoveringConnector(connector, core.ClientDCR, true)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	entered, unblock := s.pauseFirstClientRecord()
+	defer unblock()
+
+	b, callback := s.startedCallback(id)
+	done := make(chan string, 1)
+	go func() { done <- b.finish(callback).Header.Get("Location") }()
+	awaitWithin(s, entered, "rev1-false to rev2-true reconnect did not enter recordClient")
+
+	deleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { deleted <- s.serveDeleteAnswer(context.Background(), s.forcedConnectorPath(connector)) }()
+	s.awaitOAuthClientWaiter(connector)
+	s.Empty(deleted)
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+connector, nil, nil))
+	unblock()
+
+	s.Equal(s.landing(id, consentConnected), awaitWithin(s, done, "reconnect did not finish after releasing recordClient"))
+	delAnswer := awaitWithin(s, deleted, "forced delete did not finish after rev1-false to rev2-true reconnect released lock 846")
+	s.Require().Equal(http.StatusNoContent, delAnswer.Code, delAnswer.Body.String())
+	s.Equal(beforeRevoke+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.assertConnectorDeleted(connector, []string{id})
+}
+
+func (s *AuthorizationsSuite) TestPendingRev1DCRConsentUpgradingToRev2WithoutRevokeSkipsOAuthClientLock() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, true)
+	id := s.appConnection(connector)
+	s.reviseCustomDiscoveringConnector(connector, core.ClientDCR, false)
+	b, callback := s.startedCallback(id)
+	release := s.holdOAuthClientLock(connector)
+	defer release()
+
+	s.Equal(s.landing(id, consentConnected), s.finishCallbackWithin(b, callback))
+	stored, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), id)
+	s.Require().NoError(err)
+	s.Equal(core.ClientDCR, stored.Client.Registration)
+	s.Equal(2, stored.DefinitionRevision)
+}
+
+func (s *AuthorizationsSuite) TestRev1ToRev2DCRReconnectWithoutRevokeOnDeleteSkipsOAuthClientLock() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, false)
+	id := s.appConnection(connector)
+	s.connect(id)
+	manifest, err := core.CustomManifest(core.CustomConnector{
+		ID: connector, Name: "Fake v2", Endpoint: s.provider.URL + fakeprovider.PathMCP,
+		Schemes: []string{oauth2code.Name}, Scopes: []string{"mcp", "openid"},
+		Client: core.ClientPolicy{Registration: []core.ClientRegistrationMethod{core.ClientDCR}},
+	})
+	s.Require().NoError(err)
+	rev2, err := s.store.ConnectorDefinitions.Revise(context.Background(), s.customerID(), manifest)
+	s.Require().NoError(err)
+	s.Require().Equal(2, rev2.Revision)
+	b, callback := s.startedCallback(id)
+	release := s.holdOAuthClientLock(connector)
+	defer release()
+
+	s.Equal(s.landing(id, consentConnected), s.finishCallbackWithin(b, callback))
+	stored, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), id)
+	s.Require().NoError(err)
+	s.Equal(2, stored.DefinitionRevision)
+}
+
+func (s *AuthorizationsSuite) TestSameRevisionDCRReconnectWithoutRevokeOnDeleteSkipsPreviousDefinitionRead() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, false)
+	id := s.appConnection(connector)
+	s.connect(id)
+
+	reads := s.definitionReads.during(connector, func() {
+		s.connect(id)
+	})
+	// We expect 4 definition reads because begin and completeConsent each read latest and rev 1
+	// without an extra previous-revision lookup.
+	s.Equal(int64(4), reads)
+}
+
+func (s *AuthorizationsSuite) TestDCRReconnectFailsClosedWhenPreviousDefinitionReadFails() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, true)
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.reviseCustomDiscoveringConnector(connector, core.ClientDCR, false)
+	b, callback := s.startedCallback(id)
+	beforeToken := s.provider.Hits(fakeprovider.PathToken)
+	s.failFirstQueries("(id = '"+connector+"') AND (revision = 1) LIMIT 1", 1)
+
+	location := s.finishCallbackWithin(b, callback)
+
+	s.Equal(s.landing(id, consentFailed), location)
+	s.Equal(beforeToken, s.provider.Hits(fakeprovider.PathToken))
+	stored, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), id)
+	s.Require().NoError(err)
+	s.Equal(1, stored.DefinitionRevision)
+	lines := s.logged.lines(consentPrevDefinitionReadLog, id)
+	s.Require().Len(lines, 1)
+	s.Contains(lines[0], "level=ERROR")
+	s.Contains(lines[0], "app_id="+s.customerID())
+	s.Contains(lines[0], "connector="+connector)
+	s.Contains(lines[0], "revision=1")
+	s.Contains(lines[0], "error=")
+}
+
+func (s *AuthorizationsSuite) TestDCRReconnectLogsInfoWhenPreviousDefinitionWasDeleted() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, true)
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.reviseCustomDiscoveringConnector(connector, core.ClientDCR, false)
+	b, callback := s.startedCallback(id)
+	beforeToken := s.provider.Hits(fakeprovider.PathToken)
+	s.beforeQueryOnce("(id = '"+connector+"') AND (revision = 1) LIMIT 1", func() {
+		_, err := s.store.ConnectorDefinitions.Delete(context.Background(), s.customerID(), connector, true)
+		s.Require().NoError(err)
+	})
+
+	location := s.finishCallbackWithin(b, callback)
+
+	s.Equal(s.landing(id, consentFailed), location)
+	s.Equal(beforeToken, s.provider.Hits(fakeprovider.PathToken))
+	lines := s.logged.lines(consentPrevDefinitionReadLog, id)
+	s.Require().Len(lines, 1)
+	s.Contains(lines[0], "level=INFO")
+	s.Contains(lines[0], "app_id="+s.customerID())
+	s.Contains(lines[0], "connector="+connector)
+	s.Contains(lines[0], "revision=1")
+	s.Contains(lines[0], "error=")
+}
+
+func (s *AuthorizationsSuite) TestDCRReconnectSkipsErrorLogWhenCanceledReadingPreviousDefinition() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, true)
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.reviseCustomDiscoveringConnector(connector, core.ClientDCR, false)
+	b, callback := s.startedCallback(id)
+	beforeToken := s.provider.Hits(fakeprovider.PathToken)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.hangUpOnQuery("(id = '"+connector+"') AND (revision = 1) LIMIT 1", cancel)
+
+	request := httptest.NewRequestWithContext(ctx, http.MethodGet, callback.String(), nil)
+	for _, cookie := range b.client.Jar.Cookies(callback) {
+		request.AddCookie(cookie)
+	}
+	recorder := httptest.NewRecorder()
+	s.server.Config.Handler.ServeHTTP(recorder, request)
+
+	s.Equal(http.StatusFound, recorder.Code)
+	s.Equal(s.landing(id, consentFailed), recorder.Header().Get("Location"))
+	s.Equal(beforeToken, s.provider.Hits(fakeprovider.PathToken))
+	s.Empty(s.logged.lines(consentPrevDefinitionReadLog, id))
+	stored, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), id)
+	s.Require().NoError(err)
+	s.Equal(1, stored.DefinitionRevision)
+}
+
+func (s *AuthorizationsSuite) TestBuiltinOperatorReconnectFromRevokingRevisionSkipsOAuthClientLock() {
+	connector := "fakeop" + strings.ReplaceAll(s.utils.uuid(), "-", "")
+	s.builtinAtFake(connector, 1, optInRevoke)
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.builtinAtFake(connector, 2, "")
+	b, callback := s.startedCallback(id)
+	release := s.holdOAuthClientLock(connector)
+	defer release()
+
+	s.Equal(s.landing(id, consentConnected), s.finishCallbackWithin(b, callback))
+	stored, err := s.store.ConnectorConnections.Get(context.Background(), s.customerID(), id)
+	s.Require().NoError(err)
+	s.Equal(core.ClientOperator, stored.Client.Registration)
+	s.Equal(2, stored.DefinitionRevision)
+}
+
+func (s *AuthorizationsSuite) TestRev1ToRev2DCRReconnectErrorOrInvalidCodeSkipsPreviousDefinitionRead() {
+	connector, _ := s.customDiscoveringConnector(core.ClientDCR, true)
+	id := s.appConnection(connector)
+	s.connect(id)
+	s.reviseCustomDiscoveringConnector(connector, core.ClientDCR, false)
+	release := s.holdOAuthClientLock(connector)
+	defer release()
+
+	reads := s.definitionReads.during(connector, func() {
+		bErr, errCB := s.startedCallback(id)
+		qErr := errCB.Query()
+		qErr.Del("code")
+		qErr.Set("error", "access_denied")
+		errCB.RawQuery = qErr.Encode()
+		s.Equal(s.landing(id, consentDenied), s.finishCallbackWithin(bErr, errCB))
+
+		bDup, dupCB := s.startedCallback(id)
+		qDup := dupCB.Query()
+		qDup["code"] = []string{"first", "second"}
+		dupCB.RawQuery = qDup.Encode()
+		s.Equal(s.landing(id, consentFailed), s.finishCallbackWithin(bDup, dupCB))
+	})
+	// We expect 8 reads because both callbacks read latest and rev 2 in begin and completeConsent
+	// and skip rev 1 on error or duplicate code.
+	s.Equal(int64(8), reads)
+}
+
+func (s *AuthorizationsSuite) TestOperatorReconnectReplacingCustomerGrantHoldsOAuthClientLockUntilRevoke() {
+	connector := s.operatorCustomerRevokingConnector()
+	id := s.appConnection(connector)
+	b, callback := s.startedCallback(id)
+	s.withFakeClient(connector)
+	s.connect(id)
+	firstStored, firstManifest := s.held(id)
+	beforeRevoke := s.provider.Hits(fakeprovider.PathRevoke)
+	beforeRevoked := len(s.provider.Revoked())
+	entered, unblock := s.pauseFirstRevoke()
+	defer unblock()
+
+	consentDone := make(chan string, 1)
+	go func() { consentDone <- b.finish(callback).Header.Get("Location") }()
+	awaitWithin(s, entered, "operator reconnect did not enter revokeAtProvider")
+
+	deleted := make(chan *httptest.ResponseRecorder, 1)
+	go func() { deleted <- s.serveDeleteAnswer(context.Background(), oauthClientPath(connector)) }()
+	s.awaitOAuthClientWaiter(connector)
+	s.Empty(deleted)
+	s.Equal(http.StatusOK, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, nil))
+	unblock()
+
+	s.Equal(s.landing(id, consentConnected), awaitWithin(s, consentDone, "operator reconnect did not finish after releasing revoke"))
+	delAnswer := awaitWithin(s, deleted, "client delete did not finish after operator reconnect released lock 846")
+	s.Require().Equal(http.StatusNoContent, delAnswer.Code, delAnswer.Body.String())
+	s.Equal(beforeRevoke+1, s.provider.Hits(fakeprovider.PathRevoke))
+	s.Equal([]string{"refresh_token"}, s.provider.Revoked()[beforeRevoked:])
+	s.assertRefusedAtTheProvider(firstStored, firstManifest)
+	s.assertStoredClientRegistration(id, core.ClientOperator)
+	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, oauthClientPath(connector), nil, nil))
+}
+
+func (s *AuthorizationsSuite) TestBuiltinOperatorReconnectFromOperatorGrantSkipsOAuthClientLock() {
+	connector := s.operatorCustomerRevokingConnector()
+	id := s.appConnection(connector)
+	s.connect(id)
+	b, callback := s.startedCallback(id)
+	s.boundForcedDelete(150 * time.Millisecond)
+	s.boundRevoke(150 * time.Millisecond)
+	release := s.holdOAuthClientLock(connector)
+	defer release()
+
+	s.Equal(s.landing(id, consentConnected), s.finishCallbackWithin(b, callback))
+	s.assertStoredClientRegistration(id, core.ClientOperator)
+}
+
+func (s *AuthorizationsSuite) TestBuiltinOperatorConsentOnPendingRowWithCustomerClientRecordSkipsOAuthClientLock() {
+	connector := s.operatorCustomerRevokingConnector()
+	id := s.appConnection(connector)
+	b, callback := s.startedCallback(id)
+	s.Require().NoError(s.store.ConnectorConnections.SetClient(context.Background(), s.customerID(), id,
+		store.ConnectorConnectionClient{Registration: core.ClientCustomer, ClientID: s.provider.ClientID}))
+	s.boundForcedDelete(150 * time.Millisecond)
+	s.boundRevoke(150 * time.Millisecond)
+	release := s.holdOAuthClientLock(connector)
+	defer release()
+
+	s.Equal(s.landing(id, consentConnected), s.finishCallbackWithin(b, callback))
+	s.assertStoredClientRegistration(id, core.ClientOperator)
 }

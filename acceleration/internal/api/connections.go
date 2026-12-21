@@ -477,6 +477,14 @@ func (s *Server) getConnection(ctx context.Context, request *connectionRequest) 
 		toConnectionClient(connection.Client), toLastValidation(connection))}, nil
 }
 
+// deleteTokenReadWarnLog warns operators that deleteConnection removed a connection without
+// revoking its tokens because an unavailable key blocked reading them before the callback ran.
+const deleteTokenReadWarnLog = "could not read a connection's tokens before its delete"
+
+// errConnectionDeleted tells pgsealed to skip stale-key rewraps and data-key reseals after
+// deleteConnection removes the row inside the credentials callback.
+var errConnectionDeleted = errors.New("api: connection deleted")
+
 // deleteConnection soft deletes one connection the caller may have, unless an
 // agent config still binds it and the caller did not force it.
 func (s *Server) deleteConnection(ctx context.Context, request *deleteConnectionRequest) (*struct{}, error) {
@@ -484,16 +492,40 @@ func (s *Server) deleteConnection(ctx context.Context, request *deleteConnection
 	if err != nil {
 		return nil, err
 	}
+	var held core.CredentialState
+	deleteRow := func() error {
+		if request.Force {
+			return s.store.ConnectorConnections.Delete(ctx, connection.CustomerID, connection.ID)
+		}
+		return s.store.ConnectorConnections.DeleteUnbound(ctx, connection.CustomerID, connection.ID)
+	}
 	// Unforced, the store locks the connection and then checks for a binding in the statement
 	// that deletes. A config save locks the connections it binds while it writes, so of a
 	// bind and a delete one always waits for the other and sees it.
-	// The tokens the delete drops, named by fingerprint for the revoked row (AI-1053 F52) and
-	// revoked at the provider after it; read before the row goes, since the delete clears them.
-	held := s.heldCredentials(ctx, connection)
-	if request.Force {
-		err = s.store.ConnectorConnections.Delete(ctx, connection.CustomerID, connection.ID)
+	// We read tokens and delete the row under credential lock 839 because an in-flight consent can
+	// commit credentials after our read.
+	if s.credentials == nil {
+		err = deleteRow()
 	} else {
-		err = s.store.ConnectorConnections.DeleteUnbound(ctx, connection.CustomerID, connection.ID)
+		ran := false
+		err = s.credentials.Update(ctx, core.ConnectionRef{CustomerID: connection.CustomerID, ConnectionID: connection.ID},
+			func(state *core.CredentialState, _ func() error) (bool, error) {
+				ran = true
+				held = *state
+				if delErr := deleteRow(); delErr != nil {
+					return false, delErr
+				}
+				return false, errConnectionDeleted
+			})
+		switch {
+		case errors.Is(err, errConnectionDeleted):
+			err = nil
+		case !ran && errors.Is(err, core.ErrKeyUnavailable) && contextEnded(ctx) == nil:
+			// We still delete the row when Update fails with an unavailable key before the callback
+			// because a missing key must not block deletion.
+			s.logger.WarnContext(ctx, deleteTokenReadWarnLog, "connection", connection.ID, "error", err)
+			err = deleteRow()
+		}
 	}
 	if errors.Is(err, store.ErrNoConnectorConnection) {
 		return nil, connectionNotFound(connection.ID)
@@ -509,20 +541,10 @@ func (s *Server) deleteConnection(ctx context.Context, request *deleteConnection
 	}
 	s.connectionDeleted(ctx, connection.CustomerID, store.DeletedConnection{
 		ID: connection.ID, ConnectorID: connection.ConnectorID, OwnerType: connection.OwnerType,
-		HadGrant: len(connection.CredentialsSealed) > 0,
+		HadGrant: len(connection.CredentialsSealed) > 0 || held.Credentials.Scheme != "",
 	}, core.CredentialChange{Current: core.FingerprintsOf(s.connectors.Schemes, held.Credentials)})
 	s.revokeAtProvider(ctx, connection, held, "connection_delete")
 	return nil, nil
-}
-
-// heldCredentials is the credential state a connection holds, zero when it holds none or it
-// cannot be read: a delete is never refused over a log line or a revoke.
-func (s *Server) heldCredentials(ctx context.Context, connection store.ConnectorConnection) core.CredentialState {
-	held, err := s.readHeldCredentials(ctx, connection)
-	if err != nil {
-		s.logger.Warn("could not read a connection's tokens before its delete", "connection", connection.ID, "error", err)
-	}
-	return held
 }
 
 // readHeldCredentials is the credential state a connection holds, zero when it holds none, or

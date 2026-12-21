@@ -619,6 +619,64 @@ func (s *OpenAICompatSuite) TestThinkingIsSeparatedFromTheAnswer() {
 	s.Equal("The user said hi, so", response.ReasoningText)
 }
 
+func (s *OpenAICompatSuite) TestThinkingSentAsContentChunksIsNeverSpoken() {
+	// Mistral 5 Flash's stream as Mistral sent it: thinking as lists of chunks in content,
+	// then the answer as a plain string.
+	s.frames = []string{
+		`{"id":"c89f","object":"chat.completion.chunk","created":1797874907,"model":"mistral-5-flash","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}`,
+		`{"id":"c89f","object":"chat.completion.chunk","created":1797874907,"model":"mistral-5-flash","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"I will"}]}]},"finish_reason":null}],"p":"abcdefghijklmnopqrstuvwxyz"}`,
+		`{"id":"c89f","object":"chat.completion.chunk","created":1797874907,"model":"mistral-5-flash","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":" respond with only the"}]}]},"finish_reason":null}],"p":"abcdefghijklmnopqrstuvwxy"}`,
+		`{"id":"c89f","object":"chat.completion.chunk","created":1797874907,"model":"mistral-5-flash","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":" number. 17*23=391."}]}]},"finish_reason":null}],"p":"abcdefghi"}`,
+		`{"id":"c89f","object":"chat.completion.chunk","created":1797874907,"model":"mistral-5-flash","choices":[{"index":0,"delta":{"content":"391"},"finish_reason":"stop"}],"usage":{"prompt_tokens":28,"total_tokens":47,"completion_tokens":19,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":15},"service_tier":"standard"},"p":"abcdefghijkl"}`,
+	}
+	provider := s.provider(Options{Capabilities: llm.Capabilities{StreamsReasoning: true}})
+
+	response, _ := s.ask(provider, hello())
+
+	s.Equal("391", response.OutputText, "thinking must never be spoken as the reply")
+	s.Equal("I will respond with only the number. 17*23=391.", response.ReasoningText)
+	s.EqualValues(15, response.Usage.OutputTokensDetails.ReasoningTokens)
+}
+
+func (s *OpenAICompatSuite) TestAListThatEndsTheThinkingAndStartsTheAnswerIsSplitInTwo() {
+	s.frames = []string{
+		`{"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"Say hi."}]},{"type":"text","text":"Hel"}]}}]}`,
+		textFrame("lo!"),
+		usageFrame(11, 0, 20, 16, "stop"),
+	}
+	provider := s.provider(Options{Capabilities: llm.Capabilities{StreamsReasoning: true}})
+
+	response, events := s.ask(provider, hello())
+
+	s.Equal("Hello!", response.OutputText)
+	s.Equal("Say hi.", response.ReasoningText)
+	var answered bool
+	for _, event := range events {
+		switch event.(type) {
+		case llm.ReasoningTextDelta:
+			s.False(answered, "the thinking ends before the answer starts")
+		case llm.OutputTextDelta:
+			answered = true
+		}
+	}
+	s.True(answered)
+}
+
+func (s *OpenAICompatSuite) TestAChunkThatDoesNotReadLosesOnlyItselfNotTheTextBesideIt() {
+	// A compatible endpoint that sends its thinking as a plain string rather than a list.
+	s.frames = []string{
+		`{"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"Say hi."}]},{"type":"thinking","thinking":"a string, not a list"},{"type":"text","text":"Hel"}]}}]}`,
+		textFrame("lo!"),
+		usageFrame(11, 0, 20, 16, "stop"),
+	}
+	provider := s.provider(Options{Capabilities: llm.Capabilities{StreamsReasoning: true}})
+
+	response, _ := s.ask(provider, hello())
+
+	s.Equal("Hello!", response.OutputText)
+	s.Equal("Say hi.", response.ReasoningText)
+}
+
 func (s *OpenAICompatSuite) TestThinkingStreamedAsReasoningIsThinkingToo() {
 	s.frames = []string{
 		frame([]any{map[string]any{"index": 0, "delta": map[string]any{"reasoning": "Greet them back."}}}, nil),

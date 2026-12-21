@@ -50,10 +50,31 @@ func New(options Options) (*openaicompat.LLM, error) {
 		BaseURL:           options.BaseURL,
 		StrictRoles:       true,
 		SystemTurnsAsUser: true,
-		Capabilities: llm.Capabilities{
-			InputModalities: []string{llm.ModalityImage},
-			JSONSchema:      true,
+		Capabilities:      capabilities(options.Model),
+		RequestFields: func(_ llm.ResponseParams, effort string) map[string]any {
+			if effort == "" {
+				return nil
+			}
+			return map[string]any{"reasoning_effort": effort}
 		},
 		Logger: options.Logger,
 	})
+}
+
+// capabilities is what one model accepts.
+//
+// Mistral Large 4, which mistral-large-latest names, always thinks, at high unless told
+// otherwise.
+func capabilities(model string) llm.Capabilities {
+	capabilities := llm.Capabilities{
+		InputModalities: []string{llm.ModalityImage},
+		JSONSchema:      true,
+	}
+	switch model {
+	case "mistral-large-latest", "mistral-large-4", "mistral-large-4-0":
+		capabilities.ReasoningEfforts = []string{"low", "medium", "high"}
+		capabilities.DefaultEffort = "high"
+		capabilities.StreamsReasoning = true
+	}
+	return capabilities
 }

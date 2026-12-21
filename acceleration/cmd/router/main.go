@@ -1780,6 +1780,7 @@ func runProcess(settings config.Config, logger *slog.Logger, workerOnly bool) er
 			"endpoint", "POST /v1/agents/channels")
 	}
 
+	options.TurnLogger = newLoggers(settings, os.Stdout, os.Stderr).Named(session.TurnLogger)
 	server, err := api.NewServer(options)
 	if err != nil {
 		return err

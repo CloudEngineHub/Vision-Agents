@@ -37,9 +37,11 @@ const (
 	replyExcerpt  = 500
 )
 
-// turnTools is how many distinct tool names a turn's line names. A turn that called more is
+// TurnTools is how many distinct tool names a turn's line names. A turn that called more is
 // counted in full (tool_calls); only the names stop.
-const turnTools = 16
+const TurnTools = 16
+
+const turnTools = TurnTools
 
 // turnLogGrace is how long a finished turn waits before its line is written. A model call is
 // reported when its response settles, which can be just after the reply it carried, and its
@@ -101,7 +103,8 @@ type turnLog struct {
 // turnUsage is what the model calls made for a turn added up to.
 type turnUsage struct {
 	calls, errors                                       int
-	inputTokens, cachedTokens, outputTokens, costMicros int64
+	inputTokens, cachedTokens, cacheWriteTokens         int64
+	outputTokens, reasoningTokens, costMicros           int64
 	// provider and model are the last reply's, which is what answered.
 	provider, model string
 	errorCode       string
@@ -111,7 +114,9 @@ func (u *turnUsage) add(call llm.CallTiming) {
 	u.calls++
 	u.inputTokens += call.InputTokens
 	u.cachedTokens += call.CachedInputTokens
+	u.cacheWriteTokens += call.CacheWriteTokens
 	u.outputTokens += call.OutputTokens
+	u.reasoningTokens += call.ReasoningTokens
 	u.costMicros += call.CostMicros
 	if !call.Success {
 		u.errors++
@@ -127,7 +132,9 @@ func (u *turnUsage) merge(other *turnUsage) {
 	u.errors += other.errors
 	u.inputTokens += other.inputTokens
 	u.cachedTokens += other.cachedTokens
+	u.cacheWriteTokens += other.cacheWriteTokens
 	u.outputTokens += other.outputTokens
+	u.reasoningTokens += other.reasoningTokens
 	u.costMicros += other.costMicros
 	if other.errorCode != "" {
 		u.errorCode = other.errorCode
@@ -384,10 +391,77 @@ func (l *turnLog) write(turn *loggedTurn) {
 	l.logger.Info(TurnLine, attrs...)
 }
 
-// attrsLocked is the line's keys, each left out when it is empty or zero, so a missing number
-// reads as zero and a missing word as unknown. l.mu must be held.
-func (l *turnLog) attrsLocked(turn *loggedTurn) []any {
-	scope := l.scope
+// TurnRecord is one completed turn as written on TurnLogger under TurnLine. Both managed
+// sessions (turnLog) and direct modality sockets (streamLLM, streamSTS) write through LogTurn
+// so every turn carries the same keys, excerpt caps, prompt hash and privacy rules.
+type TurnRecord struct {
+	AppID            string
+	OrganizationID   string
+	OrganizationTier string
+	APIKey           string // API key, or an origin containing ':' (split into api_key / origin)
+	Origin           string
+	CallerKind       string
+	UserID           string
+	Participant      string
+	AgentID          string
+	ConfigID         string
+	SessionID        string
+	ConversationID   string
+	TurnID           string
+	Ordinal          int
+	Modality         string
+	Scheduled        bool
+	Outcome          string
+	Error            string
+	DurationMs       int64
+	TTFTMs           float64
+	Steps            int
+
+	ModelCalls       int
+	ModelErrors      int
+	ModelErrorCode   string
+	Provider         string
+	Model            string
+	InputTokens      int64
+	CachedTokens     int64
+	CacheWriteTokens int64
+	OutputTokens     int64
+	ReasoningTokens  int64
+	CostMicros       int64
+
+	ToolCalls   int
+	ToolErrors  int
+	Tools       []string
+	Lookups     int
+	Searches    int
+	Delegations int
+	Photos      int
+
+	Blocked          bool
+	BlockReason      string
+	BlockProbability float64
+
+	Prompt string
+	// PromptChars overrides the rune count of Prompt when > 0, for multi-message inputs where
+	// Prompt holds the latest user turn while total context size is larger.
+	PromptChars int64
+	Reply       string
+	Incognito   bool
+
+	Client routing.Client
+}
+
+// LogTurn writes one TurnLine to logger. A nil logger logs nothing.
+func LogTurn(logger *slog.Logger, record TurnRecord) {
+	if logger == nil {
+		return
+	}
+	logger.Info(TurnLine, TurnAttrs(record)...)
+}
+
+// TurnAttrs is the line's keys for record, each left out when it is empty or zero, so a
+// missing number reads as zero and a missing word as unknown.
+func TurnAttrs(record TurnRecord) []any {
 	var attrs []any
 	str := func(key, value string) {
 		if value != "" {
@@ -405,68 +479,82 @@ func (l *turnLog) attrsLocked(turn *loggedTurn) []any {
 		}
 	}
 
-	str("app_id", scope.app)
-	str("organization_id", scope.organization)
-	str("organization_tier", scope.tier)
-	str("api_key", scope.apiKey)
-	str("origin", scope.origin)
-	str("caller_kind", scope.callerKind)
-	str("user_id", scope.userID)
-	str("participant", turn.participant)
-	str("agent_id", scope.agentID)
-	str("config_id", scope.configID)
-	str("session_id", scope.session)
-	str("conversation_id", scope.conversation)
-	str("turn_id", turn.id)
-	count("ordinal", int64(turn.ordinal))
-	str("modality", turn.modality)
-	flag("scheduled", turn.scheduled)
-	str("outcome", turn.outcome)
-	str("error", store.SafeLogText(turn.failure))
-	attrs = append(attrs, slog.Int64("duration_ms", turn.endedAt.Sub(turn.startedAt).Milliseconds()))
-	if turn.ttftMs > 0 {
-		attrs = append(attrs, slog.Float64("ttft_ms", turn.ttftMs))
-	}
-	count("steps", int64(turn.steps))
-
-	usage := turn.usage
-	count("model_calls", int64(usage.calls))
-	count("model_errors", int64(usage.errors))
-	str("model_error_code", usage.errorCode)
-	str("provider", usage.provider)
-	str("model", usage.model)
-	count("input_tokens", usage.inputTokens)
-	count("cached_tokens", usage.cachedTokens)
-	count("output_tokens", usage.outputTokens)
-	count("cost_micros", usage.costMicros)
-
-	count("tool_calls", int64(turn.toolCalls))
-	count("tool_errors", int64(turn.toolErrors))
-	if len(turn.tools) > 0 {
-		attrs = append(attrs, slog.Any("tools", slices.Clone(turn.tools)))
-	}
-	count("lookups", int64(turn.lookups))
-	count("searches", int64(turn.searches))
-	count("delegations", int64(turn.delegations))
-	count("photos", int64(turn.photos))
-
-	flag("blocked", turn.blocked)
-	str("block_reason", store.SafeLogText(turn.blockReason))
-	if turn.blocked && turn.blockProbability > 0 {
-		attrs = append(attrs, slog.Float64("block_probability", turn.blockProbability))
+	apiKey, origin := record.APIKey, record.Origin
+	if origin == "" && strings.Contains(apiKey, ":") {
+		origin, apiKey = apiKey, ""
 	}
 
-	count("prompt_chars", int64(len([]rune(turn.prompt))))
-	count("reply_chars", int64(len([]rune(turn.reply))))
-	str("prompt_hash", promptHash(turn.prompt))
+	str("app_id", record.AppID)
+	str("organization_id", record.OrganizationID)
+	str("organization_tier", record.OrganizationTier)
+	str("api_key", apiKey)
+	str("origin", origin)
+	str("caller_kind", record.CallerKind)
+	str("user_id", record.UserID)
+	str("participant", record.Participant)
+	str("agent_id", record.AgentID)
+	str("config_id", record.ConfigID)
+	str("session_id", record.SessionID)
+	str("conversation_id", record.ConversationID)
+	str("turn_id", record.TurnID)
+	count("ordinal", int64(record.Ordinal))
+	str("modality", record.Modality)
+	flag("scheduled", record.Scheduled)
+	str("outcome", record.Outcome)
+	str("error", store.SafeLogText(record.Error))
+	durationMs := record.DurationMs
+	if durationMs < 0 {
+		durationMs = 0
+	}
+	attrs = append(attrs, slog.Int64("duration_ms", durationMs))
+	if record.TTFTMs > 0 {
+		attrs = append(attrs, slog.Float64("ttft_ms", record.TTFTMs))
+	}
+	count("steps", int64(record.Steps))
+
+	count("model_calls", int64(record.ModelCalls))
+	count("model_errors", int64(record.ModelErrors))
+	str("model_error_code", record.ModelErrorCode)
+	str("provider", record.Provider)
+	str("model", record.Model)
+	count("input_tokens", record.InputTokens)
+	count("cached_tokens", record.CachedTokens)
+	count("cache_write_tokens", record.CacheWriteTokens)
+	count("output_tokens", record.OutputTokens)
+	count("reasoning_tokens", record.ReasoningTokens)
+	count("cost_micros", record.CostMicros)
+
+	count("tool_calls", int64(record.ToolCalls))
+	count("tool_errors", int64(record.ToolErrors))
+	if len(record.Tools) > 0 {
+		attrs = append(attrs, slog.Any("tools", slices.Clone(record.Tools)))
+	}
+	count("lookups", int64(record.Lookups))
+	count("searches", int64(record.Searches))
+	count("delegations", int64(record.Delegations))
+	count("photos", int64(record.Photos))
+
+	flag("blocked", record.Blocked)
+	str("block_reason", store.SafeLogText(record.BlockReason))
+	if record.Blocked && record.BlockProbability > 0 {
+		attrs = append(attrs, slog.Float64("block_probability", record.BlockProbability))
+	}
+
+	promptChars := record.PromptChars
+	if promptChars == 0 {
+		promptChars = int64(len([]rune(record.Prompt)))
+	}
+	count("prompt_chars", promptChars)
+	count("reply_chars", int64(len([]rune(record.Reply))))
+	str("prompt_hash", promptHash(record.Prompt))
 	// An incognito session promised to keep none of what was said.
-	flag("incognito", scope.incognito)
-	if !scope.incognito {
-		str("prompt", excerpt(turn.prompt, promptExcerpt))
-		str("reply", excerpt(turn.reply, replyExcerpt))
+	flag("incognito", record.Incognito)
+	if !record.Incognito {
+		str("prompt", excerpt(record.Prompt, promptExcerpt))
+		str("reply", excerpt(record.Reply, replyExcerpt))
 	}
 
-	client := turn.client
+	client := record.Client
 	str("client_ip", client.Address)
 	if client.Address != "" {
 		source := "direct"
@@ -478,6 +566,61 @@ func (l *turnLog) attrsLocked(turn *loggedTurn) []any {
 	str("user_agent", client.UserAgent)
 	str("x_stream_client", client.Name)
 	return attrs
+}
+
+// attrsLocked is the line's keys, each left out when it is empty or zero, so a missing number
+// reads as zero and a missing word as unknown. l.mu must be held.
+func (l *turnLog) attrsLocked(turn *loggedTurn) []any {
+	scope := l.scope
+	usage := turn.usage
+	return TurnAttrs(TurnRecord{
+		AppID:            scope.app,
+		OrganizationID:   scope.organization,
+		OrganizationTier: scope.tier,
+		APIKey:           scope.apiKey,
+		Origin:           scope.origin,
+		CallerKind:       scope.callerKind,
+		UserID:           scope.userID,
+		Participant:      turn.participant,
+		AgentID:          scope.agentID,
+		ConfigID:         scope.configID,
+		SessionID:        scope.session,
+		ConversationID:   scope.conversation,
+		TurnID:           turn.id,
+		Ordinal:          turn.ordinal,
+		Modality:         turn.modality,
+		Scheduled:        turn.scheduled,
+		Outcome:          turn.outcome,
+		Error:            turn.failure,
+		DurationMs:       turn.endedAt.Sub(turn.startedAt).Milliseconds(),
+		TTFTMs:           turn.ttftMs,
+		Steps:            turn.steps,
+		ModelCalls:       usage.calls,
+		ModelErrors:      usage.errors,
+		ModelErrorCode:   usage.errorCode,
+		Provider:         usage.provider,
+		Model:            usage.model,
+		InputTokens:      usage.inputTokens,
+		CachedTokens:     usage.cachedTokens,
+		CacheWriteTokens: usage.cacheWriteTokens,
+		OutputTokens:     usage.outputTokens,
+		ReasoningTokens:  usage.reasoningTokens,
+		CostMicros:       usage.costMicros,
+		ToolCalls:        turn.toolCalls,
+		ToolErrors:       turn.toolErrors,
+		Tools:            turn.tools,
+		Lookups:          turn.lookups,
+		Searches:         turn.searches,
+		Delegations:      turn.delegations,
+		Photos:           turn.photos,
+		Blocked:          turn.blocked,
+		BlockReason:      turn.blockReason,
+		BlockProbability: turn.blockProbability,
+		Prompt:           turn.prompt,
+		Reply:            turn.reply,
+		Incognito:        scope.incognito,
+		Client:           turn.client,
+	})
 }
 
 // promptHash names a prompt by its words, so the same prompt sent again, in any case and

@@ -359,6 +359,9 @@ type Options struct {
 	// answers them 503.
 	TaskReceiver *shardroute.Receiver
 	Logger       *slog.Logger
+	// TurnLogger logs one session.TurnLine per turn on direct modality sockets (/v1/llm/stream,
+	// /v1/sts/stream), sharing the logger session.Manager writes managed turns to. Nil logs none.
+	TurnLogger *slog.Logger
 }
 
 // Server serves the router's HTTP API.
@@ -552,6 +555,7 @@ type Server struct {
 	popularity  *popularity
 	userTeams   *userteams.Resolver
 	logger      *slog.Logger
+	turnLogger  *slog.Logger
 	// release is Options.Release.
 	release string
 
@@ -739,6 +743,7 @@ func NewServer(options Options, with ...Option) (*Server, error) {
 		popularity:         newPopularity(options.Store, logger),
 		userTeams:          options.UserTeams,
 		logger:             logger,
+		turnLogger:         options.TurnLogger,
 		release:            options.Release,
 		draining:           make(chan struct{}),
 	}

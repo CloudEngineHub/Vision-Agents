@@ -23,3 +23,48 @@ func TestALoggedCallLeavesOutWhatItDoesNotKnow(t *testing.T) {
 	require.Equal(t, []any{"call", "", "provider", "gemma", "model", "gemma-4"},
 		LoggedCall("", Owner{}, ProviderConfig{Provider: "gemma", Model: "gemma-4"}))
 }
+
+func TestALoggedCallCarriesCallerAttributionAndOrigin(t *testing.T) {
+	owner := Owner{
+		CustomerID: "acme",
+		Attribution: Attribution{
+			OrganizationID:   "org-1",
+			OrganizationTier: "trial",
+			APIKey:           "key-abc",
+			CallerKind:       CallerServer,
+			UserID:           "user-7",
+		},
+		Caller:  Caller{IP: "203.0.113.10"},
+		AgentID: "concierge",
+	}
+	config := ProviderConfig{Provider: "anthropic", Model: "claude-opus-5-5"}
+
+	require.Equal(t, []any{
+		"call", "c1",
+		"app_id", "acme",
+		"organization_id", "org-1",
+		"organization_tier", "trial",
+		"api_key", "key-abc",
+		"caller_kind", CallerServer,
+		"user_id", "user-7",
+		"client_ip", "203.0.113.10",
+		"agent_id", "concierge",
+		"provider", "anthropic",
+		"model", "claude-opus-5-5",
+	}, LoggedCall("c1", owner, config))
+
+	owner.APIKey = OriginHookChat
+	owner.Caller = Caller{}
+	require.Equal(t, []any{
+		"call", "c2",
+		"app_id", "acme",
+		"organization_id", "org-1",
+		"organization_tier", "trial",
+		"origin", OriginHookChat,
+		"caller_kind", CallerServer,
+		"user_id", "user-7",
+		"agent_id", "concierge",
+		"provider", "anthropic",
+		"model", "claude-opus-5-5",
+	}, LoggedCall("c2", owner, config))
+}

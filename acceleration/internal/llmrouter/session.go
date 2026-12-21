@@ -551,14 +551,17 @@ func (s *Session) observe(ctx context.Context, startedAt, createdAt time.Time, p
 		logged = append(logged, "error", store.SafeLogText(stat.ErrorMessage), "transient", transient)
 	}
 	slog.Info("model call timing", logged...)
-	if params.OnTiming != nil {
-		params.OnTiming(llm.CallTiming{OperationID: response.ID, Purpose: params.Purpose,
-			TurnID: params.TurnID, Provider: s.config.Provider, Model: s.config.Model,
-			TTFTMs: ttftMs, DurationMs: durationMs,
-			Success: served(response), ErrorCode: code, ErrorMessage: store.SafeLogText(stat.ErrorMessage),
-			InputTokens: usage.InputTokens, CachedInputTokens: usage.CachedInputTokens,
-			OutputTokens: usage.OutputTokens, CostMicros: cost})
-	}
+		if params.OnTiming != nil {
+			params.OnTiming(llm.CallTiming{OperationID: response.ID, Purpose: params.Purpose,
+				TurnID: params.TurnID, Provider: s.config.Provider, Model: s.config.Model,
+				TTFTMs: ttftMs, DurationMs: durationMs,
+				Success: served(response), ErrorCode: code, ErrorMessage: store.SafeLogText(stat.ErrorMessage),
+				InputTokens: usage.InputTokens, CachedInputTokens: usage.CachedInputTokens,
+				CacheWriteTokens: response.Usage.InputTokensDetails.CacheWriteTokens,
+				OutputTokens:     usage.OutputTokens,
+				ReasoningTokens:  response.Usage.OutputTokensDetails.ReasoningTokens,
+				CostMicros:       cost})
+		}
 
 	// One message and an estimated token hold were reserved in Create; reconcile the hold
 	// here with the actual tokens once the response settles. A losing hedge attempt records

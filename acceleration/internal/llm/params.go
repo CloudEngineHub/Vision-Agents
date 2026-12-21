@@ -117,12 +117,14 @@ type CallTiming struct {
 	// capped as the requests table stores it (store.SafeLogText). Empty for a call that
 	// succeeded, and for one that ended with no error of its own to tell.
 	ErrorMessage string
-	// InputTokens, CachedInputTokens and OutputTokens are what the request read and wrote,
-	// and CostMicros what it was priced at, in millionths of a dollar. Zero for a request
-	// that failed before the provider answered.
+	// InputTokens, CachedInputTokens, CacheWriteTokens, OutputTokens and ReasoningTokens
+	// are what the request read and wrote, and CostMicros what it was priced at, in
+	// millionths of a dollar. Zero for a request that failed before the provider answered.
 	InputTokens       int64
 	CachedInputTokens int64
+	CacheWriteTokens  int64
 	OutputTokens      int64
+	ReasoningTokens   int64
 	CostMicros        int64
 }
 

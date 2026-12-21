@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -250,6 +251,7 @@ func (s *Server) streamModality(w http.ResponseWriter, r *http.Request) {
 		Tags:       tagsSent(&opening.Tags),
 	}
 
+	turns := s.newStreamTurnLogger(r, customerID, opening)
 	stopWatching := s.watchBalance(ctx, out, customerID, OrganizationFrom(r.Context()))
 	switch modality {
 	case routing.STT:
@@ -263,12 +265,12 @@ func (s *Server) streamModality(w http.ResponseWriter, r *http.Request) {
 		if model.Target == "" {
 			model.Target = llmDefaultTarget
 		}
-		err = s.streamLLM(ctx, out, request, model)
+		err = s.streamLLM(ctx, out, request, model, turns)
 	case routing.STS:
 		if conversation.Target == "" {
 			conversation.Target = stsDefaultTarget
 		}
-		err = s.streamSTS(ctx, out, request, conversation, opening.Tools, opening.SampleRate)
+		err = s.streamSTS(ctx, out, request, conversation, opening.Tools, opening.SampleRate, turns)
 	default:
 		err = unknownModality(Modality(modality))
 	}
@@ -512,6 +514,7 @@ func (s *Server) streamLLM(
 	out *socket,
 	request routing.Request,
 	held options.LLM,
+	turns *streamTurnLogger,
 ) error {
 	session, err := s.streams.LLM.Start(ctx, llmrouter.Request{
 		CustomerID:    request.CustomerID,
@@ -537,9 +540,13 @@ func (s *Server) streamLLM(
 
 	// Each response is drained by a goroutine of its own, since a caller may have several
 	// in flight and each one arrives on its own stream. The socket serialises the frames.
+	type activeLLM struct {
+		stream      *llm.Stream
+		interrupted atomic.Bool
+	}
 	var writing sync.WaitGroup
 	var mu sync.Mutex
-	inFlight := map[string]*llm.Stream{}
+	inFlight := map[string]*activeLLM{}
 
 	for {
 		var command respond
@@ -559,6 +566,18 @@ func (s *Server) streamLLM(
 					session.Model(), llm.ModalityImage)))
 				continue
 			}
+			startedAt := time.Now()
+			ordinal := turns.nextOrdinal()
+			var timingMu sync.Mutex
+			var timing *llm.CallTiming
+			if turns != nil {
+				params.OnTiming = func(call llm.CallTiming) {
+					timingMu.Lock()
+					copied := call
+					timing = &copied
+					timingMu.Unlock()
+				}
+			}
 			// Responses overlap, so a backend's each add up what they cost apart.
 			asked := ctx
 			var spent *routing.Spent
@@ -567,21 +586,39 @@ func (s *Server) streamLLM(
 			}
 			stream, err := session.Create(asked, params)
 			if err != nil {
+				timingMu.Lock()
+				recorded := timing
+				timingMu.Unlock()
+				turns.logLLMCreateFailure(command.ID, ordinal, startedAt, params, session.Provider(), session.Model(), recorded, err)
 				out.failed(err)
 				continue
 			}
 
+			active := &activeLLM{stream: stream}
 			mu.Lock()
-			inFlight[command.ID] = stream
+			inFlight[command.ID] = active
 			mu.Unlock()
 
 			writing.Add(1)
-			go func(id string, stream *llm.Stream) {
+			go func(id string, ordinal int, startedAt time.Time, params llm.ResponseParams, active *activeLLM, spent *routing.Spent, timingMu *sync.Mutex, timing **llm.CallTiming) {
 				defer writing.Done()
-				defer stream.Close()
+				defer active.stream.Close()
 
-				for stream.Next() {
-					event := stream.Current()
+				var completed *llm.Response
+				var failureErr error
+				writeFailed := false
+				for active.stream.Next() {
+					event := active.stream.Current()
+					if failed, ok := event.(llm.ResponseFailed); ok {
+						failureErr = failed.Err
+					}
+					if done, ok := event.(llm.ResponseCompleted); ok {
+						copied := done.Response
+						completed = &copied
+					}
+					if writeFailed {
+						continue
+					}
 					encoded, ok := llmFrame(event)
 					if !ok {
 						continue
@@ -590,20 +627,27 @@ func (s *Server) streamLLM(
 						stampSpent(encoded, spent)
 					}
 					if err := out.frame(encoded); err != nil {
-						break
+						writeFailed = true
+						_ = active.stream.Close()
 					}
 				}
+
+				timingMu.Lock()
+				recorded := *timing
+				timingMu.Unlock()
+				turns.logLLMResponse(id, ordinal, startedAt, params, session.Provider(), session.Model(), completed, recorded, failureErr, active.interrupted.Load())
 
 				mu.Lock()
 				delete(inFlight, id)
 				mu.Unlock()
-			}(command.ID, stream)
+			}(command.ID, ordinal, startedAt, params, active, spent, &timingMu, &timing)
 
 		case "interrupt":
 			mu.Lock()
 			for _, id := range command.ResponseIDs {
-				if stream, running := inFlight[id]; running {
-					stream.Close()
+				if active, running := inFlight[id]; running {
+					active.interrupted.Store(true)
+					active.stream.Close()
 				}
 			}
 			mu.Unlock()
@@ -631,11 +675,17 @@ func (s *Server) streamSTS(
 	held options.STS,
 	tools []llm.Tool,
 	sampleRate int,
+	turns *streamTurnLogger,
 ) error {
 	// A start frame is options the same way a stored config is, so a turn detector
 	// nothing recognises is refused rather than ignored.
 	if err := held.Validate(); err != nil {
 		return startRefused{err}
+	}
+
+	spent := routing.SpentFrom(ctx)
+	if turns != nil && spent == nil {
+		ctx, spent = routing.WithSpent(ctx)
 	}
 
 	session, err := s.streams.STS.Start(ctx, stsrouter.Request{
@@ -668,6 +718,7 @@ func (s *Server) streamSTS(
 	}
 	updates := newCallUpdates(session, held.Instructions, s.logger)
 	cost := unitCostFrom(ctx)
+	stsTurns := newSTSTurnTracker(turns, spent, session.Provider(), session.Model())
 
 	var writing sync.WaitGroup
 	writing.Add(1)
@@ -675,6 +726,7 @@ func (s *Server) streamSTS(
 		defer writing.Done()
 		for event := range session.Events() {
 			updates.heard(event)
+			stsTurns.observe(event)
 			// After a failed write the loop keeps reading and drops the events. The session stops at the
 			// first event nobody takes, and what it would have billed after that is lost. The connection
 			// fails every later write at once, so the dropped events cost no I/O.
@@ -739,11 +791,19 @@ func (s *Server) streamSTS(
 				break
 			}
 			out.failed(err)
+		} else {
+			switch command.Type {
+			case "text":
+				stsTurns.typed(command.Text)
+			case "frame":
+				stsTurns.framed()
+			}
 		}
 	}
 
 	session.Close()
 	writing.Wait()
+	stsTurns.close()
 	return unpaid
 }
 

@@ -1,5 +1,7 @@
 package routing
 
+import "strings"
+
 // LoggedCall is what every per-call timing line ("model call timing", "speech synthesis
 // timing", "speech transcription timing", "speech-to-speech timing") says about whose call it was and what served it,
 // under the same names on each so one query filters them all. The lines are logged with no
@@ -10,6 +12,28 @@ func LoggedCall(callID string, owner Owner, config ProviderConfig, served ...any
 	fields := []any{"call", callID}
 	if owner.CustomerID != "" {
 		fields = append(fields, "app_id", owner.CustomerID)
+	}
+	if owner.OrganizationID != "" {
+		fields = append(fields, "organization_id", owner.OrganizationID)
+	}
+	if owner.OrganizationTier != "" {
+		fields = append(fields, "organization_tier", owner.OrganizationTier)
+	}
+	if owner.APIKey != "" {
+		if strings.Contains(owner.APIKey, ":") {
+			fields = append(fields, "origin", owner.APIKey)
+		} else {
+			fields = append(fields, "api_key", owner.APIKey)
+		}
+	}
+	if owner.CallerKind != "" {
+		fields = append(fields, "caller_kind", owner.CallerKind)
+	}
+	if owner.UserID != "" {
+		fields = append(fields, "user_id", owner.UserID)
+	}
+	if owner.Caller.IP != "" {
+		fields = append(fields, "client_ip", owner.Caller.IP)
 	}
 	if owner.AgentID != "" {
 		fields = append(fields, "agent_id", owner.AgentID)

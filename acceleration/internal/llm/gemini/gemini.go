@@ -22,6 +22,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/openaicompat"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -144,6 +145,33 @@ func capabilitiesFor(model string) llm.Capabilities {
 	return withVision(modelCapabilities[best])
 }
 
+// outputCaps is the most each model writes to one response that sets no cap, thinking included:
+// "Max output" on https://aistudio.google.com/docs/models.
+var outputCaps = llm.OutputCaps{
+	"gemini-3.8-flash":  65_536,
+	"gemini-4-argon":    65_536,
+	"gemini-4-hydrogen": 65_536,
+	"gemini-4-neon":     65_536,
+	"gemini-4-carbon":   65_536,
+	"gemini-helium":     65_536,
+}
+
+// LLM is a Gemini model that knows the most one response may bill. Its model is the name the
+// catalog gives it, without the prefix Vertex AI adds.
+type LLM struct {
+	*openaicompat.LLM
+}
+
+// MostBilled is the most Google may bill for one response to request. It assumes the whole
+// output cap is written. Google publishes no cache write rate, so the prompt counts as input.
+func (l *LLM) MostBilled(request llm.ResponseParams) pricing.Quantities {
+	output := int64(request.MaxOutputTokens)
+	if output <= 0 {
+		output = outputCaps.For(l.Model())
+	}
+	return pricing.Quantities{pricing.OutputTokens: output, pricing.InputTokens: llm.Compose(request).Total()}
+}
+
 func withVision(c llm.Capabilities) llm.Capabilities {
 	if len(c.InputModalities) == 0 {
 		c.InputModalities = []string{llm.ModalityImage}
@@ -178,7 +206,7 @@ func vertexLocation(rawURL string) (string, bool) {
 // When BaseURL names a Vertex AI regional host, the client authenticates with Google
 // Application Default Credentials against Vertex AI's OpenAI-compatible endpoint so traffic
 // stays pinned to that GCP region.
-func New(options Options) (*openaicompat.LLM, error) {
+func New(options Options) (*LLM, error) {
 	if options.Model == "" {
 		options.Model = defaultModel
 	}
@@ -244,7 +272,7 @@ func New(options Options) (*openaicompat.LLM, error) {
 		compat.BaseURL = baseURL
 		compat.Keyless = true
 		compat.HTTPClient = &http.Client{Transport: &oauth2.Transport{Source: ts}}
-		return openaicompat.New(compat)
+		return bounded(openaicompat.New(compat))
 	}
 
 	if options.APIKey == "" {
@@ -255,5 +283,14 @@ func New(options Options) (*openaicompat.LLM, error) {
 	}
 	compat.APIKey = options.APIKey
 	compat.KeyVar = apiKeyEnvVar
-	return openaicompat.New(compat)
+	return bounded(openaicompat.New(compat))
+}
+
+// bounded wraps the client openaicompat built, so the LLM it returns can report the most one
+// response may bill.
+func bounded(compat *openaicompat.LLM, err error) (*LLM, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &LLM{LLM: compat}, nil
 }

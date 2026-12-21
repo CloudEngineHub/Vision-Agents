@@ -51,14 +51,14 @@ func longPrompt() []llm.Message {
 func TestAnUncappedClaudeResponseIsSentTheOutputThePerRequestCapAffords(t *testing.T) {
 	money := policytest.Start(t, "llmrouter_billed")
 	owner := trialOwner(t, money, 50_000_000)
-	capRequests(t, money, owner, 800_005)
+	capRequests(t, money, owner, tightRequestCap)
 	server := newClaudeServer(t)
 	session := pricedSession(t, money, owner, claude(t, server), opusPrice)
 
 	stream, err := session.Create(context.Background(), llm.ResponseParams{ID: "r1", Input: prompt()})
 
 	require.NoError(t, err)
-	require.EqualValues(t, 800_005, money.Enforcer.Held(owner.Attribution.OrganizationID).BalanceMicros)
+	require.EqualValues(t, tightRequestCap, money.Enforcer.Held(owner.Attribution.OrganizationID).BalanceMicros)
 	require.Equal(t, "hi", drain(stream).OutputText)
 	require.Equal(t, []float64{32_000}, server.sentCaps())
 }
@@ -84,7 +84,7 @@ func TestAFundedOrganizationsUncappedClaudeResponseIsSentTheOutputThePerRequestC
 func TestAnUncappedClaudeResponseIsNeverSentMoreThanItsDefaultCap(t *testing.T) {
 	money := policytest.Start(t, "llmrouter_billed")
 	owner := trialOwner(t, money, 50_000_000)
-	capRequests(t, money, owner, 10_000_000)
+	capRequests(t, money, owner, roomyRequestCap)
 	server := newClaudeServer(t)
 	session := pricedSession(t, money, owner, claude(t, server), opusPrice)
 

@@ -3,6 +3,7 @@ package llm
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -140,4 +141,16 @@ func (c Capabilities) Effort(params ResponseParams) string {
 		return params.Reasoning.Effort
 	}
 	return c.DefaultEffort
+}
+
+// OutputCaps is the most each model writes to one response that sets no cap, by model name.
+type OutputCaps map[string]int64
+
+// For is the cap of model. A model the table does not name gets the largest cap in it, so a
+// reservation made from it still covers whatever that model writes.
+func (caps OutputCaps) For(model string) int64 {
+	if most, ok := caps[model]; ok {
+		return most
+	}
+	return slices.Max(slices.Collect(maps.Values(caps)))
 }

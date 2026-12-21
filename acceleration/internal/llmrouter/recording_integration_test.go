@@ -244,7 +244,7 @@ func (s *RecordingSuite) TestAResponseWithNothingBeyondItsTokensStoresNoMeters()
 
 	s.Empty(row.Meters)
 	s.Empty(row.Attributes)
-	s.Equal(pricingtest.Micros(s.T(), s.prices, pricing.Item{Modality: "llm", Provider: "openai", Model: "gpt-6-luna", Region: pricing.RegionUS},
+	s.Equal(pricingtest.Micros(s.T(), s.prices, pricing.Item{Modality: "llm", Provider: "openai", Model: gptModel, Region: pricing.RegionUS},
 		pricing.Quantities{pricing.InputTokens: 9, pricing.OutputTokens: 5}), row.CostMicros)
 }
 

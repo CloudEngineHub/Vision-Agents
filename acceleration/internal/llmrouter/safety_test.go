@@ -19,6 +19,9 @@ const (
 	openAICustomerKey = "sk-customer-openai-0000000000"
 )
 
+// responsesAnswer is the Responses API's stream for a response that completed with no output.
+const responsesAnswer = "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\"}}\n\n"
+
 // openAIVendor is the Responses API, which remembers the safety_identifier each request carried
 // and the key it was sent with.
 type openAIVendor struct {
@@ -51,7 +54,7 @@ func (s *LLMRouterSuite) startOpenAI() *openAIVendor {
 		v.sent = append(v.sent, sent)
 		v.mu.Unlock()
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\"}}\n\n")
+		fmt.Fprint(w, responsesAnswer)
 	}))
 	s.T().Cleanup(v.Close)
 	return v

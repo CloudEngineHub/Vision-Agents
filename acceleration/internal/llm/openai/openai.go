@@ -25,6 +25,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/keypool"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
@@ -141,6 +142,25 @@ var modelCapabilities = map[string]llm.Capabilities{
 
 // fallbackCapabilities does not assume image support for unknown model families.
 var fallbackCapabilities = llm.Capabilities{}
+
+// outputCaps is each model's "max output tokens", reasoning included, from its page at
+// https://developers.openai.com/api/docs/models.
+var outputCaps = llm.OutputCaps{
+	"gpt-5.6-luna":  128_000,
+	"gpt-5.6-terra": 128_000,
+	"gpt-5.6-sol":   128_000,
+	"gpt-6-luna":    128_000,
+	"gpt-6-sol":     128_000,
+	"gpt-6-astra":   128_000,
+	"gpt-6.1-terra": 128_000,
+	"gpt-6.1-sol":   128_000,
+	"gpt-6.2-sol":   128_000,
+	"gpt-6.2-astra": 128_000,
+	"gpt-6.3-astra": 128_000,
+}
+
+// minOutputTokens is the least max_output_tokens the Responses API takes.
+const minOutputTokens = 16
 
 // Options configures the provider.
 type Options struct {
@@ -295,6 +315,20 @@ func (l *LLM) Model() string { return l.options.Model }
 
 // Capabilities is what this model accepts.
 func (l *LLM) Capabilities() llm.Capabilities { return l.capabilities }
+
+// MostBilled is the most OpenAI may bill for one response to request. It assumes the whole output
+// cap is written and every prompt token is written to the cache, which costs more than a plain
+// input token.
+func (l *LLM) MostBilled(request llm.ResponseParams) pricing.Quantities {
+	output := int64(request.MaxOutputTokens)
+	if output <= 0 {
+		output = outputCaps.For(l.options.Model)
+	}
+	return pricing.Quantities{pricing.OutputTokens: output, pricing.CacheWriteInputTokens: llm.Compose(request).Total()}
+}
+
+// MinOutputTokens is the smallest output cap a request may be sent with.
+func (l *LLM) MinOutputTokens() int { return minOutputTokens }
 
 // forget releases a response that has settled.
 func (l *LLM) forget(id uint64) {

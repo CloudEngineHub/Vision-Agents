@@ -2,6 +2,7 @@ package llmrouter
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -48,7 +49,11 @@ func (s *Session) hedges(params llm.ResponseParams) bool {
 // A request that fails, or ends without saying anything, leaves the race and the other goes on
 // alone, so a hedge that errors costs the original nothing. When both are out, the original's
 // outcome stands: what a request that was never hedged would have had.
-func (s *Session) hedged(ctx context.Context, params llm.ResponseParams) (*llm.Stream, error) {
+//
+// params is what this session's model is sent and caller is what the caller sent. The other
+// candidate is sent caller, fitted to its own model, since the output cap in params was fitted
+// to this one.
+func (s *Session) hedged(ctx context.Context, params, caller llm.ResponseParams) (*llm.Stream, error) {
 	asked := &hedging{id: params.ID}
 	first, second := &hedgeAttempt{hedging: asked, late: true}, &hedgeAttempt{hedging: asked}
 	original := race(ctx, func(ctx context.Context) (*llm.Stream, func(), error) {
@@ -69,7 +74,7 @@ func (s *Session) hedged(ctx context.Context, params llm.ResponseParams) (*llm.S
 		case <-tick:
 			tick = nil
 			hedge = race(ctx, func(ctx context.Context) (*llm.Stream, func(), error) {
-				return s.askAnother(ctx, params, second)
+				return s.askAnother(ctx, caller, second)
 			})
 			hedgeDone = hedge.done
 		case <-originalDone:
@@ -171,9 +176,14 @@ func (s *Session) askAnother(ctx context.Context, params llm.ResponseParams, hed
 	if err != nil {
 		return nil, nil, err
 	}
+	fitted, room := child.fittedChild(params, admissionOf(ctx))
+	if !room {
+		s.releaseChild(child)
+		return nil, nil, errors.New("llmrouter: no room under the per-request limit to hedge on")
+	}
 	// Only now is the request asked twice: with no other candidate it never was.
 	hedge.hedging.again()
-	stream, err := child.attempt(ctx, params, hedge)
+	stream, err := child.attempt(ctx, fitted, hedge)
 	if err != nil {
 		s.releaseChild(child)
 		return nil, nil, err

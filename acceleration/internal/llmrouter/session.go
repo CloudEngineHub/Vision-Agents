@@ -48,9 +48,14 @@ type statRecorder interface {
 const holdOutputTokens = 4_096
 
 // billedAtMost is a provider that knows the most one response may bill, as it sends the request
-// (anthropic.LLM).
+// (anthropic.LLM, openai.LLM, gemini.LLM).
 type billedAtMost interface {
 	MostBilled(llm.ResponseParams) pricing.Quantities
+}
+
+// outputFloor is a provider whose API refuses an output cap below MinOutputTokens.
+type outputFloor interface {
+	MinOutputTokens() int
 }
 
 // reserveRenewEvery is how often the reservation of a response still streaming is renewed, for
@@ -74,6 +79,15 @@ type reservation struct {
 type reservationKey struct{}
 
 type quotaHoldKey struct{}
+
+// admissionKey carries what the session's own admission allowed to the fallback and hedge
+// children that answer the same response, so each fits the output cap to its own model.
+type admissionKey struct{}
+
+func admissionOf(ctx context.Context) routing.Admission {
+	admission, _ := ctx.Value(admissionKey{}).(routing.Admission)
+	return admission
+}
 
 // claim is the reservation for the response ctx asks for, the first time it is asked; nil after
 // that, or when nothing was reserved.
@@ -137,41 +151,70 @@ func (s *Session) estimate(params llm.ResponseParams, unfunded bool) pricing.Qua
 	return estimate
 }
 
-// fitted lowers the output cap the provider sends with a response that set none to the most
-// that the tier's per-request cost limit still pays for once the prompt is counted. For an
-// unfunded organization, its balance limits the cap too. A long answer is then cut short where
-// the whole default cap would have been refused. A caller's own cap is never lowered, and a
-// prompt that leaves nothing for output is left for the reservation to refuse.
+// fitted gives a response that set no output cap the most tokens the per-request cost limit pays
+// for after the prompt, and the balance too for an unfunded organization. A long answer is then
+// cut short instead of refused. A cap the caller set is never lowered, and a prompt that leaves
+// nothing for output is left for the reservation to refuse.
 func (s *Session) fitted(params llm.ResponseParams, admission routing.Admission) llm.ResponseParams {
+	params, _ = s.fit(params, admission)
+	return params
+}
+
+// fittedChild is fitted for a fallback or hedge model, and says whether the limit and the balance
+// leave it any room to answer. A model with no room is skipped. The session's own model is
+// refused by its reservation instead.
+func (s *Session) fittedChild(params llm.ResponseParams, admission routing.Admission) (llm.ResponseParams, bool) {
+	fitted, noRoom := s.fit(params, admission)
+	if noRoom {
+		return params, false
+	}
+	return fitted, true
+}
+
+// fit is fitted, and says whether the per-request limit or the balance leaves the model no room
+// to answer.
+func (s *Session) fit(params llm.ResponseParams, admission routing.Admission) (llm.ResponseParams, bool) {
 	bounded, ok := unwrapped(s.provider).(billedAtMost)
 	if !ok || params.MaxOutputTokens > 0 || admission.Limits == nil || !s.recorder.Billable(s.config) {
-		return params
+		return params, false
 	}
 	maxCost, capped := admission.Limits.MaxRequestCost()
 	if !capped {
-		return params
+		return params, false
 	}
 	estimate := s.estimate(params, admission.Unfunded)
 	most := int(bounded.MostBilled(params)[pricing.OutputTokens])
-	// affordable is the most output tokens whose estimate costs no more than budget.
+	least := 1
+	if floor, ok := bounded.(outputFloor); ok {
+		least = floor.MinOutputTokens()
+	}
+	// affordable is the most output tokens whose estimate costs no more than budget, or 0 when
+	// that is fewer than the provider takes.
 	affordable := func(budget int64) int {
-		return sort.Search(most, func(n int) bool {
+		output := sort.Search(most, func(n int) bool {
 			estimate[pricing.OutputTokens] = int64(n + 1)
 			var entry routing.Stat
 			entry.Use(estimate)
 			return s.recorder.QuoteStat(s.config, entry).CostMicros > budget
 		})
+		if output < least {
+			return 0
+		}
+		return output
 	}
 	output := affordable(maxCost)
+	noRoom := output == 0
 	// A balance that does not pay for the prompt keeps the cap the limit affords, so the
 	// reservation refuses the response for the balance rather than for the limit.
 	if admission.Unfunded && admission.Available < maxCost {
 		if fits := affordable(admission.Available); fits > 0 {
 			output = fits
+		} else {
+			noRoom = true
 		}
 	}
 	params.MaxOutputTokens = output
-	return params
+	return params, noRoom
 }
 
 // reserve sets aside the response's estimate before the provider is asked; ctx carries what was
@@ -688,6 +731,7 @@ func (s *Session) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 	enteredAt := time.Now()
 	ctx, span := tracer.Start(ctx, "llm.create")
 	defer span.End()
+	caller := params
 	// The limit is reserved here rather than only checked when the session was opened, because
 	// a session answers many turns and concurrent turns share the same daily allowance.
 	quotaHold, err := s.reserveQuota(ctx, params)
@@ -712,8 +756,10 @@ func (s *Session) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 			return nil, stack.Wrap(admission.Spend)
 		}
 		// Admitted, the response's money is set aside before the provider is asked, so the
-		// other routers count it while it is generated.
+		// other routers count it while it is generated. The cap it is fitted to is this
+		// model's: a fallback or a hedge child fits the caller's params to its own model.
 		params = s.fitted(params, admission)
+		ctx = context.WithValue(ctx, admissionKey{}, admission)
 		if ctx, err = s.reserve(ctx, params, admission.Unfunded); err != nil {
 			return nil, stack.Wrap(err)
 		}
@@ -726,14 +772,16 @@ func (s *Session) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 	}
 	open := s.create
 	if s.hedges(params) {
-		open = s.hedged
+		open = func(ctx context.Context, fitted llm.ResponseParams) (*llm.Stream, error) {
+			return s.hedged(ctx, fitted, caller)
+		}
 	}
 	// Measured once per request, up to its first attempt: a hedge or a fallback starts later by
 	// design, which is not the router's own time.
 	routing.ObserveLLMStage(s.config, routing.StageRouter, time.Since(enteredAt))
 	passedOver := s.passesOver(params)
 	if passedOver {
-		if alternate, err := s.fallback(ctx, params); err == nil {
+		if alternate, err := s.fallback(ctx, caller); err == nil {
 			handed = true
 			return screened(ctx, alternate, verdict), nil
 		}
@@ -751,7 +799,7 @@ func (s *Session) Create(ctx context.Context, params llm.ResponseParams) (*llm.S
 	if errors.As(err, &apiError) && apiError.StatusCode < 500 && apiError.StatusCode != 401 && apiError.StatusCode != 402 && apiError.StatusCode != 403 && apiError.StatusCode != 404 && apiError.StatusCode != 408 && apiError.StatusCode != 429 {
 		return nil, stack.Wrap(err)
 	}
-	alternate, fallbackErr := s.fallback(ctx, params)
+	alternate, fallbackErr := s.fallback(ctx, caller)
 	if fallbackErr != nil {
 		return nil, stack.Wrap(routing.Join(fmt.Errorf("for the model %q, %w", s.config.Name(), err), fallbackErr))
 	}

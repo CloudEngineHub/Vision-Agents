@@ -899,8 +899,7 @@ by reason.
 Billable work is reserved before it starts, through the metering layer, so a new vendor gets
 it without writing it: `routing.Call` reserves `Meter.Estimate` (a search request, the images
 asked for, a text's segments), an LLM response its prompt and `max_output_tokens` (4,096 when
-unset; for an organization with no paid credit, a Claude response the cap it is sent, 64,000
-when unset, with the part of its prompt Claude may write to its cache at the cache-write rate; on a tier with a per-request cost limit, Claude is sent, and the reservation holds, the output the rest of that limit pays for after the prompt, never more than 64,000, and for an organization with no paid credit also no more than its balance), renewed every minute while it streams, a TTS utterance its characters, raised as more
+unset, see below), renewed every minute while it streams, a TTS utterance its characters, raised as more
 text follows (what it already holds counts toward the room that text needs; text refused is not
 sent, what was sent before it is spoken and billed, and money that could not be checked lets an
 utterance already speaking finish), and a stream
@@ -940,6 +939,24 @@ is over 10: customers' billable work is being refused, so restore the router's c
 The metrics are `router_holds_flushed_total`, `router_holds_flush_errors_total`,
 `router_holds_unflushed_oldest_seconds`, `router_holds_live`, `router_holds_refused_total`
 and `router_holds_per_subject`.
+
+A Claude, OpenAI or Gemini response that sets no `max_output_tokens` is reserved differently from
+other models in two cases. For an organization with no paid credit, the reservation holds the most
+the model writes: 64,000 tokens for Claude, 128,000 for OpenAI's models and 65,536 for Gemini's.
+For Claude and OpenAI, the part of the prompt that they may write to their cache is counted at the
+cache-write rate. Some organizations have a per-request cost limit: their tier's, or their own
+value in `limit_overrides`, where 0 means none. When an organization has one, the model is sent,
+and the reservation holds, as many output tokens as the rest of that limit pays for after the
+prompt, but never more than the model writes. For an organization with no paid credit, its balance
+limits that output too, when the balance is below the limit. An OpenAI response whose limit or
+balance leaves room for fewer than the 16 output tokens OpenAI requires as a minimum is refused.
+For a Claude, OpenAI or Gemini fallback or hedge model, the output cap is the
+one that the limit, and for an organization with no paid credit its balance, pays for on that
+model, not the cap fitted for the first model. The router knows the most a model writes only for
+these three vendors, so a fallback or hedge model of any other vendor is sent the cap the caller
+set, or none. A Claude, OpenAI or Gemini fallback or hedge model that the limit or the balance
+leaves no room for is not asked. An organization with no per-request cost limit is sent only the
+cap the caller set, or none.
 
 Telephony asks the same admission: buying a number, placing or transferring a call, and every
 text an agent sends or answers on a line. Whatever a phone vendor charges for is billed work,

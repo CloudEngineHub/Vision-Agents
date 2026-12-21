@@ -80,7 +80,12 @@ func pricedSession(t *testing.T, money *policytest.Money, owner routing.Owner, p
 }
 
 func claude(t *testing.T, server *claudeServer) Provider {
-	provider, err := Started(anthropic.New(anthropic.Options{Model: "claude-opus-5", APIKey: "test", BaseURL: server.URL}))
+	return claudeOn(t, server, opusModel)
+}
+
+// claudeOn is the Claude model at server.
+func claudeOn(t *testing.T, server *claudeServer, model string) Provider {
+	provider, err := Started(anthropic.New(anthropic.Options{Model: model, APIKey: "test", BaseURL: server.URL}))
 	require.NoError(t, err)
 	return provider
 }

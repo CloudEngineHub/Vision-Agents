@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -66,6 +67,13 @@ var memoryMovesGivenUp = promauto.NewCounterVec(prometheus.CounterOpts{
 func (m *Manager) QueueMemoryMove(ctx context.Context, customerID, guestID, userID string) error {
 	if m.options.Memory == nil || m.options.Store == nil {
 		return stack.Wrap(ErrNoMemory)
+	}
+	// Why: an account id holding "*" is one the memory store cannot list or delete under (see
+	// Create), so the guest's memories stay under the guest, where they can be.
+	if wildcardMemoryUser(userID) {
+		m.logger.WarnContext(ctx, `a claimed guest's memories stay under the guest: the account id contains "*"`,
+			"app_id", customerID, "guest", guestID)
+		return nil
 	}
 	// The copies are billed as the claim would have been, under the key it was sent with.
 	asked := routing.AttributionFrom(ctx)
@@ -215,4 +223,10 @@ func (m *Manager) memoryMovePacing() MemoryMovePacing {
 		return memoryMovePacing
 	}
 	return m.options.MemoryMoves
+}
+
+// wildcardMemoryUser reports whether a memory user id holds "*", which the memory store reads
+// as any value in a filter.
+func wildcardMemoryUser(userID string) bool {
+	return strings.Contains(userID, memory.Wildcard)
 }

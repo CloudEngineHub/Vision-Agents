@@ -21,6 +21,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/mock"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/memory"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/options"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/permission"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
@@ -441,6 +442,10 @@ type Spec struct {
 	// Memory scopes what the session recalls and remembers. Without it the agent starts
 	// the call knowing nothing but its instructions.
 	Memory MemorySpec
+	// unremembered is the memory asked for that the session was opened without, its user id
+	// holding "*" (Create). Its conversation is kept under it, so a carry-on, which is opened
+	// from this spec, opens that conversation again.
+	unremembered memory.Scope
 	// Phone attaches the session to a number, which is what turns transferring on.
 	Phone *PhoneSpec
 	// Voicemail is what the session does when the vendor says an answering machine picked

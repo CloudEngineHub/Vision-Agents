@@ -664,6 +664,18 @@ func (s *GuestsSuite) TestAClaimQueuesAMoveThatFilesTheGuestsMemoriesUnderTheAcc
 	s.False(s.movePending(guest), "the move ends once its passes leave nothing behind")
 }
 
+// The memory store cannot list or delete under an account id holding "*", so a claim by one
+// leaves the guest's memories under the guest, where they still can be.
+func (s *GuestsSuite) TestAClaimByAnAccountWhoseIdHoldsAWildcardLeavesTheMemoriesUnderTheGuest() {
+	guest := s.recordGuest()
+	s.keepMemory(memory.Scope{AppID: s.customerID(), UserID: guest, RunID: s.utils.uuid()})
+
+	s.claim(guest, "acct-*")
+
+	s.False(s.movePending(guest), "no move is queued")
+	s.Equal(1, s.memories.heldBy(s.customerID(), guest), "the guest keeps the memories")
+}
+
 func (s *GuestsSuite) TestAMemoryLandingUnderTheGuestAfterTheFirstPassIsMovedByALaterOne() {
 	guest, account := s.recordGuest(), s.data.createUser()
 	s.keepMemory(memory.Scope{AppID: s.customerID(), UserID: guest, RunID: s.utils.uuid()})

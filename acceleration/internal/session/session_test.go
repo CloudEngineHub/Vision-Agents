@@ -2142,6 +2142,76 @@ func (s *SessionSuite) TestARecordedSessionWritesToMemory() {
 	s.NotEmpty(s.remembers.remembered(), "a finished turn is handed to memory")
 }
 
+// The memory store cannot recall, list or delete under a user id holding "*", so a session
+// asked to remember one opens without memory rather than keep what nobody could delete.
+func (s *SessionSuite) TestASessionWhoseMemoryUserHoldsAWildcardOpensWithoutMemory() {
+	s.remembers = &stubMemory{}
+	s.manages()
+	created := s.joins(Spec{Origin: OriginBackend, Memory: MemorySpec{UserID: "user-*"}})
+	events, detach := created.Watch()
+	defer detach()
+
+	s.says(created, "I moved to Austin")
+	s.Require().NotEmpty(awaitReply(events), "the turn never finished")
+	s.Require().NoError(created.Close())
+
+	s.Empty(created.Spec().Memory.UserID, "the session has no memory")
+	s.Empty(s.remembers.scopedTo().UserID, "nothing was recalled")
+	s.Empty(s.remembers.remembered(), "nothing was written")
+}
+
+// A conversation kept under a memory user id holding "*", from before such a session opened
+// without memory, still carries on under the same settings, without memory.
+func (s *SessionSuite) TestAConversationKeptUnderAWildcardMemoryUserStillCarriesOn() {
+	s.remembers = &stubMemory{}
+	s.persists()
+	cid := streamapp.AgentChannelType + ":" + "kept-under-a-wildcard"
+	kept, _, _, err := s.conversations.CreateInApp(s.ctx, 0, "acme", "", cid, "employee-1", "", nil, "",
+		memory.Scope{UserID: "user-*"})
+	s.Require().NoError(err)
+	kept.Release()
+
+	carried, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+		CustomerID:          "acme",
+		Text:                true,
+		PersistConversation: true,
+		ConversationID:      cid,
+		LLMTarget:           "en-low-latency",
+		Caller:              routing.Caller{UserID: "employee-1"},
+		Memory:              MemorySpec{UserID: "user-*"},
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = carried.Close() })
+
+	s.Empty(carried.Spec().Memory.UserID, "the session has no memory")
+}
+
+// A session opened without memory for a memory user id holding "*" is carried on, once it has
+// ended, from the spec it ran on, and opens its conversation again.
+func (s *SessionSuite) TestASessionOpenedWithoutMemoryForAWildcardIsCarriedOn() {
+	s.remembers = &stubMemory{}
+	s.persists()
+	first, err := s.manager.Create(s.ctx, Spec{Origin: OriginBackend,
+		CustomerID:          "acme",
+		Text:                true,
+		PersistConversation: true,
+		LLMTarget:           "en-low-latency",
+		Caller:              routing.Caller{UserID: "employee-1"},
+		Memory:              MemorySpec{UserID: "user-*"},
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(first.Close())
+
+	spec := first.Spec().Written()
+	spec.Reopened = first.CreatedAt()
+	carried, err := s.manager.Create(s.ctx, spec)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = carried.Close() })
+
+	s.Equal(first.Spec().ConversationID, carried.Spec().ConversationID)
+	s.Empty(carried.Spec().Memory.UserID, "the session has no memory")
+}
+
 func (s *SessionSuite) TestASandboxNobodyHasIsRefusedRatherThanIgnored() {
 	// Silently running without one would leave the subagent doing arithmetic in its head
 	// on a call whose caller asked for a sandbox precisely because that goes wrong.

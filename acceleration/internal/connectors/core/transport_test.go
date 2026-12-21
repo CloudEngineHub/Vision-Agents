@@ -894,6 +894,27 @@ func (s *TransportsSuite) TestAnExchangeRedactOnNonMatchingLargeBodyWithPercentA
 	})
 }
 
+func (s *TransportsSuite) TestAnExchangeRedactsTruncatedEchoOfLargeTokenAndAllocatesNothingWhenAbsent() {
+	largeToken := "tok-" + strings.Repeat("a1b2c3d4/", 1000)
+	s.resolver.renew(largeToken)
+	s.provider.accept(largeToken)
+	s.provider.answer(http.StatusBadRequest, nil, "ok")
+	ctx, exchange := core.WithExchange(context.Background())
+	response, err := s.postWith(ctx, s.client(), s.provider.URL+"/mcp")
+	s.Require().NoError(err)
+	s.read(response)
+
+	s.Equal("err [redacted] end", exchange.Redact("err "+largeToken[:196]+" end"))
+	s.Equal("err [redacted] end", exchange.Redact("err "+largeToken+" end"))
+	nonMatching := strings.Repeat("z", 64<<10)
+	allocs := testing.AllocsPerRun(10, func() {
+		if got := exchange.Redact(nonMatching); got != nonMatching {
+			s.Fail("unexpected change")
+		}
+	})
+	s.Zero(allocs)
+}
+
 func (s *TransportsSuite) TestACorrelationIsWhatTheContextCarries() {
 	ctx := core.WithCorrelation(context.Background(), core.Correlation{RequestID: "request", SessionID: "session"})
 

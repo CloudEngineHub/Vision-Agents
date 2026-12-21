@@ -801,6 +801,71 @@ func (s *ConnectorProviderAppsSuite) TestARefreshTokenSlackRefusesCreatesNothing
 	s.Equal(before, len(s.slack.SlackApps()))
 }
 
+func (s *ConnectorProviderAppsSuite) TestConfigRefreshTokenOf4096BytesIsAcceptedByValidation() {
+	s.assertConfigRefreshTokenAcceptedByValidation("tok-" + strings.Repeat("a", maxConfigRefreshTokenBytes-4))
+}
+
+func (s *ConnectorProviderAppsSuite) TestConfigRefreshTokenOf4096UTF8BytesIsAcceptedByValidation() {
+	s.assertConfigRefreshTokenAcceptedByValidation(strings.Repeat("é", maxConfigRefreshTokenBytes/2))
+}
+
+func (s *ConnectorProviderAppsSuite) TestConfigRefreshTokenOver4096BytesIsRejectedWithoutEchoingIt() {
+	s.assertConfigRefreshTokenRejectedWithoutEchoing("tok-" + strings.Repeat("a", maxConfigRefreshTokenBytes-3))
+}
+
+func (s *ConnectorProviderAppsSuite) TestConfigRefreshTokenOver4096UTF8BytesIsRejectedWithoutEchoingIt() {
+	s.assertConfigRefreshTokenRejectedWithoutEchoing("a" + strings.Repeat("é", maxConfigRefreshTokenBytes/2))
+}
+
+func (s *ConnectorProviderAppsSuite) assertConfigRefreshTokenAcceptedByValidation(token string) {
+	rotations := s.slack.ConfigTokenRotations()
+	sawRotate := false
+	s.onSlackRoundTrip(func(base http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "tooling.tokens.rotate") {
+			sawRotate = true
+		}
+		return base.RoundTrip(r)
+	})
+
+	status, body := s.serverClient.call(http.MethodPut, providerAppPath("slack_bot"),
+		ConnectorProviderAppRequest{Name: "Acme", ConfigRefreshToken: token})
+
+	s.assertInvalidRequestDetail(body, status,
+		"Slack refused config_refresh_token: set the refresh token of an app configuration token from the app settings of Slack")
+	s.True(sawRotate, "a 4096-byte token passes validation and reaches Slack")
+	s.Equal(rotations, s.slack.ConfigTokenRotations())
+}
+
+func (s *ConnectorProviderAppsSuite) assertConfigRefreshTokenRejectedWithoutEchoing(token string) {
+	beforeApps := len(s.slack.SlackApps())
+	rotations := s.slack.ConfigTokenRotations()
+
+	status, rawBody := s.serverClient.call(http.MethodPut, providerAppPath("slack_bot"),
+		ConnectorProviderAppRequest{Name: "Acme", ConfigRefreshToken: token})
+
+	s.Equal(http.StatusBadRequest, status, string(rawBody))
+	var envelope map[string]any
+	s.Require().NoError(json.Unmarshal(rawBody, &envelope))
+	s.Equal([]string{"duration", "error"}, slices.Sorted(maps.Keys(envelope)))
+	detail, ok := envelope["error"].(map[string]any)
+	s.Require().True(ok)
+	s.Equal([]string{"code", "doc_url", "exception_fields", "message", "type"}, slices.Sorted(maps.Keys(detail)))
+
+	var answered ErrorResponse
+	s.Require().NoError(json.Unmarshal(rawBody, &answered))
+	s.Equal(ErrorDetail{
+		Type:            ErrorTypeInvalidRequest,
+		Code:            errcode.ValidationFailed,
+		Message:         "validation failed: must have 4096 bytes or fewer (body.config_refresh_token)",
+		DocURL:          "https://getstream.io/agents/docs/api/errors/#validation_failed",
+		ExceptionFields: map[string]string{"config_refresh_token": "must have 4096 bytes or fewer"},
+	}, answered.Error)
+	s.NotContains(string(rawBody), token)
+	s.NotContains(s.logged.String(), token)
+	s.Equal(rotations, s.slack.ConfigTokenRotations())
+	s.Equal(beforeApps, len(s.slack.SlackApps()))
+}
+
 func (s *ConnectorProviderAppsSuite) TestMoreThanTenIPRangesAreRefused() {
 	sent := s.withToken("Acme")
 	for i := range 11 {

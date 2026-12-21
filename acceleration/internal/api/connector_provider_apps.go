@@ -15,6 +15,7 @@ import (
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/api/apierr"
 	apirouting "github.com/GetStream/Vision-Agents/acceleration/internal/api/routing"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/api/validation/field"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/appkeys"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/slackapps"
@@ -90,6 +91,19 @@ type ConnectorProviderAppRequest struct {
 	ConfigRefreshToken string `json:"config_refresh_token,omitempty" writeOnly:"true" doc:"The refresh token of an app configuration token from the app settings of Slack. You must set it in the first request, and in the first request after a delete. The router rotates it and stores the result. If you set it again, it replaces the stored token."`
 	// settings.allowed_ip_address_ranges: «Maximum 10 items» (https://docs.slack.dev/reference/app-manifest).
 	AllowedIPAddressRanges []string `json:"allowed_ip_address_ranges,omitempty" maxItems:"10" doc:"The IP addresses or CIDR ranges from which the tokens of the app work. By default, the tokens work from all addresses."`
+}
+
+// maxConfigRefreshTokenBytes sets a router-chosen 4 KiB cap on config_refresh_token so oversized
+// values do not trigger unnecessary upstream calls or redaction work.
+const maxConfigRefreshTokenBytes = 4096
+
+// Validate rejects an oversized config_refresh_token with a nil value because error responses and logs must not echo the token.
+func (r *ConnectorProviderAppRequest) Validate(context.Context) error {
+	if len(r.ConfigRefreshToken) > maxConfigRefreshTokenBytes {
+		return field.List(field.Invalid("config_refresh_token",
+			fmt.Sprintf("must have %d bytes or fewer", maxConfigRefreshTokenBytes), nil))
+	}
+	return nil
 }
 
 func (*ConnectorProviderAppRequest) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

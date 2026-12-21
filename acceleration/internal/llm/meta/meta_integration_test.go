@@ -13,15 +13,15 @@ import (
 	_ "github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
 )
 
-// MetaIntegrationSuite runs Muse Spark and Muse Ember through the suite every model vendor
-// runs. Both always think first and take tool_choice auto and nothing else, which the suite
-// reads from their capabilities.
+// MetaIntegrationSuite runs Muse Spark and both Muse Embers through the suite every model
+// vendor runs. All of them always think first and take tool_choice auto and nothing else,
+// which the suite reads from their capabilities.
 type MetaIntegrationSuite struct {
 	llmsuite.Suite
 }
 
 func TestMetaIntegrationSuite(t *testing.T) {
-	for _, model := range []string{DefaultModel, "muse-ember-1.0"} {
+	for _, model := range []string{DefaultModel, "muse-ember-1.0", "muse-ember-1.1"} {
 		t.Run(model, func(t *testing.T) {
 			suite.Run(t, &MetaIntegrationSuite{Suite: llmsuite.Suite{
 				New: func() llm.LLM {

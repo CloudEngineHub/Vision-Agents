@@ -4070,6 +4070,29 @@ llm:
         trains_on_data: "no"
         retention: unspecified
 
+    # Meta's Muse Ember 1.1, the next Ember: $0.07/1M in, $0.002 cached and $0.35/1M out at
+    # any prompt length, with no long-context rate (dev.meta.ai/models/muse-ember and
+    # dev.meta.ai/docs/muse-ember, read 2026-12-21), so it costs less than 1.0 everywhere.
+    # It takes 1.0's requests unchanged: a live probe found none a 400 naming minimal to max,
+    # so the provider asks for low, and tool_choice auto the only choice accepted; the docs
+    # state neither. Streamed, the first answer token came 0.7-1.3 s after the request at
+    # minimal effort and 1.1-1.8 s at low, against 0.9-1.1 s and 0.7-1.3 s for 1.0 in the same
+    # three runs each: a small sample, but within a second or two, as the fast tier is. 1.0
+    # stays routable beside it, since Meta has not retired it. Nothing prefers it; it is
+    # reached by name or as failover in the fast tier. The Standard terms are Spark's: no
+    # training, no retention window named.
+    - provider: meta
+      model: muse-ember-1.1
+      description: "Meta's Muse Ember 1.1, cheaper than 1.0 at any prompt length. Reads images and always thinks first."
+      context_window: 1048576
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      input_modalities: [image]
+      data_policy:
+        trains_on_data: "no"
+        retention: unspecified
+
     # The open-weight models, and the hosts that serve them.
     #
     # The weights are the same wherever they run, so a second host of a model already

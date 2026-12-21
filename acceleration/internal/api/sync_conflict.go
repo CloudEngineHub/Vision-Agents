@@ -127,7 +127,7 @@ func (s *Server) syncConflict(
 				lost = appendOnce(lost, named)
 			}
 		case store.AuditKnowledge:
-			if named := conflictingDocument(change.ResourceName, body, documents); named != "" {
+			if named := conflictingDocument(change.ResourceName, body, documents, existing.KnowledgeNamespace == existing.Name); named != "" {
 				lost = appendOnce(lost, named)
 			}
 		case store.AuditKnowledgeURL:
@@ -166,7 +166,7 @@ func sameSkill(a, b store.Skill) bool {
 // conflictingDocument is what to call a knowledge file the directory would write over or
 // take away. The directory is the whole of the agent's knowledge base, so a file somebody
 // added in the dashboard and the directory does not have is one this sync would delete.
-func conflictingDocument(source string, body SyncAgentRequest, stored []store.KnowledgeDocument) string {
+func conflictingDocument(source string, body SyncAgentRequest, stored []store.KnowledgeDocument, loaded bool) string {
 	was, held := documentOf(stored, source)
 	// A file the directory declares is safe when the base holds it with the content the
 	// directory has: uploaded from the directory, or the same file uploaded another way.
@@ -193,6 +193,14 @@ func conflictingDocument(source string, body SyncAgentRequest, stored []store.Kn
 			}
 		}
 		return "knowledge " + source
+	}
+	// A file nobody stores any more, deleted since the last sync, is nothing the sync would
+	// take away: the directory and the base agree that it is gone. Only when the documents
+	// read are of the base the sync writes, the one named after the agent: an agent with no
+	// knowledge_namespace, or one pointed at another base, has other documents read, and a
+	// file added to its own base outside a sync would look deleted.
+	if loaded && !held {
+		return ""
 	}
 	return "knowledge " + source + ", which this directory no longer has"
 }

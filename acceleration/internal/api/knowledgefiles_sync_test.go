@@ -96,6 +96,23 @@ func (s *KnowledgeFilesSuite) TestTheDeclaredFileUploadedSinceTheLastSyncDoesNot
 	s.Equal(http.StatusOK, status, string(answer))
 }
 
+func (s *KnowledgeFilesSuite) TestAnUploadedFileDeletedSinceTheLastSyncDoesNotRefuseACheckedSyncThatDropsIt() {
+	manual := extractFixture(s.T(), "manual.pdf")
+	s.syncFiles("v1", s.declared("manual.pdf", manual))
+	_, sent, _ := s.upload("manual.pdf", manual, "")
+	s.settled(sent.Id)
+	s.checkedSyncFiles("v1", s.declared("manual.pdf", manual))
+	s.Require().Equal(http.StatusNoContent,
+		s.serverClient.do(http.MethodDelete, "/v1/agents/knowledge/documents/"+sent.Id, nil, nil))
+
+	status, answer := s.serverClient.call(http.MethodPost, "/v1/agents/sync", map[string]any{
+		"name": s.namespace, "hash": "v2", "check_changes": true, "instructions": "Be brief.",
+		"knowledge_files": []KnowledgeFileDigest{},
+	})
+
+	s.Equal(http.StatusOK, status, string(answer))
+}
+
 func (s *KnowledgeFilesSuite) TestAnotherFileUploadedUnderADeclaredSourceRefusesACheckedSync() {
 	manual := extractFixture(s.T(), "manual.pdf")
 	s.syncFiles("v1", s.declared("manual.pdf", manual))

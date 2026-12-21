@@ -5,6 +5,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/gemini"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/geminilive"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/muse"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openailive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openairealtime"
 )
@@ -85,6 +86,21 @@ func DefaultRegistry() *Registry {
 		})
 	})
 
+	registry.Register(muse.ProviderName, func(spec routing.Spec) (sts.STS, error) {
+		settings := museSettings{}
+		if err := spec.Settings(&settings); err != nil {
+			return nil, err
+		}
+		return muse.New(muse.Options{
+			Model:        spec.Model,
+			Voice:        spec.Voice,
+			Instructions: spec.STS.Instructions,
+			Tools:        spec.Tools,
+			Backend:      settings.BackendModel,
+			Logger:       spec.Logger,
+		})
+	})
+
 	return registry
 }
 
@@ -137,6 +153,8 @@ func capabilitiesFor(provider, model string) (sts.Capabilities, bool) {
 			return geminilive.CapabilitiesFor(model), true
 		}
 		return gemini.CapabilitiesFor(model), true
+	case muse.ProviderName:
+		return muse.CapabilitiesFor(model), true
 	default:
 		return sts.Capabilities{}, false
 	}
@@ -161,6 +179,12 @@ type liveSettings struct {
 	BackendModel      string `json:"backend_model"`
 	SpeechEagerness   string `json:"speech_eagerness"`
 	IncludeInputAudio *bool  `json:"include_input_audio"`
+}
+
+// museSettings are what a caller can reach at Meta's voice through overwrites: the Muse text
+// model its tool calls are delegated to, billed on its own.
+type museSettings struct {
+	BackendModel string `json:"backend_model"`
 }
 
 // geminiLiveSettings exposes only the thinking level overwrite supported by Google's Live

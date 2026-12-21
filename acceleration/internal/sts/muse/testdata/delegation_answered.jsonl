@@ -1,0 +1,1 @@
+{"message":{"usage":{"total_tokens":1038,"output_tokens_details":{"reasoning_tokens":39},"output_tokens":58,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":756},"input_tokens":980},"output_text":"In Paris right now it's sunny.","status":"completed","delegation_id":"dlg_6226","type":"delegation.response.done"},"type":"delegation.response.done","event_id":"evt-6"}

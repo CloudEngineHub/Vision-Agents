@@ -32,6 +32,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/geminilive"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/muse"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openailive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/sts/openairealtime"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/testenv"
@@ -490,6 +491,71 @@ func (s *MeteringSuite) TestFishRealtimeBillsTheSecondsItsSessionWasOpenAndNotIt
 		"the seconds at $1.20 an hour, and nothing for the reply's tokens")
 	s.Positive(total)
 	s.Equal(total, s.spent(routing.STS, customer))
+}
+
+// TestMuseBillsItsSecondsAndEachStepOfItsBackendAsMetas: Meta's voice is billed by the
+// second it is open, and the Muse text model it hands a tool call to by the tokens of each
+// step, as a row of the meta provider's model rather than one under the voice's own name,
+// which nothing prices.
+func (s *MeteringSuite) TestMuseBillsItsSecondsAndEachStepOfItsBackendAsMetas() {
+	step := func(input, cached, output, reasoning int) string {
+		raw, _ := json.Marshal(map[string]any{"type": "delegation.response.done", "event_id": "e", "message": map[string]any{
+			"type": "delegation.response.done", "delegation_id": "dlg_1", "status": "completed",
+			"usage": map[string]any{
+				"input_tokens": input, "input_tokens_details": map[string]any{"cached_tokens": cached, "cache_write_tokens": 0},
+				"output_tokens": output, "output_tokens_details": map[string]any{"reasoning_tokens": reasoning},
+				"total_tokens": input + output,
+			},
+		}})
+		return string(raw)
+	}
+	socket := s.vendorSocket(`{"type":"session.created","event_id":"e","message":{"type":"session.created",`+
+		`"session":{"audio":{"output":{"voice":"jade"}}}}}`, nil)
+	provider, err := muse.New(muse.Options{
+		APIKey: "k", URL: socket.url(), Tools: []llm.Tool{{Name: "get_weather"}}, HandshakeTimeout: 5 * time.Second,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	s.Require().NoError(err)
+	session, recorder, customer := s.session(provider, "muse/muse-realtime-voice-1.0")
+	<-socket.open
+
+	socket.send(step(781, 628, 119, 55))
+	socket.send(step(980, 756, 58, 0))
+	time.Sleep(1100 * time.Millisecond)
+	opened := time.Since(session.openedAt)
+	s.closed(session, recorder)
+	open := time.Since(session.openedAt)
+
+	var seconds, backends []store.Request
+	for _, row := range s.rows(customer) {
+		s.requireAttributed(row)
+		if row.Modality == string(routing.LLM) {
+			backends = append(backends, row)
+			continue
+		}
+		seconds = append(seconds, row)
+	}
+
+	s.Require().Len(seconds, 1)
+	billed := seconds[0].Meters[pricing.SessionSeconds]
+	s.GreaterOrEqual(billed, int64(math.Ceil(opened.Seconds())), "every second begun before the close")
+	s.LessOrEqual(billed, int64(math.Ceil(open.Seconds())))
+	s.Equal(s.priced(routing.STS, "muse/muse-realtime-voice-1.0", pricing.Quantities{pricing.SessionSeconds: billed}), seconds[0].CostMicros,
+		"$1.20 an hour")
+
+	s.Require().Len(backends, 2, "one row a step")
+	for _, row := range backends {
+		s.Equal(muse.BackendProvider, row.Provider)
+		s.Equal(muse.DefaultBackend, row.Model)
+		s.Equal(session.id, row.Attributes[parentSession])
+	}
+	first := s.priced(routing.LLM, "meta/muse-spark-1.3", pricing.Quantities{
+		pricing.InputTokens: 781 - 628, pricing.CachedInputTokens: 628, pricing.OutputTokens: 119,
+	})
+	s.Positive(first)
+	s.Equal(first, backends[0].CostMicros, "priced as meta's muse-spark-1.3")
+	s.EqualValues(980, backends[1].InputTokens)
+	s.Equal(first+backends[1].CostMicros, s.spent(routing.LLM, customer))
 }
 
 // TestGeminiLiveDuplexBillsAudioAndVideoSecondsPlusThinkingTokens exercises the real

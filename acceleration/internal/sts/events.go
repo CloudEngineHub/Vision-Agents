@@ -270,7 +270,10 @@ func (TokenUsage) isSTSEvent() {}
 // which the vendor bills on top of the voice at that model's rates. ResponseID is the vendor's,
 // so a response reported twice is billed once.
 type BackendUsage struct {
-	ResponseID  string
+	ResponseID string
+	// Provider is who prices Model, where that is not the voice's own provider: Meta's voice
+	// is the muse provider, and the text models it hands work to are priced as meta's.
+	Provider    string
 	Model       string
 	ServiceTier string
 	Usage       llm.Usage

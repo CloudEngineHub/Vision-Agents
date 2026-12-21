@@ -1,0 +1,12 @@
+{"message":{"item_id":"msg-00b9","audio_start_ms":400,"type":"input_audio_buffer.speech_started"},"type":"input_audio_buffer.speech_started","event_id":"evt-1"}
+{"message":{"item_id":"msg-00b9","delta":"In","content_index":0,"type":"conversation.item.input_audio_transcription.delta"},"type":"conversation.item.input_audio_transcription.delta","event_id":"evt-2"}
+{"message":{"item_id":"msg-00b9","delta":" a quiet village","content_index":0,"type":"conversation.item.input_audio_transcription.delta"},"type":"conversation.item.input_audio_transcription.delta","event_id":"evt-3"}
+{"message":{"item_id":"msg-00b9","audio_end_ms":8800,"type":"input_audio_buffer.speech_stopped"},"type":"input_audio_buffer.speech_stopped","event_id":"evt-4"}
+{"message":{"previous_item_id":"msg-dc86","item_id":"msg-00b9","type":"input_audio_buffer.committed"},"type":"input_audio_buffer.committed","event_id":"evt-5"}
+{"message":{"response":{"usage":{"total_tokens":0},"status":"incomplete","output":[],"object":"realtime.response","metadata":{},"id":"resp-8fc4","conversation_id":""},"type":"response.created"},"type":"response.created","event_id":"evt-6"}
+{"message":{"transcript":"In a quiet village.","item_id":"msg-00b9","content_index":0,"type":"conversation.item.input_audio_transcription.completed"},"type":"conversation.item.input_audio_transcription.completed","event_id":"evt-7"}
+{"message":{"delta":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","content_index":0,"output_index":0,"item_id":"msg-946b","response_id":"resp-8fc4","type":"response.output_audio.delta"},"type":"response.output_audio.delta","event_id":"evt-8"}
+{"message":{"delta":"And with the map","content_index":0,"output_index":0,"item_id":"msg-946b","response_id":"resp-8fc4","type":"response.output_audio_transcript.delta"},"type":"response.output_audio_transcript.delta","event_id":"evt-9"}
+{"message":{"something_new":true,"type":"response.output_audio.brand_new"},"type":"response.output_audio.brand_new","event_id":"evt-10"}
+{"message":{"transcript":"And with the map, Mia set off.","content_index":0,"output_index":0,"item_id":"msg-946b","response_id":"resp-8fc4","type":"response.output_audio_transcript.done"},"type":"response.output_audio_transcript.done","event_id":"evt-11"}
+{"message":{"response":{"usage":{"total_tokens":729},"status":"completed","output":[],"object":"realtime.response","id":"resp-8fc4","conversation_id":""},"type":"response.done"},"type":"response.done","event_id":"evt-12"}

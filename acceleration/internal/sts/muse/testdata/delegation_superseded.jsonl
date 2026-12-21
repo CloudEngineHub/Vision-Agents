@@ -1,0 +1,2 @@
+{"message":{"arguments":"{\"city\":\"Paris\"}","name":"get_weather","call_id":"call_44f4","delegation_id":"dlg_7337","type":"delegation.tool_call"},"type":"delegation.tool_call","event_id":"evt-1"}
+{"message":{"usage":{"total_tokens":300,"output_tokens_details":{"reasoning_tokens":0},"output_tokens":20,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"input_tokens":280},"status":"superseded","delegation_id":"dlg_7337","type":"delegation.response.done"},"type":"delegation.response.done","event_id":"evt-2"}

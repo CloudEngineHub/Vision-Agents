@@ -3526,6 +3526,66 @@ sts:
         trains_on_data: "yes"
         retention: unspecified
 
+    # Meta's Muse Realtime Voice (dev.meta.ai/docs/muse-realtime-voice, read 2026-12-21),
+    # named muse like Meta's transcriber: the same voice API on the same key. It takes turns
+    # rather than listening while it speaks, stops a reply itself when the caller talks over
+    # it, and does not see. Its instructions, voice and tools are fixed when the session
+    # opens. It has no function tools of its own: it hands a request that needs one to a
+    # Muse text model on Meta's side, muse-spark-1.3 unless overwrites name another in
+    # backend_model, which calls the functions; each step of that model is billed on top as
+    # an LLM row of the meta model, from the tokens Meta reports on it. Not declared: text,
+    # since Meta refuses a caller message and takes only instructions to the model, and
+    # endpointing, since the endpointing delay Meta documents could not be seen to take
+    # effect: 200 and 1000 ms ended the same clip at the same time, and session.created does
+    # not echo it (probed 2026-12-21). Meta states no latency. In one probed turn it said
+    # the caller stopped about 1.4s after the speech ended, and its first audio came about
+    # 1.9s after the speech ended, so it is not in the fast tier. It speaks 11 languages;
+    # Meta lists over 200 voices, of which these are a few per language. It is $0.02 a minute of
+    # connected session, silence included, metered per second from the handshake to the
+    # socket's close, billed on this side's clock since Meta reports no count. On the Model
+    # API, Standard mode is the only mode, and its content is not used to train Meta's
+    # models; Meta names no retention window (dev.meta.ai/docs/pricing-rate-limits, read
+    # 2026-12-21).
+    - provider: muse
+      model: muse-realtime-voice-1.0
+      description: "Meta's Muse Realtime Voice: takes turns, hands tool calls to a Muse text model billed on top, and is billed by the minute the session is open. Cannot see."
+      languages: [de, en, es, fr, hi, it, ja, ko, ms, pt, zh]
+      voices:
+        - { id: jade, name: Jade, description: "American English, rounded, smooth", gender: female, default: true }
+        - { id: rain, name: Rain, description: "American English, mid-range, light", gender: female }
+        - { id: anchor, name: Anchor, description: "American English, deep, resolute", gender: male }
+        - { id: copper, name: Copper, description: "American English, velvety, warm", gender: male }
+        - { id: chamomile, name: Chamomile, description: "Chinese, low, gentle", gender: female }
+        - { id: bonfire, name: Bonfire, description: "Chinese, gentle, gravelly", gender: male }
+        - { id: cove, name: Cove, description: "French, deep, reassuring", gender: female }
+        - { id: cedar, name: Cedar, description: "French, gentle, warm", gender: male }
+        - { id: canary, name: Canary, description: "German, high, friendly", gender: female }
+        - { id: bedrock, name: Bedrock, description: "German, deep, calm", gender: male }
+        - { id: lighthouse, name: Lighthouse, description: "Hindi, deep, reassuring", gender: female }
+        - { id: atlas, name: Atlas, description: "Hindi, mid-low, businesslike", gender: male }
+        - { id: moonlight, name: Moonlight, description: "Italian, mid-low, composed", gender: female }
+        - { id: boulder, name: Boulder, description: "Italian, mid-low, composed", gender: male }
+        - { id: lamp, name: Lamp, description: "Japanese, mid-range, bright", gender: female }
+        - { id: andes, name: Andes, description: "Japanese, low, resonant", gender: male }
+        - { id: cocoon, name: Cocoon, description: "Korean, deep, reassuring", gender: female }
+        - { id: bison, name: Bison, description: "Korean, deep, composed", gender: male }
+        - { id: sunlight, name: Sunlight, description: "Malay, mid-range, friendly", gender: female }
+        - { id: bolt, name: Bolt, description: "Malay, mid-range, friendly", gender: male }
+        - { id: aquamarine, name: Aquamarine, description: "Brazilian Portuguese, mid-low, composed", gender: female }
+        - { id: alloy, name: Alloy, description: "Brazilian Portuguese, mid-low, businesslike", gender: male }
+        - { id: clover, name: Clover, description: "European Portuguese, gentle, husky", gender: female }
+        - { id: fieldstone, name: Fieldstone, description: "European Portuguese, gentle, gravelly", gender: male }
+        - { id: cirrus, name: Cirrus, description: "Spanish (Spain), mid-low, composed", gender: female }
+        - { id: cornerstone, name: Cornerstone, description: "Spanish (Spain), mid-low, businesslike", gender: male }
+        - { id: dove, name: Dove, description: "Mexican Spanish, gentle, husky", gender: female }
+        - { id: monument, name: Monument, description: "Mexican Spanish, deep, calm", gender: male }
+      realtime: true
+      tier: high-quality
+      supports: [tools, input_transcript, output_transcript]
+      data_policy:
+        trains_on_data: "no"
+        retention: unspecified
+
   # A title offers a shortcut to someone picking a model, in the order written here, so
   # the one a conversation gets by default comes first.
   aliases:

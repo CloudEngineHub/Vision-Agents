@@ -328,6 +328,34 @@ func (s *STSRouterSuite) TestEveryModelASessionBillsBesideItsOwnIsPriced() {
 	}
 }
 
+// TestMetasVoiceBillsItsBackendAsMetasTextModel: Meta's voice is the muse provider, and the
+// text model it hands tool calls to is priced as the meta provider's, so the default backend
+// passes and one the meta price list lacks is refused before Meta is called.
+func (s *STSRouterSuite) TestMetasVoiceBillsItsBackendAsMetasTextModel() {
+	s.T().Setenv("META_API_KEY", "test-key")
+	router := s.newRouter()
+	registry := DefaultRegistry()
+	var config routing.ProviderConfig
+	for _, provider := range router.Config().Providers {
+		if provider.Provider == "muse" && provider.Model == "muse-realtime-voice-1.0" {
+			config = provider
+		}
+	}
+	s.Require().Equal("muse", config.Provider, "the built-in config has no muse/muse-realtime-voice-1.0")
+	tools := []llm.Tool{{Name: "get_weather"}}
+
+	voice, err := registry.Build("muse", routing.Spec{Model: config.Model, Tools: tools})
+	s.Require().NoError(err)
+	s.NoError(router.delegatedPriced(voice, config), "the default backend is priced as meta's")
+
+	voice, err = registry.Build("muse", routing.Spec{Model: config.Model, Tools: tools,
+		Overwrites: json.RawMessage(`{"backend_model":"muse-9-unpriced"}`)})
+	s.Require().NoError(err)
+	err = router.delegatedPriced(voice, config)
+	s.Require().ErrorIs(err, routing.ErrRequest)
+	s.ErrorContains(err, `the backend model "muse-9-unpriced" is not available`)
+}
+
 func (s *STSRouterSuite) TestFullDuplexShortcutResolvesToOpenAILive() {
 	var built []routing.Spec
 	router := s.newStubbedRouter(&built)

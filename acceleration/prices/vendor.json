@@ -147,6 +147,7 @@
     {"modality":"sts","provider":"qwen","model":"qwen3.5-omni-plus-realtime","region":"us","rates":{"input_audio_tokens":{"usd":16.5,"per":1000000},"input_image_tokens":{"usd":2.1,"per":1000000},"input_text_tokens":{"usd":2.1,"per":1000000},"input_tokens":{"usd":16.5,"per":1000000},"output_audio_tokens":{"usd":62,"per":1000000},"output_text_tokens":{"usd":12.4,"per":1000000},"output_tokens":{"usd":62,"per":1000000}}},
     {"modality":"sts","provider":"qwen","model":"qwen-audio-3.1-realtime-plus","region":"us","rates":{"audio_ms":{"usd":0.288,"per":3600000},"input_audio_tokens":{"usd":6.4,"per":1000000},"input_text_tokens":{"usd":0.8,"per":1000000},"input_tokens":{"usd":6.4,"per":1000000},"output_audio_tokens":{"usd":24,"per":1000000},"output_text_tokens":{"usd":6.4,"per":1000000},"output_tokens":{"usd":24,"per":1000000}}},
     {"modality":"sts","provider":"fish","model":"realtime-1-mini","region":"us","rates":{"session_seconds":{"usd":1.2,"per":3600}}},
+    {"modality":"sts","provider":"muse","model":"muse-realtime-voice-1.0","region":"us","rates":{"session_seconds":{"usd":1.2,"per":3600}}},
     {"modality":"stt","provider":"deepgram","model":"flux-general-en","region":"us","rates":{"audio_ms":{"usd":0.462,"per":3600000}}},
     {"modality":"stt","provider":"deepgram","model":"flux-general-multi","region":"us","rates":{"audio_ms":{"usd":0.468,"per":3600000}}},
     {"modality":"stt","provider":"gemini","model":"gemini-transcribe-live-1","region":"us","rates":{"audio_ms":{"usd":0.384,"per":3600000}}},

@@ -18,32 +18,32 @@ as one of them. The caller's audio goes up at 16 kHz mono; the model's comes bac
 whatever it speaks at, 24 kHz for all of these, under a header that says which reply each
 chunk belongs to.
 
-## The four, and what each calls the same thing
+## The five, and what each calls the same thing
 
-| Option | OpenAI `gpt-realtime-2` | xAI `grok-voice-think-fast-2.0` | Alibaba `qwen3.5-omni-plus-realtime` | Google `gemini-3.1-flash-live-preview` |
-| --- | --- | --- | --- | --- |
-| protocol | Realtime events over a socket | the same events; xAI documents it as OpenAI-compatible | the same events, older spellings kept | `BidiGenerateContent`, the Live API |
-| audio in / out | 24 kHz / 24 kHz | 24 kHz / 24 kHz | 16 kHz / 24 kHz | 16 kHz / 24 kHz |
-| `voice` | `audio.output.voice` (marin, cedar, …); locked after the first reply | `voice` (ara, rex, sal, eve, leo) | `voice` (Cherry, …) | `speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName` (Kore, Leda, …) |
-| `instructions` | `instructions`, changeable any time | `instructions`, changeable | `instructions`, set once before the first audio | `systemInstruction`, set once at setup |
-| `turn_detection: server_vad` | `audio.input.turn_detection.type: server_vad` | `turn_detection.type: server_vad` | `turn_detection.type: server_vad` | `realtimeInputConfig.automaticActivityDetection`, always on |
-| `turn_detection: semantic` | `semantic_vad`, with `eagerness` | — | — | — |
-| `turn_detection: none` | `turn_detection: null` plus manual commits | the same | `turn_detection: null` | `automaticActivityDetection.disabled` plus `activityStart`/`activityEnd` |
-| `silence_ms`, `prefix_padding_ms` | `silence_duration_ms`, `prefix_padding_ms` | the same | the same | `silenceDurationMs`, `prefixPaddingMs` |
-| threshold | `threshold`, a float | `threshold` | `threshold` | `startOfSpeechSensitivity` / `endOfSpeechSensitivity`, named levels |
-| `interrupt_response` | `interrupt_response` | `interrupt_response` | — | the model always stops when it hears the caller |
-| `input_transcript` | `audio.input.transcription: {model}`, once, after the stop | `input_audio_transcription: {}`; restates the turn as it grows, settled by the stop | always on, `gummy-realtime-v1` | `inputAudioTranscription: {}`, in pieces |
-| `output_transcript` | always sent with audio | always sent | always sent | `outputAudioTranscription: {}` |
-| `tools` | `tools: [{type: function, …}]`, changeable | the same | — | `tools: [{functionDeclarations}]`, set once; synchronous only |
-| `text` | `conversation.item.create` + `response.create` | the same | — | `clientContent` with `turnComplete: true` |
-| `images` | `conversation.item.create` with `input_image` | — | `input_image_buffer.append`, after audio, ≤ 2 fps | `realtimeInput.video`, ≤ 1 fps |
-| interrupt from our side | `response.cancel` + `conversation.item.truncate` at the ms heard | the same | `response.cancel` | nothing: the model is not told, the rest of the reply is dropped here |
-| usage | `response.done.usage`, audio and text tokens apart | not reported | `response.done.usage` | `usageMetadata`, by modality |
-| session limit | 60 min | — | — | 15 min; the connection is cut every ~10 and resumed with a handle |
+| Option | OpenAI `gpt-realtime-2` | xAI `grok-voice-think-fast-2.0` | Alibaba `qwen3.5-omni-plus-realtime` | Google `gemini-3.1-flash-live-preview` | Meta `muse-realtime-voice-1.0` |
+| --- | --- | --- | --- | --- | --- |
+| protocol | Realtime events over a socket | the same events; xAI documents it as OpenAI-compatible | the same events, older spellings kept | `BidiGenerateContent`, the Live API | its own events, each wrapped as `{event_id, type, message}`; the first frame is the handshake, with the key in it |
+| audio in / out | 24 kHz / 24 kHz | 24 kHz / 24 kHz | 16 kHz / 24 kHz | 16 kHz / 24 kHz | 24 kHz / 24 kHz |
+| `voice` | `audio.output.voice` (marin, cedar, …); locked after the first reply | `voice` (ara, rex, sal, eve, leo) | `voice` (Cherry, …) | `speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName` (Kore, Leda, …) | `session.audio.output.voice` (jade, rain, …), set once; an unknown id is spoken as jade, said only in `session.created` |
+| `instructions` | `instructions`, changeable any time | `instructions`, changeable | `instructions`, set once before the first audio | `systemInstruction`, set once at setup | `session.instructions`, set once at the handshake |
+| `turn_detection: server_vad` | `audio.input.turn_detection.type: server_vad` | `turn_detection.type: server_vad` | `turn_detection.type: server_vad` | `realtimeInputConfig.automaticActivityDetection`, always on | `turn_detection.vad_settings.type: native_vad`, always on |
+| `turn_detection: semantic` | `semantic_vad`, with `eagerness` | — | — | — | — |
+| `turn_detection: none` | `turn_detection: null` plus manual commits | the same | `turn_detection: null` | `automaticActivityDetection.disabled` plus `activityStart`/`activityEnd` | `manual_endpointing` plus `input_audio_buffer.commit` |
+| `silence_ms`, `prefix_padding_ms` | `silence_duration_ms`, `prefix_padding_ms` | the same | the same | `silenceDurationMs`, `prefixPaddingMs` | `endpointing_delay_ms`, 200 to 1000 in steps of 200; its effect could not be confirmed |
+| threshold | `threshold`, a float | `threshold` | `threshold` | `startOfSpeechSensitivity` / `endOfSpeechSensitivity`, named levels | — |
+| `interrupt_response` | `interrupt_response` | `interrupt_response` | — | the model always stops when it hears the caller | the model always stops when it hears the caller |
+| `input_transcript` | `audio.input.transcription: {model}`, once, after the stop | `input_audio_transcription: {}`; restates the turn as it grows, settled by the stop | always on, `gummy-realtime-v1` | `inputAudioTranscription: {}`, in pieces | always on, in pieces, then whole |
+| `output_transcript` | always sent with audio | always sent | always sent | `outputAudioTranscription: {}` | always sent |
+| `tools` | `tools: [{type: function, …}]`, changeable | the same | — | `tools: [{functionDeclarations}]`, set once; synchronous only | none of its own: `delegation` hands a request to a Muse text model, which calls the functions; set once |
+| `text` | `conversation.item.create` + `response.create` | the same | — | `clientContent` with `turnComplete: true` | — a caller message is refused; a developer instruction plus `response.create` is not |
+| `images` | `conversation.item.create` with `input_image` | — | `input_image_buffer.append`, after audio, ≤ 2 fps | `realtimeInput.video`, ≤ 1 fps | — |
+| interrupt from our side | `response.cancel` + `conversation.item.truncate` at the ms heard | the same | `response.cancel` | nothing: the model is not told, the rest of the reply is dropped here | `response.cancel`; the server trims the reply |
+| usage | `response.done.usage`, audio and text tokens apart | not reported | `response.done.usage` | `usageMetadata`, by modality | none for the voice, billed by the session second; tokens per step of the text model on `delegation.response.done`, undocumented |
+| session limit | 60 min | — | — | 15 min; the connection is cut every ~10 and resumed with a handle | 60 min, no resume |
 
 What the table is saying:
 
-- **Three of the four speak one wire.** xAI and Alibaba send OpenAI's event names, so
+- **Three of the five speak one wire.** xAI and Alibaba send OpenAI's event names, so
   [`internal/sts/openairealtime`](../../../acceleration/internal/sts/openairealtime) is one
   package registered three times, differing in a `Vendor` value that says how the session
   frame is spelled and what rate to feed. Fish Audio's `realtime-1-mini` is a fourth
@@ -52,6 +52,17 @@ What the table is saying:
   a reply is open, and a bill for the seconds the session is open. Gemini is its own package, and shares no code with
   the transcriber on the same socket on purpose: the transcriber must never reconnect, and
   a conversation must.
+- **Meta's voice does not call tools; it delegates.** Registered as `muse`, the name Meta's
+  transcriber already has on the same API and key. A request that needs a function is handed
+  to a Muse text model on Meta's side, which calls the functions and is billed apart, by the
+  tokens of each step, as an LLM row priced under `meta`: `BackendUsage.Provider` says so,
+  and the router refuses a session whose backend `meta` does not price. It takes no caller
+  message, so it does not declare `text`; `Prompt` works anyway, as an instruction to the
+  model. Meta refuses an instruction over 1,024 tokens, so a long prompt goes up as up to
+  eight instructions of at most 1,000 bytes, which the model acts on together; past that
+  its start is dropped, since callers append what is new at the end. It does not declare `endpointing` either: 200 and 1000 ms of the delay Meta
+  documents ended a probed turn at the same time, and nothing echoes it back, so whether
+  it takes effect could not be confirmed.
 - **Only one of them reads the words.** `semantic_turns` is a term because a caller who
   asked for it and got a silence timer cannot hear the difference. Nobody here declares
   `manual_turns`: the contract has no method for a manual commit yet, and declaring a term

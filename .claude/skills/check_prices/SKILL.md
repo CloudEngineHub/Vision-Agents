@@ -54,6 +54,7 @@ Pages to start from. A subagent that finds one moved, or a provider missing, fix
 | `microsoft` | https://microsoft.ai/models/mai-transcribe-2-5/ (and Azure Speech Retail Prices API) |
 | `telnyx` | https://telnyx.com/pricing/voice-api and https://telnyx.com/pricing/elastic-sip: `call_minutes` in the US is the per-minute voice rate plus the SIP leg to the Stream trunk (Voice API $0.002 + Elastic SIP); in Canada, outbound is Voice API $0.002 + Zone 3 termination $0.02 from the pay-as-you-go rate deck (https://portal.telnyx.com/downloads/global_conversational/global_conver_884e43be81.csv) (standing in for the Elastic SIP fee; Zones 4, 5 and N11 are not covered), and there is no inbound Canada rate. Inbound rates are local-number rates; calls to toll-free numbers are billed at them too, because a leg does not carry the number type |
 | `twilio` | https://www.twilio.com/en-us/voice/pricing/us (and `/ca`): `call_minutes` is the local per-minute rate plus the SIP interface. Inbound rates are local-number rates; calls to toll-free numbers are billed at them too, because a leg does not carry the number type |
+| `muse` | https://dev.meta.ai/docs/pricing-rate-limits: Meta's voice models. Muse Realtime Voice is `session_seconds`, per minute of open session; the Muse text model it delegates to is billed on top as the `meta` LLM entry |
 | `meta` (WhatsApp) | https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing |
 | `exa` | https://exa.ai/pricing |
 | `tavily` | https://www.tavily.com/pricing |

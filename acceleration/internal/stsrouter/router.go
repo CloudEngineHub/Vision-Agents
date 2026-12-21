@@ -147,7 +147,11 @@ func (r *Router) delegatedPriced(provider sts.STS, config routing.ProviderConfig
 		return routing.ProviderConfig{Provider: config.Provider, Model: model, Region: config.Region, BYOK: config.BYOK}
 	}
 	if live, ok := provider.(interface{ BackendModel() string }); ok {
-		if model := live.BackendModel(); model != "" && !r.backend.Priced(delegate(model)) {
+		backend := delegate(live.BackendModel())
+		if priced, ok := provider.(interface{ BackendProvider() string }); ok {
+			backend.Provider = priced.BackendProvider()
+		}
+		if model := backend.Model; model != "" && !r.backend.Priced(backend) {
 			return routing.Refused(stack.Wrap(fmt.Errorf("the backend model %q is not available", quote.Value(model))))
 		}
 	}

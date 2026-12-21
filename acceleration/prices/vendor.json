@@ -4,7 +4,6 @@
     {"modality":"decision_model","provider":"openrouter","model":"typesafe/jev-1.13","region":"us","rates":{"input_tokens":{"usd":0.042,"per":1000000}}},
     {"modality":"decision_model","provider":"openrouter","model":"openai/gpt-6-luna-decisions","region":"us","rates":{"input_tokens":{"usd":0.1,"per":1000000}}},
     {"modality":"decision_model","provider":"openrouter","model":"cloudflare/clef-flash","region":"us","rates":{"input_tokens":{"usd":0.038,"per":1000000}}},
-    {"modality":"decision_model","provider":"openrouter","model":"respan/span-01-lite","region":"us","free":true},
     {"modality":"decision_model","provider":"openrouter","model":"liquid/d1","region":"us","rates":{"input_tokens":{"usd":0.02,"per":1000000}}},
     {"modality":"decision_model","provider":"openrouter","model":"cloudflare/clef","region":"us","rates":{"input_tokens":{"usd":0.042,"per":1000000}}},
     {"modality":"decision_model","provider":"openrouter","model":"jaredpalmer/kev-4b","region":"us","rates":{"input_tokens":{"usd":0.042,"per":1000000}}},

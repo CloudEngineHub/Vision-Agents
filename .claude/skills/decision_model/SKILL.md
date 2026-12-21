@@ -132,7 +132,7 @@ only when there is a reason to skip OpenRouter, and do the translation inside th
 | Vendor | Endpoint | Key | Models declared |
 | --- | --- | --- | --- |
 | `typesafe` | `api.typesafe.ai/v1/systemone` | `TYPESAFE_API_KEY` | `jev-latest` (the default route's pin) |
-| `openrouter` | `openrouter.ai/api/alpha/decisions` | `OPENROUTER_API_KEY` | `typesafe/jev-1.13`, `openai/gpt-6-luna-decisions`, `cloudflare/clef-flash`, `cloudflare/clef`, `respan/span-01-lite`, `liquid/d1`, `jaredpalmer/kev-4b`, `perplexity/pplx-decider-v1.1-27b`, `inception/mercury-decide`, `inception/mercury-decide:free` |
+| `openrouter` | `openrouter.ai/api/alpha/decisions` | `OPENROUTER_API_KEY` | `typesafe/jev-1.13`, `openai/gpt-6-luna-decisions`, `cloudflare/clef-flash`, `cloudflare/clef`, `liquid/d1`, `jaredpalmer/kev-4b`, `inception/mercury-decide`, `inception/mercury-decide:free` |
 | `perplexity` | `api.perplexity.ai/v1/decisions` | `PERPLEXITY_API_KEY` | `pplx-decider-v1.1-27b`, `pplx-decider-v1-27b` |
 | `gemini` | `generativelanguage.googleapis.com/v1beta/decisions` (not System One) | `GOOGLE_API_KEY` | `gemini-decision-1` |
 

@@ -5173,13 +5173,6 @@ decision_model:
       tier: low-latency
 
     - provider: openrouter
-      model: respan/span-01-lite
-      description: "Respan's light decision model, free on OpenRouter."
-      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
-      realtime: true
-      tier: low-latency
-
-    - provider: openrouter
       model: liquid/d1
       description: "Liquid AI's decision model."
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]

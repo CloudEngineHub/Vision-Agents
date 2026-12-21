@@ -210,7 +210,7 @@ func isScopeToken(scope string) bool {
 func (s *Scheme) protectedResource(ctx context.Context, endpoint string) (protectedResourceMetadata, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
-		return protectedResourceMetadata{}, fmt.Errorf("oauth2code: mcp endpoint: %w", err)
+		return protectedResourceMetadata{}, &hostsLogged{fmt.Errorf("oauth2code: mcp endpoint: %w", err)}
 	}
 	root := u.Scheme + "://" + u.Host
 	// RFC 9728 section 3.1: a terminating slash after the host is removed before the
@@ -380,7 +380,7 @@ func sentValue(value string) string {
 func (s *Scheme) getJSON(ctx context.Context, target string, into any) (found bool, err error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return false, err
+		return false, &hostsLogged{err}
 	}
 	request.Header.Set("Accept", "application/json")
 	response, err := s.cfg.HTTP.Do(request)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -109,6 +110,23 @@ func (s *IDTokenSuite) TestInvalidRequestURLsAreRedactedAndTokenPostIsNotSent() 
 	_, err = scheme.register(s.T().Context(), core.ConnectionRef{}, core.ResolvedManifest{}, server{Registration: "https://idp.example/reg?secret=reg-val\x00"}, "https://cb.example/cb")
 	s.Require().Error(err)
 	s.NotErrorIs(err, ErrRegistration)
+	s.Equal(`parse "<url>": net/url: invalid control character in URL`, core.LoggedError(err))
+}
+
+func (s *IDTokenSuite) TestDiscoveryParseAndRequestErrorsWrapHostsLoggedAndPreserveURLUnwrap() {
+	scheme := &Scheme{cfg: Config{HTTP: &http.Client{}, Now: func() time.Time { return s.now }}}
+
+	_, err := scheme.protectedResource(s.T().Context(), "https://idp.example/mcp?secret=mcp-tok\x00")
+	s.Require().Error(err)
+	var mcpURLErr *url.Error
+	s.Require().True(errors.As(err, &mcpURLErr))
+	s.Equal(`oauth2code: mcp endpoint: parse "<url>": net/url: invalid control character in URL`, core.LoggedError(err))
+
+	var meta protectedResourceMetadata
+	_, err = scheme.getJSON(s.T().Context(), "https://idp.example/meta?secret=meta-tok\x00", &meta)
+	s.Require().Error(err)
+	var reqURLErr *url.Error
+	s.Require().True(errors.As(err, &reqURLErr))
 	s.Equal(`parse "<url>": net/url: invalid control character in URL`, core.LoggedError(err))
 }
 

@@ -354,7 +354,10 @@ func LoggedError(err error) string {
 		return written.LoggedText()
 	}
 	if refused, ok := errors.AsType[*EndpointError](err); ok {
-		return KeepHosts(err.Error()) + ": " + refused.Err.Error()
+		if refused.Err == nil {
+			return keepHostsInError(err)
+		}
+		return keepHostsInError(err) + ": " + keepHostsInError(refused.Err)
 	}
 	if _, ok := errors.AsType[HostsLogged](err); ok {
 		return keepHostsInError(err)
@@ -365,18 +368,54 @@ func LoggedError(err error) string {
 // errors.As cannot find the inner *url.Error because net/http formats Location parse errors with %v.
 const unparseableLocation = "failed to parse Location header"
 
+type collapsedErrorPrefix struct {
+	fixed string
+	delim string
+}
+
+// malformedHTTPResponsePrefixes lists net/textproto and net/http response errors we collapse because their suffixes quote raw provider lines that can hold secrets.
+var malformedHTTPResponsePrefixes = []collapsedErrorPrefix{
+	{fixed: "malformed MIME header initial line", delim: ":"},
+	{fixed: "malformed MIME header line", delim: ":"},
+	{fixed: "malformed MIME header: missing colon", delim: ":"},
+	{fixed: "unsupported transfer encoding", delim: ":"},
+	{fixed: "too many transfer encodings", delim: ":"},
+	{fixed: "malformed HTTP response", delim: ` "`},
+	{fixed: "malformed HTTP status code", delim: ` "`},
+	{fixed: "malformed HTTP version", delim: ` "`},
+	{fixed: "bad Content-Length", delim: ` "`},
+	{fixed: "invalid empty Content-Length", delim: ` "`},
+	{fixed: "http: message cannot contain multiple Content-Length headers", delim: "; got ["},
+	{fixed: "bad trailer key", delim: ` "`},
+}
+
+func collapseMalformedHTTPResponse(text string) (string, bool) {
+	bestIdx := -1
+	bestLen := 0
+	for _, p := range malformedHTTPResponsePrefixes {
+		if idx := strings.Index(text, p.fixed+p.delim); idx >= 0 && (bestIdx < 0 || idx < bestIdx) {
+			bestIdx = idx
+			bestLen = len(p.fixed)
+		}
+	}
+	if bestIdx >= 0 {
+		return text[:bestIdx+bestLen], true
+	}
+	return text, false
+}
+
 // HostOnlyURLOr reduces raw to scheme://host capped at quote.Limit, or returns fallback, because
-// paths, queries, userinfo, opaque URLs, and unsafe host bytes can leak secrets.
+// paths, queries, userinfo, opaque URLs, and unsafe or invalid hostnames can leak secrets.
 func HostOnlyURLOr(raw, fallback string) string {
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.Opaque != "" || hasUnsafeHost(parsed.Host) {
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.Opaque != "" || hasUnsafeHost(parsed.Host) || hasInvalidHostname(parsed.Host, parsed.Hostname()) {
 		return fallback
 	}
 	return quote.Value(parsed.Scheme + "://" + parsed.Host)
 }
 
 func hostOnlyURL(raw string) string {
-	return HostOnlyURLOr(raw, "<url>")
+	return HostOnlyURLOr(raw, redactedURL)
 }
 
 // hasUnsafeHost rejects %, ", \, spaces, and non-printable runes because parsed hosts can carry decoded IPv6 zones, quote escapes, or invisible separators.
@@ -401,16 +440,24 @@ type urlReplacement struct {
 func replaceURLErrors(text string, err error) string {
 	var replacements []urlReplacement
 	collectURLErrors(err, &replacements)
-	slices.SortStableFunc(replacements, func(a, b urlReplacement) int {
+	return applyURLReplacements(text, replacements)
+}
+
+func applyURLReplacements(text string, replacements []urlReplacement) string {
+	sorted := slices.Clone(replacements)
+	slices.SortStableFunc(sorted, func(a, b urlReplacement) int {
 		return cmp.Compare(len(b.raw), len(a.raw))
 	})
-	for _, r := range replacements {
+	for _, r := range sorted {
 		text = strings.ReplaceAll(text, r.raw, r.sanitized)
 	}
 	return text
 }
 
 func collectURLErrors(err error, out *[]urlReplacement) {
+	if err == nil {
+		return
+	}
 	if u, ok := err.(*url.Error); ok {
 		if u == nil {
 			return
@@ -426,6 +473,7 @@ func collectURLErrors(err error, out *[]urlReplacement) {
 		*out = append(*out, urlReplacement{raw: u.Error(), sanitized: sanitized})
 		return
 	}
+	before := len(*out)
 	switch wrapped := err.(type) {
 	case interface{ Unwrap() []error }:
 		for _, child := range wrapped.Unwrap() {
@@ -433,5 +481,11 @@ func collectURLErrors(err error, out *[]urlReplacement) {
 		}
 	case interface{ Unwrap() error }:
 		collectURLErrors(wrapped.Unwrap(), out)
+	}
+	// collectURLErrors applies child replacements before collapsing so already-redacted siblings in errors.Join stay intact.
+	raw := err.Error()
+	sanitized := applyURLReplacements(raw, (*out)[before:])
+	if fixed, ok := collapseMalformedHTTPResponse(sanitized); ok {
+		*out = append(*out, urlReplacement{raw: raw, sanitized: fixed})
 	}
 }

@@ -1226,7 +1226,25 @@ func (s *Service) InboundBridge(ctx context.Context, vendor, e164 string) (Bridg
 	if err := s.gate.Admit(ctx, stored.CustomerID); err != nil {
 		return Bridge{}, err
 	}
-	return s.openBridge(ctx, stored, e164, true)
+	bridge, err := s.openBridge(ctx, stored, e164, true)
+	if err != nil || bridge.Password != "" || !sendsPassword(s.registry, vendor) {
+		return bridge, err
+	}
+	// s.line gives a trunk stored with no password a new password, so the vendor can answer
+	// Stream's challenge on this call.
+	held, err := s.store.PhoneNumbers.GetByE164(ctx, stored.CustomerID, e164)
+	if err != nil {
+		return Bridge{}, err
+	}
+	stream, err := s.streamForApp(ctx, stored.CustomerID, held.StreamAppPK)
+	if err != nil {
+		return Bridge{}, err
+	}
+	line, err := s.line(ctx, stream, held.StreamAppPK, held)
+	if err != nil {
+		return Bridge{}, err
+	}
+	return line.Bridge, nil
 }
 
 // openBridge is the stored trunk of the number e164 with its password opened. With reseal and

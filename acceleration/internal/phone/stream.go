@@ -126,7 +126,8 @@ func (s *Stream) CreateTrunk(ctx context.Context, trunk Trunk) (string, Bridge, 
 	return created.ID, Bridge{
 		URI:      sipURI(created.Uri),
 		Username: created.Username,
-		Password: created.Password,
+		// Stream's answer never has the password, since Stream keeps it write-only.
+		Password: password,
 	}, nil
 }
 

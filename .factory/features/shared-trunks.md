@@ -88,8 +88,9 @@ without it.
 
 ### What is stored
 
-- **`stream_trunks`.** One row per shared trunk, with its password sealed. Stream returns the
-  password only when the trunk is made, so it is kept to let the next number join.
+- **`stream_trunks`.** One row per shared trunk, with its password sealed. The router makes the
+  password and sends it to Stream, which never returns it, so the router keeps it to let the
+  next number join.
 - **`phone_numbers.attached_at`.** A number can sit on a trunk only to place calls. It is
   attached for inbound only when this is set. The API shows `stream_trunk_id` only then, so
   the public shape did not change.

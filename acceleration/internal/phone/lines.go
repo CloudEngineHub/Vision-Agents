@@ -3,6 +3,7 @@ package phone
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
@@ -100,18 +101,30 @@ func (s *Service) lineOnce(ctx context.Context, stream *Stream, pin int64, held 
 				return err
 			}
 			if !trunks[i].Own {
-				line, err = s.lineOn(ctx, trunks[i], held.E164, held.StreamRouteID)
-				return err
+				trunk, password, err := s.repairPassword(ctx, stream, tx, trunks[i], held.Vendor)
+				if !notFound(err) && !errors.Is(err, errNoSIPTrunk) {
+					if err != nil {
+						return err
+					}
+					line, err = s.lineWith(ctx, trunk, password, held.E164, held.StreamRouteID)
+					return err
+				}
+				// Stream no longer has the trunk, so the number goes on another one, as a join does.
+				if err := s.forgetLostTrunk(ctx, stream, tx, held, trunks[i].ID, err); err != nil {
+					return err
+				}
+				trunks = slices.Delete(slices.Clone(trunks), i, i+1)
+			} else {
+				line, err = s.adopt(ctx, stream, tx, held, trunks[i], joined)
+				if !errors.Is(err, errTrunkLost) {
+					return err
+				}
+				// Nothing at Stream answers the number any more, so it joins as a new one would.
+				if err := tx.DeleteTrunk(trunks[i].ID); err != nil {
+					return err
+				}
+				trunks = slices.Delete(slices.Clone(trunks), i, i+1)
 			}
-			line, err = s.adopt(ctx, stream, tx, held, trunks[i], joined)
-			if !errors.Is(err, errTrunkLost) {
-				return err
-			}
-			// Nothing at Stream answers the number any more, so it joins as a new one would.
-			if err := tx.DeleteTrunk(trunks[i].ID); err != nil {
-				return err
-			}
-			trunks = slices.Delete(slices.Clone(trunks), i, i+1)
 		}
 		line, err = s.join(ctx, stream, tx, trunks, held, joined)
 		return err
@@ -158,6 +171,11 @@ func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroup
 		if password, err = s.trunkPassword(ctx, trunk); err != nil {
 			return TrunkLine{}, err
 		}
+		// Send a new password in the update below when the trunk has none, as repairPassword does.
+		var fresh string
+		if password == "" && sendsPassword(s.registry, held.Vendor) {
+			fresh = rand.Text()
+		}
 		// The join saves the trunk below, so a reseal goes into that save rather than a write of its own.
 		if sealed, ok := s.resealTrunkPassword(ctx, trunk.CustomerID, trunk.ID, password, trunk.BridgePasswordKEKVersion,
 			trunk.BridgePasswordDataKeyVersion, trunkAAD(trunk.CustomerID, trunk.ID)); ok {
@@ -167,7 +185,14 @@ func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroup
 		trunk.Numbers = append(slices.Clone(trunk.Numbers), held.E164)
 		kept, err := s.keptAddresses(ctx, stream, held.Vendor, trunk.ID)
 		if err == nil {
-			err = stream.UpdateTrunk(ctx, trunk.ID, Trunk{Name: name, Numbers: trunk.Numbers, AllowedIPs: kept})
+			err = stream.UpdateTrunk(ctx, trunk.ID, Trunk{Name: name, Numbers: trunk.Numbers, AllowedIPs: kept, Password: fresh})
+		}
+		if err == nil && fresh != "" {
+			if trunk, err = s.withPassword(ctx, trunk, fresh); err != nil {
+				return TrunkLine{}, err
+			}
+			password = fresh
+			s.logger.InfoContext(ctx, "gave a trunk stored with no password a new one", "app_id", trunk.CustomerID, "trunk", trunk.ID)
 		}
 		switch {
 		case notFound(err) || errors.Is(err, errNoSIPTrunk):
@@ -328,13 +353,25 @@ func (s *Service) adopt(ctx context.Context, stream *Stream, tx *store.TrunkGrou
 	if err != nil {
 		return TrunkLine{}, err
 	}
-	err = tx.UpsertTrunk(store.StreamTrunk{
-		ID: held.StreamTrunkID, BridgeURI: own.BridgeURI, BridgeUsername: own.BridgeUsername,
+	trunk := store.StreamTrunk{
+		ID: held.StreamTrunkID, CustomerID: held.CustomerID, Numbers: own.Numbers,
+		BridgeURI: own.BridgeURI, BridgeUsername: own.BridgeUsername,
 		BridgePasswordSealed: sealed.Blob, BridgePasswordKEKVersion: sealed.KEKVersion,
 		BridgePasswordDataKeyVersion: sealed.DataKeyVersion,
-	})
-	if err != nil {
+	}
+	if err := tx.UpsertTrunk(trunk); err != nil {
 		return TrunkLine{}, err
+	}
+	// A trunk of its own can hold the empty password the router once took from Stream's answer.
+	// The trunk is shared now, so repairPassword gives it a new password.
+	if password == "" {
+		_, password, err = s.repairPassword(ctx, stream, tx, trunk, held.Vendor)
+		if notFound(err) || errors.Is(err, errNoSIPTrunk) {
+			return TrunkLine{}, stack.Wrap(fmt.Errorf("phone: line %s: %w", held.E164, errTrunkLost))
+		}
+		if err != nil {
+			return TrunkLine{}, err
+		}
 	}
 	bridge, err := Bridge{URI: own.BridgeURI, Username: own.BridgeUsername, Password: password}.WithNumber(held.E164)
 	if err != nil {
@@ -448,6 +485,11 @@ func (s *Service) lineOn(ctx context.Context, trunk store.StreamTrunk, e164, rou
 	if err != nil {
 		return TrunkLine{}, err
 	}
+	return s.lineWith(ctx, trunk, password, e164, routeID)
+}
+
+// lineWith is lineOn for a caller that has already decrypted the trunk's password.
+func (s *Service) lineWith(ctx context.Context, trunk store.StreamTrunk, password, e164, routeID string) (TrunkLine, error) {
 	s.resealStoredTrunkPassword(ctx, trunk.CustomerID, trunk.ID, password, trunk.BridgePasswordSealed,
 		trunk.BridgePasswordKEKVersion, trunk.BridgePasswordDataKeyVersion, trunkAAD(trunk.CustomerID, trunk.ID))
 	bridge, err := Bridge{URI: trunk.BridgeURI, Username: trunk.BridgeUsername, Password: password}.WithNumber(e164)
@@ -455,6 +497,47 @@ func (s *Service) lineOn(ctx context.Context, trunk store.StreamTrunk, e164, rou
 		return TrunkLine{}, err
 	}
 	return TrunkLine{TrunkID: trunk.ID, RouteID: routeID, Bridge: bridge}, nil
+}
+
+// repairPassword sets a new password, at Stream and in the row, on a shared trunk stored with none.
+// Without it Stream challenges every call on the trunk and the vendor has no password to answer.
+func (s *Service) repairPassword(ctx context.Context, stream *Stream, tx *store.TrunkGroupTx, trunk store.StreamTrunk, vendor string) (store.StreamTrunk, string, error) {
+	password, err := s.trunkPassword(ctx, trunk)
+	if err != nil || password != "" || !sendsPassword(s.registry, vendor) {
+		return trunk, password, err
+	}
+	password = rand.Text()
+	trunk, err = s.withPassword(ctx, trunk, password)
+	if err != nil {
+		return store.StreamTrunk{}, "", err
+	}
+	// Saved before Stream is told, so a failed update rolls the row back with the transaction.
+	if err := tx.UpsertTrunk(trunk); err != nil {
+		return store.StreamTrunk{}, "", err
+	}
+	kept, err := s.keptAddresses(ctx, stream, vendor, trunk.ID)
+	if err != nil {
+		return store.StreamTrunk{}, "", err
+	}
+	err = stream.UpdateTrunk(ctx, trunk.ID, Trunk{
+		Name: sharedTrunkName(vendor, trunk.CustomerID), Numbers: trunk.Numbers, AllowedIPs: kept, Password: password,
+	})
+	if err != nil {
+		return store.StreamTrunk{}, "", err
+	}
+	s.logger.InfoContext(ctx, "gave a trunk stored with no password a new one", "app_id", trunk.CustomerID, "trunk", trunk.ID)
+	return trunk, password, nil
+}
+
+// withPassword returns the trunk with password encrypted into its stored password fields.
+func (s *Service) withPassword(ctx context.Context, trunk store.StreamTrunk, password string) (store.StreamTrunk, error) {
+	sealed, err := s.sealTrunkPassword(ctx, trunk.CustomerID, trunk.ID, password, trunkAAD(trunk.CustomerID, trunk.ID))
+	if err != nil {
+		return store.StreamTrunk{}, stack.Wrap(fmt.Errorf("phone: seal the password of trunk %s: %w", trunk.ID, err))
+	}
+	trunk.BridgePasswordSealed, trunk.BridgePasswordKEKVersion = sealed.Blob, sealed.KEKVersion
+	trunk.BridgePasswordDataKeyVersion = sealed.DataKeyVersion
+	return trunk, nil
 }
 
 // trunkPassword opens a shared trunk's password.

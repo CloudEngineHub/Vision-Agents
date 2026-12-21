@@ -986,7 +986,11 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 		maps.Copy(custom, sent)
 		result["call"] = map[string]any{"type": parts[len(parts)-2], "id": parts[len(parts)-1], "custom": custom}
 	case strings.HasSuffix(r.URL.Path, "/sip/inbound_trunks") && r.Method == http.MethodGet:
-		result["sip_trunks"] = listed(db.trunks)
+		trunks := listed(db.trunks)
+		for _, trunk := range trunks {
+			trunk["password"] = ""
+		}
+		result["sip_trunks"] = trunks
 	case strings.HasSuffix(r.URL.Path, "/sip/inbound_routing_rules") && r.Method == http.MethodGet:
 		result["sip_inbound_routing_rules"] = listed(db.rules)
 	case strings.HasSuffix(r.URL.Path, "/sip/inbound_trunks") && r.Method == http.MethodPost:
@@ -1002,9 +1006,8 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 		id := "trunk-" + unique()
 		db.trunks[id] = body
 		// Stream stores the password it was sent and makes none of its own, so a trunk
-		// created without one has none.
-		password, _ := body["password"].(string)
-		result["sip_trunk"] = map[string]any{"id": id, "uri": "sip:" + id + "@sip.example.test", "username": id, "password": password}
+		// created without one has none. The password is write-only: no answer has it.
+		result["sip_trunk"] = map[string]any{"id": id, "uri": "sip:" + id + "@sip.example.test", "username": id, "password": ""}
 	case strings.Contains(r.URL.Path, "/sip/inbound_trunks/") && r.Method == http.MethodPut:
 		id := parts[len(parts)-1]
 		if _, ok := db.trunks[id]; !ok {
@@ -1021,8 +1024,7 @@ func (db *store) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		db.trunks[id] = body
-		password, _ := body["password"].(string)
-		result["sip_trunk"] = map[string]any{"id": id, "uri": "sip:" + id + "@sip.example.test", "username": id, "password": password}
+		result["sip_trunk"] = map[string]any{"id": id, "uri": "sip:" + id + "@sip.example.test", "username": id, "password": ""}
 	case strings.Contains(r.URL.Path, "/sip/inbound_routing_rules/") && r.Method == http.MethodPut:
 		id := parts[len(parts)-1]
 		if _, ok := db.rules[id]; !ok {

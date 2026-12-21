@@ -220,6 +220,7 @@ func (s *Server) dispatchArrivingCall(w http.ResponseWriter, r *http.Request, or
 	custom := extractCustomFields(event.Call.Custom)
 	rung, fresh := custom[phone.NumberKey]
 	var number store.PhoneNumber
+	detached := false
 	if fresh {
 		// In deployment mode, any call in the shared Stream app can set custom.phone_number.
 		// Require an actual SIP phone participant before routing by custom.phone_number so a
@@ -230,6 +231,11 @@ func (s *Server) dispatchArrivingCall(w http.ResponseWriter, r *http.Request, or
 			return true
 		}
 		number, err = s.store.NumberRungInApp(r.Context(), origin.scope(), rung)
+		if err != nil {
+			if held, lookup := s.store.DetachedOwnTrunkNumberInApp(r.Context(), origin.scope(), rung); lookup == nil {
+				number, err, detached = held, nil, true
+			}
+		}
 	} else {
 		number, err = s.store.NumberByCallInApp(r.Context(), origin.scope(), callType, callID)
 	}
@@ -255,6 +261,15 @@ func (s *Server) dispatchArrivingCall(w http.ResponseWriter, r *http.Request, or
 			attributes = append(attributes, "app_id", number.CustomerID)
 		}
 		s.logger.Log(r.Context(), level, "no number reaches an arriving call", attributes...)
+		return true
+	}
+	// A detach keeps the line of a number on the customer's own trunk for its calls out, so the
+	// carrier can still send calls to it. End such a call, because no agent answers it.
+	if detached {
+		noteRefusal(w, errNumberNotAttached.Code)
+		s.refuseArrivingCall(r.Context(), number, callType, callID, event.SessionID,
+			"refused an arriving call to a number on the customer's own trunk that is not attached",
+			"call", event.CallCid, "app_id", number.CustomerID, "number", number.E164)
 		return true
 	}
 	// In deployment mode the number is what says whose call it is.

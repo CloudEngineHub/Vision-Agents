@@ -48,6 +48,10 @@ type PhoneNumber struct {
 	// rather than the number.
 	StreamCallID   string `bun:"stream_call_id,nullzero"`
 	StreamCallType string `bun:"stream_call_type,nullzero"`
+	// HiddenRouteID is the id of the number's rule once that rule reads its trunk's call id
+	// header. A rule that this id does not match, such as one an older router made, still reads
+	// X-Stream-Call-Id.
+	HiddenRouteID string `bun:"hidden_route_id,nullzero"`
 	// SIPTrunkID is the customer's own trunk a number with vendor sip_trunk is dialled
 	// through. Empty for a bought number, and cleared when the number is released.
 	SIPTrunkID string `bun:"sip_trunk_id,nullzero"`

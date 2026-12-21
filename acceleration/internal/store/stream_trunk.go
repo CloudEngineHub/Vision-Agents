@@ -39,8 +39,12 @@ type StreamTrunk struct {
 	// Own is a trunk made for its one number, before trunks were shared or without a key to
 	// seal a shared one's password. Its password is sealed to the number, no other number
 	// joins it, and a line adopts it into the group as a shared one.
-	Own       bool      `bun:"own,notnull"`
-	CreatedAt time.Time `bun:"created_at,nullzero,notnull,default:current_timestamp"`
+	Own bool `bun:"own,notnull"`
+	// CallIDHeader is the SIP header the rules of the trunk's numbers read the call id from. Empty
+	// means X-Stream-Call-Id. A trunk whose password goes to a customer's carrier has a random name
+	// here, so the carrier cannot choose the call.
+	CallIDHeader string    `bun:"call_id_header,notnull"`
+	CreatedAt    time.Time `bun:"created_at,nullzero,notnull,default:current_timestamp"`
 }
 
 // Validate refuses a trunk the table would refuse.
@@ -195,6 +199,7 @@ func (t *TrunkGroupTx) UpsertTrunk(trunk StreamTrunk) error {
 		Set("bridge_password_kek_version = EXCLUDED.bridge_password_kek_version").
 		Set("bridge_password_data_key_version = EXCLUDED.bridge_password_data_key_version").
 		Set("own = EXCLUDED.own").
+		Set("call_id_header = EXCLUDED.call_id_header").
 		Where("st.customer_id = EXCLUDED.customer_id").
 		Where("st.vendor = EXCLUDED.vendor").
 		Where("st.stream_app_pk IS NOT DISTINCT FROM EXCLUDED.stream_app_pk").
@@ -249,6 +254,35 @@ func (t *TrunkGroupTx) SetLine(e164, trunkID, routeID string) error {
 		Where("released_at IS NULL").
 		Exec(t.ctx)
 	return t.heldOne(result, err, e164, "set line")
+}
+
+// SetHiddenRoute records that the number's rule, routeID, reads its trunk's call id header.
+func (t *TrunkGroupTx) SetHiddenRoute(e164, routeID string) error {
+	result, err := t.tx.NewUpdate().Model((*PhoneNumber)(nil)).
+		Set("hidden_route_id = ?", routeID).
+		Where("customer_id = ?", t.group.CustomerID).
+		Where("vendor = ?", t.group.Vendor).
+		Where("e164 = ?", e164).
+		Where("released_at IS NULL").
+		Exec(t.ctx)
+	return t.heldOne(result, err, e164, "set hidden route")
+}
+
+// OpenRules are the group's numbers whose rule is not recorded as reading its trunk's call id
+// header, oldest first.
+func (t *TrunkGroupTx) OpenRules() ([]PhoneNumber, error) {
+	var open []PhoneNumber
+	err := t.tx.NewSelect().Model(&open).
+		ApplyQueryBuilder(t.where).
+		Where("stream_route_id IS NOT NULL").
+		Where("hidden_route_id IS DISTINCT FROM stream_route_id").
+		Where("released_at IS NULL").
+		OrderExpr("id").
+		Scan(t.ctx)
+	if err != nil {
+		return nil, stack.Wrap(fmt.Errorf("store: open rules: %w", err))
+	}
+	return open, nil
 }
 
 // ClearLine takes a number held in the group off its trunk and rule.

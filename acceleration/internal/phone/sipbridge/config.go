@@ -67,6 +67,8 @@ type CallParams struct {
 	// CallID, when set, is sent on the Stream leg's INVITE as CallIDHeader, which is how
 	// Stream tells calls on a shared trunk apart.
 	CallID string
+	// CallIDHeader is the header that carries CallID. Empty means the constant CallIDHeader.
+	CallIDHeader string
 	// Responded, when set, is told the customer leg's post-dial delay once its INVITE has its
 	// first response that says how the call goes (statusIndicative). It may run on any goroutine.
 	Responded func(postDialDelay time.Duration)

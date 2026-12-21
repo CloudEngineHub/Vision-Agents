@@ -51,10 +51,13 @@ the same trunk and the same rule serve both directions.
 
 ### One call id template tells the two apart
 
-Every rule names its call with `{{x_stream_call_id}}{{#unless x_stream_call_id}}{{uuid}}{{/unless}}`.
+Every rule names its call with `{{x_stream_call_id}}{{#unless x_stream_call_id}}{{uuid}}{{/unless}}`,
+except the rules of a customer's own-trunk numbers once one of them is attached: those read a
+header name that only the router knows, so the carrier cannot name a call.
 
-- An outbound leg carries `x-stream-call-id` set to the session id. It lands in
-  `agent:<session>`, where the agent already is.
+- An outbound leg carries `x-stream-call-id` set to the session id, or, in a group of own-trunk
+  numbers with an attached number, the group's own header. It lands in `agent:<session>`, where
+  the agent already is.
 - A callback carries no header. It gets a new uuid, so each inbound caller has a call of their
   own.
 
@@ -65,8 +68,9 @@ leg with it, live, on 2026-10-23, so the `{{#unless}}` form stays.
 
 - **Twilio and Telnyx** append `?x-stream-call-id=` to the `<Sip>` URI. Tested live. Telnyx
   does not document this.
-- **sipbridge** sends an `X-Stream-Call-Id` INVITE header on the Stream leg only. The
-  customer's leg never sees it.
+- **sipbridge** sends an `X-Stream-Call-Id` INVITE header on the Stream leg only, or the
+  group's own header for a group of own-trunk numbers with an attached number. The customer's
+  leg never sees it.
 
 It does not go through `Outbound.Headers`. Every vendor but didww refuses those.
 
@@ -157,4 +161,6 @@ calls at once.
 - **The deployment's own app holds at most 25 customer and vendor pairs.** Each pair needs a
   trunk, and the app caps at 25.
 - **Trunk credentials must never reach customers.** Anyone holding a shared trunk's password
-  can put a leg into any agent call in that app with `x-stream-call-id`.
+  can put a leg into any agent call in that app with `x-stream-call-id`. The one exception is
+  the line of a customer's own-trunk numbers, whose password attach gives the customer: its
+  rules read a header name only the router knows.

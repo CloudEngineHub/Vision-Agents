@@ -284,10 +284,21 @@ func (s *Server) attachPhoneNumber(ctx context.Context, request *attachPhoneNumb
 	if err != nil {
 		return nil, err
 	}
-	return &attachPhoneNumberResponse{Body: AttachedNumber{TrunkId: attached.TrunkID,
+	body := AttachedNumber{TrunkId: attached.TrunkID,
 		RouteId:       attached.RouteID,
 		SipUri:        attached.Bridge.URI,
-		AgentConfigId: phoneNumber(held).AgentConfigId}}, nil
+		AgentConfigId: phoneNumber(held).AgentConfigId}
+	// The customer, not a vendor, points a number on their own trunk at the trunk, so only
+	// they are given its credentials.
+	if held.Vendor == phone.SIPTrunkVendor {
+		if attached.Bridge.Username != "" {
+			body.SipUsername = &attached.Bridge.Username
+		}
+		if attached.Bridge.Password != "" {
+			body.SipPassword = &attached.Bridge.Password
+		}
+	}
+	return &attachPhoneNumberResponse{Body: body}, nil
 }
 
 // setPhoneNumberAgent makes an agent config answer a number's calls instead of dispatch.
@@ -1146,8 +1157,9 @@ func (s *Server) registerPhone(route *apirouting.Router) {
 		OperationID: "attachPhoneNumber",
 		Summary:     "Attach a phone number",
 		Description: "Makes calls to the number reach an agent. The router creates a SIP inbound trunk and a routing " +
-			"rule in Stream, and sets the vendor to send the calls to them. If the number is already attached in " +
-			"this app, nothing changes, and the response is the current attachment. A client device cannot call it.",
+			"rule in Stream, and sets the vendor to send the calls to them. For a number on your own SIP trunk, you set " +
+			"your carrier to send the calls to sip_uri, with sip_username and sip_password. If the number is already " +
+			"attached in this app, nothing changes, and the response is the current attachment. A client device cannot call it.",
 		Responses: map[string]*huma.Response{
 			"200": {Description: "The attachment of the number"},
 		},
@@ -1444,7 +1456,9 @@ type SetNumberAgentRequest struct {
 type AttachedNumber struct {
 	AgentConfigId *string `json:"agent_config_id,omitempty" doc:"The ID of the agent config that answers the calls to the number. It is absent if the router dispatches the calls to a worker."`
 	RouteId       string  `json:"route_id"`
-	SipUri        string  `json:"sip_uri" doc:"The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user part, for example sip:+15125551234@sip.stream-io-api.com."`
+	SipPassword   *string `json:"sip_password,omitempty" doc:"The password your carrier uses to sign in to the Stream trunk. Set it at your carrier together with sip_username. It is set only for a number on your own SIP trunk. An attach of a number that is already attached does not return it, so save it and keep it secret."`
+	SipUri        string  `json:"sip_uri" doc:"The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user part, for example sip:+15125551234@sip.stream-io-api.com. For a number on your own SIP trunk, set your carrier to send the calls to this URI."`
+	SipUsername   *string `json:"sip_username,omitempty" doc:"The username your carrier uses to sign in to the Stream trunk. Set it at your carrier together with sip_password. It is set only for a number on your own SIP trunk."`
 	TrunkId       string  `json:"trunk_id"`
 }
 

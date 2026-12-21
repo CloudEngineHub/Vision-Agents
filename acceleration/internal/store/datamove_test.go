@@ -6825,3 +6825,31 @@ func (s *DataMoveSuite) TestACaptureStartGivenLongerThanTheStatementLimitGivesUp
 
 	s.ErrorIs(err, ErrWritesOpen, "not a statement the statement limit ended: %v", err)
 }
+
+func (s *DataMoveSuite) TestAMovedNumberArrivesWithNoHiddenRuleID() {
+	// A number's hidden rule id names a rule in the source's Stream app.
+	s.ownNumber("+15550000190")
+	_, err := s.source.GlobalDB().ExecContext(s.ctx, "UPDATE phone_numbers SET hidden_route_id = 'rule-there' WHERE e164 = '+15550000190'")
+	s.Require().NoError(err)
+
+	s.move("acme", "acme")
+
+	var hidden *string
+	s.Require().NoError(s.destination.GlobalDB().QueryRowContext(s.ctx, "SELECT hidden_route_id FROM phone_numbers WHERE e164 = '+15550000190'").Scan(&hidden))
+	s.Nil(hidden)
+}
+
+func (s *DataMoveSuite) TestACopyTakenAgainKeepsTheHiddenRuleIDOfTheDestinationsLine() {
+	attached := s.numberAttachedHere("+15550000191")
+	_, err := s.destination.GlobalDB().ExecContext(s.ctx, "UPDATE phone_numbers SET hidden_route_id = ? WHERE e164 = '+15550000191'", attached.StreamRouteID)
+	s.Require().NoError(err)
+	_, err = s.source.GlobalDB().ExecContext(s.ctx, "UPDATE phone_numbers SET hidden_route_id = 'rule-there', tags = '{\"team\": \"sales\"}' WHERE e164 = '+15550000191'")
+	s.Require().NoError(err)
+
+	s.move("acme", "acme")
+
+	var hidden *string
+	s.Require().NoError(s.destination.GlobalDB().QueryRowContext(s.ctx, "SELECT hidden_route_id FROM phone_numbers WHERE e164 = '+15550000191'").Scan(&hidden))
+	s.Require().NotNil(hidden)
+	s.Equal(attached.StreamRouteID, *hidden)
+}

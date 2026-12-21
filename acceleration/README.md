@@ -3154,8 +3154,9 @@ caller ID does not show in that answer. It shows only in the router's logs, unde
 corrects its Contact from the challenge, and without it the trunk's requests in the call,
 such as its BYE, never reach the router. The node that placed a call
 holds it until it ends and hangs it up if it stops, so a deploy ends calls in progress.
-Initial digits, pressing digits and custom headers are refused for these numbers, and so is
-`attach`: inbound calls to them reach the customer's own switch. `sip_trunk` is not in the
+Initial digits, pressing digits and custom headers are refused for these numbers. `attach`
+puts the number on the app's shared Stream trunk and returns `sip_uri`, `sip_username` and
+`sip_password`. The customer sets all three on their carrier. `sip_trunk` is not in the
 vendor registry, so it is never offered in `GET /v1/phone/vendors` or a number search.
 
 Vendors also disagree about how a search can be narrowed. Telnyx filters by US state and

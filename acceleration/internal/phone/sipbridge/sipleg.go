@@ -1,6 +1,7 @@
 package sipbridge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -64,8 +65,9 @@ type sipLeg struct {
 	reinviteHost string
 	username     string
 	password     string
-	// callID is sent as CallIDHeader on the INVITE. Only the Stream leg sets it.
-	callID string
+	// callID is sent on the INVITE in callIDHeader. Only the Stream leg sets it.
+	callID       string
+	callIDHeader string
 	// responded is CallParams.Responded. Only the customer leg sets it.
 	responded func(time.Duration)
 	log       *slog.Logger
@@ -99,7 +101,7 @@ func (l *sipLeg) newInvite(body []byte) *sip.Request {
 	contact.Address.UriParams.Add("transport", l.transport)
 	req.AppendHeader(contact)
 	if l.callID != "" {
-		req.AppendHeader(sip.NewHeader(CallIDHeader, l.callID))
+		req.AppendHeader(sip.NewHeader(cmp.Or(l.callIDHeader, CallIDHeader), l.callID))
 	}
 	if body != nil {
 		req.SetBody(body)

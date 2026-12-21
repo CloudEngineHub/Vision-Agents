@@ -1123,6 +1123,7 @@ TABLE phone_numbers
     customer_id text NOT NULL
     dlc_use_case_id text
     e164 text NOT NULL
+    hidden_route_id text
     id bigint NOT NULL DEFAULT nextval('phone_numbers_id_seq'::regclass)
     monthly_cost_micros bigint NOT NULL DEFAULT 0
     purchased_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1737,6 +1738,7 @@ TABLE stream_trunks
     bridge_password_sealed bytea NOT NULL
     bridge_uri text NOT NULL
     bridge_username text NOT NULL
+    call_id_header text NOT NULL DEFAULT ''::text
     created_at timestamp with time zone NOT NULL DEFAULT now()
     customer_id text NOT NULL
     id text NOT NULL

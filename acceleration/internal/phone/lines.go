@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -17,6 +19,22 @@ import (
 // vendor named in the call id header, or, for a caller with none, a fresh call of their own.
 // Stream refuses the leg when the template is written as {{#if}}…{{else}}{{uuid}}{{/if}}.
 const lineCallTemplate = "{{x_stream_call_id}}{{#unless x_stream_call_id}}{{uuid}}{{/unless}}"
+
+// callTemplate returns the rule template that takes the call id from header. Stream writes a
+// header name in a template in lower case, with "_" for "-". An empty header gives lineCallTemplate.
+func callTemplate(header string) string {
+	if header == "" {
+		return lineCallTemplate
+	}
+	name := strings.ReplaceAll(strings.ToLower(header), "-", "_")
+	return "{{" + name + "}}{{#unless " + name + "}}{{uuid}}{{/unless}}"
+}
+
+// newCallIDHeader returns a random header name. A carrier that holds the line's password cannot
+// guess it, so it cannot choose which call its leg joins.
+func newCallIDHeader() string {
+	return "X-Line-" + rand.Text()
+}
 
 // trunkCapacity is how many numbers Stream lets one trunk have.
 const trunkCapacity = 50
@@ -44,24 +62,37 @@ type TrunkLine struct {
 	Bridge Bridge
 }
 
+// LogValue logs the bridge without its password, as Bridge.LogValue does.
+func (l TrunkLine) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("trunk", l.TrunkID), slog.String("route", l.RouteID), slog.Any("bridge", l.Bridge))
+}
+
 // line puts a held number on a trunk it shares with the customer's other numbers of the
 // vendor in the app, with a rule of its own, and answers it. A number already on one is
-// answered as it is. A failure leaves Stream as it found it and stores nothing.
-func (s *Service) line(ctx context.Context, stream *Stream, pin int64, held store.PhoneNumber) (TrunkLine, error) {
+// answered as it is. A failure leaves Stream as it found it and stores nothing, save the call id
+// header of a group of own-trunk numbers, whose rules a later line finishes updating.
+func (s *Service) line(ctx context.Context, stream *Stream, pin int64, held store.PhoneNumber, attaching bool) (TrunkLine, error) {
 	var line TrunkLine
 	err := s.pastForgottenLines(ctx, stream, pin, held.E164, func() (err error) {
-		line, err = s.lineOnce(ctx, stream, pin, held)
+		line, err = s.lineOnce(ctx, stream, pin, held, attaching)
 		return err
 	})
 	return line, err
 }
 
 // lineOnce is line as Stream's trunks stand.
-func (s *Service) lineOnce(ctx context.Context, stream *Stream, pin int64, held store.PhoneNumber) (TrunkLine, error) {
+func (s *Service) lineOnce(ctx context.Context, stream *Stream, pin int64, held store.PhoneNumber, attaching bool) (TrunkLine, error) {
 	if s.sealer == nil {
 		return TrunkLine{}, stack.Wrap(ErrNoSealer)
 	}
 	group := store.TrunkGroup{CustomerID: held.CustomerID, StreamAppPK: pin, Vendor: held.Vendor}
+	// The header is stored before any rule reads it, so a hide that fails partway is finished by
+	// the next line, instead of leaving rules on a header nothing stores.
+	if held.Vendor == SIPTrunkVendor {
+		if err := s.storeCallIDHeaders(ctx, group, attaching); err != nil {
+			return TrunkLine{}, err
+		}
+	}
 
 	var line TrunkLine
 	var joined *joining
@@ -81,6 +112,16 @@ func (s *Service) lineOnce(ctx context.Context, stream *Stream, pin int64, held 
 		if err != nil {
 			return err
 		}
+		// Once a number of the group is attached, its carrier holds the line's password, so no rule
+		// may let the sender name the call. A group never attached keeps X-Stream-Call-Id, which an
+		// older router sends.
+		hide := held.Vendor == SIPTrunkVendor &&
+			(attaching || slices.ContainsFunc(trunks, func(t store.StreamTrunk) bool { return t.CallIDHeader != "" }))
+		if hide {
+			if err := s.hideCallIDHeaders(ctx, stream, tx, trunks); err != nil {
+				return err
+			}
+		}
 		joined = &joining{e164: held.E164}
 		if held.StreamTrunkID != "" {
 			i := slices.IndexFunc(trunks, func(t store.StreamTrunk) bool { return t.ID == held.StreamTrunkID })
@@ -97,7 +138,7 @@ func (s *Service) lineOnce(ctx context.Context, stream *Stream, pin int64, held 
 				if len(rules) > 0 || len(others) > 0 {
 					return s.routedElsewhere(held, rules, others)
 				}
-				line, err = s.join(ctx, stream, tx, trunks, held, joined)
+				line, err = s.join(ctx, stream, tx, trunks, held, joined, hide)
 				return err
 			}
 			if !trunks[i].Own {
@@ -126,7 +167,7 @@ func (s *Service) lineOnce(ctx context.Context, stream *Stream, pin int64, held 
 				trunks = slices.Delete(slices.Clone(trunks), i, i+1)
 			}
 		}
-		line, err = s.join(ctx, stream, tx, trunks, held, joined)
+		line, err = s.join(ctx, stream, tx, trunks, held, joined, hide)
 		return err
 	})
 	if err != nil {
@@ -148,7 +189,7 @@ type joining struct {
 
 // join puts a number on the group's emptiest trunk with room, or a new one, and makes it a
 // rule of its own.
-func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroupTx, trunks []store.StreamTrunk, held store.PhoneNumber, joined *joining) (TrunkLine, error) {
+func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroupTx, trunks []store.StreamTrunk, held store.PhoneNumber, joined *joining, hide bool) (TrunkLine, error) {
 	allowedIPs, err := s.allowlistFor(held.Vendor)
 	if err != nil {
 		return TrunkLine{}, err
@@ -216,6 +257,10 @@ func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroup
 			return TrunkLine{}, err
 		}
 		joined.trunkID = id
+		var header string
+		if hide {
+			header = newCallIDHeader()
+		}
 		sealed, err := s.sealTrunkPassword(ctx, held.CustomerID, id, bridge.Password, trunkAAD(held.CustomerID, id))
 		if err != nil {
 			return TrunkLine{}, stack.Wrap(fmt.Errorf("phone: seal the password of trunk %s: %w", id, err))
@@ -224,7 +269,7 @@ func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroup
 		trunk = store.StreamTrunk{
 			ID: id, Numbers: []string{held.E164}, BridgeURI: bridge.URI, BridgeUsername: bridge.Username,
 			BridgePasswordSealed: sealed.Blob, BridgePasswordKEKVersion: sealed.KEKVersion,
-			BridgePasswordDataKeyVersion: sealed.DataKeyVersion,
+			BridgePasswordDataKeyVersion: sealed.DataKeyVersion, CallIDHeader: header,
 		}
 	}
 
@@ -232,7 +277,7 @@ func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroup
 		Name:          "phone-" + held.E164,
 		TrunkIDs:      []string{trunk.ID},
 		CalledNumbers: []string{held.E164},
-		CallID:        lineCallTemplate,
+		CallID:        callTemplate(trunk.CallIDHeader),
 		CallType:      defaultCallType,
 		Custom:        map[string]string{NumberKey: held.E164},
 	})
@@ -241,7 +286,8 @@ func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroup
 	}
 	joined.routeID = routeID
 
-	bridge, err := Bridge{URI: trunk.BridgeURI, Username: trunk.BridgeUsername, Password: password}.WithNumber(held.E164)
+	bridge, err := Bridge{URI: trunk.BridgeURI, Username: trunk.BridgeUsername, Password: password,
+		CallIDHeader: trunk.CallIDHeader}.WithNumber(held.E164)
 	if err != nil {
 		return TrunkLine{}, err
 	}
@@ -251,7 +297,88 @@ func (s *Service) join(ctx context.Context, stream *Stream, tx *store.TrunkGroup
 	if err := tx.SetLine(held.E164, trunk.ID, routeID); err != nil {
 		return TrunkLine{}, err
 	}
+	if trunk.CallIDHeader != "" {
+		if err := tx.SetHiddenRoute(held.E164, routeID); err != nil {
+			return TrunkLine{}, err
+		}
+	}
 	return TrunkLine{TrunkID: trunk.ID, RouteID: routeID, Bridge: bridge}, nil
+}
+
+// storeCallIDHeaders gives each shared trunk of a group of own-trunk numbers a random call id
+// header, when the group is being attached or one of its trunks already has one.
+func (s *Service) storeCallIDHeaders(ctx context.Context, group store.TrunkGroup, attaching bool) error {
+	return s.inTrunkGroup(ctx, group, func(_ context.Context, tx *store.TrunkGroupTx) error {
+		trunks, err := tx.Trunks()
+		if err != nil {
+			return err
+		}
+		if !attaching && !slices.ContainsFunc(trunks, func(t store.StreamTrunk) bool { return t.CallIDHeader != "" }) {
+			return nil
+		}
+		for _, trunk := range trunks {
+			if trunk.CallIDHeader != "" || trunk.Own {
+				continue
+			}
+			trunk.CallIDHeader = newCallIDHeader()
+			if err := tx.UpsertTrunk(trunk); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// errHeaderlessTrunk is hideCallIDHeaders' error for a shared trunk of a hidden group that has no
+// call id header.
+var errHeaderlessTrunk = errors.New("a shared trunk of the group has no call id header")
+
+// hideCallIDHeaders updates every rule of the group that is not recorded as reading its trunk's
+// call id header, such as one an older router made. A missing rule is skipped: nothing in a line
+// makes it again.
+func (s *Service) hideCallIDHeaders(ctx context.Context, stream *Stream, tx *store.TrunkGroupTx, trunks []store.StreamTrunk) error {
+	headers := make(map[string]string, len(trunks))
+	for _, trunk := range trunks {
+		if trunk.Own {
+			continue
+		}
+		// A trunk made since storeCallIDHeaders ran has no header: an older router made it, or a
+		// call out of another number of the group made the group's first trunk while this attach
+		// ran. Storing one here, beside the rule updates, would roll back with them, so the line
+		// fails and the next line stores it first.
+		if trunk.CallIDHeader == "" {
+			return stack.Wrap(fmt.Errorf("phone: trunk %s has no call id header yet: %w", trunk.ID, errHeaderlessTrunk))
+		}
+		headers[trunk.ID] = trunk.CallIDHeader
+	}
+	open, err := tx.OpenRules()
+	if err != nil {
+		return err
+	}
+	for _, number := range open {
+		header, shared := headers[number.StreamTrunkID]
+		if !shared {
+			continue
+		}
+		err := stream.UpdateRoute(ctx, number.StreamRouteID, Route{
+			Name:          "phone-" + number.E164,
+			TrunkIDs:      []string{number.StreamTrunkID},
+			CalledNumbers: []string{number.E164},
+			CallID:        callTemplate(header),
+			CallType:      cmp.Or(number.StreamCallType, defaultCallType),
+			Custom:        map[string]string{NumberKey: number.E164},
+		})
+		if notFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := tx.SetHiddenRoute(number.E164, number.StreamRouteID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // forgetLostTrunk drops the row of a shared trunk Stream no longer has, so the number
@@ -492,7 +619,8 @@ func (s *Service) lineOn(ctx context.Context, trunk store.StreamTrunk, e164, rou
 func (s *Service) lineWith(ctx context.Context, trunk store.StreamTrunk, password, e164, routeID string) (TrunkLine, error) {
 	s.resealStoredTrunkPassword(ctx, trunk.CustomerID, trunk.ID, password, trunk.BridgePasswordSealed,
 		trunk.BridgePasswordKEKVersion, trunk.BridgePasswordDataKeyVersion, trunkAAD(trunk.CustomerID, trunk.ID))
-	bridge, err := Bridge{URI: trunk.BridgeURI, Username: trunk.BridgeUsername, Password: password}.WithNumber(e164)
+	bridge, err := Bridge{URI: trunk.BridgeURI, Username: trunk.BridgeUsername, Password: password,
+		CallIDHeader: trunk.CallIDHeader}.WithNumber(e164)
 	if err != nil {
 		return TrunkLine{}, err
 	}

@@ -288,6 +288,23 @@ func TestTheStreamInviteCarriesTheCallID(t *testing.T) {
 	require.Equal(t, "abc", req.GetHeader(CallIDHeader).Value())
 }
 
+func TestDialSendsTheCallIDInTheHeaderItIsGiven(t *testing.T) {
+	ua, err := sipgo.NewUA()
+	require.NoError(t, err)
+	t.Cleanup(func() { ua.Close() })
+	client, err := sipgo.NewClient(ua)
+	require.NoError(t, err)
+	cfg := Config{Call: CallParams{From: "+15550000301", To: "+15550000302", CallID: "abc", CallIDHeader: "X-Line-Secret"},
+		Logger: slog.New(slog.DiscardHandler)}
+	uri := sip.Uri{User: "+15550000301", Host: "sip.test"}
+
+	_, stream := newLegs(cfg, client, client, uri, uri)
+	req := stream.newInvite(nil)
+
+	require.Equal(t, "abc", req.GetHeader("X-Line-Secret").Value())
+	require.Nil(t, req.GetHeader(CallIDHeader), "a rule that reads the line's own header ignores this one")
+}
+
 func TestTheCustomerInviteCarriesNoCallID(t *testing.T) {
 	leg := &sipLeg{side: customerSide, target: sip.Uri{User: "+15550001111", Host: "sip.carrier.test"}}
 

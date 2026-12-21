@@ -88,8 +88,8 @@ func (s *Store) NumberByCallInApp(ctx context.Context, scope AppScope, callType,
 		if !named {
 			return PhoneNumber{}, numberNotHeld{fmt.Sprintf("store: no number reaches call %s:%s", callType, callID)}
 		}
-		// A number on a customer's own trunk is lined for its calls out alone, which are known by
-		// their resources before this is asked, and never answers a call.
+		// Numbers on the customer's own trunk are skipped, since an arriving call names its
+		// number on the call and a call out is found by its call resources before this query.
 		if err := s.global.NewSelect().Model(&held).ColumnExpr("pn.*").ColumnExpr(trunkURI).
 			Where("e164 = ?", e164).Where("stream_trunk_id IS NOT NULL").Where("vendor <> ?", sipTrunkVendor).
 			Where("released_at IS NULL").ApplyQueryBuilder(scope.where).Limit(20).Scan(ctx); err != nil {
@@ -117,6 +117,25 @@ func (s *Store) NumberRungInApp(ctx context.Context, scope AppScope, e164 string
 	switch customers(held, func(n PhoneNumber) string { return n.CustomerID }) {
 	case 0:
 		return PhoneNumber{}, fmt.Errorf("store: no number %s is attached", e164)
+	case 1:
+		return held[0], nil
+	}
+	return PhoneNumber{}, ErrAmbiguousHook
+}
+
+// DetachedOwnTrunkNumberInApp returns the number on a customer's own trunk that has a line in this
+// app but is not attached. A call to it has no agent, as its line takes calls from whoever has the
+// line's password. The error matches ErrNoNumber when there is no such number.
+func (s *Store) DetachedOwnTrunkNumberInApp(ctx context.Context, scope AppScope, e164 string) (PhoneNumber, error) {
+	var held []PhoneNumber
+	if err := s.global.NewSelect().Model(&held).ColumnExpr("pn.*").
+		Where("e164 = ?", e164).Where("vendor = ?", sipTrunkVendor).Where("stream_trunk_id IS NOT NULL").
+		Where("attached_at IS NULL").Where("released_at IS NULL").ApplyQueryBuilder(scope.where).Limit(20).Scan(ctx); err != nil {
+		return PhoneNumber{}, fmt.Errorf("store: detached own-trunk number: %w", err)
+	}
+	switch customers(held, func(n PhoneNumber) string { return n.CustomerID }) {
+	case 0:
+		return PhoneNumber{}, numberNotHeld{fmt.Sprintf("store: no detached number %s on an own trunk", e164)}
 	case 1:
 		return held[0], nil
 	}

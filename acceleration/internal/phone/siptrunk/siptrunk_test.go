@@ -248,6 +248,7 @@ func (s *SIPTrunkSuite) TestCallsShareTheirNumbersTrunk() {
 func (s *SIPTrunkSuite) TestTheBridgeIsGivenTheCallID() {
 	placing := outbound()
 	placing.CallID = "abc"
+	placing.Bridge.CallIDHeader = "X-Line-Secret"
 
 	_, err := s.provider.Dial(context.Background(), placing)
 	s.Require().NoError(err)
@@ -256,6 +257,7 @@ func (s *SIPTrunkSuite) TestTheBridgeIsGivenTheCallID() {
 	s.dialer.mu.Lock()
 	defer s.dialer.mu.Unlock()
 	s.Equal("abc", s.dialer.config.Call.CallID)
+	s.Equal("X-Line-Secret", s.dialer.config.Call.CallIDHeader, "the line's rule reads the call id from this header only")
 }
 
 func (s *SIPTrunkSuite) TestAConnectedCallSaysWhereEachSidesAudioComesFrom() {
@@ -416,7 +418,7 @@ func (s *SIPTrunkSuite) TestNothingIsBoughtOrPressedHere() {
 	s.EqualError(err, notSold)
 	s.EqualError(s.provider.ReleaseNumber(ctx, "+15550000301"), notSold)
 	s.EqualError(s.provider.ConfigureInbound(ctx, phone.Inbound{}),
-		"phone: inbound calls on a customer's own sip trunk are not supported")
+		"phone: a customer's own sip trunk has no carrier to configure: the customer sets up their own carrier")
 	s.EqualError(s.provider.SendDigits(ctx, "id", "1"),
 		"the router cannot press digits on a call through your own SIP trunk")
 	s.ErrorIs(s.provider.SendDigits(ctx, "id", "1"), phone.ErrInvalid)

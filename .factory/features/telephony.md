@@ -99,7 +99,8 @@ calls back on. Detaching a number that is not attached answers 204. The Go SDK h
 
 Placing a call at Twilio, Telnyx or a customer's `sip_trunk` makes no trunk or rule of its own.
 It dials through the number's line on a shared trunk, with the session id in the
-`x-stream-call-id` header, so the answered leg lands in the call where an agent is waiting. See
+`x-stream-call-id` header (a group of own-trunk numbers with an attached number uses a header
+of its own), so the answered leg lands in the call where an agent is waiting. See
 [shared trunks](shared-trunks.md). The other five vendors still make a trunk and a rule pinned
 to a named call, per call. Either way the response says which call that is, because an agent
 that is not in it hears nothing when the person picks up. In Python that is one

@@ -175,8 +175,8 @@ func newLegs(cfg Config, customerClient, streamClient *sipgo.Client, customerURI
 		to:        sip.Uri{User: cfg.Call.From, Host: streamURI.Host},
 		transport: cfg.Stream.Transport, reinviteHost: streamURI.Host,
 		username: cfg.Stream.Username, password: cfg.Stream.Password,
-		callID: cfg.Call.CallID,
-		log:    cfg.Logger.With("leg", streamSide),
+		callID: cfg.Call.CallID, callIDHeader: cfg.Call.CallIDHeader,
+		log: cfg.Logger.With("leg", streamSide),
 	}
 	return customer, stream
 }

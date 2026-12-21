@@ -970,6 +970,11 @@ type Attached struct {
 	Bridge  Bridge
 }
 
+// LogValue logs the bridge without its password, as Bridge.LogValue does.
+func (a Attached) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("trunk", a.TrunkID), slog.String("route", a.RouteID), slog.Any("bridge", a.Bridge))
+}
+
 // NumberKey is the custom field an inbound call carries the number it rang under, which is
 // how the call that arrives is traced back to the number: its name is the session's.
 const NumberKey = "phone_number"
@@ -980,6 +985,11 @@ var ErrNoSealer = errors.New("phone: no key to seal a number's trunk password: s
 // ErrNoSealerToCall says this deployment has no keyring to seal the trunk password a vendor
 // fetches on answer, so a call on that vendor cannot be placed.
 var ErrNoSealerToCall = errors.New("phone: no key to seal the trunk password the vendor fetches on answer, so the call cannot be placed: set ROUTER_DEV_KEK (local), or ROUTER_AUTH_KEK_V1_WRAPPED with ROUTER_AUTH_KMS_KEY (hosted)")
+
+// errNoLinePassword is Attach's error when the line of a number on the customer's own trunk has
+// no password for the carrier. A router that stored the empty password from Stream's answer
+// made such a line.
+var errNoLinePassword = errors.New("phone: the Stream trunk of the number's line has no password to give the carrier")
 
 // reattachMoveTimeout bounds the move of an attached number's voice URL that an attach of it
 // makes. Programs send that attach on every start, and the move is up to three vendor
@@ -1002,8 +1012,12 @@ func (s *Service) Attach(ctx context.Context, attachment Attachment) (Attached, 
 	if err != nil {
 		return Attached{}, stack.Wrap(err)
 	}
+	// A number on the customer's own trunk uses the same setup as the calls out on that trunk,
+	// an encryption key for the sealed password and SIP trunk support, so check them first.
 	if held.Vendor == SIPTrunkVendor {
-		return Attached{}, stack.Wrap(Invalid(errors.New("a phone number on your own SIP trunk cannot be attached")))
+		if err := s.sipTrunksReady(); err != nil {
+			return Attached{}, err
+		}
 	}
 	stream, pin, err := s.streamFor(ctx, attachment.CustomerID)
 	if errors.Is(err, ErrNoStream) {
@@ -1012,7 +1026,7 @@ func (s *Service) Attach(ctx context.Context, attachment Attachment) (Attached, 
 	if err != nil {
 		return Attached{}, err
 	}
-	provider, err := s.registry.Open(held.Vendor)
+	provider, err := s.provider(held.Vendor)
 	if err != nil {
 		return Attached{}, stack.Wrap(err)
 	}
@@ -1051,7 +1065,9 @@ func (s *Service) Attach(ctx context.Context, attachment Attachment) (Attached, 
 		if err != nil {
 			return Attached{}, err
 		}
-		attached.Bridge, err = Bridge{URI: trunk.BridgeURI}.WithNumber(held.E164)
+		// An attach of a number that is already attached returns no password, since a program
+		// that attaches the same number again only needs to read the attachment.
+		attached.Bridge, err = Bridge{URI: trunk.BridgeURI, Username: trunk.BridgeUsername}.WithNumber(held.E164)
 		if err != nil {
 			return Attached{}, err
 		}
@@ -1081,7 +1097,12 @@ func (s *Service) Attach(ctx context.Context, attachment Attachment) (Attached, 
 	}
 
 	if s.sealer != nil {
-		line, err := s.line(ctx, stream, pin, held)
+		line, err := s.line(ctx, stream, pin, held, true)
+		// The carrier of a number on the customer's own trunk signs in with the line's password, and
+		// only this attach gives it. Refuse the attach when the line has none.
+		if err == nil && held.Vendor == SIPTrunkVendor && line.Bridge.Password == "" {
+			return Attached{}, stack.Wrap(errNoLinePassword)
+		}
 		if err == nil {
 			attached := Attached{TrunkID: line.TrunkID, RouteID: line.RouteID, Bridge: line.Bridge}
 			// The line stays when this fails: the number's calls go out on it.
@@ -1090,7 +1111,9 @@ func (s *Service) Attach(ctx context.Context, attachment Attachment) (Attached, 
 			}
 			return attached, nil
 		}
-		if !errors.Is(err, store.ErrNoStoredBridge) {
+		// A number on the customer's own trunk never gets a trunk of its own. The rule of that trunk
+		// lets the carrier, which holds the line's password, name the call.
+		if !errors.Is(err, store.ErrNoStoredBridge) || held.Vendor == SIPTrunkVendor {
 			return Attached{}, stack.Wrap(err)
 		}
 		// Attached before its trunk's password was kept, so its trunk cannot be shared: it is
@@ -1182,9 +1205,13 @@ func (s *Service) finishAttach(ctx context.Context, provider Provider, attachmen
 		ConfigID: held.ConfigID,
 	}
 
-	err := provider.ConfigureInbound(ctx, Inbound{E164: attachment.E164, Bridge: attached.Bridge, PublicURL: s.callbackURL})
-	if err != nil {
-		return stack.Wrap(err)
+	// No vendor is told about a number on the customer's own trunk, since the customer sets
+	// their own carrier to send calls to the SIP address that attach returns.
+	if held.Vendor != SIPTrunkVendor {
+		err := provider.ConfigureInbound(ctx, Inbound{E164: attachment.E164, Bridge: attached.Bridge, PublicURL: s.callbackURL})
+		if err != nil {
+			return stack.Wrap(err)
+		}
 	}
 	// The vendor has already been told to send calls to the trunk. There is no primitive to
 	// un-configure a provider's inbound routing, so a failure here leaves the vendor
@@ -1240,7 +1267,7 @@ func (s *Service) InboundBridge(ctx context.Context, vendor, e164 string) (Bridg
 	if err != nil {
 		return Bridge{}, err
 	}
-	line, err := s.line(ctx, stream, held.StreamAppPK, held)
+	line, err := s.line(ctx, stream, held.StreamAppPK, held, false)
 	if err != nil {
 		return Bridge{}, err
 	}
@@ -2270,7 +2297,7 @@ func (s *Service) sharedLine(ctx context.Context, stream *Stream, pin int64, pro
 			return TrunkLine{}, false, err
 		}
 	}
-	line, err := s.line(ctx, stream, pin, held)
+	line, err := s.line(ctx, stream, pin, held, false)
 	if errors.Is(err, ErrNoSealer) || errors.Is(err, store.ErrNoStoredBridge) ||
 		errors.Is(err, errLinedElsewhere) || errors.Is(err, errRoutedElsewhere) {
 		return TrunkLine{}, false, nil

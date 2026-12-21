@@ -549,7 +549,7 @@ var words = map[string]string{
 // (identity, vouched).
 var forcedColumns = map[string][]string{
 	"connector_connections": {"client_id", "provider_unit_id"},
-	"phone_numbers":         {"dlc_use_case_id", "stream_call_id", "stream_route_id", "stream_trunk_id"},
+	"phone_numbers":         {"dlc_use_case_id", "hidden_route_id", "stream_call_id", "stream_route_id", "stream_trunk_id"},
 	"requests":              {"limit_grants", "organization_id"},
 }
 

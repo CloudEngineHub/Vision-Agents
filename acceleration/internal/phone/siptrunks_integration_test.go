@@ -232,14 +232,6 @@ func (s *SIPTrunkSuite) TestAttachingWithoutStreamSaysSo() {
 	s.ErrorIs(err, ErrNoStream)
 }
 
-func (s *SIPTrunkSuite) TestAttachingATrunkNumberIsRefused() {
-	trunk := s.create("acme", customerTrunkPassword)
-	s.number("acme", trunk.ID, "+15550000208")
-
-	_, err := s.service.Attach(s.ctx, Attachment{CustomerID: "acme", E164: "+15550000208"})
-	s.EqualError(err, "a phone number on your own SIP trunk cannot be attached")
-}
-
 func (s *SIPTrunkSuite) TestABoughtNumberStillGoesThroughTheRegistry() {
 	// bics is declared and not implemented, so it opens without credentials as the stub.
 	s.Require().NoError(s.store.PhoneNumbers.Insert(s.ctx, &store.PhoneNumber{

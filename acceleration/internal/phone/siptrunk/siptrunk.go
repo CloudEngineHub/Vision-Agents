@@ -219,7 +219,7 @@ func (p *Provider) Dial(ctx context.Context, outbound phone.Outbound) (phone.Dia
 		Stream: sipbridge.StreamTrunk{
 			URI: outbound.Bridge.URI, Username: outbound.Bridge.Username, Password: outbound.Bridge.Password,
 		},
-		Call:   sipbridge.CallParams{From: outbound.From, To: outbound.To, RingTimeout: outbound.RingTimeout, CallID: outbound.CallID},
+		Call:   sipbridge.CallParams{From: outbound.From, To: outbound.To, RingTimeout: outbound.RingTimeout, CallID: outbound.CallID, CallIDHeader: outbound.Bridge.CallIDHeader},
 		Logger: p.logger.With("vendor", phone.SIPTrunkVendor, "vendor_call_id", id),
 	}.WithDefaults()
 	if err := config.Validate(); err != nil {
@@ -554,10 +554,10 @@ func (p *Provider) BuyNumber(context.Context, phone.Order) (phone.Number, error)
 // ReleaseNumber gives nothing back.
 func (p *Provider) ReleaseNumber(context.Context, string) error { return stack.Wrap(errNotSold) }
 
-// ConfigureInbound is not supported: calls into these numbers reach the customer's own
-// switch, not here.
+// ConfigureInbound is never called for these numbers: the customer sets their own carrier to
+// send calls to the SIP address that attach returns.
 func (p *Provider) ConfigureInbound(context.Context, phone.Inbound) error {
-	return stack.Wrap(errors.New("phone: inbound calls on a customer's own sip trunk are not supported"))
+	return stack.Wrap(errors.New("phone: a customer's own sip trunk has no carrier to configure: the customer sets up their own carrier"))
 }
 
 // SendDigits cannot work: digits travel in the audio, which does not pass through here.

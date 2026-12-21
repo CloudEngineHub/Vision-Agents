@@ -369,6 +369,30 @@ func (s *PhoneSuite) TestTwilioIsDeclaredWithItsPublishedSignallingRanges() {
 	}
 }
 
+func (s *PhoneSuite) TestALoggedBridgeLeavesOutItsPassword() {
+	var logged strings.Builder
+	logger := slog.New(slog.NewTextHandler(&logged, nil))
+	password := uuid.NewString()
+
+	logger.Info("attached", "bridge", Bridge{URI: "sip:+15550100@sip.example.test", Username: "trunk-user", Password: password})
+
+	s.NotContains(logged.String(), password)
+	s.Contains(logged.String(), "trunk-user")
+}
+
+func (s *PhoneSuite) TestALoggedAttachmentOrLineLeavesOutTheBridgePasswordAndHeader() {
+	var logged strings.Builder
+	logger := slog.New(slog.NewTextHandler(&logged, nil))
+	password, header := uuid.NewString(), "X-Line-"+uuid.NewString()
+	bridge := Bridge{URI: "sip:+15550100@sip.example.test", Username: "trunk-user", Password: password, CallIDHeader: header}
+
+	logger.Info("attached", "attached", Attached{TrunkID: "trunk-1", Bridge: bridge}, "line", TrunkLine{TrunkID: "trunk-1", Bridge: bridge})
+
+	s.NotContains(logged.String(), password)
+	s.NotContains(logged.String(), header, "the header name lets a sender name the line's calls")
+	s.Contains(logged.String(), "trunk-1")
+}
+
 func (s *PhoneSuite) TestAttachDerivesItsAllowlistFromTheVendorDeclaration() {
 	// Attach used to build the trunk's allowlist from the request body, which is always
 	// empty in practice — an open trunk for a password-only vendor, and no way for an

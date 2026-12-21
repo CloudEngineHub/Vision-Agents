@@ -1596,8 +1596,14 @@ components:
           type: string
         route_id:
           type: string
+        sip_password:
+          description: The password your carrier uses to sign in to the Stream trunk. Set it at your carrier together with sip_username. It is set only for a number on your own SIP trunk. An attach of a number that is already attached does not return it, so save it and keep it secret.
+          type: string
         sip_uri:
-          description: 'The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user part, for example sip:+15125551234@sip.stream-io-api.com.'
+          description: 'The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user part, for example sip:+15125551234@sip.stream-io-api.com. For a number on your own SIP trunk, set your carrier to send the calls to this URI.'
+          type: string
+        sip_username:
+          description: The username your carrier uses to sign in to the Stream trunk. Set it at your carrier together with sip_password. It is set only for a number on your own SIP trunk.
           type: string
         trunk_id:
           type: string
@@ -26147,7 +26153,7 @@ paths:
           $ref: '#/components/responses/Unavailable'
       summary: Detach a phone number
     post:
-      description: Makes calls to the number reach an agent. The router creates a SIP inbound trunk and a routing rule in Stream, and sets the vendor to send the calls to them. If the number is already attached in this app, nothing changes, and the response is the current attachment. A client device cannot call it.
+      description: Makes calls to the number reach an agent. The router creates a SIP inbound trunk and a routing rule in Stream, and sets the vendor to send the calls to them. For a number on your own SIP trunk, you set your carrier to send the calls to sip_uri, with sip_username and sip_password. If the number is already attached in this app, nothing changes, and the response is the current attachment. A client device cannot call it.
       operationId: attachPhoneNumber
       parameters:
         - in: path

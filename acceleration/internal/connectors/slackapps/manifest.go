@@ -181,16 +181,19 @@ func ManifestFor(connector core.Manifest, template Template) (Manifest, error) {
 		manifest.OAuthConfig.Scopes.Bot = scopes
 		manifest.Features = &Features{BotUser: &BotUser{DisplayName: template.Name}}
 	}
+	var events []string
+	if connector.Channel != nil {
+		// We check the event limit even without RequestURL so callers fail before creating a Slack app.
+		if len(connector.Channel.Subscriptions) > maxEvents {
+			return Manifest{}, stack.Wrap(&TooManyEventsError{ConnectorID: connector.ID, Count: len(connector.Channel.Subscriptions), Limit: maxEvents})
+		}
+		if template.RequestURL != "" {
+			events = slices.Clone(connector.Channel.Subscriptions)
+		}
+	}
 	if template.RequestURL != "" {
 		// settings.event_subscriptions.bot_events and user_events: «event types the app
 		// subscribes to», at most 100 each (https://docs.slack.dev/reference/app-manifest).
-		var events []string
-		if connector.Channel != nil {
-			events = slices.Clone(connector.Channel.Subscriptions)
-		}
-		if len(events) > maxEvents {
-			return Manifest{}, stack.Wrap(&TooManyEventsError{ConnectorID: connector.ID, Count: len(events), Limit: maxEvents})
-		}
 		subscriptions := &EventSubscriptions{RequestURL: template.RequestURL}
 		if user {
 			subscriptions.UserEvents = events

@@ -273,6 +273,33 @@ func (s *SlackAppsSuite) TestAConnectorWithHundredEventsSucceeds() {
 	s.Len(manifest.Settings.EventSubscriptions.BotEvents, 100)
 }
 
+func (s *SlackAppsSuite) TestAConnectorWithMoreThanHundredEventsWithoutARequestURLIsRefused() {
+	connector := s.connector()
+	connector.Channel.Subscriptions = make([]string, 101)
+	for i := range connector.Channel.Subscriptions {
+		connector.Channel.Subscriptions[i] = fmt.Sprintf("event_%d", i)
+	}
+
+	_, err := slackapps.ManifestFor(connector, slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL})
+
+	var tooMany *slackapps.TooManyEventsError
+	s.Require().ErrorAs(err, &tooMany)
+	s.Equal(&slackapps.TooManyEventsError{ConnectorID: connector.ID, Count: 101, Limit: 100}, tooMany)
+}
+
+func (s *SlackAppsSuite) TestAConnectorWithHundredEventsWithoutARequestURLSucceeds() {
+	connector := s.connector()
+	connector.Channel.Subscriptions = make([]string, 100)
+	for i := range connector.Channel.Subscriptions {
+		connector.Channel.Subscriptions[i] = fmt.Sprintf("event_%d", i)
+	}
+
+	manifest, err := slackapps.ManifestFor(connector, slackapps.Template{Name: "Acme agent", RedirectURL: redirectURL})
+
+	s.Require().NoError(err)
+	s.Nil(manifest.Settings.EventSubscriptions)
+}
+
 func (s *SlackAppsSuite) assertInvalidManifestURL(tmpl slackapps.Template, forbidden ...string) {
 	s.T().Helper()
 	_, err := slackapps.ManifestFor(s.connector(), tmpl)

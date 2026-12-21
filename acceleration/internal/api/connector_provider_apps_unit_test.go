@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/slackapps"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 )
@@ -118,4 +119,27 @@ func (s *ProviderAppManifestFailureSuite) TestProviderAppManifestFailureHidesURL
 	for _, secret := range []string{"user", "secret", "internal.corp", "8443", "bad%zz", "k=v", "slackapps", "https://"} {
 		s.NotContains(got.Error(), secret)
 	}
+}
+
+func (s *ProviderAppManifestFailureSuite) TestWhyNotManagedQuotesAndBoundsConnectorID() {
+	longID := strings.Repeat("m", quote.Limit+50)
+	wantID := longID[:quote.Limit]
+
+	notSlack := core.Manifest{ID: longID, Endpoints: map[string]string{"authorize": "https://example.com/oauth"}}
+	s.Equal(invalidRequest(fmt.Sprintf("the connector with ID %q does not authorize at Slack", wantID)), whyNotManaged(notSlack))
+
+	noManaged := core.Manifest{
+		ID:        longID,
+		Endpoints: map[string]string{"authorize": "https://slack.com/oauth/v2/authorize"},
+		Client:    core.ClientPolicy{Registration: []core.ClientRegistrationMethod{core.ClientOperator}},
+	}
+	s.Equal(invalidRequest(fmt.Sprintf(`the client.registration of the connector with ID %q does not contain "managed"`, wantID)), whyNotManaged(noManaged))
+
+	wrongSecret := core.Manifest{
+		ID:        longID,
+		Endpoints: map[string]string{"authorize": "https://slack.com/oauth/v2/authorize"},
+		Client:    core.ClientPolicy{Registration: []core.ClientRegistrationMethod{core.ClientManaged}},
+		Channel:   &core.ChannelRule{Verifier: core.VerifierRule{Secret: core.SecretOperator}},
+	}
+	s.Equal(invalidRequest(fmt.Sprintf(`the channel.verifier.secret of the connector with ID %q is "operator": it must be "provider_app"`, wantID)), whyNotManaged(wrongSecret))
 }

@@ -1472,10 +1472,33 @@ func (s *ConfigSuite) TestTheAudioFloorsWaitOverTheAgentIsFrom100To450ms() {
 // a query or fragment, or of another scheme, is refused when the settings load rather than
 // at the first call.
 func (s *ConfigSuite) TestTheAudioFloorsURLIsAServersAddress() {
-	for _, bad := range []string{"floor:8080", "ftp://floor:8080", "http:///v1", "http://floor:8080/v1?x=1", "http://floor:8080/#v1", "://floor"} {
+	const wantErr = "config: agent.chorus_asr_url (ROUTER_CHORUS_ASR_URL) must be an http or https address " +
+		"with a host and no userinfo, query, or fragment, such as http://floor:8080"
+	badURLs := []string{
+		"floor:8080",
+		"ftp://floor:8080",
+		"http:///v1",
+		"http://:8080",
+		"http://floor:8080/v1?x=1",
+		"http://floor:8080/#v1",
+		"://floor",
+		"https://user:supersecret@floor.example",
+		"http://floor:99999",
+		"http://floor:08080",
+		`http://floor\evil`,
+		"http://floor/a%20b",
+		"http://floor/\x80",
+		"http://floor/\n",
+		"HTTP://floor:8080",
+		"http://floor/a/../b",
+		"http://floor//v1",
+	}
+	for _, bad := range badURLs {
 		s.T().Setenv("ROUTER_CHORUS_ASR_URL", bad)
 		_, _, err := Load("")
-		s.ErrorContains(err, "ROUTER_CHORUS_ASR_URL", bad)
+		s.Require().EqualError(err, wantErr, bad)
+		s.NotContains(err.Error(), "supersecret", bad)
+		s.NotContains(err.Error(), "user:supersecret", bad)
 	}
 	for _, good := range []string{"http://floor:8080", "https://floor.example/chorus-asr/", "http://127.0.0.1:8792", "https://model-x.api.baseten.co/environments/production/sync"} {
 		s.T().Setenv("ROUTER_CHORUS_ASR_URL", good)
@@ -1483,6 +1506,13 @@ func (s *ConfigSuite) TestTheAudioFloorsURLIsAServersAddress() {
 		s.Require().NoError(err, good)
 		s.Equal(good, settings.Agent.AudioFloorURL)
 	}
+}
+
+func (s *ConfigSuite) TestAnEmptyAudioFloorURLIsAccepted() {
+	s.T().Setenv("ROUTER_CHORUS_ASR_URL", "")
+	settings, _, err := Load("")
+	s.Require().NoError(err)
+	s.Empty(settings.Agent.AudioFloorURL)
 }
 
 func (s *ConfigSuite) TestTheAudioFloorsKeyIsRead() {

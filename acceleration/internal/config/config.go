@@ -1195,18 +1195,10 @@ func (c Config) validate() error {
 		return fmt.Errorf("config: a daily limit cannot be negative, got %d messages and %d tokens",
 			c.RateLimit.MessagesPerDay, c.RateLimit.TokensPerDay)
 	}
-	if c.Agent.AudioFloorURL != "" {
-		// The client appends its paths and queries to it, so a query or fragment of its own
-		// would be sent as part of them.
-		server, err := url.Parse(c.Agent.AudioFloorURL)
-		switch {
-		case err != nil:
-			return fmt.Errorf("config: agent.chorus_asr_url (ROUTER_CHORUS_ASR_URL): %w", err)
-		case server.Scheme != "http" && server.Scheme != "https", server.Host == "":
-			return fmt.Errorf("config: agent.chorus_asr_url (ROUTER_CHORUS_ASR_URL) is the server's http or https address, got %q", c.Agent.AudioFloorURL)
-		case server.RawQuery != "" || server.Fragment != "":
-			return fmt.Errorf("config: agent.chorus_asr_url (ROUTER_CHORUS_ASR_URL) takes no query or fragment, got %q", c.Agent.AudioFloorURL)
-		}
+	if c.Agent.AudioFloorURL != "" && !egress.ValidBaseURL(c.Agent.AudioFloorURL) {
+		// The message omits the value because its user part can hold a password.
+		return errors.New("config: agent.chorus_asr_url (ROUTER_CHORUS_ASR_URL) must be an http or https address " +
+			"with a host and no userinfo, query, or fragment, such as http://floor:8080")
 	}
 	if c.PublicURL != "" && !egress.ValidBaseURL(c.PublicURL) {
 		// The message omits the value because its user part can hold a password.

@@ -5,8 +5,10 @@ package store
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing/fstest"
+	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 )
@@ -167,6 +169,170 @@ func (s *StoreSuite) TestDeletingAnOAuthClientIfUnchangedLeavesReplacedOrOtherCl
 	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "github", core.ClientCustomer, rotated.ClientID, rotated.UpdatedAt)
 	s.Require().NoError(err)
 	s.False(deleted)
+}
+
+func (s *StoreSuite) TestUpsertAdvancesUpdatedAtAndBlocksStaleDeleteUnderClockSkew() {
+	first := s.oauthClient("acme-app", "github", nil)
+	s.True(first.CreatedAt.Equal(first.UpdatedAt))
+
+	future := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
+	_, err := s.store.GlobalDB().ExecContext(s.ctx,
+		"UPDATE connector_oauth_clients SET updated_at = ? WHERE customer_id = 'acme-app' AND connector_id = 'github'",
+		future)
+	s.Require().NoError(err)
+
+	rotated := &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "github", Registration: core.ClientCustomer,
+		ClientID: first.ClientID, AuthMethod: core.AuthClientSecretPost,
+		SecretSealed: []byte("rotated secret"), KEKVersion: 2,
+	}
+	created, err := s.store.ConnectorOAuthClients.Upsert(s.ctx, rotated)
+	s.Require().NoError(err)
+	s.False(created)
+	wantUpdatedAt := future.Add(time.Microsecond)
+	s.True(rotated.UpdatedAt.Equal(wantUpdatedAt), "got %s want %s", rotated.UpdatedAt, wantUpdatedAt)
+
+	deleted, err := s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "github", core.ClientCustomer, first.ClientID, future)
+	s.Require().NoError(err)
+	s.False(deleted)
+
+	found, err := s.store.ConnectorOAuthClients.Get(s.ctx, "acme-app", "github")
+	s.Require().NoError(err)
+	s.Equal([]byte("rotated secret"), found.SecretSealed)
+	s.True(found.UpdatedAt.Equal(wantUpdatedAt), "got %s want %s", found.UpdatedAt, wantUpdatedAt)
+
+	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "github", core.ClientCustomer, rotated.ClientID, rotated.UpdatedAt)
+	s.Require().NoError(err)
+	s.True(deleted)
+}
+
+func (s *StoreSuite) TestUpsertReportsUpdateViaXmaxWhenUpdatedAtMatchesCreatedAt() {
+	first := s.oauthClient("acme-app", "github", nil)
+	future := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
+	_, err := s.store.GlobalDB().ExecContext(s.ctx,
+		"UPDATE connector_oauth_clients SET created_at = ?, updated_at = ? WHERE customer_id = 'acme-app' AND connector_id = 'github'",
+		future.Add(time.Microsecond), future)
+	s.Require().NoError(err)
+
+	rotated := &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "github", Registration: core.ClientCustomer,
+		ClientID: first.ClientID, SecretSealed: []byte("rotated secret"), KEKVersion: 2,
+	}
+	created, err := s.store.ConnectorOAuthClients.Upsert(s.ctx, rotated)
+	s.Require().NoError(err)
+	s.False(created)
+	s.True(rotated.CreatedAt.Equal(rotated.UpdatedAt))
+}
+
+func (s *StoreSuite) TestUpsertReportsUpdateViaXmaxWhenUpsertRunsInSameMicrosecondAsInsert() {
+	s.oauthConnector("github", everyPreregistration)
+	t0 := s.base
+	first := &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "github", Registration: core.ClientCustomer,
+		ClientID: "client-1", AuthMethod: core.AuthClientSecretBasic,
+		SecretSealed: []byte("sealed secret"), KEKVersion: 1,
+	}
+	created, err := s.store.ConnectorOAuthClients.upsertAt(s.ctx, first, t0)
+	s.Require().NoError(err)
+	s.True(created)
+	s.True(first.CreatedAt.Equal(t0), "got %s want %s", first.CreatedAt, t0)
+	s.True(first.UpdatedAt.Equal(t0), "got %s want %s", first.UpdatedAt, t0)
+
+	rotated := &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "github", Registration: core.ClientCustomer,
+		ClientID: first.ClientID, AuthMethod: core.AuthClientSecretPost,
+		SecretSealed: []byte("rotated secret"), KEKVersion: 2,
+	}
+	created, err = s.store.ConnectorOAuthClients.upsertAt(s.ctx, rotated, t0)
+	s.Require().NoError(err)
+	s.False(created)
+	s.True(rotated.CreatedAt.Equal(t0), "got %s want %s", rotated.CreatedAt, t0)
+	wantUpdatedAt := t0.Add(time.Microsecond)
+	s.True(rotated.UpdatedAt.Equal(wantUpdatedAt), "got %s want %s", rotated.UpdatedAt, wantUpdatedAt)
+}
+
+func (s *StoreSuite) TestUpsertUsesCurrentTimeWhenExistingUpdatedAtIsInThePast() {
+	first := s.oauthClient("acme-app", "github", nil)
+	past := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	_, err := s.store.GlobalDB().ExecContext(s.ctx,
+		"UPDATE connector_oauth_clients SET updated_at = ? WHERE customer_id = 'acme-app' AND connector_id = 'github'",
+		past)
+	s.Require().NoError(err)
+
+	before := time.Now().UTC().Truncate(time.Microsecond)
+	rotated := &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "github", Registration: core.ClientCustomer,
+		ClientID: first.ClientID, SecretSealed: []byte("rotated secret"), KEKVersion: 2,
+	}
+	created, err := s.store.ConnectorOAuthClients.Upsert(s.ctx, rotated)
+	s.Require().NoError(err)
+	s.False(created)
+	s.False(rotated.UpdatedAt.Before(before), "got %s before %s", rotated.UpdatedAt, before)
+}
+
+func (s *StoreSuite) TestUpsertAdvancesUpdatedAtForProviderAppOnlyRowUnderClockSkew() {
+	first := s.oauthClient("acme-app", "acme_line", func(c *ConnectorOAuthClient) {
+		c.ClientID, c.AuthMethod, c.SecretSealed, c.KEKVersion = "", "", nil, 0
+		c.ProviderAppID = "line-" + newID()
+		c.SigningSecretSealed, c.SigningKEKVersion = []byte("initial signing"), 1
+	})
+	future := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
+	_, err := s.store.GlobalDB().ExecContext(s.ctx,
+		"UPDATE connector_oauth_clients SET updated_at = ? WHERE customer_id = 'acme-app' AND connector_id = 'acme_line'",
+		future)
+	s.Require().NoError(err)
+
+	rotated := &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "acme_line", Registration: core.ClientCustomer,
+		ProviderAppID: first.ProviderAppID, SigningSecretSealed: []byte("rotated signing"), SigningKEKVersion: 2,
+	}
+	created, err := s.store.ConnectorOAuthClients.Upsert(s.ctx, rotated)
+	s.Require().NoError(err)
+	s.False(created)
+	wantUpdatedAt := future.Add(time.Microsecond)
+	s.True(rotated.UpdatedAt.Equal(wantUpdatedAt), "got %s want %s", rotated.UpdatedAt, wantUpdatedAt)
+
+	deleted, err := s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "acme_line", core.ClientCustomer, "", future)
+	s.Require().NoError(err)
+	s.False(deleted)
+
+	found, err := s.store.ConnectorOAuthClients.Get(s.ctx, "acme-app", "acme_line")
+	s.Require().NoError(err)
+	s.Equal([]byte("rotated signing"), found.SigningSecretSealed)
+	s.True(found.UpdatedAt.Equal(wantUpdatedAt), "got %s want %s", found.UpdatedAt, wantUpdatedAt)
+
+	deleted, err = s.store.ConnectorOAuthClients.DeleteIfUnchanged(s.ctx, "acme-app", "acme_line", core.ClientCustomer, "", rotated.UpdatedAt)
+	s.Require().NoError(err)
+	s.True(deleted)
+}
+
+func (s *StoreSuite) TestUpsertAcceptsProviderAppIDAtMaxLength() {
+	s.oauthConnector("acme_chat", everyPreregistration)
+	want := strings.Repeat("A", 2048)
+	created, err := s.store.ConnectorOAuthClients.Upsert(s.ctx, &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "acme_chat", Registration: core.ClientManaged,
+		ClientID: "created", ProviderAppID: want,
+	})
+
+	s.Require().NoError(err)
+	s.True(created)
+	found, err := s.store.ConnectorOAuthClients.Get(s.ctx, "acme-app", "acme_chat")
+	s.Require().NoError(err)
+	s.Equal(want, found.ProviderAppID)
+}
+
+func (s *StoreSuite) TestUpsertRejectsProviderAppIDOverMaxLength() {
+	s.oauthConnector("acme_chat", everyPreregistration)
+	_, err := s.store.ConnectorOAuthClients.Upsert(s.ctx, &ConnectorOAuthClient{
+		CustomerID: "acme-app", ConnectorID: "acme_chat", Registration: core.ClientManaged,
+		ClientID: "created", ProviderAppID: strings.Repeat("A", 2049),
+	})
+
+	var invalid *ValidationError
+	s.Require().ErrorAs(err, &invalid)
+	s.Equal("provider_app_id", invalid.Field)
+	_, err = s.store.ConnectorOAuthClients.Get(s.ctx, "acme-app", "acme_chat")
+	s.ErrorIs(err, ErrNoConnectorOAuthClient)
 }
 
 func (s *StoreSuite) TestACustomerClientNeitherReplacesNorDeletesTheOperatorsOne() {

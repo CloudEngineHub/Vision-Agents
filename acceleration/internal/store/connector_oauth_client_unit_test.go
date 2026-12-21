@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -49,4 +50,60 @@ func TestConnectorOAuthClientValidate(t *testing.T) {
 		require.True(t, errors.As(client.Validate(), &invalid), "case %d: %s", i, tc.field)
 		require.Equal(t, tc.field, invalid.Field, "case %d", i)
 	}
+}
+
+func TestConnectorOAuthClientValidateAcceptsProviderAppIDAtMaxLength(t *testing.T) {
+	client := &ConnectorOAuthClient{
+		CustomerID:    "acme-app",
+		ConnectorID:   "acme_chat",
+		Registration:  core.ClientManaged,
+		ClientID:      "created",
+		ProviderAppID: strings.Repeat("A", 2048),
+	}
+	require.NoError(t, client.Validate())
+}
+
+func TestConnectorOAuthClientValidateRejectsProviderAppIDOverMaxLength(t *testing.T) {
+	client := &ConnectorOAuthClient{
+		CustomerID:    "acme-app",
+		ConnectorID:   "acme_chat",
+		Registration:  core.ClientManaged,
+		ClientID:      "created",
+		ProviderAppID: strings.Repeat("A", 2049),
+	}
+	var invalid *ValidationError
+	require.ErrorAs(t, client.Validate(), &invalid)
+	require.Equal(t, "provider_app_id", invalid.Field)
+	require.Equal(t, "is longer than 2048 characters", invalid.Reason)
+}
+
+func TestConnectorOAuthClientValidateChecksProviderAppIDLengthBeforePattern(t *testing.T) {
+	client := &ConnectorOAuthClient{
+		CustomerID:    "acme-app",
+		ConnectorID:   "acme_chat",
+		Registration:  core.ClientManaged,
+		ClientID:      "created",
+		ProviderAppID: strings.Repeat("?", 2049),
+	}
+	var invalid *ValidationError
+	require.ErrorAs(t, client.Validate(), &invalid)
+	require.Equal(t, "provider_app_id", invalid.Field)
+	require.Equal(t, "is longer than 2048 characters", invalid.Reason)
+}
+
+func TestConnectorOAuthClientValidateRejectsMultibyteProviderAppIDWithinRuneLimit(t *testing.T) {
+	id := strings.Repeat("é", 1500)
+	require.LessOrEqual(t, len([]rune(id)), maxProviderAppIDLength)
+	require.Greater(t, len(id), maxProviderAppIDLength)
+	client := &ConnectorOAuthClient{
+		CustomerID:    "acme-app",
+		ConnectorID:   "acme_chat",
+		Registration:  core.ClientManaged,
+		ClientID:      "created",
+		ProviderAppID: id,
+	}
+	var invalid *ValidationError
+	require.ErrorAs(t, client.Validate(), &invalid)
+	require.Equal(t, "provider_app_id", invalid.Field)
+	require.Equal(t, "is not unreserved characters (RFC 3986 section 2.3) or is a dot segment", invalid.Reason)
 }

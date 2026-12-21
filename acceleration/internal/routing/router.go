@@ -1209,7 +1209,8 @@ func (r *Router[P]) resolveEntry(ctx context.Context, customerID, target string,
 
 	var named []ProviderConfig
 	for _, provider := range r.config.Providers {
-		if provider.Provider != target || !provider.Speaks(languageHints) {
+		// A model reached only by name is not named by its vendor's name alone.
+		if provider.Provider != target || provider.ExplicitOnly || !provider.Speaks(languageHints) {
 			continue
 		}
 		named = append(named, provider.unnamed())

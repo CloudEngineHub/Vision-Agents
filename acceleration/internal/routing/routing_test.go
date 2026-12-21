@@ -809,6 +809,23 @@ func (s *RoutingSuite) TestExplicitOnlyModelSkipsShortcutsUnlessNamedInOnly() {
 	s.Equal([]string{"vendor/explicit-model"}, names(pinned))
 }
 
+func (s *RoutingSuite) TestABareVendorInAPriorityListLeavesItsExplicitOnlyModelsOut() {
+	config := s.config()
+	config.Providers = append(config.Providers, ProviderConfig{
+		Provider: "quick", Model: "explicit-model", Languages: []string{"en"}, Realtime: true, ExplicitOnly: true,
+	})
+	router := s.newRouterWithConfig(config, nil)
+
+	vendor, err := router.resolveEntry(s.ctx, "acme", "quick", nil)
+	s.Require().NoError(err)
+	s.NotEmpty(vendor)
+	s.NotContains(names(vendor), "quick/explicit-model", "the vendor's name alone does not name the model")
+
+	byName, err := router.resolveEntry(s.ctx, "acme", "quick/explicit-model", nil)
+	s.Require().NoError(err)
+	s.Equal([]string{"quick/explicit-model"}, names(byName))
+}
+
 func (s *RoutingSuite) TestLanguageHintsNarrowTheCandidates() {
 	candidates, err := s.newRouter().Resolve(s.ctx, "en-high-accuracy", []string{"de"})
 	s.Require().NoError(err)

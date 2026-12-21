@@ -64,7 +64,9 @@ func New(options Options) (*openaicompat.LLM, error) {
 // capabilities is what one model accepts.
 //
 // Mistral Large 4, which mistral-large-latest names, always thinks, at high unless told
-// otherwise.
+// otherwise. Mistral 5 Flash always thinks too: it answers reasoning_effort none, minimal,
+// medium and xhigh with a 400, and its own default is not documented, so low is always sent
+// unless the request names another.
 func capabilities(model string) llm.Capabilities {
 	capabilities := llm.Capabilities{
 		InputModalities: []string{llm.ModalityImage},
@@ -74,6 +76,10 @@ func capabilities(model string) llm.Capabilities {
 	case "mistral-large-latest", "mistral-large-4", "mistral-large-4-0":
 		capabilities.ReasoningEfforts = []string{"low", "medium", "high"}
 		capabilities.DefaultEffort = "high"
+		capabilities.StreamsReasoning = true
+	case "mistral-5-flash", "mistral-5-0-flash":
+		capabilities.ReasoningEfforts = []string{"low", "high", "max"}
+		capabilities.DefaultEffort = "low"
 		capabilities.StreamsReasoning = true
 	}
 	return capabilities

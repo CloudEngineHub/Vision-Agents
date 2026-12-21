@@ -159,6 +159,7 @@ func (s *LLMRouterSuite) TestDefaultConfigServesEUShortcutsAndModels() {
 		"xai/grok-4.7",
 		"mistral/mistral-large-latest",
 		"mistral/mistral-small-latest",
+		"mistral/mistral-5-flash",
 	} {
 		ok, err := router.InRegion(s.ctx, target, pricing.RegionEU, nil)
 		s.Require().NoErrorf(err, "target %s", target)

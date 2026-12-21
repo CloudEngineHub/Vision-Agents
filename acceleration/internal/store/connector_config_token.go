@@ -12,10 +12,8 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
 )
 
-// providerAppLockNamespace is the first key of the two-integer advisory lock one customer's
-// provider app of one connector is managed under; the second is credentialLockKey over the
-// customer and the connector id. 872 is this lock's issue, AI-872, as 839 is
-// credentialLockNamespace's, so no key here is a credential lock's.
+// providerAppLockNamespace separates provider app locks from the other SHA-256 advisory lock
+// families (839, 846, 3659).
 const providerAppLockNamespace int32 = 872
 
 // ErrNoConnectorConfigToken says the customer gave no configuration token for the connector.
@@ -70,7 +68,7 @@ func (r *ConnectorConfigTokens) WithProviderAppLock(ctx context.Context, custome
 	if customerID == "" || connectorID == "" {
 		return stack.Wrap(errors.New("store: a customer and a connector id are required"))
 	}
-	_, unlock, err := r.store.acquireCredentialLock(ctx, customerID, providerAppLockNamespace, credentialLockKey(customerID, connectorID))
+	_, unlock, err := r.store.acquireCredentialLock(ctx, customerID, credentialLockKey(providerAppLockNamespace, customerID, connectorID))
 	if err != nil {
 		return stack.Wrap(err)
 	}

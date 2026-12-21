@@ -149,6 +149,8 @@ func (s *StoreSuite) TestProviderAppLocksOnOneAppNeverOverlapAcrossRouters() {
 	start := make(chan struct{})
 	var active atomic.Int32
 	var overlapped atomic.Bool
+	var heldCount atomic.Int32
+	expectedKey := credentialLockKey(providerAppLockNamespace, "acme-app", "slack")
 	var wg sync.WaitGroup
 	for i, router := range stores {
 		wg.Go(func() {
@@ -157,6 +159,12 @@ func (s *StoreSuite) TestProviderAppLocksOnOneAppNeverOverlapAcrossRouters() {
 				if active.Add(1) != 1 {
 					overlapped.Store(true)
 				}
+				var count int
+				if qErr := router.GlobalDB().QueryRowContext(s.ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objsubid = 2 AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid = (?)::integer::oid AND objid = (?)::integer::oid`,
+					expectedKey.classID, expectedKey.objID).Scan(&count); qErr != nil {
+					return qErr
+				}
+				heldCount.CompareAndSwap(0, int32(count))
 				time.Sleep(10 * time.Millisecond)
 				active.Add(-1)
 				return nil
@@ -171,7 +179,8 @@ func (s *StoreSuite) TestProviderAppLocksOnOneAppNeverOverlapAcrossRouters() {
 		s.NoError(err)
 	}
 	s.False(overlapped.Load(), "two routers managed one customer's app at once")
-	s.Zero(s.providerAppLocks(), "every lock is released")
+	s.Equal(int32(1), heldCount.Load(), "provider app lock is held under providerAppLockNamespace")
+	s.Zero(s.providerAppLocks(expectedKey), "every lock is released")
 }
 
 func (s *StoreSuite) TestAnotherCustomersProviderAppLockDoesNotWait() {
@@ -188,6 +197,7 @@ func (s *StoreSuite) TestAnotherCustomersProviderAppLockDoesNotWait() {
 	}()
 	<-held
 	defer close(release)
+	s.Equal(1, s.providerAppLocks(credentialLockKey(providerAppLockNamespace, "acme-app", "slack")))
 
 	ctx, cancel := context.WithTimeout(s.ctx, time.Second)
 	defer cancel()
@@ -214,6 +224,7 @@ func (s *StoreSuite) TestAProviderAppLockIsNotAConnectionsCredentialLock() {
 	}()
 	<-held
 	defer close(release)
+	s.Equal(1, s.providerAppLocks(credentialLockKey(providerAppLockNamespace, "acme-app", "slack")))
 
 	ctx, cancel := context.WithTimeout(s.ctx, time.Second)
 	defer cancel()
@@ -222,16 +233,9 @@ func (s *StoreSuite) TestAProviderAppLockIsNotAConnectionsCredentialLock() {
 	s.NoError(err, "the same two ids in the credential namespace are another lock")
 }
 
-// providerAppLocks counts the advisory locks held in this database under the provider app
-// namespace, as credentialLocks does for credential locks.
-func (s *StoreSuite) providerAppLocks() int {
-	var count int
-	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx, `
-SELECT count(*) FROM pg_locks
-WHERE locktype = 'advisory' AND classid = ? AND objsubid = 2 AND granted
-  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
-		providerAppLockNamespace).Scan(&count))
-	return count
+// providerAppLocks counts granted two-integer advisory locks in this database for the given keys.
+func (s *StoreSuite) providerAppLocks(keys ...advisoryLockKey) int {
+	return s.credentialLocks(true, keys...)
 }
 
 func (s *StoreSuite) TestConnectorConfigTokenQueryBudgets() {

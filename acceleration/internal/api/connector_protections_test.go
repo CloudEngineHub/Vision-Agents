@@ -450,7 +450,7 @@ func (s *AuthorizationsSuite) assertAHangUpWhileAGrantIsReadRevokesEveryGrant(in
 	answered := make(chan int, 1)
 	go func() { answered <- s.serveDelete(ctx, s.forcedConnectorPath(connector)) }()
 
-	s.awaitCredentialWaiter()
+	s.awaitCredentialWaiter(ids[index])
 	cancel()
 	release()
 	<-answered
@@ -853,20 +853,34 @@ func (s *AuthorizationsSuite) holdCredentials(id string) func() {
 	}
 }
 
-// awaitCredentialWaiter waits until another session asked for the credential lock that
-// holdCredentials holds and did not get it. The lock is tried, not queued for
-// (store.tryCredentialLock), so the waiter shows as a session whose last statement tried that key.
-func (s *AuthorizationsSuite) awaitCredentialWaiter() {
+// awaitCredentialWaiter waits until another session asked for the credential lock of
+// connection id that holdCredentials holds and did not get it. The lock is tried, not queued
+// for (store.tryCredentialLock), so the waiter shows as a session whose last statement tried
+// that key.
+func (s *AuthorizationsSuite) awaitCredentialWaiter(id string) {
+	classID, objID := store.CredentialLockKey(s.customerID(), id)
+	var queryErr error
 	s.Require().Eventually(func() bool {
 		var waiting bool
 		err := s.store.GlobalDB().QueryRowContext(context.Background(), `SELECT EXISTS (
 			SELECT 1 FROM pg_locks h JOIN pg_stat_activity a ON a.datname = current_database() AND a.pid <> h.pid
-			WHERE h.locktype = 'advisory' AND h.granted AND h.classid = 839 AND h.objsubid = 2
+			WHERE h.locktype = 'advisory' AND h.granted AND h.objsubid = 2
 				AND h.database = (SELECT oid FROM pg_database WHERE datname = current_database())
-				AND a.query = format('SELECT pg_try_advisory_lock((839)::integer, (%s)::integer)',
-					h.objid::bigint - CASE WHEN h.objid::bigint >= 2147483648 THEN 4294967296 ELSE 0 END))`).Scan(&waiting)
-		return err == nil && waiting
+				AND h.classid = (?)::integer::oid AND h.objid = (?)::integer::oid
+				AND NOT EXISTS (
+					SELECT 1 FROM pg_locks g
+					WHERE g.pid = a.pid AND g.locktype = 'advisory' AND g.granted AND g.objsubid = 2
+						AND g.database = h.database AND g.classid = h.classid AND g.objid = h.objid
+				)
+				AND a.query = format('SELECT pg_try_advisory_lock((%s)::integer, (%s)::integer)', (?)::integer, (?)::integer))`,
+			classID, objID, classID, objID).Scan(&waiting)
+		if err != nil {
+			queryErr = err
+			return true
+		}
+		return waiting
 	}, 10*time.Second, 10*time.Millisecond)
+	s.Require().NoError(queryErr)
 }
 
 // lockDefinition takes the lock ConnectorDefinitions.Delete takes first on connector, in a

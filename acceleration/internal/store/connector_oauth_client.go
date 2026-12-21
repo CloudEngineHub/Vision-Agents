@@ -90,8 +90,8 @@ type ConnectorOAuthClient struct {
 // errNoOAuthClientKey is returned when a call omits the customer or connector ID.
 var errNoOAuthClientKey = errors.New("store: a customer and a connector id are required")
 
-// oauthClientLockNamespace is the first key of the lock separating client deletes from consents.
-// 846 avoids the other lock namespaces (839, 872, 3659) and stays clear of change-feed locks until 846 << 32 changes.
+// oauthClientLockNamespace separates OAuth client locks from the other SHA-256 advisory lock
+// families (839, 872, 3659).
 const oauthClientLockNamespace int32 = 846
 
 // ConnectorOAuthClients are the OAuth clients customers registered in advance, one per
@@ -119,7 +119,7 @@ func (r *ConnectorOAuthClients) withOAuthClientLock(ctx context.Context, custome
 		return stack.Wrap(errNoOAuthClientKey)
 	}
 	_, unlock, err := r.store.acquireAdvisoryLock(ctx, r.store.clientLocks, &r.store.clientLockSlots,
-		customerID, oauthClientLockNamespace, credentialLockKey(customerID, connectorID), "oauth client lock", shared)
+		customerID, credentialLockKey(oauthClientLockNamespace, customerID, connectorID), "oauth client lock", shared)
 	if err != nil {
 		return stack.Wrap(err)
 	}

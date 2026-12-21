@@ -443,10 +443,8 @@ func (r *UseCases) RequestCampaign(ctx context.Context, id string, at time.Time)
 	return requested == 1, nil
 }
 
-// settleLockNamespace is the first key of the two-integer advisory lock a use case's lost campaign
-// request is settled under; the second is credentialLockKey of its app and id. It differs from the
-// other two-integer locks (credentialLockNamespace's 839, providerAppLockNamespace's 872), and the
-// change feed's first key, a change number's high half, reaches it only past 3659 << 32 changes.
+// settleLockNamespace separates use-case settle locks from the other SHA-256 advisory lock
+// families (839, 846, 872).
 const settleLockNamespace int32 = 3659
 
 // settleSlotWait is how long a settle waits for one of its customer's lock slots. The poll
@@ -474,8 +472,8 @@ func (r *UseCases) WithSettleLock(ctx context.Context, useCase UseCase, fn func(
 	if err != nil {
 		return stack.Wrap(fmt.Errorf("store: settle lock connection: %w", err))
 	}
-	key := credentialLockKey(useCase.CustomerID, useCase.ID)
-	locked, err := tryAdvisoryLock(ctx, conn, settleLockNamespace, key, false)
+	key := credentialLockKey(settleLockNamespace, useCase.CustomerID, useCase.ID)
+	locked, err := tryAdvisoryLock(ctx, conn, key, false)
 	if err != nil {
 		return stack.Wrap(fmt.Errorf("store: settle lock: %w", err))
 	}
@@ -483,7 +481,7 @@ func (r *UseCases) WithSettleLock(ctx context.Context, useCase UseCase, fn func(
 		_ = conn.Close()
 		return nil
 	}
-	defer releaseCredentialLock(ctx, conn, settleLockNamespace, key, false)
+	defer releaseCredentialLock(ctx, conn, key, false)
 	return fn()
 }
 

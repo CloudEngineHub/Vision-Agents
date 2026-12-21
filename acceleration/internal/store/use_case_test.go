@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/uptrace/bun"
 )
 
 // useCase creates a draft use case for a customer.
@@ -202,10 +204,16 @@ func (s *ShardedStoreSuite) TestACampaignOneShardSettlesIsNotSettledByAnotherAtO
 	useCase := UseCase{ID: newID(), CustomerID: newID()}
 	ran := false
 	s.Require().NoError(s.store.UseCases.WithSettleLock(s.ctx, useCase, func() error {
+		expectedKey := credentialLockKey(settleLockNamespace, useCase.CustomerID, useCase.ID)
+		s.Equal(1, s.credentialLocks(true, expectedKey), "settle lock is held under settleLockNamespace")
 		s.Require().NoError(s.other.UseCases.WithSettleLock(s.ctx, useCase, func() error {
 			ran = true
 			return nil
 		}))
+		credCtx, cancel := context.WithTimeout(s.ctx, time.Second)
+		defer cancel()
+		s.Require().NoError(s.other.withCredentialLock(credCtx, useCase.CustomerID, useCase.ID, func(bun.Conn) error { return nil }),
+			"a settle lock does not block the credential lock for the same ids")
 		return nil
 	}))
 	s.False(ran, "the other shard settled it too")

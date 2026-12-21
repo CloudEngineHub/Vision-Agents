@@ -103,7 +103,7 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientStopsWhenCallerCancelsWhi
 	answered := make(chan *httptest.ResponseRecorder, 1)
 	go func() { answered <- s.serveDeleteAnswer(ctx, "/v1/agents/connectors/"+connector+"/oauth-client") }()
 
-	s.awaitCredentialWaiter()
+	s.awaitCredentialWaiter(ids[1])
 	cancel()
 	var answer *httptest.ResponseRecorder
 	select {
@@ -493,7 +493,7 @@ func (s *AuthorizationsSuite) TestDeletingAUsersConnectionsStopsWhenCallerCancel
 	answered := make(chan *httptest.ResponseRecorder, 1)
 	go func() { answered <- s.serveDeleteAnswer(ctx, "/v1/agents/users/"+alice.userID+"/connections") }()
 
-	s.awaitCredentialWaiter()
+	s.awaitCredentialWaiter(ids[1])
 	cancel()
 	var answer *httptest.ResponseRecorder
 	select {

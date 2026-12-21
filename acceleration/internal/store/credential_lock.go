@@ -12,17 +12,8 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// credentialLockNamespace is the first key of the two-integer advisory lock a connection's
-// credential state is held under; the second is credentialLockKey. Postgres keeps the one-bigint and the
-// two-integer key spaces apart ("note that these two key spaces do not overlap",
-// https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS),
-// and the other advisory locks in this repository take one bigint
-// (hashtextextended(..., 731) in agent_log.go and the agent_logs migrations,
-// hashtextextended(..., definitionLockSeed) in connector_definition.go), so no key here can be one of
-// theirs. 839 is this lock's issue, AI-839, as 833 is definitionLockSeed's; the value only
-// has to differ from the other two-integer locks: providerAppLockNamespace's 872
-// (connector_config_token.go), and the change feed's, whose first key is a change number's high half
-// (record_data_change), 0 and up, and reaches 839 only past 839 << 32 changes.
+// credentialLockNamespace separates connection credential locks from the other SHA-256 advisory
+// lock families (846 for OAuth clients, 872 for provider apps, 3659 for use-case settles).
 const credentialLockNamespace int32 = 839
 
 // credentialDetachedTimeout bounds the statements that run on a context of their own because the
@@ -134,7 +125,7 @@ func (l *lockSlots) leave(customerID string, slots *customerLockSlots) {
 // released would stay with whoever borrows it next. Statements fn runs on that connection
 // (conn) take no second one; any other statement takes one of the serving pool.
 func (s *Store) withCredentialLock(ctx context.Context, customerID, id string, fn func(bun.Conn) error) error {
-	conn, unlock, err := s.acquireCredentialLock(ctx, customerID, credentialLockNamespace, credentialLockKey(customerID, id))
+	conn, unlock, err := s.acquireCredentialLock(ctx, customerID, credentialLockKey(credentialLockNamespace, customerID, id))
 	if err != nil {
 		return err
 	}
@@ -142,15 +133,31 @@ func (s *Store) withCredentialLock(ctx context.Context, customerID, id string, f
 	return fn(conn)
 }
 
-// acquireCredentialLock takes one of the customer's lock slots (lockSlots), then the lock
-// (tryCredentialLock), and returns the connection holding it and what unlocks it and gives
-// the slot back. namespace is the first key of the two (credentialLockNamespace,
-// providerAppLockNamespace).
-func (s *Store) acquireCredentialLock(ctx context.Context, customerID string, namespace, key int32) (bun.Conn, func(), error) {
-	return s.acquireAdvisoryLock(ctx, s.locks, &s.lockSlots, customerID, namespace, key, "credential lock", false)
+// advisoryLockKey identifies one two-integer Postgres advisory lock (objsubid = 2).
+type advisoryLockKey struct {
+	classID int32
+	objID   int32
 }
 
-func (s *Store) acquireAdvisoryLock(ctx context.Context, locks *bun.DB, slots *lockSlots, customerID string, namespace, key int32, label string, shared bool) (bun.Conn, func(), error) {
+// CredentialLockKey returns the two-integer advisory lock key for a connection's credential state.
+func CredentialLockKey(customerID, id string) (classID, objID int32) {
+	key := credentialLockKey(credentialLockNamespace, customerID, id)
+	return key.classID, key.objID
+}
+
+// OAuthClientLockKey returns the two-integer advisory lock key for a customer's OAuth client.
+func OAuthClientLockKey(customerID, connectorID string) (classID, objID int32) {
+	key := credentialLockKey(oauthClientLockNamespace, customerID, connectorID)
+	return key.classID, key.objID
+}
+
+// acquireCredentialLock takes a customer slot before the 62-bit advisory lock so one customer
+// cannot fill Store.locks. The call returns the locked connection and an unlock function.
+func (s *Store) acquireCredentialLock(ctx context.Context, customerID string, key advisoryLockKey) (bun.Conn, func(), error) {
+	return s.acquireAdvisoryLock(ctx, s.locks, &s.lockSlots, customerID, key, "credential lock", false)
+}
+
+func (s *Store) acquireAdvisoryLock(ctx context.Context, locks *bun.DB, slots *lockSlots, customerID string, key advisoryLockKey, label string, shared bool) (bun.Conn, func(), error) {
 	leave, err := slots.take(ctx, customerID)
 	if err != nil {
 		return bun.Conn{}, nil, fmt.Errorf("store: wait for a customer's %s slot: %w", label, err)
@@ -161,14 +168,14 @@ func (s *Store) acquireAdvisoryLock(ctx context.Context, locks *bun.DB, slots *l
 			leave()
 		}
 	}()
-	conn, err := s.tryCredentialLock(ctx, locks, namespace, key, label, shared)
+	conn, err := s.tryCredentialLock(ctx, locks, key, label, shared)
 	if err != nil {
 		return bun.Conn{}, nil, err
 	}
 	locked = true
 	return conn, func() {
 		defer leave()
-		releaseCredentialLock(ctx, conn, namespace, key, shared)
+		releaseCredentialLock(ctx, conn, key, shared)
 	}, nil
 }
 
@@ -185,7 +192,7 @@ func (s *Store) acquireAdvisoryLock(ctx context.Context, locks *bun.DB, slots *l
 // of the connection only at the next interaction with the socket"
 // (https://www.postgresql.org/docs/current/runtime-config-connection.html#GUC-CLIENT-CONNECTION-CHECK-INTERVAL),
 // so the wait would stay queued. The cost is that waiters are not served in order.
-func (s *Store) tryCredentialLock(ctx context.Context, locks *bun.DB, namespace, key int32, label string, shared bool) (bun.Conn, error) {
+func (s *Store) tryCredentialLock(ctx context.Context, locks *bun.DB, key advisoryLockKey, label string, shared bool) (bun.Conn, error) {
 	pause := credentialRetryFirst
 	for {
 		conn, err := locks.Conn(ctx)
@@ -195,7 +202,7 @@ func (s *Store) tryCredentialLock(ctx context.Context, locks *bun.DB, namespace,
 			}
 			return bun.Conn{}, fmt.Errorf("store: %s connection: %w", label, err)
 		}
-		locked, err := tryAdvisoryLock(ctx, conn, namespace, key, shared)
+		locked, err := tryAdvisoryLock(ctx, conn, key, shared)
 		if err != nil {
 			if cause := ended(ctx); cause != nil {
 				return bun.Conn{}, lockWaitErr(label, cause)
@@ -236,15 +243,14 @@ func ended(ctx context.Context) error {
 	return nil
 }
 
-// lockKeys are the two keys of an advisory lock in a statement. Each key is in parentheses,
-// since Postgres reads -2147483648::integer as -(2147483648::integer). The number 2147483648
-// is not an integer.
+// lockKeys wraps both parameters in parentheses because Postgres parses -2147483648::integer
+// as -(2147483648::integer) and rejects that value as out of range.
 const lockKeys = "(?)::integer, (?)::integer"
 
 // tryAdvisoryLock runs pg_try_advisory_lock (or pg_try_advisory_lock_shared when shared is
 // true) on conn. A statement that fails or panics may have been granted the lock with the answer
 // lost, so it discards conn: closing it ends the session, which releases the lock.
-func tryAdvisoryLock(ctx context.Context, conn bun.Conn, namespace, key int32, shared bool) (bool, error) {
+func tryAdvisoryLock(ctx context.Context, conn bun.Conn, key advisoryLockKey, shared bool) (bool, error) {
 	answered := false
 	defer discardOnPanic(conn, &answered)
 	fn := "pg_try_advisory_lock"
@@ -252,7 +258,7 @@ func tryAdvisoryLock(ctx context.Context, conn bun.Conn, namespace, key int32, s
 		fn = "pg_try_advisory_lock_shared"
 	}
 	var locked bool
-	err := conn.QueryRowContext(ctx, "SELECT "+fn+"("+lockKeys+")", namespace, key).Scan(&locked)
+	err := conn.QueryRowContext(ctx, "SELECT "+fn+"("+lockKeys+")", key.classID, key.objID).Scan(&locked)
 	answered = true
 	if err != nil {
 		discard(conn)
@@ -268,7 +274,7 @@ func tryAdvisoryLock(ctx context.Context, conn bun.Conn, namespace, key int32, s
 // in a state nobody knows. Neither returns it to the pool still holding the lock, nor leaves it
 // out of the pool holding it, which would keep the credential locked for every router until
 // this process exits.
-func releaseCredentialLock(ctx context.Context, conn bun.Conn, namespace, key int32, shared bool) {
+func releaseCredentialLock(ctx context.Context, conn bun.Conn, key advisoryLockKey, shared bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), credentialDetachedTimeout)
 	defer cancel()
 	answered := false
@@ -278,7 +284,7 @@ func releaseCredentialLock(ctx context.Context, conn bun.Conn, namespace, key in
 		fn = "pg_advisory_unlock_shared"
 	}
 	var released bool
-	err := conn.QueryRowContext(ctx, "SELECT "+fn+"("+lockKeys+")", namespace, key).Scan(&released)
+	err := conn.QueryRowContext(ctx, "SELECT "+fn+"("+lockKeys+")", key.classID, key.objID).Scan(&released)
 	answered = true
 	if err != nil || !released {
 		discard(conn)
@@ -306,22 +312,30 @@ func discard(conn bun.Conn) {
 	_ = conn.Close()
 }
 
-// credentialLockKey is the second lock key: the first four bytes of SHA-256 over customer and
-// connection id, joined by NUL, which no Postgres text value contains ("the character with
-// code zero (sometimes called NUL) cannot be stored",
-// https://www.postgresql.org/docs/current/datatype-character.html), so no two pairs join to
-// the same input. It is computed here rather than by hashtext, so it does not depend on
-// the server's hash function.
-//
-// 32 bits, because the two-integer form is what keeps credential locks apart from every bigint
-// lock (credentialLockNamespace), and its other half is the namespace. So two connections can
-// share a key. That costs contention, never correctness: the lock only orders callbacks, and
-// each callback writes its own row under its own compare-and-swap, so a collision makes two
-// connections take turns. With keys spread uniformly over 2^32 values, a lock taken while k
-// others are held shares a key with one of them with probability about (k-1)/2^32, 2.3e-7
-// for k = 1000; a table of a million connections has about 116 colliding pairs
-// (n(n-1)/2 / 2^32), and a pair waits only when both are locked at once.
-func credentialLockKey(customerID, id string) int32 {
-	sum := sha256.Sum256([]byte(customerID + "\x00" + id))
-	return int32(binary.BigEndian.Uint32(sum[:4]))
+// credentialLockDomain prefixes every SHA-256 lock key so these keys stay distinct from other
+// hashes built over the same identifiers.
+const credentialLockDomain = "accelerate:advisory-lock:v1\x00"
+
+const (
+	// advisoryLockClassBase reserves classid [0x40000000, 0x7fffffff] for SHA-256 locks so they
+	// stay above record_data_change sequence locks in objsubid = 2.
+	advisoryLockClassBase uint32 = 0x40000000
+	advisoryLockClassMask uint32 = 0x3fffffff
+)
+
+// credentialLockKey hashes domain, namespace, and IDs locally so keys do not rely on Postgres hashes.
+// Length-prefixing both IDs prevents collisions from NUL bytes or characters moving between IDs.
+func credentialLockKey(namespace int32, customerID, id string) advisoryLockKey {
+	buf := make([]byte, 0, len(credentialLockDomain)+4+8+len(customerID)+8+len(id))
+	buf = append(buf, credentialLockDomain...)
+	buf = binary.BigEndian.AppendUint32(buf, uint32(namespace))
+	buf = binary.BigEndian.AppendUint64(buf, uint64(len(customerID)))
+	buf = append(buf, customerID...)
+	buf = binary.BigEndian.AppendUint64(buf, uint64(len(id)))
+	buf = append(buf, id...)
+	sum := sha256.Sum256(buf)
+	return advisoryLockKey{
+		classID: int32(advisoryLockClassBase | (binary.BigEndian.Uint32(sum[:4]) & advisoryLockClassMask)),
+		objID:   int32(binary.BigEndian.Uint32(sum[4:8])),
+	}
 }

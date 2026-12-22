@@ -52,8 +52,8 @@ const Unattributed = "unattributed"
 // QueueSize bounds the rows waiting across both stages. A row is lost only when they are full,
 // and it still reaches the live counters; when the process stops before it could be written;
 // or when Postgres refuses it on its own (invalid). Each loss is logged in full and counted.
-// The live counters skip what they have no room for, and what is left once the rows are
-// written on Close (router_usage_live_skipped_total).
+// The live counters skip a kept row they have no room for, and what is left once Close has
+// written the rows (router_usage_live_skipped_total).
 //
 // With a usage service, a row is written to be shipped, and the shard's requests table is the
 // outbox: the shipper sends each written batch at once, and the sweeper whatever it could not.
@@ -90,6 +90,8 @@ type Writer struct {
 	closeBy   atomic.Int64
 	done      chan struct{}
 	closeOnce sync.Once
+	// abandoned is set when Close gives up on rows, which are then counted lost, not skipped.
+	abandoned atomic.Bool
 
 	// inFlight is how many rows are being written, and oldest when the first of them was
 	// queued, in Unix nanoseconds.
@@ -213,11 +215,17 @@ func (w *Writer) Close(ctx context.Context) {
 		w.closed = true
 		close(w.queue)
 		w.mu.Unlock()
+		drained := true
 		select {
 		case <-w.done:
 		case <-ctx.Done():
+			w.abandoned.Store(true)
 			w.cancel()
-			<-w.done
+			// A live-only writer may be in a Redis call that outlives ctx, and has no row to lose.
+			drained = w.store != nil
+			if drained {
+				<-w.done
+			}
 		}
 		w.cancel()
 		if w.grants != nil {
@@ -227,10 +235,12 @@ func (w *Writer) Close(ctx context.Context) {
 			w.shipper.close(ctx)
 		}
 		writers.Delete(w)
-		w.mu.Lock()
-		w.queue = nil
-		w.prepared = nil
-		w.mu.Unlock()
+		if drained {
+			w.mu.Lock()
+			w.queue = nil
+			w.prepared = nil
+			w.mu.Unlock()
+		}
 	})
 }
 
@@ -330,8 +340,9 @@ func takeBatch(first *queued, rows <-chan *queued) []*queued {
 func (w *Writer) count() {
 	defer close(w.counting)
 	defer close(w.prepared)
-	for first := range w.queue {
-		batch := takeBatch(first, w.queue)
+	queue := w.queue
+	for first := range queue {
+		batch := takeBatch(first, queue)
 		if w.store == nil {
 			// Without Postgres the live counters are all a row has, so it waits on them.
 			w.countBatch(batch)
@@ -343,7 +354,9 @@ func (w *Writer) count() {
 				select {
 				case w.counting <- row:
 				default:
-					skipped++
+					if row.keep {
+						skipped++
+					}
 				}
 			}
 			switch {
@@ -364,13 +377,17 @@ func (w *Writer) count() {
 }
 
 // countLive adds the rows to the live counters and provider health, a batch per round trip.
-// Close does not wait for it: it ends the context once the rows are written, and a Redis
-// call that outlives that context still ends on its own timeout.
+// Close does not wait for it: once the rows are written it ends the context, and what is
+// left is skipped.
 func (w *Writer) countLive() {
 	for first := range w.counting {
 		batch := takeBatch(first, w.counting)
 		if w.ctx.Err() != nil {
-			usageLiveSkipped.Add(float64(len(batch)))
+			for _, row := range batch {
+				if row.keep && !w.abandoned.Load() {
+					usageLiveSkipped.Inc()
+				}
+			}
 			continue
 		}
 		w.countBatch(batch)
@@ -383,7 +400,7 @@ func (w *Writer) countBatch(batch []*queued) {
 	for i, row := range batch {
 		usages[i] = row.live()
 	}
-	ctx, cancel := context.WithTimeout(w.ctx, w.writeTimeout)
+	ctx, cancel := w.attempt()
 	defer cancel()
 	if err := w.live.RecordRequests(ctx, usages...); err != nil && w.throttled(&w.liveErrorLogged, errorLogEvery) {
 		w.logger.Error("could not update live counters", "rows", len(batch), "error", err)
@@ -436,7 +453,7 @@ func requestsOf(rows []pending) []store.Request {
 }
 
 // attempt bounds one try at a batch by WriteTimeout, and by Close's deadline once it has one:
-// a Postgres query stops at its context's deadline, not when the context is cancelled.
+// a Postgres query or a Redis call stops at its context's deadline, not when it is cancelled.
 func (w *Writer) attempt() (context.Context, context.CancelFunc) {
 	deadline := time.Now().Add(w.writeTimeout)
 	if by := w.closeBy.Load(); by != 0 && by < deadline.UnixNano() {

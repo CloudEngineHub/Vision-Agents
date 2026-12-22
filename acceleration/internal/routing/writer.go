@@ -90,8 +90,6 @@ type Writer struct {
 	closeBy   atomic.Int64
 	done      chan struct{}
 	closeOnce sync.Once
-	// abandoned is set when Close gives up on rows, which are then counted lost, not skipped.
-	abandoned atomic.Bool
 
 	// inFlight is how many rows are being written, and oldest when the first of them was
 	// queued, in Unix nanoseconds.
@@ -219,7 +217,6 @@ func (w *Writer) Close(ctx context.Context) {
 		select {
 		case <-w.done:
 		case <-ctx.Done():
-			w.abandoned.Store(true)
 			w.cancel()
 			// A live-only writer may be in a Redis call that outlives ctx, and has no row to lose.
 			drained = w.store != nil
@@ -256,6 +253,8 @@ type queued struct {
 	private    bool
 	at         time.Time
 	keep       bool
+	// shutdown is set by the write stage when Close gave up on the row, which is then lost.
+	shutdown bool
 }
 
 // live is what the row adds to the live counters. A row that measures nothing its provider did
@@ -383,8 +382,10 @@ func (w *Writer) countLive() {
 	for first := range w.counting {
 		batch := takeBatch(first, w.counting)
 		if w.ctx.Err() != nil {
+			// Wait for the write stage to settle which rows it lost, which are not skipped.
+			<-w.done
 			for _, row := range batch {
-				if row.keep && !w.abandoned.Load() {
+				if row.keep && !row.shutdown {
 					usageLiveSkipped.Inc()
 				}
 			}
@@ -425,12 +426,13 @@ func (w *Writer) write() {
 func (w *Writer) writeBatch(batch []*queued) {
 	rows := make([]pending, len(batch))
 	for i, next := range batch {
-		rows[i] = pending{request: w.prepare(next.request), gate: next.gate}
+		rows[i] = pending{request: w.prepare(next.request), gate: next.gate, from: next}
 		if next.gate == nil {
 			rows[i].gate = w.gate
 		}
 	}
 	if w.ctx.Err() != nil {
+		lostAtShutdown(rows)
 		w.lose(requestsOf(rows), lostShutdown, nil)
 		return
 	}
@@ -442,6 +444,13 @@ type pending struct {
 	request    store.Request
 	gate       Gate
 	attributed bool
+	from       *queued
+}
+
+func lostAtShutdown(rows []pending) {
+	for _, row := range rows {
+		row.from.shutdown = true
+	}
 }
 
 func requestsOf(rows []pending) []store.Request {
@@ -626,6 +635,7 @@ func (w *Writer) writeRows(rows []pending) {
 		select {
 		case <-time.After(delay):
 		case <-w.ctx.Done():
+			lostAtShutdown(rows)
 			w.lose(requests, lostShutdown, err)
 			return
 		}

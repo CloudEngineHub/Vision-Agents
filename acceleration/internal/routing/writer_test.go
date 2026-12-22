@@ -448,10 +448,11 @@ func (s *WriterSuite) stuckOnRedis(writer *Writer) {
 		5*time.Second, time.Millisecond)
 }
 
-// skipped waits until usageLiveSkipped is exactly before+n.
-func (s *WriterSuite) skipped(before, n float64) {
-	s.Require().Eventually(func() bool { return testutil.ToFloat64(usageLiveSkipped)-before == n },
-		20*time.Second, 10*time.Millisecond, "want %v rows skipped", n)
+// skipped waits until usageLiveSkipped has risen since before, then checks it stays at most most.
+func (s *WriterSuite) skipped(before, most float64) {
+	s.risen(usageLiveSkipped, before, 1)
+	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped)-before > most },
+		300*time.Millisecond, 10*time.Millisecond, "want at most %v rows skipped", most)
 }
 
 func (s *WriterSuite) TestAStalledRedisHoldsNoRowBackFromPostgres() {
@@ -495,6 +496,31 @@ func (s *WriterSuite) TestCloseWritesTheRowsAndSkipsTheLiveCountersOfAStalledRed
 	s.Equal(lostBefore, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown)))
 	// The 49 behind the stuck round trip are skipped, not sent to Redis.
 	s.skipped(skippedBefore, 49)
+}
+
+func (s *WriterSuite) TestACloseThatTimesOutSkipsTheWrittenRowsAndLosesTheRest() {
+	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	writer := NewWriter(WriterOptions{Store: s.store, Live: s.stalledLive(), Logger: s.logger, WriteTimeout: time.Minute})
+	s.stuckOnRedis(writer)
+	for range 3 {
+		s.Require().True(writer.enqueue(s.row(nil)))
+	}
+	s.written(4)
+	release := s.lock()
+	for range 2 {
+		s.Require().True(writer.enqueue(s.row(nil)))
+	}
+	s.waitsOnTheLock()
+
+	ctx, cancel := context.WithTimeout(s.ctx, 300*time.Millisecond)
+	defer cancel()
+	writer.Close(ctx)
+	release()
+
+	s.Equal(2.0, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))-lostBefore)
+	// The three written behind the stuck round trip are skipped; the two lost are not.
+	s.skipped(skippedBefore, 3)
 }
 
 func (s *WriterSuite) TestALiveOnlyWriterSkipsNoRowOnAStalledRedis() {

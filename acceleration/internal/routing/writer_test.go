@@ -9,7 +9,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"net"
 	"os"
 	"regexp"
 	"strings"
@@ -251,6 +253,61 @@ func (s *WriterSuite) hold(writer *Writer) (release func()) {
 	return func() { close(gate.release) }
 }
 
+// stalledLive is a live client whose Redis stops answering once it has connected, as one too
+// slow to be of use does, until the returned function is called or the test ends.
+func (s *WriterSuite) stalledLive() (*live.Client, func()) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	s.Require().NoError(err)
+	var stalled atomic.Bool
+	released := make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(released) }) }
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			upstream, err := net.Dial("tcp", os.Getenv("ROUTER_REDIS_ADDR"))
+			if err != nil {
+				_ = conn.Close()
+				continue
+			}
+			go func() {
+				_, _ = io.Copy(conn, upstream)
+				_ = conn.Close()
+			}()
+			go func() {
+				defer upstream.Close()
+				buf := make([]byte, 32<<10)
+				for {
+					n, err := conn.Read(buf)
+					if n > 0 && stalled.Load() {
+						<-released
+					}
+					if n > 0 {
+						if _, err := upstream.Write(buf[:n]); err != nil {
+							return
+						}
+					}
+					if err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+	client, err := live.New(live.Options{Address: listener.Addr().String()})
+	s.Require().NoError(err)
+	stalled.Store(true)
+	s.T().Cleanup(func() {
+		release()
+		client.Close()
+		_ = listener.Close()
+	})
+	return client, release
+}
+
 // lostRow is the row a "usage row lost" line carries, decoded as replaying it would.
 var lostRow = regexp.MustCompile(`msg="usage row lost".* row_hex=([0-9a-f]+)`)
 
@@ -421,6 +478,47 @@ func (s *WriterSuite) TestARowLostToAFullQueueStillReachesTheLiveCounters() {
 	s.risen(usageLost.WithLabelValues(lostQueueFull), lostBefore, 2)
 	used := s.counted(3)
 	s.EqualValues(75, used.CostMicros, "quotas and spend see every row, written or not")
+}
+
+func (s *WriterSuite) TestAStalledRedisHoldsNoRowBackFromPostgres() {
+	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostQueueFull))
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	stalled, release := s.stalledLive()
+	writer := s.newWriter(func(options *WriterOptions) {
+		options.Live = stalled
+		options.QueueSize = 4
+		options.WriteTimeout = time.Minute
+	})
+	// Let go of Redis before the writer closes, which would otherwise wait on it.
+	s.T().Cleanup(release)
+
+	started := time.Now()
+	for i := range 10 {
+		s.Require().True(writer.enqueue(s.row(nil)), "row %d is kept", i)
+		s.written(i + 1)
+	}
+
+	s.Less(time.Since(started), 5*time.Second, "no row waits on the round trip Redis never answers")
+	s.Equal(lostBefore, testutil.ToFloat64(usageLost.WithLabelValues(lostQueueFull)), "no row is lost")
+	// One row is in the stalled round trip and four wait for the next, so the rest are skipped.
+	s.GreaterOrEqual(testutil.ToFloat64(usageLiveSkipped)-skippedBefore, 5.0)
+	s.Contains(s.logs.String(), "live counters skipped usage rows")
+}
+
+func (s *WriterSuite) TestCloseWritesWhatIsQueuedWhileRedisIsStalled() {
+	before := testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))
+	stalled, _ := s.stalledLive()
+	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: time.Minute})
+	for range 50 {
+		s.Require().True(writer.enqueue(s.row(nil)))
+	}
+
+	ctx, cancel := context.WithTimeout(s.ctx, time.Second)
+	defer cancel()
+	writer.Close(ctx)
+
+	s.Len(s.rows(), 50, "every row queued before Close is written, though Redis never answered")
+	s.Equal(before, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown)))
 }
 
 func (s *WriterSuite) TestWithPostgresDownAFatalStatStillTakesItsProviderOutAtOnce() {

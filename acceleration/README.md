@@ -2888,12 +2888,26 @@ refusal.
 Each alert's Sentry message follows its name with a plain-words line of what it means and what to
 check first; the line is not in the fingerprint, so rewording it keeps the alert's Sentry issue.
 
+The router's metering loop also sends `connector_tool_changed` (warn) when a provider changes a
+tool of a built-in connector. The provider changed the tool when it lists it with another schema
+digest (a digest of the tool's name, description and input schema) than the connection pinned. A
+session or a validate checks this. The alert's item is the connector and the tool, such as
+`notion/notion-search`. Each router sends an item at most once an hour.
+`router_connector_tool_changed_total{connector,tool}` counts every time a session or a validate
+finds a changed tool. It does not count the tools of a server the app picks, because that server
+names them. That is a custom connector, or a built-in whose MCP endpoint takes a value from the
+connection: Metabase, Salesforce and Shopify today. It does not count a tool name outside MCP's
+naming rule either, nor a tool that an http source of the manifest defines, because Stream wrote
+that tool and a provider cannot change it. A digest that an agent config writes is never
+counted, because an app can write any digest there. Routing the alert to a person is a Sentry
+rule on the `usage_alert` tag, set up outside this repository.
+
 Each alerts loop, the router's two and the service's, adds to the counter
 `router_alert_holds_total{alert,level}` on its process's `/metrics` at every check (every 15 s),
 so a monitor outside Sentry can page on `level="page"`. A condition that holds adds 1 at a
-check; a condition of items (`missing`, `unpriced`) adds the number of items it
-holds for; one that does not hold adds nothing, and the counter is never reset. It counts
-whether or not the Sentry limit sends the event, and names no item. A hold at the last check or on shutdown reaches Sentry only, because the process has closed `/metrics` by then. A draining router with `ROUTER_METRICS_OWN` is the exception: it serves `/metrics` for 60s after its last check. A hold during an overlap deploy's drain also reaches Sentry only, since the draining router hands `/metrics` to the router taking over; with `ROUTER_METRICS_OWN` it does not, as each router has its own address. A plain rollout's drain is still served, but a scrape through a Service's endpoints does not reach a terminating pod. A counter, not a gauge,
+check; a condition of items (`missing`, `unpriced`, `connector_tool_changed`) adds the number
+of items it holds for; one that does not hold adds nothing, and the counter is never reset.
+It counts whether or not the Sentry limit sends the event, and names no item. A hold at the last check or on shutdown reaches Sentry only, because the process has closed `/metrics` by then. A draining router with `ROUTER_METRICS_OWN` is the exception: it serves `/metrics` for 60s after its last check. A hold during an overlap deploy's drain also reaches Sentry only, since the draining router hands `/metrics` to the router taking over; with `ROUTER_METRICS_OWN` it does not, as each router has its own address. A plain rollout's drain is still served, but a scrape through a Service's endpoints does not reach a terminating pod. A counter, not a gauge,
 because a condition that holds on a rise (`lost`, `rejected`, `service_rejected`,
 `batch_refused`) holds at one check only, which a scrape between two checks would miss. Page on
 `increase(router_alert_holds_total{level="page"}[5m]) > 0`. `lost`, `rejected` and `unattributed`

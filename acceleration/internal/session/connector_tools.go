@@ -15,6 +15,7 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/none"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sensitive"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/mcp"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/toolchanges"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/harness"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/quote"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/stack"
@@ -467,6 +468,7 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 		if reason != "" || err != nil {
 			return reason, err
 		}
+		toolchanges.Count(definition.Manifest, patternMiss)
 		for _, grant := range grants {
 			digests[grant.Name] = grant.SchemaDigest
 		}
@@ -554,11 +556,22 @@ func (m *Manager) openBinding(ctx context.Context, spec Spec, binding store.Conn
 		// (AI-1394), stays a tool this session cannot run, as before. A second tools/list, only
 		// when a granted tool is not offered.
 		listed := m.listedDigests(ctx, binding.Name, resolved)
+		expected := make(map[string]string, len(grants))
+		for _, grant := range grants {
+			expected[grant.Name] = grant.SchemaDigest
+		}
+		var moved []string
 		for _, grant := range binding.Tools {
-			if _, found := listed[grant.Name]; found && slices.Contains(changed, grant.Name) {
+			if digest, found := listed[grant.Name]; found && slices.Contains(changed, grant.Name) {
 				d.leftOut[binding.Name+mcp.Separator+grant.Name] = toolLeftOutWhy(binding.Name, grant.Name, grant.SchemaDigest == "")
+				// Only a pin counts, since the provider listed its digest. A digest the config wrote may
+				// be one the provider never listed, and a grant of the name alone may have no pin.
+				if want := expected[grant.Name]; grant.SchemaDigest == "" && want != "" && digest != want {
+					moved = append(moved, grant.Name)
+				}
 			}
 		}
+		toolchanges.Count(definition.Manifest, moved)
 	}
 	return unavailableTool, nil
 }

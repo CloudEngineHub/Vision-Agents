@@ -23,7 +23,9 @@ import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/none"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2cc"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/schemes/oauth2code"
+	httpsource "github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/http"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/mcp"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/toolchanges/toolchangestest"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/egress"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 )
@@ -1592,6 +1594,99 @@ func (s *ConnectionToolsSuite) TestAGrantLackingAScopeIsReportedBeforeAChangedTo
 	s.Equal(validationNeedsScopes, string(validation.Status))
 	s.Equal(codeScopeRequired, validation.Code)
 	s.Empty(validation.ChangedTools)
+}
+
+// TestAValidateCountsEachChangedToolOfABuiltIn: the provider lists echo and fail at another
+// digest than their pins, so the alert holds both. The validate answers as it does for a custom
+// connector.
+func (s *ConnectionToolsSuite) TestAValidateCountsEachChangedToolOfABuiltIn() {
+	id := s.builtInConnected()
+	s.pin(id, map[string]string{"fail": "pinned-before-it-changed", "echo": "pinned-before-it-changed"})
+
+	validation := s.validate(id)
+
+	s.Equal(validationNeedsReapproval, string(validation.Status))
+	s.Equal(codeToolSchemaChanged, validation.Code)
+	s.Equal([]string{"echo", "fail"}, validation.ChangedTools)
+	s.Equal(map[string]map[string]any{
+		s.builtinID + "/echo": {"value": 1.0, "increase": 1.0},
+		s.builtinID + "/fail": {"value": 1.0, "increase": 1.0},
+	}, toolchangestest.Held(s.builtinID))
+}
+
+// TestAValidateCountsNoToolThatDidNotChange: echo is pinned at the digest the provider lists,
+// and the provider does not list gone, so neither is a change to review.
+func (s *ConnectionToolsSuite) TestAValidateCountsNoToolThatDidNotChange() {
+	id := s.builtInConnected()
+	s.validate(id)
+	s.pin(id, map[string]string{"echo": s.listedDigests(id)["echo"], "gone": "pinned-when-it-was-listed"})
+
+	validation := s.validate(id)
+
+	s.Equal(validationConnected, string(validation.Status))
+	s.Empty(validation.ChangedTools)
+	s.Empty(toolchangestest.Held(s.builtinID))
+}
+
+func (s *ConnectionToolsSuite) TestAValidateCountsNoChangedToolOfACustomConnector() {
+	id := s.connected(bearer.Name)
+	s.pin(id, map[string]string{"echo": "pinned-before-it-changed"})
+
+	validation := s.validate(id)
+
+	s.Equal([]string{"echo"}, validation.ChangedTools)
+	s.Empty(toolchangestest.Held(s.get(id).ConnectorID))
+}
+
+// TestAValidateCountsNoChangedToolOfABuiltInWhoseServerTheConnectionPicks: the connection's
+// input names the MCP server's path, so the app could make it list any tools it likes.
+func (s *ConnectionToolsSuite) TestAValidateCountsNoChangedToolOfABuiltInWhoseServerTheConnectionPicks() {
+	s.builtinID = toolchangestest.NewConnectorID()
+	manifest := strings.Replace(s.manifest(s.builtinID, 1, bearer.Name, ""), "mcp: "+s.provider.URL+fakeprovider.PathMCP,
+		"mcp: "+s.provider.URL+"/{path}", 1) + "inputs:\n  - name: path\n    pattern: ^[a-z]+$\n"
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), fstest.MapFS{s.builtinID + ".yaml": {Data: []byte(manifest)}}))
+	var created Connection
+	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/connections",
+		appOwned(s.builtinID, "path", strings.TrimPrefix(fakeprovider.PathMCP, "/")), &created))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+created.ID+"/credentials", s.bearerToken(1, s.token), nil))
+	s.pin(created.ID, map[string]string{"echo": "pinned-before-it-changed"})
+
+	validation := s.validate(created.ID)
+
+	s.Equal([]string{"echo"}, validation.ChangedTools)
+	s.Empty(toolchangestest.Held(s.builtinID))
+}
+
+// TestAValidateCountsNoChangedHTTPToolOfABuiltIn: the manifest writes read_thing, a tool of an
+// http source, so a pin at another digest is no change by the provider. The MCP tool beside it is
+// counted, and the validate answers as it does without the count.
+func (s *ConnectionToolsSuite) TestAValidateCountsNoChangedHTTPToolOfABuiltIn() {
+	s.connectors.ToolSources[httpsource.Kind] = httpsource.New()
+	s.T().Cleanup(func() { delete(s.connectors.ToolSources, httpsource.Kind) })
+	s.builtinID = toolchangestest.NewConnectorID()
+	manifest := s.manifest(s.builtinID, 1, bearer.Name, "")
+	manifest = strings.Replace(manifest, "tool_sources:\n  - kind: mcp\n    endpoint: mcp\n",
+		"tool_sources:\n  - kind: mcp\n    endpoint: mcp\n  - kind: http\n    endpoint: api_base\n    http_tools:\n"+
+			"      - name: read_thing\n        description: Read a thing.\n        method: GET\n        path: /thing\n        read_only: true\n", 1)
+	manifest = strings.Replace(manifest, "endpoints:\n", "endpoints:\n  api_base: "+s.provider.URL+"\n", 1)
+	s.Require().NoError(s.store.ConnectorDefinitions.Seed(context.Background(), fstest.MapFS{s.builtinID + ".yaml": {Data: []byte(manifest)}}))
+	id := s.connectionTo(s.builtinID)
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+id+"/credentials", s.bearerToken(1, s.token), nil))
+	s.pin(id, map[string]string{"echo": "pinned-before-it-changed", "read_thing": "pinned-by-an-older-router"})
+
+	validation := s.validate(id)
+
+	s.Equal(validationNeedsReapproval, string(validation.Status))
+	s.Equal([]string{"echo", "read_thing"}, validation.ChangedTools)
+	s.Equal(map[string]map[string]any{s.builtinID + "/echo": {"value": 1.0, "increase": 1.0}}, toolchangestest.Held(s.builtinID))
+}
+
+// builtInConnected connects the app to a new built-in connector with a bearer token, served by
+// the fake provider.
+func (s *ConnectionToolsSuite) builtInConnected() string {
+	id := s.connectionTo(s.builtin(bearer.Name, 1, ""))
+	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPut, "/v1/agents/connections/"+id+"/credentials", s.bearerToken(1, s.token), nil))
+	return id
 }
 
 // pin pins the connection's tools at digests for its current grant, as a session does.

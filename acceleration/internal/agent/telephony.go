@@ -1630,7 +1630,8 @@ func (a *Agent) press(ctx context.Context, call llm.ToolCall) (string, bool, err
 	}
 
 	if err := a.options.Telephony.SendDigits(ctx, digits); err != nil {
-		return "", false, fmt.Errorf("agent: press %s: %w", digits, err)
+		// The digits are often a PIN or an account number, and this error is logged.
+		return "", false, fmt.Errorf("agent: press: %w", err)
 	}
 	a.emitter.Send(Pressed{TurnID: call.ID, Digits: digits})
 	return fmt.Sprintf("You pressed %s. Wait for the menu to answer before saying anything.",

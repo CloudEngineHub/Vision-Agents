@@ -52,7 +52,8 @@ const Unattributed = "unattributed"
 // QueueSize bounds the rows waiting across both stages. A row is lost only when they are full,
 // and it still reaches the live counters; when the process stops before it could be written;
 // or when Postgres refuses it on its own (invalid). Each loss is logged in full and counted.
-// The live counters skip what they have no room for (router_usage_live_skipped_total).
+// The live counters skip what they have no room for, and what is left once the rows are
+// written on Close (router_usage_live_skipped_total).
 //
 // With a usage service, a row is written to be shipped, and the shard's requests table is the
 // outbox: the shipper sends each written batch at once, and the sweeper whatever it could not.
@@ -98,7 +99,6 @@ type Writer struct {
 	// When each throttled log line was last made, in Unix nanoseconds.
 	errorLogged        atomic.Int64
 	liveErrorLogged    atomic.Int64
-	liveSkippedLogged  atomic.Int64
 	unattributedLogged atomic.Int64
 	unresolvedLogged   atomic.Int64
 }
@@ -160,12 +160,9 @@ func NewWriter(options WriterOptions) *Writer {
 		timeout = defaultWriteTimeout
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	preparedSize, countingSize := 0, 0
+	preparedSize := 0
 	if options.Store != nil {
 		preparedSize = size
-	}
-	if options.Live != nil {
-		countingSize = size
 	}
 	w := &Writer{
 		store:        options.Store,
@@ -178,7 +175,7 @@ func NewWriter(options WriterOptions) *Writer {
 		queueSize:    int64(size),
 		queue:        make(chan *queued, size),
 		prepared:     make(chan *queued, preparedSize),
-		counting:     make(chan *queued, countingSize),
+		counting:     make(chan *queued, size),
 		ctx:          ctx,
 		cancel:       cancel,
 		done:         make(chan struct{}),
@@ -196,14 +193,9 @@ func NewWriter(options WriterOptions) *Writer {
 		w.grants = newGrantCounter(options.Store, options.Counted, timeout, logger)
 	}
 	writers.Store(w, struct{}{})
-	var stages sync.WaitGroup
-	stages.Go(w.count)
-	stages.Go(w.countLive)
-	stages.Go(w.write)
-	go func() {
-		stages.Wait()
-		close(w.done)
-	}()
+	go w.count()
+	go w.countLive()
+	go w.write()
 	return w
 }
 
@@ -238,7 +230,6 @@ func (w *Writer) Close(ctx context.Context) {
 		w.mu.Lock()
 		w.queue = nil
 		w.prepared = nil
-		w.counting = nil
 		w.mu.Unlock()
 	})
 }
@@ -341,10 +332,14 @@ func (w *Writer) count() {
 	defer close(w.prepared)
 	for first := range w.queue {
 		batch := takeBatch(first, w.queue)
+		if w.store == nil {
+			// Without Postgres the live counters are all a row has, so it waits on them.
+			w.countBatch(batch)
+		}
 		var lost []store.Request
 		skipped := 0
 		for _, row := range batch {
-			if w.live != nil {
+			if w.store != nil && w.live != nil {
 				select {
 				case w.counting <- row:
 				default:
@@ -361,12 +356,7 @@ func (w *Writer) count() {
 				w.prepared <- row
 			}
 		}
-		if skipped > 0 {
-			usageLiveSkipped.Add(float64(skipped))
-			if w.throttled(&w.liveSkippedLogged, errorLogEvery) {
-				w.logger.Warn("live counters skipped usage rows, since Redis is behind", "rows", skipped)
-			}
-		}
+		usageLiveSkipped.Add(float64(skipped))
 		if len(lost) > 0 {
 			w.lose(lost, lostQueueFull, nil)
 		}
@@ -374,9 +364,16 @@ func (w *Writer) count() {
 }
 
 // countLive adds the rows to the live counters and provider health, a batch per round trip.
+// Close does not wait for it: it ends the context once the rows are written, and a Redis
+// call that outlives that context still ends on its own timeout.
 func (w *Writer) countLive() {
 	for first := range w.counting {
-		w.countBatch(takeBatch(first, w.counting))
+		batch := takeBatch(first, w.counting)
+		if w.ctx.Err() != nil {
+			usageLiveSkipped.Add(float64(len(batch)))
+			continue
+		}
+		w.countBatch(batch)
 	}
 }
 
@@ -395,6 +392,7 @@ func (w *Writer) countBatch(batch []*queued) {
 
 // write is the second stage: the rows to Postgres, a batch at a time.
 func (w *Writer) write() {
+	defer close(w.done)
 	for first := range w.prepared {
 		batch := takeBatch(first, w.prepared)
 		w.oldest.Store(batch[0].at.UnixNano())

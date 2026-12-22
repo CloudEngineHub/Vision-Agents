@@ -321,7 +321,7 @@ func (s *PolicySuite) TestASandboxRunsWhenTheSlotsCannotBeCounted() {
 	tier := s.limited(b.tiers, usage.NetworkNone)
 	s.on(b.Enforcer, tier.Name)
 	slots := s.slots(b)
-	proxy.stop()
+	proxy.Stop()
 
 	release, err := slots.Take(s.ctx, false)
 
@@ -329,7 +329,7 @@ func (s *PolicySuite) TestASandboxRunsWhenTheSlotsCannotBeCounted() {
 	s.Nil(release, "no slot held, so the sandbox asks for one again")
 	s.Contains(b.logs.String(), "could not count the organization's running sandboxes")
 
-	proxy.down.Store(false)
+	proxy.Down.Store(false)
 	s.eventually(func() bool {
 		release, err = slots.Take(s.ctx, false)
 		return err == nil && release != nil
@@ -343,7 +343,7 @@ func (s *PolicySuite) TestASandboxCanceledWhileCountingLogsNothing() {
 	tier := s.limited(b.tiers, usage.NetworkNone)
 	s.on(b.Enforcer, tier.Name)
 	slots := s.slots(b)
-	proxy.stop()
+	proxy.Stop()
 	canceled, cancel := context.WithCancel(s.ctx)
 	cancel()
 

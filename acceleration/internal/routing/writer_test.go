@@ -9,9 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
-	"net"
 	"os"
 	"regexp"
 	"strings"
@@ -254,58 +252,17 @@ func (s *WriterSuite) hold(writer *Writer) (release func()) {
 }
 
 // stalledLive is a live client whose Redis stops answering once it has connected, as one too
-// slow to be of use does, until the returned function is called or the test ends.
-func (s *WriterSuite) stalledLive() (*live.Client, func()) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+// slow to be of use does, until the test ends.
+func (s *WriterSuite) stalledLive() *live.Client {
+	proxy := testenv.NewRedisProxy(s.T(), os.Getenv("ROUTER_REDIS_ADDR"))
+	client, err := live.New(live.Options{Address: proxy.Addr()})
 	s.Require().NoError(err)
-	var stalled atomic.Bool
-	released := make(chan struct{})
-	var once sync.Once
-	release := func() { once.Do(func() { close(released) }) }
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			upstream, err := net.Dial("tcp", os.Getenv("ROUTER_REDIS_ADDR"))
-			if err != nil {
-				_ = conn.Close()
-				continue
-			}
-			go func() {
-				_, _ = io.Copy(conn, upstream)
-				_ = conn.Close()
-			}()
-			go func() {
-				defer upstream.Close()
-				buf := make([]byte, 32<<10)
-				for {
-					n, err := conn.Read(buf)
-					if n > 0 && stalled.Load() {
-						<-released
-					}
-					if n > 0 {
-						if _, err := upstream.Write(buf[:n]); err != nil {
-							return
-						}
-					}
-					if err != nil {
-						return
-					}
-				}
-			}()
-		}
-	}()
-	client, err := live.New(live.Options{Address: listener.Addr().String()})
-	s.Require().NoError(err)
-	stalled.Store(true)
+	proxy.Held.Store(true)
 	s.T().Cleanup(func() {
-		release()
+		proxy.Held.Store(false)
 		client.Close()
-		_ = listener.Close()
 	})
-	return client, release
+	return client
 }
 
 // lostRow is the row a "usage row lost" line carries, decoded as replaying it would.
@@ -483,14 +440,11 @@ func (s *WriterSuite) TestARowLostToAFullQueueStillReachesTheLiveCounters() {
 func (s *WriterSuite) TestAStalledRedisHoldsNoRowBackFromPostgres() {
 	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostQueueFull))
 	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
-	stalled, release := s.stalledLive()
 	writer := s.newWriter(func(options *WriterOptions) {
-		options.Live = stalled
+		options.Live = s.stalledLive()
 		options.QueueSize = 4
 		options.WriteTimeout = time.Minute
 	})
-	// Let go of Redis before the writer closes, which would otherwise wait on it.
-	s.T().Cleanup(release)
 
 	started := time.Now()
 	for i := range 10 {
@@ -500,25 +454,46 @@ func (s *WriterSuite) TestAStalledRedisHoldsNoRowBackFromPostgres() {
 
 	s.Less(time.Since(started), 5*time.Second, "no row waits on the round trip Redis never answers")
 	s.Equal(lostBefore, testutil.ToFloat64(usageLost.WithLabelValues(lostQueueFull)), "no row is lost")
-	// One row is in the stalled round trip and four wait for the next, so the rest are skipped.
-	s.GreaterOrEqual(testutil.ToFloat64(usageLiveSkipped)-skippedBefore, 5.0)
-	s.Contains(s.logs.String(), "live counters skipped usage rows")
+	// The live queue holds QueueSize rows and one batch is in the stalled round trip.
+	s.risen(usageLiveSkipped, skippedBefore, 1)
 }
 
-func (s *WriterSuite) TestCloseWritesWhatIsQueuedWhileRedisIsStalled() {
-	before := testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))
-	stalled, _ := s.stalledLive()
-	writer := NewWriter(WriterOptions{Store: s.store, Live: stalled, Logger: s.logger, WriteTimeout: time.Minute})
+func (s *WriterSuite) TestCloseWritesTheRowsAndSkipsTheLiveCountersOfAStalledRedis() {
+	lostBefore := testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown))
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	writer := NewWriter(WriterOptions{Store: s.store, Live: s.stalledLive(), Logger: s.logger, WriteTimeout: time.Minute})
 	for range 50 {
 		s.Require().True(writer.enqueue(s.row(nil)))
 	}
 
-	ctx, cancel := context.WithTimeout(s.ctx, time.Second)
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 	defer cancel()
+	started := time.Now()
 	writer.Close(ctx)
 
-	s.Len(s.rows(), 50, "every row queued before Close is written, though Redis never answered")
-	s.Equal(before, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown)))
+	s.Less(time.Since(started), 5*time.Second, "Close returns once the rows are written, not when Redis answers")
+	s.Len(s.rows(), 50, "every row queued before Close is written")
+	s.Equal(lostBefore, testutil.ToFloat64(usageLost.WithLabelValues(lostShutdown)))
+	// Every row but the batch in the stalled round trip is counted as skipped.
+	s.risen(usageLiveSkipped, skippedBefore, 1)
+}
+
+func (s *WriterSuite) TestALiveOnlyWriterSkipsNoRowOnAStalledRedis() {
+	skippedBefore := testutil.ToFloat64(usageLiveSkipped)
+	writer := NewWriter(WriterOptions{Live: s.stalledLive(), Logger: s.logger, QueueSize: 1, WriteTimeout: time.Minute})
+	s.T().Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		writer.Close(ctx)
+	})
+
+	for range 5 {
+		writer.enqueue(s.row(nil))
+	}
+
+	// Without Postgres the live counters are all a row has: one past the queue is lost loudly
+	// as queue_full, never skipped quietly.
+	s.Never(func() bool { return testutil.ToFloat64(usageLiveSkipped) > skippedBefore }, 500*time.Millisecond, 10*time.Millisecond)
 }
 
 func (s *WriterSuite) TestWithPostgresDownAFatalStatStillTakesItsProviderOutAtOnce() {
@@ -560,9 +535,16 @@ func (s *WriterSuite) TestALostRowIsLoggedSoItCanBeReplayed() {
 	var match [][]string
 	s.Require().Eventually(func() bool {
 		match = lostRow.FindAllStringSubmatch(s.logs.String(), -1)
-		return len(match) > 0 && strings.Contains(match[len(match)-1][0], lost.request.UsageID.String())
+		// Rows lost by enqueue and by the first stage can be logged in either order.
+		for _, m := range match {
+			if strings.Contains(m[0], lost.request.UsageID.String()) {
+				match = [][]string{m}
+				return true
+			}
+		}
+		return false
 	}, 5*time.Second, 10*time.Millisecond)
-	raw, err := hex.DecodeString(match[len(match)-1][1])
+	raw, err := hex.DecodeString(match[0][1])
 	s.Require().NoError(err)
 	var replayed store.Request
 	s.Require().NoError(json.Unmarshal(raw, &replayed))

@@ -50,7 +50,7 @@ var (
 	usageLiveSkipped = promauto.NewCounter(prometheus.CounterOpts{
 		Namespace: "router",
 		Name:      "usage_live_skipped_total",
-		Help:      "Usage rows left out of the live counters because Redis was behind; the rows are still written",
+		Help:      "Usage rows written to Postgres but left out of the live counters, because Redis was behind or the writer was closing",
 	})
 	usageUnattributed = promauto.NewCounter(prometheus.CounterOpts{
 		Namespace: "router",

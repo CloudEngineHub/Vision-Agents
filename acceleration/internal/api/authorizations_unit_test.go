@@ -91,7 +91,7 @@ func (s *MissingOAuthClientSuite) TestPublicURLHelpersKeepLocalHTTPAndRejectUnsa
 		s.False((&Server{publicURL: bad}).attemptCookie("id", "val", time.Now().Add(time.Minute)).Secure, bad)
 		s.Nil(ConnectorConsents(&store.Store{}, registry, &auth.Sealer{}, nil, bad), bad)
 
-		_, beginErr := (consents{publicURL: bad}).begin(s.T().Context(), store.ConnectorConnection{}, nil, "", "")
+		_, beginErr := (consents{publicURL: bad}).begin(s.T().Context(), store.ConnectorConnection{}, nil, "", "", confirmation{})
 		s.Require().Error(beginErr, bad)
 		s.Contains(beginErr.Error(), "this deployment cannot start consents", bad)
 

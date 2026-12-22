@@ -1432,6 +1432,43 @@ func (s *StoreSuite) TestABindingAloneKeepsAnUnforcedDeleteOff() {
 	s.ErrorIs(err, ErrConnectorDefinitionInUse)
 }
 
+func (s *StoreSuite) TestAConnectorWithALiveConnectionAloneIsInUse() {
+	id := s.crm("acme-app")
+	s.crmConnection("acme-app")
+
+	inUse, err := s.store.ConnectorDefinitions.InUse(s.ctx, "acme-app", id)
+
+	s.Require().NoError(err)
+	s.True(inUse)
+}
+
+func (s *StoreSuite) TestAConnectorWithABindingAloneIsInUse() {
+	id := s.crm("acme-app")
+	s.boundConfig("acme-app", crmBinding("inbox", ""))
+
+	inUse, err := s.store.ConnectorDefinitions.InUse(s.ctx, "acme-app", id)
+
+	s.Require().NoError(err)
+	s.True(inUse)
+}
+
+func (s *StoreSuite) TestAConnectorWithOnlyAGoneConnectionOrAnotherAppsOrConnectorsUsesIsNotInUse() {
+	id := s.crm("acme-app")
+	s.crm("other-app")
+	s.seed(acmeManifest)
+	s.Require().NoError(s.store.ConnectorConnections.Insert(s.ctx, testSchemes, &ConnectorConnection{CustomerID: "acme-app",
+		ConnectorID: "acme", DefinitionRevision: 1, OwnerType: OwnerApp, AuthScheme: testKey}))
+	gone := s.crmConnection("acme-app")
+	s.Require().NoError(s.store.ConnectorConnections.Delete(s.ctx, "acme-app", gone.ID))
+	s.crmConnection("other-app")
+	s.boundConfig("other-app", crmBinding("inbox", ""))
+
+	inUse, err := s.store.ConnectorDefinitions.InUse(s.ctx, "acme-app", id)
+
+	s.Require().NoError(err)
+	s.False(inUse)
+}
+
 func (s *StoreSuite) TestAForcedDeleteDeletesItsConnectionsAndLeavesTheBindings() {
 	id := s.crm("acme-app")
 	granted := s.crmConnection("acme-app")

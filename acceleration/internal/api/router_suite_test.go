@@ -1230,6 +1230,14 @@ func (s *RouterSuite) hangUpOnQuery(value string, hangUp context.CancelFunc) {
 	s.failFirstQueries(value, 1)
 }
 
+// hangUpAfterQuery has the caller hang up, by calling hangUp, once the first query that contains value has run,
+// until the test ends.
+func (s *RouterSuite) hangUpAfterQuery(value string, hangUp context.CancelFunc) {
+	s.failing.afterValue.Store(&value)
+	s.failing.afterHangUp.Store(&hangUp)
+	s.T().Cleanup(func() { s.failing.afterValue.Store(nil) })
+}
+
 // failingQueries makes each query that contains a value fail, while it has failures left. The
 // query stops before Postgres gets it, with the same error as when the database does not answer
 // in time, or, with hangUp set, as when the caller hangs up.
@@ -1238,6 +1246,9 @@ type failingQueries struct {
 	skip   atomic.Int64
 	left   atomic.Int64
 	hangUp atomic.Pointer[context.CancelFunc]
+	// afterValue and afterHangUp have the caller hang up once the first query that contains afterValue has run.
+	afterValue  atomic.Pointer[string]
+	afterHangUp atomic.Pointer[context.CancelFunc]
 }
 
 func (f *failingQueries) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
@@ -1254,7 +1265,15 @@ func (f *failingQueries) BeforeQuery(ctx context.Context, event *bun.QueryEvent)
 	return expired
 }
 
-func (*failingQueries) AfterQuery(context.Context, *bun.QueryEvent) {}
+func (f *failingQueries) AfterQuery(_ context.Context, event *bun.QueryEvent) {
+	value := f.afterValue.Load()
+	if value == nil || !strings.Contains(event.Query, *value) {
+		return
+	}
+	if hangUp := f.afterHangUp.Swap(nil); hangUp != nil {
+		(*hangUp)()
+	}
+}
 
 // hook makes the queries of each of pgStore's databases fail as f says.
 func (f *failingQueries) hook(pgStore *store.Store) {
@@ -3421,6 +3440,16 @@ func (s *RouterSuite) revise(connector string, change func(*core.Manifest)) {
 func (s *RouterSuite) boundForcedDelete(wait time.Duration) {
 	s.router.forcedDeleteWait = wait
 	s.T().Cleanup(func() { s.router.forcedDeleteWait = forcedDeleteWait })
+}
+
+// lockDefinition takes the lock ConnectorDefinitions.Delete takes first on connector, in a
+// transaction the test ends: lockUntilCommit with definitionLockSeed, 833.
+func (s *RouterSuite) lockDefinition(connector string) bun.Tx {
+	tx, err := s.store.GlobalDB().BeginTx(context.Background(), nil)
+	s.Require().NoError(err)
+	_, err = tx.ExecContext(context.Background(), "SELECT pg_advisory_xact_lock(hashtextextended(?, 833))", s.customerID()+"/"+connector)
+	s.Require().NoError(err)
+	return tx
 }
 
 // boundRevoke sets the bound of detached revocations that read revokeBudget() for the test.

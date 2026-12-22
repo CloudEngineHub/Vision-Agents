@@ -481,6 +481,14 @@ func (s *Server) getConnection(ctx context.Context, request *connectionRequest) 
 // revoking its tokens because an unavailable key blocked reading them before the callback ran.
 const deleteTokenReadWarnLog = "could not read a connection's tokens before its delete"
 
+// afterConnectionDelete, afterUserDelete and afterConnectorDelete are how a revoke log names a grant that the delete
+// of a connection, of a user's connections or of a custom connector ended.
+const (
+	afterConnectionDelete = "connection_delete"
+	afterUserDelete       = "user_delete"
+	afterConnectorDelete  = "connector_delete"
+)
+
 // errConnectionDeleted tells pgsealed to skip stale-key rewraps and data-key reseals after
 // deleteConnection removes the row inside the credentials callback.
 var errConnectionDeleted = errors.New("api: connection deleted")
@@ -543,7 +551,7 @@ func (s *Server) deleteConnection(ctx context.Context, request *deleteConnection
 		ID: connection.ID, ConnectorID: connection.ConnectorID, OwnerType: connection.OwnerType,
 		HadGrant: len(connection.CredentialsSealed) > 0 || held.Credentials.Scheme != "",
 	}, core.CredentialChange{Current: core.FingerprintsOf(s.connectors.Schemes, held.Credentials)})
-	s.revokeAtProvider(ctx, connection, held, "connection_delete")
+	s.revokeAtProvider(ctx, connection, held, afterConnectionDelete)
 	return nil, nil
 }
 
@@ -713,19 +721,31 @@ func contextEnded(ctx context.Context) error {
 	return nil
 }
 
-// revokeGrants revokes each grant in held concurrently (up to revokeConcurrency) under one
-// revokeBudget timeout. It returns the connections that the provider revoked.
-func (s *Server) revokeGrants(ctx context.Context, connections []store.ConnectorConnection, held map[string]core.CredentialState, after string) []store.ConnectorConnection {
+// unstoredGrant is a grant that a consent held for its user to confirm, with the connection it was for.
+type unstoredGrant struct {
+	connection store.ConnectorConnection
+	held       core.CredentialState
+}
+
+// revokeGrants revokes each grant in held, and each of unstored, concurrently (up to revokeConcurrency) under one
+// revokeBudget timeout. It returns the connections whose grant in held the provider revoked.
+func (s *Server) revokeGrants(ctx context.Context, connections []store.ConnectorConnection, held map[string]core.CredentialState,
+	after string, unstored ...unstoredGrant) []store.ConnectorConnection {
 	// We detach the batch context since caller cancellation must not leave remaining grants
 	// active at the provider once a delete starts.
 	batchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.revokeBudget())
 	defer cancel()
 
-	revokedMask := make([]bool, len(connections))
+	grants := make([]unstoredGrant, 0, len(connections)+len(unstored))
+	for _, connection := range connections {
+		grants = append(grants, unstoredGrant{connection: connection, held: held[connection.ID]})
+	}
+	grants = append(grants, unstored...)
+	revokedMask := make([]bool, len(grants))
 	var group errgroup.Group
 	group.SetLimit(revokeConcurrency)
-	for i, connection := range connections {
-		cred := held[connection.ID]
+	for i, grant := range grants {
+		connection, cred := grant.connection, grant.held
 		if cred.Credentials.Scheme == "" {
 			continue
 		}

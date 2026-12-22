@@ -165,6 +165,14 @@ type ToolApprovalIgnored struct {
 	Reason    string
 }
 
+// ConsentConfirmed is how a consent ended that a watcher confirmed (Server.confirmConsent): Status is a status
+// of the consent's callback, such as connected.
+type ConsentConfirmed struct {
+	AuthorizationID string
+	ConnectionID    string
+	Status          string
+}
+
 // ToolResultIgnored is a tool_result no call took, with the ids it named and why.
 type ToolResultIgnored struct {
 	ID        string
@@ -1402,6 +1410,11 @@ func (s *Session) ReportTo(watching <-chan Event, err error, context string) {
 // its sender can tell which of its answers it is.
 func (s *Session) IgnoreApproval(id, commandID, turnID string, reason error) {
 	s.events.Publish(ToolApprovalIgnored{ID: id, CommandID: commandID, TurnID: turnID, Reason: reason.Error()})
+}
+
+// ConfirmedConsent tells the watchers how a consent ended that one of them confirmed.
+func (s *Session) ConfirmedConsent(authorizationID, connectionID, status string) {
+	s.events.Publish(ConsentConfirmed{AuthorizationID: authorizationID, ConnectionID: connectionID, Status: status})
 }
 
 // IgnoreToolResult tells the watchers a tool_result reached no call, naming the ids it sent so

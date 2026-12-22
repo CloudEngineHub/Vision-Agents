@@ -419,7 +419,7 @@ func (s *SessionConnectorsSuite) TestABindingWhoseConnectorAForcedDeleteRemovedS
 	connector := s.connector()
 	appOwned, echo := s.connection(nil, connector)
 	config := s.config(s.binding("crm", connector, "fixed", appOwned, echo))
-	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+connector+"?force=true", nil, nil))
+	s.Require().Equal(http.StatusNoContent, s.deleteConnector(connector, true))
 
 	opened := s.client.createSession(s.session(config, nil))
 	s.client.stopSession(opened.Id)
@@ -515,7 +515,7 @@ func (s *SessionConnectorsSuite) TestABindingWhoseConnectorIsGoneDoesNotCountBes
 	gone.Sandbox = true
 	config := s.config()
 	s.storeBindings(config, slack, gone)
-	s.Require().Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+connector+"?force=true", nil, nil))
+	s.Require().Equal(http.StatusNoContent, s.deleteConnector(connector, true))
 
 	opened := s.client.createSession(s.session(config, nil))
 	s.client.stopSession(opened.Id)

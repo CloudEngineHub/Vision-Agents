@@ -3617,7 +3617,7 @@ func (s *ConfigsSuite) TestAnUpdateKeepingABindingToAForceDeletedConnectorIsAcce
 	custom["connector_id"] = manifest.ID
 	created := s.createConfig(map[string]any{"name": "builder", "connectors": []map[string]any{custom}})
 	s.Require().Equal(http.StatusNoContent,
-		s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+manifest.ID+"?force=true", nil, nil))
+		s.deleteConnector(manifest.ID, true))
 
 	status, _ := s.serverClient.call(http.MethodPut, "/v1/agents/configs/"+created.Id, map[string]any{"name": "builder"})
 

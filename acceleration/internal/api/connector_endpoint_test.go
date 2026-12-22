@@ -653,7 +653,7 @@ func (s *ConnectorEndpointSuite) TestAnUpdateWithoutTheEndpointAfterADeleteIsACo
 	id := s.connector(countedEndpoint)
 	deleted := new(int)
 	s.between(id, func() {
-		*deleted = s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil)
+		*deleted = s.deleteConnector(id, true)
 	})
 
 	status, answered := s.refused(s.describedWithoutEndpoint(id))
@@ -670,7 +670,7 @@ func (s *ConnectorEndpointSuite) TestAnUpdateWithoutTheEndpointAfterADeleteAndAN
 	id := s.connector(countedEndpoint)
 	deleted, created := new(int), new(int)
 	s.between(id, func() {
-		*deleted = s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil)
+		*deleted = s.deleteConnector(id, true)
 		*created = s.serverClient.do(http.MethodPost, "/v1/agents/connectors", s.body(id, movedEndpoint), nil)
 	})
 
@@ -690,7 +690,7 @@ func (s *ConnectorEndpointSuite) TestAnUpdateWithoutTheEndpointAfterADeleteAndAN
 	id := s.connector(countedEndpoint)
 	deleted, created := new(int), new(int)
 	s.between(id, func() {
-		*deleted = s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil)
+		*deleted = s.deleteConnector(id, true)
 		*created = s.serverClient.do(http.MethodPost, "/v1/agents/connectors", s.body(id, countedEndpoint), nil)
 	})
 
@@ -714,7 +714,7 @@ func (s *ConnectorEndpointSuite) TestAnUpdateWithoutTheEndpointAfterADeleteAndTw
 	s.Require().Equal(http.StatusOK, s.serverClient.do(http.MethodPost, "/v1/agents/connectors", again, nil))
 	deleted, created, updated := new(int), new(int), new(int)
 	s.between(id, func() {
-		*deleted = s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil)
+		*deleted = s.deleteConnector(id, true)
 		*created = s.serverClient.do(http.MethodPost, "/v1/agents/connectors", s.body(id, countedEndpoint), nil)
 		*updated = s.serverClient.do(http.MethodPost, "/v1/agents/connectors", again, nil)
 	})

@@ -317,11 +317,11 @@ func (s *ConnectorLoginSuite) TestABeginConsentRetriesWithoutConnectionIDWhenSch
 	s.setState(other, func(state *core.CredentialState) { state.ConnectedAt = time.Now().UTC() })
 	// A second connected account keeps impliedSelection from opening crm before the login runs.
 	s.connection("alice", "third")
-	const returnTo = "https://session.example/done"
+	const returnTo, sessionID = "https://session.example/done", "session-retry"
 	var requested []ConsentRequest
 	dropOld := false
 	spec := s.persisted(s.spec(s.config(s.chosen("crm", "whoami")), "alice", nil))
-	spec.ReturnURL = returnTo
+	spec.ReturnURL, spec.ID = returnTo, sessionID
 	d, _, _, err := s.attachWithConsents(spec)
 	s.Require().NoError(err)
 	d.logins.consents = func(_ context.Context, req ConsentRequest) (Consent, error) {
@@ -349,10 +349,10 @@ func (s *ConnectorLoginSuite) TestABeginConsentRetriesWithoutConnectionIDWhenSch
 
 	s.Require().NoError(err)
 	s.Equal([]ConsentRequest{
-		{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", ConnectionID: "", ReturnURL: returnTo},
-		{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", ConnectionID: old, ReturnURL: returnTo},
-		{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", ConnectionID: "", ReturnURL: returnTo},
-		{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", ConnectionID: other, ReturnURL: returnTo},
+		{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", UserKind: auth.KindAuthenticated, SessionID: sessionID, ConnectionID: "", ReturnURL: returnTo},
+		{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", UserKind: auth.KindAuthenticated, SessionID: sessionID, ConnectionID: old, ReturnURL: returnTo},
+		{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", UserKind: auth.KindAuthenticated, SessionID: sessionID, ConnectionID: "", ReturnURL: returnTo},
+		{CustomerID: s.customerID, ConnectorID: s.connectorID, UserID: "alice", UserKind: auth.KindAuthenticated, SessionID: sessionID, ConnectionID: other, ReturnURL: returnTo},
 	}, requested)
 	s.Contains(asked, `"status":"authorization_required"`)
 	s.Contains(still, `"status":"authorization_required"`, "a replacement connected earlier must still be reconnected")
@@ -1811,6 +1811,26 @@ func (s *ConnectorLoginSuite) TestALoginNotFinishedInTimeEndsTheCall() {
 	s.Require().NoError(got.err)
 	s.Contains(got.said, `"status":"expired"`)
 	s.Equal(persistent.AuthorizationExpired, s.endedOf("call-1"))
+}
+
+// A consent whose grant waits for alice to confirm it, which nobody confirms in time, ends the call as an unfinished
+// consent does, and the next call asks again with a new consent.
+func (s *ConnectorLoginSuite) TestAHeldLoginNobodyConfirmedEndsTheCallAndTheNextCallAsksAgain() {
+	mine := s.pending("alice", "primary")
+	s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice", Name: "CRM",
+		ExpiresAt: time.Now().Add(300 * time.Millisecond), Held: true}
+	d := s.held()
+
+	got := s.answerOf(s.callInBackground(s.ctx, d, "call-1", "crm__call_tool", `{"tool":"whoami"}`))
+
+	s.Require().NoError(got.err)
+	s.Contains(got.said, `"status":"expired"`)
+	s.Equal(persistent.AuthorizationExpired, s.endedOf("call-1"))
+	s.begun = Consent{ConnectionID: mine, AuthorizationID: "attempt-alice-2", Name: "CRM",
+		ExpiresAt: time.Now().Add(10 * time.Minute), Held: true}
+	s.callInBackground(s.ctx, d, "call-2", "crm__call_tool", `{"tool":"whoami"}`)
+	s.Require().Eventually(func() bool { return s.stepOf("call-2") != nil }, 5*time.Second, 10*time.Millisecond)
+	s.Equal(2, s.begins, "the next call begins a new consent")
 }
 
 // The callback ran on another router, so nothing is handed back here. The waiting call reads

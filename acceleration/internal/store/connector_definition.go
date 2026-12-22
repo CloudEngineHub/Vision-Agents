@@ -660,12 +660,9 @@ func (r *ConnectorDefinitions) Delete(ctx context.Context, customerID, id string
 			OwnerType string `bun:"owner_type"`
 			HadGrant  bool   `bun:"had_grant"`
 		}
-		err = tx.NewSelect().Model((*ConnectorConnection)(nil)).
+		err = liveConnectionsOf(tx.NewSelect().Model((*ConnectorConnection)(nil)), customerID, id).
 			Column("cc.id", "cc.owner_type").
 			ColumnExpr("cc.credentials_sealed <> ''::bytea AS had_grant").
-			Where("cc.customer_id = ?", customerID).
-			Where("cc.connector_id = ?", id).
-			Where("cc.deleted_at IS NULL").
 			Order("cc.created_at", "cc.id").
 			For("NO KEY UPDATE").
 			Scan(ctx, &connections)
@@ -712,6 +709,27 @@ func (r *ConnectorDefinitions) Delete(ctx context.Context, customerID, id string
 		return deleted, stack.Wrap(err)
 	}
 	return deleted, nil
+}
+
+// InUse says whether an unforced Delete of the customer's connector id would be refused: a live connection of
+// the connector, or a live agent config binding it, exists.
+func (r *ConnectorDefinitions) InUse(ctx context.Context, customerID, id string) (bool, error) {
+	live, err := liveConnectionsOf(r.store.global.NewSelect().Model((*ConnectorConnection)(nil)), customerID, id).Exists(ctx)
+	if err != nil {
+		return false, stack.Wrap(fmt.Errorf("store: a connector's live connections: %w", err))
+	}
+	if live {
+		return true, nil
+	}
+	bindings, err := r.BindingUses(ctx, customerID, id, 1)
+	return len(bindings) > 0, err
+}
+
+// liveConnectionsOf keeps the customer's live connections of the connector id, which refuse an unforced Delete.
+func liveConnectionsOf(q *bun.SelectQuery, customerID, id string) *bun.SelectQuery {
+	return q.Where("cc.customer_id = ?", customerID).
+		Where("cc.connector_id = ?", id).
+		Where("cc.deleted_at IS NULL")
 }
 
 // BindingUses are the bindings of the customer's live agent configs that name the connector id,

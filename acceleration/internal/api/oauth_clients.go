@@ -349,7 +349,8 @@ func (s *Server) getConnectorOAuthClient(ctx context.Context, request *getOAuthC
 }
 
 // oauthClientLockWait bounds shared OAuth client lock waits, since deleteConnectorOAuthClient
-// and forced deleteConnector hold the exclusive lock to read and revoke grants before deleting.
+// and deleteConnector hold the exclusive lock to read and revoke grants before deleting: a forced
+// delete always, an unforced one when a consent still holds a grant for its user to confirm.
 func (s *Server) oauthClientLockWait() time.Duration {
 	return 2*s.forcedDeleteBudget() + s.revokeBudget()
 }

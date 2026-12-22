@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"testing/fstest"
 	"time"
 
@@ -459,7 +460,7 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientBlocksConcurrentConsentMi
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+connector+"/oauth-client", nil, nil))
 }
 
-func (s *AuthorizationsSuite) holdOAuthClientLock(connector string) func() {
+func (s *RouterSuite) holdOAuthClientLock(connector string) func() {
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
@@ -1254,7 +1255,10 @@ func (s *AuthorizationsSuite) TestRemovingTheAppsClientPreservesANewerGrantWhenS
 	s.Equal(ConnectionStatus(store.ConnectionNeedsReauthorization), s.get(ids[1]).Status)
 }
 
-func awaitWithin[T any](s *AuthorizationsSuite, ch <-chan T, msg string) T {
+func awaitWithin[T any](s interface {
+	T() *testing.T
+	FailNow(string, ...any) bool
+}, ch <-chan T, msg string) T {
 	s.T().Helper()
 	select {
 	case v := <-ch:
@@ -1266,7 +1270,7 @@ func awaitWithin[T any](s *AuthorizationsSuite, ch <-chan T, msg string) T {
 	}
 }
 
-func (s *AuthorizationsSuite) forcedConnectorPath(connector string) string {
+func (s *RouterSuite) forcedConnectorPath(connector string) string {
 	return "/v1/agents/connectors/" + connector + "?force=true"
 }
 

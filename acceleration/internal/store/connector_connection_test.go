@@ -174,6 +174,26 @@ func (s *StoreSuite) TestAConnectionIsOnlyItsOwnCustomers() {
 	s.NoError(err, "another customer's delete leaves it alone")
 }
 
+// GetAny reads a connection of its own customer's after a soft delete too, and no hard deleted one.
+func (s *StoreSuite) TestGetAnyReadsTheCustomersConnectionAfterItsDeleteToo() {
+	deleted, live := s.connection("acme-app", userOwned("alice")), s.connection("acme-app", nil)
+	s.Require().NoError(s.store.ConnectorConnections.Delete(s.ctx, "acme-app", deleted.ID))
+
+	read, err := s.store.ConnectorConnections.GetAny(s.ctx, "acme-app", deleted.ID)
+	s.Require().NoError(err)
+	s.Equal(deleted.ID, read.ID)
+	s.Equal(deleted.Inputs, read.Inputs)
+	read, err = s.store.ConnectorConnections.GetAny(s.ctx, "acme-app", live.ID)
+	s.Require().NoError(err)
+	s.Equal(live.ID, read.ID)
+	_, err = s.store.ConnectorConnections.GetAny(s.ctx, "other-app", deleted.ID)
+	s.ErrorIs(err, ErrNoConnectorConnection, "another customer does not read it")
+	_, err = s.store.ConnectorConnections.DeleteUser(s.ctx, "acme-app", "alice")
+	s.Require().NoError(err)
+	_, err = s.store.ConnectorConnections.GetAny(s.ctx, "acme-app", deleted.ID)
+	s.ErrorIs(err, ErrNoConnectorConnection, "a user delete removes the row")
+}
+
 func (s *StoreSuite) TestListingByOwnerReturnsOnlyThatOwnersConnectionsNewestFirst() {
 	first := s.connection("acme-app", userOwned("alice"))
 	s.connection("acme-app", userOwned("bob"))
@@ -661,21 +681,31 @@ func (s *StoreSuite) TestDeletingAUsersConnectionsRemovesEveryOneOfThemAndNothin
 	live := s.connection("acme-app", userOwned("alice"))
 	s.granted(live)
 	gone := s.connection("acme-app", userOwned("alice"))
+	second := s.consumed(gone, "state-of-alices-second-used-consent")
 	s.Require().NoError(s.store.ConnectorConnections.Delete(s.ctx, "acme-app", gone.ID))
 	pending := s.connection("acme-app", userOwned("alice"))
 	s.attempt(pending, "state-of-alices-consent")
+	first := s.consumed(pending, "state-of-alices-first-used-consent")
 	s.invocation(live, time.Second, "")
 	bob := s.connection("acme-app", userOwned("bob"))
+	s.consumed(bob, "state-of-bobs-used-consent")
 	app := s.connection("acme-app", nil)
 	elsewhere := s.connection("other-app", userOwned("alice"))
 
 	deleted, err := s.store.ConnectorConnections.DeleteUser(s.ctx, "acme-app", "alice")
 
 	s.Require().NoError(err)
+	consents := map[string][]string{}
+	for i := range deleted {
+		consents[deleted[i].ID] = attemptIDs(deleted[i].Consents)
+		deleted[i].Consents = nil
+	}
+	s.Equal(map[string][]string{live.ID: {}, gone.ID: {second.ID}, pending.ID: {first.ID}}, consents,
+		"the used consents come back with their own connection, and the unused one does not")
 	s.ElementsMatch([]DeletedConnection{
-		{ID: live.ID, ConnectorID: "acme", OwnerType: OwnerUser, HadGrant: true},
-		{ID: gone.ID, ConnectorID: "acme", OwnerType: OwnerUser},
-		{ID: pending.ID, ConnectorID: "acme", OwnerType: OwnerUser},
+		{ID: live.ID, ConnectorID: "acme", OwnerType: OwnerUser, HadGrant: true, AuthScheme: live.AuthScheme, Inputs: live.Inputs},
+		{ID: gone.ID, ConnectorID: "acme", OwnerType: OwnerUser, AuthScheme: gone.AuthScheme, Inputs: gone.Inputs},
+		{ID: pending.ID, ConnectorID: "acme", OwnerType: OwnerUser, AuthScheme: pending.AuthScheme, Inputs: pending.Inputs},
 	}, deleted)
 	var left int
 	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx,
@@ -725,6 +755,22 @@ func (s *ShardedStoreSuite) TestDeletingAUsersConnectionsDeletesTheirInvocations
 		s.Zero(alice, "none of the deleted user's calls stays in any database")
 		s.Equal(1, bob, "another user's stay")
 	}
+}
+
+// The connection a user delete hands back for a revoke has the id, connector, scheme and inputs it was stored with,
+// and the customer that the caller names.
+func (s *StoreSuite) TestADeletedConnectionHandsBackWhatItsRevokeReads() {
+	alices := s.connection("acme-app", func(connection *ConnectorConnection) {
+		userOwned("alice")(connection)
+		connection.Inputs = map[string]string{"region": "eu", "tenant": "north"}
+	})
+
+	deleted, err := s.store.ConnectorConnections.DeleteUser(s.ctx, "acme-app", "alice")
+
+	s.Require().NoError(err)
+	s.Require().Len(deleted, 1)
+	s.Equal(ConnectorConnection{ID: alices.ID, CustomerID: "acme-app", ConnectorID: "acme", AuthScheme: "test_key",
+		Inputs: map[string]string{"region": "eu", "tenant": "north"}}, deleted[0].Connection("acme-app"))
 }
 
 // TestDeletingAUsersConnectionsDeletesTheirEventSubscriptions: the subscriptions' sealed secrets and

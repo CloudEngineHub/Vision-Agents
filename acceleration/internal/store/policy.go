@@ -81,6 +81,9 @@ type PolicyDocument struct {
 	// AllowedReturnURLs are the return URLs an app's devices may name for a session. On an
 	// app's document only.
 	AllowedReturnURLs []string `json:"allowed_return_urls,omitempty"`
+	// RequireConsentConfirmation holds the grant of a consent that a session begins with a native app or
+	// loopback return_url until the session's user confirms it. On an app's document only.
+	RequireConsentConfirmation *bool `json:"require_consent_confirmation,omitempty"`
 }
 
 // PolicyDataPolicy is what a policy requires of what a provider does with what it is sent. It

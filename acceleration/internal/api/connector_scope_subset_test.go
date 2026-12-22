@@ -249,7 +249,7 @@ func (s *ConnectorScopeSubsetSuite) TestAStepUpWhoseInsidePartIsGrantedOnTheConn
 	c := consents{store: s.store, registry: s.connectors, secrets: s.sealer, publicURL: s.publicURL}
 
 	_, err = c.begin(s.T().Context(), connection,
-		&core.Outcome{Kind: core.OutcomeScopeRequired, Scopes: []string{"files:read", "channels:history"}}, "", "")
+		&core.Outcome{Kind: core.OutcomeScopeRequired, Scopes: []string{"files:read", "channels:history"}}, "", "", confirmation{})
 
 	refusal, ok := errors.AsType[APIError](err)
 	s.Require().True(ok, "%v", err)
@@ -374,7 +374,7 @@ func (s *ConnectorScopeSubsetSuite) stepUpURL(asked ...string) (string, error) {
 	connection, err := s.store.ConnectorConnections.Get(s.T().Context(), s.customerID(), id)
 	s.Require().NoError(err)
 	c := consents{store: s.store, registry: s.connectors, secrets: s.sealer, publicURL: s.publicURL}
-	begun, err := c.begin(s.T().Context(), connection, &core.Outcome{Kind: core.OutcomeScopeRequired, Scopes: asked}, "", "")
+	begun, err := c.begin(s.T().Context(), connection, &core.Outcome{Kind: core.OutcomeScopeRequired, Scopes: asked}, "", "", confirmation{})
 	if err != nil {
 		return "", err
 	}

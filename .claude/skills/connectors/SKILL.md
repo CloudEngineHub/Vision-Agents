@@ -315,6 +315,15 @@ answers the device with a 400 `validation_failed` on `return_url`. A CLI's local
 browser. A spoken turn on a call has no reply to show it on, so by voice the binding answers that it
 is not available.
 
+An app's backend can turn on `require_consent_confirmation` in the app policy. A consent that a session
+starts with a native app scheme or a loopback http `return_url` then connects only after the session's
+user confirms it. The browser returns to `return_url` with `status=awaiting_confirmation`,
+`authorization_id` and `confirmation_code` in the query, and nothing is saved yet. The client sends
+`confirm_consent` (`authorization_id`, `confirmation_code`) on the events socket of the session,
+`/v1/agents/sessions/{id}/events`, and gets `consent_confirmed` back. A consent that nobody confirms in ten
+minutes ends like one that was never finished. The setting is off by default, and an https `return_url` is
+not affected.
+
 `require_approval: ["create_issue", "delete_*"]` on a binding holds each call of a tool it names
 until the session's user allows it. The call's step is `awaiting_approval`, addressed to them, and
 nothing reaches the provider before they answer with `tool_approval` (`tool_call_id`, the reply's

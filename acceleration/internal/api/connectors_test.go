@@ -1055,7 +1055,7 @@ func (s *ConnectorsSuite) TestAnUnusedConnectorIsDeletedWithItsOAuthClientAndMay
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPut, "/v1/agents/connectors/"+id+"/oauth-client",
 		map[string]any{"client_id": "crm-client", "client_secret": "crm-secret"}, nil))
 
-	s.Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id, nil, nil))
+	s.Equal(http.StatusNoContent, s.deleteConnector(id, false))
 
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
 	s.NotContains(connectorIDs(s.list("").Items), id)
@@ -1157,7 +1157,7 @@ func (s *ConnectorsSuite) TestAForcedDeleteDeletesTheConnectionsAndLeavesTheBind
 	s.Require().Equal(http.StatusCreated, s.serverClient.do(http.MethodPost, "/v1/agents/configs",
 		map[string]any{"name": "support-" + s.suffix(), "connectors": []map[string]any{binding}}, &config))
 
-	s.Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id+"?force=true", nil, nil))
+	s.Equal(http.StatusNoContent, s.deleteConnector(id, true))
 
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connectors/"+id, nil, nil))
 	s.Equal(http.StatusNotFound, s.serverClient.do(http.MethodGet, "/v1/agents/connections/"+connection.ID, nil, nil))
@@ -1276,7 +1276,7 @@ func (s *ConnectorsSuite) duringADeleteOf(id string, call func() (int, string)) 
 	_, err = held.ExecContext(context.Background(), "LOCK TABLE connector_oauth_clients IN SHARE MODE")
 	s.Require().NoError(err)
 	deleted := make(chan int, 1)
-	go func() { deleted <- s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+id, nil, nil) }()
+	go func() { deleted <- s.deleteConnector(id, false) }()
 	// The two seconds and the ten milliseconds are assertTheWaitEnded's (internal/store/credential_lock_test.go).
 	s.Require().Eventually(func() bool { return s.waitingFor(`DELETE FROM "connector_oauth_clients"`, id) == 1 },
 		2*time.Second, 10*time.Millisecond, "the delete waits at its DELETE")

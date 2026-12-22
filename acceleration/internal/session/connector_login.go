@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/auth"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/core"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/connectors/sources/mcp"
 	persistent "github.com/GetStream/Vision-Agents/acceleration/internal/conversation"
@@ -57,6 +58,10 @@ type ConsentRequest struct {
 	// ReturnURL is the session's (Spec.ReturnURL): where the consent goes back to. Empty is
 	// the dashboard.
 	ReturnURL string
+	// SessionID and UserKind are the session's and its caller's, which a consent that waits for its user's
+	// confirmation keeps: only a watcher of that session, as that user, confirms it.
+	SessionID string
+	UserKind  auth.Kind
 }
 
 // Consent is a consent begun for one connection, as a client is handed it.
@@ -69,6 +74,9 @@ type Consent struct {
 	ExpiresAt       time.Time
 	// Name is the connector's, for what the person and the model are told.
 	Name string
+	// Held is whether the callback keeps the grant until the session's user confirms it, so a used attempt is
+	// not yet a consent that ended.
+	Held bool
 }
 
 // loginReasons are why a session binding was left out that a login in the conversation
@@ -555,7 +563,7 @@ func (d *dispatcher) watchConsent(ctx context.Context, l *login, consent Consent
 			l.mu.Unlock()
 			// The attempt is read before the connection: a callback uses it up before it stores
 			// the connection, so one read after a connect finds it connected.
-			_, open := d.store.ConnectorAuthorizationAttempts.Get(ctx, consent.AuthorizationID)
+			open := d.attemptOpen(ctx, consent)
 			// Connected anew since the consent began, as openConnected reads it; loginFinished
 			// checks the rest, and does nothing for a login already open.
 			connection, err := d.store.ConnectorConnections.Get(ctx, d.spec.CustomerID, consent.ConnectionID)
@@ -580,6 +588,7 @@ func (d *dispatcher) beginConsent(ctx context.Context, l *login) (Consent, bool)
 	consent, err := d.logins.consents(ctx, ConsentRequest{
 		CustomerID: d.spec.CustomerID, ConnectorID: l.binding.ConnectorID,
 		UserID: d.spec.Caller.UserID, ConnectionID: l.connectionID, ReturnURL: d.spec.ReturnURL,
+		SessionID: d.spec.ID, UserKind: d.spec.CallerKind,
 	})
 	// A retry without the saved connection ID runs when its scheme was dropped, so the user
 	// still gets a consent for an older valid connection or a new one on the default scheme.
@@ -587,6 +596,7 @@ func (d *dispatcher) beginConsent(ctx context.Context, l *login) (Consent, bool)
 		consent, err = d.logins.consents(ctx, ConsentRequest{
 			CustomerID: d.spec.CustomerID, ConnectorID: l.binding.ConnectorID,
 			UserID: d.spec.Caller.UserID, ReturnURL: d.spec.ReturnURL,
+			SessionID: d.spec.ID, UserKind: d.spec.CallerKind,
 		})
 	}
 	if err != nil {

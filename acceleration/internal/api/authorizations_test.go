@@ -568,9 +568,7 @@ func (s *AuthorizationsSuite) TestAnExpiredConsentIsRefused() {
 	alice := s.browser()
 	started := s.start(id)
 	callback := s.consent(alice.handOff(started))
-	_, err := s.store.GlobalDB().ExecContext(context.Background(),
-		"UPDATE connector_authorization_attempts SET expires_at = now() - interval '1 second' WHERE id = ?", started.ID)
-	s.Require().NoError(err)
+	s.expireConsent(started.ID)
 
 	expired := alice.finish(callback)
 
@@ -1421,7 +1419,7 @@ func (s *AuthorizationsSuite) TestAForcedConnectorDeleteRevokesItsConnectionsGra
 	s.putClient(connector, s.provider.ClientSecret)
 	s.connect(created.ID)
 
-	s.Equal(http.StatusNoContent, s.serverClient.do(http.MethodDelete, "/v1/agents/connectors/"+connector+"?force=true", nil, nil))
+	s.Equal(http.StatusNoContent, s.deleteConnector(connector, true))
 
 	var sealed []byte
 	s.Require().NoError(s.store.GlobalDB().QueryRowContext(context.Background(),
@@ -3340,6 +3338,18 @@ func (l *lockedLog) lines(message, connection string) []string {
 	var found []string
 	for line := range strings.Lines(l.String()) {
 		if strings.Contains(line, `msg="`+message+`"`) && strings.Contains(line, " connection="+connection+" ") {
+			found = append(found, line)
+		}
+	}
+	return found
+}
+
+// gaveUpReading are the lines of l that say a delete of connector gave up reading its grants.
+func (l *lockedLog) gaveUpReading(connector string) []string {
+	var found []string
+	for line := range strings.Lines(l.String()) {
+		if strings.Contains(line, `msg="a connector delete gave up reading the connector's grants"`) &&
+			strings.Contains(line, " connector="+connector+" ") {
 			found = append(found, line)
 		}
 	}

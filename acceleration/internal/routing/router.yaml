@@ -5382,24 +5382,63 @@ decision_model:
       realtime: true
       tier: low-latency
 
-    # Gemini Decision 1 on Google's own Decisions API (GOOGLE_API_KEY), at $0.10/1M input
-    # tokens of any modality and no output (ai.google.dev/gemini-api/docs/pricing, read
-    # 2026-11-12). It is the only model that endpoint serves, and it reads images, audio,
-    # video and PDFs as well as text, though only text reaches it from here. On 2026-11-12
-    # it answered a 128-case guardrail, injection, routing and severity set as well as Jev
-    # and the Deciders, at Jev's latency, for the highest rate here: about $0.18 per 1,000
-    # twelve-question guardrail calls, against $0.08 for Jev and $0.03 for the Deciders.
-    # Google do not use paid-tier traffic to improve their products and log it for an
-    # unstated period, with no zero-retention path on the Developer API.
+    # Gemini Decision 2 on Google's Decisions API (GOOGLE_API_KEY), launched December 2026
+    # at $0.10/1M input tokens of any modality and no output
+    # (ai.google.dev/gemini-api/docs/pricing, read 2026-12-21). Accepts raw audio blocks
+    # (inline base64 or URI) in addition to text, so voice guardrails and routing can judge
+    # audio directly without waiting for a transcript.
+    - provider: gemini
+      model: gemini-decision-2
+      description: "Google's Gemini Decision 2 multimodal decision model. Accepts raw audio and text directly on Google's Decisions API."
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      input_modalities: [audio]
+      data_policy:
+        trains_on_data: "no"
+        retention: unspecified
+
+    # Gemini Decision 1 on Google's own Decisions API (GOOGLE_API_KEY), kept for
+    # thresholds tuned against it. Gemini Decision 2 above is its successor at the same
+    # $0.10/1M input token rate (ai.google.dev/gemini-api/docs/pricing, read 2026-11-12).
     - provider: gemini
       model: gemini-decision-1
-      description: "Google's multimodal decision model. As quick as Jev and as accurate, at the highest rate of any decision model here."
+      description: "Google's first multimodal decision model, kept for thresholds tuned against it. Gemini Decision 2 is its successor."
       languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
       realtime: true
       tier: low-latency
       data_policy:
         trains_on_data: "no"
         retention: unspecified
+
+    # OpenAI's own Decisions API (POST /v1/decisions, OPENAI_API_KEY) serving GPT-6 Luna
+    # directly without OpenRouter in the middle, at $0.10/1M uncached input, $0.01/1M cached
+    # input, $0.125/1M cache write, 2x above 272K tokens, and $0 output
+    # (developers.openai.com/api/docs/guides/decisions, read 2026-12-22).
+    - provider: openai
+      model: gpt-6-luna
+      description: "GPT-6 Luna on OpenAI's own Decisions API. Direct path with OpenAI's data policy and a million-token context."
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: low-latency
+      data_policy:
+        trains_on_data: "no"
+        retention: 30d
+
+    # NVIDIA Nemotron 3.5 Decision 8B on NVIDIA's hosted System One preview endpoint
+    # (integrate.api.nvidia.com/v1/systemone, NVIDIA_API_KEY) or a self-hosted llama-server,
+    # vLLM, or SGLang server via NVIDIA_BASE_URL. NVIDIA's hosted endpoint is a $0 Free
+    # Endpoint preview capped at 40 RPM on developer credits
+    # (build.nvidia.com/nvidia/nemotron-3.5-decision-8b, read 2026-12-22), so it is marked
+    # realtime: false, explicit_only: true, and free: true in vendor.json to keep live
+    # routes off the rate-limited preview pool.
+    - provider: nvidia
+      model: nvidia/nemotron-3.5-decision-8b
+      description: "NVIDIA's open-weights Nemotron 3.5 Decision 8B on NVIDIA's System One preview API or self-hosted via NVIDIA_BASE_URL."
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: false
+      tier: low-latency
+      explicit_only: true
 
   aliases:
     en-low-latency:

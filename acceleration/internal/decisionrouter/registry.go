@@ -3,6 +3,8 @@ package decisionrouter
 import (
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel/gemini"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel/nvidia"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel/openai"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel/openrouter"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel/perplexity"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/decisionmodel/systemone"
@@ -28,6 +30,12 @@ func DefaultRegistry() *Registry {
 	})
 	registry.Register(gemini.ProviderName, func(spec routing.Spec) (decisionmodel.Provider, error) {
 		return gemini.New(gemini.Options{Model: spec.Model})
+	})
+	registry.Register(openai.ProviderName, func(spec routing.Spec) (decisionmodel.Provider, error) {
+		return openai.New(openai.Options{Model: spec.Model})
+	})
+	registry.Register(nvidia.ProviderName, func(spec routing.Spec) (decisionmodel.Provider, error) {
+		return nvidia.New(nvidia.Options{Model: spec.Model})
 	})
 
 	return registry

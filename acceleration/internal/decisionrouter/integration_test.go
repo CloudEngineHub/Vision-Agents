@@ -26,6 +26,8 @@ var keys = map[string]string{
 	"openrouter": "OPENROUTER_API_KEY",
 	"perplexity": "PERPLEXITY_API_KEY",
 	"gemini":     "GOOGLE_API_KEY",
+	"openai":     "OPENAI_API_KEY",
+	"nvidia":     "NVIDIA_API_KEY",
 }
 
 type DecisionModelIntegrationSuite struct {

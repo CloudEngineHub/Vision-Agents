@@ -10,6 +10,7 @@ package gemini
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,8 +34,8 @@ const (
 	baseURLEnvVar = "GEMINI_BASE_URL"
 	defaultURL    = "https://generativelanguage.googleapis.com"
 	path          = "/v1beta/decisions"
-	// DefaultModel is the only model the Decisions API serves.
-	DefaultModel = "gemini-decision-1"
+	// DefaultModel is Gemini Decision 2, Google's current multimodal decision model.
+	DefaultModel = "gemini-decision-2"
 )
 
 // defaultTimeout bounds one request, as systemone does: on the live path a judgement that
@@ -135,8 +136,22 @@ func (c *Client) Close() error { return nil }
 
 type request struct {
 	Model     string                  `json:"model"`
-	Input     string                  `json:"input"`
+	Input     any                     `json:"input"`
 	Questions map[string]wireQuestion `json:"questions"`
+}
+
+type textContent struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type audioContent struct {
+	Type       string `json:"type"`
+	Data       string `json:"data,omitempty"`
+	URI        string `json:"uri,omitempty"`
+	MIMEType   string `json:"mime_type"`
+	Channels   int    `json:"channels,omitempty"`
+	SampleRate int    `json:"sample_rate,omitempty"`
 }
 
 type wireQuestion struct {
@@ -186,6 +201,54 @@ func input(state any) (string, error) {
 	return string(encoded), nil
 }
 
+// buildInput formats the shared input for Google's Decisions API.
+//
+// Text-only requests send a plain JSON string (preserving structured states as JSON text so
+// backticked field names stay readable). Requests carrying raw Audio send an array of
+// Interactions-style content blocks: an optional leading text block followed by one audio
+// block per recording.
+func buildInput(state any, audios []decisionmodel.Audio) (any, error) {
+	if len(audios) == 0 {
+		if state == nil {
+			return nil, errors.New(ProviderName + ": the state is empty")
+		}
+		text, err := input(state)
+		if err != nil {
+			return nil, fmt.Errorf("%s: encode state: %w", ProviderName, err)
+		}
+		if strings.TrimSpace(text) == "" {
+			return nil, errors.New(ProviderName + ": the state is empty")
+		}
+		return text, nil
+	}
+
+	blocks := make([]any, 0, len(audios)+1)
+	if state != nil {
+		text, err := input(state)
+		if err != nil {
+			return nil, fmt.Errorf("%s: encode state: %w", ProviderName, err)
+		}
+		if strings.TrimSpace(text) != "" {
+			blocks = append(blocks, textContent{Type: "text", Text: text})
+		}
+	}
+	for _, audio := range audios {
+		block := audioContent{
+			Type:       "audio",
+			MIMEType:   strings.TrimSpace(audio.MIMEType),
+			Channels:   audio.Channels,
+			SampleRate: audio.SampleRate,
+		}
+		if len(audio.Data) > 0 {
+			block.Data = base64.StdEncoding.EncodeToString(audio.Data)
+		} else {
+			block.URI = strings.TrimSpace(audio.URI)
+		}
+		blocks = append(blocks, block)
+	}
+	return blocks, nil
+}
+
 // criteria is a question's criteria as Google takes them. Only a noul's differ.
 func criteria(question decisionmodel.Question) any {
 	if question.Type != decisionmodel.TypeNoul {
@@ -205,12 +268,9 @@ func (c *Client) Classify(
 	if err := asked.Validate(); err != nil {
 		return decisionmodel.Result{}, stack.Wrap(err)
 	}
-	state, err := input(asked.State)
+	sharedInput, err := buildInput(asked.State, asked.Audio)
 	if err != nil {
-		return decisionmodel.Result{}, stack.Wrap(fmt.Errorf("%s: encode state: %w", ProviderName, err))
-	}
-	if strings.TrimSpace(state) == "" {
-		return decisionmodel.Result{}, stack.Wrap(errors.New(ProviderName + ": the state is empty"))
+		return decisionmodel.Result{}, stack.Wrap(err)
 	}
 
 	questions := make(map[string]wireQuestion, len(asked.Questions))
@@ -221,7 +281,7 @@ func (c *Client) Classify(
 			Criteria:     criteria(question),
 		}
 	}
-	payload, err := json.Marshal(request{Model: c.model, Input: state, Questions: questions})
+	payload, err := json.Marshal(request{Model: c.model, Input: sharedInput, Questions: questions})
 	if err != nil {
 		return decisionmodel.Result{}, stack.Wrap(fmt.Errorf("%s: encode questions: %w", ProviderName, err))
 	}

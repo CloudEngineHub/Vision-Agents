@@ -232,6 +232,9 @@ func (c *Client) Classify(
 	if err := asked.Validate(); err != nil {
 		return decisionmodel.Result{}, stack.Wrap(err)
 	}
+	if len(asked.Audio) > 0 {
+		return decisionmodel.Result{}, stack.Wrap(fmt.Errorf("%s: audio input is not supported", c.provider))
+	}
 
 	questions := make(map[string]wireQuestion, len(asked.Questions))
 	for id, question := range asked.Questions {

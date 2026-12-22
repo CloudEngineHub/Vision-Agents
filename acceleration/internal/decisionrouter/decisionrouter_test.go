@@ -250,11 +250,33 @@ func (s *ClassifierRouterSuite) TestTheGuardrailRouteStaysOnJevWhileJevIsUp() {
 func (s *ClassifierRouterSuite) TestEachVendorIsAskedAtItsOwnEndpointWithItsOwnKey() {
 	// Most vendors share a protocol, so what tells them apart on the wire is where the
 	// questions go and which key opens it.
-	vendors := map[string]struct{ keyEnv, baseEnv, path, model, authHeader, authPrefix string }{
-		"typesafe":   {"TYPESAFE_API_KEY", "TYPESAFE_BASE_URL", "/v1/systemone", "jev-latest", "Authorization", "Bearer "},
-		"openrouter": {"OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "/api/alpha/decisions", "cloudflare/clef-flash", "Authorization", "Bearer "},
-		"perplexity": {"PERPLEXITY_API_KEY", "PERPLEXITY_BASE_URL", "/v1/decisions", "pplx-decider-v1-27b", "Authorization", "Bearer "},
-		"gemini":     {"GOOGLE_API_KEY", "GEMINI_BASE_URL", "/v1beta/decisions", "gemini-decision-1", "x-goog-api-key", ""},
+	vendors := map[string]struct {
+		keyEnv, baseEnv, path, model, authHeader, authPrefix, response string
+	}{
+		"typesafe": {
+			"TYPESAFE_API_KEY", "TYPESAFE_BASE_URL", "/v1/systemone", "jev-latest",
+			"Authorization", "Bearer ", `{"model":"m","answers":{"heard":{"type":"noul","noul":0.9}},"usage":{}}`,
+		},
+		"openrouter": {
+			"OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "/api/alpha/decisions", "cloudflare/clef-flash",
+			"Authorization", "Bearer ", `{"model":"m","answers":{"heard":{"type":"noul","noul":0.9}},"usage":{}}`,
+		},
+		"perplexity": {
+			"PERPLEXITY_API_KEY", "PERPLEXITY_BASE_URL", "/v1/decisions", "pplx-decider-v1-27b",
+			"Authorization", "Bearer ", `{"model":"m","answers":{"heard":{"type":"noul","noul":0.9}},"usage":{}}`,
+		},
+		"gemini": {
+			"GOOGLE_API_KEY", "GEMINI_BASE_URL", "/v1beta/decisions", "gemini-decision-2",
+			"x-goog-api-key", "", `{"model":"m","answers":{"heard":{"type":"noul","noul":0.9}},"usage":{}}`,
+		},
+		"openai": {
+			"OPENAI_API_KEY", "OPENAI_BASE_URL", "/v1/decisions", "gpt-6-luna",
+			"Authorization", "Bearer ", `{"model":"m","answers":[{"type":"predicate","name":"heard","probability":0.9}],"usage":{}}`,
+		},
+		"nvidia": {
+			"NVIDIA_API_KEY", "NVIDIA_BASE_URL", "/v1/systemone", "nvidia/nemotron-3.5-decision-8b",
+			"Authorization", "Bearer ", `{"model":"m","answers":{"heard":{"type":"noul","noul":0.9}},"usage":{}}`,
+		},
 	}
 	for provider, vendor := range vendors {
 		s.Run(provider, func() {
@@ -263,7 +285,7 @@ func (s *ClassifierRouterSuite) TestEachVendorIsAskedAtItsOwnEndpointWithItsOwnK
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				path, auth = r.URL.Path, r.Header.Get(vendor.authHeader)
 				_ = json.NewDecoder(r.Body).Decode(&body)
-				_, _ = w.Write([]byte(`{"model":"m","answers":{"heard":{"type":"noul","noul":0.9}},"usage":{}}`))
+				_, _ = w.Write([]byte(vendor.response))
 			}))
 			s.T().Cleanup(server.Close)
 			s.T().Setenv(vendor.keyEnv, provider+"-key")
@@ -284,4 +306,43 @@ func (s *ClassifierRouterSuite) TestEachVendorIsAskedAtItsOwnEndpointWithItsOwnK
 			s.InDelta(0.9, answered.Answers["heard"].Yes, 0.001)
 		})
 	}
+}
+
+func (s *ClassifierRouterSuite) TestAudioInputModalitiesRoutesToAnAudioCapableModel() {
+	config, err := routing.DefaultConfig()
+	s.Require().NoError(err)
+
+	var geminiBuilt string
+	registry := NewRegistry()
+	for _, p := range config[routing.DecisionModel].Providers {
+		name := p.Provider
+		if registry.Has(name) {
+			continue
+		}
+		registry.Register(name, func(spec routing.Spec) (decisionmodel.Provider, error) {
+			if name == "gemini" {
+				geminiBuilt = spec.Model
+			}
+			return &stubClassifier{model: spec.Model, answered: allowed(0.8)}, nil
+		})
+	}
+
+	router, err := New(Options{
+		Config:   config[routing.DecisionModel],
+		Registry: registry,
+		Logger:   slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})),
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(router.Close)
+
+	session, err := router.Start(s.ctx, Request{
+		CustomerID:      "acme",
+		Target:          "classify-fast",
+		InputModalities: []string{"audio"},
+	})
+	s.Require().NoError(err)
+
+	s.Equal("gemini", session.Provider())
+	s.Equal("gemini-decision-2", session.Model())
+	s.Equal("gemini-decision-2", geminiBuilt)
 }

@@ -113,19 +113,28 @@ The answers come back keyed the same way, as `{"type", "noul" | "choice" | "scor
 `systemone.Client` speaks this and nothing else. Perplexity refuses any field it does not
 know, so the request carries `model`, `state` and `questions` and nothing more.
 
-Google's Decisions API is the one vendor here off System One, in
-[`internal/decisionmodel/gemini`](../../../acceleration/internal/decisionmodel/gemini/gemini.go).
-Its answers use System One's fields, but the state is `input` (a state with parts goes as
-its JSON text), a noul's criteria are `true_description` and `false_description`, the key is
-`x-goog-api-key`, usage is `total_input_tokens`, and the answer names no model. A yes or
-no probability is never below 0.01 or above 0.99, so a threshold outside that range never
-fires.
+Google's Decisions API is off System One, in
+[`internal/decisionmodel/gemini`](../../../acceleration/internal/decisionmodel/gemini/gemini.go)
+(`DefaultModel: gemini-decision-2`). Its answers use System One's fields, but the state is
+`input` (a JSON string for text-only requests, or an array of text and raw `audio` content
+blocks when `Request.Audio` is set), a noul's criteria are `true_description` and
+`false_description`, the key is `x-goog-api-key`, usage is `total_input_tokens`, and the
+answer names no model. A yes or no probability is never below 0.01 or above 0.99, so a
+threshold outside that range never fires.
 
-OpenAI's own Decisions API (`POST /v1/decisions`, limited preview) is another shape that
-differs: `input` instead of `state`, questions and answers as arrays carrying `name`,
-`predicate` with `probability`, and `choices` and `levels` as objects. Reach GPT-6 Luna
-Decisions through OpenRouter, which translates it into System One. Write an `openai` vendor
-only when there is a reason to skip OpenRouter, and do the translation inside that package.
+OpenAI's Decisions API (`POST /v1/decisions`), in
+[`internal/decisionmodel/openai`](../../../acceleration/internal/decisionmodel/openai/openai.go)
+(`DefaultModel: gpt-6-luna`), also has its own shape: `input` instead of `state`, questions
+and answers as arrays carrying `name`, `predicate` with `probability`, and `choices` and
+`levels` as objects. The package translates both directions internally so callers reach
+OpenAI directly with `OPENAI_API_KEY` and OpenAI's data policy.
+
+NVIDIA's Nemotron 3.5 Decision 8B, in
+[`internal/decisionmodel/nvidia`](../../../acceleration/internal/decisionmodel/nvidia/nvidia.go)
+(`DefaultModel: nvidia/nemotron-3.5-decision-8b`), speaks System One on
+`integrate.api.nvidia.com/v1/systemone` (or a self-hosted `llama-server`, vLLM, or SGLang
+endpoint via `NVIDIA_BASE_URL`, which does not require `NVIDIA_API_KEY`), with `state`
+always sent as a JSON string and choice criteria normalized to strings rather than `null`.
 
 ## The vendors and models
 
@@ -134,7 +143,9 @@ only when there is a reason to skip OpenRouter, and do the translation inside th
 | `typesafe` | `api.typesafe.ai/v1/systemone` | `TYPESAFE_API_KEY` | `jev-latest` (the default route's pin) |
 | `openrouter` | `openrouter.ai/api/alpha/decisions` | `OPENROUTER_API_KEY` | `typesafe/jev-1.13`, `openai/gpt-6-luna-decisions`, `cloudflare/clef-flash`, `cloudflare/clef`, `liquid/d1`, `jaredpalmer/kev-4b`, `inception/mercury-decide`, `inception/mercury-decide:free` |
 | `perplexity` | `api.perplexity.ai/v1/decisions` | `PERPLEXITY_API_KEY` | `pplx-decider-v1.1-27b`, `pplx-decider-v1-27b` |
-| `gemini` | `generativelanguage.googleapis.com/v1beta/decisions` (not System One) | `GOOGLE_API_KEY` | `gemini-decision-1` |
+| `gemini` | `generativelanguage.googleapis.com/v1beta/decisions` (not System One) | `GOOGLE_API_KEY` | `gemini-decision-2` (raw audio + text), `gemini-decision-1` |
+| `openai` | `api.openai.com/v1/decisions` (not System One) | `OPENAI_API_KEY` | `gpt-6-luna` |
+| `nvidia` | `integrate.api.nvidia.com/v1/systemone` (or `NVIDIA_BASE_URL`) | `NVIDIA_API_KEY` (optional on custom `NVIDIA_BASE_URL`) | `nvidia/nemotron-3.5-decision-8b` |
 
 To see what OpenRouter currently serves, run
 `curl "https://openrouter.ai/api/v1/models?output_modalities=decisions"`. A model can be listed

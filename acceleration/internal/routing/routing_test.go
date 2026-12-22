@@ -1963,7 +1963,10 @@ func (s *RoutingSuite) TestDefaultConfigDeclaresVoicesForEverySTSModel() {
 
 	s.Contains(voiceIDs("gemini/gemini-3.8-live"), "Kore")
 	s.Contains(voiceIDs("gemini/gemini-3.8-live"), "Zephyr")
-	s.Equal("", defaultVoice("gemini/gemini-3.8-live"), "Gemini Live leaves default unspecified")
+	s.Contains(voiceIDs("gemini/gemini-3.8-live"), "Sulafat")
+	s.Equal("Sulafat", defaultVoice("gemini/gemini-3.8-live"))
+	s.Equal("Sulafat", defaultVoice("gemini/gemini-4-live"))
+	s.Equal("Sulafat", defaultVoice("gemini/gemini-live-1"))
 
 	s.Contains(voiceIDs("gemini/gemini-live-duplex-1"), "Fola")
 	s.Equal("Fola", defaultVoice("gemini/gemini-live-duplex-1"))

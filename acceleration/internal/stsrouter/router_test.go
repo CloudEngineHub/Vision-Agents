@@ -416,7 +416,7 @@ func (s *STSRouterSuite) TestBuiltProviderCannotClaimFullDuplexAtSessionStart() 
 	s.ErrorContains(err, "declares full_duplex, which its provider cannot express")
 }
 
-func (s *STSRouterSuite) TestFastConversationalLandsOnGeminiLiveDuplex1() {
+func (s *STSRouterSuite) TestFastConversationalLandsOnGemini4Live() {
 	var built []routing.Spec
 	router := s.newStubbedRouter(&built)
 
@@ -426,7 +426,7 @@ func (s *STSRouterSuite) TestFastConversationalLandsOnGeminiLiveDuplex1() {
 
 	s.Require().Len(built, 1)
 	s.Equal("gemini", session.Provider())
-	s.Equal("gemini-live-duplex-1", built[0].Model, "the conversation nobody picked a model for gets the one the pin names")
+	s.Equal("gemini-4-live", built[0].Model, "the conversation nobody picked a model for gets the one the pin names")
 }
 
 func (s *STSRouterSuite) TestAVoiceIdInAnOverwriteDoesNotNarrowTheShortcutAsOnBase() {
@@ -445,7 +445,7 @@ func (s *STSRouterSuite) TestAVoiceIdInAnOverwriteDoesNotNarrowTheShortcutAsOnBa
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = session.Close() })
 
-	s.Equal("gemini/gemini-live-duplex-1", session.Provider()+"/"+session.Model())
+	s.Equal("gemini/gemini-4-live", session.Provider()+"/"+session.Model())
 	s.Require().Len(built, 1)
 	s.Empty(built[0].Voice, "the overwrite is not the spec's voice for STS")
 }
@@ -889,6 +889,12 @@ func (s *STSRouterSuite) TestGeminiLive1AndDuplexBuildWithExpectedCapabilities()
 	s.True(duplex.Capabilities().Tools)
 	s.True(duplex.Capabilities().ToolsMidSession)
 
+	liveDefaultVoice, err := registry.Build("gemini", routing.Spec{Model: "gemini-4-live"})
+	s.Require().NoError(err)
+	liveVoiced, ok := liveDefaultVoice.(sts.Voiced)
+	s.Require().True(ok)
+	s.Equal("Sulafat", liveVoiced.Voice())
+
 	duplexDefaultVoice, err := registry.Build("gemini", routing.Spec{Model: "gemini-live-duplex-1"})
 	s.Require().NoError(err)
 	voiced, ok := duplexDefaultVoice.(sts.Voiced)
@@ -922,7 +928,7 @@ func (s *STSRouterSuite) TestGeminiLive1AndDuplexTargetsRouteWithExpectedShortcu
 	fast, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "sts-fast"})
 	s.Require().NoError(err)
 	s.T().Cleanup(func() { _ = fast.Close() })
-	s.Equal("gemini/gemini-live-duplex-1", fast.Provider()+"/"+fast.Model())
+	s.Equal("gemini/gemini-4-live", fast.Provider()+"/"+fast.Model())
 
 	defaultDuplex, err := router.Start(s.ctx, Request{CustomerID: "acme", Target: "sts-duplex"})
 	s.Require().NoError(err)

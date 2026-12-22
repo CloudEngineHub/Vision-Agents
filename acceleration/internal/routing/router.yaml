@@ -2923,7 +2923,7 @@ sts:
         - { id: Vindemiatrix, name: Vindemiatrix, description: "Gentle", gender: female }
         - { id: Sadachbia, name: Sadachbia, description: "Lively", gender: male }
         - { id: Sadaltager, name: Sadaltager, description: "Knowledgeable", gender: male }
-        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female }
+        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female, default: true }
       realtime: true
       tier: low-latency
       supports: [endpointing, tools, text, input_transcript, output_transcript]
@@ -2974,7 +2974,7 @@ sts:
         - { id: Vindemiatrix, name: Vindemiatrix, description: "Gentle", gender: female }
         - { id: Sadachbia, name: Sadachbia, description: "Lively", gender: male }
         - { id: Sadaltager, name: Sadaltager, description: "Knowledgeable", gender: male }
-        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female }
+        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female, default: true }
       realtime: true
       tier: high-quality
       supports: [endpointing, tools, text, input_transcript, output_transcript]
@@ -3024,7 +3024,7 @@ sts:
         - { id: Vindemiatrix, name: Vindemiatrix, description: "Gentle", gender: female }
         - { id: Sadachbia, name: Sadachbia, description: "Lively", gender: male }
         - { id: Sadaltager, name: Sadaltager, description: "Knowledgeable", gender: male }
-        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female }
+        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female, default: true }
       realtime: true
       tier: low-latency
       supports: [endpointing, tools, text, input_transcript, output_transcript]
@@ -3081,7 +3081,7 @@ sts:
         - { id: Vindemiatrix, name: Vindemiatrix, description: "Gentle", gender: female }
         - { id: Sadachbia, name: Sadachbia, description: "Lively", gender: male }
         - { id: Sadaltager, name: Sadaltager, description: "Knowledgeable", gender: male }
-        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female }
+        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female, default: true }
       realtime: true
       tier: low-latency
       supports: [endpointing, tools, text, input_transcript, output_transcript]
@@ -3130,7 +3130,7 @@ sts:
         - { id: Vindemiatrix, name: Vindemiatrix, description: "Gentle", gender: female }
         - { id: Sadachbia, name: Sadachbia, description: "Lively", gender: male }
         - { id: Sadaltager, name: Sadaltager, description: "Knowledgeable", gender: male }
-        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female }
+        - { id: Sulafat, name: Sulafat, description: "Warm", gender: female, default: true }
       realtime: true
       tier: low-latency
       supports: [endpointing, tools, text, input_transcript, output_transcript]
@@ -3185,6 +3185,7 @@ sts:
       tier: low-latency
       supports: [full_duplex, tools, input_transcript, output_transcript]
       input_modalities: [image]
+      explicit_only: true
       data_policy:
         trains_on_data: "no"
         retention: unspecified
@@ -3589,14 +3590,14 @@ sts:
   # the one a conversation gets by default comes first.
   aliases:
     # The shorthand a conversation gets when nobody said which model they wanted: the one
-    # quickest to answer, pinned to Gemini Live Duplex 1 for as long as it is up, with the
-    # rest of the tier behind it.
+    # quickest to answer, pinned to Gemini 4 Live for as long as it is up, with the rest of
+    # the tier behind it.
     sts-fast:
       title: Fast conversational
-      description: "The quickest realtime voice. Prefers Gemini Live Duplex 1 and fails over to the rest of the fast tier."
+      description: "The quickest realtime voice. Prefers Gemini 4 Live and fails over to the rest of the fast tier."
       require_realtime: true
       tier: low-latency
-      prefer: gemini/gemini-live-duplex-1
+      prefer: gemini/gemini-4-live
 
     sts-duplex:
       title: Full duplex

@@ -1097,7 +1097,7 @@ turns it back on and the reasoning then arrives as `ReasoningDelta` events, sepa
 the answer.
 
 Speech to speech has three shortcuts of its own. `sts-fast` is the model quickest to answer,
-pinned to `gemini/gemini-live-duplex-1`; `sts-vision` is a conversation the model can watch as
+pinned to `gemini/gemini-4-live`; `sts-vision` is a conversation the model can watch as
 well as hear, pinned to `openai/gpt-realtime-2.1`; and `sts-duplex` requires a model that can
 listen while producing audio. Realtime transport, barge-in or asynchronous tools alone do
 not establish full duplex. A native speech model owns transcription, turn-taking and speech,

@@ -187,7 +187,11 @@ func (s *GeminiSocketSuite) TestASessionAskingForNothingExtraSendsNothingExtra()
 	defer func() { _ = provider.Close() }()
 
 	opened := <-fake.setups
-	s.Nil(opened.GenerationConfig.SpeechConfig, "no voice, so the model's own")
+	s.Require().NotNil(opened.GenerationConfig.SpeechConfig)
+	s.Require().NotNil(opened.GenerationConfig.SpeechConfig.VoiceConfig)
+	s.Equal(DefaultVoice, opened.GenerationConfig.SpeechConfig.VoiceConfig.PrebuiltVoiceConfig.VoiceName)
+	s.Empty(opened.GenerationConfig.SpeechConfig.LanguageCode)
+	s.Equal(DefaultVoice, provider.Voice())
 	s.Nil(opened.InputAudioTranscription, "not asked for, so not billed for")
 	s.Nil(opened.SystemInstruction)
 	s.Nil(opened.RealtimeInputConfig)

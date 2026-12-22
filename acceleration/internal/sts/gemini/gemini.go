@@ -49,6 +49,9 @@ const ProviderName = "gemini"
 // over from 3.1 Flash Live, a legacy preview Google may shut down from 17 November 2026.
 const DefaultModel = "gemini-3.8-live"
 
+// DefaultVoice is Sulafat, a warm female prebuilt Gemini Live voice used when no voice is specified.
+const DefaultVoice = "Sulafat"
+
 // DefaultURL is the Live API socket. The key goes on the query string, which is the only
 // authentication this endpoint takes.
 const DefaultURL = "wss://generativelanguage.googleapis.com/ws/" +
@@ -140,8 +143,8 @@ type Options struct {
 	APIKey string
 	Model  string
 	URL    string
-	// Voice is one of the prebuilt voices, such as Kore or Leda. Empty leaves the
-	// model's own.
+	// Voice is one of the prebuilt voices, such as Sulafat or Kore. Empty defaults to
+	// DefaultVoice.
 	Voice string
 	// Language is the BCP-47 code the model speaks in, such as en-US. Empty leaves the
 	// model to follow the caller.
@@ -441,6 +444,9 @@ func New(settings Options) (*STS, error) {
 	settings.APIKey = keys.Peek()
 	if settings.Model == "" {
 		settings.Model = DefaultModel
+	}
+	if settings.Voice == "" {
+		settings.Voice = DefaultVoice
 	}
 	if settings.ThinkingLevel == "" {
 		settings.ThinkingLevel = requiredThinking[settings.Model]
@@ -788,7 +794,7 @@ func (s *STS) Provider() string { return ProviderName }
 // Model implements sts.STS.
 func (s *STS) Model() string { return s.options.Model }
 
-// Voice is the prebuilt voice asked for, or empty when the vendor picks it.
+// Voice is the configured prebuilt voice, defaulting to DefaultVoice when none was requested.
 func (s *STS) Voice() string { return s.options.Voice }
 
 // SampleRate is the rate the model speaks at.

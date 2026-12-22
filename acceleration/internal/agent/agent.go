@@ -1848,11 +1848,14 @@ func (a *Agent) consumeEdge() {
 			a.hear(inbound)
 			continue
 		}
+		// The leave count is read before listen, so a leave that comes while this frame is on its
+		// way keeps the frame off the audio floor.
+		leaves := a.audioFloor.leaves(inbound.Participant.ID)
 		listener, err := a.listen(inbound.Participant)
 		if errors.Is(err, errDeparted) || errors.Is(err, errUnheard) {
 			continue
 		}
-		a.audioFloor.heard(inbound)
+		a.audioFloor.heard(inbound, leaves)
 		opened := err == nil
 		if opened {
 			err = listener.ProcessAudio(inbound.Audio, inbound.Participant)
@@ -1971,6 +1974,9 @@ func (a *Agent) attend(attendance Attendance) {
 		return
 	}
 	a.unbind(attendance.Participant)
+	a.audioFloor.forgetChecks(attendance.Participant.ID)
+	// The audio floor lets go of the caller here, as on main. A frame that listen lets through before
+	// the departed mark can still open a stream; the second forget below lets go of it.
 	a.audioFloor.forget(attendance.Participant.ID)
 	a.duplex.Forget(attendance.Participant)
 	a.converse.clearOnLeave(attendance.Participant.ID)
@@ -1994,6 +2000,10 @@ func (a *Agent) attend(attendance Attendance) {
 	}
 	expiredApprovals := a.expireApprovalsLocked(attendance.Participant.ID)
 	a.mu.Unlock()
+	// A frame let through before the caller was marked as departed may have opened a new
+	// stream since the first forget, so this one lets go of it. listen refuses their frames
+	// only for departedGrace after the first one it refuses; a later frame reopens the session.
+	a.audioFloor.forget(attendance.Participant.ID)
 	for _, waiting := range expiredApprovals {
 		a.logger.Info("a call's approval lapsed when the caller left", "tool", waiting.call.Name, "tool_call", waiting.call.ID)
 		a.emitter.Send(ToolApprovalDecided{ID: waiting.call.ID, TurnID: waiting.call.TurnID, Summary: "Participant left"})

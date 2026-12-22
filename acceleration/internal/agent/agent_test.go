@@ -997,6 +997,9 @@ type AgentSuite struct {
 	// holdOpen, if set, is waited on by each transcription session the agent opens, as a
 	// provider still dialling.
 	holdOpen chan struct{}
+	// openFails, if set, is what each transcription session the agent opens fails with, after
+	// holdOpen, as a provider that cannot be reached.
+	openFails error
 	// earsAfter, if set, is the transcriber each session after the first is opened on, as a
 	// provider dials a new socket for each. Without it they all share ears, whose events end
 	// for good once the first session is closed.
@@ -1253,6 +1256,7 @@ func (s *AgentSuite) SetupTest() {
 	s.edgeFactory = nil
 	s.keypad = nil
 	s.holdOpen = nil
+	s.openFails = nil
 	s.remembers = nil
 	s.incognito = false
 	s.knows = nil
@@ -1462,6 +1466,9 @@ func (s *AgentSuite) joinWithVoice(streamingVoice bool, wrapVoice func(*stubTTS)
 		opened := s.opened.Add(1)
 		if s.holdOpen != nil {
 			<-s.holdOpen
+		}
+		if s.openFails != nil {
+			return nil, s.openFails
 		}
 		if opened > 1 && s.earsAfter != nil {
 			return s.earsAfter, nil
@@ -2040,25 +2047,272 @@ func (s *AgentSuite) TestSomebodyLeavingClosesTheirTranscriptionSession() {
 	}, "a participant who left still has an open transcription session")
 }
 
-// What the chorus-asr model hears of a participant goes with them when they leave.
+// keptForTheModel reports whether the agent keeps a participant's audio for the chorus-asr model.
+func (s *AgentSuite) keptForTheModel(participantID string) bool {
+	v := s.agent.audioFloor
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, inStreams := v.streams[participantID]
+	_, inFloors := v.floors[participantID]
+	return inStreams || inFloors
+}
+
+// heardByTheModel is how much of a participant's audio the chorus-asr model would hear in their
+// next turn.
+func (s *AgentSuite) heardByTheModel(participantID string) time.Duration {
+	turn := harness.FlowTurn{}
+	s.agent.audioFloor.listen(&turn, participantID, "", 0, false, nil)
+	return turn.Audio.Duration
+}
+
+// A participant's audio is no longer kept for the model after they leave.
 func (s *AgentSuite) TestSomebodyLeavingIsNoLongerKeptForTheAudioFloor() {
 	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
 	s.join(true)
 	participant := stt.Participant{ID: "alice"}
-	kept := func() bool {
-		v := s.agent.audioFloor
-		v.mu.Lock()
-		defer v.mu.Unlock()
-		_, inStreams := v.streams[participant.ID]
-		_, inFloors := v.floors[participant.ID]
-		return inStreams || inFloors
-	}
+	kept := func() bool { return s.keptForTheModel(participant.ID) }
 	s.speak(participant)
 	s.eventually(kept, "the audio never reached what the model hears")
 
 	s.edge.attending <- Attendance{Participant: participant, Joined: false}
 
 	s.eventually(func() bool { return !kept() }, "a participant who left is still kept for the model")
+}
+
+// A frame still on its way when its caller leaves is not kept for the model. The transcriber
+// fails to open here, since a frame whose transcriber failed is still kept for the model.
+func (s *AgentSuite) TestAFrameOnItsWayWhenItsCallerLeavesIsNotKeptForTheModel() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.join(true)
+	release := make(chan struct{})
+	s.holdOpen, s.openFails = release, errors.New("the transcriber cannot be reached")
+	alice := stt.Participant{ID: "alice"}
+	s.speak(alice)
+	s.eventually(func() bool { return s.opened.Load() == 1 }, "no session was asked for")
+
+	s.edge.attending <- Attendance{Participant: alice, Joined: false}
+	s.eventually(func() bool { return countOf[ParticipantLeft](s.reported()) == 1 },
+		"the departure was never reported")
+	close(release)
+
+	// The agent handles frames in order, so once bob is kept, alice's frame has been handled.
+	// Bob's transcriber fails to open too, and his audio is still kept.
+	bob := stt.Participant{ID: "bob"}
+	s.speak(bob)
+	s.eventually(func() bool { return s.keptForTheModel(bob.ID) }, "bob's audio never reached what the model hears")
+	s.False(s.keptForTheModel(alice.ID), "a participant who left is still kept for the model")
+}
+
+// A frame let through while the agent handles its caller's leave is not kept for the model after
+// the leave. The test holds the leave on the playout lock, which the agent takes to resume
+// playout for the caller before it marks them departed.
+func (s *AgentSuite) TestAFrameHeardWhileALeaveIsHandledIsNotKeptForTheModel() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.earsAfter = newStubSTT()
+	s.join(true)
+	alice, bob := stt.Participant{ID: "alice"}, stt.Participant{ID: "bob"}
+	s.speak(alice)
+	s.eventually(func() bool { return s.asksOnPausesOf(alice.ID) }, "the audio never reached what the model hears")
+	release := s.leaveHeldAtThePlayoutLock(alice)
+	defer release()
+
+	s.speak(alice)
+	// The agent handles frames in order, so once bob is kept, alice's frame has been handled.
+	s.speak(bob)
+	s.eventually(func() bool { return s.keptForTheModel(bob.ID) }, "bob's audio never reached what the model hears")
+	release()
+
+	s.eventually(func() bool { return countOf[ParticipantLeft](s.reported()) == 1 },
+		"the departure was never reported")
+	s.False(s.keptForTheModel(alice.ID), "a participant who left is still kept for the model")
+}
+
+// asksOnPausesOf reports whether the agent asks the audio floor about a participant's pauses.
+func (s *AgentSuite) asksOnPausesOf(participantID string) bool {
+	s.agent.mu.Lock()
+	defer s.agent.mu.Unlock()
+	return s.agent.pausesAsked[participantID]
+}
+
+// leaveHeldAtThePlayoutLock has the agent handle a participant's leave, and holds it on the
+// playout lock, which the agent takes to resume playout for them before it marks them departed.
+// The returned release lets the leave go on; calling it again does nothing.
+func (s *AgentSuite) leaveHeldAtThePlayoutLock(participant stt.Participant) (release func()) {
+	s.agent.playoutMu.Lock()
+	var once sync.Once
+	release = func() { once.Do(s.agent.playoutMu.Unlock) }
+	// A failed wait lets the leave go on, so the agent can stop when the test ends.
+	reached := false
+	defer func() {
+		if !reached {
+			release()
+		}
+	}()
+	s.edge.attending <- Attendance{Participant: participant, Joined: false}
+	s.eventually(func() bool { return !s.asksOnPausesOf(participant.ID) }, "the leave never reached the playout lock")
+	reached = true
+	return release
+}
+
+// Once the audio floor has let go of a caller who is leaving, a turn of theirs gets none of their
+// earlier audio while the agent handles the rest of the leave, so the flow controller rules on it
+// without the model.
+func (s *AgentSuite) TestATurnOfACallerWhoIsLeavingGetsNoEarlierAudioOnceTheFloorLetsGoOfThem() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.join(true)
+	alice := stt.Participant{ID: "alice"}
+	s.speak(alice)
+	s.eventually(func() bool { return s.asksOnPausesOf(alice.ID) && s.heardByTheModel(alice.ID) > 0 },
+		"the audio never reached what the model hears")
+	release := s.leaveHeldAtThePlayoutLock(alice)
+	defer release()
+
+	turn := harness.FlowTurn{ID: "t1", Text: "Bye."}
+	s.agent.audioFloor.listen(&turn, alice.ID, turn.Text, 1, true, nil)
+	s.Zero(turn.Audio.Duration, "a turn of a caller who is leaving gets their audio")
+	_, err := s.agent.audioFloor.acting().Hear(context.Background(), turn)
+	s.ErrorIs(err, errNoFloorAudio, "the model is asked about a turn of a caller who is leaving")
+}
+
+// A frame the agent read before a leave, and let through while the leave is handled, gives a turn
+// of the leaving caller none of their audio: the first forget counts the leave, so heard drops it.
+func (s *AgentSuite) TestAFrameReadBeforeALeaveGivesTheLeavingCallersTurnNoAudio() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.earsAfter = newStubSTT()
+	s.join(true)
+	dial := make(chan struct{})
+	s.holdOpen = dial
+	alice, bob := stt.Participant{ID: "alice"}, stt.Participant{ID: "bob"}
+	s.speak(alice)
+	s.eventually(func() bool { return s.opened.Load() == 1 }, "no session was asked for")
+	release := s.leaveHeldAtThePlayoutLock(alice)
+	defer release()
+	s.eventually(func() bool { return s.agent.audioFloor.leaves(alice.ID) == 1 }, "the leave never reached the audio floor")
+	close(dial)
+
+	// The agent handles frames in order, so once bob is kept, alice's frame has been handled.
+	s.speak(bob)
+	s.eventually(func() bool { return s.keptForTheModel(bob.ID) }, "bob's audio never reached what the model hears")
+	s.Zero(s.heardByTheModel(alice.ID), "a frame read before the leave reached a turn of the caller who is leaving")
+	release()
+	s.eventually(func() bool { return countOf[ParticipantLeft](s.reported()) == 1 },
+		"the departure was never reported")
+}
+
+// A pause check and its ruling that come in while the agent handles their caller's leave still
+// decide the caller's last turn. The agent lets go of those that came in before the leave. The
+// test holds the leave on the playout lock, as the test above does.
+func (s *AgentSuite) TestAPauseCheckWhileALeaveIsHandledStillDecidesTheLastTurn() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.join(true)
+	alice := stt.Participant{ID: "alice"}
+	v, said := s.agent.audioFloor, "Bye."
+	check := audiofloor.Checked{Participant: alice.ID, Utterance: 1, Source: 1, At: time.Now()}
+	s.speak(alice)
+	s.eventually(func() bool { return s.asksOnPausesOf(alice.ID) }, "the audio never reached what the model hears")
+	v.floorChecked(check)
+	v.keep(alice.ID, audiofloor.Ruled{Check: audiofloor.Check{Ruling: harness.Decided{Disposition: harness.Ignore, Floor: harness.Continue}, Ended: true}, Words: said, Utterance: 1})
+	release := s.leaveHeldAtThePlayoutLock(alice)
+	defer release()
+
+	v.floorChecked(check)
+	ruling := harness.Decided{Disposition: harness.Respond, Floor: harness.Continue}
+	v.keep(alice.ID, audiofloor.Ruled{Check: audiofloor.Check{Ruling: ruling, Ended: true}, Words: said, Utterance: 1})
+	release()
+	s.eventually(func() bool { return countOf[ParticipantLeft](s.reported()) == 1 },
+		"the departure was never reported")
+
+	turn := harness.FlowTurn{ID: "t1", Text: said}
+	v.listen(&turn, alice.ID, turn.Text, 1, true, nil)
+	got, err := v.acting().Hear(context.Background(), turn)
+	s.Require().NoError(err)
+	s.Equal(ruling, got, "the last turn is not decided by the ruling that came in during the leave")
+	s.Len(v.take("t1"), 1, "the check that came in during the leave did not join the last turn")
+}
+
+// The model hears a caller who left and came back again, from their audio after the return.
+func (s *AgentSuite) TestSomebodyWhoComesBackIsHeardByTheModelAgain() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.earsAfter = newStubSTT()
+	s.join(true)
+	alice := stt.Participant{ID: "alice"}
+	s.speak(alice)
+	s.eventually(func() bool { return s.heardByTheModel(alice.ID) == 20*time.Millisecond },
+		"the audio never reached what the model hears")
+
+	s.edge.attending <- Attendance{Participant: alice, Joined: false}
+	s.edge.attending <- Attendance{Participant: alice, Joined: true}
+	s.eventually(func() bool { return countOf[ParticipantJoined](s.reported()) == 1 },
+		"the return was never reported")
+	s.Zero(s.heardByTheModel(alice.ID), "the audio from before the leave is still kept")
+
+	s.speak(alice)
+	s.eventually(func() bool { return s.heardByTheModel(alice.ID) == 20*time.Millisecond },
+		"a caller who came back is not heard by the model")
+}
+
+// A caller who leaves and comes back is heard again, but a frame from before the leave that is
+// still on its way is not kept for them.
+func (s *AgentSuite) TestAFrameFromBeforeALeaveIsNotKeptForSomebodyWhoComesBack() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.join(true)
+	release := make(chan struct{})
+	s.holdOpen = release
+	alice := stt.Participant{ID: "alice"}
+	s.speak(alice)
+	s.eventually(func() bool { return s.opened.Load() == 1 }, "no session was asked for")
+
+	s.edge.attending <- Attendance{Participant: alice, Joined: false}
+	s.edge.attending <- Attendance{Participant: alice, Joined: true}
+	s.eventually(func() bool { return countOf[ParticipantJoined](s.reported()) == 1 },
+		"the return was never reported")
+	close(release)
+
+	bob := stt.Participant{ID: "bob"}
+	s.speak(bob)
+	s.eventually(func() bool { return s.keptForTheModel(bob.ID) }, "bob's audio never reached what the model hears")
+	s.Zero(s.heardByTheModel(alice.ID), "a frame from before the leave was kept for the caller who came back")
+
+	s.speak(alice)
+	s.eventually(func() bool { return s.heardByTheModel(alice.ID) == 20*time.Millisecond },
+		"a caller who came back is not heard by the model")
+}
+
+// leaveAndWaitForTheFloor has the agent handle a participant's leave, and waits until the leave
+// is reported: by then the agent has marked them departed and its audio floor has let go of them.
+func (s *AgentSuite) leaveAndWaitForTheFloor(participant stt.Participant) {
+	s.edge.attending <- Attendance{Participant: participant, Joined: false}
+	s.eventually(func() bool { return countOf[ParticipantLeft](s.reported()) == 1 }, "the departure was never reported")
+}
+
+// A floor that opens after its caller's leave was handled is not kept: listen drops it when it
+// finds the caller departed.
+func (s *AgentSuite) TestAFloorOpenedAfterALeaveIsNotKept() {
+	s.floor, s.floorMode = audiofloor.New("http://127.0.0.1:1", audiofloor.Opus, nil), audiofloor.Act
+	s.earsAfter = newStubSTT()
+	s.join(true)
+	release := make(chan struct{})
+	s.holdOpen = release
+	alice := stt.Participant{ID: "alice"}
+	s.speak(alice)
+	s.eventually(func() bool { return s.opened.Load() == 1 }, "no session was asked for")
+
+	s.leaveAndWaitForTheFloor(alice)
+	close(release)
+
+	bob := stt.Participant{ID: "bob"}
+	s.speak(bob)
+	s.eventually(func() bool { return s.keptForTheModel(bob.ID) }, "bob's audio never reached what the model hears")
+	s.eventually(func() bool { return s.ears.closes.Load() == 1 }, "alice's session was never closed")
+	s.False(s.keptForTheModel(alice.ID), "a floor opened after the leave is still kept")
+}
+
+// heldChecksOf is how many checks the audio floor holds for a participant's utterance.
+func (s *AgentSuite) heldChecksOf(participantID string) int {
+	v := s.agent.audioFloor
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return len(v.held[participantID])
 }
 
 func (s *AgentSuite) TestASlowTranscriberToCloseDoesNotDelayTheNextArrival() {
@@ -9716,9 +9970,5 @@ func (s *AgentSuite) TestWordsPutAfterAFailoverCarryTheirFloorChecks() {
 	s.transcriberRefuses()
 	line.sayPaced(260, false, 0)
 
-	s.eventually(func() bool {
-		s.agent.audioFloor.mu.Lock()
-		defer s.agent.audioFloor.mu.Unlock()
-		return len(s.agent.audioFloor.held[participant.ID]) == 0
-	}, "the words' checks joined no turn")
+	s.eventually(func() bool { return s.heldChecksOf(participant.ID) == 0 }, "the words' checks joined no turn")
 }

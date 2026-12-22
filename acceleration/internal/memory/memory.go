@@ -170,6 +170,9 @@ type Recalled struct {
 // Backend is what a memory provider implements. Every call says what it was billed, and only
 // internal/metered holds one: everything else is handed a Store, which records each call for
 // whoever it is owned by.
+//
+// A provider passes every text it writes to its store through Redact, a conversation it is
+// handed and a memory it copies alike.
 type Backend interface {
 	Recall(ctx context.Context, query Query) (Recalled, error)
 	Remember(ctx context.Context, scope Scope, messages []llm.Message) (Billed, error)

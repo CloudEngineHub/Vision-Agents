@@ -340,10 +340,7 @@ func (l *Ledger) SetTier(ctx context.Context, tier usage.Tier, actor Actor) (usa
 		if err := tx.NewSelect().Model(&before).Where("name = ?", tier.Name).Scan(ctx); err != nil {
 			return fmt.Errorf("ledger: set tier: %w", err)
 		}
-		if err := tx.NewInsert().Model(&row).On("CONFLICT (name) DO UPDATE").
-			Set("fail_mode = EXCLUDED.fail_mode").Set("limits = EXCLUDED.limits").
-			Set("updated_by = EXCLUDED.updated_by").Set("updated_at = now()").
-			Returning("*").Scan(ctx); err != nil {
+		if err := writeTier(ctx, tx, &row); err != nil {
 			return fmt.Errorf("ledger: set tier: %w", err)
 		}
 		var previous any
@@ -356,6 +353,14 @@ func (l *Ledger) SetTier(ctx context.Context, tier usage.Tier, actor Actor) (usa
 		return usage.Tier{}, err
 	}
 	return row.Contract(), nil
+}
+
+// writeTier inserts the row, or replaces the row of its name, and reads back what it stored.
+func writeTier(ctx context.Context, tx bun.Tx, row *Tier) error {
+	return tx.NewInsert().Model(row).On("CONFLICT (name) DO UPDATE").
+		Set("fail_mode = EXCLUDED.fail_mode").Set("limits = EXCLUDED.limits").
+		Set("updated_by = EXCLUDED.updated_by").Set("updated_at = now()").
+		Returning("*").Scan(ctx)
 }
 
 // DeleteTier deletes the tier name's row, and reports whether there was one; its

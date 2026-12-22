@@ -25,8 +25,8 @@ type settings struct {
 	RedisURL string `koanf:"redis_url"`
 	// ManageKey is what the management API takes in X-Manage-Key; empty turns it off.
 	ManageKey string `koanf:"manage_key"`
-	// TiersFile is the tier file whose tiers the service adds at start when it lacks them;
-	// empty adds only the built-in default tier.
+	// TiersFile is the operator's tier file. Each start adds its new tiers and updates the tiers
+	// an earlier start wrote. Empty adds only the built-in default tier.
 	TiersFile string `koanf:"tiers_file"`
 }
 

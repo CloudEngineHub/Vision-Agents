@@ -37,8 +37,8 @@ type ChannelLinkFailures struct {
 	store *Store
 }
 
-// channelLinkFailureLockSeed is the second argument to hashtextextended for the lock a line's
-// codes are reserved under; the value only has to differ from the other seeds.
+// channelLinkFailureLockSeed seeds the advisory lock a line's codes are reserved under; the value
+// only has to differ from the other seeds.
 const channelLinkFailureLockSeed = 3637
 
 // Reserve counts one code a number texted a line in the window starting at window, before it is
@@ -58,7 +58,7 @@ func (r *ChannelLinkFailures) Reserve(ctx context.Context, accountID, from strin
 	}
 	var reserved []int
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, accountID, channelLinkFailureLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, channelLinkFailureLockSeed, accountID); err != nil {
 			return err
 		}
 		return tx.NewRaw(`WITH forgotten AS (DELETE FROM channel_link_failures WHERE window_start < ?),

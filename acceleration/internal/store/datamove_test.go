@@ -5704,17 +5704,21 @@ func (s *DataMoveSuite) TestABatchOfChangesWritesEverythingButANumberAnotherCust
 // one would deadlock with it.
 func (s *DataMoveSuite) TestABatchOfChangesTakesItsNumbersLocksInOneOrder() {
 	trunk := s.trunkOf(s.destination, "other").ID
+	first, second := "+15550000126", "+15550000127"
+	if AdvisoryLockKey(numberHoldersLockSeed, first) > AdvisoryLockKey(numberHoldersLockSeed, second) {
+		first, second = second, first
+	}
 	tx, err := s.destination.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer func() { _ = tx.Rollback() }()
-	_, err = holders(s.ctx, tx, "+15550000126")
+	_, err = holders(s.ctx, tx, first)
 	s.Require().NoError(err)
 
 	applied := make(chan error, 1)
 	go func() {
 		applied <- s.destination.ApplyChanges(s.ctx, "other", []DataChange{
-			{Table: "phone_numbers", Op: ChangeInsert, Payload: s.importedNumber("+15550000127", sipTrunkVendor, "sip_trunk_id", trunk)},
-			{Table: "phone_numbers", Op: ChangeInsert, Payload: s.importedNumber("+15550000126", sipTrunkVendor, "sip_trunk_id", trunk)},
+			{Table: "phone_numbers", Op: ChangeInsert, Payload: s.importedNumber(second, sipTrunkVendor, "sip_trunk_id", trunk)},
+			{Table: "phone_numbers", Op: ChangeInsert, Payload: s.importedNumber(first, sipTrunkVendor, "sip_trunk_id", trunk)},
 		})
 	}()
 	s.Require().Eventually(func() bool {
@@ -5727,7 +5731,7 @@ WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_d
 
 	var free bool
 	s.Require().NoError(s.destination.GlobalDB().QueryRowContext(s.ctx,
-		"SELECT pg_try_advisory_xact_lock(hashtextextended(?, ?))", "+15550000127", numberHoldersLockSeed).Scan(&free))
+		"SELECT pg_try_advisory_xact_lock((?)::bigint)", AdvisoryLockKey(numberHoldersLockSeed, second)).Scan(&free))
 	s.True(free, "the number that sorts second is not held while the first is waited for")
 	s.Require().NoError(tx.Commit())
 	s.NoError(<-applied)
@@ -6508,7 +6512,7 @@ func (s *DataMoveSuite) TestACopiedLogIsNumberedUnderTheLockItsAppsLogsAreNumber
 	writing, err := s.destination.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer func() { _ = writing.Rollback() }()
-	_, err = writing.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtextextended('acme', 731))")
+	_, err = writing.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock((?)::bigint)", AdvisoryLockKey(agentLogLockSeed, "acme"))
 	s.Require().NoError(err)
 
 	imported := make(chan error, 1)

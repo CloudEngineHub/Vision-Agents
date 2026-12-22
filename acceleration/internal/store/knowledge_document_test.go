@@ -321,7 +321,7 @@ func (s *StoreSuite) TestATakeOfAKnowledgeBaseWaitsForItsDelete() {
 	s.knowledgeDocument("acme-app", "docs", "a.md")
 	tx, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
-	_, err = tx.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtextextended('acme-app/docs', 3771))")
+	_, err = tx.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock((?)::bigint)", AdvisoryLockKey(knowledgeBaseLockSeed, "acme-app", "docs"))
 	s.Require().NoError(err)
 	taken := make(chan error, 1)
 	go func() {
@@ -757,4 +757,23 @@ func (s *StoreSuite) TestADocumentIsBeingRemovedOnlyOnceARemovalTookIt() {
 	taken, err := s.store.KnowledgeDocuments.Get(s.ctx, "acme-app", mine.ID)
 	s.Require().NoError(err)
 	s.True(taken.BeingRemoved())
+}
+
+func (s *StoreSuite) TestDeleteBaseWaitsForTheKnowledgeBasesLock() {
+	key := AdvisoryLockKey(knowledgeBaseLockSeed, "acme-app", "docs")
+	holder, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
+	s.Require().NoError(err)
+	defer func() { _ = holder.Rollback() }()
+	s.Require().NoError(lockKeyUntilCommit(s.ctx, holder, key))
+
+	deleted := make(chan error, 1)
+	go func() {
+		_, _, err := s.store.KnowledgeDocuments.DeleteBase(s.ctx, "acme-app", "docs", nil)
+		deleted <- err
+	}()
+
+	s.waitForAdvisoryLock(s.store.GlobalDB(), key)
+
+	s.Require().NoError(holder.Rollback())
+	s.Require().NoError(<-deleted)
 }

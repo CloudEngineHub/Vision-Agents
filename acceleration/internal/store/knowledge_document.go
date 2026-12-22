@@ -441,7 +441,7 @@ func (r *KnowledgeDocuments) TakeBase(ctx context.Context, customerID, namespace
 
 	var held []string
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, customerID+"/"+namespace, knowledgeBaseLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, knowledgeBaseLockSeed, customerID, namespace); err != nil {
 			return err
 		}
 		return tx.NewUpdate().Model((*KnowledgeDocument)(nil)).
@@ -470,7 +470,7 @@ func (r *KnowledgeDocuments) DeleteBase(ctx context.Context, customerID, namespa
 	}
 
 	err = r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, customerID+"/"+namespace, knowledgeBaseLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, knowledgeBaseLockSeed, customerID, namespace); err != nil {
 			return err
 		}
 		held := append([]string{""}, keys...) // no key is empty, and NOT IN () of none is not true

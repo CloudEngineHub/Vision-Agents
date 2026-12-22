@@ -291,7 +291,7 @@ func (s *StoreSuite) TestASaveNamingAnSMSNumberWaitsForAnotherSaveOfIt() {
 	customerID, e164 := newID(), "+1555"+newID()[:7]
 	tx, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
-	_, err = tx.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtextextended(?, ?))", customerID+"/sms/"+e164, channelLineLockSeed)
+	_, err = tx.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock((?)::bigint)", AdvisoryLockKey(channelLineLockSeed, customerID, "sms", e164))
 	s.Require().NoError(err)
 	holder := smsAgent(customerID, e164)
 	holder.ID, holder.CreatedAt, holder.UpdatedAt = newID(), time.Now().UTC(), time.Now().UTC()

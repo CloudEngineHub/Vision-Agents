@@ -128,6 +128,9 @@ func (r *LimitGrants) SelectLive(ctx context.Context, organizationIDs []string, 
 	return grants, nil
 }
 
+// limitGrantsLock separates the per-organization lock shared by Insert and Unrevoke from other seed-0 advisory locks.
+const limitGrantsLock = "limit_grants"
+
 // Insert writes a grant and its audit row, refusing one past MaxLiveGrants live in the
 // organization with ErrTooManyGrants; a used-up grant is not live. The count and the write hold
 // the organization's lock, so two grants made at once cannot both be the twenty-first.
@@ -137,7 +140,7 @@ func (r *LimitGrants) Insert(ctx context.Context, grant *LimitGrant, audit Limit
 		return stack.Wrap(err)
 	}
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, "limit_grants:"+grant.OrganizationID, 0); err != nil {
+		if err := lockUntilCommit(ctx, tx, 0, limitGrantsLock, grant.OrganizationID); err != nil {
 			return err
 		}
 		query := tx.NewSelect().Model((*LimitGrant)(nil)).Where("organization_id = ?", grant.OrganizationID)
@@ -236,7 +239,7 @@ func (r *LimitGrants) Unrevoke(ctx context.Context, organizationID string, id in
 		if err != nil {
 			return err
 		}
-		if err := lockUntilCommit(ctx, tx, "limit_grants:"+found.OrganizationID, 0); err != nil {
+		if err := lockUntilCommit(ctx, tx, 0, limitGrantsLock, found.OrganizationID); err != nil {
 			return err
 		}
 		before, err := grantOf(ctx, tx, found.OrganizationID, id, true)

@@ -268,7 +268,7 @@ func (r *LimitGrantUses) Reconcile(ctx context.Context) (int, error) {
 		return 0, stack.Wrap(fmt.Errorf("store: reconcile grant uses: %w", err))
 	}
 	var locked bool
-	if err := tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended('limit_grant_reconciles:' || ?, 0))", r.store.shardName).Scan(&locked); err != nil {
+	if err := tx.QueryRowContext(ctx, advisoryTryXactLockSQL, AdvisoryLockKey(0, "limit_grant_reconciles", r.store.shardName)).Scan(&locked); err != nil {
 		return 0, stack.Wrap(fmt.Errorf("store: reconcile grant uses: lock: %w", err))
 	}
 	if !locked {

@@ -220,6 +220,7 @@ wrapped value, set `ROUTER_AUTH_KEK_V1_WRAPPED` back to the previous one and res
   `router migrate` where `postgres.migrate_dsn` is set. Routers of the release before keep
   serving on the new schema until their shard is deployed, so additive is fine; anything else
   wants a plan first.
+- When a release changes how Postgres advisory lock keys are computed, old and new pods hash the same lock to different keys while both run. Run `rocky accelerate migrate` before `launch deploy`, roll the shards back-to-back, and wait for draining pods to exit before running `acceleration/migrations/squash/cleanup.sql`.
 - Never roll back below `accelerate-v0.6.135`, the first tag with f38926d2 (#1182): an older
   router ignores `require_approval` on connector bindings, so their write tools run without
   the person's approval. This floor holds in every environment.

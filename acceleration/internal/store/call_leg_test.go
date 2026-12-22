@@ -756,7 +756,7 @@ func (s *StoreSuite) holdPlacing(organizations ...string) (release func()) {
 	held, err := s.store.ShardDB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	for _, organization := range organizations {
-		s.Require().NoError(lockUntilCommit(s.ctx, held, organization, callsAtOnceLockSeed))
+		s.Require().NoError(lockUntilCommit(s.ctx, held, callsAtOnceLockSeed, organization))
 	}
 	released := false
 	release = func() {

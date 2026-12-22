@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"reflect"
@@ -929,10 +930,10 @@ func (s *StoreSuite) TestARouterWaitingToMigrateDoesNotHoldUpTheOneMigrating() {
 	holder, err := s.store.GlobalDB().DB.Conn(s.ctx)
 	s.Require().NoError(err)
 	defer holder.Close()
-	_, err = holder.ExecContext(s.ctx, "SELECT pg_advisory_lock(hashtextextended('router.migrate', 0))")
+	_, err = holder.ExecContext(s.ctx, AdvisoryLockSQL, routerMigrateLockKey)
 	s.Require().NoError(err)
 	unlock := sync.OnceFunc(func() {
-		_, err := holder.ExecContext(s.ctx, "SELECT pg_advisory_unlock(hashtextextended('router.migrate', 0))")
+		_, err := holder.ExecContext(s.ctx, AdvisoryUnlockSQL, routerMigrateLockKey)
 		s.Require().NoError(err)
 	})
 	defer unlock()
@@ -1081,6 +1082,125 @@ func (s *StoreSuite) TestALimitTheDSNSetsIsKeptOverTheDefault() {
 		_, err := limited.GlobalDB().ExecContext(s.ctx, "SELECT 1")
 		s.Require().NoError(err, "the pool hands out no connection the server ended")
 	}
+}
+
+func (s *StoreSuite) TestLockUntilCommitAndLockAllUntilCommitUseSingleBigintKeys() {
+	first, second := AdvisoryLockKey(9001, "alpha", "one"), AdvisoryLockKey(9001, "beta", "two")
+	if first > second {
+		first, second = second, first
+	}
+	tx, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
+	s.Require().NoError(err)
+	defer func() { _ = tx.Rollback() }()
+	s.Require().NoError(lockUntilCommit(s.ctx, tx, 9001, "alpha", "one"))
+	s.Require().NoError(lockAllUntilCommit(s.ctx, tx, nil))
+
+	var objsubid int
+	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx, `
+SELECT objsubid FROM pg_locks
+WHERE locktype = 'advisory' AND granted
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND ((classid::bigint << 32) | objid::bigint) = (?)::bigint`,
+		AdvisoryLockKey(9001, "alpha", "one")).Scan(&objsubid))
+	s.Equal(1, objsubid, "lockUntilCommit uses Postgres objsubid = 1")
+
+	var otherFree bool
+	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx,
+		advisoryTryXactLockSQL, AdvisoryLockKey(9001, "alpha\x00o", "ne")).Scan(&otherFree))
+	s.True(otherFree, "shifted part boundary does not collide")
+
+	var otherSeedFree bool
+	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx,
+		advisoryTryXactLockSQL, AdvisoryLockKey(0, "alpha", "one")).Scan(&otherSeedFree))
+	s.True(otherSeedFree, "different seed does not collide")
+
+	s.Require().NoError(tx.Rollback())
+
+	holder, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
+	s.Require().NoError(err)
+	defer func() { _ = holder.Rollback() }()
+	s.Require().NoError(lockKeyUntilCommit(s.ctx, holder, first))
+
+	done := make(chan error, 1)
+	go func() {
+		done <- s.store.GlobalDB().RunInTx(s.ctx, nil, func(ctx context.Context, waitTx bun.Tx) error {
+			return lockAllUntilCommit(ctx, waitTx, []int64{second, first, second})
+		})
+	}()
+	s.waitForAdvisoryLock(s.store.GlobalDB(), first)
+
+	var secondFree bool
+	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx,
+		advisoryTryXactLockSQL, second).Scan(&secondFree))
+	s.True(secondFree, "lockAllUntilCommit acquires smaller hashed key before larger")
+
+	s.Require().NoError(holder.Rollback())
+	s.Require().NoError(<-done)
+}
+
+func (s *StoreSuite) TestMinInt64AdvisoryLockKeyWorksInPostgres() {
+	minKey := int64(math.MinInt64)
+	tx, err := s.store.GlobalDB().BeginTx(s.ctx, nil)
+	s.Require().NoError(err)
+	defer func() { _ = tx.Rollback() }()
+	s.Require().NoError(lockKeyUntilCommit(s.ctx, tx, minKey))
+	_, err = tx.ExecContext(s.ctx, pricesLock, minKey)
+	s.Require().NoError(err)
+	var tryXactLocked bool
+	s.Require().NoError(tx.QueryRowContext(s.ctx, advisoryTryXactLockSQL, minKey).Scan(&tryXactLocked))
+	s.True(tryXactLocked)
+	s.Require().NoError(lockAllUntilCommit(s.ctx, tx, []int64{math.MaxInt64, minKey, 0}))
+
+	var objsubid int
+	s.Require().NoError(s.store.GlobalDB().QueryRowContext(s.ctx, `
+SELECT objsubid FROM pg_locks
+WHERE locktype = 'advisory' AND granted
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND ((classid::bigint << 32) | objid::bigint) = (?)::bigint`, minKey).Scan(&objsubid))
+	s.Equal(1, objsubid)
+	s.Require().NoError(tx.Rollback())
+
+	other, err := s.openRouter()
+	s.Require().NoError(err)
+	defer other.Close()
+
+	ship := &ShipLock{db: s.store.global, key: minKey}
+	held, err := ship.Hold(s.ctx)
+	s.Require().NoError(err)
+	s.Require().True(held)
+
+	otherConn, err := other.GlobalDB().DB.Conn(s.ctx)
+	s.Require().NoError(err)
+	defer otherConn.Close()
+	var locked bool
+	s.Require().NoError(otherConn.QueryRowContext(s.ctx, AdvisoryTryLockSQL, minKey).Scan(&locked))
+	s.Require().False(locked)
+
+	ship.Release()
+
+	s.Require().NoError(otherConn.QueryRowContext(s.ctx, AdvisoryTryLockSQL, minKey).Scan(&locked))
+	s.Require().True(locked)
+	var unlocked bool
+	s.Require().NoError(otherConn.QueryRowContext(s.ctx, AdvisoryUnlockSQL, minKey).Scan(&unlocked))
+	s.Require().True(unlocked)
+
+	_, err = otherConn.ExecContext(s.ctx, AdvisoryLockSQL, minKey)
+	s.Require().NoError(err)
+	s.Require().NoError(otherConn.QueryRowContext(s.ctx, AdvisoryUnlockSQL, minKey).Scan(&unlocked))
+	s.Require().True(unlocked)
+}
+
+func (s *StoreSuite) waitForAdvisoryLock(db bun.IDB, key int64) {
+	s.T().Helper()
+	s.Require().Eventually(func() bool {
+		var waiting bool
+		err := db.QueryRowContext(s.ctx, `
+SELECT EXISTS (SELECT 1 FROM pg_locks
+WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND ((classid::bigint << 32) | objid::bigint) = (?)::bigint)`, key).Scan(&waiting)
+		return err == nil && waiting
+	}, 5*time.Second, 10*time.Millisecond)
 }
 
 // inSmallBatches makes every batched prune and rename on this suite's store take one row per

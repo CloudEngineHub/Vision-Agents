@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage/ledger"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage/usagetest"
@@ -558,7 +559,8 @@ func (s *LedgerSuite) TestAStaffEditInFlightIsNotUndoneByTheStart() {
 	tx, err := s.ledger.DB().BeginTx(s.ctx, nil)
 	s.Require().NoError(err)
 	defer tx.Rollback() //nolint:errcheck // a no-op once the transaction is committed
-	_, err = tx.ExecContext(s.ctx, "SELECT pg_advisory_xact_lock(hashtext('usage tiers'))")
+	tiersKey := store.AdvisoryLockKey(0, "usage tiers")
+	_, err = tx.ExecContext(s.ctx, store.AdvisoryXactLockSQL, tiersKey)
 	s.Require().NoError(err)
 	_, err = tx.NewUpdate().Model((*ledger.Tier)(nil)).Set("fail_mode = ?", usage.FailClosed).
 		Set("limits = ?::jsonb", `{"max_request_cost_micros": 1}`).Set("updated_by = ?", staff.ID).Where("name = ?", "tier-a").Exec(s.ctx)
@@ -570,11 +572,13 @@ func (s *LedgerSuite) TestAStaffEditInFlightIsNotUndoneByTheStart() {
 		done <- err
 	}()
 	s.Require().Eventually(func() bool {
-		var waiting int
-		err := s.ledger.DB().QueryRowContext(s.ctx,
-			"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND query LIKE ? AND wait_event_type = 'Lock'",
-			"%tiers%").Scan(&waiting)
-		return err == nil && waiting > 0
+		var waiting bool
+		err := s.ledger.DB().QueryRowContext(s.ctx, `
+SELECT EXISTS (SELECT 1 FROM pg_locks
+WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND ((classid::bigint << 32) | objid::bigint) = (?)::bigint)`, tiersKey).Scan(&waiting)
+		return err == nil && waiting
 	}, 10*time.Second, 10*time.Millisecond, "the start never waited for the person's write")
 
 	s.Require().NoError(tx.Commit())

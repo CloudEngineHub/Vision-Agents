@@ -151,7 +151,6 @@ func (r *StreamTrunks) InGroup(ctx context.Context, group TrunkGroup, fn func(ct
 	if group.CustomerID == "" || group.Vendor == "" {
 		return stack.Wrap(errors.New("store: a trunk group needs a customer and a vendor"))
 	}
-	key := "stream_trunks:" + group.CustomerID + ":" + strconv.FormatInt(group.StreamAppPK, 10) + ":" + group.Vendor
 	return r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// fn calls Stream between its statements, each call allowed as long as the serving
 		// idle limit, so the transaction gets an idle limit that outlasts one. Another router
@@ -160,7 +159,7 @@ func (r *StreamTrunks) InGroup(ctx context.Context, group TrunkGroup, fn func(ct
 		if err := boundTransaction(ctx, tx, statementTimeout, trunkGroupIdle, trunkGroupIdle); err != nil {
 			return stack.Wrap(fmt.Errorf("store: trunk group: %w", err))
 		}
-		if err := lockUntilCommit(ctx, tx, key, trunkGroupLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, trunkGroupLockSeed, "stream_trunks", group.CustomerID, strconv.FormatInt(group.StreamAppPK, 10), group.Vendor); err != nil {
 			return stack.Wrap(fmt.Errorf("store: lock trunk group: %w", err))
 		}
 		return fn(ctx, &TrunkGroupTx{ctx: ctx, tx: tx, group: group})

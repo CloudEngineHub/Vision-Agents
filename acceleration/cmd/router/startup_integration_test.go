@@ -1074,7 +1074,7 @@ func (s *RouterStartSuite) awaitCostAnomalyLock(wait time.Duration) {
 		s.Require().NoError(s.db.GlobalDB().QueryRowContext(s.ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
 WHERE locktype = 'advisory' AND granted AND objsubid = 1
 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(?, 0))`, "router.cost_anomaly").Scan(&held))
+AND ((classid::bigint << 32) | objid::bigint) = (?)::bigint)`, store.AdvisoryLockKey(0, "router.cost_anomaly")).Scan(&held))
 		if held {
 			return
 		}

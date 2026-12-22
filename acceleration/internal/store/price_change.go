@@ -90,9 +90,11 @@ type PriceLoad struct {
 // pricesLockTimeout bounds the wait for it: a load runs before a router serves, and one held
 // up by a stuck session fails and is tried again later rather than keeping the router down.
 const (
-	pricesLock        = "SELECT pg_advisory_xact_lock(hashtextextended('router.prices', 0))"
+	pricesLock        = AdvisoryXactLockSQL // requires pricesLockKey as its argument
 	pricesLockTimeout = "SET LOCAL lock_timeout = '5s'"
 )
+
+var pricesLockKey = AdvisoryLockKey(0, "router.prices")
 
 // ToLoad is what Sync would write now, writing nothing: whether it would be the
 // database's first load, and the entries it would add.
@@ -129,7 +131,7 @@ func lockPrices(ctx context.Context, tx bun.Tx) error {
 	if _, err := tx.ExecContext(ctx, pricesLockTimeout); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, pricesLock)
+	_, err := tx.ExecContext(ctx, pricesLock, pricesLockKey)
 	return err
 }
 
@@ -489,10 +491,7 @@ func (r *PriceChanges) Insert(ctx context.Context, write PriceChangeWrite,
 	var rows []PriceEntry
 	var replayed bool
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.ExecContext(ctx, pricesLockTimeout); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, pricesLock); err != nil {
+		if err := lockPrices(ctx, tx); err != nil {
 			return err
 		}
 		if write.IdempotencyKey != "" {
@@ -686,10 +685,7 @@ func (r *PriceChanges) Cancel(ctx context.Context, name, reason, actorID, actorN
 	var rows []PriceEntry
 	var cancelled bool
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.ExecContext(ctx, pricesLockTimeout); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, pricesLock); err != nil {
+		if err := lockPrices(ctx, tx); err != nil {
 			return err
 		}
 		err := tx.NewSelect().Model(&change).Where("name = ?", name).For("UPDATE").Scan(ctx)

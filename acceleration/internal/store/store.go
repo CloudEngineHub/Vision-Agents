@@ -10,7 +10,9 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -83,9 +85,9 @@ type Store struct {
 	// ask Postgres at once. stop ends them
 	// when the store closes, and retrying is what Close waits on. retryMu guards closed, so no
 	// retry starts once Close is waiting.
-	retries  chan struct{}
-	lost     chan struct{}
-	polls    chan struct{}
+	retries       chan struct{}
+	lost          chan struct{}
+	polls         chan struct{}
 	closing       context.Context
 	stop          context.CancelFunc
 	retrying      sync.WaitGroup
@@ -747,9 +749,67 @@ func newID() string {
 // as an uploaded file must be given an object key before it can be recorded.
 func NewID() string { return newID() }
 
-// lockUntilCommit takes the advisory lock key and seed name, and holds it until tx ends.
-func lockUntilCommit(ctx context.Context, tx bun.IDB, key string, seed int64) error {
-	_, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended(?, ?))", key, seed)
+// advisoryLockDomain prefixes every 64-bit lock input to keep the lock key distinct from
+// credential locks and other hashes over the same inputs.
+const advisoryLockDomain = "accelerate:advisory-lock-64:v1\x00"
+
+// AdvisoryLockKey hashes seed and length-prefixed parts with SHA-256 into a 64-bit Postgres
+// advisory lock key (objsubid = 1). Length prefixes stop NUL bytes or separators from
+// shifting part boundaries.
+func AdvisoryLockKey(seed int64, parts ...string) int64 {
+	size := len(advisoryLockDomain) + 8
+	for _, part := range parts {
+		size += 8 + len(part)
+	}
+	var stackBuf [128]byte
+	buf := stackBuf[:0]
+	if size > len(stackBuf) {
+		buf = make([]byte, 0, size)
+	}
+	buf = append(buf, advisoryLockDomain...)
+	buf = binary.BigEndian.AppendUint64(buf, uint64(seed))
+	for _, part := range parts {
+		buf = binary.BigEndian.AppendUint64(buf, uint64(len(part)))
+		buf = append(buf, part...)
+	}
+	sum := sha256.Sum256(buf)
+	return int64(binary.BigEndian.Uint64(sum[:8]))
+}
+
+const (
+	// Parentheses keep Postgres from parsing math.MinInt64 as unary minus on a positive literal, which overflows bigint.
+	// AdvisoryXactLockSQL uses bun's placeholder for transaction locks, while AdvisoryLockSQL, AdvisoryTryLockSQL, and AdvisoryUnlockSQL use $1 for raw *sql.Conn sessions.
+	advisoryXactLockExpr   = "pg_advisory_xact_lock((?)::bigint)"
+	AdvisoryXactLockSQL    = "SELECT " + advisoryXactLockExpr
+	advisoryTryXactLockSQL = "SELECT pg_try_advisory_xact_lock((?)::bigint)"
+	AdvisoryLockSQL        = "SELECT pg_advisory_lock(($1)::bigint)"
+	AdvisoryTryLockSQL     = "SELECT pg_try_advisory_lock(($1)::bigint)"
+	AdvisoryUnlockSQL      = "SELECT pg_advisory_unlock(($1)::bigint)"
+)
+
+// lockKeyUntilCommit takes the advisory lock for key and holds it until tx ends.
+func lockKeyUntilCommit(ctx context.Context, tx bun.IDB, key int64) error {
+	_, err := tx.ExecContext(ctx, AdvisoryXactLockSQL, key)
+	return err
+}
+
+// lockUntilCommit takes the advisory lock for seed and parts, and holds it until tx ends.
+func lockUntilCommit(ctx context.Context, tx bun.IDB, seed int64, parts ...string) error {
+	return lockKeyUntilCommit(ctx, tx, AdvisoryLockKey(seed, parts...))
+}
+
+// lockAllUntilCommit sorts and compacts keys before taking each lock in ascending order.
+// Taking locks in one order stops concurrent batch callers from deadlocking.
+func lockAllUntilCommit(ctx context.Context, tx bun.IDB, keys []int64) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	slices.Sort(keys)
+	keys = slices.Compact(keys)
+	// unnest reads the array in order to take the locks in ascending key order.
+	_, err := tx.ExecContext(ctx,
+		"SELECT pg_advisory_xact_lock(key) FROM unnest(?::bigint[]) AS key",
+		pgdialect.Array(keys))
 	return err
 }
 

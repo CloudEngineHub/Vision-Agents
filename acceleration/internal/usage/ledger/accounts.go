@@ -19,6 +19,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
+	"github.com/GetStream/Vision-Agents/acceleration/internal/store"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/usage"
 )
 
@@ -387,11 +388,18 @@ func (l *Ledger) DeleteTier(ctx context.Context, name string, actor Actor) (bool
 	return deleted, err
 }
 
+// tiersLockKey serializes tier writes, including startup seeding.
+var tiersLockKey = store.AdvisoryLockKey(0, "usage tiers")
+
 // lockTiers holds every other tier write, the start's seeding included, until the
 // transaction ends: two writers creating one tier would otherwise both read no row before
 // and audit a create, the second over the first's.
 func lockTiers(ctx context.Context, tx bun.Tx) error {
-	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext('usage tiers'))"); err != nil {
+	return lockTiersKey(ctx, tx, tiersLockKey)
+}
+
+func lockTiersKey(ctx context.Context, tx bun.Tx, key int64) error {
+	if _, err := tx.ExecContext(ctx, store.AdvisoryXactLockSQL, key); err != nil {
 		return fmt.Errorf("ledger: lock tiers: %w", err)
 	}
 	return nil

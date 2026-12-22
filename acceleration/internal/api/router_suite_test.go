@@ -3449,7 +3449,7 @@ func (s *RouterSuite) boundForcedDelete(wait time.Duration) {
 func (s *RouterSuite) lockDefinition(connector string) bun.Tx {
 	tx, err := s.store.GlobalDB().BeginTx(context.Background(), nil)
 	s.Require().NoError(err)
-	_, err = tx.ExecContext(context.Background(), "SELECT pg_advisory_xact_lock(hashtextextended(?, 833))", s.customerID()+"/"+connector)
+	_, err = tx.ExecContext(context.Background(), "SELECT pg_advisory_xact_lock((?)::bigint)", store.AdvisoryLockKey(833, s.customerID(), connector))
 	s.Require().NoError(err)
 	return tx
 }

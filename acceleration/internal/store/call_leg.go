@@ -791,7 +791,7 @@ func (r *CallLegs) PlaceWithin(ctx context.Context, leg *CallLeg, atOnce CallsAt
 
 // keepWithin is the step of PlaceWithin, in a transaction of this shard's.
 func (r *CallLegs) keepWithin(ctx context.Context, tx bun.IDB, leg *CallLeg, atOnce CallsAtOnce) error {
-	if err := lockUntilCommit(ctx, tx, leg.OrganizationID, callsAtOnceLockSeed); err != nil {
+	if err := lockUntilCommit(ctx, tx, callsAtOnceLockSeed, leg.OrganizationID); err != nil {
 		return err
 	}
 	own, err := countOpen(ctx, tx, leg.OrganizationID, leg.PlacedAt.Add(-atOnce.Ringing), "", "")
@@ -932,7 +932,7 @@ func (r *CallLegs) claim(ctx context.Context, customerID, callType, callID strin
 		app = 0
 	}
 	err = r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, strconv.FormatInt(app, 10)+":"+callType+":"+callID, callLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, callLockSeed, strconv.FormatInt(app, 10), callType, callID); err != nil {
 			return err
 		}
 		if err := on.held(ctx, customerID); err != nil {

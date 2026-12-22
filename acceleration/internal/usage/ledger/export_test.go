@@ -60,3 +60,9 @@ func (l *Ledger) rowsRead(ctx context.Context, query *bun.SelectQuery, table str
 	}
 	return explained[0].Plan.read(table), nil
 }
+
+var (
+	LockTiersKey      = lockTiersKey
+	TryLockMigrations = tryLockMigrations
+	UnlockMigrations  = unlockMigrations
+)

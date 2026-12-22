@@ -42,9 +42,9 @@ func ConnectorLabel(id string) string {
 	return id
 }
 
-// definitionLockSeed is the second argument to hashtextextended for the lock a revision is
-// written under. Any value other than the 731 AgentLogs.Insert uses would do, so a customer's
-// log writes never wait on its definitions; 833 is this table's issue, AI-833.
+// definitionLockSeed seeds the advisory lock a revision is written under. Any value other than
+// the 731 AgentLogs.Insert uses would do, so a customer's log writes never wait on its definitions;
+// 833 is this table's issue, AI-833.
 const definitionLockSeed = 833
 
 // ErrNoConnectorDefinition says there is no such definition for this customer, built-in or
@@ -325,7 +325,7 @@ func (r *ConnectorDefinitions) Select(ctx context.Context, customerID string, fi
 func (r *ConnectorDefinitions) saveRevision(ctx context.Context, customerID string, manifest core.Manifest, syncHash string, checkChanges bool, keptFrom KeptRevision) (ConnectorDefinition, error) {
 	var saved ConnectorDefinition
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, customerID+"/"+manifest.ID, definitionLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, definitionLockSeed, customerID, manifest.ID); err != nil {
 			return err
 		}
 
@@ -418,7 +418,7 @@ func (r *ConnectorDefinitions) saveRevision(ctx context.Context, customerID stri
 // manifest is a new revision whose content is the old one.
 func (r *ConnectorDefinitions) seedBuiltin(ctx context.Context, manifest core.Manifest) error {
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, BuiltinCustomer+"/"+manifest.ID, definitionLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, definitionLockSeed, BuiltinCustomer, manifest.ID); err != nil {
 			return err
 		}
 
@@ -640,7 +640,7 @@ func (r *ConnectorDefinitions) Delete(ctx context.Context, customerID, id string
 	}
 	var deleted DeletedConnector
 	err := r.store.global.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockUntilCommit(ctx, tx, customerID+"/"+id, definitionLockSeed); err != nil {
+		if err := lockUntilCommit(ctx, tx, definitionLockSeed, customerID, id); err != nil {
 			return err
 		}
 		var revisions []int

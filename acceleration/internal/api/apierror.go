@@ -140,7 +140,6 @@ func rateLimited(message string) APIError             { return apierr.RateLimite
 func unavailable(message string) APIError             { return apierr.Unavailable(message) }
 func notConfigured(feature, message string) APIError  { return apierr.NotConfigured(feature, message) }
 func toolNotConfigured(err error) APIError            { return apierr.ToolNotConfigured(err) }
-func invalidTimezone(message string) APIError         { return apierr.InvalidTimezone(message) }
 func internalError() APIError                         { return apierr.Internal() }
 func statusError(status int, message string) APIError { return apierr.StatusError(status, message) }
 

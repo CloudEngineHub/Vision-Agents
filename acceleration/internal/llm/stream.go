@@ -521,9 +521,6 @@ func (w *ResponseWriter) FunctionCall(index int64, callID, name, arguments, sign
 // on every chunk can call it as often as they like; the last one wins, and a response cut
 // short keeps it.
 func (w *ResponseWriter) Usage(usage Usage) {
-	if usage.TotalTokens == 0 {
-		usage.TotalTokens = usage.InputTokens + usage.OutputTokens
-	}
 	w.usage, w.usageReported = usage, true
 }
 

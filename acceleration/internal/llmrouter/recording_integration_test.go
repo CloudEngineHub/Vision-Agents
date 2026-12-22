@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm"
+	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/anthropic"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/llm/openaicompat"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing"
 	"github.com/GetStream/Vision-Agents/acceleration/internal/pricing/pricingtest"
@@ -393,6 +394,39 @@ func (s *RecordingSuite) TestAVendorTotalThatDoesNotAddUpIsCounted() {
 
 	s.Equal(before+1, s.counted("router_usage_mismatch_total", luna))
 	s.Contains(s.logs.String(), "vendor_total_tokens=20 input_tokens=10 output_tokens=4")
+}
+
+// TestAnOpeningOutputCountWithNoVendorTotalIsNoMismatch uses an Anthropic response that ends
+// without message_delta. The only usage in this response is the usage in message_start, with
+// one output token. Anthropic sends no total.
+func (s *RecordingSuite) TestAnOpeningOutputCountWithNoVendorTotalIsNoMismatch() {
+	opus := item("anthropic/claude-opus-5-5")
+	before := s.counted("router_usage_mismatch_total", opus)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, event := range []string{
+			`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"usage":{"input_tokens":140,"output_tokens":1}}}`,
+			`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+			`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Paris is the capital of France."}}`,
+			`{"type":"content_block_stop","index":0}`,
+			`{"type":"message_stop"}`,
+		} {
+			kind, _, _ := strings.Cut(strings.TrimPrefix(event, `{"type":"`), `"`)
+			_, _ = io.WriteString(w, "event: "+kind+"\ndata: "+event+"\n\n")
+		}
+	}))
+	s.T().Cleanup(server.Close)
+	provider, err := Started(anthropic.New(anthropic.Options{APIKey: "k", BaseURL: server.URL, Model: "claude-opus-5-5"}))
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = provider.Close() })
+
+	row, _, err := s.recordedVia(s.ctx, "anthropic/claude-opus-5-5", provider, briefly())
+	s.Require().NoError(err)
+
+	s.EqualValues(140, row.InputTokens)
+	s.Greater(row.OutputTokens, int64(1), "the count of the streamed output is more than 1 token")
+	s.Equal(before, s.counted("router_usage_mismatch_total", opus), "Anthropic sends no total, so the router compares no total")
+	s.NotContains(s.logs.String(), "do not add up to the vendor's total")
 }
 
 // TestReasoningTokensAreAnAttribute is xAI's "think" frame as openaicompat reports it: the

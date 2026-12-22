@@ -432,7 +432,7 @@ func (s *LLMSuite) TestStreamKeepsTheLastUsageItWasTold() {
 	s.EqualValues(4, usage.InputTokensDetails.CacheWriteTokens)
 	s.EqualValues(64, usage.OutputTokens)
 	s.EqualValues(47, usage.OutputTokensDetails.ReasoningTokens)
-	s.EqualValues(79, usage.TotalTokens, "a provider that reports no total gets one")
+	s.Zero(usage.TotalTokens, "the total stays 0 for a provider that reports no total")
 }
 
 func (s *LLMSuite) TestClosingAStreamAbandonsTheResponseButStillReportsWhatItCost() {

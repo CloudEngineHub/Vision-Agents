@@ -431,7 +431,6 @@ func (s *AnthropicSuite) TestUsageCountsTheWholePromptWithItsCachedAndWrittenPar
 		InputTokensDetails:  llm.InputTokensDetails{CachedTokens: 30000, CacheWriteTokens: 2000},
 		OutputTokens:        120,
 		OutputTokensDetails: llm.OutputTokensDetails{ReasoningTokens: 80},
-		TotalTokens:         32160,
 	}, response.Usage)
 }
 

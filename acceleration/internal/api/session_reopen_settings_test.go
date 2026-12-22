@@ -57,6 +57,56 @@ func (s *SessionReopenSettingsSuite) TestAConversationCarriedOnFromItsRowKeepsUn
 	s.Equal(-1, s.heldSpec(opened.Id).MaxToolRounds)
 }
 
+// Defect AI-4881: the row did not keep the memory, so the user's own conversation, kept under
+// it, refused to open again: "created with different memory settings".
+func (s *SessionReopenSettingsSuite) TestAUsersConversationWithMemoryCarriedOnFromItsRowKeepsItsMemory() {
+	user := s.data.createUser()
+	request := textSession(nil)
+	request.Memory = &SessionMemory{Enabled: true, UserId: &user.userID, AppId: pointerTo("shop"),
+		Filter: &map[string]string{"company": "acme"}}
+	backend := s.serverClient.actingFor(user)
+	opened := backend.createSession(request)
+	s.Require().Eventually(func() bool { return s.stored(opened.Id) }, settleFor, 20*time.Millisecond)
+	backend.stopSession(opened.Id)
+
+	status, body := user.call(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/resume", ResumeSessionRequest{})
+	s.Require().Equal(http.StatusOK, status, string(body))
+
+	s.Equal(session.MemorySpec{UserID: user.userID, AppID: "shop", Filter: map[string]string{"company": "acme"}},
+		s.heldSpec(opened.Id).Memory)
+}
+
+// The memory user id a backend named for its user is kept when the user's device carries the
+// conversation on from its row, as it is when the session ended in this process.
+func (s *SessionReopenSettingsSuite) TestADeviceCarryingOnItsBackendsConversationFromItsRowKeepsTheMemoryTheBackendNamed() {
+	user := s.data.createUser()
+	request := textSession(nil)
+	request.Memory = &SessionMemory{Enabled: true, UserId: pointerTo("household-7")}
+	backend := s.serverClient.actingFor(user)
+	opened := backend.createSession(request)
+	s.Require().Eventually(func() bool { return s.stored(opened.Id) }, settleFor, 20*time.Millisecond)
+	backend.stopSession(opened.Id)
+
+	status, body := user.call(http.MethodPost, "/v1/agents/sessions/"+opened.Id+"/resume", ResumeSessionRequest{})
+	s.Require().Equal(http.StatusOK, status, string(body))
+
+	s.Equal("household-7", s.heldSpec(opened.Id).Memory.UserID)
+}
+
+// A conversation opened without memory, its memory user id holding "*", is carried on from its
+// row without memory again rather than refused.
+func (s *SessionReopenSettingsSuite) TestAConversationOpenedWithoutItsWildcardMemoryCarriedOnFromItsRowStaysWithout() {
+	request := textSession(nil)
+	request.Memory = &SessionMemory{Enabled: true, UserId: pointerTo("ali*ce")}
+	opened := s.serverClient.createSession(request)
+	s.Require().Eventually(func() bool { return s.stored(opened.Id) }, settleFor, 20*time.Millisecond)
+	s.serverClient.stopSession(opened.Id)
+
+	s.resume(opened.Id, ResumeSessionRequest{})
+
+	s.Empty(s.heldSpec(opened.Id).Memory.UserID)
+}
+
 func (s *SessionReopenSettingsSuite) TestAResumeWithNothingToSayCarriesItOnWithWhatItRanWith() {
 	ended := s.endedWith(180_000, s.declared("lookup_order"))
 

@@ -2954,6 +2954,27 @@ func (s *DataMoveSuite) TestAnImportedRowCannotChooseItsStreamApp() {
 
 // A session's project tag moves with it, there and back, as a row and as a change. A row of a
 // source from before it was kept arrives not knowing.
+func (s *DataMoveSuite) TestASessionsMemoryScopeMovesWithItAndAnOlderCopyLeavesIt() {
+	kept := &SessionMemoryScope{UserID: "alice", AppID: "shop", Filter: map[string]string{"company": "acme"}}
+	s.Require().NoError(s.source.Sessions.Upsert(s.ctx, &AgentSession{
+		ID: "one", CustomerID: "acme", AgentID: "agent", UserID: "user", MemoryScope: kept,
+	}))
+
+	s.move("acme", "acme")
+	moved, err := s.destination.Sessions.Get(s.ctx, "acme", "one")
+	s.Require().NoError(err)
+	s.Equal(kept, moved.MemoryScope, "the scope moves with the session")
+
+	older := s.export("acme").of("agent_sessions")[0]
+	delete(older, "memory_scope")
+	encoded, err := json.Marshal(older)
+	s.Require().NoError(err)
+	s.Require().NoError(s.destination.ImportRow(s.ctx, "acme", "agent_sessions", encoded))
+	arrived, err := s.destination.Sessions.Get(s.ctx, "acme", "one")
+	s.Require().NoError(err)
+	s.Equal(kept, arrived.MemoryScope, "a copy that does not say it leaves the one here")
+}
+
 func (s *DataMoveSuite) TestASessionsProjectTagMovesWithIt() {
 	for id, tag := range map[string]*string{"backends": new("alpha"), "devices": new(""), "before": nil} {
 		s.Require().NoError(s.source.Sessions.Upsert(s.ctx, &AgentSession{

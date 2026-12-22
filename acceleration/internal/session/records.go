@@ -713,6 +713,10 @@ func sessionRow(created *Session) store.AgentSession {
 	// What opens the session's memory (Manager.Create), so a delete knows whether there is
 	// anything in the memory store to forget.
 	row.Remembers = new(spec.Memory.UserID != "")
+	// And what its conversation is kept under, so a carry-on from this row opens it again.
+	if scope := spec.conversationScope(); scope.UserID != "" || scope.AppID != "" || len(scope.Extra) > 0 {
+		row.MemoryScope = &store.SessionMemoryScope{UserID: scope.UserID, AppID: scope.AppID, Filter: scope.Extra}
+	}
 	// Only the alias and the connection's id, so a fork can choose them again: a selection
 	// is a reference, and the credential stays sealed on the connection.
 	for _, selection := range spec.ConnectorSelections {

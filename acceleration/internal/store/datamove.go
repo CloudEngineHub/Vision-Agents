@@ -876,7 +876,7 @@ func (s *Store) importRow(ctx context.Context, db bun.IDB, customerID, table str
 			}
 			assignments = append(assignments, fmt.Sprintf(
 				"%[1]s = CASE WHEN %[2]s AND EXCLUDED.released_at IS NULL AND EXCLUDED.e164 = phone_numbers.e164 THEN phone_numbers.%[1]s ELSE EXCLUDED.%[1]s END", column, kept))
-		case spec.name == "agent_sessions" && (column == "project_tag" || column == "max_tool_rounds"):
+		case spec.name == "agent_sessions" && (column == "project_tag" || column == "max_tool_rounds" || column == "memory_scope"):
 			// An older copy of a carried-on session may omit an override the destination has.
 			assignments = append(assignments, fmt.Sprintf("%[1]s = COALESCE(EXCLUDED.%[1]s, agent_sessions.%[1]s)", column))
 		default:

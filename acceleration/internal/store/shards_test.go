@@ -48,6 +48,19 @@ func (s *ShardedStoreSuite) TestSessionsFromAnotherShardKeepTheirToolRoundLimitI
 	s.Equal(-1, found[0].MaxToolRounds)
 }
 
+func (s *ShardedStoreSuite) TestSessionsFromAnotherShardKeepTheirMemoryScopeInLists() {
+	kept := &SessionMemoryScope{UserID: "alice", AppID: "shop", Filter: map[string]string{"company": "acme"}}
+	s.Require().NoError(s.other.Sessions.Upsert(s.ctx, &AgentSession{
+		ID: "there", CustomerID: "app", Title: "Cache incident", CreatedAt: s.base, MemoryScope: kept,
+	}))
+	s.Require().NoError(s.other.ShipIndex(s.ctx, s.base))
+
+	listed, err := s.store.Sessions.Select(s.ctx, "app", SessionFilter{})
+	s.Require().NoError(err)
+	s.Require().Len(listed, 1)
+	s.Equal(kept, listed[0].MemoryScope)
+}
+
 // Defect: the owner-kind backfill decides on this shard's sessions alone, and stamps a
 // conversation with the one kind it sees here.
 func (s *ShardedStoreSuite) TestTheKindsAUserHeldAConversationAsAreEveryShardsShipped() {

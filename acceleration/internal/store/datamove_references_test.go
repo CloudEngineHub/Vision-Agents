@@ -475,7 +475,7 @@ var bareColumns = map[string][]string{
 	"scheduled_tasks":         {"channels", "config_id", "conversation_id", "custom", "origin_session_id", "quiet_hours", "session_id", "usage_categories", "user_id"},
 	"scheduled_task_runs":     {"session_id", "texted"},
 	"recordings":              {"result", "stt", "tags", "tts"},
-	"agent_sessions":          {"agent_id", "caller_tools", "config_id", "connector_selections", "conversation_id", "custom", "floor_control", "fork_point", "model_overwrites", "resume_history", "stream_app_pk", "tags", "usage_categories", "user_id"},
+	"agent_sessions":          {"agent_id", "caller_tools", "config_id", "connector_selections", "conversation_id", "custom", "floor_control", "fork_point", "memory_scope", "model_overwrites", "resume_history", "stream_app_pk", "tags", "usage_categories", "user_id"},
 	"agent_session_tools":     {"tools"},
 	"calls":                   {"agent_id", "agent_user_id", "call_id", "campaign_id", "contact_id", "conversation_id", "skills", "stream_app_pk", "tags"},
 	"agent_responses":         {"parent_response_id", "question_response_id"},

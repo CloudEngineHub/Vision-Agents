@@ -658,10 +658,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	var remembering *metered.Memory
 	// The memory settings a conversation is kept under are the ones asked for, so one opened
 	// before memory was turned off below, under the same settings, still opens.
-	scope := memory.Scope{AppID: spec.Memory.AppID, UserID: spec.Memory.UserID, Extra: spec.Memory.Filter}
-	if spec.Memory.UserID == "" && spec.unremembered.UserID != "" {
-		scope = spec.unremembered
-	}
+	scope := spec.conversationScope()
 	if spec.Memory.UserID != "" {
 		if m.options.Memory == nil {
 			return nil, stack.Wrap(ErrNoMemory)

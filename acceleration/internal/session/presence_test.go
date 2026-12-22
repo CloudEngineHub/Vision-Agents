@@ -2,8 +2,6 @@ package session
 
 import (
 	"context"
-	"errors"
-	"sync/atomic"
 	"time"
 
 	"github.com/GetStream/Vision-Agents/acceleration/internal/agent"
@@ -88,29 +86,6 @@ func (s *SessionSuite) outlivesPhoneTimeouts(created *Session) {
 	s.True(s.manager.Running(created.Spec().CustomerID, created.ID()), "the session was taken off")
 }
 
-func (s *SessionSuite) TestTheAloneCheckOfAnAgentThatStoppedByItselfEndsWithTheSession() {
-	// Catches a defect: the alone check of a run whose agent left first sends requests to Stream
-	// after the session ended, for as long as the router runs.
-	var queries atomic.Int32
-	s.aloneAfter = testTimeout
-	s.participants = func(context.Context, string, string) (CallSnapshot, error) {
-		queries.Add(1)
-		return CallSnapshot{}, errors.New("at least one filter must be provided")
-	}
-	speech := s.dropsOut()
-	s.manages()
-	created := s.joins(Spec{Origin: OriginBackend, STSTarget: "en-low-latency"})
-	s.eventually(func() bool { return queries.Load() > 0 }, "the alone check never sent a request to Stream")
-
-	speech.finish()
-	s.timedOut(created)
-
-	// A check that started before the end can still send one request.
-	before := queries.Load()
-	never(s.T(), func() bool { return queries.Load() > before+1 }, 6*testTimeout, 5*time.Millisecond,
-		"the alone check still sends requests to Stream after the session ended")
-}
-
 func (s *SessionSuite) TestAPhoneSessionEndsAfterTheLastPersonLeaves() {
 	s.manages()
 	created := s.rings(inbound(), caller)
@@ -182,6 +157,15 @@ func (s *SessionSuite) TestAnOutboundSessionNobodyJoinsEndsAtTheStartTimeout() {
 
 	s.timedOut(created)
 	s.GreaterOrEqual(time.Since(started), outboundStartTimeout, "the session ended before the outbound start timeout")
+}
+
+func (s *SessionSuite) TestAnOutboundSessionThatNobodyJoinsEndsAtTheStartTimeoutEvenWithAShortIdleTimeout() {
+	s.manages()
+	created := s.rings(outbound())
+	reasons := s.endingReason(created)
+	setTestIdleTimeout(created, testTimeout)
+
+	s.endedBy(reasons, TimeoutStart)
 }
 
 func (s *SessionSuite) TestAnInboundSessionWhoseCallerIsGoneEndsAtTheStartTimeout() {

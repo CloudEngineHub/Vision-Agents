@@ -43,36 +43,6 @@ type presence struct {
 	// pendingGreeting says the greeting when the first participant joins. It is nil after
 	// the agent says the greeting, or when there is no greeting.
 	pendingGreeting func()
-	// alone watches this voice run and ends the call if only the agent is connected for
-	// aloneTimeout straight, verified via Stream's API. Nil when no participant API exists.
-	alone *aloneMonitor
-}
-
-// reconcilePeople updates run's known non-agent participants from an authoritative Stream API
-// snapshot so missed join or leave events stay in sync with reality. Only newly discovered
-// participants trigger held greetings and phone caller tracking so unchanged periodic polls
-// never clear unrelated session timeouts (such as hangupTimeout after the agent left).
-func (run *presence) reconcilePeople(s *Session, spec Spec, others []stt.Participant) {
-	run.mu.Lock()
-	defer run.mu.Unlock()
-	if run.retired {
-		return
-	}
-	next := make(map[string]struct{}, len(others))
-	var added []stt.Participant
-	for _, p := range others {
-		if p.ID == "" {
-			continue
-		}
-		next[p.ID] = struct{}{}
-		if _, known := run.people[p.ID]; !known {
-			added = append(added, p)
-		}
-	}
-	run.people = next
-	if len(added) > 0 {
-		run.noteParticipantsLocked(s, spec, added)
-	}
 }
 
 // noteParticipantsLocked triggers a held greeting and phone caller tracking for non-agent
@@ -144,9 +114,8 @@ func (s *Session) track(held *agent.Agent) *presence {
 	return run
 }
 
-// untrack removes held's run from the session and retires it. This stops the alone check of the
-// run. After this, the session close cannot stop the run, because the run is no longer in the
-// session.
+// untrack removes held's run from the session and retires it. After this call, the session
+// cannot retire the run when it closes, because the run is no longer in the session.
 func (s *Session) untrack(held *agent.Agent) {
 	s.presenceMu.Lock()
 	run := s.runs[held]
@@ -159,13 +128,8 @@ func (s *Session) untrack(held *agent.Agent) {
 
 func (run *presence) retire() {
 	run.mu.Lock()
+	defer run.mu.Unlock()
 	run.retired = true
-	alone := run.alone
-	run.alone = nil
-	run.mu.Unlock()
-	if alone != nil {
-		alone.stop()
-	}
 }
 
 // retire stops held's run from deciding the session's timeout. Called holding commandMu
@@ -179,8 +143,9 @@ func (s *Session) retire(held *agent.Agent) {
 	}
 }
 
-// stopAllAlone stops every active voice run's alone monitor when the session closes.
-func (s *Session) stopAllAlone() {
+// retireRuns retires every run when the session closes, so the router sets no timeout when a
+// participant leaves late.
+func (s *Session) retireRuns() {
 	s.presenceMu.Lock()
 	runs := make([]*presence, 0, len(s.runs))
 	for _, run := range s.runs {
@@ -230,7 +195,6 @@ func (s *Session) observe(run *presence, event Event) {
 
 	// Held through the timeout call, so a retire either comes first and drops this, or
 	// comes after and the ClearTimeout that follows it wins.
-	var notifyAlone func()
 	run.mu.Lock()
 	if run.retired {
 		run.mu.Unlock()
@@ -244,11 +208,7 @@ func (s *Session) observe(run *presence, event Event) {
 		}
 		run.people[reported.Participant.ID] = struct{}{}
 		run.noteParticipantsLocked(s, spec, []stt.Participant{reported.Participant})
-		if alone := run.alone; alone != nil {
-			notifyAlone = func() { alone.setOccupied(true, true) }
-		} else {
-			s.setIdleActive(true)
-		}
+		s.setIdlePresent(true)
 	case agent.ParticipantLeft:
 		if _, ok := run.people[reported.Participant.ID]; !ok {
 			run.mu.Unlock()
@@ -258,12 +218,7 @@ func (s *Session) observe(run *presence, event Event) {
 		if run.settled && len(run.people) == 0 && s.callerSeen.Load() {
 			s.SetTimeout(hangupTimeout, TimeoutHangup)
 		}
-		hasPeople := len(run.people) > 0
-		if alone := run.alone; alone != nil {
-			notifyAlone = func() { alone.setOccupied(hasPeople, true) }
-		} else if !hasPeople {
-			s.setIdleActive(false)
-		}
+		s.setIdlePresent(len(run.people) > 0)
 	case agent.Joined:
 		run.settled = true
 		first := !s.settledOnce.Swap(true)
@@ -282,9 +237,6 @@ func (s *Session) observe(run *presence, event Event) {
 		}
 	}
 	run.mu.Unlock()
-	if notifyAlone != nil {
-		notifyAlone()
-	}
 }
 
 // startTimeout is how long a phone session waits for anybody to join its call before it ends.

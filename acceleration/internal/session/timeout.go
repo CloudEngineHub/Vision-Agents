@@ -19,11 +19,8 @@ const (
 	EndTransferred EndReason = "transferred"
 	// TimeoutHangup ends a phone session after the caller has left.
 	TimeoutHangup EndReason = "hangup"
-	// TimeoutAlone ends a voice session whose agent has been the only participant connected
-	// to the call for too long, verified against Stream's call state. It also ends a voice
-	// session at the hangup timeout. This applies when the session is not a phone session, its
-	// agent left with no hang-up, transfer or timeout, and nobody but the agent was ever in the
-	// call (see consume).
+	// TimeoutAlone ends a non-phone voice session with no person in its call, at the idle timeout
+	// or when its agent left and nobody joined (consume).
 	TimeoutAlone EndReason = "alone"
 	// TimeoutMaxDuration ends a voice session once it reaches its maximum duration.
 	TimeoutMaxDuration EndReason = "max_duration"

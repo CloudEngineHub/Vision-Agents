@@ -392,6 +392,32 @@ func (s *SessionSuite) TestASessionWhoseSpeechModelClosedAfterAVisitorLeftEndsAs
 	s.endsAs(created, before, EndAgentFailed)
 }
 
+func (s *SessionSuite) TestTheIdleTimerOfAnEmptyCallDoesNotEndAsAloneASessionWhoseAgentFailed() {
+	// Catches a defect: the idle timer expires during the agent hangup timeout, so the session
+	// ends as alone and the failure is not counted.
+	speech := s.dropsOut()
+	s.manages()
+	before := s.allEnds()
+	created := s.rings(Spec{Origin: OriginBackend, STSTarget: "en-low-latency"}, visitor)
+	events := s.watches(created)
+	s.eventually(func() bool { return speech.opened() }, "the speech-to-speech model was never opened")
+	s.settles(created)
+	s.call().leaves(visitor)
+	s.saw(events, visitor, false)
+
+	speech.finish()
+	// agentLeft is set after consume stops the idle timer, so the short timeout below cannot
+	// expire before the stop.
+	s.eventually(func() bool { return created.agentLeft.Load() }, "the session did not see the agent leave")
+	setTestIdleTimeout(created, testTimeout)
+
+	s.timedOut(created)
+	s.Equal(EndAgentFailed, created.kept(), "the end reason in the row must be EndAgentFailed")
+	s.eventually(func() bool { return s.ends(EndAgentFailed) == before[EndAgentFailed]+1 },
+		"the end was not counted under "+string(EndAgentFailed))
+	s.Equal(before[TimeoutAlone], s.ends(TimeoutAlone), "the end was counted under alone")
+}
+
 func (s *SessionSuite) TestASessionAVisitorLeftBeforeVoiceRestartedEndsAsAFailedAgent() {
 	// Catches a defect: the router judges a session only by the voice run that is on when its
 	// agent leaves. A visitor who was in the call in an earlier run must count.

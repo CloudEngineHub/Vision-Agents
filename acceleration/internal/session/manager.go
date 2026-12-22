@@ -198,20 +198,7 @@ type ManagerOptions struct {
 	// DetachedGrace is how long a persistent text session outlives its last watcher.
 	// Zero is defaultDetachedGrace.
 	DetachedGrace time.Duration
-	// AloneTimeout is how long the agent may be the only participant connected to a voice
-	// call before the router verifies via Stream's API and ends the call. Zero is 2 minutes;
-	// negative disables the check.
-	AloneTimeout time.Duration
-	// AlonePollInterval is how often the router checks Stream's call state while it believes
-	// someone else is connected, to catch missed leave events. Zero is 1 minute.
-	AlonePollInterval time.Duration
-	// AloneRetryInterval is how long to wait before retrying after a transient verification
-	// error. Zero is 30 seconds.
-	AloneRetryInterval time.Duration
-	// CallParticipants overrides the Stream Video QueryCallParticipants query used by the
-	// alone-in-call check. Nil queries the Stream client bound to the session.
-	CallParticipants CallParticipants
-	Logger           *slog.Logger
+	Logger        *slog.Logger
 	// Permissions decides the features of a session an end user's device opened, and of one a
 	// scheduled run opened for a device's task.
 	Permissions *permission.Checker
@@ -1076,12 +1063,6 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (_ *Session, failure er
 	created.maxDuration = spec.Limits.EffectiveMaxDuration()
 	created.idle.timeout = spec.Limits.EffectiveMaxIdleTimeout()
 	created.endCall = m.callEnder(stream)
-	created.callParticipants = m.callParticipants(stream)
-	created.alone = aloneTimings{
-		timeout:    m.options.AloneTimeout,
-		pollEvery:  m.options.AlonePollInterval,
-		retryAfter: m.options.AloneRetryInterval,
-	}
 	created.machine.unreported = func() {
 		m.Machine(OwnerOf(created.Spec()).CustomerID, created.id, phone.MachineUnknown)
 	}
@@ -3156,16 +3137,6 @@ func (m *Manager) callEnder(stream streamapp.Bound) func(ctx context.Context, sp
 			return nil
 		}
 	}
-}
-
-func (m *Manager) callParticipants(stream streamapp.Bound) CallParticipants {
-	if m.options.CallParticipants != nil {
-		return m.options.CallParticipants
-	}
-	if stream.Client != nil {
-		return streamCallParticipants(stream.Client)
-	}
-	return nil
 }
 
 // ErrInvalid is a session or a turn asked for in a way it cannot be carried out: the

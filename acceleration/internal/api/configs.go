@@ -2728,7 +2728,7 @@ func renderedResumeHistory(stored store.ResumeHistory) *ResumeHistory {
 type AgentLimits struct {
 	MaxConcurrent         *int `json:"max_concurrent,omitempty" minimum:"0" doc:"Maximum number of concurrent sessions running this agent at once. Omitted is 100; 0 means unlimited."`
 	MaxDurationSeconds    *int `json:"max_duration_seconds,omitempty" minimum:"0" doc:"Maximum duration of a voice session in seconds before the router ends the call automatically. Omitted is 1800 (30 minutes); 0 means unlimited. Can be overridden per call through the session API."`
-	MaxIdleTimeoutSeconds *int `json:"max_idle_timeout_seconds,omitempty" minimum:"1" doc:"Maximum time in seconds a voice session may remain idle with no conversation activity before the router ends the call automatically. Omitted is 60 (60 seconds). Must be at least 1; 0 is not allowed."`
+	MaxIdleTimeoutSeconds *int `json:"max_idle_timeout_seconds,omitempty" minimum:"1" doc:"Maximum time in seconds a voice session may remain idle with no conversation activity before the router ends the call automatically. A call that is not a phone call is also idle while only the agent is in it. Omitted is 60 (60 seconds). Must be at least 1; 0 is not allowed."`
 }
 
 func (*AgentLimits) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {

@@ -527,11 +527,6 @@ type SessionSuite struct {
 	// opens is the edge the manager opens for the next voice session, when a test hands one
 	// in: unlike Spec.Edge, it is a call the manager opened.
 	opens agent.Edge
-	// participants is the Stream call state that the alone check uses. A test sets it to give the
-	// alone check a call state. aloneAfter is the timeout and the retry interval of the alone
-	// check. If it is zero, the manager uses its default values.
-	participants CallParticipants
-	aloneAfter   time.Duration
 }
 
 func TestSessionSuite(t *testing.T) {
@@ -635,8 +630,6 @@ func (s *SessionSuite) SetupTest() {
 	s.speech = nil
 	s.speechGate = nil
 	s.opens = nil
-	s.participants = nil
-	s.aloneAfter = 0
 }
 
 // thinking is what the LLM router routes. A deployment that routes no high-quality model
@@ -740,9 +733,6 @@ func (s *SessionSuite) manages() {
 		Directory:          s.directory,
 		Logger:             logger,
 		SpeculativeReplies: s.speculates,
-		CallParticipants:   s.participants,
-		AloneTimeout:       s.aloneAfter,
-		AloneRetryInterval: s.aloneAfter,
 		Edge: func(_ context.Context, _ Spec, stream streamapp.Bound, _ *slog.Logger) (agent.Edge, error) {
 			s.edgeApps = append(s.edgeApps, stream.Identity)
 			if opened := s.opens; opened != nil {

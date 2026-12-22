@@ -253,8 +253,8 @@ type queued struct {
 	private    bool
 	at         time.Time
 	keep       bool
-	// shutdown is set by the write stage when Close gave up on the row, which is then lost.
-	shutdown bool
+	// lost is set by the write stage when it loses the row, which is then not skipped.
+	lost bool
 }
 
 // live is what the row adds to the live counters. A row that measures nothing its provider did
@@ -385,7 +385,7 @@ func (w *Writer) countLive() {
 			// Wait for the write stage to settle which rows it lost, which are not skipped.
 			<-w.done
 			for _, row := range batch {
-				if row.keep && !row.shutdown {
+				if row.keep && !row.lost {
 					usageLiveSkipped.Inc()
 				}
 			}
@@ -432,7 +432,7 @@ func (w *Writer) writeBatch(batch []*queued) {
 		}
 	}
 	if w.ctx.Err() != nil {
-		lostAtShutdown(rows)
+		markLost(rows)
 		w.lose(requestsOf(rows), lostShutdown, nil)
 		return
 	}
@@ -447,9 +447,9 @@ type pending struct {
 	from       *queued
 }
 
-func lostAtShutdown(rows []pending) {
+func markLost(rows []pending) {
 	for _, row := range rows {
-		row.from.shutdown = true
+		row.from.lost = true
 	}
 }
 
@@ -619,6 +619,7 @@ func (w *Writer) writeRows(rows []pending) {
 				}
 				return
 			}
+			markLost(rows)
 			w.lose(requests, lostInvalid, err)
 			return
 		}
@@ -635,7 +636,7 @@ func (w *Writer) writeRows(rows []pending) {
 		select {
 		case <-time.After(delay):
 		case <-w.ctx.Done():
-			lostAtShutdown(rows)
+			markLost(rows)
 			w.lose(requests, lostShutdown, err)
 			return
 		}

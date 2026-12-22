@@ -10,9 +10,11 @@ import (
 
 // RedisProxy is a Redis behind a TCP proxy the test controls: held, every command waits at
 // the proxy until it is let go; down, every connection is closed and new ones refused.
+// Arrived counts the reads that reached it while held.
 type RedisProxy struct {
 	Held     atomic.Bool
 	Down     atomic.Bool
+	Arrived  atomic.Int64
 	listener net.Listener
 	mu       sync.Mutex
 	conns    []net.Conn
@@ -65,6 +67,9 @@ func (p *RedisProxy) pump(to, from net.Conn) {
 	buf := make([]byte, 32<<10)
 	for {
 		n, err := from.Read(buf)
+		if n > 0 && p.Held.Load() {
+			p.Arrived.Add(1)
+		}
 		for p.Held.Load() && !p.Down.Load() {
 			time.Sleep(time.Millisecond)
 		}

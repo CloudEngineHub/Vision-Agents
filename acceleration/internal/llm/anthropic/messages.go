@@ -165,8 +165,9 @@ func newMessages(options Options) (*LLM, error) {
 
 // unforcedToolModels answer tool_choice any or tool with a 400, so a request that needs a
 // tool called is refused before it goes out rather than halfway through a call. Checked live
-// on 19 November 2026; Haiku 5.5 still takes both.
-var unforcedToolModels = []string{"claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"}
+// on 19 November 2026; Haiku 5.5 still takes both. Opus 5.6 and Sonnet 5.6 refuse both by
+// their migration guides.
+var unforcedToolModels = []string{"claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6"}
 
 // toolChoices are the tool choices a model honours, or nil for all of them.
 func toolChoices(model string) []string {
@@ -197,9 +198,10 @@ func holdsToSchema(model string) bool {
 // systemTurnModels take a system message after a user turn mid-conversation and follow it,
 // without disturbing the cached prefix before it. The API takes one from more models than
 // these, but Sonnet 5.5 followed one in 6 of 9 tries and Haiku 5.5 in 1 of 8, against every
-// try when it was told on the user's side; the Opus models followed every one. Any other
-// model, measured or not, is told on the user's side, as it always was.
-var systemTurnModels = []string{"claude-opus-5-5", "claude-opus-5"}
+// try when it was told on the user's side; the Opus models followed every one, and Opus 5.6
+// and Sonnet 5.6 followed 9 of 9 on 22 December 2026. Any other model, measured or not, is
+// told on the user's side, as it always was.
+var systemTurnModels = []string{"claude-opus-5-5", "claude-opus-5", "claude-opus-5-6", "claude-sonnet-5-6"}
 
 // relayedSystemTurnModels also keep a system turn the caller sent as one (llm.Message.Relayed)
 // a system message: that caller wrote its prompt for the turn, as Claude Code does.
@@ -591,6 +593,10 @@ func incomplete(reason anthropic.StopReason) string {
 		return llm.ReasonMaxOutputTokens
 	case anthropic.StopReasonRefusal:
 		return llm.ReasonContentFilter
+	// The models after Claude 5.5 stop with this reason when their answer could not be held to
+	// a structured output schema or a strict tool's input schema.
+	case "schema_enforcement_failed":
+		return llm.ReasonSchemaFailed
 	default:
 		return ""
 	}

@@ -23,6 +23,9 @@ const (
 	ReasonMaxOutputTokens = "max_output_tokens"
 	// ReasonContentFilter means the provider stopped itself.
 	ReasonContentFilter = "content_filter"
+	// ReasonSchemaFailed means the answer could not be held to the response format's schema,
+	// so what was written is missing or cut short.
+	ReasonSchemaFailed = "schema_failed"
 )
 
 // Response settles one response. It carries everything a stat row needs, since this is the

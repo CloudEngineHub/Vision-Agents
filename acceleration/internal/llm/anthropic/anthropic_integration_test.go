@@ -5,8 +5,8 @@ package anthropic
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -31,10 +32,10 @@ type AnthropicIntegrationSuite struct {
 	llmsuite.Suite
 }
 
-// Opus 5.5 is the one that takes a note mid-conversation as a system turn (systemTurnModels);
-// the others take it on the user's side, so between them both ways are run.
+// Opus 5.5, Opus 5.6 and Sonnet 5.6 take a note mid-conversation as a system turn
+// (systemTurnModels); the others take it on the user's side, so between them both ways are run.
 func TestAnthropicIntegrationSuite(t *testing.T) {
-	for _, model := range []string{"claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"} {
+	for _, model := range []string{"claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6"} {
 		t.Run(model, func(t *testing.T) {
 			suite.Run(t, &AnthropicIntegrationSuite{Suite: llmsuite.Suite{
 				New: func() llm.LLM {
@@ -75,12 +76,19 @@ func (s *AnthropicIntegrationSuite) TestAnAnswerAskedForWithASchemaIsOnlyTheJSON
 	s.NotEmpty(ruled.Reason)
 }
 
+// runNumber makes a prompt that no earlier run has sent. It is a number rather than random
+// characters, since Sonnet 5.6's cryptanalysis classifier refused 4 in 10 prompts that end
+// on random characters.
+func runNumber() string {
+	return fmt.Sprintf(" This is run %d.", time.Now().UnixNano())
+}
+
 // TestTheNextRoundReadsThePrefixFromTheCache asks twice with the same long instructions and
 // a conversation one round longer, and expects the second to be served mostly from cache.
-// The instructions end on a random text, so the first round writes a prefix no earlier test
+// The instructions end on a run number, so the first round writes a prefix no earlier test
 // or run has cached.
 func (s *AnthropicIntegrationSuite) TestTheNextRoundReadsThePrefixFromTheCache() {
-	instructions := "Answer in one word. " + strings.Repeat("The webhook retries a failed delivery three times, a minute apart. ", 300) + rand.Text()
+	instructions := "Answer in one word. " + strings.Repeat("The webhook retries a failed delivery three times, a minute apart. ", 300) + runNumber()
 	first := llm.ResponseParams{Instructions: instructions, Input: []llm.Message{{Role: llm.User, Content: "How many retries?"}}}
 	answer, _ := s.Ask(first)
 	s.Positive(answer.Usage.InputTokensDetails.CacheWriteTokens, "the first round writes the prefix")

@@ -3865,6 +3865,30 @@ llm:
         trains_on_data: "no"
         retention: 30d
 
+    # Claude Opus 5.6, released 21 December 2026: Anthropic's pick for most work, at Opus
+    # 5.5's price. It has no Artificial Analysis numbers here yet. The provider sends no
+    # effort, so it thinks at the medium effort it defaults to. Thinking is adaptive and
+    # cannot be switched off, and it counts against max_output_tokens. Forced tool use is a
+    # 400 on this model, so the provider refuses tool_choice required before it goes out.
+    #
+    # Cache reads are 5% of input, and five-minute cache writes 125%, flat across the 1M
+    # context (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22).
+    - provider: anthropic
+      model: claude-opus-5-6
+      description: "Anthropic's Opus 5.6, their pick for most work, at Opus 5.5's price. Reads images."
+      context_window: 1000000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      # Anthropic's Commercial Terms say they "may not train models on Customer Content",
+      # and API inputs and outputs are deleted "within 30 days of receipt or generation".
+      # Opus 5.6 requires 30-day retention unless the organization is eligible for zero data
+      # retention with it; nothing in this deployment says we are.
+      data_policy:
+        trains_on_data: "no"
+        retention: 30d
+
     # Claude Fable 5.2, released 9 November 2026: Anthropic's tier above Opus, for long
     # agentic work and the hardest reasoning, and first on the Artificial Analysis
     # Intelligence Index at 65 - at max effort, where its first answer token takes over three
@@ -3916,6 +3940,28 @@ llm:
       # and API inputs and outputs are deleted "within 30 days of receipt or generation".
       # Sonnet 5.5 is not one of the Covered Models that require 30-day retention, so a zero
       # retention agreement would make this none; nothing in this deployment says we have one.
+      data_policy:
+        trains_on_data: "no"
+        retention: 30d
+
+    # Claude Sonnet 5.6, released 21 December 2026, at Sonnet 5.5's price. It has no
+    # Artificial Analysis numbers here yet. The provider sends no effort, so it thinks at the
+    # medium effort it defaults to, one level below Sonnet 5.5's high. Thinking is adaptive
+    # and cannot be switched off, and it counts against max_output_tokens. Forced tool use is
+    # a 400 on this model, so the provider refuses tool_choice required before it goes out.
+    #
+    # Cache reads are 5% of input, and five-minute cache writes 125%, flat across the 1M
+    # context (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22).
+    - provider: anthropic
+      model: claude-sonnet-5-6
+      description: "Anthropic's Sonnet 5.6, faster than Opus 5.6 at half the price. Reads images."
+      context_window: 1000000
+      languages: [ar, de, en, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, th, tr, vi, zh]
+      realtime: true
+      tier: high-quality
+      input_modalities: [image]
+      # Anthropic's Commercial Terms say they "may not train models on Customer Content",
+      # and API inputs and outputs are deleted "within 30 days of receipt or generation".
       data_policy:
         trains_on_data: "no"
         retention: 30d

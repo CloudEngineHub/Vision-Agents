@@ -259,7 +259,7 @@ func (s *AnthropicSuite) TestEffortLevelsFollowTheModel() {
 
 // The models Anthropic answers tool_choice any or tool with a 400, checked live, dated or not.
 func (s *AnthropicSuite) TestForcedToolUseIsRefusedBeforeItGoesOut() {
-	for _, model := range []string{"claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5-5-20261001"} {
+	for _, model := range []string{"claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5-5-20261001", "claude-opus-5-6", "claude-sonnet-5-6"} {
 		s.Run(model, func() {
 			_, err := s.collect(s.provider(Options{Model: model}), llm.ResponseParams{
 				Input:      []llm.Message{{Role: llm.User, Content: "weather in Paris?"}},
@@ -810,6 +810,16 @@ func (s *AnthropicSuite) TestARefusalEndsTheResponseAsFiltered() {
 	s.Require().NoError(err)
 
 	s.Equal(llm.ReasonContentFilter, response.IncompleteReason)
+}
+
+func (s *AnthropicSuite) TestAnAnswerThatMissedItsSchemaEndsTheResponseIncomplete() {
+	s.answerWith(http.StatusOK, stream(textBlock(0, `{"city": "Par`), stop("schema_enforcement_failed", 8)))
+
+	response, err := s.collect(s.provider(Options{Model: "claude-sonnet-5-6"}), llm.ResponseParams{Input: []llm.Message{{Role: llm.User, Content: "weather in Paris as JSON"}}})
+	s.Require().NoError(err)
+
+	s.Equal(llm.StatusIncomplete, response.Status)
+	s.Equal(llm.ReasonSchemaFailed, response.IncompleteReason)
 }
 
 func (s *AnthropicSuite) TestARejectedRequestFailsCreateWithAnthropicsReason() {

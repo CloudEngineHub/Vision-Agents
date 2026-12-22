@@ -248,6 +248,8 @@ func (a *Agent) SetTools(ctx context.Context, tools harness.Tools, changed func(
 		return stack.Wrap(err)
 	}
 	a.lapseChangedApprovals(before, a.availableTools())
+	// The notes are shown under their handles only while forget_memories is the router's own.
+	a.renderNotes()
 	changed()
 	return nil
 }

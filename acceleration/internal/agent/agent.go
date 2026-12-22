@@ -431,8 +431,10 @@ type Agent struct {
 	// searched is set once a search answered in this call, the agent's own or its subagent's.
 	searched atomic.Bool
 	// recalled is what the agent already knew on joining, rendered as notes that follow
-	// the operator's instructions on every turn.
+	// the operator's instructions on every turn. notes are the memories it was rendered from,
+	// less those forget_memories deleted since.
 	recalled string
+	notes    []memory.Memory
 	// voicePrompt is what the voice asked to have said about it, appended to the
 	// instructions so the model writes lines the voice can actually perform.
 	voicePrompt string
@@ -1018,7 +1020,11 @@ func (a *Agent) Join(ctx context.Context) error {
 	// first turn is already answered in the light of it rather than the second. A native
 	// model takes it in the instructions its session opens with.
 	if a.memory != nil {
-		a.recalled = memory.Prompt(a.memory.Recall(a.ctx, a.options.RecallLimit))
+		notes := a.memory.Recall(a.ctx, a.options.RecallLimit)
+		a.mu.Lock()
+		a.notes = notes
+		a.mu.Unlock()
+		a.renderNotes()
 	}
 
 	a.mu.Lock()

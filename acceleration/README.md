@@ -3127,6 +3127,13 @@ queued and dropped under backpressure. `app_id` is the deployment and `user_id` 
 customer, so two deployments sharing one mem0 account do not read each other's memories.
 Every call is recorded as a `requests` row with modality `memory`.
 
+A session whose memory names a `user_id`, unless it is incognito or the caller has a tool of that
+name, offers the model the built-in `forget_memories(ids)`.
+The recalled notes are shown to it under short ids, and when the person asks the agent to forget
+something about them it deletes those notes, takes them out of the session's instructions and
+forgets what the turn that asked taught memory. It deletes only notes the session recalled for
+that user.
+
 **Phone.** `phone.Provider` is the things vendors agree on: search, buy, release, point at
 the bridge, dial out, press digits. All eleven vendors are declared in
 [internal/phone/phone.yaml](internal/phone/phone.yaml). Eight are implemented; the other

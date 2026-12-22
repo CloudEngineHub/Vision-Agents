@@ -857,12 +857,18 @@ func (s *heldCompletionTTS) Events() <-chan tts.Event { return s.events }
 // stubMemory is a memory store with no network in it: it returns whatever the test has
 // put in it and keeps whatever the agent hands over.
 type stubMemory struct {
-	mu        sync.Mutex
-	knows     []memory.Memory
+	mu    sync.Mutex
+	knows []memory.Memory
+	// others are memories of another user of the same app, which a recall of this one's never
+	// finds but a deletion by id would.
+	others    []memory.Memory
 	scope     memory.Scope
 	learnedAs memory.Scope
 	learned   [][]llm.Message
 	recallErr error
+	deleteErr error
+	// forgotTurns are the turns ForgetTurns was asked for.
+	forgotTurns []string
 }
 
 func (m *stubMemory) Recall(_ context.Context, query memory.Query) (memory.Recalled, error) {
@@ -872,7 +878,20 @@ func (m *stubMemory) Recall(_ context.Context, query memory.Query) (memory.Recal
 	if m.recallErr != nil {
 		return memory.Recalled{}, m.recallErr
 	}
-	return memory.Recalled{Memories: m.knows, Billed: memory.Billed{Requests: 1}}, nil
+	return memory.Recalled{Memories: slices.Clone(m.knows), Billed: memory.Billed{Requests: 1}}, nil
+}
+
+// kept is what the store still holds of this user's and of the other user's.
+func (m *stubMemory) kept() (mine, others []memory.Memory) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.knows), slices.Clone(m.others)
+}
+
+func (m *stubMemory) turnsForgotten() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.forgotTurns)
 }
 
 func (m *stubMemory) Remember(_ context.Context, scope memory.Scope, messages []llm.Message) (memory.Billed, error) {
@@ -905,11 +924,22 @@ func (m *stubMemory) MoveUser(context.Context, string, string, string, func(cont
 	return memory.Moved{}, nil
 }
 
-func (m *stubMemory) DeleteMemories(context.Context, string, []string) (memory.Billed, error) {
-	return memory.Billed{}, nil
+func (m *stubMemory) DeleteMemories(_ context.Context, _ string, ids []string) (memory.Billed, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.deleteErr != nil {
+		return memory.Billed{}, m.deleteErr
+	}
+	deleted := func(kept memory.Memory) bool { return slices.Contains(ids, kept.ID) }
+	m.knows = slices.DeleteFunc(m.knows, deleted)
+	m.others = slices.DeleteFunc(m.others, deleted)
+	return memory.Billed{Requests: 1}, nil
 }
 
-func (m *stubMemory) ForgetTurns(context.Context, string, string, []string) (memory.Billed, error) {
+func (m *stubMemory) ForgetTurns(_ context.Context, _, _ string, turnIDs []string) (memory.Billed, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.forgotTurns = append(m.forgotTurns, turnIDs...)
 	return memory.Billed{Requests: 1}, nil
 }
 
@@ -1058,8 +1088,10 @@ type AgentSuite struct {
 	speculates bool
 	// unified has the reply rule on its own turn in place of the flow controller.
 	unified bool
-	// remembers is the memory store the agent joins with, when a test gives it one.
-	remembers *stubMemory
+	// remembers is the memory store the agent joins with, when a test gives it one, and
+	// memoryUser who the memories are about, empty for the customer.
+	remembers  *stubMemory
+	memoryUser string
 	// incognito holds the session off the record.
 	incognito bool
 	// knows is what the agent may look things up in, when a test gives it a knowledge
@@ -1258,6 +1290,7 @@ func (s *AgentSuite) SetupTest() {
 	s.holdOpen = nil
 	s.openFails = nil
 	s.remembers = nil
+	s.memoryUser = ""
 	s.incognito = false
 	s.knows = nil
 	s.namespace = ""
@@ -1391,6 +1424,12 @@ func (s *AgentSuite) joinText() {
 	if s.shelf != nil {
 		publish = s.shelf.publish
 	}
+	var remembering *metered.Memory
+	sessionID := ""
+	if s.remembers != nil {
+		remembering = metered.NewMemory(s.remembers, s.metering)
+		sessionID = "session-1"
+	}
 	var draws Drawer
 	imageTarget := ""
 	if s.drawings != nil {
@@ -1422,6 +1461,9 @@ func (s *AgentSuite) joinText() {
 		ScreenKnowledge:    s.screensKnowledge,
 		Guardrail:          s.screening(),
 		Logger:             logger,
+		Memory:             remembering,
+		SessionID:          sessionID,
+		MemoryUserID:       s.memoryUser,
 
 		ReadsOutsideText:     s.readsOutside,
 		OperatorInstructions: s.operatorWrote,
@@ -1587,6 +1629,7 @@ func (s *AgentSuite) joinWithVoice(streamingVoice bool, wrapVoice func(*stubTTS)
 		CallID:             s.callID,
 		Region:             s.region,
 		Incognito:          s.incognito,
+		MemoryUserID:       s.memoryUser,
 		Store:              s.records,
 		SubagentTarget:     subagentTarget,
 		Skills:             s.skills,

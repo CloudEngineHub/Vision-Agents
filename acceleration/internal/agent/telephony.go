@@ -795,6 +795,11 @@ func (a *Agent) executeTool(ctx context.Context, cancel context.CancelFunc, requ
 		ran = true
 		said, err = a.generateImage(ctx, requested.Call)
 		parts = llm.TextParts(said)
+	} else if requested.Call.Name == forgetMemoriesTool && a.forgets() {
+		var said string
+		ran = true
+		said, err = a.forgetMemories(ctx, requested.Call)
+		parts = llm.TextParts(said)
 	} else if question := a.approvalQuestion(tool); question != "" {
 		parts, asked = a.askApproval(requested.Call, question)
 	} else {
@@ -1210,6 +1215,9 @@ func (a *Agent) availableTools() harness.Tools {
 	}
 	if draws {
 		available.Tools = append(available.Tools, generateImageTool())
+	}
+	if a.forgets() {
+		available.Tools = append(available.Tools, forgetMemoriesToolDefinition())
 	}
 	// Last, so a tool the model loads is added after everything it was offered before.
 	available.Tools = append(available.Tools, a.offeredDeferred()...)

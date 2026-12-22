@@ -321,8 +321,10 @@ func (s *stubTTS) spoken() []tts.Request {
 // stubMemory records the scope it was asked under, which is what a memory filter has to
 // reach for it to mean anything.
 type stubMemory struct {
-	mu      sync.Mutex
-	scope   memory.Scope
+	mu    sync.Mutex
+	scope memory.Scope
+	// knows is what a recall finds, less what was deleted by id.
+	knows   []memory.Memory
 	learned [][]llm.Message
 	// turns is the turn each of learned was said in.
 	turns []string
@@ -336,7 +338,7 @@ func (m *stubMemory) Recall(_ context.Context, query memory.Query) (memory.Recal
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.scope = query.Scope
-	return memory.Recalled{Billed: memory.Billed{Requests: 1}}, nil
+	return memory.Recalled{Memories: slices.Clone(m.knows), Billed: memory.Billed{Requests: 1}}, nil
 }
 
 func (m *stubMemory) Remember(_ context.Context, scope memory.Scope, messages []llm.Message) (memory.Billed, error) {
@@ -382,8 +384,18 @@ func (m *stubMemory) MoveUser(context.Context, string, string, string, func(cont
 	return memory.Moved{}, nil
 }
 
-func (m *stubMemory) DeleteMemories(context.Context, string, []string) (memory.Billed, error) {
-	return memory.Billed{}, nil
+func (m *stubMemory) DeleteMemories(_ context.Context, _ string, ids []string) (memory.Billed, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.knows = slices.DeleteFunc(m.knows, func(kept memory.Memory) bool { return slices.Contains(ids, kept.ID) })
+	return memory.Billed{Requests: 1}, nil
+}
+
+// kept is what a recall would find now.
+func (m *stubMemory) kept() []memory.Memory {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.knows)
 }
 
 func (m *stubMemory) Provider() string { return "stub" }

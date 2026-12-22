@@ -968,6 +968,9 @@ type statusError struct {
 
 func (e *statusError) Error() string { return e.err.Error() }
 
+// StatusCode is the status mem0 answered with, for a caller that logs it without the answer.
+func (e *statusError) StatusCode() int { return e.status }
+
 // resultCount is how many memories a search or a list answered with. Other answers hold
 // none, and say so.
 func resultCount(into any) (int, bool) {

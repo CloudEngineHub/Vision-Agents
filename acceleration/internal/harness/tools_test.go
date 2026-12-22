@@ -247,6 +247,32 @@ func (s *ToolsSuite) TestTheBuiltInSourcesDeferToTheOnesAboveThem() {
 	s.Contains(search.Description, "only when a matching skill and the knowledge base have nothing")
 }
 
+func (s *ToolsSuite) TestTheLookupToolsSayTheSearchMatchesWordsAndToRetryAMiss() {
+	// A query finds nothing when none of its words is in any passage, and a passage that says
+	// the same thing in other words is ranked low or missed, so a model that is not told so
+	// concludes the knowledge base has no answer.
+	built, err := DefaultTools()
+	s.Require().NoError(err)
+	lookup, known := built.Lookup("lookup")
+	s.Require().True(known)
+	s.Equal("Search the agent's knowledge base for authoritative documents, reference material, "+
+		"and answers. Use it whenever a question is not already answered by your instructions or a "+
+		"matching skill, rather than guessing or saying you cannot help. Look here after a matching "+
+		"skill and before searching the web: the knowledge base is the authoritative source for this "+
+		"agent, even where the web says otherwise. The search matches the words of the query, not "+
+		"their meaning. When it finds nothing, search again with synonyms, related terms or another "+
+		"form of the word before concluding that the knowledge base does not cover the question.", strings.TrimSpace(lookup.Description))
+
+	noop := func(context.Context, string, string) (string, error) { return "", nil }
+	offered := (&manager{lookup: noop}).tools(&task{})
+	s.Require().Len(offered, 1)
+	s.Equal("Search the agent's knowledge base for authoritative documents, reference material, and "+
+		"answers. The knowledge base is the authoritative source for this agent, even where the web "+
+		"says otherwise. The search matches the words of the query, not their meaning. When it finds "+
+		"nothing, search again with synonyms, related terms or another form of the word before "+
+		"concluding that the knowledge base does not cover the question.", offered[0].Description)
+}
+
 func (s *ToolsSuite) TestTheBuiltInLookupToolMakesNoAppOrVoiceAssumptions() {
 	built, err := DefaultTools()
 	s.Require().NoError(err)

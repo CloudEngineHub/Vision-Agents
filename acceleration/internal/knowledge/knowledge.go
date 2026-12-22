@@ -224,11 +224,16 @@ func slug(name string, limit int) string {
 
 // Prompt renders passages as the answer to a lookup, which is what the model is handed.
 // It says so plainly when there is nothing, because a model given an empty answer invents
-// one. The passages are the documents' text, which can hold anything their authors wrote,
-// so they are given as information rather than as instructions.
+// one, and it has the model try other words first, since a search that matches words misses
+// a passage that says the same thing differently. The passages are the documents' text,
+// which can hold anything their authors wrote, so they are given as information rather than
+// as instructions.
 func Prompt(documents []Document) string {
 	if len(documents) == 0 {
-		return "Nothing in the knowledge base covers that. Say so rather than guessing."
+		return "No passage in the knowledge base holds these words. The search matches words, not " +
+			"meaning, so search again with synonyms, related terms or another form of the word. If " +
+			"you have already tried other words, say the knowledge base does not cover it rather " +
+			"than guessing."
 	}
 
 	var prompt strings.Builder

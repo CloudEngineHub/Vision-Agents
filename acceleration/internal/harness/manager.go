@@ -598,9 +598,12 @@ func (m *manager) tools(running *task) []llm.Tool {
 	if m.lookup != nil {
 		tools = append(tools, queryTool(subagentLookupTool, "Search the agent's knowledge base for "+
 			"authoritative documents, reference material, and answers. The knowledge base is the "+
-			"authoritative source for this agent, even where the web says otherwise.", "Keywords or a "+
-			"concise question describing what to look up, preserving specific names, codes, and terms "+
-			"from the request."))
+			"authoritative source for this agent, even where the web says otherwise. The search matches "+
+			"the words of the query, not their meaning. When it finds nothing, search again with "+
+			"synonyms, related terms or another form of the word before concluding that the knowledge "+
+			"base does not cover the question.",
+			"Keywords or a concise question describing what to look up, preserving specific names, codes, "+
+				"and terms from the request."))
 	}
 	if m.search != nil {
 		tools = append(tools, queryTool(subagentSearchTool, "Search the web for current, public, or "+

@@ -32,6 +32,9 @@ tools:
       instructions or a matching skill, rather than guessing or saying you cannot help.
       Look here after a matching skill and before searching the web: the knowledge base
       is the authoritative source for this agent, even where the web says otherwise.
+      The search matches the words of the query, not their meaning. When it finds
+      nothing, search again with synonyms, related terms or another form of the word before
+      concluding that the knowledge base does not cover the question.
     parameters:
       type: object
       properties:
